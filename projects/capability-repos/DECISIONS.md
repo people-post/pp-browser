@@ -777,6 +777,40 @@ shares the *publication* with posts. So the axes are layers and the products are
 **Consequences:** No product leaves before the layers it needs are below it: calls needs the conversation layer and
 both planes; broadcast the publication layer and both planes. After that the cut can follow either axis — a realtime
 repo (live plane, calls, broadcast; the audience layers lower) or conversations and publications repos (both planes
-lower) — and by CR027 the second app that needs one of these products decides which, and when. Next: map today's
-capabilities onto the model and list the gaps (each an in-repo move, CR004).
+lower) — and by CR027 the second app that needs one of these products decides which, and when.
+
+**Audience replies, settled (Hongwei, 2026-11-28):** *replier-authored, author-curated.* A reply is always signed by
+whoever wrote it; what shows in the author's space is the author's choice — an endorsement (live chat's publisher-signed
+tips today) or a hide list (a post's thread). Posts' replies (a post in the replier's own lane) and broadcast's live chat
+are the two uses of it.
+
+**Today's code against the model (2026-11-28; accepted, with the order below):**
+
+| Layer | In place | Out of place |
+|---|---|---|
+| Identity / network | people, net, node (pp-cpp-core) | messaging's hub refreshes contacts, exchanges cards, searches people |
+| Records plane | delivery: envelopes, relay clients, outbox, control lane, transports | the content store (social `lib/content`); attachment transfer (messaging `domain/attachments`); push, mesh delivery, relay registration and grants (messaging's hub) |
+| Live plane | media: devices, codecs, engine | the session machinery broadcast shares, in calls: hop and path planning, migration, bundles, SFU keys, media key wrap and exchange, frame crypto, the media legs (`lib/calls`, `domain/call_media`, `feature/calls`); broadcast links `pp_lib_calls` for it |
+| Conversation | the thread store and transcript sit below messaging (delivery `common/thread`); calls writes its summaries through a port | no home: threads and pairwise keys in delivery; groups (roster, membership, invites, permissions, standing), key epochs and stranger hold in messaging; pricing (admission) its own capability |
+| Publication | — | two feeds: broadcast's per-PeerId announce plane and posts' per-account lanes and heads |
+| Products | chat; calls' invites, lifecycle, guests, summaries, billing, ring; broadcast's programs and viewer ladder; post bodies | — |
+
+The moves, in this order (each in pp-browser, CR004):
+
+1. **Content on the records plane:** social's content store, messaging's attachment transfer and delivery's attachment
+   cipher become a `content` capability; messaging stops depending on social, posts' media uses it.
+2. **The hub:** messaging's `ConversationsHub` hosts calls and broadcast as its participants and owns the stores, the
+   mesh wiring, push and relays. Its non-chat parts go to the records plane or people, the participants' lifecycle to
+   the app.
+3. **A `conversation` capability:** threads and the timeline (typed entries), membership (1:1 and groups), conversation
+   keys, admission. Messaging keeps mentions, AI, quotes, edits and the chat bodies; calls reads members and standing
+   from it, not through ports the app fills from messaging.
+4. **A live-sessions layer:** one session type with publishers and subscribers by role, out of calls; broadcast stops
+   linking calls.
+5. **Calls name their conversation on the wire** (today `origin_thread_id` is optional and local, an invite carries
+   only `origin_group_id`); an ad-hoc call makes an implicit one. A wire change: pp-specs, release-compatibility.
+6. **A `publication` capability:** the author feed (signed chain, heads), announcements scoped to the account, audience
+   replies; posts and broadcast on it. When posts need announcements.
+
+Calls can leave once 2–5 are done.
 
