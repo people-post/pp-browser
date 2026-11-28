@@ -1002,7 +1002,7 @@ jobs:
             exit 0
           fi
           failed=$(gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --json jobs \
-            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name] | join(", ")')
+            --jq '[.jobs[] | select(.name != "required" and .name != "nightly-report") | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name] | join(", ")')
           body="The nightly build of main (every platform) fails at ${GITHUB_SHA::9}: ${failed:-see the run}. $RUN_URL"
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "$body"
