@@ -174,7 +174,7 @@ for an origin that certificate lists (`Audience`, `HeldAudience`).
   each relay `{origin, relay_id}`.
 - **pp-node** expects its `registration.base_url` to prove `registration.relay_id` (`PP_NODE_REGISTRATION_RELAY_ID`;
   with the compiled prod registration URL, the compiled `PP_RELAY_ID_PROD`, with the build's prod certificate as its
-  floor; [CONFIGURATION](../ops/CONFIGURATION.md#pp-node-relay-identity)), kept in its data directory
+  floor; [pp-node CONFIGURATION](https://github.com/people-post/pp-node/blob/main/docs/CONFIGURATION.md#pp-node-relay-identity)), kept in its data directory
   (`relay_pins.json`, the same format), and keeps the highest certificate from `relay-identity`, `client-compat` and
   the build. The compiled URL is matched however it is spelled (trailing `/`, case, default port). With none named a
   release build does not register there or send heartbeats (an ERROR names
