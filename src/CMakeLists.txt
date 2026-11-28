@@ -19,8 +19,9 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/messaging ${CMAKE_BINARY_DIR}/
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/calls ${CMAKE_BINARY_DIR}/capabilities/calls)
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/broadcast ${CMAKE_BINARY_DIR}/capabilities/broadcast)
 add_subdirectory(${PP_CPP_CORE_DIR}/capabilities/node ${CMAKE_BINARY_DIR}/capabilities/node)
-add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/relay ${CMAKE_BINARY_DIR}/capabilities/relay)
-add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/ledger ${CMAKE_BINARY_DIR}/capabilities/ledger)
+# pp-node's add-on and ledger capabilities (cmake/PpNode.cmake), for the node built here.
+add_subdirectory(${PP_NODE_DIR}/capabilities/relay ${CMAKE_BINARY_DIR}/capabilities/relay)
+add_subdirectory(${PP_NODE_DIR}/capabilities/ledger ${CMAKE_BINARY_DIR}/capabilities/ledger)
 add_subdirectory(lib)
 
 # Convenience INTERFACE: all foundation modules, the base's and the product's (not Amp — Amp is FetchContent lib).
