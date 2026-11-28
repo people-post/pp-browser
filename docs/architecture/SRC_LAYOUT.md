@@ -386,4 +386,4 @@ Remaining moves and their history: [`projects/feature-layer-reorg/`](../../proje
 
 - [TESTING.md](TESTING.md) — tiers mapped to these layers; push-down seams; where suite ledgers live
 - [TEST_STRATEGY.md](../ops/TEST_STRATEGY.md) — purpose IDs, CI ladder, inventory
-- [HARD_LAB.md](../../packaging/pp-node/HARD_LAB.md) — Tier C forced-hop / impairment ladder (design)
+- [HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md) — Tier C forced-hop / impairment ladder (design)

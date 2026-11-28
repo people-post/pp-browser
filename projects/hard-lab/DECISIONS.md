@@ -10,7 +10,7 @@
 ## HL002 — Ladder lives in packaging; delivery in projects
 
 **Status:** Accepted (2026-09-03)  
-**Decision:** Canonical scenario ladder and topology live in [`packaging/pp-node/HARD_LAB.md`](../../packaging/pp-node/HARD_LAB.md). Purpose IDs and cadence live in [`docs/ops/TEST_STRATEGY.md`](../../docs/ops/TEST_STRATEGY.md). This project folder tracks phases/status only — do not fork a second editable ladder.  
+**Decision:** Canonical scenario ladder and topology live in [`packaging/pp-node/HARD_LAB.md`](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md). Purpose IDs and cadence live in [`docs/ops/TEST_STRATEGY.md`](../../docs/ops/TEST_STRATEGY.md). This project folder tracks phases/status only — do not fork a second editable ladder.  
 **Rationale:** One editable home per fact ([TESTING.md](../../docs/architecture/TESTING.md) doc-homes rule).
 
 ## HL003 — Wave 1 before impairment / multi-hop / NAT shapes

@@ -1,6 +1,6 @@
 # Hard lab — design
 
-**Authoritative scenario ladder / topology / profiles:** [`packaging/pp-node/HARD_LAB.md`](../../packaging/pp-node/HARD_LAB.md).  
+**Authoritative scenario ladder / topology / profiles:** [`packaging/pp-node/HARD_LAB.md`](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md).  
 **This file** records project intent, ownership, and non-goals for delivery.  
 **Execution order:** [PHASES.md](PHASES.md). **Status:** [CURRENT_STATE.md](CURRENT_STATE.md). **ADRs:** [DECISIONS.md](DECISIONS.md).
 
@@ -58,4 +58,4 @@ Wave 6  Product stress on hard topo
 Wave 7  Horizons                  (placeholders)
 ```
 
-Full tables: [HARD_LAB.md](../../packaging/pp-node/HARD_LAB.md).
+Full tables: [HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md).
