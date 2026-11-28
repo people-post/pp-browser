@@ -1139,6 +1139,8 @@ private:
   std::atomic<uint64_t> mesh_link_count_tick_{0};
   void StartMeshLinkCountTick();
   void StopMeshLinkCountTick();
+  /** The mesh's slow-turn report (#816): a lane turn past kSlowMeshTurn is logged, at most once per 10 s. */
+  void WatchMeshLaneTurns();
   std::atomic<bool> shutdown_requested_{false};
   /** What a restore brought back, until messaging is up to apply it. */
   struct PendingRestore {

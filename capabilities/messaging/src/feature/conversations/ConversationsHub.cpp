@@ -1075,6 +1075,38 @@ void ConversationsHub::StartMeshLinkCountTick() {
   mesh_link_count_tick_.store(id, std::memory_order_release);
 }
 
+void ConversationsHub::WatchMeshLaneTurns() {
+  if (!mesh_ || !mesh_->Amp()) {
+    return;
+  }
+  // The lane must stay short: what blocks belongs on a worker (#816: a download in a lane callback held the io lock for
+  // its whole length, which with a wait on that lock from inside SDL's event watch hung the app). Named so it is fixed.
+  constexpr std::chrono::milliseconds kSlowMeshTurn{50};
+  struct Rate {
+    std::mutex mu;
+    std::chrono::steady_clock::time_point last{};
+    int unreported = 0;
+  };
+  auto rate = std::make_shared<Rate>();
+  mesh_->Amp()->Runtime().SetSlowTurnReporter(kSlowMeshTurn, [rate](const pp::amp::MeshRuntime::SlowTurn& turn) {
+    const auto now = std::chrono::steady_clock::now();
+    int more = 0;
+    {
+      std::lock_guard lock(rate->mu);
+      if (rate->last != std::chrono::steady_clock::time_point{} && now - rate->last < std::chrono::seconds(10)) {
+        ++rate->unreported;
+        return;
+      }
+      rate->last = now;
+      more = std::exchange(rate->unreported, 0);
+    }
+    logging::getLogger("Mesh.Lane").warning << "slow mesh turn " << turn.total.count() << " ms: " << turn.slowest_part
+                                            << " " << turn.slowest.count() << " ms"
+                                            << (turn.slowest_what.empty() ? "" : " in ") << turn.slowest_what
+                                            << (more > 0 ? " (+" + std::to_string(more) + " more since the last)" : "");
+  });
+}
+
 void ConversationsHub::StopMeshLinkCountTick() {
   const uint64_t id = mesh_link_count_tick_.exchange(0, std::memory_order_acq_rel);
   if (id != 0 && mesh_ && mesh_->Amp()) {
@@ -1999,6 +2031,7 @@ void ConversationsHub::ScheduleMeshBringUp() {
                     << " (direct P2P unavailable; relay messaging may still work)";
     }
     StartMeshLinkCountTick();
+    WatchMeshLaneTurns();
     if (shutdown_requested_.load(std::memory_order_acquire)) {
       return;
     }

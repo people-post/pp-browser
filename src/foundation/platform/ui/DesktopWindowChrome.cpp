@@ -1,6 +1,7 @@
 #include "foundation/platform/ui/DesktopWindowChrome.h"
 
 #include "foundation/platform/Platform.h"
+#include "foundation/platform/SdlEventWatchScope.h"
 #include "foundation/platform/desktop/LocalNotifierImpl.h"
 #include "foundation/platform/desktop/WindowCorners.h"
 #include "common/Logger.h"
@@ -113,6 +114,7 @@ void ScheduleFrameSettle() {
 #endif
 
 bool SDLCALL TitlebarEventWatch(void* /*userdata*/, SDL_Event* event) {
+  const SdlEventWatchScope in_watch; // no io-lane lock from here (#816)
 #if defined(__APPLE__) && !TARGET_OS_IPHONE
   if (event) {
     switch (event->type) {

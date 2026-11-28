@@ -1,5 +1,6 @@
 #include "foundation/platform/Platform.h"
 #include "foundation/platform/PlatformLifecycleEvents.h"
+#include "foundation/platform/SdlEventWatchScope.h"
 #include "foundation/runtime/AppLifecycle.h"
 
 #include <SDL3/SDL.h>
@@ -21,6 +22,7 @@ namespace {
  * Desktops send none of these; their minimized / restored window events take the pump path.
  */
 bool SDLCALL AppLifecycleWatch(void* /*userdata*/, SDL_Event* event) {
+  const SdlEventWatchScope in_watch; // no io-lane lock from here (#816)
   switch (event->type) {
     case SDL_EVENT_WILL_ENTER_BACKGROUND:
       AppLifecycle::OnWillEnterBackground();
