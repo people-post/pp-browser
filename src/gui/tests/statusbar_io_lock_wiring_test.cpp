@@ -36,15 +36,17 @@ TEST(StatusbarIoLockWiringTest, TheLinkCountIsPublishedFromTheLane) {
   const std::string source =
       ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp");
   ASSERT_FALSE(source.empty()) << "ConversationsHub.cpp not found";
-  const size_t start = source.find("void ConversationsHub::StartMeshLinkCountTick()");
+  const size_t start = source.find("void ConversationsHub::StartMeshLinkState()");
   ASSERT_NE(start, std::string::npos);
   const std::string body = source.substr(start, source.find("\n}\n", start) - start);
-  EXPECT_NE(body.find("AddIoDueTick"), std::string::npos) << "counted on the io lane, where the lock is held";
+  EXPECT_NE(body.find("AddLinkStateListener"), std::string::npos) << "counted from what the lane published";
+  EXPECT_NE(body.find("view->link_count"), std::string::npos);
+  EXPECT_NE(body.find("PublishLinkState()"), std::string::npos) << "the hub turns publishing on";
   EXPECT_EQ(body.find("WithIoLock"), std::string::npos);
   const size_t stop = source.find("void ConversationsHub::StopMesh()");
   ASSERT_NE(stop, std::string::npos);
-  EXPECT_NE(source.find("StopMeshLinkCountTick();", stop), std::string::npos)
-      << "the tick goes before the runtime does";
+  EXPECT_NE(source.find("StopMeshLinkState();", stop), std::string::npos)
+      << "the listener goes before the runtime does";
 }
 
 } // namespace

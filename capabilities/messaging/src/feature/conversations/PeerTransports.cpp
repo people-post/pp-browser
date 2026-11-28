@@ -1,5 +1,7 @@
 #include "feature/conversations/PeerTransports.h"
 
+#include "amp/link/NamedTask.h"
+
 #include "lib/delivery/RelayClients.h"
 #include "domain/attachments/AmpChatBlobTransport.h"
 #include "feature/conversations/AmpChatHistoryTransport.h"
@@ -120,15 +122,16 @@ void PeerTransports::Detach() {
   links_ = nullptr;
 }
 
-bool PeerTransports::PostToLinks(std::function<void(mesh::IChatPeerLinks& links)> fn) const {
+bool PeerTransports::PostToLinks(const char* name, std::function<void(mesh::IChatPeerLinks& links)> fn) const {
   if (!links_ || !post_io_ || !fn) {
     return false;
   }
-  post_io_([links = links_, attached = attached_, fn = std::move(fn)]() {
+  // Named: a slow turn names it in the log rather than this lambda's type.
+  post_io_(pp::amp::Named(name, [links = links_, attached = attached_, fn = std::move(fn)]() {
     if (attached->load(std::memory_order_acquire)) {
       fn(*links);
     }
-  });
+  }));
   return true;
 }
 
@@ -220,7 +223,7 @@ void PeerTransports::WarmByKey(const std::string& peer_key) {
       links.EnsureAssociation(peer_key, [](mesh::IChatPeerLinks::LinkRoe) {});
     }
   };
-  if (!PostToLinks(warm)) {
+  if (!PostToLinks("warm a peer link", warm)) {
     warm(*links_);
   }
 }

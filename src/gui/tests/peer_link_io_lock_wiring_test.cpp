@@ -1,7 +1,7 @@
 // The UI's peer-link reads must never wait for the mesh's io lock (#816): the pump holds it for a whole turn and may post
 // to the UI from it, and the chat header reads the link every 400 ms (and the call screen does, once inside SDL's
-// lifecycle watch on Android). They go through the lane instead: GetThreadPeerLink shows the snapshot the lane read
-// last and posts a refresh; opening a chat warms the link with a task on the lane. Read from source, as the other wiring
+// lifecycle watch on Android). They go through the lane instead: GetThreadPeerLink reads the link state the lane
+// published (pp-cpp-amp's PublishLinkState); opening a chat warms the link with a task on the lane. Read from source, as the other wiring
 // tests do: a direct read brought back into these paths fails here. Routing reads (the send path) stay as they are.
 #include <gtest/gtest.h>
 
@@ -34,24 +34,20 @@ std::string Body(const std::string& source, const std::string& signature) {
 
 const std::string kConversations = std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/";
 
-TEST(PeerLinkIoLockWiringTest, TheChatHeaderReadsTheLanesSnapshotAndPostsARefresh) {
+TEST(PeerLinkIoLockWiringTest, TheChatHeaderReadsWhatTheLanePublished) {
   const std::string body = Body(ReadFile(kConversations + "MeshDeliveryOrchestrator.cpp"),
                                 "ThreadPeerLinkView MeshDeliveryOrchestrator::GetThreadPeerLink(");
   ASSERT_FALSE(body.empty()) << "GetThreadPeerLink not found";
-  const size_t post = body.find("transports_.PostToLinks(");
-  ASSERT_NE(post, std::string::npos) << "the refresh is posted to the lane";
-  EXPECT_NE(body.find("peer_link_cache_"), std::string::npos) << "the UI reads the lane's last snapshot";
-  // The one direct read left is the no-lane fallback, after the post was refused.
-  const size_t direct = body.find("links->GetLinkSnapshot(");
-  ASSERT_NE(direct, std::string::npos);
-  EXPECT_GT(direct, body.find("} else {", post)) << "a direct read only when there is no lane";
+  EXPECT_NE(body.find("links->PublishedLinkSnapshot(peer)"), std::string::npos)
+      << "the link state the lane published: no io lock";
+  EXPECT_EQ(body.find("GetLinkSnapshot("), std::string::npos) << "no read under the io lock from the UI";
 }
 
 TEST(PeerLinkIoLockWiringTest, OpeningAChatWarmsTheLinkOnTheLane) {
   const std::string body = Body(ReadFile(kConversations + "PeerTransports.cpp"),
                                 "void PeerTransports::WarmByKey(const std::string& peer_key)");
   ASSERT_FALSE(body.empty()) << "WarmByKey not found";
-  const size_t post = body.find("PostToLinks(warm)");
+  const size_t post = body.find("PostToLinks(\"warm a peer link\", warm)");
   ASSERT_NE(post, std::string::npos) << "the warm-up is a task on the lane";
   EXPECT_EQ(body.find("links_->GetLinkSnapshot("), std::string::npos) << "no read under the io lock from the caller";
   EXPECT_EQ(body.find("links_->EnsureAssociation("), std::string::npos);
