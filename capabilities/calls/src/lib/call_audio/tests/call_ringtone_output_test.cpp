@@ -63,9 +63,14 @@ void PutLe(std::ofstream& out, const uint32_t value, const int bytes) {
   }
 }
 
-/** A short silent 16-bit mono WAV for the incoming ring (CallRingtone reads the file it is given). */
+/**
+ * A short silent 16-bit mono WAV for the incoming ring (CallRingtone reads the file it is given). Named after the test:
+ * ctest runs each test in a process of its own, in parallel, and on Windows one test writing the file while another
+ * opens it made the open fail (the ring then had no sound).
+ */
 std::string WriteRingWav() {
-  const std::string path = ::testing::TempDir() + "call_ringtone_output_test_ring.wav";
+  const std::string path = ::testing::TempDir() + "call_ringtone_output_test_" +
+                           ::testing::UnitTest::GetInstance()->current_test_info()->name() + ".wav";
   std::ofstream out(path, std::ios::binary);
   const uint32_t rate = 8000;
   const uint32_t data_bytes = 1600;
