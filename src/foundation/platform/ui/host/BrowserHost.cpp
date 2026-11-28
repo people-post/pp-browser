@@ -188,6 +188,15 @@ static bool SDLCALL LiveResizeEventWatch(void* /*userdata*/, SDL_Event* event) {
       return true;
   }
 
+  // Only the thread that runs the UI draws (SDL's video thread). Android delivers a surface change (rotation, split
+  // screen, a multi-window resize) from the Java UI thread — SDLSurface.surfaceChanged → onNativeResize →
+  // SDL_SendWindowEvent — and SDL runs this watch on that thread: a frame drawn there raced the main loop over the
+  // shell and had no GL context (as the safe-area case below found the hard way). The main loop draws it instead.
+  if (!SDL_IsMainThread()) {
+    Backend::RequestForceFrame();
+    return true;
+  }
+
   bool size_may_have_changed = false;
   bool live_expose = false;
   bool safe_area_only = false;
