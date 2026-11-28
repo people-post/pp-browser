@@ -6,8 +6,9 @@
 #   user-c ── nat_c (10.119.3.0/24, internal) ── gw-c ──┤
 #   user-d ── nat_d (10.119.4.0/24, internal) ── gw-d ──┘
 #
-# The gateways MASQUERADE outbound and admit no unsolicited inbound (packaging/pp-node/
-# hard-gw-entrypoint.sh, symmetric NAT by default: PP_APP_LAB_NAT=cone for a port-preserving one).
+# The gateways MASQUERADE outbound and admit no unsolicited inbound (pp-node's packaging/pp-node/
+# hard-gw-entrypoint.sh, symmetric NAT by default: PP_APP_LAB_NAT=cone for a port-preserving one). Their images build
+# from pp-node's packaging (PP_NODE_PACKAGING: pp_local_test.sh sets it to the checkout this tree builds pp-node from).
 # Users reach the relay at 198.51.100.20:9097 and the hop at 198.51.100.10 through their gateway;
 # everything between two users goes through the hop (circuit, media relay).
 #
@@ -20,7 +21,7 @@
 
 x-app-lab-gw: &app-lab-gw
   build:
-    context: .
+    context: ${PP_NODE_PACKAGING:-../../../pp-node/packaging/pp-node}
     dockerfile: Dockerfile.hard-gw
   image: pp-hard-gw:local
   cap_add: [NET_ADMIN]
@@ -29,7 +30,7 @@ x-app-lab-gw: &app-lab-gw
 
 x-app-lab-user: &app-lab-user
   build:
-    context: .
+    context: ${PP_NODE_PACKAGING:-../../../pp-node/packaging/pp-node}
     dockerfile: Dockerfile.hard-peer
   image: pp-hard-peer:local
   # SYS_PTRACE: gdb in the container can take a hung probe's stacks (docker exec … gdb -p).

@@ -2,7 +2,7 @@
 """App lab: scripted users on the real app stack (pp-app-probe) over the real relay.
 
 Each user is one pp-app-probe process (its own profile dir) talking to the lab relay
-(packaging/pp-node/docker-compose.app-lab.yml) with the local hop as its only mesh seed. Scenarios
+(packaging/app-lab/docker-compose.app-lab.yml) with the local hop as its only mesh seed. Scenarios
 press the same buttons people press, the way they press them when a call will not get through:
 both calling at once, calling again and again, an app restart while ringing. Every scenario ends
 by checking nothing is left stuck and the call history says what happened.
@@ -18,7 +18,7 @@ uses); `smoke` is the lab-smoke set. --only, --tags and --changed add up; a run 
 (`pp_local_test.sh run --suite app` brings the lab up and runs this.)
 
 With --nat each user runs in its own container behind its own NAT gateway
-(packaging/pp-node/docker-compose.app-lab-nat.yml): no two users share a network, so everything
+(packaging/app-lab/docker-compose.app-lab-nat.yml): no two users share a network, so everything
 between them goes through the hop. `pp_local_test.sh run --suite app-nat` brings that up and runs it.
 """
 
