@@ -15,6 +15,8 @@
 #include "mesh/host/DisclosureGatedPeerLinks.h"
 #include "mesh/host/MeshPorts.h"
 
+#include <atomic>
+
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -69,6 +71,12 @@ public:
   bool Attached() const { return links_ != nullptr; }
 
   mesh::IChatPeerLinks* Links() const { return links_; }
+  /**
+   * Runs `fn` with the links on the io lane (the Attach's post_io): the caller never waits for the io lock, which the
+   * pump holds for a whole turn (#816). False, and nothing posted, without links or a lane (a test without Amp): the
+   * caller then does it in place. A task that runs after a Detach does nothing.
+   */
+  bool PostToLinks(std::function<void(mesh::IChatPeerLinks& links)> fn) const;
   IDirectMessageClient* DirectChat() const { return direct_chat_.get(); }
   IChatHistoryPeerClient* History() const { return history_.get(); }
   IChatBlobPeerClient* BlobClient() const;
@@ -116,6 +124,9 @@ private:
   std::unique_ptr<IDirectMessageClient> direct_chat_;
   PeerWarmMarks::PeerFn clear_warm_;
   PeerWarmMarks warm_marks_;
+  /** Attach's post_io (empty: none) and the token its posted tasks check (false from Detach on). */
+  WorkerPost post_io_;
+  std::shared_ptr<std::atomic<bool>> attached_ = std::make_shared<std::atomic<bool>>(false);
 };
 
 } // namespace pbr

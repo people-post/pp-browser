@@ -1241,7 +1241,23 @@ ThreadPeerLinkView MeshDeliveryOrchestrator::GetThreadPeerLink(const std::string
     view.path_kind = view.relay_available && !peer.empty() ? ThreadPeerPathKind::ViaRelay : ThreadPeerPathKind::Failed;
     return view;
   }
-  const mesh::MeshPeerLinkSnapshot snap = links->GetLinkSnapshot(peer);
+  // The UI's read (the chat header every 400 ms, each new message, the call screen) never waits for the io lock, which
+  // the pump holds for a whole turn (#816): the snapshot the lane read last, and a refresh posted for the next look.
+  // Without a lane (no Amp: tests, the relay-only stack) the links are read in place, as before.
+  mesh::MeshPeerLinkSnapshot snap;
+  const bool refreshing = transports_.PostToLinks([cache = peer_link_cache_, peer](mesh::IChatPeerLinks& lane_links) {
+    mesh::MeshPeerLinkSnapshot fresh = lane_links.GetLinkSnapshot(peer);
+    std::lock_guard lock(cache->mu);
+    cache->by_peer[peer] = std::move(fresh);
+  });
+  if (refreshing) {
+    std::lock_guard lock(peer_link_cache_->mu);
+    if (auto it = peer_link_cache_->by_peer.find(peer); it != peer_link_cache_->by_peer.end()) {
+      snap = it->second; // none yet: "no link" until the lane's first read, the next look (one poll at most)
+    }
+  } else {
+    snap = links->GetLinkSnapshot(peer);
+  }
   view.phase = snap.phase;
   view.has_direct_endpoint = snap.has_endpoint;
   view.carrier_backed = snap.carrier_backed;
@@ -2792,6 +2808,10 @@ void MeshDeliveryOrchestrator::DetachAmpTransports() {
     chat_sync_->SetPeerHistoryClient(nullptr);
   }
   card_service_.Attach(nullptr);
+  {
+    std::lock_guard lock(peer_link_cache_->mu);
+    peer_link_cache_->by_peer.clear(); // the next links start from nothing known
+  }
   transports_.Detach();
 }
 
