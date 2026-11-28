@@ -1738,7 +1738,14 @@ Roe<std::optional<CallSession>> CallSessionWorkflow::CommitRemoteJoin(const Call
   participant.state = CallParticipantState::Joined;
   participant.media.audio_muted = accept.audio_muted;
   participant.media.video_enabled = accept.video_enabled;
-  participant.joined_at = util::NowUnixMs();
+  // After every join this device holds for the call, its own included: the join order is never a tie (V021).
+  std::vector<std::optional<int64_t>> stamps_held;
+  if (auto joined = call_queries::JoinedParticipants(sessions_, accept.call_id)) {
+    for (const CallParticipant& p : *joined) {
+      stamps_held.push_back(p.joined_at);
+    }
+  }
+  participant.joined_at = CallSessionLogic::NextJoinStamp(util::NowUnixMs(), stamps_held);
   if (auto saved = sessions_.UpsertParticipant(participant); !saved) {
     return saved.error();
   }

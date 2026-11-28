@@ -98,6 +98,13 @@ public:
                                                 const std::string& identity);
   /** A joined entry the roster carries no stamp for: this device's receipt time (still earlier than later acceptors). */
   static int64_t LocalJoinStampFallback(const CallSession& session);
+  /**
+   * The stamp a join this device records gets (V050: the inviter stamps each join): `now_ms`, or one past the latest
+   * join stamp it holds for the call when that is not earlier. A join is never stamped at or before one this device
+   * already has, its own included, so "joined first", and so the sticky initiator (V021, SelectCallInitiator), is the
+   * order the joins came in, never the tie-break between equal stamps (the lower identity).
+   */
+  static int64_t NextJoinStamp(int64_t now_ms, const std::vector<std::optional<int64_t>>& stamps_held);
   /** Distinct invitees other than `local_identity` (empty ids skipped). */
   static size_t CountDistinctInvitees(const std::vector<std::string>& invitees, const std::string& local_identity);
   /** Roster entries (Invited) for co-invitees the roster does not list yet (V050 full invite roster). */
