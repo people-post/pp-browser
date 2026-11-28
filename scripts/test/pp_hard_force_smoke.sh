@@ -2,7 +2,7 @@
 # N-HARD-FORCE: isolated net_a / net_b peers; circuit + media via dual-homed hop.
 #
 # Prefer: ./scripts/test/pp_local_test.sh run --suite hard
-# See packaging/pp-node/HARD_LAB.md and docs/ops/TEST_STRATEGY.md
+# See pp-node's packaging/pp-node/HARD_LAB.md and docs/ops/TEST_STRATEGY.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

@@ -96,7 +96,7 @@ def above(capability):
 PATH_RULES = [
     # The lab itself: its driver, its stack and its probe.
     (("scripts/test/pp_app_lab.py", "scripts/test/app_lab_select.py", "scripts/test/pp_local_test.sh",
-      "packaging/pp-node/docker-compose.app-lab*", "packaging/pp-node/app-lab-*",
+      "scripts/test/pp_node_root.sh", "packaging/app-lab/*",
       "src/app/probes/app_probe/*"), ALL, "the app lab and its probe"),
     ((".github/workflows/lab-run.yml", ".github/workflows/lab-smoke.yml", ".github/workflows/lab-nightly.yml"),
      ("smoke",), "the lab's workflows"),
@@ -112,12 +112,10 @@ PATH_RULES = [
     (("capabilities/*",), "capability", "a capability folder: it and the capabilities above it"),
     (("src/feature/*", "src/foundation/*", "src/lib/storage/*", "src/domain/*", "src/app/Bootstrap.*"), ALL,
      "the app stack pp-app-probe runs (ProductStack, presenters, storage, config)"),
-    (("apps/node/*", "src/app/probes/call_probe/*", "packaging/pp-node/Dockerfile",
-      "packaging/pp-node/config.json.example"), ("node",),
-     "pp-node, the lab's seeds"),
-    (("packaging/pp-node/Dockerfile.hard-*", "packaging/pp-node/hard-gw-*"), ("mesh",),
-     "the NAT gateways (--suite app-nat)"),
-    (("src/app/*", "packaging/pp-node/*"), NONE, "the desktop app's shell and other node packaging"),
+    # pp-node itself (its code, packaging and NAT gateways) is pp-node's (people-post/pp-node): it changes here by
+    # its pin, in cmake/, which picks everything above.
+    (("src/app/probes/call_probe/*",), ("node",), "the call probe the node labs run"),
+    (("src/app/*",), NONE, "the desktop app's shell"),
 ]
 
 

@@ -2,8 +2,10 @@
 # Local test driver: unit / call-direct / pp-node hop (Docker) lifecycle.
 #
 # Owns Docker up/stop/clear. Individual smokes stay in scripts/test/pp_*_smoke.sh.
-# Default hop compose: packaging/pp-node/docker-compose.relay-smoke.yml
-# (do not run alongside packaging/pp-node/docker-compose.yml — same host ports).
+# Default hop compose: pp-node's packaging/pp-node/docker-compose.relay-smoke.yml
+# (do not run alongside its docker-compose.yml — same host ports). pp-node's packaging, compose files and node smokes
+# come from the pp-node checkout this tree builds pp-node from (scripts/test/pp_node_root.sh; PP_NODE_ROOT overrides);
+# the node image is built from the pp-node this tree compiled, staged in dist/pp-node/docker.
 #
 # Suites: unit | call | conflict | msg-call | node | cap | soak | chaos | call-hop | msg-call-hop | mix | hard | hard-w2 | hard-w3 | hard-w5 | dht | app | app-nat | all
 # --suite node stays cheap (L0/L1/fanout + N-CAP N=4). Stress is cap/soak/chaos.
@@ -19,23 +21,34 @@
 # --only / --tags / --changed pick app-lab scenarios (by name, by tag, by what a change touches; they add up);
 #   `list` shows them with their tags and needs no lab. Nothing picked: the lab is not started.
 #
-# See docs/ops/TEST_STRATEGY.md, packaging/pp-node/IMAGE_SMOKE.md, packaging/pp-node/HARD_LAB.md
+# See docs/ops/TEST_STRATEGY.md; pp-node's packaging/pp-node/IMAGE_SMOKE.md and HARD_LAB.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE_FILE="${PP_LOCAL_COMPOSE_FILE:-${ROOT}/packaging/pp-node/docker-compose.relay-smoke.yml}"
+# Absolute path required: compose treats unprefixed relative mounts as named volumes
+# (e.g. PP_LOCAL_BUILD_DIR=build → "undefined volume build/src/app/node").
+BUILD_DIR="$(cd "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}" 2>/dev/null && pwd || echo "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}")"  # list needs none
+# shellcheck source=pp_node_root.sh
+source "${ROOT}/scripts/test/pp_node_root.sh"
+NODE_ROOT="$(pp_node_root "${ROOT}" "${BUILD_DIR}" 2>/dev/null || true)"  # list needs none either
+DOCKER_CONTEXT="${ROOT}/dist/pp-node/docker"
+# pp-node's compose files build the node image from this tree's staged context, and its node smokes run this
+# build's probe and node.
+export PP_NODE_DOCKER_CONTEXT="${DOCKER_CONTEXT}"
+export PP_NODE_PROBE_BIN="${PP_NODE_PROBE_BIN:-${BUILD_DIR}/src/app/node/pp-node-probe}"
+export PP_NODE_BIN="${PP_NODE_BIN:-${BUILD_DIR}/src/app/node/pp-node}"
+export PP_CALL_PROBE_BIN="${PP_CALL_PROBE_BIN:-${BUILD_DIR}/src/app/node/pp-call-probe}"  # this tree's call smokes too
+NODE_PACKAGING="${NODE_ROOT:-${ROOT}/../pp-node}/packaging/pp-node"
+export PP_NODE_PACKAGING="${NODE_PACKAGING}"  # the app lab's NAT gateways build from it
+COMPOSE_FILE="${PP_LOCAL_COMPOSE_FILE:-${NODE_PACKAGING}/docker-compose.relay-smoke.yml}"
 COMPOSE_PROJECT="${PP_LOCAL_COMPOSE_PROJECT:-pp-local-test}"
-DOGFOOD_COMPOSE="${PP_LOCAL_DOGFOOD_COMPOSE:-${ROOT}/packaging/pp-node/docker-compose.yml}"
-HARD_COMPOSE_FILE="${PP_HARD_COMPOSE_FILE:-${ROOT}/packaging/pp-node/docker-compose.hard-lab.yml}"
+DOGFOOD_COMPOSE="${PP_LOCAL_DOGFOOD_COMPOSE:-${NODE_PACKAGING}/docker-compose.yml}"
+HARD_COMPOSE_FILE="${PP_HARD_COMPOSE_FILE:-${NODE_PACKAGING}/docker-compose.hard-lab.yml}"
 HARD_COMPOSE_PROJECT="${PP_HARD_COMPOSE_PROJECT:-pp-hard-lab}"
 HARD_STATUS_URL="${PP_HARD_STATUS_URL:-http://127.0.0.1:18618}"
 HARD_HOP_CONTAINER="${PP_HARD_HOP_CONTAINER:-pp-hard-lab-hop}"
 HOP_CONTAINER="${PP_LOCAL_HOP_CONTAINER:-pp-node-relay-smoke-hop}"
 STATUS_URL="${PP_NODE_STATUS_URL:-http://127.0.0.1:18518}"
-# Absolute path required: compose treats unprefixed relative mounts as named volumes
-# (e.g. PP_LOCAL_BUILD_DIR=build → "undefined volume build/src/app/node").
-BUILD_DIR="$(cd "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}" 2>/dev/null && pwd || echo "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}")"  # list needs none
-DOCKER_CONTEXT="${ROOT}/dist/pp-node/docker"
 READY_FILE="${PP_CALL_PROBE_READY_FILE:-/tmp/pp-call-probe.ready}"
 # gtest_discover_tests names are PascalCase fixture names (ctest -R is case-sensitive).
 CTEST_REGEX='CallMediaDirect|MediaRelayService|CircuitCallMedia|CircuitMediaRelay|CircuitRelayService|CallLifecycle|CallTxOnly|CallListenAddrs|CallAnswererKick|CallDirectPathTest|InboundSfuAttachIgnoredWhenStatus|AmpDirectChat'
@@ -117,8 +130,14 @@ need_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "missing command: $1"
 }
 
+# Every command but list runs pp-node's packaging or smokes.
+need_node_root() {
+  [[ -n "${NODE_ROOT}" ]] || NODE_ROOT="$(pp_node_root "${ROOT}" "${BUILD_DIR}")" || die "no pp-node checkout"
+}
+
 compose() {
   need_cmd docker
+  need_node_root
   docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "$@"
 }
 
@@ -175,8 +194,7 @@ ensure_docker_context() {
     return 0
   fi
   die "missing ${DOCKER_CONTEXT}/Dockerfile and ${DESKTOP_NODE}
-Build pp-node in ${BUILD_DIR}, or package the node image (Ubuntu 24.04 family):
-  bash scripts/platform/pp_node_package_linux.sh all"
+Build pp-node in ${BUILD_DIR} (this tree builds it from pp-node's pin): $(basename "$0") build"
 }
 
 cmake_build_probes() {
@@ -196,8 +214,9 @@ STAGED_NODE="${DOCKER_CONTEXT}/pp-node"
 
 stage_hop_packaging() {
   mkdir -p "${DOCKER_CONTEXT}"
-  local pkg_cfg="${ROOT}/packaging/pp-node/config.json.example"
-  local pkg_df="${ROOT}/packaging/pp-node/Dockerfile"
+  need_node_root
+  local pkg_cfg="${NODE_PACKAGING}/config.json.example"
+  local pkg_df="${NODE_PACKAGING}/Dockerfile"
   local staged_cfg="${DOCKER_CONTEXT}/config.json.example"
   local staged_df="${DOCKER_CONTEXT}/Dockerfile"
   if [[ ! -f "${staged_cfg}" ]] || ! cmp -s "${pkg_cfg}" "${staged_cfg}"; then
@@ -231,7 +250,7 @@ stage_hop_binary_if_newer() {
 
 wait_healthz() {
   export PP_NODE_STATUS_URL="${STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_image_smoke.sh" --status-url "${STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_image_smoke.sh" --status-url "${STATUS_URL}"
 }
 
 cmd_up() {
@@ -325,8 +344,8 @@ run_call() {
   bash "${ROOT}/scripts/test/pp_call_direct_smoke.sh"
 }
 
-APP_LAB_COMPOSE="${ROOT}/packaging/pp-node/docker-compose.app-lab.yml"
-APP_LAB_NAT_COMPOSE="${ROOT}/packaging/pp-node/docker-compose.app-lab-nat.yml"
+APP_LAB_COMPOSE="${ROOT}/packaging/app-lab/docker-compose.app-lab.yml"
+APP_LAB_NAT_COMPOSE="${ROOT}/packaging/app-lab/docker-compose.app-lab-nat.yml"
 APP_LAB_NAT=0  # --suite app-nat: users behind their own NATs
 
 # The relay backend's checkout: its local stack is the lab's two relays. Default: beside the main checkout (a
@@ -515,7 +534,7 @@ run_ledger() {
   need_cmd cmake
   cmake --build "${BUILD_DIR}" --target pp-node -j
   echo "=== suite ledger (N-LEDGER: pp-node as pp-ledger relay, then miner; local processes) ==="
-  PP_LOCAL_BUILD_DIR="${BUILD_DIR}" bash "${ROOT}/scripts/test/pp_node_ledger_smoke.sh" all
+  PP_LOCAL_BUILD_DIR="${BUILD_DIR}" bash "${NODE_ROOT}/scripts/test/pp_node_ledger_smoke.sh" all
 }
 
 run_conflict() {
@@ -535,9 +554,9 @@ run_node() {
   cmd_up
   echo "=== suite node (L0/L1/N-FANOUT/N-CAP N=4) ==="
   export PP_NODE_STATUS_URL="${STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_relay_smoke.sh" --status-url "${STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_fanout_smoke.sh" --status-url "${STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_cap_smoke.sh" --status-url "${STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_relay_smoke.sh" --status-url "${STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_fanout_smoke.sh" --status-url "${STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_cap_smoke.sh" --status-url "${STATUS_URL}"
 }
 
 run_cap() {
@@ -547,8 +566,8 @@ run_cap() {
   export PP_NODE_STATUS_URL="${STATUS_URL}"
   export PP_NODE_CAP_SWEEP="${PP_NODE_CAP_SWEEP:-4,8,12,16}"
   export PP_NODE_PROBE_BRIDGES="${PP_NODE_PROBE_BRIDGES:-4,8}"
-  bash "${ROOT}/scripts/test/pp_node_cap_smoke.sh" --status-url "${STATUS_URL}" --sweep "${PP_NODE_CAP_SWEEP}"
-  bash "${ROOT}/scripts/test/pp_node_circuit_cap_smoke.sh" --status-url "${STATUS_URL}" --bridges "${PP_NODE_PROBE_BRIDGES}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_cap_smoke.sh" --status-url "${STATUS_URL}" --sweep "${PP_NODE_CAP_SWEEP}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_circuit_cap_smoke.sh" --status-url "${STATUS_URL}" --bridges "${PP_NODE_PROBE_BRIDGES}"
 }
 
 run_soak() {
@@ -556,7 +575,7 @@ run_soak() {
   cmd_up
   echo "=== suite soak (N-SOAK ${PP_NODE_SOAK_SEC:-120}s) ==="
   export PP_NODE_STATUS_URL="${STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_soak_smoke.sh" --status-url "${STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_soak_smoke.sh" --status-url "${STATUS_URL}"
 }
 
 run_chaos() {
@@ -564,7 +583,7 @@ run_chaos() {
   cmd_up
   echo "=== suite chaos (N-CHAOS) ==="
   export PP_NODE_STATUS_URL="${STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_chaos_smoke.sh" --status-url "${STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_chaos_smoke.sh" --status-url "${STATUS_URL}"
 }
 
 run_call_hop() {
@@ -715,7 +734,7 @@ cmd_run() {
       app_lab_compose stop || true
     elif [[ "${SUITE}" == "hard-w5" ]]; then
       echo "hard-lab-cgnat compose stop project=pp-hard-lab-cgnat"
-      docker compose -p pp-hard-lab-cgnat -f "${ROOT}/packaging/pp-node/docker-compose.hard-lab-cgnat.yml" stop || true
+      docker compose -p pp-hard-lab-cgnat -f "${NODE_PACKAGING}/docker-compose.hard-lab-cgnat.yml" stop || true
     elif [[ "${SUITE}" == "hard" || "${SUITE}" == "hard-w2" || "${SUITE}" == "hard-w3" ]]; then
       echo "hard-lab compose stop project=${HARD_COMPOSE_PROJECT}"
       hard_compose stop

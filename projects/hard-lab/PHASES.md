@@ -1,6 +1,6 @@
 # Hard lab — phases
 
-Ordering only. Ladder detail: [HARD_LAB.md](../../packaging/pp-node/HARD_LAB.md). Status: [CURRENT_STATE.md](CURRENT_STATE.md).
+Ordering only. Ladder detail: [HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md). Status: [CURRENT_STATE.md](CURRENT_STATE.md).
 
 ## h0 — Docs + ownership
 

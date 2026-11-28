@@ -7,7 +7,14 @@ Two release trains share this monorepo but ship independently ([release-compatib
 | Train | Release branch | Tags | Workflow | Publishes |
 |-------|----------------|------|----------|-----------|
 | **App** | `release/app-X.Y` | `vX.Y.Z-rc.<n>`, `vX.Y.Z` | [`release.yml`](../../.github/workflows/release.yml) (+ [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml)) | macOS DMG, Windows NSIS, Android APK → GitHub Release; iOS → TestFlight |
-| **Node** | `release/node-X.Y` | `pp-node/vX.Y.Z-rc.<n>`, `pp-node/vX.Y.Z` | [`release-pp-node.yml`](../../.github/workflows/release-pp-node.yml) | Linux tarball + GHCR image → GitHub Release `pp-node …` |
+| **Node** | [pp-node](https://github.com/people-post/pp-node)'s `release/X.Y` | `vX.Y.Z-rc.<n>`, `vX.Y.Z` | pp-node's [`release.yml`](https://github.com/people-post/pp-node/blob/main/.github/workflows/release.yml) | Linux tarball + GHCR image → pp-node's GitHub Release |
+
+**pp-node releases from its own repo** since 2026-11-28 (capability-repos CR027, CR028): the same train, with pp-node's
+names — a candidate is `vX.Y.Z-rc.<n>` on `release/X.Y`, the release `vX.Y.Z` on its commit, continuing the
+`pp-node/v10` line here (the next is v10.1.0); the image is still `ghcr.io/<owner>/pp-node`. Between releases this
+repo pins pp-node at `vX.Y.Z-dev.<n>` tags on its main, which never start a release. pp-browser's
+`release/node-10.0` keeps its own `release-pp-node.yml` for a 10.0.x fix. Below, the node train as it ran here:
+pp-node's workflow follows it, with those names.
 
 When [macOS signing secrets](MACOS_SIGNING.md#github-repository-secrets) are configured, app release CI code-signs and notarizes the macOS DMG. Until then, macOS artifacts ship unsigned (Gatekeeper override required). **Full setup guide:** [MACOS_SIGNING.md](MACOS_SIGNING.md).
 
@@ -97,12 +104,12 @@ Uses `-DPP_BROWSER_PACKAGED_BUILD=ON`. For a release (`vX.Y.Z`) only `guard` and
 
 ### Node workflow (`pp-node/v*`)
 
-[`release-pp-node.yml`](../../.github/workflows/release-pp-node.yml), for a candidate or an internal build:
+[`release-pp-node.yml`](https://github.com/people-post/pp-node/blob/main/.github/workflows/release.yml), for a candidate or an internal build:
 
 - `guard`: the tag form and release branch, or (Run workflow) that the ref is on main
-- Ubuntu 24.04 build (`-DPP_BROWSER_HEADLESS=ON`) via [`scripts/platform/pp_node_package_linux.sh`](../../scripts/platform/pp_node_package_linux.sh)
+- Ubuntu 24.04 build (`-DPP_BROWSER_HEADLESS=ON`) via [`scripts/platform/pp_node_package_linux.sh`](https://github.com/people-post/pp-node/blob/main/scripts/platform/pp_node_package_linux.sh)
 - Push `ghcr.io/<owner>/pp-node:<tag version>` and `:v<tag version>`
-- L0 HTTP smoke ([IMAGE_SMOKE.md](../../packaging/pp-node/IMAGE_SMOKE.md))
+- L0 HTTP smoke ([IMAGE_SMOKE.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/IMAGE_SMOKE.md))
 - Candidate: GitHub prerelease `pp-node X.Y.Z-rc.<n>` with the Linux tarball. Internal build: the `node-internal/…` tag
 
 For a release (`pp-node/vX.Y.Z`) only `guard` and `promote` run.
@@ -148,7 +155,7 @@ docker run --rm -it \
   ghcr.io/people-post/pp-node:0.1.0
 ```
 
-Deploy overlays: [CONFIGURATION.md](CONFIGURATION.md#pp-node-deploy-overlays). Local compose / L0–L1 smoke: [IMAGE_SMOKE.md](../../packaging/pp-node/IMAGE_SMOKE.md), [BUILD.md](BUILD.md#headless-mesh-node-pp-node).
+Deploy overlays: [CONFIGURATION.md](CONFIGURATION.md#pp-node-deploy-overlays). Local compose / L0–L1 smoke: [IMAGE_SMOKE.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/IMAGE_SMOKE.md), [BUILD.md](BUILD.md#headless-mesh-node-pp-node).
 
 ## macOS code signing and notarization
 
@@ -205,7 +212,7 @@ PP_BROWSER_RELEASE_VERSION=0.0.0-local bash scripts/platform/pp_node_package_lin
 
 - [ ] The commit is on **`release/node-X.Y`**
 - [ ] Node-relevant change since the last tag: `./scripts/dev/pp_node_closure.sh --build <dir>` (build-derived: closure files changed since the newest `pp-node/v*` tag + sibling pin bumps; info only)
-- [ ] Local L0 (and L1/L2 N-FANOUT if probe built) green — [IMAGE_SMOKE.md](../../packaging/pp-node/IMAGE_SMOKE.md)
+- [ ] Local L0 (and L1/L2 N-FANOUT if probe built) green — [IMAGE_SMOKE.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/IMAGE_SMOKE.md)
 - [ ] GHCR package visibility set if public pulls are required
 - [ ] Protocol/compat note if this release breaks older apps
 
@@ -249,6 +256,6 @@ Each product's release that ships into the field gets a branch cut from `main`, 
 | Intel macOS / universal binary | GHA `macos-15` is arm64 only |
 | Linux `.deb` / AppImage (GUI) | Not targeted |
 | `pp-node` multi-arch (`linux/arm64`) | amd64 only for now |
-| L1 / L2 N-FANOUT / N-CAP in release CI | Local scripts done; CI optional — [IMAGE_SMOKE.md](../../packaging/pp-node/IMAGE_SMOKE.md) |
+| L1 / L2 N-FANOUT / N-CAP in release CI | Local scripts done; CI optional — [IMAGE_SMOKE.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/IMAGE_SMOKE.md) |
 | Auto-update channel | Separate effort |
 | iOS IPA on the GitHub Release | Candidates go to TestFlight ([IOS_BUILD.md](IOS_BUILD.md)); the IPA is a 14-day Actions artifact only |

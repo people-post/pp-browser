@@ -2,7 +2,7 @@
 # Wave 3 hard-lab discovery: N-HARD-STALE-ADDR / N-HARD-SEED-ONLY.
 #
 # Prefer: ./scripts/test/pp_local_test.sh run --suite hard-w3
-# See packaging/pp-node/HARD_LAB.md and docs/ops/TEST_STRATEGY.md
+# See pp-node's packaging/pp-node/HARD_LAB.md and docs/ops/TEST_STRATEGY.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

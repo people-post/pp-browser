@@ -96,14 +96,13 @@ class PathTableTest(unittest.TestCase):
         for path in ("src/feature/product/ProductMesh.cpp", "src/feature/presenters/CallPresenter.cpp",
                      "src/foundation/data/Paths.cpp", "src/lib/storage/SqliteThreadStore.cpp", "src/app/Bootstrap.cpp",
                      "src/app/probes/app_probe/main.cpp", "scripts/test/pp_app_lab.py",
-                     "packaging/pp-node/docker-compose.app-lab.yml", "packaging/pp-node/app-lab-tls/proxy.js",
+                     "packaging/app-lab/docker-compose.app-lab.yml", "packaging/app-lab/app-lab-tls/proxy.js",
                      "somewhere/new.txt"):
             self.assertEqual(self.tags(path), EVERYTHING, path)
 
     def test_seeds_gateways_and_workflows(self):
-        self.assertEqual(self.tags("apps/node/src/app/node/NodeBootstrap.cpp"), {"node"})
-        self.assertEqual(self.tags("packaging/pp-node/Dockerfile"), {"node"})
-        self.assertEqual(self.tags("packaging/pp-node/Dockerfile.hard-gw"), {"mesh"})
+        self.assertEqual(self.tags("src/app/probes/call_probe/main.cpp"), {"node"})
+        self.assertEqual(self.tags("cmake/PpPins.cmake"), EVERYTHING, "a pp-node pin bump")
         self.assertEqual(self.tags(".github/workflows/lab-smoke.yml"), {"smoke"})
         self.assertEqual(self.tags("./docs/x.md"), set())
 

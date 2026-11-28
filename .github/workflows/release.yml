@@ -1,6 +1,7 @@
 name: release
 
-# App releases (release-compatibility DESIGN § Branches and tags, docs/ops/RELEASE.md). pp-node: release-pp-node.yml.
+# App releases (release-compatibility DESIGN § Branches and tags, docs/ops/RELEASE.md). pp-node's are its own repo's
+# (people-post/pp-node, release.yml); pp-browser's release/node-X.Y branches keep the old release-pp-node.yml.
 #
 # - vX.Y.Z-rc.<n> on release/app-X.Y: a release candidate. Built once, with its final version X.Y.Z: macOS DMG,
 #   Windows installer, Android APK and the TestFlight upload (ios-testflight.yml); a GitHub prerelease holds the files.

@@ -3,13 +3,19 @@
 # tables fill, the seed stops; every Node must then find every other Node's record by lookup.
 # N-DHT-CALL: a product-stack callee publishes while the seed is up; with the seed down the caller
 # finds it through the DHT and calls it at that address only (it is handed a dead one).
-# Design: pp-cpp-mesh docs/DHT.md § 5. Compose: packaging/pp-node/docker-compose.dht-lab.yml.
+# Design: pp-cpp-mesh docs/DHT.md § 5. Compose: pp-node's packaging/pp-node/docker-compose.dht-lab.yml.
 #
 # Usage: pp_dht_lab_smoke.sh [--keep]   (pp_local_test.sh --suite dht stages pp-node:local first)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE_FILE="${ROOT}/packaging/pp-node/docker-compose.dht-lab.yml"
+# pp-node's compose file (the checkout this tree builds pp-node from); the controller script is this tree's.
+# shellcheck source=pp_node_root.sh
+source "${ROOT}/scripts/test/pp_node_root.sh"
+NODE_ROOT="$(pp_node_root "${ROOT}" "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}")"
+COMPOSE_FILE="${NODE_ROOT}/packaging/pp-node/docker-compose.dht-lab.yml"
+export PP_NODE_DOCKER_CONTEXT="${PP_NODE_DOCKER_CONTEXT:-${ROOT}/dist/pp-node/docker}"
+export PP_DHT_LAB_SCRIPT_DIR="${PP_DHT_LAB_SCRIPT_DIR:-${ROOT}/scripts/test}"
 NODES="${PP_DHT_LAB_NODES:-12}"
 K="${PP_DHT_LAB_K:-3}"
 SHARE_DIR="${PP_DHT_LAB_SHARE_DIR:-/tmp/pp-dht-lab-share}"
