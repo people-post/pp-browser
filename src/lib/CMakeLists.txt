@@ -1,6 +1,6 @@
 include(PpBrowserBase)
 
-# Lib peers (strict independence). people, net, social, delivery, pricing, media, messaging, calls and broadcast are capability folders (capabilities/, CR022), added first.
+# Lib peers (strict independence). people, net, content, social, delivery, pricing, media, messaging, calls and broadcast are capability folders (capabilities/, CR022), added first.
 
 set(_pp_lib_peers
   pp_lib_people

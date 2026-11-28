@@ -51,6 +51,7 @@ pp_browser_add_lib_library(pp_lib_messaging
     PeerDisplayResolver.cpp
   PUBLIC_LIBS
     pp_lib_delivery
+    pp_lib_content
     pp_lib_people
     pp_lib_net
     pp_foundation_error

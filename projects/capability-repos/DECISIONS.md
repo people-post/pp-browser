@@ -115,7 +115,9 @@ part of messaging.
 ## CR009 — Posts and content are one capability, below messaging
 
 **Date:** 2026-10-30  
-**Status:** accepted
+**Status:** accepted; amended by [CR029](#cr029--two-axes-audience-layers-and-planes-below-thin-products) (2026-11-28):
+content is the records plane's, a capability of its own (`capabilities/content`) below messaging and posts; social is
+posts
 
 **Context:** `lib/posts` depends only on crypto; `lib/content` (the content store) is used by posts and by
 messaging's attachments. Neither had a place in the plan.

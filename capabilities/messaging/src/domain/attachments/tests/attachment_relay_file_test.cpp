@@ -13,7 +13,7 @@
 #include "foundation/sockets/testing/ScriptedHttpServer.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/error/AppError.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/testing/InMemoryDeliveryStore.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"

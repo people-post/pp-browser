@@ -1,9 +1,10 @@
 # The profile's content store (projects/content-cas C012): content-addressed private and public
 # realms (CasStore over the IObjectIndex port; its SQLite one is the app's storage, CR024), the
-# library, private content by hash. Chat attachment policy (views, suppression, the RAM cache)
-# stays in messaging; features wire the two.
+# library, private content by hash; and the attachment content cipher (CR029). Chat attachment
+# policy (views, suppression, the RAM cache) stays in messaging; features wire the two.
 pp_browser_add_lib_library(pp_lib_content
   SOURCES
+    AttachmentContentCipher.cpp
     CasLibrary.cpp
     CasStore.cpp
     PrivateContent.cpp
