@@ -25,4 +25,4 @@ Examples:
 python3 scripts/dev/fake_blob_server.py --port 8767
 ```
 
-Doctrine / purpose IDs: [docs/architecture/TESTING.md](../docs/architecture/TESTING.md), [docs/ops/TEST_STRATEGY.md](../docs/ops/TEST_STRATEGY.md). Hard lab: [packaging/pp-node/HARD_LAB.md](../packaging/pp-node/HARD_LAB.md).
+Doctrine / purpose IDs: [docs/architecture/TESTING.md](../docs/architecture/TESTING.md), [docs/ops/TEST_STRATEGY.md](../docs/ops/TEST_STRATEGY.md). Hard lab: [packaging/pp-node/HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md).
