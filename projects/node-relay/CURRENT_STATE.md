@@ -9,7 +9,7 @@ Design written ([DESIGN.md](DESIGN.md)); NR001–NR011 accepted by Hongwei (NR00
 - **NR1:** the protocol is drafted in pp-specs `contracts/relay/` ([pp-specs #4](https://github.com/people-post/pp-specs/pull/4),
   ready, waiting for review). Its vectors come with NR3 and NR4.
 - **NR2 done** (#804, merged 2026-11-27). A node's services are chosen at compile time
-  ([`cmake/PpNodeServices.cmake`](../../cmake/PpNodeServices.cmake)). `pp-node` (preset `node`: `ledger`) and
+  ([`cmake/PpNodeServices.cmake`](https://github.com/people-post/pp-node/blob/main/cmake/PpNodeServices.cmake)). `pp-node` (preset `node`: `ledger`) and
   `pp-node-plus` (preset `plus`: `ledger`, `relay`) are the two we build; any other set reports `custom`. The relay
   capability (`capabilities/relay/`, `relay::RelayService`) is empty. `/status` carries `edition`, `services` and
   `dormant`. CI's `node-editions` job builds both presets headless and the default node with no service and with each

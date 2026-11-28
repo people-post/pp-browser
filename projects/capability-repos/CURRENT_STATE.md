@@ -207,7 +207,17 @@
      from `PP_APP_ROOT` and `PP_CAPABILITIES_DIR`, `cmake/PpCoreDependencies.cmake`). Here, in review: pp-browser
      pins it (`cmake/PpCore.cmake`), builds the five from the pin and drops its copies, their cmake helpers and the
      vendored curl, zlib and googletest; its own capabilities' table for the standalone builds is
-     `cmake/PpBrowserCapabilities.cmake`. Next: pp-ledger-apps pins it for the operator app.
+     `cmake/PpBrowserCapabilities.cmake`. Done since: pp-browser pins v0.1.3 (#818, #822); pp-ledger-apps pins it for
+     the operator app (#31, #32).
+   - **The pp-node repo, 2026-11-28 (Hongwei: now, not after NR3, whose second half waits on pp-specs #4):**
+     [people-post/pp-node](https://github.com/people-post/pp-node) created (public) with pp-node's history (apps/node
+     and its earlier src/app/node, capabilities/relay and ledger, packaging/pp-node, the node scripts,
+     release-pp-node.yml, projects/node-relay); it builds, tests and packages on its own (#1). Its versions are plain
+     `vX.Y.Z`, continuing pp-browser's `pp-node/v10` line; the first pin is `v10.1.0-rc.0`. Here, in review: pp-browser
+     pins it (`cmake/PpNode.cmake`) and builds pp-node from the pin, its copies of apps/node, relay, ledger and their
+     cmake gone, the node-editions CI job pp-node's now. Next, as decided: pp-browser's labs use the pinned pp-node's
+     packaging and its node scripts go; then node releases come from pp-node (its secrets, the fleet's change drafted
+     for Leo), past releases staying here.
    - Before that note: P4 (CR027) after node-relay's mailbox works: **pp-cpp-core** first (base, the shared product base, people, net,
    node; the operator app's relay certificate code is its first new use), then the **pp-node** repo (the app, both editions,
    the add-ons, its packaging and release) rather than moving code still being built.
