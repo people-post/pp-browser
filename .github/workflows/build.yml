@@ -240,7 +240,11 @@ jobs:
 
   lint:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
+    # !cancelled() and the changes job's result: the nightly gate it needs is skipped on PRs and pushes, and a skip
+    # passes down to every job whose condition checks no status (every build skipped while required stayed green).
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -287,7 +291,9 @@ jobs:
 
   build:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.code == 'true'
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true')
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -574,7 +580,9 @@ jobs:
   ios:
     needs: changes
     # Fork PRs never reach the self-hosted Mac: their code would run on it.
-    if: needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.apple == 'true') && github.event.pull_request.head.repo.full_name == github.repository))
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.apple == 'true') && github.event.pull_request.head.repo.full_name == github.repository)))
     runs-on: ${{ fromJSON(vars.CI_MAC_BUILD_LABELS || '"macos-15"') }}
     timeout-minutes: 90
     env:
@@ -649,7 +657,9 @@ jobs:
 
   android:
     needs: changes
-    if: needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.android == 'true')))
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.android == 'true'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -796,7 +806,9 @@ jobs:
   # saved here) serves most objects.
   capabilities:
     needs: changes
-    if: needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.calls_standalone == 'true')))
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.calls_standalone == 'true'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -852,7 +864,9 @@ jobs:
   # Then the default node's size budget (binary and image), and each image's L0 smoke. Images are built here, not pushed.
   node-editions:
     needs: changes
-    if: needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.node_editions == 'true')))
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.node_editions == 'true'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -968,9 +982,18 @@ jobs:
       - name: Every job passed or was skipped
         env:
           RESULTS: ${{ toJSON(needs) }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          BUILD: ${{ needs.build.result }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' >/dev/null
+          # Code changed, yet nothing built: a skip passed down where none was meant (2026-11-28: a skipped nightly gate
+          # skipped every build of every PR and main push while this job stayed green). The nightly (code empty) builds too.
+          if [ "$CHANGES" = success ] && [ "$CODE" != false ] && [ "$BUILD" = skipped ]; then
+            echo "::error::code changed but the build job was skipped"
+            exit 1
+          fi
 
   # The nightly's word reaches a person: a failing nightly opens the issue "Nightly build fails on main" (or comments
   # on the open one) with the jobs that failed; the next nightly that passes closes it.
