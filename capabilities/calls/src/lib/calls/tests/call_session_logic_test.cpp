@@ -587,5 +587,15 @@ TEST(CallSessionLogicTest, MatchesGroupOrigin) {
   EXPECT_TRUE(ThreadMatchesActiveCall(group, session, {}));
 }
 
+// V021 / V050: a join is stamped after every join the device holds, so "joined first" is never a tie of one millisecond
+// (the inviter's own start and the first accept on a fast device), broken by the lower identity.
+TEST(CallSessionLogicTest, AJoinIsStampedAfterEveryJoinHeld) {
+  EXPECT_EQ(CallSessionLogic::NextJoinStamp(1000, {}), 1000);
+  EXPECT_EQ(CallSessionLogic::NextJoinStamp(1000, {std::nullopt, 400, 900}), 1000) << "the clock is past them all";
+  EXPECT_EQ(CallSessionLogic::NextJoinStamp(1000, {1000}), 1001) << "the inviter's own stamp, in the same millisecond";
+  EXPECT_EQ(CallSessionLogic::NextJoinStamp(1000, {1000, 1001}), 1002) << "two joins in that millisecond already";
+  EXPECT_EQ(CallSessionLogic::NextJoinStamp(1000, {1005}), 1006) << "a stamp ahead of this clock (the roster's)";
+}
+
 } // namespace
 } // namespace pbr
