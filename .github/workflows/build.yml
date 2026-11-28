@@ -186,6 +186,9 @@ jobs:
               - *capability_base
             net: &net
               - *people
+            content: &content
+              - *capability_base
+              - 'capabilities/content/**'
             social: &social
               - *people
               - 'capabilities/social/**'
@@ -200,7 +203,7 @@ jobs:
               - 'capabilities/media/**'
             messaging: &messaging
               - *pricing
-              - *social
+              - *content
               - *media
               - 'capabilities/messaging/**'
             calls: &calls
@@ -431,7 +434,7 @@ jobs:
           fi
           skip=()
           if [ "$PP_IS_PR" = true ]; then
-            for capability in base product people net social delivery pricing media messaging calls broadcast node relay ledger; do
+            for capability in base product people net content social delivery pricing media messaging calls broadcast node relay ledger; do
               case "$PP_CHANGED_FILTERS" in
                 *"\"$capability\""*) ;;
                 *) skip+=("$capability") ;;

@@ -1,7 +1,7 @@
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "lib/people/DevicePeerId.h"
 #include "lib/people/CardKeys.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "domain/attachments/AttachmentContent.h"
 #include "foundation/crypto/AttachmentContentHash.h"
 #include "foundation/crypto/CryptoConstants.h"

@@ -1,6 +1,6 @@
 #include "lib/messaging/ChatAttachmentPrepare.h"
 
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "foundation/crypto/AttachmentContentHash.h"
 #include "lib/messaging/AttachmentCache.h"
 

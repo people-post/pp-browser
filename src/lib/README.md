@@ -16,7 +16,7 @@ two peers of one capability, or an edge against the order, may not — that cros
 | calls | [`capabilities/calls/src/lib/calls/`](../../capabilities/calls/src/lib/calls/) (CR022) | `pp_lib_calls` |
 | broadcast | [`capabilities/broadcast/src/lib/broadcast/`](../../capabilities/broadcast/src/lib/broadcast/) (CR022) | `pp_lib_broadcast` |
 | pricing | [`capabilities/pricing/src/lib/pricing/`](../../capabilities/pricing/src/lib/pricing/) (CR022) | `pp_lib_pricing` |
-| content | [`capabilities/social/src/lib/content/`](../../capabilities/social/src/lib/content/) (CR022) | `pp_lib_content` |
+| content | [`capabilities/content/src/lib/content/`](../../capabilities/content/src/lib/content/) (CR022, CR029) | `pp_lib_content` |
 | posts | [`capabilities/social/src/lib/posts/`](../../capabilities/social/src/lib/posts/) (CR022) | `pp_lib_posts` |
 | ai | `lib/ai/` | `pp_lib_ai` (+ conversation/mcp sublibs) |
 | storage | `lib/storage/` | `pp_lib_storage` — the app's storage: profile database and SQLite stores behind the capabilities' ports (CR024) |

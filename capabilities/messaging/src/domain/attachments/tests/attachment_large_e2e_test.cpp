@@ -17,7 +17,7 @@
 #include "domain/attachments/AttachmentFetch.h"
 #include "domain/attachments/AttachmentMetrics.h"
 #include "common/chat/MessagingLimits.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/delivery/ChatPayloadCodec.h"

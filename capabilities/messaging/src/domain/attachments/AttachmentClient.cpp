@@ -2,7 +2,7 @@
 
 #include "domain/attachments/ChatBlobRequest.h"
 #include "domain/attachments/RelayFileUrl.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
 #include "common/Logger.h"

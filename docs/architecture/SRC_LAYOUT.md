@@ -93,7 +93,8 @@ product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node
 |------------|-------|
 | people | `lib/people`, `domain/peers`, `common/directory` |
 | net | `lib/net`, `domain/registration` |
-| social | `lib/posts`, `lib/content` |
+| content | `lib/content` — the content store and the attachment cipher, on the records plane (CR029) |
+| social | `lib/posts` |
 | delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020) |
 | pricing | `lib/pricing` |
 | media | `lib/media`, `common/media_engine` — devices (`MediaDeviceArbiter`), hardware codecs, the media engine (`MediaEngine`) every realtime feature runs on (CR023 step 2) |
