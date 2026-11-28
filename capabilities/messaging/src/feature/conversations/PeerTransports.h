@@ -74,9 +74,10 @@ public:
   /**
    * Runs `fn` with the links on the io lane (the Attach's post_io): the caller never waits for the io lock, which the
    * pump holds for a whole turn (#816). False, and nothing posted, without links or a lane (a test without Amp): the
-   * caller then does it in place. A task that runs after a Detach does nothing.
+   * caller then does it in place. A task that runs after a Detach does nothing. `name` (a string literal) is what a
+   * slow lane turn is logged as (pp-cpp-amp's NamedTask).
    */
-  bool PostToLinks(std::function<void(mesh::IChatPeerLinks& links)> fn) const;
+  bool PostToLinks(const char* name, std::function<void(mesh::IChatPeerLinks& links)> fn) const;
   IDirectMessageClient* DirectChat() const { return direct_chat_.get(); }
   IChatHistoryPeerClient* History() const { return history_.get(); }
   IChatBlobPeerClient* BlobClient() const;

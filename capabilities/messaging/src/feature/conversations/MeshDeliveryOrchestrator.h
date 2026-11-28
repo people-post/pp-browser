@@ -547,15 +547,6 @@ private:
   /** The mesh transports (direct chat, history, blobs) and the peers' dial endpoints; after the
    *  pipeline their inbound handler feeds, so they go first. */
   PeerTransports transports_;
-  /**
-   * The last link snapshot per peer, as the io lane read it (GetThreadPeerLink): the UI reads this, never the links under
-   * the io lock (#816). Shared with the refresh tasks posted to the lane, so one still queued at teardown is safe.
-   */
-  struct PeerLinkCache {
-    std::mutex mu;
-    std::unordered_map<std::string, mesh::MeshPeerLinkSnapshot> by_peer;
-  };
-  std::shared_ptr<PeerLinkCache> peer_link_cache_ = std::make_shared<PeerLinkCache>();
   /** Amp-or-relay sends and their retries; outcomes come back to ApplySend* on a worker. */
   DeliveryOutbox outbox_;
   std::unique_ptr<ChatSyncWorkflow> chat_sync_;

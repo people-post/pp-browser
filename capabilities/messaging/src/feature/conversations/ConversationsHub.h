@@ -1133,12 +1133,13 @@ private:
   uint64_t lifecycle_foreground_id_ = 0;
   bool mesh_ready_ = false;
   std::atomic<bool> mesh_bringup_scheduled_{false};
-  /** MeshLinkCount(): written by an io tick on the lane (StartMeshLinkCountTick), read from any thread. */
+  /** MeshLinkCount(): written on the lane at each link-state change (StartMeshLinkState), read from any thread. */
   std::shared_ptr<std::atomic<size_t>> mesh_link_count_ = std::make_shared<std::atomic<size_t>>(0);
-  /** That tick's id on the running mesh's runtime (0: none). */
-  std::atomic<uint64_t> mesh_link_count_tick_{0};
-  void StartMeshLinkCountTick();
-  void StopMeshLinkCountTick();
+  /** The lane's link-state listener (0: none). */
+  std::atomic<uint64_t> mesh_link_state_listener_{0};
+  /** Turns on the lane's link-state publishing (the UI's link reads) and follows it for MeshLinkCount. */
+  void StartMeshLinkState();
+  void StopMeshLinkState();
   /** The mesh's slow-turn report (#816): a lane turn past kSlowMeshTurn is logged, at most once per 10 s. */
   void WatchMeshLaneTurns();
   std::atomic<bool> shutdown_requested_{false};
