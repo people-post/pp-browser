@@ -29,8 +29,11 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 # SQLite amalgamation: the app's chat storage (lib/storage) and, headless too, the relay's store (capabilities/relay).
 # EXCLUDE_FROM_ALL: built only for what links it, so the default pp-node never does.
-add_subdirectory("${PP_THIRD_PARTY_DIR}/sqlite"
-                 "${CMAKE_BINARY_DIR}/third_party/sqlite" EXCLUDE_FROM_ALL)
+# One sqlite3 target where pp-node's capabilities are built too (it vendors its own: the first added serves both).
+if(NOT TARGET sqlite3)
+  add_subdirectory("${PP_THIRD_PARTY_DIR}/sqlite"
+                   "${CMAKE_BINARY_DIR}/third_party/sqlite" EXCLUDE_FROM_ALL)
+endif()
 
 if(PP_BROWSER_HEADLESS)
   pp_configure_status("Headless deps ready (pp-cpp-core's curl and zlib, sqlite); skipping GUI third_party")

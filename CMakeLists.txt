@@ -103,6 +103,7 @@ endif()
 # library with its options, in dependency order.
 include(PpPins)
 include(PpCore)
+include(PpNode)
 include(ProductBranding)
 include(Platform)
 include(PpBrowserWarnings)
