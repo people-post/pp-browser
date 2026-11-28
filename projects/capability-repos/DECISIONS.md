@@ -730,3 +730,53 @@ nothing and can go now.
 
 **Consequences:** The split becomes a `git subtree split` of folders that already build alone. pp-browser keeps
 building pp-node until the move (its desktop tree builds `pp-node` as an extra target today).
+
+## CR029 — Two axes: audience layers and planes below thin products
+
+**Date:** 2026-11-28  
+**Status:** accepted (Hongwei, 2026-11-28: "I like your explanation, and agree with your suggestions"); a model, not
+yet mapped onto the code; amends how CR003 (realtime) and CR020 (delivery) are read
+
+**Context:** The next split after pp-node looked like calls, but it was not clear how calls relates to messaging,
+broadcast and social posts. The answer is taken from what the products are, not from today's code.
+
+**Decision:** Each product is one cell of two independent axes:
+
+| | **Known members** (conversation) | **Open audience** (publication) |
+|---|---|---|
+| **Records** (stored and forwarded: durable, reliable, ordered, synced) | messaging | social posts |
+| **Live** (a realtime media session: latency-bound, lossy, ends) | calls | broadcast |
+
+Calls shares the *conversation* with messaging and the *live plane* with broadcast, and nothing with posts; broadcast
+shares the *publication* with posts. So the axes are layers and the products are thin:
+
+```
+                       app — composition and UI only
+  messaging     calls         posts         broadcast       products: never depend on each other
+  └── conversation ──┘        └── publication ──┘           audience layers
+  records plane (delivery, outbox, sync, content)   live plane (devices and codecs, sessions, relays)
+                 identity · reachability · network
+```
+
+1. **A product depends on one audience layer and one plane** (and identity), never on another product. A product may
+   *use* the other plane for its own needs without becoming part of it: a call's invite and ringing are records
+   (offline devices, push); "live now" is a record; a voice message captures with the live plane's devices and travels
+   as a record.
+2. **Cross-product features live in a shared layer or the app:**
+   - **The conversation owns the timeline** (Hongwei agreed): typed entries from several writers — messages, call
+     summaries, membership changes. Messaging is its main writer, not its owner; calls writes there, never into
+     messaging.
+   - **Every call belongs to a conversation** (agreed); an ad-hoc call makes an implicit one, so members and keys
+     have one source.
+   - **One live-session type with roles** (agreed): a group call is everyone publishing, a broadcast one publisher and
+     many viewers; calls does not own fan-out, and broadcast does not depend on calls.
+   - **Audience replies are the publication's** (agreed): comments on a post and live chat on a broadcast are one idea,
+     gated by the author; "new from me" announcements are the publication's too, for posts and broadcast alike.
+   - Chat during a call is messaging in the same conversation, shown beside the call by the app.
+
+**Consequences:** No product leaves before the layers it needs are below it: calls needs the conversation layer and
+both planes; broadcast the publication layer and both planes. After that the cut can follow either axis — a realtime
+repo (live plane, calls, broadcast; the audience layers lower) or conversations and publications repos (both planes
+lower) — and by CR027 the second app that needs one of these products decides which, and when. Next: map today's
+capabilities onto the model and list the gaps (each an in-repo move, CR004).
+
