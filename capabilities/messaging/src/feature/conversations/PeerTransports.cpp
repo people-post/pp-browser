@@ -65,6 +65,8 @@ bool PeerTransports::Attach(mesh::IChatPeerLinks* links, std::function<void()> i
   }
   Detach();
   links_ = links;
+  post_io_ = post_io;
+  attached_ = std::make_shared<std::atomic<bool>>(true);
   BindWarmMarks();
   if (address_disclosure_) {
     people_links_ = std::make_unique<mesh::DisclosureGatedPeerLinks>(*links_, *address_disclosure_);
@@ -113,7 +115,21 @@ void PeerTransports::Detach() {
   account_card_.reset();
   people_links_.reset(); // after the transports that hold it
   warm_marks_.Reset();
+  attached_->store(false, std::memory_order_release); // tasks still queued on the lane touch nothing
+  post_io_ = nullptr;
   links_ = nullptr;
+}
+
+bool PeerTransports::PostToLinks(std::function<void(mesh::IChatPeerLinks& links)> fn) const {
+  if (!links_ || !post_io_ || !fn) {
+    return false;
+  }
+  post_io_([links = links_, attached = attached_, fn = std::move(fn)]() {
+    if (attached->load(std::memory_order_acquire)) {
+      fn(*links);
+    }
+  });
+  return true;
 }
 
 void PeerTransports::RegisterEndpoint(const std::string& peer_key, const std::string& multiaddr) {
@@ -198,8 +214,14 @@ void PeerTransports::WarmByKey(const std::string& peer_key) {
     return;
   }
   warm_marks_.Warm(peer_key, SteadyNowMs());
-  if (links_->GetLinkSnapshot(peer_key).has_endpoint) {
-    links_->EnsureAssociation(peer_key, [](mesh::IChatPeerLinks::LinkRoe) {});
+  // On the lane: opening a chat (or a call prefetch) runs on the UI thread, which must not wait for the io lock (#816).
+  const auto warm = [peer_key](mesh::IChatPeerLinks& links) {
+    if (links.GetLinkSnapshot(peer_key).has_endpoint) {
+      links.EnsureAssociation(peer_key, [](mesh::IChatPeerLinks::LinkRoe) {});
+    }
+  };
+  if (!PostToLinks(warm)) {
+    warm(*links_);
   }
 }
 
