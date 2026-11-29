@@ -1,6 +1,6 @@
 // Our relays before a profile opens (or after it closed): nothing is there, and what is asked of it says so instead of
 // dereferencing null; the preferred relay's lost registration is made again at once, then after a backoff.
-#include "feature/delivery/OurRelays.h"
+#include "feature/delivery/RelayAccess.h"
 
 #include <gtest/gtest.h>
 
@@ -14,7 +14,7 @@ std::string ErrorOf(const Roe<void>& result) {
 }
 
 TEST(OurRelaysTest, BeforeTheProfileOpensNothingIsThereAndChangesAreRefused) {
-  OurRelays relays;
+  RelayAccess relays;
   EXPECT_EQ(relays.Pins(), nullptr);
   EXPECT_EQ(relays.OtherRelayRegistrations(), nullptr);
   EXPECT_EQ(relays.MyRelays(), nullptr);
@@ -34,7 +34,7 @@ TEST(OurRelaysTest, BeforeTheProfileOpensNothingIsThereAndChangesAreRefused) {
 }
 
 TEST(OurRelaysTest, TheRegistrationClientIsNeverNullAndRefusesWhenNoneIsConfigured) {
-  OurRelays relays;
+  RelayAccess relays;
   const std::shared_ptr<IRegistrationClient> held = relays.Registration();
   ASSERT_NE(held, nullptr);
   EXPECT_EQ(held->Audience(), nullptr) << "nothing is signed for no relay";
@@ -43,7 +43,7 @@ TEST(OurRelaysTest, TheRegistrationClientIsNeverNullAndRefusesWhenNoneIsConfigur
 }
 
 TEST(OurRelaysTest, WithoutPortsMessagingIsNotUpAndNoAccountIsRegistered) {
-  OurRelays relays;
+  RelayAccess relays;
   EXPECT_FALSE(relays.MessagingReady());
   EXPECT_TRUE(relays.RegisteredAccountId().empty());
   relays.SetPorts({.messaging_ready = []() { return true; }, .registered_account_id = []() { return "account:me"; }});
@@ -52,7 +52,7 @@ TEST(OurRelaysTest, WithoutPortsMessagingIsNotUpAndNoAccountIsRegistered) {
 }
 
 TEST(OurRelaysTest, APreferredRegistrationLostAgainSoonIsMadeAgainAfterItsBackoff) {
-  OurRelays relays;
+  RelayAccess relays;
   const int64_t now = 10'000'000;
   EXPECT_TRUE(relays.PreferredHealDue(now)) << "the first loss: at once";
   const int64_t again = now + 1000;

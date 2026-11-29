@@ -123,19 +123,19 @@ std::string FormatExpiresDisplay(const std::string& iso) {
   return iso;
 }
 
-/** What our relays read of the hub's settings (OurRelays::Settings). */
-OurRelays::Settings OurRelaysSettings(const HubSettings& settings) {
-  return OurRelays::Settings{.relay = settings.relay,
-                             .relay_extra_base_urls = settings.relay_extra_base_urls,
-                             .directory = settings.directory,
-                             .registration = settings.registration,
-                             .account_locker_url = settings.account_locker_url,
-                             .client_compat_url = settings.client_compat_url,
-                             .llm_token_url = settings.llm_token_url,
-                             .developer_relays = settings.developer_relays,
-                             .org_first_use = settings.org_first_use,
-                             .org_relay_pending = settings.org_relay_pending,
-                             .org_relay_certificate_b64 = settings.org_relay_certificate_b64};
+/** What our relays read of the hub's settings (RelayAccess::Settings). */
+RelayAccess::Settings RelayAccessSettings(const HubSettings& settings) {
+  return RelayAccess::Settings{.relay = settings.relay,
+                               .relay_extra_base_urls = settings.relay_extra_base_urls,
+                               .directory = settings.directory,
+                               .registration = settings.registration,
+                               .account_locker_url = settings.account_locker_url,
+                               .client_compat_url = settings.client_compat_url,
+                               .llm_token_url = settings.llm_token_url,
+                               .developer_relays = settings.developer_relays,
+                               .org_first_use = settings.org_first_use,
+                               .org_relay_pending = settings.org_relay_pending,
+                               .org_relay_certificate_b64 = settings.org_relay_certificate_b64};
 }
 
 void FillRegistrationFields(ProfileIdentityView& view, const LocalIdentity& identity, const std::string& backend_url) {
@@ -155,7 +155,7 @@ void FillRegistrationFields(ProfileIdentityView& view, const LocalIdentity& iden
 
 ConversationsHub::ConversationsHub() {
   redirectLogger("ConversationsHub");
-  relays_.SetPorts(OurRelaysPorts());
+  relays_.SetPorts(RelayAccessPorts());
 }
 
 MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
@@ -275,7 +275,7 @@ void ConversationsHub::WireRelayAuthSigner() {
 }
 
 void ConversationsHub::UpdateOrgBackendClients(const HubSettings& settings) {
-  const pbr::OurRelays::Settings relay_settings = OurRelaysSettings(settings);
+  const RelayAccess::Settings relay_settings = RelayAccessSettings(settings);
   relays_.ApplyClients(relay_settings);
   if (account_locker_) {
     account_locker_->SetClient(relays_.Clients().Locker());
@@ -1085,11 +1085,11 @@ void ConversationsHub::PrefetchPeerReachability(const std::string& identity) {
 void ConversationsHub::OpenOurRelays(const HubSettings& settings) {
   // The pins, My relays (its list, seeded once from the deployment's relay and config) and our other relays'
   // registrations, before the clients are built (each signs for its relay's pin, MR007).
-  relays_.Open(OurRelaysSettings(settings), data_dir_, *identity_, MyRelaysPorts());
+  relays_.Open(RelayAccessSettings(settings), data_dir_, *identity_, MyRelaysPorts());
 }
 
-pbr::OurRelays::Ports ConversationsHub::OurRelaysPorts() {
-  pbr::OurRelays::Ports ports;
+RelayAccess::Ports ConversationsHub::RelayAccessPorts() {
+  RelayAccess::Ports ports;
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
   ports.messaging_ready = [this]() { return IsMessagingReady(); };
   ports.registration_card = [this]() { return RegistrationCard(); };
@@ -4490,7 +4490,7 @@ std::optional<RelayRegistrationRecord> ConversationsHub::PreferredRegistrationRe
 }
 
 MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
-  // The account's side of a change; the relays' (the probe, leave, the identity ports, changed) are OurRelays' own.
+  // The account's side of a change; the relays' (the probe, leave, the identity ports, changed) are RelayAccess' own.
   MyRelaysWorkflow::Ports ports;
   ports.main_device = [this]() { return IsMainDevice(); };
   ports.apply = [this]() {

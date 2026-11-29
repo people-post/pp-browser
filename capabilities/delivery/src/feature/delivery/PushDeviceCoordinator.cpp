@@ -5,7 +5,7 @@
 #include "common/Logger.h"
 #include "common/runtime/AppRuntime.h"
 #include "foundation/error/AppError.h"
-#include "feature/delivery/OurRelays.h"
+#include "feature/delivery/RelayAccess.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {
@@ -17,7 +17,7 @@ logging::Logger& PushLog() {
   return log;
 }
 
-PushDeviceRegistration MakeRegistration(const OurRelays& relays, const std::string& token) {
+PushDeviceRegistration MakeRegistration(const RelayAccess& relays, const std::string& token) {
   PushDeviceRegistration reg;
   reg.platform = IPushDeviceRegistrar::Instance().PlatformName();
   reg.device_id = IPushDeviceRegistrar::Instance().DeviceId();
@@ -59,7 +59,7 @@ Roe<void> PushDeviceCoordinator::UnregisterWith(IPushDeviceClient& client, const
   return result ? voip_result : result;
 }
 
-Roe<void> PushDeviceCoordinator::Register(OurRelays& relays) {
+Roe<void> PushDeviceCoordinator::Register(RelayAccess& relays) {
   // Registered whatever "Show notifications" says (P005 / P010): in the background a phone is
   // reached by push only, and calls ring with alerts off too; the setting hides message banners.
   if (!relays.MessagingReady() || relays.PushGate().Suspended()) {
@@ -89,7 +89,7 @@ Roe<void> PushDeviceCoordinator::Register(OurRelays& relays) {
   return RegisterWith(*client, reg, voip_token, voip_wanted);
 }
 
-Roe<void> PushDeviceCoordinator::RegisterOn(OurRelays& relays, const std::string& origin) {
+Roe<void> PushDeviceCoordinator::RegisterOn(RelayAccess& relays, const std::string& origin) {
   if (!relays.MessagingReady() || relays.PushGate().Suspended() || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
   }
@@ -111,7 +111,7 @@ Roe<void> PushDeviceCoordinator::RegisterOn(OurRelays& relays, const std::string
   return {};
 }
 
-Roe<void> PushDeviceCoordinator::UnregisterOn(OurRelays& relays, const std::string& origin) {
+Roe<void> PushDeviceCoordinator::UnregisterOn(RelayAccess& relays, const std::string& origin) {
   if (!relays.MessagingReady() || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
   }
@@ -132,7 +132,7 @@ Roe<void> PushDeviceCoordinator::UnregisterOn(OurRelays& relays, const std::stri
   return {};
 }
 
-Roe<void> PushDeviceCoordinator::Unregister(OurRelays& relays) {
+Roe<void> PushDeviceCoordinator::Unregister(RelayAccess& relays) {
   const std::shared_ptr<IPushDeviceClient> client = relays.PushDevices(); // held for the binding's call
   if (client == nullptr || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
@@ -151,7 +151,7 @@ Roe<void> PushDeviceCoordinator::Unregister(OurRelays& relays) {
   return UnregisterWith(*client, reg, IPushDeviceRegistrar::Instance().VoipPushToken());
 }
 
-Roe<void> PushDeviceCoordinator::UnregisterEverywhere(OurRelays& relays) {
+Roe<void> PushDeviceCoordinator::UnregisterEverywhere(RelayAccess& relays) {
   if (relays.MessagingReady() && IPushDeviceRegistrar::Instance().IsSupported()) {
     auto token = IPushDeviceRegistrar::Instance().GetPushToken();
     const PushDeviceRegistration reg = token ? MakeRegistration(relays, *token) : PushDeviceRegistration{};
@@ -167,7 +167,7 @@ Roe<void> PushDeviceCoordinator::UnregisterEverywhere(OurRelays& relays) {
   return Unregister(relays);
 }
 
-void PushDeviceCoordinator::OnBackendSwitchPending(OurRelays& relays, const bool pending) {
+void PushDeviceCoordinator::OnBackendSwitchPending(RelayAccess& relays, const bool pending) {
   switch (relays.PushGate().OnSwitchPending(pending)) {
     case PushBindingGate::Action::Unbind:
       AppRuntime::PostWorkerNormal([&relays]() {
