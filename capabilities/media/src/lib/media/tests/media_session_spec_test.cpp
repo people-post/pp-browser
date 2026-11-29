@@ -334,11 +334,13 @@ TEST_F(MediaSessionSpecTest, EachCallDecodesPeerVideoWithAFreshDecoder) {
   ASSERT_TRUE(engine_.StartDuplex("call:1", CountingSend()));
   engine_.OnInboundPacket(video);
   engine_.OnInboundPacket(video);
+  engine_.WaitForVideoDecodeForTest(); // decoded on the engine's decode thread
   EXPECT_EQ(configured->load(), 1) << "one decoder per peer stream within a call";
   engine_.Stop();
 
   ASSERT_TRUE(engine_.StartDuplex("call:2", CountingSend()));
   engine_.OnInboundPacket(video);
+  engine_.WaitForVideoDecodeForTest();
   EXPECT_EQ(configured->load(), 2) << "the next call must not reuse the last call's decoder";
 }
 
@@ -373,6 +375,7 @@ TEST_F(MediaSessionSpecTest, RemoteVideoIsLiveOnlyWhileFramesArrive) {
   video.channel_id = mesh::VideoChannel(mesh::kDefaultVideoLevel);
   video.payload = {0, 0, 0, 1, 0x65, 0x88};
   engine_.OnInboundPacket(video);
+  engine_.WaitForVideoDecodeForTest();
   EXPECT_TRUE(engine_.IsRemoteVideoLive(500));
 
   std::this_thread::sleep_for(std::chrono::milliseconds(60));
@@ -434,6 +437,7 @@ protected:
     for (int i = 0; i < count; ++i) {
       engine_.OnInboundPacket(video);
     }
+    engine_.WaitForVideoDecodeForTest(); // decoded on the engine's decode thread
   }
   bool KeyframeRequestedFor(uint32_t stream_id) {
     for (const uint32_t id : engine_.PendingVideoRefreshStreamsForTest()) {
