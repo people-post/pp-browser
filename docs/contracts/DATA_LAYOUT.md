@@ -414,6 +414,7 @@ refused (`AccountKeyResolver`), so nothing relabels our record.
 | `pin_digits` | `preferences.json` | optional int: absent unknown, 0 text PIN, 4–8 digit PIN; other values read as unknown |
 | `auto_renew_registration` | `preferences.json` | boolean, schema v4 (default true) |
 | `show_notifications` | `preferences.json` | boolean; alerts ≠ sync |
+| `screen_protection` | `preferences.json` | boolean (P012, Me → Account & security → Screen protection); absent reads the build's default: on, except a local developer build made with `PP_BROWSER_DEV_SCREEN_PROTECTION_OFF` (off); not synced, not in the account backup; a reader that does not know the key ignores it |
 | `reduce_transparency` | `preferences.json` | boolean, schema v8; opaque compact chrome |
 | `compact_chrome_frost` | `preferences.json` | boolean, schema v8; default true; dogfood off in JSON |
 | `reachability_nudge_acked_status` | `preferences.json` | string, schema v9; empty / `outbound_only` / `blocked` — the stored reachability ack (still written and cleared; no attention dot shows it any more) |
