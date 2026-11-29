@@ -749,6 +749,35 @@ TEST_F(DownloadOrderTest, CancellingARunningLargeDownloadStoresNothingAndLeavesA
   EXPECT_FALSE(workflow_.ForcedForTest(Key("large")));
 }
 
+// A large file cancelled while it waits on the lane behind another, then tapped again; the hub shuts down (its lane
+// drops the jobs not run). The dropped job lets go of the file: neither its cancelled transfer nor the job tapped again
+// is left "running", and once a lane runs again (a new run) a tap downloads it, once (review item 3).
+TEST_F(DownloadOrderTest, ALargeFileDroppedByTheLaneAtShutdownCanBeDownloadedInTheNextRun) {
+  UseLane();
+  std::promise<void> first_answer = HoldAnswer("first");
+  workflow_.EnqueueFromMessage("t1", File("first", "alice", kLarge), /*force=*/true);
+  ASSERT_TRUE(WaitFor([&] { return Gets("first") == 1u; }));
+  const ThreadMessage second = File("second", "alice", kLarge);
+  workflow_.EnqueueFromMessage("t1", second, /*force=*/true);
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5))); // posted to the lane behind the first
+  workflow_.CancelDownload(Key("second"));
+  workflow_.EnqueueFromMessage("t1", second, /*force=*/true); // tapped again: waits for the cancelled one's end
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(StateOf("second"), State::Downloading);
+
+  lane_->Shutdown(); // the hub's shutdown: the first is aborted, the second's job dropped without running
+  first_answer.set_value();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("second"), 0u);
+  EXPECT_EQ(StateOf("second"), State::Pending) << "a Download row, not a download that never ends";
+  EXPECT_FALSE(workflow_.ForcedForTest(Key("second")));
+
+  UseLane(); // a lane that runs again
+  workflow_.EnqueueFromMessage("t1", second, /*force=*/true);
+  ASSERT_TRUE(AllReady({"second"}));
+  EXPECT_EQ(Gets("second"), 1u);
+}
+
 // --- Files waiting for a network, and the lock (item 2). ---
 
 // A contact removed or blocked while their large file waits for a network that allows "download everything": it

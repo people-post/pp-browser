@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -73,6 +74,16 @@ constexpr int64_t kChangePostStaleMs = 2000;
 constexpr int kOthersBeforeOwnFloor = 3;
 /** AutoDownloadBudget's window (AttachmentLimits.cpp): a start counts against its sender for this long. */
 constexpr int64_t kAutoDownloadBudgetWindowMs = 60 * 1000;
+/**
+ * How long a new download of a file waits for the end of its cancelled transfer when that end does not come (a post
+ * the runtime's gate dropped, a peer or mesh that never answers). By then the old transfer cannot reach the relay any
+ * more: its progress callback refuses a cancelled transfer at its first step (curl calls it before the request goes
+ * out: ACancelledTransferDoesNotAskTheRelayWhenThePeerFails), and an aborted relay download ends within its own limits
+ * (connect 15 s, a stall of 30 s); the peer's request times out 15 s after its channel is bound. What the old one may still write is safe (only bytes it created are taken back, and its end cannot touch
+ * the new transfer). Its wake is the budget wake (one window later), so it is no longer than that window.
+ */
+constexpr int64_t kCancelledTransferBoundMs = 60 * 1000;
+static_assert(kCancelledTransferBoundMs <= kAutoDownloadBudgetWindowMs);
 /** How late past its deadline a budget wake may still come before it is taken as lost. */
 constexpr int64_t kBudgetWakeLatenessMs = 1000;
 /**
@@ -706,6 +717,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
   for (;;) {
     std::optional<Job> candidate;
     bool candidate_rejudged = false;
+    bool awaits_cancelled_end = false;
     std::vector<Job> held_back;
     {
       std::lock_guard lock(mutex_);
@@ -713,6 +725,29 @@ void AttachmentFetchWorkflow::DrainQueue() {
         draining_ = false; // locked: nothing starts (its bytes could not be stored); SetDek kicks the drain again
         return;
       }
+      const int64_t now_ms = winding_down_.empty() ? 0 : NowMsLocked();
+      // Whether a cancelled transfer of the same bytes (this chat's or another's: they share the relay download's
+      // temporary file) has not ended yet. One past its bound is taken as ended.
+      const auto winding_down = [&](const Job& job) {
+        if (winding_down_.empty()) {
+          return false;
+        }
+        const std::string key = JobKey(job);
+        const std::string_view bytes = std::string_view(key).substr(key.rfind('|')); // "|" + the hash's hex
+        bool waits = false;
+        for (auto it = winding_down_.begin(); it != winding_down_.end();) {
+          if (!std::string_view(it->first).ends_with(bytes)) {
+            ++it;
+          } else if (now_ms - it->second.since_ms >= kCancelledTransferBoundMs) {
+            it = winding_down_.erase(it); // its end never came (a dropped post, a peer that never answered)
+          } else {
+            waits = true;
+            ++it;
+          }
+        }
+        awaits_cancelled_end = awaits_cancelled_end || waits;
+        return waits;
+      };
       // Every queued job that depends on the network is judged again here (unless a tap forced it): the network may
       // have changed since it was queued. One that may not start now becomes a Download row; one waiting for the
       // network to be known stays queued, not judged.
@@ -732,9 +767,10 @@ void AttachmentFetchWorkflow::DrainQueue() {
         }
         const int tier = TierLocked(*it);
         // A job not charged yet needs its sender's limits when it starts (a tapped one never does): skipped while they
-        // are spent this pass. A file whose cancelled transfer has not ended waits for that end (which kicks the drain).
-        const bool skipped = (tier != 1 && !it->charged && over_budget_senders.contains(it->sender)) ||
-                             (!winding_down_.empty() && winding_down_.contains(JobKey(*it)));
+        // are spent this pass. A file whose cancelled transfer has not ended waits for that end (which kicks the drain),
+        // or for its bound (the budget wake comes back for it).
+        const bool skipped =
+            (tier != 1 && !it->charged && over_budget_senders.contains(it->sender)) || winding_down(*it);
         if (!skipped && !first_of_tier[tier]) {
           first_of_tier[tier] = static_cast<size_t>(it - queue_.begin());
         }
@@ -763,7 +799,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
       NotifyChanged();
     }
     if (!candidate) {
-      if (!over_budget_senders.empty()) {
+      if (!over_budget_senders.empty() || awaits_cancelled_end) {
         ScheduleBudgetWake();
       }
       return;
@@ -817,6 +853,9 @@ void AttachmentFetchWorkflow::DrainQueue() {
     }
     bool started = false;
     bool locked = false;
+    const bool on_lane = lane_ && job.fields.byte_length > kMaxDirectAttachmentBytes;
+    // A download on the drain's own worker continues the drain when it ends, or when it is cancelled (first of the two).
+    std::shared_ptr<std::atomic<bool>> continued = on_lane ? nullptr : std::make_shared<std::atomic<bool>>(false);
     {
       std::lock_guard lock(mutex_);
       locked = dek_.size() != kDataEncryptionKeySize;
@@ -831,6 +870,10 @@ void AttachmentFetchWorkflow::DrainQueue() {
         queue_.erase(queued);
         job.token = ++last_token_;
         active_.insert_or_assign(key, job.token);
+        if (continued) {
+          drain_holder_token_ = job.token;
+          drain_holder_continued_ = continued;
+        }
         started = true;
         job.queued_behind = queue_.size();
         const int tier = TierLocked(job);
@@ -850,10 +893,30 @@ void AttachmentFetchWorkflow::DrainQueue() {
       }
       continue;
     }
-    if (lane_ && job.fields.byte_length > kMaxDirectAttachmentBytes) {
+    if (on_lane) {
       // A large download goes to its own lane (one at a time) and the drain goes on with the small ones: the
-      // queue is not held for minutes by one big file.
-      lane_->Post(LargeTransferLane::Direction::Download, [this, job = std::move(job)]() mutable {
+      // queue is not held for minutes by one big file. The lane drops a job it has not run when it stops (posted after
+      // its stop, or still waiting at its Shutdown): the ticket's end then lets go of the file's key, which a cancel or a
+      // tap again would otherwise wait on for the rest of the run.
+      struct LaneTicket {
+        LaneTicket() = default;
+        LaneTicket(const LaneTicket&) = delete;
+        LaneTicket& operator=(const LaneTicket&) = delete;
+        ~LaneTicket() {
+          if (!ran) {
+            workflow->LaneJobDropped(job);
+          }
+        }
+        AttachmentFetchWorkflow* workflow = nullptr;
+        Job job;
+        bool ran = false;
+      };
+      auto ticket = std::make_shared<LaneTicket>();
+      ticket->workflow = this;
+      ticket->job = std::move(job);
+      lane_->Post(LargeTransferLane::Direction::Download, [this, ticket]() {
+        ticket->ran = true;
+        Job job = std::move(ticket->job);
         // It may have waited behind another large file: judged again now, unless a tap forced it meanwhile (a running
         // one is never stopped).
         bool start = true;
@@ -899,7 +962,11 @@ void AttachmentFetchWorkflow::DrainQueue() {
       ContinueDrainOnWorker();
       return;
     }
-    RunJobAsync(std::move(job), [this]() { ContinueDrainOnWorker(); });
+    RunJobAsync(std::move(job), [this, continued]() {
+      if (!continued->exchange(true)) {
+        ContinueDrainOnWorker(); // not continued by a cancel already
+      }
+    });
     return;
   }
 }
@@ -1178,13 +1245,24 @@ bool AttachmentFetchWorkflow::ActiveIsLocked(const std::string& key, const uint6
   return found != active_.end() && found->second == token;
 }
 
-void AttachmentFetchWorkflow::StopActiveLocked(const std::string& key) {
+bool AttachmentFetchWorkflow::StopActiveLocked(const std::string& key) {
   const auto found = active_.find(key);
   if (found == active_.end()) {
-    return;
+    return false;
   }
-  winding_down_.insert_or_assign(key, found->second);
+  const uint64_t token = found->second;
+  winding_down_.insert_or_assign(key, WindingDown{.token = token, .since_ms = NowMsLocked()});
   active_.erase(found);
+  return ReleaseDrainLocked(token);
+}
+
+bool AttachmentFetchWorkflow::ReleaseDrainLocked(const uint64_t token) {
+  if (!drain_holder_continued_ || drain_holder_token_ != token) {
+    return false;
+  }
+  std::shared_ptr<std::atomic<bool>> continued = std::move(drain_holder_continued_);
+  drain_holder_token_ = 0;
+  return !continued->exchange(true); // false: its end continued the drain already
 }
 
 bool AttachmentFetchWorkflow::EndTransfer(const Job& job, const TransferEnd end) {
@@ -1217,7 +1295,7 @@ void AttachmentFetchWorkflow::CancelledTransferEnded(const Job& job) {
   bool ended = false;
   {
     std::lock_guard lock(mutex_);
-    if (const auto found = winding_down_.find(key); found != winding_down_.end() && found->second == job.token) {
+    if (const auto found = winding_down_.find(key); found != winding_down_.end() && found->second.token == job.token) {
       winding_down_.erase(found);
       ended = true;
     }
@@ -1228,6 +1306,27 @@ void AttachmentFetchWorkflow::CancelledTransferEnded(const Job& job) {
   if (ended) {
     KickDrain(); // a new download of the file may have waited for this end
   }
+}
+
+void AttachmentFetchWorkflow::LaneJobDropped(const Job& job) {
+  const std::string key = JobKey(job);
+  bool was_running = false;
+  {
+    std::lock_guard lock(mutex_);
+    if (ActiveIsLocked(key, job.token)) {
+      // Not requeued: a stopped lane would drop it again at once. The chat's look (or a tap) asks again.
+      active_.erase(key);
+      forced_.erase(key);
+      progress_.erase(key);
+      was_running = true;
+    }
+  }
+  if (was_running) {
+    RefundBudget(job);
+    NotifyChanged();
+    return;
+  }
+  CancelledTransferEnded(job); // cancelled while it waited: it has ended, never fetched
 }
 
 bool AttachmentFetchWorkflow::ClaimFetchWrite(const std::vector<uint8_t>& content_hash, const CasStore& content) {
@@ -1610,12 +1709,12 @@ void AttachmentFetchWorkflow::DeleteMessagesMedia(const std::string& thread_id,
     }
   }
   if (!keys.empty()) {
-    std::vector<Job> dropped;
+    CancelledJobs dropped;
     {
       std::lock_guard lock(mutex_);
       dropped = CancelJobsLocked([&keys](const std::string& key) { return keys.contains(key); });
     }
-    RefundCancelled(dropped);
+    AfterCancelJobs(dropped);
   }
   for (const ThreadMessage& message : messages) {
     DeleteMessageBytes(profile_dir_, *content, thread_id, message, still_used);
@@ -1623,27 +1722,27 @@ void AttachmentFetchWorkflow::DeleteMessagesMedia(const std::string& thread_id,
 }
 
 void AttachmentFetchWorkflow::ForgetThread(const std::string& thread_id) {
-  std::vector<Job> dropped;
+  CancelledJobs dropped;
   {
     std::lock_guard lock(mutex_);
     const std::string prefix = thread_id + "|";
     dropped = CancelJobsLocked([&prefix](const std::string& key) { return key.rfind(prefix, 0) == 0; });
   }
-  RefundCancelled(dropped);
+  AfterCancelJobs(dropped);
   if (suppression_) {
     (void)suppression_->ClearThread(thread_id);
   }
 }
 
-std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::CancelJobsLocked(
+AttachmentFetchWorkflow::CancelledJobs AttachmentFetchWorkflow::CancelJobsLocked(
     const std::function<bool(const std::string& key)>& matches) {
-  std::vector<Job> dropped;
+  CancelledJobs dropped;
   std::erase_if(queue_, [&](const Job& job) {
     if (!matches(JobKey(job))) {
       return false;
     }
     UnindexQueuedLocked(job);
-    dropped.push_back(job);
+    dropped.queued.push_back(job);
     return true;
   });
   for (auto it = active_.begin(); it != active_.end();) {
@@ -1651,7 +1750,9 @@ std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::CancelJobsLoc
       ++it;
       continue;
     }
-    winding_down_.insert_or_assign(it->first, it->second); // a new download of it waits for this transfer's end
+    // A new download of it waits for this transfer's end (at most kCancelledTransferBoundMs).
+    winding_down_.insert_or_assign(it->first, WindingDown{.token = it->second, .since_ms = NowMsLocked()});
+    dropped.continue_drain = ReleaseDrainLocked(it->second) || dropped.continue_drain;
     it = active_.erase(it);
   }
   std::erase_if(forced_, [&](const std::string& key) { return matches(key); });
@@ -1673,13 +1774,15 @@ std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::CancelJobsLoc
   return dropped;
 }
 
-void AttachmentFetchWorkflow::RefundCancelled(const std::vector<Job>& dropped) {
+void AttachmentFetchWorkflow::AfterCancelJobs(const CancelledJobs& dropped) {
   bool refunded = false;
-  for (const Job& job : dropped) {
+  for (const Job& job : dropped.queued) {
     RefundBudget(job);
     refunded = refunded || job.charged;
   }
-  if (refunded) {
+  if (dropped.continue_drain) {
+    ContinueDrainOnWorker(); // the queue goes on without waiting for the cancelled transfer's end
+  } else if (refunded) {
     KickDrain(); // the minute given back may start a waiting one
   }
 }
@@ -1888,14 +1991,15 @@ void AttachmentFetchWorkflow::CancelDownload(const std::string& key) {
     return;
   }
   std::vector<Job> taken;
+  bool continue_drain = false;
   {
     std::lock_guard lock(mutex_);
     forced_.erase(key); // a tapped one is cancelled too
     taken = TakeQueuedLocked([&](const Job& job) { return KeyIs(key, job.thread_id, job.fields.content_hash); });
     // The one running: the same stop as a deleted message's (CancelJobsLocked): its progress callback ends a server
     // download at the next step, and its finish stores nothing and takes back what it wrote. A tap on Download meanwhile
-    // waits queued for that end, then asks once.
-    StopActiveLocked(key);
+    // waits queued for that end (or its bound), then asks once; other files do not wait for it.
+    continue_drain = StopActiveLocked(key);
     progress_.erase(key);
     failed_.erase(key);
     waiting_for_network_.erase(key);
@@ -1907,7 +2011,11 @@ void AttachmentFetchWorkflow::CancelDownload(const std::string& key) {
     RefundBudget(job);
   }
   NotifyChanged();
-  KickDrain(); // the minute given back may start a waiting one
+  if (continue_drain) {
+    ContinueDrainOnWorker(); // the queue goes on without waiting for the cancelled transfer's end
+  } else {
+    KickDrain(); // the minute given back may start a waiting one
+  }
 }
 
 void AttachmentFetchWorkflow::CancelQueuedFromSender(const std::string& sender) {
@@ -2006,13 +2114,13 @@ Roe<void> AttachmentFetchWorkflow::PrepareThreadHistoryClear(const std::string& 
     }
   }
 
-  std::vector<Job> dropped;
+  CancelledJobs dropped;
   {
     std::lock_guard lock(mutex_);
     const std::string prefix = thread_id + "|";
     dropped = CancelJobsLocked([&prefix](const std::string& key) { return key.rfind(prefix, 0) == 0; });
   }
-  RefundCancelled(dropped);
+  AfterCancelJobs(dropped);
   // Views only: the CAS bytes stay (messages keep them through "clear downloaded media"; clear history
   // deletes them itself once its rows are gone).
   return WipeThreadAttachmentBlobs(profile_dir_, thread_id);
@@ -2167,7 +2275,7 @@ void AttachmentFetchWorkflow::DeleteLocalAttachments(IThreadStore& store, std::v
 
   // 1. Mark: downloads and sends of these bytes wait from here; their downloads and not-started thumbnails go, and a
   //    thumbnail being made is waited for (it sees the mark and takes its file back).
-  std::vector<Job> dropped;
+  CancelledJobs dropped;
   {
     std::unique_lock lock(mutex_);
     deleting_.insert(target_hex.begin(), target_hex.end());
@@ -2190,7 +2298,7 @@ void AttachmentFetchWorkflow::DeleteLocalAttachments(IThreadStore& store, std::v
                           [&](const std::string& hex) { return thumbnails_in_progress_.contains(hex); });
     });
   }
-  RefundCancelled(dropped);
+  AfterCancelJobs(dropped);
 
   // 2. Who else uses them: every chat's messages (AI images too) and the sends in flight; the items themselves not.
   //    A message with the same bytes arriving in another chat after this scan is not seen (accepted: rare; it is

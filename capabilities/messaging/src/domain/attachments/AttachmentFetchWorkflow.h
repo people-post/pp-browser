@@ -344,8 +344,11 @@ private:
   void RunJobAsync(Job job, std::function<void()> on_done);
   /** Whether `token` is the transfer running for `key` (not cancelled, not replaced). */
   bool ActiveIsLocked(const std::string& key, uint64_t token) const;
-  /** The transfer running for `key` (if any) is cancelled: it winds down, and no new one of the key starts before. */
-  void StopActiveLocked(const std::string& key);
+  /**
+   * The transfer running for `key` (if any) is cancelled: it winds down, and no new one of the key starts before. True
+   * when the drain waited for it (ReleaseDrainLocked): the caller continues the drain after the lock.
+   */
+  [[nodiscard]] bool StopActiveLocked(const std::string& key);
   enum class TransferEnd {
     Ready,
     Failed,
@@ -361,6 +364,12 @@ private:
   /** A cancelled transfer has ended (what it wrote taken back): a new download of its key may start. */
   void CancelledTransferEnded(const Job& job);
   /**
+   * The large-file lane dropped `job` without running it (posted after its stop, or still waiting at its Shutdown): it
+   * lets go of its key. A cancelled one has ended; one still running for its key is no longer, and it never started
+   * (its limits given back; not marked, so the chat's next look or a tap asks again).
+   */
+  void LaneJobDropped(const Job& job);
+  /**
    * Right before a transfer stores its bytes: true when it is the one creating the stored object (none there yet and no
    * other transfer writing it). Otherwise someone else's write is marked as relied on (see fetch_writes_).
    */
@@ -373,13 +382,25 @@ private:
   void EndFetchWrite(const Job& job, CasStore& content, bool owns, bool take_back);
   /** Records `percent` for `key`; true when a progress notification is due. */
   bool SetProgressLocked(const std::string& key, int percent);
+  struct CancelledJobs {
+    /** The queued jobs dropped (their automatic limits to give back). */
+    std::vector<Job> queued;
+    /** The drain waited for one of the cancelled transfers: it goes on (ContinueDrainOnWorker). */
+    bool continue_drain = false;
+  };
   /**
-   * Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. Returns the queued
-   * jobs dropped: the caller gives back their automatic limits (RefundBudget) once the lock is released.
+   * Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. The caller passes
+   * the result to AfterCancelJobs once the lock is released.
    */
-  [[nodiscard]] std::vector<Job> CancelJobsLocked(const std::function<bool(const std::string& key)>& matches);
-  /** After CancelJobsLocked: the dropped jobs' limits given back; a job waiting for them may start. */
-  void RefundCancelled(const std::vector<Job>& dropped);
+  [[nodiscard]] CancelledJobs CancelJobsLocked(const std::function<bool(const std::string& key)>& matches);
+  /** After CancelJobsLocked: the dropped jobs' limits given back; the drain goes on (a job waiting may start). */
+  void AfterCancelJobs(const CancelledJobs& dropped);
+  /**
+   * Under mutex_: the transfer `token` is cancelled. True when the drain was waiting for its end (a download on the
+   * drain's own worker): the caller then continues the drain (ContinueDrainOnWorker, after the lock), and the
+   * transfer's own end no longer does.
+   */
+  bool ReleaseDrainLocked(uint64_t token);
   void MarkPending(const std::string& key);
   /** A state change (a download began, ended, failed, moved or was cancelled; a card to draw again). */
   void NotifyChanged();
@@ -452,12 +473,26 @@ private:
   /** Started downloads (in the large-file lane or running): key -> the transfer's token. */
   std::unordered_map<std::string, uint64_t> active_;
   /**
-   * Cancelled transfers that have not ended yet (key -> token): a new download of the same file waits queued until the
-   * old transfer has ended, so the relay is never asked twice at once and the old end cannot touch the new.
+   * Cancelled transfers that have not ended yet (key -> its token and when it was cancelled, the workflow's clock): a
+   * new download of the same bytes (this chat's or another's) waits queued until the old transfer has ended, so the
+   * relay is never asked twice at once, the two never share the relay download's temporary file, and the old end cannot
+   * touch the new. An end that never comes (a dropped post, a peer that never answers) is waited for
+   * kCancelledTransferBoundMs at most. Other files do not wait: the drain goes on at the cancel.
    */
-  std::unordered_map<std::string, uint64_t> winding_down_;
+  struct WindingDown {
+    uint64_t token = 0;
+    int64_t since_ms = 0;
+  };
+  std::unordered_map<std::string, WindingDown> winding_down_;
   /** The last transfer token given. */
   uint64_t last_token_ = 0;
+  /**
+   * Under mutex_: the download running on the drain's own worker (not the large-file lane), whose end continues the
+   * drain: its token, and the flag that the drain was continued (by its end, or by its cancel, whichever is first).
+   * A cancelled transfer whose end is slow or never comes (a peer that never answers) does not hold the queue.
+   */
+  uint64_t drain_holder_token_ = 0;
+  std::shared_ptr<std::atomic<bool>> drain_holder_continued_;
   std::unordered_set<std::string> failed_;
   std::unordered_set<std::string> pending_;
   /**

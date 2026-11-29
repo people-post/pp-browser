@@ -97,17 +97,19 @@ public:
     answers_.push_back(std::move(on_done));
   }
   /** The oldest fetch's answer, once one was asked for; empty when none came within the wait. */
-  PeerAnswer TakeAnswer() {
+  PeerAnswer TakeAnswer(const std::chrono::milliseconds wait = std::chrono::seconds(20)) {
     PeerAnswer answer;
-    (void)WaitFor([&] {
-      std::lock_guard lock(mutex_);
-      if (answers_.empty()) {
-        return false;
-      }
-      answer = std::move(answers_.front());
-      answers_.erase(answers_.begin());
-      return true;
-    });
+    (void)WaitFor(
+        [&] {
+          std::lock_guard lock(mutex_);
+          if (answers_.empty()) {
+            return false;
+          }
+          answer = std::move(answers_.front());
+          answers_.erase(answers_.begin());
+          return true;
+        },
+        wait);
     return answer;
   }
 
@@ -355,6 +357,101 @@ TEST_F(FetchThreadsTest, APeerAnswerAfterTheRuntimeStoppedFailsAsNotReadyAndSpen
   AppRuntime::Initialize(); // the next run's look (the backfill) queues it again
   workflow_.EnqueueFromMessage("t1", message);
   EXPECT_TRUE(peer_.TakeAnswer()) << "queued again: the peer is asked again";
+}
+
+// --- A cancelled transfer whose end may never come (review of the cancel path, item 3). ---
+
+// A tap on the ring while the peer is asked, then on Download: the new download waits for the old transfer's end. The
+// peer never answers the old one (a mesh reset, a dropped post): the wait ends 60 s after the cancel (the workflow's
+// clock), and the file is then asked for once more, once.
+TEST_F(FetchThreadsTest, ACancelledTransferWhoseEndNeverComesHoldsTheFileOnlyUntilItsBound) {
+  std::atomic<int64_t> now_ms{100'000};
+  std::mutex wakes_mutex;
+  std::vector<std::function<void()>> wakes;
+  workflow_.SetClockForTest([&] { return now_ms.load(); });
+  workflow_.SetBudgetWakeForTest([&](int64_t, std::function<void()> wake) {
+    std::lock_guard lock(wakes_mutex);
+    wakes.push_back(std::move(wake));
+  });
+  const auto run_wakes = [&] {
+    std::vector<std::function<void()>> due;
+    {
+      std::lock_guard lock(wakes_mutex);
+      due.swap(wakes);
+    }
+    for (auto& wake : due) {
+      wake();
+    }
+    ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  };
+  ContentRef fields;
+  Bytes cipher;
+  const ThreadMessage message = Message("pic", &fields, &cipher);
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+  PeerAnswer old_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(old_answer);
+  const std::string key = workflow_.JobKeyFor("t1", fields.content_hash);
+  workflow_.CancelDownload(key);
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true); // Download, while the old transfer still runs
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(StateOf(fields), State::Downloading) << "it waits";
+
+  now_ms += 59'000;
+  run_wakes();
+  EXPECT_FALSE(peer_.TakeAnswer(std::chrono::milliseconds(200))) << "asked again before the old transfer's bound";
+
+  now_ms += 1'000;
+  run_wakes();
+  PeerAnswer new_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(new_answer) << "the file is asked for again once the bound has passed";
+  new_answer(cipher);
+  ASSERT_TRUE(Becomes(fields, State::Ready));
+  old_answer(cipher); // the old transfer's end comes after all: it touches nothing of the new
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(StateOf(fields), State::Ready);
+  EXPECT_FALSE(peer_.TakeAnswer(std::chrono::milliseconds(200))) << "asked only once more";
+  EXPECT_EQ(Gets("pic"), 0u) << "the relay was never asked";
+}
+
+// A cancelled transfer whose peer has not answered does not hold the queue: another file is fetched meanwhile. The
+// same bytes asked for in another chat wait for its end (they would share the relay download's temporary file), then
+// are fetched once.
+TEST_F(FetchThreadsTest, ACancelledTransferHoldsOnlyTheSameBytesNotTheQueue) {
+  ContentRef shared;
+  const ThreadMessage message = Message("pic", &shared);
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+  PeerAnswer old_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(old_answer);
+  workflow_.CancelDownload(workflow_.JobKeyFor("t1", shared.content_hash));
+  workflow_.EnqueueFromMessage("t2", message, /*force=*/true); // t2 is not a chat the peer serves: the relay is asked
+  ContentRef other;
+  Bytes other_cipher;
+  workflow_.EnqueueFromMessage("t1", Message("oth", &other, &other_cipher), /*force=*/true);
+  PeerAnswer other_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(other_answer) << "another file waited for the cancelled transfer";
+  other_answer(other_cipher);
+  ASSERT_TRUE(Becomes(other, State::Ready));
+  EXPECT_EQ(Gets("pic"), 0u) << "the same bytes in t2 did not wait for the cancelled transfer's end";
+  EXPECT_EQ(workflow_.StateFor("t2", shared), State::Downloading);
+
+  old_answer(Error("amp link manager: dial timeout")); // the cancelled transfer ends
+  ASSERT_TRUE(WaitFor([&] { return workflow_.StateFor("t2", shared) == State::Ready; }));
+  EXPECT_EQ(Gets("pic"), 1u);
+}
+
+// A transfer cancelled while the peer is asked does not go on to the relay when the peer fails: no relay request is
+// spent for a file nobody wants any more.
+TEST_F(FetchThreadsTest, ACancelledTransferDoesNotAskTheRelayWhenThePeerFails) {
+  ContentRef fields;
+  const ThreadMessage message = Message("pic", &fields);
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+  PeerAnswer answer = peer_.TakeAnswer();
+  ASSERT_TRUE(answer);
+  workflow_.CancelDownload(workflow_.JobKeyFor("t1", fields.content_hash));
+  answer(Error("amp link manager: dial timeout"));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("pic"), 0u) << "the relay was asked for a cancelled download";
+  EXPECT_EQ(StateOf(fields), State::Pending);
 }
 
 // The fetch itself, without a workflow: with no runtime the answer is "not ready", which reached no server; with the
