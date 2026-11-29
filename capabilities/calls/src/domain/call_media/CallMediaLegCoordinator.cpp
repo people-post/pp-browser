@@ -2565,8 +2565,9 @@ CallLinkCounters CallMediaLegCoordinator::ActiveLinkCounters() const {
     }
     link = bundle->active.link;
   }
-  // The IO strand takes this coordinator's lock inside link callbacks: never nest the other way.
-  const auto stats = runtime_.Links().LinkConnectionStats(link);
+  // What the io lane published: read after every task of the calls owner, so never under the io lock (#816). And not
+  // under the coordinator's lock: the lane takes it inside link callbacks.
+  const auto stats = runtime_.PublishedConnectionStats(link);
   if (!stats) {
     return {};
   }
