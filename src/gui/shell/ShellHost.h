@@ -350,6 +350,8 @@ public:
   void SetSecretPage(std::function<bool()> showing);
   /** True while a secret can be read on screen (the recovery phrase shown): SecureScreen::SetSecretLegible. */
   void SetSecretLegible(std::function<bool()> showing);
+  /** P012 — the Screen protection switch (Account & security). Off: only a showing recovery phrase is protected. */
+  void SetScreenProtectionOn(std::function<bool()> on);
 
   bool RegisterWindowModel(ui::Context* context);
 
@@ -647,6 +649,7 @@ private:
   std::function<void(bool, int, bool)> on_ai_dot_moved_;
   std::function<bool()> secret_page_;
   std::function<bool()> secret_legible_;
+  std::function<bool()> screen_protection_on_;
   /** What SecureScreen was last told. */
   bool secret_on_screen_ = false;
   bool secret_legible_on_ = false;

@@ -508,6 +508,7 @@ Object ProfilePrefsToObject(const ProfilePreferences& prefs) {
   object.set("unlock_grace_minutes", static_cast<int64_t>(prefs.unlock_grace_minutes));
   object.set("auto_renew_registration", prefs.auto_renew_registration);
   object.set("show_notifications", prefs.show_notifications);
+  object.set("screen_protection", prefs.screen_protection);
   object.set("show_notification_preview", prefs.show_notification_preview);
   object.set("stay_connected", prefs.stay_connected);
   object.set("call_diagnostics", prefs.call_diagnostics);
@@ -600,6 +601,7 @@ void ProfilePrefsFromObject(const Object& object, ProfilePreferences& prefs) {
   } else {
     prefs.show_notifications = true;
   }
+  prefs.screen_protection = object.getIf<bool>("screen_protection").value_or(kScreenProtectionDefault);
   prefs.show_notification_preview = object.getIf<bool>("show_notification_preview").value_or(true);
   if (auto call_diagnostics = object.getIf<bool>("call_diagnostics")) {
     prefs.call_diagnostics = *call_diagnostics;

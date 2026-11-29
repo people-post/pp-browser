@@ -276,6 +276,7 @@ private:
     int profile_avatar_tone = 0;
     ui::String auto_renew_registration = "auto";
     ui::String show_notifications = "on";
+    ui::String screen_protection = "on";
     ui::String show_notification_preview = "on";
     ui::String stay_connected = "off";
     /** The "Stay connected" row shows (Android: phones without a push service). */
@@ -371,6 +372,7 @@ private:
   void ToggleReachableWithoutRelay();
   void ToggleTrustedRelays();
   void ToggleShowNotifications();
+  void ToggleScreenProtection();
   void ToggleShowNotificationPreview();
   void ToggleStayConnected();
   /** Reads PP's notification banner style again (Me → Notifications entered, app back in the foreground). */

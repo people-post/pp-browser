@@ -11,8 +11,11 @@
 #include <ui/base/SystemInterface.h>
 
 #include "foundation/crypto/LinkHandshake.h"
+#include "foundation/data/SessionStore.h"
+#include "gui/shell/SecureScreenPolicy.h"
 #include "foundation/i18n/LocalizationService.h"
 #include <gtest/gtest.h>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -1017,6 +1020,10 @@ struct ShellHostTestAccess {
     host.tapped_chat_opening_ = false;
   }
   static void RunPendingSync(ShellHost& host) { host.FlushPendingSyncLayout(); }
+  // What SecureScreen was last told (P012).
+  static void SyncSecureScreen(ShellHost& host) { host.SyncSecureScreen(); }
+  static bool SecretOnScreen(const ShellHost& host) { return host.secret_on_screen_; }
+  static bool SecretLegibleOn(const ShellHost& host) { return host.secret_legible_on_; }
   static bool ChatSlidesIn(const ShellHost& host) { return host.page_enter_pending_id_ == "shell-chat-overlay"; }
 };
 
@@ -1449,6 +1456,149 @@ TEST(LinkPagePasteTest, AnEmptyOrCodelessPasteShowsTheMessageAndAReplyIsKept) {
   EXPECT_TRUE(host.State().pin_gate.payload_hidden) << "kept for Continue";
   ShellHostTestAccess::PinGateClearPayload(host);
   ui::SetSystemInterface(nullptr);
+}
+
+// P012 — Screen protection: raw = PIN gate or the Account & security page; the recovery phrase on screen ignores the switch.
+TEST(SecureScreenPolicyTest, EveryCombinationOfTheFourInputs) {
+  for (int bits = 0; bits < 16; ++bits) {
+    const bool pin_gate = (bits & 1) != 0;
+    const bool page = (bits & 2) != 0;
+    const bool phrase = (bits & 4) != 0;
+    const bool on = (bits & 8) != 0;
+    const bool raw = pin_gate || page;
+    const bool legible = raw && phrase;
+    const SecureScreenDecision decision = DecideSecureScreen(pin_gate, page, phrase, on);
+    EXPECT_EQ(decision.legible, legible) << "pin=" << pin_gate << " page=" << page << " phrase=" << phrase
+                                         << " on=" << on;
+    EXPECT_EQ(decision.secret, raw && (on || legible))
+        << "pin=" << pin_gate << " page=" << page << " phrase=" << phrase << " on=" << on;
+  }
+}
+
+namespace {
+
+// A host with the switch backed by a flag, the account page and the recovery phrase driven by flags.
+struct SecureScreenRig {
+  ShellHost& host = KeptHost();
+  bool on = true;
+  bool page = false;
+  bool phrase = false;
+  SecureScreenRig() {
+    host.SetSecretPage([this]() { return page; });
+    host.SetSecretLegible([this]() { return phrase; });
+    host.SetScreenProtectionOn([this]() { return on; });
+  }
+  void Frame() { ShellHostTestAccess::SyncSecureScreen(host); }
+  bool Secret() const { return ShellHostTestAccess::SecretOnScreen(host); }
+  bool Legible() const { return ShellHostTestAccess::SecretLegibleOn(host); }
+};
+
+} // namespace
+
+TEST(SecureScreenHostTest, SwitchOffLeavesThePinGateAndTheAccountPageUnprotected) {
+  SecureScreenRig rig;
+  rig.on = false;
+  rig.host.State().pin_gate.active = true;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+  rig.host.State().pin_gate.active = false;
+  rig.page = true;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+}
+
+TEST(SecureScreenHostTest, SwitchOnProtectsThePinGateAndTheAccountPage) {
+  SecureScreenRig rig;
+  rig.host.State().pin_gate.active = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+  rig.host.State().pin_gate.active = false;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+  rig.page = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+}
+
+TEST(SecureScreenHostTest, FlippingTheSwitchWhileStayingOnThePageTakesEffectAtTheNextFrame) {
+  SecureScreenRig rig;
+  rig.page = true;
+  rig.Frame();
+  ASSERT_TRUE(rig.Secret());
+  rig.on = false;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+  rig.on = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+  rig.host.State().pin_gate.active = true;
+  rig.page = false;
+  rig.on = false;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+  rig.on = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+}
+
+TEST(SecureScreenHostTest, TheRecoveryPhraseIsProtectedWhateverTheSwitchSaysAndOnlyWhileShown) {
+  SecureScreenRig rig;
+  rig.on = false;
+  rig.page = true;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+  rig.phrase = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+  EXPECT_TRUE(rig.Legible());
+  rig.phrase = false;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret()) << "back to the switch once the phrase is hidden";
+  EXPECT_FALSE(rig.Legible());
+}
+
+TEST(SecureScreenHostTest, WithoutASwitchCallbackProtectionStaysOnAsBefore) {
+  ShellHost& host = KeptHost();
+  host.SetSecretPage([]() { return false; });
+  host.SetSecretLegible([]() { return false; });
+  host.State().pin_gate.active = true;
+  ShellHostTestAccess::SyncSecureScreen(host);
+  EXPECT_TRUE(ShellHostTestAccess::SecretOnScreen(host)) << "a host nobody wired the switch into protects, as before";
+}
+
+// The wiring as Application installs it: the switch is the store's profile preference, read on every frame.
+TEST(SecureScreenHostTest, TheStoresPreferenceDrivesTheHostBothWaysThroughTheRealSavePath) {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() /
+      ("pp-secure-screen-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(dir);
+  BootstrapResult bootstrap;
+  bootstrap.profile_data_dir = dir.string();
+  bootstrap.profile_prefs.screen_protection = true;
+  SessionStore store;
+  store.Initialize(std::move(bootstrap));
+
+  ShellHost& host = KeptHost();
+  host.SetSecretPage([]() { return false; });
+  host.SetSecretLegible([]() { return false; });
+  host.SetScreenProtectionOn(ScreenProtectionOnFrom(store));
+  host.State().pin_gate.active = true; // the PIN page is the first thing up; no settings page was ever opened
+  ShellHostTestAccess::SyncSecureScreen(host);
+  EXPECT_TRUE(ShellHostTestAccess::SecretOnScreen(host));
+
+  ProfilePreferences prefs = store.Snapshot().profile_prefs;
+  prefs.screen_protection = false;
+  ASSERT_TRUE(static_cast<bool>(store.SaveProfilePrefs(prefs)));
+  ShellHostTestAccess::SyncSecureScreen(host);
+  EXPECT_FALSE(ShellHostTestAccess::SecretOnScreen(host));
+
+  prefs.screen_protection = true;
+  ASSERT_TRUE(static_cast<bool>(store.SaveProfilePrefs(prefs)));
+  ShellHostTestAccess::SyncSecureScreen(host);
+  EXPECT_TRUE(ShellHostTestAccess::SecretOnScreen(host));
+  host.State().pin_gate.active = false;
+  std::error_code ignored;
+  std::filesystem::remove_all(dir, ignored);
 }
 
 } // namespace pbr

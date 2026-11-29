@@ -1,5 +1,6 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/data/ConfigJson.h"
+#include "foundation/data/UserPreferences.h"
 #include "common/ValueJson.h"
 #include "foundation/platform/ICredentialStore.h"
 
@@ -644,4 +645,46 @@ TEST(ConfigJsonTest, KeepsTheNodeServicesSectionAsWritten) {
   ASSERT_NE(out.getObject("node"), nullptr);
   EXPECT_EQ(out.getObject("node")->getObject("relay")->getIf<int64_t>("retention_days"), 3);
   EXPECT_FALSE(pbr::AppConfigToObject(pbr::AppConfig{}).contains("node")) << "nothing written when there is none";
+}
+
+// P012 — Screen protection (preferences.json "screen_protection"): a missing key reads the build's default, a stored
+// value is kept whatever the default is, and files with or without the key read each other without harm.
+TEST(ConfigJsonTest, ScreenProtectionDefaultIsOnExceptInADevScreenProtectionOffBuild) {
+#ifdef PP_BROWSER_DEV_SCREEN_PROTECTION_OFF
+  EXPECT_FALSE(pbr::kScreenProtectionDefault);
+#else
+  EXPECT_TRUE(pbr::kScreenProtectionDefault);
+#endif
+  EXPECT_EQ(pbr::ProfilePreferences{}.screen_protection, pbr::kScreenProtectionDefault);
+}
+
+TEST(ConfigJsonTest, ScreenProtectionMissingKeyReadsTheDefaultWhateverWasThereBefore) {
+  auto old_file = pbr::TryParseObject(R"({ "schema_version": 16, "show_notifications": false })");
+  ASSERT_TRUE(old_file.has_value());
+  pbr::ProfilePreferences loaded;
+  loaded.screen_protection = !pbr::kScreenProtectionDefault;
+  pbr::ProfilePrefsFromObject(*old_file, loaded);
+  EXPECT_EQ(loaded.screen_protection, pbr::kScreenProtectionDefault);
+  EXPECT_FALSE(loaded.show_notifications) << "the other keys of an old file are read as before";
+}
+
+TEST(ConfigJsonTest, ScreenProtectionStoredValueRoundTripsBothWaysAndIgnoresTheDefault) {
+  for (const bool value : {true, false}) {
+    pbr::ProfilePreferences saved;
+    saved.screen_protection = value;
+    pbr::ProfilePreferences parsed;
+    parsed.screen_protection = !value;
+    pbr::ProfilePrefsFromObject(pbr::ProfilePrefsToObject(saved), parsed);
+    EXPECT_EQ(parsed.screen_protection, value);
+  }
+}
+
+TEST(ConfigJsonTest, ScreenProtectionUnknownKeysNextToItAreIgnored) {
+  auto newer = pbr::TryParseObject(R"({ "schema_version": 16, "screen_protection": false, "some_future_key": 7,
+                                        "show_notifications": false })");
+  ASSERT_TRUE(newer.has_value());
+  pbr::ProfilePreferences parsed;
+  pbr::ProfilePrefsFromObject(*newer, parsed);
+  EXPECT_FALSE(parsed.screen_protection);
+  EXPECT_FALSE(parsed.show_notifications);
 }

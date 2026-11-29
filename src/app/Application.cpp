@@ -122,6 +122,7 @@
 #include "gui/SupportDiscoveryPorts.h"
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/DeferredStartup.h"
+#include "gui/shell/SecureScreenPolicy.h"
 #include "gui/shell/WindowTitle.h"
 #include "gui/FlowCoordinator.h"
 #include "gui/PinGateController.h"
@@ -3009,6 +3010,7 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
       [this]() { return shell_->State().nav_tab == NavTab::Me && settings_->ShowsSecuritySection(); });
   shell_->SetSecretLegible(
       [this]() { return shell_->State().nav_tab == NavTab::Me && settings_->ShowsRecoveryPhrase(); });
+  shell_->SetScreenProtectionOn(ScreenProtectionOnFrom(store_));
   shell_->SetAuxiliaryWidthPref(bootstrap.profile_prefs.auxiliary_width_dp);
   shell_->SetOnAuxiliaryWidthChanged([this](int width_dp) {
     ProfilePreferences prefs = store_.Snapshot().profile_prefs;

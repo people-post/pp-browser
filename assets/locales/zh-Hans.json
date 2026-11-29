@@ -393,6 +393,8 @@
     "settings.security.biometric.fingerprint": "用指纹解锁",
     "settings.security.biometric.help": "打开 PP 时先用面容 / 指纹解锁，失败或取消仍可输入 PIN 码。",
     "settings.security.biometric.enabled": "已开启",
+    "settings.security.screen_protection": "屏幕保护",
+    "settings.security.screen_protection_hint": "打开后，输入 PIN 码和这一页的内容不会出现在截图、录屏和屏幕共享里。",
     "settings.security.tool_permissions": "助手工具权限",
     "settings.security.tool_permissions.none": "尚未保存",
     "settings.security.tool_permissions.count": "已保存的决定",

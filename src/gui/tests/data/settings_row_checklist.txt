@@ -226,6 +226,7 @@ data-event-click="open_blocked_people()"	1	-	privacy	-	security
 {{i18n:settings.security.calls.help}}	1	-	privacy	-	security	
 {{i18n:settings.security.calls}}	1	-	privacy	-	security	
 {{i18n:settings.security.group_invites}}	1	-	privacy	-	security	
+data-class-settings-switch--on="screen_protection == 'on'"	1	-	security	-	security	
 data-class-settings-switch--on="security_biometric_on"	1	-	security	security_biometric_shown	security	
 data-event-click="ask_setting_help('settings.security.recovery')"	2	-	security	security_has_recovery_phrase	security	
 data-event-click="hide_recovery_phrase()"	1	-	security	security_has_recovery_phrase;;recovery_shown	security	
@@ -236,7 +237,10 @@ data-event-click="ask_setting_help('settings.help.topic.pin')"	1	-	security	!sho
 data-event-click="show_recovery_phrase()"	1	-	security	security_has_recovery_phrase	security	
 data-event-click="show_recovery_phrase()"	1	-	security	security_has_recovery_phrase;;!recovery_shown	security	
 data-event-click="toggle_biometric()"	1	security	security	security_biometric_shown	security	
+data-event-click="toggle_screen_protection()"	1	profile	security	-	security	
 {{i18n:settings.security.biometric.help}}	1	-	security	security_biometric_shown	security	
+{{i18n:settings.security.screen_protection_hint}}	1	-	security	-	security	
+{{i18n:settings.security.screen_protection}}	1	-	security	-	security	
 {{i18n:settings.security.pin_row}}	1	-	security	show_change_pin	security	
 {{i18n:settings.security.pin_page.note}}	2	-	security	show_change_pin && security_can_change_pin;;pin_protection_is_default	security	
 {{i18n:settings.security.pin_page.note_calls}}	2	-	security	show_change_pin && security_can_change_pin;;pin_calls_note_shown	security	

@@ -3,6 +3,7 @@
 #include <utility>
 #include "gui/shell/ShellHost.h"
 #include "gui/chat/PhotoPreview.h"
+#include "gui/shell/SecureScreenPolicy.h"
 
 #include "lib/ui/DataEvent.h"
 #include "foundation/runtime/AppLifecycle.h"
@@ -1586,6 +1587,10 @@ void ShellHost::SetSecretLegible(std::function<bool()> showing) {
 
 void ShellHost::SetSecretPage(std::function<bool()> showing) {
   secret_page_ = std::move(showing);
+}
+
+void ShellHost::SetScreenProtectionOn(std::function<bool()> on) {
+  screen_protection_on_ = std::move(on);
 }
 
 void ShellHost::DirtyCallChrome() {
@@ -3747,12 +3752,16 @@ void ShellHost::Update(ui::Context* context) {
 }
 
 void ShellHost::SyncSecureScreen() {
-  const bool secret = state_.pin_gate.active || (secret_page_ && secret_page_());
+  // A host nobody gave the switch protects, as before.
+  const SecureScreenDecision decision =
+      DecideSecureScreen(state_.pin_gate.active, secret_page_ && secret_page_(), secret_legible_ && secret_legible_(),
+                         !screen_protection_on_ || screen_protection_on_());
+  const bool secret = decision.secret;
   if (secret != secret_on_screen_) {
     secret_on_screen_ = secret;
     SecureScreen::SetSecretOnScreen(secret);
   }
-  const bool legible = secret && secret_legible_ && secret_legible_();
+  const bool legible = decision.legible;
   if (legible != secret_legible_on_) {
     secret_legible_on_ = legible;
     SecureScreen::SetSecretLegible(legible);

@@ -28,6 +28,20 @@
           </div>
         </div>
         <p class="text muted settings-help group-foot" data-if="security_biometric_shown">{{i18n:settings.security.biometric.help}}</p>
+        <!-- P012: the PIN screen and this page out of screenshots, recordings and screen sharing (the recovery phrase always is). -->
+        <div class="group-card">
+          <div class="settings-toggle-row row group-row">
+            <span class="group-row-body">
+              <span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.security.screen_protection}}</span>
+              <button class="settings-switch" type="button"
+                      data-class-settings-switch--on="screen_protection == 'on'"
+                      data-event-click="toggle_screen_protection()">
+                <div class="settings-switch-knob"></div>
+              </button>
+            </span>
+          </div>
+        </div>
+        <p class="text muted settings-help group-foot">{{i18n:settings.security.screen_protection_hint}}</p>
         <div class="group-card group-card--pad settings-desktop-only">
           <p class="text muted group-note">{{i18n:settings.security.protection}} <span>{{pin_protection_status}}</span></p>
         </div>

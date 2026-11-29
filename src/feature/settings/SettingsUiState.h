@@ -110,6 +110,8 @@ struct SettingsUiState {
   std::string auto_renew_registration = "auto";
   /** UI switch value: "on" or "off" (P005). */
   std::string show_notifications = "on";
+  /** P012 — Account & security → Screen protection ("on" / "off"). */
+  std::string screen_protection = "on";
   /** UI switch value: "on" shows message text in notifications, "off" a neutral line. */
   std::string show_notification_preview = "on";
   /** P011 — stay connected in the background: "on" / "off" (Android only). */

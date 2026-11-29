@@ -10,6 +10,16 @@
 
 namespace pbr {
 
+/**
+ * P012 — Screen protection default for a profile that never saved the switch. On everywhere except a local developer
+ * build configured with PP_BROWSER_DEV_SCREEN_PROTECTION_OFF (never set by CI or the release scripts).
+ */
+#ifdef PP_BROWSER_DEV_SCREEN_PROTECTION_OFF
+inline constexpr bool kScreenProtectionDefault = false;
+#else
+inline constexpr bool kScreenProtectionDefault = true;
+#endif
+
 struct SafeAreaInsets {
   int top = 0;
   int bottom = 0;
@@ -99,6 +109,11 @@ struct ProfilePreferences {
   bool auto_renew_registration = true;
   /** P005 (amended by P010) — message banners; push stays registered and calls ring either way. */
   bool show_notifications = true;
+  /**
+   * P012 — Me → Account & security → Screen protection: the PIN screen and the Account & security page stay out of
+   * screenshots, recordings and screen sharing. The recovery phrase is protected whatever this says.
+   */
+  bool screen_protection = kScreenProtectionDefault;
   /** Banners show the message text; off shows a neutral line instead (sender or group stays in the title). */
   bool show_notification_preview = true;
   /**
