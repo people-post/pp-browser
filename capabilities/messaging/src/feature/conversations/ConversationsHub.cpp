@@ -1215,9 +1215,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     }
   });
   PublishAddressDisclosure();
-  if (auto listed = contacts_->List()) {
-    auto_download_senders_ = AutoDownloadSenders(*listed);
-  }
+  auto_download_senders_.Reset(*contacts_);
   identity_ = std::make_unique<IdentityStore>(data_dir_, profile_id_);
   backend_data_dir_ = settings.backend_id.empty()
                           ? data_dir_
@@ -4396,21 +4394,31 @@ std::vector<std::string> SendersNoLongerAutoDownloaded(const std::unordered_set<
   return gone;
 }
 
-void ConversationsHub::DropDownloadsOfGoneContacts() {
-  if (!contacts_) {
-    return;
+void AutoDownloadSenderWatch::Reset(const ContactsStore& contacts) {
+  senders_.reset(); // never another run's (or account's) senders
+  if (auto listed = contacts.List()) {
+    senders_ = AutoDownloadSenders(*listed);
   }
-  auto listed = contacts_->List();
+}
+
+void AutoDownloadSenderWatch::OnContactsChanged(const ContactsStore& contacts, AttachmentFetchWorkflow* downloads) {
+  auto listed = contacts.List();
   if (!listed) {
     return;
   }
   std::unordered_set<std::string> now = AutoDownloadSenders(*listed);
-  if (attachment_downloads_) {
-    for (const std::string& sender : SendersNoLongerAutoDownloaded(auto_download_senders_, now)) {
-      attachment_downloads_->CancelQueuedFromSender(sender);
+  if (senders_ && downloads) {
+    for (const std::string& sender : SendersNoLongerAutoDownloaded(*senders_, now)) {
+      downloads->CancelQueuedFromSender(sender);
     }
   }
-  auto_download_senders_ = std::move(now);
+  senders_ = std::move(now);
+}
+
+void ConversationsHub::DropDownloadsOfGoneContacts() {
+  if (contacts_) {
+    auto_download_senders_.OnContactsChanged(*contacts_, attachment_downloads_.get());
+  }
 }
 
 void ConversationsHub::SetOnContactsChanged(std::function<void()> callback) {

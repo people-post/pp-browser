@@ -97,6 +97,7 @@
 
 namespace pbr {
 
+class AttachmentFetchWorkflow;
 class IPeerSessionStore;
 class ProfileSecretsEngine;
 class ContactProfileRefresh;
@@ -110,6 +111,21 @@ class OwnProfileIconSync;
 std::unordered_set<std::string> AutoDownloadSenders(const std::vector<Contact>& contacts);
 std::vector<std::string> SendersNoLongerAutoDownloaded(const std::unordered_set<std::string>& before,
                                                        const std::unordered_set<std::string>& after);
+
+/**
+ * The hub's look at who sends files that download by themselves (UI thread): taken at Initialize and again after every
+ * contacts change; a sender removed or blocked in between has its queued automatic downloads dropped.
+ */
+class AutoDownloadSenderWatch {
+public:
+  /** The senders now. A contacts list that cannot be read leaves none known: the next change then drops nothing. */
+  void Reset(const ContactsStore& contacts);
+  /** After a contacts change (a list that cannot be read changes nothing). */
+  void OnContactsChanged(const ContactsStore& contacts, AttachmentFetchWorkflow* downloads);
+
+private:
+  std::optional<std::unordered_set<std::string>> senders_;
+};
 
 /**
  * App-only messaging composition root (also known as ConversationsCore).
@@ -874,8 +890,8 @@ private:
   std::function<void()> device_removed_watch_;
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
-  /** UI thread: AutoDownloadSenders at the last contacts change (taken at Initialize). */
-  std::unordered_set<std::string> auto_download_senders_;
+  /** UI thread: who sends files that download by themselves, at the last contacts change (taken at Initialize). */
+  AutoDownloadSenderWatch auto_download_senders_;
   std::mutex account_sync_result_mu_;
   std::function<void(AccountSyncResult)> on_account_sync_result_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
