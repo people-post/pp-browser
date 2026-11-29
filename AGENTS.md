@@ -75,7 +75,7 @@ Paths and stable docs only. For in-flight feature status, open the project’s *
 | Structured AI replies | `src/lib/ai/StructuredTextParser.cpp` |
 | Turn planning pipeline | `src/lib/ai/TurnPlan.*`, `src/lib/ai/PayloadTurnPlanBuilder.*`, `TurnPlanner.*`, `TurnExecutor.*`, `AgentSession.cpp` |
 | AI-centric intent / agency | [projects/ai-centric-interface/](projects/ai-centric-interface/), [docs/ui/AGENT_CONVERSATION.md](docs/ui/AGENT_CONVERSATION.md) |
-| AI friend search / selected-result add | `capabilities/messaging/src/feature/conversations/PeopleSearch.cpp`, `ContactActionDispatcher.cpp`, `src/feature/product/MessagingTools.cpp`, `capabilities/people/src/common/directory/PeopleDiscoveryBlocks.*`; planner rules in `src/lib/ai/PromptBuilder.cpp` |
+| AI friend search / selected-result add | `capabilities/account/src/feature/account/PeopleSearch.cpp`, `ContactActionDispatcher.cpp`, `src/feature/product/MessagingTools.cpp`, `capabilities/people/src/common/directory/PeopleDiscoveryBlocks.*`; planner rules in `src/lib/ai/PromptBuilder.cpp` |
 | QR scan / friend locator | `src/gui/scan/`, `src/lib/scan/QrScanner.*`, `QrDecode.*`; contacts owns locator confirmation; [docs/ui/SCANNING.md](docs/ui/SCANNING.md) |
 | P2P messaging | `capabilities/messaging/src/feature/conversations/`, [docs/architecture/P2P_MESSAGING.md](docs/architecture/P2P_MESSAGING.md), [docs/contracts/WIRE_SCHEMAS.md](docs/contracts/WIRE_SCHEMAS.md) |
 | Chat storage / SQLite | `src/lib/storage/SqliteThreadStore.*` (the app's storage; ports and in-memory stores in the capabilities — [CR024](projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database)), `ChatPayloadCodec.*`, [projects/chat-storage-and-memory/](projects/chat-storage-and-memory/) |

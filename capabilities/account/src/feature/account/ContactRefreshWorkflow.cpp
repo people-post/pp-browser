@@ -1,4 +1,4 @@
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactRefreshWorkflow.h"
 
 #include "common/directory/KeyCard.h"
 #include "foundation/tls/CurlSsl.h"

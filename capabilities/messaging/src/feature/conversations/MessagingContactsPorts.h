@@ -5,7 +5,7 @@
 #include "lib/net/OrgBackendClients.h"
 #include "lib/people/ContactTypes.h"
 #include "common/Error.h"
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactRefreshWorkflow.h"
 #include "feature/conversations/MessagingUiPorts.h"
 
 #include <cstdint>

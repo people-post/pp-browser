@@ -1,4 +1,4 @@
-#include "feature/conversations/ContactCardExchange.h"
+#include "feature/account/ContactCardExchange.h"
 
 #include "common/ValueJson.h"
 #include "common/directory/DirectoryJson.h"

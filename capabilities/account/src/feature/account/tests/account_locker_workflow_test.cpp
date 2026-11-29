@@ -1,4 +1,4 @@
-#include "feature/conversations/AccountLockerWorkflow.h"
+#include "feature/account/AccountLockerWorkflow.h"
 
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/RecoverySeed.h"

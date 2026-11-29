@@ -1,11 +1,11 @@
 #include "lib/people/testing/InMemoryPeerCards.h"
-#include "feature/conversations/ContactCardExchange.h"
+#include "feature/account/ContactCardExchange.h"
 
 #include "common/ValueJson.h"
 #include "common/directory/DirectoryJson.h"
 #include "lib/people/AccountCard.h"
 #include "lib/people/ContactIdentity.h"
-#include "lib/messaging/tests/TestAccount.h"
+#include "lib/people/tests/TestAccount.h"
 #include "lib/net/SwitchableDirectoryClient.h"
 
 #include <gtest/gtest.h>

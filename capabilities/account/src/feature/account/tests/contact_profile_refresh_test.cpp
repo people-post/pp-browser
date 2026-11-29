@@ -1,4 +1,4 @@
-#include "feature/conversations/ContactProfileRefresh.h"
+#include "feature/account/ContactProfileRefresh.h"
 
 #include "lib/people/ContactIdentity.h"
 

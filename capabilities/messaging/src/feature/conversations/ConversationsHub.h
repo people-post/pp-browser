@@ -10,7 +10,7 @@
 #include "lib/messaging/GroupTypes.h"
 #include "lib/people/AccountStateCodec.h"
 #include "lib/net/HttpLockerClient.h"
-#include "feature/conversations/AccountLockerWorkflow.h"
+#include "feature/account/AccountLockerWorkflow.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/AccountCard.h"
@@ -19,7 +19,8 @@
 #include "lib/people/ProfileIdentityView.h"
 #include "common/Module.h"
 #include "feature/conversations/ContactActionDispatcher.h"
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactRefreshWorkflow.h"
+#include "feature/account/PeopleSearch.h"
 #include "domain/peers/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/MeshConnectivityWiring.h"
@@ -297,6 +298,8 @@ public:
   Roe<ThreadMessage> ShareContact(const std::string& thread_id, const std::string& contact_id);
   /** False when no HTTP directory provider is configured (Directory() must not be called then). */
   bool HasDirectory() const { return relays_.HasDirectory(); }
+  /** What the people search reads (PeopleSearch): the directory when one is configured, our identities. */
+  PeopleSearchSources PeopleSearch() { return {HasDirectory() ? &Directory() : nullptr, &Identity()}; }
   DirectoryShadowCache& DirectoryShadows();
   PeerDisplayResolver& PeerLabels();
   /**
