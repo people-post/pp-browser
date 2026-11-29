@@ -536,7 +536,7 @@ protected:
     root.replace(at, empty.size(), "id=\"" + id + "\">" + body + "</div>");
   }
 
-  void LoadShell(const int window_w, const bool ai, const int rows = 60) {
+  void LoadShell(const int window_w, const bool ai, const int rows = 60, const bool all_keys = false) {
     state.use_messages_layout = true;
     state.has_turns = true;
     state.thread_title = "Ann Lee";
@@ -558,7 +558,17 @@ protected:
     shell.primary_pane_key = "chat";
     std::string root = ShellLayoutRml(shell, false, "").ShellRoot();
     Fill(root, "pane-body-chat", Asset("views/chat_wide.rml"));
-    Fill(root, "pane-composer-chat", Asset("views/composer_wide.rml"));
+    std::string composer = Asset("views/composer_wide.rml");
+    if (all_keys) { // no data model here: the keys that show only on a bound flag (+, camera, microphone) are made plain
+      for (const char* gate : {"data-if=\"show_attach_button && !voice_recording && !voice_finishing\"",
+                               "data-if=\"show_capture && !voice_recording\"",
+                               "data-if=\"(show_voice || voice_entry_off) && (draft == '' || voice_recording)\""}) {
+        const size_t at = composer.find(gate);
+        ASSERT_NE(at, std::string::npos) << gate;
+        composer.erase(at, std::string(gate).size());
+      }
+    }
+    Fill(root, "pane-composer-chat", composer);
     const std::string rml =
         "<rml><head><style>" + Sheets() +
         "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
@@ -636,6 +646,59 @@ TEST_F(ScrollbarShellTest, WideComposerEmojiButtonIsRightOfTheFieldAndWearsThePh
   EXPECT_NE(icon->GetComputedValues().display(), ui::Style::Display::None);
   EXPECT_GT(static_cast<int>(icon->GetComputedValues().background_color().alpha), 0) << "tinted round fill";
   EXPECT_FLOAT_EQ(icon->GetBox().GetSize(ui::BoxArea::Border).x, 32.f) << "the phone's 32dp circle";
+}
+
+// Feedback: the desktop microphone icon felt small (18dp glyph in the 40dp key; the emoji key's glyph is 24dp), and the
+// "+" and the microphone gave no sign under the mouse. The icon is 24dp now, the key keeps its 40dp box, and the composer
+// keys fill with the header buttons' hover fill (fill-2) under the pointer; the emoji key's tint gets stronger.
+TEST_F(ScrollbarShellTest, WideComposerMicIconIsLargerAndKeysShowAHoverFill) {
+  context->ActivateTheme("light", true);
+  LoadShell(1280, false, 60, true);
+  const auto find = [&](const char* selector) {
+    ui::Element* e = document->QuerySelector(selector);
+    EXPECT_NE(e, nullptr) << selector;
+    return e;
+  };
+  ui::Element* mic = find(".prompt-composer--wide .prompt-mic-btn");
+  ui::Element* micIcon = find(".prompt-composer--wide .prompt-mic-btn svg");
+  ui::Element* emoji = find(".prompt-composer--wide .prompt-emoji-btn");
+  ui::Element* emojiIcon = find(".prompt-composer--wide .prompt-emoji-btn .prompt-icon-home-emoji");
+  ui::Element* plus = find(".prompt-composer--wide .prompt-attach-btn");
+  ui::Element* camera = find(".prompt-composer--wide .prompt-capture-btn");
+  ASSERT_TRUE(mic && micIcon && emoji && emojiIcon && plus && camera);
+  EXPECT_FLOAT_EQ(micIcon->GetBox().GetSize(ui::BoxArea::Content).y, 24.f) << "as large as the emoji key's glyph";
+  EXPECT_FLOAT_EQ(mic->GetBox().GetSize(ui::BoxArea::Border).x, 40.f) << "the key's hit box is unchanged";
+  EXPECT_FLOAT_EQ(mic->GetBox().GetSize(ui::BoxArea::Border).y, 40.f);
+
+  const auto fillAlpha = [](ui::Element* e) {
+    return static_cast<int>(e->GetComputedValues().background_color().alpha);
+  };
+  const auto overIt = [&](ui::Element* e) {
+    const Box b = BoxOf(e);
+    context->ProcessMouseMove(static_cast<int>(b.CenterX()), static_cast<int>(b.CenterY()), 0);
+    context->Update();
+  };
+  const auto away = [&] {
+    context->ProcessMouseMove(2, 2, 0);
+    context->Update();
+  };
+  for (ui::Element* key : {plus, mic, camera}) {
+    away();
+    const int rest = fillAlpha(key);
+    overIt(key);
+    EXPECT_GT(fillAlpha(key), rest) << key->GetClassNames() << ": hover fill " << fillAlpha(key) << " vs rest " << rest;
+  }
+  away();
+  const int emojiRest = fillAlpha(emojiIcon);
+  overIt(emoji);
+  EXPECT_GT(fillAlpha(emojiIcon), emojiRest) << "the emoji tint is stronger under the pointer";
+  // A greyed key (attach_disabled) shows no hover.
+  away();
+  plus->SetClass("prompt-entry-off", true);
+  context->Update();
+  const int offRest = fillAlpha(plus);
+  overIt(plus);
+  EXPECT_EQ(fillAlpha(plus), offRest) << "a disabled key takes no hover fill";
 }
 
 } // namespace
