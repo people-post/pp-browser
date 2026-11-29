@@ -192,7 +192,8 @@ void AttachmentFetchWorkflow::SetAutoAllowedOnNetwork(const bool allowed) {
   {
     std::lock_guard lock(mutex_);
     network_allows_all_auto_ = allowed;
-    if (allowed) {
+    // Locked: they keep waiting (nothing starts by itself without the key; a lock dropped those waiting then).
+    if (allowed && dek_.size() == kDataEncryptionKeySize) {
       for (auto& [key, job] : waiting_for_network_) {
         pending_.erase(key);
         again.push_back(std::move(job));
@@ -377,6 +378,7 @@ Roe<void> AttachmentFetchWorkflow::SetDek(ByteVector dek) {
     grid_workers = ClaimGridWorkersLocked(); // the grid's jobs that waited while locked
   }
   PostGridWorkers(grid_workers);
+  KickDrain(); // the downloads tapped while locked start now
   return {};
 }
 
@@ -537,6 +539,9 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
   }
   {
     std::lock_guard lock(mutex_);
+    if (!force && dek_.size() != kDataEncryptionKeySize) {
+      return; // locked: nothing is queued by itself (not marked either); the chat's look after the unlock queues it
+    }
     if (deleting_.contains(AttachmentHashHex(job.fields.content_hash))) {
       deferred_jobs_.emplace_back(std::move(job), force); // judged once the delete is done
       return;
@@ -666,6 +671,10 @@ void AttachmentFetchWorkflow::DrainQueue() {
     std::vector<Job> held_back;
     {
       std::lock_guard lock(mutex_);
+      if (dek_.size() != kDataEncryptionKeySize) {
+        draining_ = false; // locked: nothing starts (its bytes could not be stored); SetDek kicks the drain again
+        return;
+      }
       // Every queued job that depends on the network is judged again here (unless a tap forced it): the network may
       // have changed since it was queued. One that may not start now becomes a Download row; one waiting for the
       // network to be known stays queued, not judged.
@@ -745,10 +754,16 @@ void AttachmentFetchWorkflow::DrainQueue() {
       charged_now = true;
     }
     bool started = false;
+    bool locked = false;
     {
       std::lock_guard lock(mutex_);
+      locked = dek_.size() != kDataEncryptionKeySize;
+      if (locked) {
+        draining_ = false; // locked meanwhile: it stays queued, SetDek kicks the drain again
+      }
       const auto queued =
-          std::find_if(queue_.begin(), queue_.end(), [&](const Job& item) { return JobKey(item) == key; });
+          locked ? queue_.end()
+                 : std::find_if(queue_.begin(), queue_.end(), [&](const Job& item) { return JobKey(item) == key; });
       if (queued != queue_.end()) {
         queue_.erase(queued);
         job.token = ++last_token_;
@@ -765,7 +780,10 @@ void AttachmentFetchWorkflow::DrainQueue() {
     }
     if (!started) {
       if (charged_now) {
-        RefundBudget(job); // cancelled (message deleted) while the limits were asked
+        RefundBudget(job); // cancelled (message deleted) while the limits were asked, or locked meanwhile
+      }
+      if (locked) {
+        return;
       }
       continue;
     }
@@ -777,11 +795,22 @@ void AttachmentFetchWorkflow::DrainQueue() {
         // one is never stopped).
         bool start = true;
         bool cancelled = false;
+        bool requeued = false;
         {
           std::lock_guard lock(mutex_);
           const std::string key = JobKey(job);
           cancelled = !ActiveIsLocked(key, job.token); // cancelled while it waited (a tap on its ring, a delete)
-          if (!cancelled && RejudgeLocked(job)) {
+          if (!cancelled && dek_.size() != kDataEncryptionKeySize) {
+            // Locked while it waited: not started (its bytes could not be stored). A tapped one goes back to the front
+            // of the queue and starts at the unlock; one that came by itself goes (the chat's look queues it again).
+            start = false;
+            active_.erase(key);
+            progress_.erase(key);
+            if (forced_.contains(key)) {
+              queue_.insert(queue_.begin(), job); // still charged if it was: given back only if it never starts
+              requeued = true;
+            }
+          } else if (!cancelled && RejudgeLocked(job)) {
             const AutoVerdict verdict = AutoVerdictLocked(job.fields);
             if (verdict != AutoVerdict::Yes && verdict != AutoVerdict::YesOnThisNetwork) {
               start = false;
@@ -795,7 +824,9 @@ void AttachmentFetchWorkflow::DrainQueue() {
           return;
         }
         if (!start) {
-          RefundBudget(job);
+          if (!requeued) {
+            RefundBudget(job);
+          }
           NotifyChanged();
           return;
         }
@@ -1749,6 +1780,7 @@ void AttachmentFetchWorkflow::CancelDownload(const std::string& key) {
 
 void AttachmentFetchWorkflow::CancelQueuedFromSender(const std::string& sender) {
   std::vector<Job> taken;
+  bool dropped_waiting = false;
   {
     std::lock_guard lock(mutex_);
     taken = TakeQueuedLocked([&](const Job& job) { return job.sender == sender; });
@@ -1757,11 +1789,22 @@ void AttachmentFetchWorkflow::CancelQueuedFromSender(const std::string& sender) 
       pending_.insert(key);
       throttled_.insert(key);
     }
+    // Those waiting for a network that allows them go the same way (they were never charged).
+    for (auto it = waiting_for_network_.begin(); it != waiting_for_network_.end();) {
+      if (it->second.sender != sender) {
+        ++it;
+        continue;
+      }
+      pending_.insert(it->first);
+      throttled_.insert(it->first);
+      it = waiting_for_network_.erase(it);
+      dropped_waiting = true;
+    }
   }
   for (const Job& job : taken) {
     RefundBudget(job);
   }
-  if (!taken.empty()) {
+  if (!taken.empty() || dropped_waiting) {
     NotifyChanged();
   }
 }
@@ -1775,6 +1818,11 @@ void AttachmentFetchWorkflow::CancelAutomaticDownloads() {
     budget_wake_pending_ = false;
     timer = std::exchange(budget_wake_timer_, 0);
     taken = TakeQueuedLocked([](const Job&) { return true; });
+    // Those waiting for a network that allows them go too, unmarked: the chat's look after the unlock records them again.
+    for (const auto& [key, job] : waiting_for_network_) {
+      pending_.erase(key);
+    }
+    waiting_for_network_.clear();
   }
   if (timer != 0) {
     AppRuntime::CancelCoordinatorTimer(timer);

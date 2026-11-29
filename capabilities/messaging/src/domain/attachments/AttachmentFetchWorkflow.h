@@ -74,7 +74,7 @@ public:
    * Whether the current network is one "download everything" (AlwaysAuto) applies on; called once the network
    * is known and on every change of it or of the ticks. Until the first call, AlwaysAuto files above the Smart
    * size stay queued, not judged. Files held back only because the network did not allow them are queued again
-   * (through the automatic limits) when it does.
+   * (through the automatic limits) when it does; while locked they keep waiting.
    */
   void SetAutoAllowedOnNetwork(bool allowed);
   /** Where downloads above the direct size run (null: on the drain's own worker, as small ones do). */
@@ -113,6 +113,7 @@ public:
   /** A chat preview (RequestChatPreview) was made or failed; called on the UI thread instead of SetOnChanged's. */
   void SetOnChatPreviewDone(ChatPreviewCallback callback);
 
+  /** Unlock: downloads tapped while locked start now. While locked no download starts and none is queued by itself. */
   Roe<void> SetDek(ByteVector dek) override;
   void ClearDek() override;
   bool HasDek() const;
@@ -133,12 +134,15 @@ public:
    * on Download (RequestDownload) starts it.
    */
   void CancelDownload(const std::string& key);
-  /** A contact removed or blocked: its queued downloads no tap asked for go and become Download rows (as above). */
+  /**
+   * A contact removed or blocked: its queued downloads no tap asked for, and those waiting for a network that allows
+   * them, go and become Download rows (as above).
+   */
   void CancelQueuedFromSender(const std::string& sender);
   /**
    * Lock, sign-out or account switch (ClearDek does it too): the wake for jobs waiting on the automatic limits is
-   * stopped (one already due does nothing) and the queued downloads no tap asked for are dropped, not marked, so the
-   * next look at their chat queues them again. A running one goes on as before.
+   * stopped (one already due does nothing) and the queued downloads no tap asked for, and those waiting for a network,
+   * are dropped, not marked, so the next look at their chat queues them again. A running one goes on as before.
    */
   void CancelAutomaticDownloads();
   /** Tests only: queued jobs waiting for the automatic limits from `sender` (empty: from anyone). */

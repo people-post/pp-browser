@@ -23,6 +23,8 @@ protected:
     std::filesystem::create_directories(dir_);
     workflow_.SetProfileDataDir(dir_.string());
     workflow_.SetContent(MakeInMemoryIndexedCasStore(dir_.string(), "test"));
+    // Unlocked: while locked nothing is queued by itself. No runtime: queued jobs stay queued for the checks.
+    ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
   }
   void TearDown() override {
     std::error_code ec;

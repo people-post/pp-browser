@@ -724,5 +724,94 @@ TEST_F(DownloadOrderTest, CancellingARunningLargeDownloadStoresNothingAndLeavesA
   EXPECT_FALSE(workflow_.ForcedForTest(Key("large")));
 }
 
+// --- Files waiting for a network, and the lock (item 2). ---
+
+// A contact removed or blocked while their large file waits for a network that allows "download everything": it
+// is a Download row, and neither the network allowing it nor the chat's look starts it.
+TEST_F(DownloadOrderTest, ARemovedContactsFileWaitingForTheNetworkDoesNotComeWhenItAllows) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
+  workflow_.SetAutoAllowedOnNetwork(false);
+  Burst("big", "alice", 1, kLarge);
+  ASSERT_EQ(StateOf("big0"), State::Pending) << "waits for the network";
+  workflow_.CancelQueuedFromSender("alice");
+  workflow_.SetAutoAllowedOnNetwork(true);
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("big0"), 0u);
+  EXPECT_EQ(StateOf("big0"), State::Pending);
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("big0"), 0u) << "the chat's look does not queue it again";
+  EXPECT_EQ(StateOf("big0"), State::Pending);
+}
+
+// "Download nothing" chosen while a file waits for the network: a Download row that never starts by itself.
+TEST_F(DownloadOrderTest, DownloadNothingChosenWhileAFileWaitsForTheNetworkMakesItADownloadRow) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
+  workflow_.SetAutoAllowedOnNetwork(false);
+  Burst("big", "alice", 1, kLarge);
+  ASSERT_EQ(StateOf("big0"), State::Pending);
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::OnDemand);
+  EXPECT_EQ(StateOf("big0"), State::Pending);
+  workflow_.SetAutoAllowedOnNetwork(true);
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("big0"), 0u);
+  EXPECT_EQ(StateOf("big0"), State::Pending);
+}
+
+// Locked: no transfer starts (its bytes could not be stored and the relay download would be spent). A file tapped
+// while locked waits and starts once at the unlock; one waiting for the network is dropped and comes back with the
+// chat's look after the unlock.
+TEST_F(DownloadOrderTest, NothingStartsWhileLockedATappedFileStartsOnceAtTheUnlock) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
+  workflow_.SetAutoAllowedOnNetwork(false);
+  Burst("big", "alice", 1, kLarge);
+  ASSERT_EQ(StateOf("big0"), State::Pending);
+  workflow_.ClearDek();
+  workflow_.EnqueueFromMessage("t1", File("tap", "bob"), /*force=*/true);
+  EXPECT_EQ(StateOf("tap"), State::Downloading) << "it waits for the unlock";
+  workflow_.SetAutoAllowedOnNetwork(true);
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  if (Wakes() > 0) {
+    now_ms_ += 60'000;
+    RunWake();
+    ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  }
+  EXPECT_EQ(server_.Requests().size(), 0u) << "no request while locked";
+  EXPECT_EQ(StateOf("tap"), State::Downloading);
+
+  ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
+  ASSERT_TRUE(AllReady({"tap"}));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("tap"), 1u);
+  EXPECT_EQ(Gets("big0"), 0u) << "an automatic one only after the chat's look";
+  Backfill();
+  ASSERT_TRUE(AllReady({"big0"}));
+  EXPECT_EQ(Gets("big0"), 1u);
+}
+
+// A large tapped file waiting on the lane behind another when the app locks: it does not start locked; it starts once
+// at the unlock.
+TEST_F(DownloadOrderTest, ALargeTappedFileWaitingOnTheLaneAtALockStartsOnceAtTheUnlock) {
+  UseLane();
+  std::promise<void> answer = HoldAnswer("first");
+  workflow_.EnqueueFromMessage("t1", File("first", "alice", kLarge), /*force=*/true);
+  ASSERT_TRUE(WaitFor([&] { return Gets("first") == 1u; }));
+  workflow_.EnqueueFromMessage("t1", File("second", "alice", kLarge), /*force=*/true);
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5))); // posted to the lane behind the first
+  workflow_.ClearDek();
+  answer.set_value(); // the first ends while locked (it started unlocked: not stored)
+  ASSERT_TRUE(WaitFor([&] { return StateOf("first") != State::Downloading; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("second"), 0u) << "not started while locked";
+  EXPECT_EQ(StateOf("second"), State::Downloading) << "it waits for the unlock";
+  ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
+  ASSERT_TRUE(AllReady({"second"}));
+  EXPECT_EQ(Gets("second"), 1u);
+}
+
 } // namespace
 } // namespace pbr
