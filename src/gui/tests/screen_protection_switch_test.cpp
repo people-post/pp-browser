@@ -141,6 +141,31 @@ TEST(ScreenProtectionHintTest, BothCaptionsExistInBothLanguages) {
   }
 }
 
+// Item: the state a page starts from agrees with the build default, so nothing that renders or flushes it before the
+// session sync fills it can show or write the other value.
+TEST(ScreenProtectionDefaultTest, ADefaultConstructedStateAgreesWithTheBuildDefault) {
+  EXPECT_EQ(SettingsUiState{}.screen_protection == "on", kScreenProtectionDefault);
+}
+
+TEST(ScreenProtectionDefaultTest, AFlushBeforeAnySyncLeavesAProfileThatNeverSavedTheSwitchAlone) {
+  const std::filesystem::path scratch =
+      std::filesystem::temp_directory_path() /
+      ("pp-screen-protection-flush-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(scratch);
+  BootstrapResult bootstrap;
+  bootstrap.profile_data_dir = scratch.string();
+  SessionStore fresh_store;
+  fresh_store.Initialize(std::move(bootstrap));
+  ASSERT_EQ(fresh_store.Snapshot().profile_prefs.screen_protection, kScreenProtectionDefault);
+
+  SettingsCommands no_commands;
+  ProfileSettingsSection section;
+  section.BindPorts(&no_commands);
+  SettingsUiState never_synced;
+  ASSERT_TRUE(static_cast<bool>(section.Flush(never_synced, fresh_store)));
+  EXPECT_EQ(fresh_store.Snapshot().profile_prefs.screen_protection, kScreenProtectionDefault);
+}
+
 TEST_F(ScreenProtectionSwitchTest, ATapFlipsTheValueAndItIsSavedAtOnceWithoutWaitingForTheDebounce) {
   ASSERT_TRUE(store.Snapshot().profile_prefs.screen_protection);
   Tap();

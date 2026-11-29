@@ -276,7 +276,7 @@ private:
     int profile_avatar_tone = 0;
     ui::String auto_renew_registration = "auto";
     ui::String show_notifications = "on";
-    ui::String screen_protection = "on";
+    ui::String screen_protection = kScreenProtectionDefault ? "on" : "off";
     /** The Screen protection caption is the iPhone / iPad one (app switcher only). */
     bool screen_protection_hint_ios = false;
     ui::String show_notification_preview = "on";

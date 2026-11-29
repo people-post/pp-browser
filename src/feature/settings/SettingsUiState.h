@@ -1,6 +1,7 @@
 #pragma once
 
 #include "feature/settings/BackendServiceEntries.h"
+#include "foundation/data/UserPreferences.h"
 
 #include <string>
 #include <vector>
@@ -111,7 +112,7 @@ struct SettingsUiState {
   /** UI switch value: "on" or "off" (P005). */
   std::string show_notifications = "on";
   /** P012 — Account & security → Screen protection ("on" / "off"). */
-  std::string screen_protection = "on";
+  std::string screen_protection = kScreenProtectionDefault ? "on" : "off";
   /** UI switch value: "on" shows message text in notifications, "off" a neutral line. */
   std::string show_notification_preview = "on";
   /** P011 — stay connected in the background: "on" / "off" (Android only). */
