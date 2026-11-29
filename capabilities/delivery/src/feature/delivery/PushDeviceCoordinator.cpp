@@ -1,11 +1,11 @@
-#include "feature/conversations/PushDeviceCoordinator.h"
+#include "feature/delivery/PushDeviceCoordinator.h"
 
 #include "lib/net/IPushDeviceClient.h"
 #include "common/IPushDeviceRegistrar.h"
 #include "common/Logger.h"
 #include "common/runtime/AppRuntime.h"
 #include "foundation/error/AppError.h"
-#include "feature/conversations/ConversationsHub.h"
+#include "feature/delivery/OurRelays.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {
@@ -17,15 +17,12 @@ logging::Logger& PushLog() {
   return log;
 }
 
-PushDeviceRegistration MakeRegistration(ConversationsHub& hub, const std::string& token) {
+PushDeviceRegistration MakeRegistration(const OurRelays& relays, const std::string& token) {
   PushDeviceRegistration reg;
   reg.platform = IPushDeviceRegistrar::Instance().PlatformName();
   reg.device_id = IPushDeviceRegistrar::Instance().DeviceId();
   reg.push_token = token;
-  auto identity = hub.Identity().Get();
-  if (identity && identity->registered) {
-    reg.account_id = identity->account_id; // push tokens are registered per relay, by Account ID (MR001)
-  }
+  reg.account_id = relays.RegisteredAccountId(); // push tokens are registered per relay, by Account ID (MR001)
   return reg;
 }
 
@@ -62,13 +59,13 @@ Roe<void> PushDeviceCoordinator::UnregisterWith(IPushDeviceClient& client, const
   return result ? voip_result : result;
 }
 
-Roe<void> PushDeviceCoordinator::Register(ConversationsHub& hub) {
+Roe<void> PushDeviceCoordinator::Register(OurRelays& relays) {
   // Registered whatever "Show notifications" says (P005 / P010): in the background a phone is
   // reached by push only, and calls ring with alerts off too; the setting hides message banners.
-  if (!hub.IsMessagingReady() || hub.PushGate().Suspended()) {
+  if (!relays.MessagingReady() || relays.PushGate().Suspended()) {
     return {};
   }
-  const std::shared_ptr<IPushDeviceClient> client = hub.PushDevices(); // held for the binding's call
+  const std::shared_ptr<IPushDeviceClient> client = relays.PushDevices(); // held for the binding's call
   if (client == nullptr || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
   }
@@ -76,7 +73,7 @@ Roe<void> PushDeviceCoordinator::Register(ConversationsHub& hub) {
   if (!token) {
     return token.error();
   }
-  PushDeviceRegistration reg = MakeRegistration(hub, *token);
+  PushDeviceRegistration reg = MakeRegistration(relays, *token);
   if (reg.account_id.empty()) {
     return Error("Account not registered on the relay");
   }
@@ -84,7 +81,7 @@ Roe<void> PushDeviceCoordinator::Register(ConversationsHub& hub) {
   // preferred relay's answer is the one reported; another's failure is logged and tried at the next sync.
   const std::string voip_token = IPushDeviceRegistrar::Instance().VoipPushToken();
   const bool voip_wanted = IPushDeviceRegistrar::VoipPushWanted();
-  for (const auto& [origin, other] : hub.OtherRelayPushDevices()) {
+  for (const auto& [origin, other] : relays.OtherRelayPushDevices()) {
     if (auto bound = RegisterWith(*other, reg, voip_token, voip_wanted); !bound) {
       PushLog().warning << "Push binding on another relay failed: " << AppError::Log(bound.error());
     }
@@ -92,11 +89,11 @@ Roe<void> PushDeviceCoordinator::Register(ConversationsHub& hub) {
   return RegisterWith(*client, reg, voip_token, voip_wanted);
 }
 
-Roe<void> PushDeviceCoordinator::RegisterOn(ConversationsHub& hub, const std::string& origin) {
-  if (!hub.IsMessagingReady() || hub.PushGate().Suspended() || !IPushDeviceRegistrar::Instance().IsSupported()) {
+Roe<void> PushDeviceCoordinator::RegisterOn(OurRelays& relays, const std::string& origin) {
+  if (!relays.MessagingReady() || relays.PushGate().Suspended() || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
   }
-  for (const auto& [other_origin, other] : hub.OtherRelayPushDevices()) {
+  for (const auto& [other_origin, other] : relays.OtherRelayPushDevices()) {
     if (other_origin != origin) {
       continue;
     }
@@ -104,7 +101,7 @@ Roe<void> PushDeviceCoordinator::RegisterOn(ConversationsHub& hub, const std::st
     if (!token) {
       return token.error();
     }
-    PushDeviceRegistration reg = MakeRegistration(hub, *token);
+    PushDeviceRegistration reg = MakeRegistration(relays, *token);
     if (reg.account_id.empty()) {
       return {};
     }
@@ -114,11 +111,11 @@ Roe<void> PushDeviceCoordinator::RegisterOn(ConversationsHub& hub, const std::st
   return {};
 }
 
-Roe<void> PushDeviceCoordinator::UnregisterOn(ConversationsHub& hub, const std::string& origin) {
-  if (!hub.IsMessagingReady() || !IPushDeviceRegistrar::Instance().IsSupported()) {
+Roe<void> PushDeviceCoordinator::UnregisterOn(OurRelays& relays, const std::string& origin) {
+  if (!relays.MessagingReady() || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
   }
-  for (const auto& [other_origin, other] : hub.OtherRelayPushDevices()) {
+  for (const auto& [other_origin, other] : relays.OtherRelayPushDevices()) {
     if (other_origin != origin) {
       continue;
     }
@@ -126,7 +123,7 @@ Roe<void> PushDeviceCoordinator::UnregisterOn(ConversationsHub& hub, const std::
     if (!token) {
       return token.error();
     }
-    PushDeviceRegistration reg = MakeRegistration(hub, *token);
+    PushDeviceRegistration reg = MakeRegistration(relays, *token);
     if (reg.account_id.empty()) {
       return {};
     }
@@ -135,59 +132,59 @@ Roe<void> PushDeviceCoordinator::UnregisterOn(ConversationsHub& hub, const std::
   return {};
 }
 
-Roe<void> PushDeviceCoordinator::Unregister(ConversationsHub& hub) {
-  const std::shared_ptr<IPushDeviceClient> client = hub.PushDevices(); // held for the binding's call
+Roe<void> PushDeviceCoordinator::Unregister(OurRelays& relays) {
+  const std::shared_ptr<IPushDeviceClient> client = relays.PushDevices(); // held for the binding's call
   if (client == nullptr || !IPushDeviceRegistrar::Instance().IsSupported()) {
     return {};
   }
-  if (!hub.IsMessagingReady()) {
+  if (!relays.MessagingReady()) {
     return Error("Messaging is not ready");
   }
   auto token = IPushDeviceRegistrar::Instance().GetPushToken();
   if (!token) {
     return token.error();
   }
-  PushDeviceRegistration reg = MakeRegistration(hub, *token);
+  PushDeviceRegistration reg = MakeRegistration(relays, *token);
   if (reg.account_id.empty()) {
     return {};
   }
   return UnregisterWith(*client, reg, IPushDeviceRegistrar::Instance().VoipPushToken());
 }
 
-Roe<void> PushDeviceCoordinator::UnregisterEverywhere(ConversationsHub& hub) {
-  if (hub.IsMessagingReady() && IPushDeviceRegistrar::Instance().IsSupported()) {
+Roe<void> PushDeviceCoordinator::UnregisterEverywhere(OurRelays& relays) {
+  if (relays.MessagingReady() && IPushDeviceRegistrar::Instance().IsSupported()) {
     auto token = IPushDeviceRegistrar::Instance().GetPushToken();
-    const PushDeviceRegistration reg = token ? MakeRegistration(hub, *token) : PushDeviceRegistration{};
+    const PushDeviceRegistration reg = token ? MakeRegistration(relays, *token) : PushDeviceRegistration{};
     if (!reg.account_id.empty()) {
       const std::string voip_token = IPushDeviceRegistrar::Instance().VoipPushToken();
-      for (const auto& [origin, other] : hub.OtherRelayPushDevices()) {
+      for (const auto& [origin, other] : relays.OtherRelayPushDevices()) {
         if (auto unbound = UnregisterWith(*other, reg, voip_token); !unbound) {
           PushLog().warning << "Push unbind on another relay failed: " << AppError::Log(unbound.error());
         }
       }
     }
   }
-  return Unregister(hub);
+  return Unregister(relays);
 }
 
-void PushDeviceCoordinator::OnBackendSwitchPending(ConversationsHub& hub, const bool pending) {
-  switch (hub.PushGate().OnSwitchPending(pending)) {
+void PushDeviceCoordinator::OnBackendSwitchPending(OurRelays& relays, const bool pending) {
+  switch (relays.PushGate().OnSwitchPending(pending)) {
     case PushBindingGate::Action::Unbind:
-      AppRuntime::PostWorkerNormal([&hub]() {
+      AppRuntime::PostWorkerNormal([&relays]() {
         // Every relay that holds a binding of ours, not the preferred one alone (profile-model P4, #746): after the
         // restart this account is not on this device any more. A binding id not known (a restart since it was made)
         // is learned from the relay and removed (HttpPushDeviceClient::UnregisterDevice).
-        auto unbound = UnregisterEverywhere(hub);
+        auto unbound = UnregisterEverywhere(relays);
         if (!unbound) {
           PushLog().warning << "Push unbind on the old backend failed: " << AppError::Log(unbound.error());
         }
-        if (hub.PushGate().OnUnbound(static_cast<bool>(unbound))) {
-          (void)Register(hub);
+        if (relays.PushGate().OnUnbound(static_cast<bool>(unbound))) {
+          (void)Register(relays);
         }
       });
       break;
     case PushBindingGate::Action::Rebind:
-      AppRuntime::PostWorkerNormal([&hub]() { (void)Register(hub); });
+      AppRuntime::PostWorkerNormal([&relays]() { (void)Register(relays); });
       break;
     case PushBindingGate::Action::None:
       break;

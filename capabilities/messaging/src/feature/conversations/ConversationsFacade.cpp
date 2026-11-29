@@ -24,7 +24,7 @@
 #include "feature/conversations/ConversationsHub.h"
 #include "feature/conversations/ContactCardExchange.h"
 #include "lib/messaging/ContactLocator.h"
-#include "feature/conversations/PushDeviceCoordinator.h"
+#include "feature/delivery/PushDeviceCoordinator.h"
 #include "common/Utilities.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
@@ -88,11 +88,11 @@ Roe<LocalIdentity> ConversationsFacade::PersistRegistrationRenewal(const Registr
 }
 
 Roe<void> ConversationsFacade::SyncPushDevices() {
-  return PushDeviceCoordinator::Register(hub_);
+  return PushDeviceCoordinator::Register(hub_.Relays());
 }
 
 void ConversationsFacade::SetBackendSwitchPending(const bool pending) {
-  PushDeviceCoordinator::OnBackendSwitchPending(hub_, pending);
+  PushDeviceCoordinator::OnBackendSwitchPending(hub_.Relays(), pending);
 }
 
 Roe<std::optional<SecretText>> ConversationsFacade::RecoveryPhrase(const SecretText& pin) {
@@ -1529,7 +1529,7 @@ Roe<void> ConversationsFacade::LeaveRelaysOnReset() {
   if (!hub_.OnlyDeviceOnAccount()) {
     // A revoke would remove the account's registration for every device: the relay gives the next registration a new,
     // empty mailbox, and what was sent before it is lost.
-    return PushDeviceCoordinator::UnregisterEverywhere(hub_);
+    return PushDeviceCoordinator::UnregisterEverywhere(hub_.Relays());
   }
   // Our other relays first (best effort, multi-relay R2), while the identity still says it is registered.
   if (const auto others = hub_.OtherRelayRegistrations()) {

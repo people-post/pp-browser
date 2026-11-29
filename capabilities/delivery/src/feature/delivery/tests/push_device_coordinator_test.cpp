@@ -1,4 +1,4 @@
-#include "feature/conversations/PushDeviceCoordinator.h"
+#include "feature/delivery/PushDeviceCoordinator.h"
 
 #include "common/IPushDeviceRegistrar.h"
 
