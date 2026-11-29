@@ -1140,6 +1140,9 @@ private:
   std::unordered_set<std::string> previews_failed_;
   void OnChatPreviewDone(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made);
   void RedrawPreviews();
+  /** The tapped message's download card(s) show the workflow's current state now (DownloadRings::ShowTapped). */
+  void ShowDownloadCard(const std::string& message_id);
+  std::optional<DownloadRings::CardState> DownloadCardState(const std::string& message_id);
   /** Download percents moved (JobKeyFor key -> percent): the rings of those keys in the open chat are redrawn. */
   void DrawDownloadProgress(const std::map<std::string, int>& percents);
   /** chat.previews: the open's placeholders until their previews are drawn (or the chat is left). */

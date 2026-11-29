@@ -60,6 +60,16 @@ PictureBubbleSize FitPictureInBubble(int width_px, int height_px);
  */
 std::string PictureBubbleClipRml(const std::string& message_id, const std::string& hash_hex,
                                  const TranscriptAttachmentView& view);
+/**
+ * The state part of a card that is not downloaded (Downloading: the ring; Pending: the Download button; Failed: the
+ * failed line and Retry) as the element a tap on it redraws on its own: `dl-card` is the attachment key (so every card
+ * of the same file is found), `dl-msg` the message the buttons name, `dl-disc` where a file's percent sits. The inner
+ * markup alone is what DownloadCards puts in the element when the state changes (no row is rebuilt).
+ */
+std::string DownloadStateRml(const std::string& message_id, AttachmentFetchWorkflow::DownloadState state,
+                             const std::string& key, int percent, bool percent_in_disc);
+std::string DownloadStateInnerRml(const std::string& message_id, AttachmentFetchWorkflow::DownloadState state,
+                                  const std::string& key, int percent, bool percent_in_disc);
 /** Puts `clip_rml` in place of the picture clip of `message_id` in a row's RML; false when the row has none. */
 bool ReplacePictureClip(std::string& rml, const std::string& message_id, const std::string& clip_rml);
 /** The row shows the placeholder of the picture with these bytes (hex). */

@@ -797,9 +797,8 @@ TranscriptAttachmentView InboxController::AttachmentView(const ThreadMessage& me
     if (*state != AttachmentFetchWorkflow::DownloadState::Ready) {
       view.state = *state;
       view.download_percent = attachment_downloads_->ProgressPercent(message.thread_id, fields->content_hash);
-      if (*state == AttachmentFetchWorkflow::DownloadState::Downloading) {
-        view.download_key = attachment_downloads_->JobKeyFor(message.thread_id, fields->content_hash);
-      }
+      // Every not-ready card has it: the card is found by it when a tap redraws it (TranscriptRml::DownloadStateRml).
+      view.download_key = attachment_downloads_->JobKeyFor(message.thread_id, fields->content_hash);
       return view;
     }
   }

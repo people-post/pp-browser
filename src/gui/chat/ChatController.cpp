@@ -5454,6 +5454,7 @@ void ChatController::RetryAttachmentDownload(const std::string& message_id) {
     return;
   }
   facade_->RetryAttachmentDownload(ActiveThreadId(), message_id);
+  ShowDownloadCard(message_id);
 }
 
 void ChatController::DownloadAttachment(const std::string& message_id) {
@@ -5461,6 +5462,7 @@ void ChatController::DownloadAttachment(const std::string& message_id) {
     return;
   }
   facade_->RequestAttachmentDownload(ActiveThreadId(), message_id);
+  ShowDownloadCard(message_id);
 }
 
 void ChatController::CancelAttachmentDownload(const std::string& message_id) {
@@ -5468,6 +5470,30 @@ void ChatController::CancelAttachmentDownload(const std::string& message_id) {
     return;
   }
   facade_->CancelAttachmentDownload(ActiveThreadId(), message_id);
+  ShowDownloadCard(message_id);
+}
+
+std::optional<DownloadRings::CardState> ChatController::DownloadCardState(const std::string& message_id) {
+  if (!facade_) {
+    return std::nullopt;
+  }
+  auto message = facade_->GetMessage(ActiveThreadId(), message_id); // the one message, not the transcript
+  const TranscriptFacts facts = facade_->TranscriptFactsFor();
+  if (!message || !*message || !facts.attachment) {
+    return std::nullopt;
+  }
+  const TranscriptAttachmentView view = facts.attachment(**message);
+  return DownloadRings::CardState{view.state, view.download_percent};
+}
+
+void ChatController::ShowDownloadCard(const std::string& message_id) {
+  if (!messaging_ready_ || !ChatShowing() || !context_ || context_->GetNumDocuments() == 0) {
+    return; // not showing: the rows are drawn from the true state when the chat is shown
+  }
+  // A tap shows its result on its own card(s) now, whatever the full sync does and whenever it comes (the state change
+  // still reaches it: it draws the rows from the true state and RedrawCards then makes sure of this card).
+  (void)download_rings_.ShowTapped(context_->GetDocument(0), message_id,
+                                   [this, &message_id]() { return DownloadCardState(message_id); });
 }
 
 void ChatController::UpdatePeerLinkChrome() {
@@ -8461,6 +8487,8 @@ void ChatController::AfterLayout() {
     // The rows of the sync before this layout are on the screen: the rings drawn directly show the true value again.
     download_rings_.Redraw(context_->GetDocument(0),
                            [this](const std::string& key) { return facade_->AttachmentProgressForKey(key); });
+    download_rings_.RedrawCards(context_->GetDocument(0),
+                                [this](const std::string& message_id) { return DownloadCardState(message_id); });
   }
   SyncComposerOverlay();
   scroller_.ApplyPolicy();

@@ -743,6 +743,31 @@ std::string DownloadRingRml(const std::string& message_id, const std::string& ke
   return html + "</div>";
 }
 
+} // namespace
+
+std::string DownloadStateInnerRml(const std::string& message_id, const AttachmentFetchWorkflow::DownloadState state,
+                                  const std::string& key, const int percent, const bool percent_in_disc) {
+  if (state == AttachmentFetchWorkflow::DownloadState::Downloading) {
+    return DownloadRingRml(message_id, key, percent, percent_in_disc);
+  }
+  if (state == AttachmentFetchWorkflow::DownloadState::Pending) {
+    return "<button class=\"chat-suggestion\" type=\"button\" data-event-click=\"download_attachment('" +
+           JsArgInAttribute(message_id) + "')\">" + Tr("chat.attachment.download") + "</button>";
+  }
+  return "<p class=\"text muted\">" + Tr("chat.attachment.download_failed") +
+         "</p><button class=\"chat-suggestion\" type=\"button\" data-event-click=\"retry_attachment('" +
+         JsArgInAttribute(message_id) + "')\">" + Tr("chat.attachment.retry") + "</button>";
+}
+
+std::string DownloadStateRml(const std::string& message_id, const AttachmentFetchWorkflow::DownloadState state,
+                             const std::string& key, const int percent, const bool percent_in_disc) {
+  return "<div class=\"chat-download-state\" dl-card=\"" + StructuredTextParser::EscapeText(key) + "\" dl-msg=\"" +
+         StructuredTextParser::EscapeText(message_id) + "\" dl-disc=\"" + (percent_in_disc ? "1" : "0") + "\">" +
+         DownloadStateInnerRml(message_id, state, key, percent, percent_in_disc) + "</div>";
+}
+
+namespace {
+
 std::string AttachmentRml(const ThreadMessage& message, const TranscriptFacts& facts, const SendMark mark) {
   auto fields = ChatPayloadCodec::DecodeAttachmentJson(message.payload_json);
   const std::string label = fields && !fields->filename.empty()
@@ -829,16 +854,10 @@ std::string AttachmentRml(const ThreadMessage& message, const TranscriptFacts& f
     }
     if (state == AttachmentFetchWorkflow::DownloadState::TooLarge) {
       html += "<p class=\"text muted\">" + Tr("chat.attachment.too_large_receive") + "</p>";
-    } else if (state == AttachmentFetchWorkflow::DownloadState::Downloading) {
-      html += DownloadRingRml(message.id, view.download_key, view.download_percent,
-                              !IsAttachmentImageMime(fields->mime) && !IsAttachmentVideoMime(fields->mime));
-    } else if (state == AttachmentFetchWorkflow::DownloadState::Pending) {
-      html += "<button class=\"chat-suggestion\" type=\"button\" data-event-click=\"download_attachment('" +
-              JsArgInAttribute(message.id) + "')\">" + Tr("chat.attachment.download") + "</button>";
     } else {
-      html += "<p class=\"text muted\">" + Tr("chat.attachment.download_failed") + "</p>";
-      html += "<button class=\"chat-suggestion\" type=\"button\" data-event-click=\"retry_attachment('" +
-              JsArgInAttribute(message.id) + "')\">" + Tr("chat.attachment.retry") + "</button>";
+      // The ring, the Download button or the failed line with Retry: one element a tap redraws on its own.
+      html += DownloadStateRml(message.id, state, view.download_key, view.download_percent,
+                               !IsAttachmentImageMime(fields->mime) && !IsAttachmentVideoMime(fields->mime));
     }
     html += AttachmentClockRml(message, mark, "chat-attachment-clock"); // a card still waiting for its file
   }

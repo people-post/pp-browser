@@ -56,7 +56,7 @@ struct TranscriptAttachmentView {
   bool on_demand = false;
   /** Percent of a download in progress (0..100), -1 when not downloading or not yet known. */
   int download_percent = -1;
-  /** The download's key in AttachmentFetchWorkflow (JobKeyFor), set while it downloads: the ring's `dl-key`. */
+  /** The file's key in AttachmentFetchWorkflow (JobKeyFor), set while it is not downloaded yet: `dl-key`, `dl-card`. */
   std::string download_key;
 };
 

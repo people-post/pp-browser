@@ -583,18 +583,19 @@ TEST_F(InboxCheapViewTest, ARowThatIsNotDownloadedLooksForNoFileAndDrawsTheSameC
   const std::string pending_video = Shown(video);
   const std::string pending_sound = Shown(sound);
   EXPECT_EQ(AttachmentFileLookupCount(), before) << "no view, poster or header is looked for";
-  EXPECT_EQ(
-      pending,
-      "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 key=");
-  EXPECT_EQ(
-      too_large,
-      "state=4 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=1 percent=-1 key=");
-  EXPECT_EQ(
-      pending_video,
-      "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 key=");
-  EXPECT_EQ(
-      pending_sound,
-      "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 key=");
+  // Every card that is not downloaded carries its file's key: a tap on it finds the cards of the file by it.
+  EXPECT_EQ(pending,
+            "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3131313131313131313131313131313131313131313131313131313131313131");
+  EXPECT_EQ(too_large,
+            "state=4 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=1 percent=-1 "
+            "key=t1|3232323232323232323232323232323232323232323232323232323232323232");
+  EXPECT_EQ(pending_video,
+            "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3333333333333333333333333333333333333333333333333333333333333333");
+  EXPECT_EQ(pending_sound,
+            "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3434343434343434343434343434343434343434343434343434343434343434");
   downloads_->SetDownloadPolicy(AttachmentDownloadPolicy::Smart);
   const ThreadMessage coming = NotThere("w5", "image/png", "pic.png", 50'000);
   const uint64_t before_coming = AttachmentFileLookupCount();

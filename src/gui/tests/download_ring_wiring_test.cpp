@@ -89,5 +89,40 @@ TEST(DownloadRingWiring, ProgressOnlyReachesTheChatByTheNarrowCallbackNotTheMess
   EXPECT_LT(branch_end, lambda.find("on_stored_attachments_changed_"));
 }
 
+// A tap on the ring, Download or Retry redraws that card only (DownloadRings::ShowTapped, tested in download_ring_test.cpp
+// on a real document); the controller cannot be built here, so its wiring is read from the source.
+TEST(DownloadRingWiring, ATapOnTheRingDownloadOrRetryRedrawsItsCardsAndNoRow) {
+  for (const char* handler :
+       {"void ChatController::DownloadAttachment(", "void ChatController::CancelAttachmentDownload(",
+        "void ChatController::RetryAttachmentDownload("}) {
+    SCOPED_TRACE(handler);
+    const std::string body = Body(kController, handler);
+    EXPECT_TRUE(Has(body, "ShowDownloadCard(message_id)")) << "the card changes right after the workflow call";
+    EXPECT_LT(body.find("facade_->"), body.find("ShowDownloadCard(message_id)")) << "from the state after the call";
+    for (const char* forbidden : {"SyncDisplayFromThread", "RefreshFromMessaging", "Dirty", "chat_.messages",
+                                  "scroller_", "BuildMessageRows", "GetMessagesPage", "Rows("}) {
+      EXPECT_FALSE(Has(body, forbidden)) << "no " << forbidden << ": no transcript read, rows or data model";
+    }
+  }
+  const std::string show = Body(kController, "void ChatController::ShowDownloadCard(");
+  EXPECT_TRUE(Has(show, "download_rings_.ShowTapped(context_->GetDocument(0), message_id"));
+  for (const char* forbidden : {"SyncDisplayFromThread", "RefreshFromMessaging", "Dirty", "chat_.messages", "scroller_",
+                                "BuildMessageRows", "GetMessagesPage", "Rows(", "facade_"}) {
+    EXPECT_FALSE(Has(show, forbidden)) << "no " << forbidden;
+  }
+  // The one read: the tapped message, by its id.
+  const std::string state =
+      Body(kController, "std::optional<DownloadRings::CardState> ChatController::DownloadCardState(");
+  EXPECT_TRUE(Has(state, "facade_->GetMessage(ActiveThreadId(), message_id)"));
+  EXPECT_FALSE(Has(state, "GetMessagesPage"));
+  EXPECT_FALSE(Has(state, "Rows("));
+}
+
+TEST(DownloadRingWiring, ATappedCardIsDrawnFromTheTrueStateAfterTheNextFullSync) {
+  const std::string after = Body(kController, "void ChatController::AfterLayout()");
+  EXPECT_TRUE(Has(after, "download_rings_.RedrawCards("));
+  EXPECT_TRUE(Has(Body(kController, "void ChatController::SyncDisplayFromThread()"), "download_rings_.FullSyncDone()"));
+}
+
 } // namespace
 } // namespace pbr

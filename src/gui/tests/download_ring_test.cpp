@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 
@@ -97,23 +98,27 @@ TEST(DownloadRingMarkup, ThePictureAndVideoCardsAreAlikeAndFileDiffersOnlyInWher
   EXPECT_TRUE(Has(video, "chat-pending-percent\">5%</p>"));
 }
 
-TEST(DownloadRingMarkup, TheDownloadFailedAndTooLargeCardsAreUnchanged) {
+TEST(DownloadRingMarkup, TheDownloadFailedAndTooLargeCardsKeepTheirLooks) {
   const std::string head =
       "<div class=\"chat-card chat-attachment-card bubble-tail-host bubble-tail-host--in\"><svg class=\"bubble-tail "
       "bubble-tail-in\" src=\"../icons/v2/bubble-tail-left.svg\" width=\"16\" height=\"20\"></svg><h3 "
       "class=\"heading-3\">photo.jpg</h3><p class=\"text muted\">48 KB</p>";
+  // The state part is one element a tap redraws on its own (DownloadRings::ShowTapped): the file's key, the message.
+  const std::string state = "<div class=\"chat-download-state\" dl-card=\"t|0101\" dl-msg=\"m1\" dl-disc=\"0\">";
   const TranscriptRow row = Att("m1", "photo.jpg", "image/jpeg", 50000);
   const std::string clock = "</div>"; // no time on the message: no clock line
-  EXPECT_EQ(Render(row, State::Pending), head +
+  EXPECT_EQ(Render(row, State::Pending), head + state +
                                              "<button class=\"chat-suggestion\" type=\"button\" "
                                              "data-event-click=\"download_attachment('m1')\">" +
-                                             Tr("chat.attachment.download") + "</button>" + clock);
-  EXPECT_EQ(Render(row, State::Failed), head + "<p class=\"text muted\">" + Tr("chat.attachment.download_failed") +
+                                             Tr("chat.attachment.download") + "</button></div>" + clock);
+  EXPECT_EQ(Render(row, State::Failed), head + state + "<p class=\"text muted\">" +
+                                            Tr("chat.attachment.download_failed") +
                                             "</p><button class=\"chat-suggestion\" "
                                             "type=\"button\" data-event-click=\"retry_attachment('m1')\">" +
-                                            Tr("chat.attachment.retry") + "</button>" + clock);
+                                            Tr("chat.attachment.retry") + "</button></div>" + clock);
   EXPECT_EQ(Render(row, State::TooLarge),
-            head + "<p class=\"text muted\">" + Tr("chat.attachment.too_large_receive") + "</p>" + clock);
+            head + "<p class=\"text muted\">" + Tr("chat.attachment.too_large_receive") + "</p>" + clock)
+      << "nothing to tap: no card element";
 }
 
 // --- The ring in a real document -------------------------------------------------------------------------------------
@@ -350,6 +355,176 @@ TEST_F(DownloadRingDomTest, TheRingIsCentredInItsCardAndTheCardDoesNotGrowWithPr
       EXPECT_FLOAT_EQ(BorderBox(card).height, height_at_zero) << "no reflow between 0% and 37%";
       EXPECT_NEAR(BorderBox(Ring(0)->GetParentNode()).left + 24, c.left + c.width / 2, 1.0f);
     }
+  }
+}
+
+// --- A tap redraws its own card(s) and nothing else (DownloadRings::ShowTapped) ----------------------------------------
+
+using Face = DownloadRings::CardState;
+
+std::string PendingCard(const std::string& id, const std::string& key, const std::string& mime = "image/jpeg") {
+  return Render(Att(id, "photo.jpg", mime, 50000), State::Pending, -1, key);
+}
+
+TEST_F(DownloadRingDomTest, ATapOnTheRingShowsTheDownloadButtonInTheSameTurnAndNothingElseChanges) {
+  Show({Card("m1", "t|aa", 40), Card("m2", "t|bb", 20), PendingCard("m3", "t|cc")}, false);
+  std::vector<std::string> rows_before;
+  ui::ElementList rows;
+  document->GetElementsByClassName(rows, "message-row");
+  ASSERT_EQ(rows.size(), 3u);
+  for (ui::Element* row : rows) {
+    std::string rml;
+    row->GetInnerRML(rml);
+    rows_before.push_back(rml);
+  }
+  DownloadRings rings;
+  int asked = 0;
+  EXPECT_EQ(rings.ShowTapped(document, "m1",
+                             [&]() -> std::optional<Face> {
+                               ++asked;
+                               return Face{State::Pending, -1};
+                             }),
+            1);
+  EXPECT_EQ(asked, 1) << "the state is read once";
+  rows.clear();
+  document->GetElementsByClassName(rows, "message-row");
+  std::string first;
+  rows[0]->GetInnerRML(first);
+  EXPECT_TRUE(Has(first, "download_attachment('m1')")) << first;
+  EXPECT_FALSE(Has(first, "chat-download-ring")) << "the ring is gone";
+  EXPECT_TRUE(Has(first, "<h3 class=\"heading-3\">photo.jpg</h3>")) << "the card around it stays";
+  for (size_t i = 1; i < rows.size(); ++i) {
+    std::string rml;
+    rows[i]->GetInnerRML(rml);
+    EXPECT_EQ(rml, rows_before[i]) << "row " << i << " is byte for byte what it was";
+  }
+  context->Update();
+  ui::ElementList buttons;
+  document->QuerySelectorAll(buttons, "[dl-card=\"t|aa\"] .chat-suggestion");
+  EXPECT_EQ(buttons.size(), 1u) << "laid out as a button";
+}
+
+TEST_F(DownloadRingDomTest, ATapOnDownloadShowsTheRingAtZeroPercentInTheSameTurn) {
+  for (const char* mime : {"image/jpeg", "application/pdf"}) {
+    SCOPED_TRACE(mime);
+    Show({PendingCard("m1", "t|aa", mime)}, false);
+    DownloadRings rings;
+    EXPECT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::Downloading, -1}; }),
+              1);
+    ui::ElementList outer;
+    document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+    ASSERT_EQ(outer.size(), 1u) << "the ring is there";
+    EXPECT_EQ(PercentTextOf(outer[0]), "0%");
+    EXPECT_EQ(DecoratorOf(0), "none");
+    std::string rml;
+    outer[0]->GetInnerRML(rml);
+    EXPECT_TRUE(Has(rml, "cancel_attachment_download('m1')")) << "the ring's tap cancels again";
+    EXPECT_EQ(Has(rml, "chat-file-percent"), std::string(mime) == "application/pdf")
+        << "the same face as a full sync's";
+    // The known percent, when the download already runs.
+    EXPECT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::Downloading, 37}; }),
+              1);
+    EXPECT_EQ(DecoratorOf(0), "conic-gradient(white 0%, white 37%, transparent 37%)");
+  }
+}
+
+TEST_F(DownloadRingDomTest, AFailedCardShowsRetryAndATapOnRetryShowsTheRing) {
+  Show({Render(Att("m1", "photo.jpg", "image/jpeg", 50000), State::Failed, -1, "t|aa")}, false);
+  DownloadRings rings;
+  EXPECT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::Downloading, -1}; }), 1);
+  ui::ElementList outer;
+  document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+  EXPECT_EQ(outer.size(), 1u);
+  ui::ElementList retry;
+  document->QuerySelectorAll(retry, "[dl-card=\"t|aa\"] .chat-suggestion");
+  EXPECT_TRUE(retry.empty());
+}
+
+TEST_F(DownloadRingDomTest, EveryCardOfTheSameFileChangesAndOtherFilesDoNot) {
+  Show({Card("m1", "t|aa", 10), Card("m2", "t|bb", 20), Card("m3", "t|aa", 10)}, false);
+  DownloadRings rings;
+  EXPECT_EQ(rings.ShowTapped(document, "m3", []() -> std::optional<Face> { return Face{State::Pending, -1}; }), 2);
+  ui::ElementList buttons;
+  document->QuerySelectorAll(buttons, "[dl-card=\"t|aa\"] .chat-suggestion");
+  EXPECT_EQ(buttons.size(), 2u);
+  ui::ElementList rings_left;
+  document->QuerySelectorAll(rings_left, "[dl-key]");
+  ASSERT_EQ(rings_left.size(), 1u);
+  EXPECT_EQ(rings_left[0]->GetAttribute<ui::String>("dl-key", ""), "t|bb");
+  EXPECT_EQ(DecoratorOf(0), "conic-gradient(white 0%, white 20%, transparent 20%)");
+  // Each card names its own message.
+  std::string first;
+  std::string last;
+  ui::ElementList cards;
+  document->QuerySelectorAll(cards, "[dl-card=\"t|aa\"]");
+  cards[0]->GetInnerRML(first);
+  cards[1]->GetInnerRML(last);
+  EXPECT_TRUE(Has(first, "download_attachment('m1')"));
+  EXPECT_TRUE(Has(last, "download_attachment('m3')"));
+}
+
+TEST_F(DownloadRingDomTest, ACardThatIsNotInTheChatOrHasNoStateOrIsReadyIsLeftAlone) {
+  Show({Card("m1", "t|aa", 10)}, false);
+  DownloadRings rings;
+  int asked = 0;
+  const auto never = [&]() -> std::optional<Face> {
+    ++asked;
+    return Face{State::Pending, -1};
+  };
+  EXPECT_EQ(rings.ShowTapped(document, "not-loaded", never), 0);
+  EXPECT_EQ(asked, 0) << "not loaded: nothing is read";
+  EXPECT_EQ(rings.ShowTapped(nullptr, "m1", never), 0);
+  EXPECT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return std::nullopt; }), 0);
+  EXPECT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::Ready, -1}; }), 0);
+  EXPECT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::TooLarge, -1}; }), 0);
+  EXPECT_EQ(rings.ShowTapped(document, "m\"1", never), 0);
+  ui::ElementList outer;
+  document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+  EXPECT_EQ(outer.size(), 1u);
+  rings.FullSyncDone();
+  EXPECT_FALSE(rings.RedrawDue()) << "nothing was drawn, nothing to draw again";
+}
+
+TEST_F(DownloadRingDomTest, ATappedCardIsRightAfterTheFullSyncWhetherItsRowChangedOrNot) {
+  Show({Card("m1", "t|aa", 0)}, false);
+  DownloadRings rings;
+  // Tapped: the ring went (Download button on screen), the row's string is still the ring's.
+  ASSERT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::Pending, -1}; }), 1);
+  EXPECT_FALSE(rings.RedrawDue()) << "not before a full sync";
+  rings.FullSyncDone();
+  ASSERT_TRUE(rings.RedrawDue());
+  // The state flipped back before the sync (the download was asked for again): the rebuilt row is the very string it
+  // was, so its row is not reset and the Download button would stay: the card is drawn from the true state.
+  std::vector<std::string> asked;
+  rings.RedrawCards(document, [&](const std::string& message_id) -> std::optional<Face> {
+    asked.push_back(message_id);
+    return Face{State::Downloading, 0};
+  });
+  EXPECT_EQ(asked, (std::vector<std::string>{"m1"}));
+  ui::ElementList outer;
+  document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+  EXPECT_EQ(outer.size(), 1u) << "the ring is back";
+  ui::ElementList buttons;
+  document->QuerySelectorAll(buttons, "[dl-card=\"t|aa\"] .chat-suggestion");
+  EXPECT_TRUE(buttons.empty());
+  // Once: the next sync draws nothing again.
+  rings.FullSyncDone();
+  EXPECT_FALSE(rings.RedrawDue());
+}
+
+TEST_F(DownloadRingDomTest, ACardRedrawnToItsOwnLookDoesNotMoveOrResizeTheCardMoreThanTheNewStateNeeds) {
+  for (const bool wide : {false, true}) {
+    SCOPED_TRACE(wide ? "desktop width" : "phone width");
+    Show({Card("m1", "t|aa", 0)}, wide);
+    DownloadRings rings;
+    context->Update();
+    ASSERT_EQ(rings.ShowTapped(document, "m1", []() -> std::optional<Face> { return Face{State::Pending, -1}; }), 1);
+    context->Update();
+    ui::ElementList cards;
+    document->GetElementsByClassName(cards, "chat-attachment-card");
+    ASSERT_FALSE(cards.empty());
+    EXPECT_GT(BorderBox(cards[0]).height, 40.f);
+    EXPECT_LE(BorderBox(cards[0]).width, 320.f);
   }
 }
 
