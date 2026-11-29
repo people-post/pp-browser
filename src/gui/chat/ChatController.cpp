@@ -4973,6 +4973,7 @@ std::vector<MessageDisplayRow> ChatController::BuildMessageRows(const std::strin
   if (!facade_) {
     return {};
   }
+  const auto build_started = std::chrono::steady_clock::now();
   TranscriptFacts facts = facade_->TranscriptFactsFor();
   facts.voice_supported = VoiceMessagesSupported();
   facts.thread_is_group = chat_.thread_is_group;
@@ -5008,6 +5009,16 @@ std::vector<MessageDisplayRow> ChatController::BuildMessageRows(const std::strin
                         voice_max_seconds = facts.voice_max_seconds](const ThreadMessage& message) {
       TranscriptAttachmentView view = drawn(message);
       RememberDrawnAttachment(message, view, voice_bubbles, voice_max_seconds);
+      return view;
+    };
+  }
+  if (facts.attachment) {
+    // chat.sync_slow: how much of the build the attachment views take.
+    facts.attachment = [this, view_of = std::move(facts.attachment)](const ThreadMessage& message) {
+      const auto started = std::chrono::steady_clock::now();
+      TranscriptAttachmentView view = view_of(message);
+      attachment_view_ns_ +=
+          std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count();
       return view;
     };
   }
@@ -5047,6 +5058,8 @@ std::vector<MessageDisplayRow> ChatController::BuildMessageRows(const std::strin
   MarkReadNewsItems(rows, thread_id, news_texts);
   ArmSendMarkRedraw(next_mark_change);
   TellResentTurnedRed(thread_id, red_ids);
+  row_build_ns_ +=
+      std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - build_started).count();
   return rows;
 }
 
@@ -5490,6 +5503,9 @@ void ChatController::SyncDisplayFromThread() {
     return;
   }
   const auto sync_started = std::chrono::steady_clock::now();
+  row_build_ns_ = 0;
+  attachment_view_ns_ = 0;
+  const bool attachment_cause = facade_->TakeAttachmentChange(); // read and cleared: the next sync starts afresh
   const std::string thread_id = ActiveThreadId();
   const bool thread_changed = scroller_.BeginDisplaySync(thread_id, FirstScreenMessages(active->kind));
   if (thread_changed) {
@@ -5563,11 +5579,13 @@ void ChatController::SyncDisplayFromThread() {
   }
   SyncPictureTextures(); // rows gone (deleted, another chat, trimmed): their pictures' textures go
   if (sync_ms >= kSlowDisplaySyncMs) {
-    MetricsLine("chat.sync_slow")
-        .Add("ms", static_cast<int64_t>(sync_ms))
-        .Add("backfill_ms", backfill_ms) // the whole-thread attachment check, when it ran in this sync
-        .Add("rows", static_cast<int64_t>(chat_.messages.size()))
-        .Add("thread_changed", thread_changed)
+    ChatSyncSlowLine({.ms = static_cast<int64_t>(sync_ms),
+                      .backfill_ms = backfill_ms,
+                      .build_ms = row_build_ns_ / 1'000'000,
+                      .attachment_ms = attachment_view_ns_ / 1'000'000,
+                      .rows = static_cast<int64_t>(chat_.messages.size()),
+                      .thread_changed = thread_changed,
+                      .attachment_cause = attachment_cause})
         .Emit();
   }
 }

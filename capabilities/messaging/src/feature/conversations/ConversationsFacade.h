@@ -459,6 +459,8 @@ public:
    */
   void SetOnChatPreviewDone(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback);
+  /** True once after an attachment download changed state since the last call (chat.sync_slow's `cause`). */
+  bool TakeAttachmentChange();
   /** The chat page was left: its preview requests not started yet are dropped. */
   void CancelChatPreviews();
   /** Send bytes the picker already prepared (a shrunk picture, an original with its location removed). */

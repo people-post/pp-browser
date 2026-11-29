@@ -479,6 +479,8 @@ public:
   /** The chat: a picture's preview was made (`made`) or cannot be made. Called on the UI thread. */
   void SetOnChatPreviewDone(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback);
+  /** True once after an attachment download changed since the last call: the next chat sync's cause (metrics only). */
+  bool TakeAttachmentChange() { return attachment_change_pending_.exchange(false); }
   /** The chat page was left: its preview requests not started yet go (AttachmentFetchWorkflow::CancelChatPreviews). */
   void CancelChatPreviews();
   /**
@@ -1029,6 +1031,7 @@ private:
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;
   std::function<void()> on_stored_attachments_changed_;
+  std::atomic<bool> attachment_change_pending_{false};
   std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)> on_grid_thumbnail_ready_;
   std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)>
       on_chat_preview_done_;

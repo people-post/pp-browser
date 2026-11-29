@@ -1275,6 +1275,10 @@ void ConversationsFacade::SetOnChatPreviewDone(
   hub_.SetOnChatPreviewDone(std::move(callback));
 }
 
+bool ConversationsFacade::TakeAttachmentChange() {
+  return hub_.TakeAttachmentChange();
+}
+
 void ConversationsFacade::CancelChatPreviews() {
   hub_.CancelChatPreviews();
 }

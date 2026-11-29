@@ -1108,6 +1108,9 @@ private:
     std::chrono::steady_clock::time_point built_at{};
   };
   ChatOpenProbe open_probe_;
+  /** Time spent in BuildMessageRows (and in the attachment views inside it) since the display sync began (chat.sync_slow). */
+  int64_t row_build_ns_ = 0;
+  int64_t attachment_view_ns_ = 0;
   /** The chat page was on screen at the last Update; leaving it (Back, another tab, no thread) starts the 5 s wait. */
   bool chat_showing_ = false;
   /** `*_turn` tells a stale timer firing from the armed one; `chat_window_alive_` keeps one from a destroyed controller. */

@@ -71,6 +71,32 @@ inline MetricsLine ChatWindowLine(const std::vector<MessageDisplayRow>& rows, co
   return line;
 }
 
+/** What one slow display sync measured (chat.sync_slow). */
+struct ChatSyncReading {
+  int64_t ms = 0;
+  int64_t backfill_ms = 0;
+  /** Building the rows (the transcript and every row's RML), and inside it the attachment view of each row. */
+  int64_t build_ms = 0;
+  int64_t attachment_ms = 0;
+  int64_t rows = 0;
+  bool thread_changed = false;
+  /** The sync was started by an attachment change (a download began, moved or ended), not by a message or the like. */
+  bool attachment_cause = false;
+};
+
+/** chat.sync_slow: one display sync over 8 ms, what it cost and what started it (`cause`: attachment / other). */
+inline MetricsLine ChatSyncSlowLine(const ChatSyncReading& reading) {
+  MetricsLine line("chat.sync_slow");
+  line.Add("ms", reading.ms)
+      .Add("backfill_ms", reading.backfill_ms) // the whole-thread attachment check, when it ran in this sync
+      .Add("build_ms", reading.build_ms)
+      .Add("attachment_ms", reading.attachment_ms)
+      .Add("rows", reading.rows)
+      .Add("thread_changed", reading.thread_changed)
+      .Add("cause", reading.attachment_cause ? ShareWord("attachment") : ShareWord("other"));
+  return line;
+}
+
 /** A chat picture still waiting for its preview (B203): its clip is the placeholder. */
 inline bool IsPicturePlaceholderRow(const MessageDisplayRow& row) {
   const std::string_view rml(row.content_rml.data(), row.content_rml.size());

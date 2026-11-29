@@ -908,6 +908,15 @@ TEST(ChatWindowLineTest, APageLineKeepsTheOldFieldsAndAddsThePagesOnes) {
             "event=chat.window rows=0 footprint_mb=210 rss_mb=180");
 }
 
+TEST(ChatSyncSlowLineTest, TheLineSaysWhereTheTimeWentAndWhatCausedIt) {
+  ChatSyncReading reading{.ms = 40, .backfill_ms = 0, .build_ms = 30, .attachment_ms = 22, .rows = 70};
+  EXPECT_EQ(ChatSyncSlowLine(reading).str(),
+            "event=chat.sync_slow ms=40 backfill_ms=0 build_ms=30 attachment_ms=22 rows=70 thread_changed=0 "
+            "cause=other");
+  reading.attachment_cause = true;
+  EXPECT_NE(ChatSyncSlowLine(reading).str().find("cause=attachment"), std::string::npos);
+}
+
 TEST(ChatWindowLineTest, TheControllerWritesTheLineWithThePageReadingOnlyAfterAPage) {
   const std::string schedule =
       Body("src/gui/chat/ChatController.cpp", "void ChatController::ScheduleChatWindowMetric(");

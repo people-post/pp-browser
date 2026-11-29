@@ -3348,6 +3348,7 @@ void ConversationsHub::WireAttachmentDownloads() {
   }
   // Bound to the hub's run: a report still queued when it shuts down (or goes) never reaches it.
   attachment_downloads_->SetOnChanged(storage_callbacks_lifetime_.Bind([this]() {
+    attachment_change_pending_.store(true);
     if (mesh_messaging_) {
       mesh_messaging_->NotifyMessagesChanged();
     }
