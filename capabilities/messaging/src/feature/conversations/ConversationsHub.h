@@ -72,6 +72,7 @@
 #include "feature/conversations/HubMeshOwner.h"
 #include "feature/conversations/HubSettings.h"
 #include "lib/delivery/BackendClientSet.h"
+#include "feature/delivery/LinkStatus.h"
 #include "feature/delivery/RelayAccess.h"
 #include "domain/registration/RelayRegistrationsWorkflow.h"
 #include "lib/net/ProfileIconClient.h"
@@ -645,25 +646,25 @@ public:
 
   void SetOnReachabilityUpdated(std::function<void()> callback);
   /**
-   * The status line's state (#175): the OS network and the relay's last poll, combined.
-   *   Offline    the OS network is down (or only a tunnel is up);
-   *   Online     the OS network is up and the last relay poll was Ok;
-   *   Connecting the OS network is up and the last poll Failed, or no poll result for kLinkUnknownGrace after the
-   *              network came up / messaging was built.
-   * Unknown is only the state before the first network report; inside the grace period the last state stays.
+   * The status line's state (#175): the OS network and the relay's last poll, combined — delivery's LinkStatus (CR029
+   * move 2b), which the hub owns, tells the network and the relay's polls, and forwards to.
    * The callback fires on a change only (any thread: the OS monitor, the poll worker, the coordinator timer).
    * Set before StartNetworkWatch; nullptr clears it.
    */
-  enum class LinkState { Unknown, Offline, Connecting, Online };
-  static constexpr std::chrono::milliseconds kLinkUnknownGrace{5000};
-  void SetOnLinkStateChanged(std::function<void(LinkState)> callback);
-  LinkState CurrentLinkState() const;
+  using LinkState = LinkStatus::State;
+  static constexpr std::chrono::milliseconds kLinkUnknownGrace = LinkStatus::kUnknownGrace;
+  void SetOnLinkStateChanged(std::function<void(LinkState)> callback) {
+    link_status_.SetOnChanged(std::move(callback));
+  }
+  LinkState CurrentLinkState() const { return link_status_.Current(); }
   /** The relay health reported by the orchestrator's poll worker (public so a test can feed it). */
   void OnBriefRelayHealthChanged(MeshDeliveryOrchestrator::BriefRelayHealthState health);
   /** Test seam: how the 5 s "no poll result yet" timer is scheduled (default: AppRuntime coordinator one-shot). */
-  void SetLinkGraceScheduler(std::function<void(std::chrono::milliseconds, std::function<void()>)> scheduler);
+  void SetLinkGraceScheduler(std::function<void(std::chrono::milliseconds, std::function<void()>)> scheduler) {
+    link_status_.SetGraceScheduler(std::move(scheduler));
+  }
   /** -1 = no report yet, 0 = offline, 1 = online. */
-  int NetworkOnline() const { return network_online_.load(); }
+  int NetworkOnline() const { return link_status_.NetworkOnline(); }
 
   void BindAgentInbound(AgentInboundPorts ports);
   PeerSigningKeyStore& SigningKeys();
@@ -990,26 +991,11 @@ private:
   bool reachability_banner_shown_ = false;
   uint64_t reachability_outbound_since_ms_ = 0;
   std::function<void()> on_reachability_updated_;
-  /** The status line state: network linked + relay health (see LinkState). All under link_mu_. */
-  mutable std::mutex link_mu_;
-  std::function<void(LinkState)> on_link_state_changed_;
-  std::function<void(std::chrono::milliseconds, std::function<void()>)> link_grace_scheduler_;
-  LinkState link_state_ = LinkState::Unknown;
-  int link_net_ = -1; // -1 no report yet, 0 offline, 1 linked
-  MeshDeliveryOrchestrator::BriefRelayHealthState link_health_ =
-      MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown;
-  bool link_grace_over_ = false;
-  uint64_t link_grace_gen_ = 0; // a timer carries the generation it was armed with; a stale one does nothing
-  pp::Lifetime link_grace_lifetime_;
-  void OnLinkNetwork(bool linked);
-  /** Our copy of the relay health and the orchestrator's go back to Unknown together (no callback). link_mu_ held. */
-  void ResetLinkHealthLocked();
-  /** (Re)start the Unknown→Connecting timer when the network is up and no poll result is known. link_mu_ held. */
-  void ArmLinkGraceLocked();
-  void OnLinkGraceElapsed(uint64_t gen);
-  /** Recompute the state; fires the callback after dropping link_mu_ when it changed. Takes link_mu_. */
-  void ReevaluateLink(std::unique_lock<std::mutex> lock);
-  std::atomic<int> network_online_{-1};
+  /**
+   * The status line state: the OS network + our preferred relay's health (delivery's LinkStatus, CR029 move 2b). From
+   * construction to the hub's end, across messaging sessions; its port resets the orchestrator's health copy.
+   */
+  LinkStatus link_status_;
   std::function<void()> on_peer_icons_changed_;
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;

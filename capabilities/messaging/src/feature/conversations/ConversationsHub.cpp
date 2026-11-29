@@ -157,6 +157,12 @@ void FillRegistrationFields(ProfileIdentityView& view, const LocalIdentity& iden
 ConversationsHub::ConversationsHub() {
   redirectLogger("ConversationsHub");
   relays_.SetPorts(RelayAccessPorts());
+  // The status line's relay health and the orchestrator's go back to Unknown together (no callback).
+  link_status_.SetPorts(LinkStatus::Ports{.reset_relay_health = [this]() {
+    if (mesh_messaging_) {
+      mesh_messaging_->ResetBriefRelayHealth();
+    }
+  }});
 }
 
 MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
@@ -536,9 +542,7 @@ void ConversationsHub::OnLocalNetworkChanged(const NetworkChange& change) {
   {
     // A tunnel with nothing under it (airplane mode, VPN still on) counts as offline for the status line.
     const bool linked = change.current.online && !change.current.tunnel_only;
-    const int online = linked ? 1 : 0;
-    if (network_online_.exchange(online) != online) {
-      OnLinkNetwork(linked);
+    if (link_status_.OnNetwork(linked)) {
       if (linked) {
         relays_.RecheckRelayIdentitiesSoon(); // a relay not checked while offline is asked now, not after its backoff
         RetryOwnCardRecoverySoon();           // and a card of ours still to get back
@@ -1533,11 +1537,7 @@ void ConversationsHub::BuildMessagingObjects() {
   relays_.NewRelayRegistrationSession(); // a post a teardown dropped must not hold the next session's back
   mesh_messaging_->SetOnRelayNotRegistered(
       [this]() { relays_.PostRelayRegistrationSignal(RelayRegistrationSignal::NotRegistered); });
-  {
-    std::unique_lock lock(link_mu_);
-    ResetLinkHealthLocked();
-    ArmLinkGraceLocked(); // messaging is up: the 5 s clock for the first poll result starts now
-  }
+  link_status_.NewSession(); // messaging is up: the 5 s clock for the first poll result starts now
   mesh_messaging_->SetThreadMentions(thread_mentions_.get());
   // Our device list changed: our address goes to our other devices too (M021).
   mesh_messaging_->SetOnOwnDevicesChanged([this]() { PublishAddressDisclosure(); });
@@ -1952,106 +1952,11 @@ void ConversationsHub::SetOnReachabilityUpdated(std::function<void()> callback) 
   on_reachability_updated_ = std::move(callback);
 }
 
-void ConversationsHub::SetOnLinkStateChanged(std::function<void(LinkState)> callback) {
-  std::lock_guard lock(link_mu_);
-  on_link_state_changed_ = std::move(callback);
-}
-
-ConversationsHub::LinkState ConversationsHub::CurrentLinkState() const {
-  std::lock_guard lock(link_mu_);
-  return link_state_;
-}
-
-void ConversationsHub::SetLinkGraceScheduler(
-    std::function<void(std::chrono::milliseconds, std::function<void()>)> scheduler) {
-  std::lock_guard lock(link_mu_);
-  link_grace_scheduler_ = std::move(scheduler);
-}
-
-void ConversationsHub::ResetLinkHealthLocked() {
-  link_health_ = MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown;
-  if (mesh_messaging_) {
-    // Its atomic still holds the old Ok: without this the next Ok poll is "no change", fires nothing, and the
-    // line sticks on Connecting (iPhone, 2026-11-09).
-    mesh_messaging_->ResetBriefRelayHealth();
-  }
-}
-
-void ConversationsHub::OnLinkNetwork(const bool linked) {
-  std::unique_lock lock(link_mu_);
-  link_net_ = linked ? 1 : 0;
-  if (!linked) {
-    // An outage makes the last relay result stale: when the network returns, Connecting shows until a new one.
-    ResetLinkHealthLocked();
-  }
-  ++link_grace_gen_; // cancels a pending timer either way
-  link_grace_over_ = false;
-  if (linked && link_state_ == LinkState::Offline) {
-    // Red says "no network", which is false now: replace it at once, no grace (the line has nothing to keep).
-    link_grace_over_ = true;
-  } else if (linked) {
-    ArmLinkGraceLocked();
-  }
-  ReevaluateLink(std::move(lock));
-}
-
 void ConversationsHub::OnBriefRelayHealthChanged(const MeshDeliveryOrchestrator::BriefRelayHealthState health) {
   if (health == MeshDeliveryOrchestrator::BriefRelayHealthState::Ok) {
     relays_.PostRelayRegistrationSignal(RelayRegistrationSignal::PollOk); // the relay knows us (again)
   }
-  std::unique_lock lock(link_mu_);
-  link_health_ = health;
-  if (health != MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown) {
-    ++link_grace_gen_; // a result is in: the Unknown timer is moot
-    link_grace_over_ = false;
-  }
-  ReevaluateLink(std::move(lock));
-}
-
-void ConversationsHub::ArmLinkGraceLocked() {
-  if (link_net_ != 1 || link_health_ != MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown) {
-    return;
-  }
-  const uint64_t gen = ++link_grace_gen_;
-  link_grace_over_ = false;
-  auto fire = link_grace_lifetime_.Bind([this, gen]() { OnLinkGraceElapsed(gen); });
-  if (link_grace_scheduler_) {
-    link_grace_scheduler_(kLinkUnknownGrace, std::move(fire));
-  } else {
-    AppRuntime::ScheduleCoordinatorOneShot(kLinkUnknownGrace, std::move(fire));
-  }
-}
-
-void ConversationsHub::OnLinkGraceElapsed(const uint64_t gen) {
-  std::unique_lock lock(link_mu_);
-  if (gen != link_grace_gen_) {
-    return;
-  }
-  link_grace_over_ = true;
-  ReevaluateLink(std::move(lock));
-}
-
-void ConversationsHub::ReevaluateLink(std::unique_lock<std::mutex> lock) {
-  using Health = MeshDeliveryOrchestrator::BriefRelayHealthState;
-  LinkState next = link_state_;
-  if (link_net_ == 0) {
-    next = LinkState::Offline;
-  } else if (link_net_ == 1) {
-    if (link_health_ == Health::Ok) {
-      next = LinkState::Online;
-    } else if (link_health_ == Health::Failed || link_grace_over_) {
-      next = LinkState::Connecting;
-    } // else: no result yet, inside the grace period — keep what the line shows
-  }
-  if (next == link_state_) {
-    return;
-  }
-  link_state_ = next;
-  const auto callback = on_link_state_changed_;
-  lock.unlock();
-  if (callback) {
-    callback(next);
-  }
+  link_status_.OnRelayHealth(health);
 }
 
 void ConversationsHub::SetOnStoredAttachmentsChanged(std::function<void()> callback) {
@@ -4063,12 +3968,7 @@ void ConversationsHub::Shutdown() {
   // The unknown-network timer (and its UI post) of this run never reach the hub again; a later run arms its own.
   attachment_network_lifetime_.InvalidateAndWait();
   attachment_network_timer_armed_.store(false);
-  {
-    std::lock_guard lock(link_mu_);
-    ++link_grace_gen_;
-    link_grace_over_ = false;
-  }
-  link_grace_lifetime_.InvalidateAndWait();        // the status line's Unknown timer of this run
+  link_status_.Stop();                             // the status line's Unknown timer of this run
   storage_callbacks_lifetime_.InvalidateAndWait(); // the attachment change reports of this run (rewired at Initialize)
   transfer_lane_.Shutdown(); // aborts a transfer at its next progress tick and joins both lane threads
   AppLifecycle::RemoveListener(lifecycle_background_id_);

@@ -3,10 +3,11 @@
 # account uses and their identity pins, its registrations there, My relays, and the push bindings on them. Then the
 # sends and inboxes (DeliveryHost): the outbox, the control lane, relay grants, recipients' relays and our inbox polls.
 # Then reaching peers directly (PeerReach): the peer links, direct chat and account cards over them, the dial book and
-# the warm marks (PeerWarmMarks).
+# the warm marks (PeerWarmMarks); and the status line's state from the network and our relay's polls (LinkStatus).
 pp_browser_add_feature_library(pp_feature_delivery
   SOURCES
     DeliveryHost.cpp
+    LinkStatus.cpp
     MyRelaysWorkflow.cpp
     PeerReach.cpp
     PeerWarmMarks.cpp
