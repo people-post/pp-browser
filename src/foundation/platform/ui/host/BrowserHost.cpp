@@ -2,6 +2,7 @@
 #include "foundation/platform/MobileOrientation.h"
 #include "foundation/platform/ScreenAwake.h"
 #include "foundation/platform/ScreenKeyboard.h"
+#include "foundation/platform/SdlEventWatchScope.h"
 #include "foundation/platform/UikitWindowGeometry.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
@@ -172,6 +173,7 @@ static int g_live_resize_last_pixel_h = 0;
 // delivers events to watches. Redraw from here so the compositor does not stretch
 // the last frame (see SDL wiki AppFreezeDuringDrag).
 static bool SDLCALL LiveResizeEventWatch(void* /*userdata*/, SDL_Event* event) {
+  const pbr::SdlEventWatchScope in_watch; // no io-lane lock from here, the frame drawn included (#816)
   if (!data || !g_live_resize_redraw || !g_live_resize_context || !event || g_in_live_resize_redraw)
     return true;
 
@@ -186,6 +188,15 @@ static bool SDLCALL LiveResizeEventWatch(void* /*userdata*/, SDL_Event* event) {
       break;
     default:
       return true;
+  }
+
+  // Only the thread that runs the UI draws (SDL's video thread). Android delivers a surface change (rotation, split
+  // screen, a multi-window resize) from the Java UI thread — SDLSurface.surfaceChanged → onNativeResize →
+  // SDL_SendWindowEvent — and SDL runs this watch on that thread: a frame drawn there raced the main loop over the
+  // shell and had no GL context (as the safe-area case below found the hard way). The main loop draws it instead.
+  if (!SDL_IsMainThread()) {
+    Backend::RequestForceFrame();
+    return true;
   }
 
   bool size_may_have_changed = false;

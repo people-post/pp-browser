@@ -169,7 +169,7 @@ protected:
   }
   /** The sent voice bubble as the transcript draws it for message `id`. */
   static std::string SentBubble(const std::string& id) {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.mime = kVoiceMime;
     fields.filename = VoiceFileName(4200);
     fields.byte_length = 9000;

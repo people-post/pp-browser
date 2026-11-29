@@ -29,7 +29,7 @@ TranscriptRow Message(const std::string& id, const bool ours, const std::optiona
 TranscriptRow Voice(const std::string& id, const bool ours, const std::optional<MessageTransport> transport) {
   TranscriptRow row = Message(id, ours, transport);
   row.message.content_type = ChatContentType::Attachment;
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = "audio/ogg";
   fields.filename = "voice-4200.ogg";
   fields.byte_length = 25000;

@@ -542,7 +542,7 @@ std::string ReadSource(const std::string& relative) {
 
 ThreadMessage AttachmentRow(const std::string& id, const std::string& name, const std::string& mime,
                             const uint64_t bytes) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = mime;
   fields.filename = name;
   fields.byte_length = bytes;

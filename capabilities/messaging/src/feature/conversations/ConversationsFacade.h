@@ -12,7 +12,7 @@
 #include "lib/messaging/OutgoingAttachment.h"
 #include "lib/messaging/GroupTypes.h"
 #include "feature/conversations/GroupInviteLinkWorkflow.h"
-#include "feature/conversations/RelayRegistrationSignal.h"
+#include "feature/delivery/RelayRegistrationSignal.h"
 #include "common/thread/IThreadStore.h"
 #include "lib/delivery/SendRelayOptions.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"

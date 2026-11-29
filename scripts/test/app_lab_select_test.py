@@ -27,6 +27,8 @@ EVERYTHING = set(S.VOCABULARY)
 # pp-cpp-core's capabilities (projects/capability-repos CR027): tagged here (the lab's scenarios name them), their
 # folders in pp-cpp-core.
 CORE = {"base", "product", "people", "net", "node"}
+# pp-node's (CR027, CR028): tagged here too, their folders in pp-node.
+NODE = {"relay", "ledger"}
 
 
 class CapabilityOrderTest(unittest.TestCase):
@@ -34,13 +36,14 @@ class CapabilityOrderTest(unittest.TestCase):
         self.assertEqual(S.above("media"), {"media", "messaging", "calls", "broadcast"})
         self.assertEqual(S.above("calls"), {"calls", "broadcast"})
         self.assertEqual(S.above("messaging"), {"messaging"})
+        self.assertEqual(S.above("content"), {"content", "delivery", "pricing", "messaging", "calls", "broadcast"})
         self.assertEqual(S.above("people"), set(S.CAPABILITY_TAGS) - {"media", "product", "ledger"})
-        self.assertEqual(S.above("net"), {"net", "delivery", "pricing", "messaging", "calls", "broadcast", "node", "relay"})
+        self.assertEqual(S.above("net"), {"net", "content", "delivery", "pricing", "messaging", "calls", "broadcast", "node", "relay"})
 
     def test_every_capability_folder_has_a_tag(self):
         folders = {d for d in os.listdir(os.path.join(ROOT, "capabilities"))
                    if os.path.isdir(os.path.join(ROOT, "capabilities", d))}
-        self.assertEqual(folders | CORE - {"base"}, set(S.CAPABILITY_TAGS))
+        self.assertEqual((folders | CORE | NODE) - {"base"}, set(S.CAPABILITY_TAGS))
         self.assertEqual(set(S.BELOW), set(S.CAPABILITY_TAGS))
 
     def test_below_matches_the_ci_capability_filters(self):
@@ -60,10 +63,11 @@ class CapabilityOrderTest(unittest.TestCase):
                 else:
                     yield item
 
-        # pp-cpp-core's folders are not in this tree: a change to them arrives by the pin (cmake/), the base's filter.
+        # pp-cpp-core's and pp-node's folders are not in this tree: a change to them arrives by the pin (cmake/), the
+        # base's filter.
         for capability in S.CAPABILITY_TAGS:
             folders = {p.split("/")[1] for p in flat(filters[capability]) if p.startswith("capabilities/")}
-            self.assertEqual(folders, (S.below(capability) | {capability}) - CORE, capability)
+            self.assertEqual(folders, (S.below(capability) | {capability}) - CORE - NODE, capability)
 
 
 class PathTableTest(unittest.TestCase):
@@ -93,14 +97,13 @@ class PathTableTest(unittest.TestCase):
         for path in ("src/feature/product/ProductMesh.cpp", "src/feature/presenters/CallPresenter.cpp",
                      "src/foundation/data/Paths.cpp", "src/lib/storage/SqliteThreadStore.cpp", "src/app/Bootstrap.cpp",
                      "src/app/probes/app_probe/main.cpp", "scripts/test/pp_app_lab.py",
-                     "packaging/pp-node/docker-compose.app-lab.yml", "packaging/pp-node/app-lab-tls/proxy.js",
+                     "packaging/app-lab/docker-compose.app-lab.yml", "packaging/app-lab/app-lab-tls/proxy.js",
                      "somewhere/new.txt"):
             self.assertEqual(self.tags(path), EVERYTHING, path)
 
     def test_seeds_gateways_and_workflows(self):
-        self.assertEqual(self.tags("apps/node/src/app/node/NodeBootstrap.cpp"), {"node"})
-        self.assertEqual(self.tags("packaging/pp-node/Dockerfile"), {"node"})
-        self.assertEqual(self.tags("packaging/pp-node/Dockerfile.hard-gw"), {"mesh"})
+        self.assertEqual(self.tags("src/app/probes/call_probe/main.cpp"), {"node"})
+        self.assertEqual(self.tags("cmake/PpPins.cmake"), EVERYTHING, "a pp-node pin bump")
         self.assertEqual(self.tags(".github/workflows/lab-smoke.yml"), {"smoke"})
         self.assertEqual(self.tags("./docs/x.md"), set())
 

@@ -1,7 +1,7 @@
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "domain/attachments/AttachmentContent.h"
-#include "domain/attachments/LargeTransferLane.h"
+#include "domain/content/LargeTransferLane.h"
 
 #include "common/Utilities.h"
 #include "common/chat/MessagingLimits.h"
@@ -90,7 +90,7 @@ protected:
     return plain;
   }
   /** A served attachment message from alice: `name` is its path on the server; `mime` what it says it is. */
-  ThreadMessage Message(const std::string& name, const size_t bytes, ChatAttachmentFields* fields_out,
+  ThreadMessage Message(const std::string& name, const size_t bytes, ContentRef* fields_out,
                         const std::string& mime = "") {
     auto prepared = PrepareChatAttachmentFromBytes(Plaintext(name, bytes), name + ".bin", "", 200'000'000);
     EXPECT_TRUE(prepared);
@@ -98,7 +98,7 @@ protected:
       std::lock_guard lock(mutex_);
       bodies_["/" + name] = std::string(prepared->ciphertext.begin(), prepared->ciphertext.end());
     }
-    ChatAttachmentFields fields = prepared->fields;
+    ContentRef fields = prepared->fields;
     fields.url = server_.Origin() + "/" + name;
     if (!mime.empty()) {
       fields.mime = mime;
@@ -128,14 +128,14 @@ protected:
     return count;
   }
   /** A large picture already in the store (as if downloaded in an earlier run). */
-  void StorePicture(const std::string& name, ChatAttachmentFields* fields) {
+  void StorePicture(const std::string& name, ContentRef* fields) {
     (void)Message(name, kLargePicture, fields, "image/png");
     ASSERT_TRUE(SaveAttachmentPlaintext(*content_, fields->content_hash, fields->mime, Plaintext(name, kLargePicture),
                                         fields->filename, ByteVector(kDataEncryptionKeySize, 0x41)));
     ASSERT_EQ(StateOf(*fields), State::Ready);
   }
-  State StateOf(const ChatAttachmentFields& fields) const { return workflow_.StateFor("t1", fields); }
-  bool Becomes(const ChatAttachmentFields& fields, const State state) {
+  State StateOf(const ContentRef& fields) const { return workflow_.StateFor("t1", fields); }
+  bool Becomes(const ContentRef& fields, const State state) {
     return WaitFor([&] { return StateOf(fields) == state; });
   }
 
@@ -166,7 +166,7 @@ std::vector<std::filesystem::path> FilesUnder(const std::filesystem::path& root)
 TEST_F(AutoDownloadByNetworkTest, ThirtyMegabytesComeByThemselvesOnWifiAndAreStored) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("thirty", 30'000'000, &fields);
 
   workflow_.EnqueueFromMessage("t1", message); // what a new message does: no tap
@@ -177,7 +177,7 @@ TEST_F(AutoDownloadByNetworkTest, ThirtyMegabytesComeByThemselvesOnWifiAndAreSto
 
 TEST_F(AutoDownloadByNetworkTest, SmartLeavesTheSameThirtyMegabytesADownloadRow) {
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("thirty", 30'000'000, &fields);
 
   workflow_.EnqueueFromMessage("t1", message);
@@ -191,7 +191,7 @@ TEST_F(AutoDownloadByNetworkTest, SmartLeavesTheSameThirtyMegabytesADownloadRow)
 TEST_F(AutoDownloadByNetworkTest, ANetworkChangeBeforeTheDrainStartsItHoldsTheFileBackAndRefunds) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("large", kLarge, &fields);
 
   AppRuntime::PauseWorkers(); // the drain is posted but does not run yet
@@ -222,8 +222,8 @@ TEST_F(AutoDownloadByNetworkTest, ANetworkChangeWhileItWaitsInTheLaneHoldsItBack
   });
   ASSERT_TRUE(WaitFor([&] { return gate_started.load(); }));
 
-  ChatAttachmentFields large;
-  ChatAttachmentFields small;
+  ContentRef large;
+  ContentRef small;
   const ThreadMessage large_message = Message("large", kLarge, &large);
   const ThreadMessage small_message = Message("small", 2'000, &small);
   workflow_.EnqueueFromMessage("t1", large_message);
@@ -246,7 +246,7 @@ TEST_F(AutoDownloadByNetworkTest, ANetworkChangeWhileItWaitsInTheLaneHoldsItBack
 TEST_F(AutoDownloadByNetworkTest, ARunningDownloadIsNotStoppedByANetworkChange) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("large", kLarge, &fields);
   std::promise<void> answer = HoldAnswer("large");
 
@@ -260,7 +260,7 @@ TEST_F(AutoDownloadByNetworkTest, ARunningDownloadIsNotStoppedByANetworkChange) 
 TEST_F(AutoDownloadByNetworkTest, AFileHeldBackForTheNetworkComesByItselfWhenItIsAllowed) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(false); // on cellular, cellular not ticked
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("large", kLarge, &fields);
 
   workflow_.EnqueueFromMessage("t1", message);
@@ -282,13 +282,13 @@ TEST_F(AutoDownloadByNetworkTest, OnlyFilesHeldBackForTheNetworkComeBack) {
 
   // Held back by the limits on an allowed network.
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields throttled;
+  ContentRef throttled;
   workflow_.EnqueueFromMessage("t1", Message("throttled", kLarge, &throttled));
   EXPECT_EQ(StateOf(throttled), State::Pending);
 
   // Held back for the network, then its thread deleted.
   workflow_.SetAutoAllowedOnNetwork(false);
-  ChatAttachmentFields forgotten;
+  ContentRef forgotten;
   ThreadMessage forgotten_message = Message("forgotten", kLarge, &forgotten);
   forgotten_message.thread_id = "t2";
   workflow_.EnqueueFromMessage("t2", forgotten_message);
@@ -304,8 +304,8 @@ TEST_F(AutoDownloadByNetworkTest, OnlyFilesHeldBackForTheNetworkComeBack) {
 
 TEST_F(AutoDownloadByNetworkTest, BeforeAnyNetworkIsKnownALargeFileWaitsQueuedThenStartsOnWifi) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
-  ChatAttachmentFields large;
-  ChatAttachmentFields small;
+  ContentRef large;
+  ContentRef small;
   workflow_.EnqueueFromMessage("t1", Message("large", kLarge, &large));
   workflow_.EnqueueFromMessage("t1", Message("small", 2'000, &small));
   ASSERT_TRUE(Becomes(small, State::Ready)) << "a small one does not wait behind it";
@@ -319,7 +319,7 @@ TEST_F(AutoDownloadByNetworkTest, BeforeAnyNetworkIsKnownALargeFileWaitsQueuedTh
 
 TEST_F(AutoDownloadByNetworkTest, BeforeAnyNetworkIsKnownALargeFileBecomesADownloadRowOnADisallowedOne) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
-  ChatAttachmentFields large;
+  ContentRef large;
   workflow_.EnqueueFromMessage("t1", Message("large", kLarge, &large));
   EXPECT_EQ(StateOf(large), State::Downloading);
 
@@ -334,7 +334,7 @@ TEST_F(AutoDownloadByNetworkTest, BeforeAnyNetworkIsKnownALargeFileBecomesADownl
 
 TEST_F(AutoDownloadByNetworkTest, ATapStartsALargeFileThatWaitsForTheNetworkToBeKnown) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
-  ChatAttachmentFields large;
+  ContentRef large;
   const ThreadMessage message = Message("large", kLarge, &large);
   workflow_.EnqueueFromMessage("t1", message);
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -359,8 +359,8 @@ TEST_F(AutoDownloadByNetworkTest, ATapOnALargeFileWaitingInTheLaneDownloadsItOnA
   });
   ASSERT_TRUE(WaitFor([&] { return gate_started.load(); }));
 
-  ChatAttachmentFields large;
-  ChatAttachmentFields small;
+  ContentRef large;
+  ContentRef small;
   const ThreadMessage large_message = Message("large", kLarge, &large);
   workflow_.EnqueueFromMessage("t1", large_message);
   workflow_.EnqueueFromMessage("t1", Message("small", 2'000, &small));
@@ -378,7 +378,7 @@ TEST_F(AutoDownloadByNetworkTest, ATapOnALargeFileWaitingInTheLaneDownloadsItOnA
 TEST_F(AutoDownloadByNetworkTest, ATapOnAQueuedLargeFileDownloadsItOnADisallowedNetwork) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields large;
+  ContentRef large;
   const ThreadMessage message = Message("large", kLarge, &large);
 
   AppRuntime::PauseWorkers(); // the drain is posted but does not run yet
@@ -407,7 +407,7 @@ TEST_F(AutoDownloadByNetworkTest, ADownloadedLargePictureGetsItsThumbnailFromThe
       }});
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(true);
-  ChatAttachmentFields fields;
+  ContentRef fields;
   workflow_.EnqueueFromMessage("t1", Message("pic", kLarge, &fields, "image/png"));
   ASSERT_TRUE(WaitFor([&] { return AttachmentPosterExists(dir_.string(), "t1", fields.content_hash); }));
   EXPECT_EQ(StateOf(fields), State::Ready);
@@ -424,7 +424,7 @@ TEST_F(AutoDownloadByNetworkTest, ADownloadedLargePictureGetsItsThumbnailFromThe
 // After a restart (the view cache wiped) the chat asks again: made once on a worker however often it asks, from the
 // store into memory, and the chat is told (its own callback, not a whole-chat change).
 TEST_F(AutoDownloadByNetworkTest, AWipedThumbnailIsMadeAgainOnceOnAWorkerAndNotified) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   StorePicture("pic", &fields); // stored earlier; its thumbnail went with the view cache at the restart
   ASSERT_TRUE(WipeAllAttachmentViewCaches(dir_.string()));
   ASSERT_FALSE(AttachmentPosterExists(dir_.string(), "t1", fields.content_hash));
@@ -465,7 +465,7 @@ TEST_F(AutoDownloadByNetworkTest, AWipedThumbnailIsMadeAgainOnceOnAWorkerAndNoti
 }
 
 TEST_F(AutoDownloadByNetworkTest, AThumbnailThatCannotBeMadeIsNotTriedAgainThisSession) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   StorePicture("pic", &fields);
 
   std::atomic<int> calls{0};

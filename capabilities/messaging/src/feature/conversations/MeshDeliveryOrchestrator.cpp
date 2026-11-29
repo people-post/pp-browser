@@ -57,16 +57,12 @@
 #include "foundation/runtime/AppLifecycle.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Logger.h"
-#include "common/CivilTime.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <ctime>
-#include <iomanip>
 #include <mutex>
 #include <optional>
-#include <sstream>
 
 #include "common/ValueJson.h"
 #include "common/PbrCompat.h"
@@ -106,28 +102,18 @@ MeshDeliveryOrchestrator::MeshDeliveryOrchestrator(
     : store_(store),
       contacts_(contacts),
       identity_(identity),
-      relay_(std::move(relay)),
       inbox_(inbox),
       account_keys_(account_keys),
       psk_store_(psk_store),
       group_roster_(group_roster),
       transports_(store, identity, account_keys.Signing(), psk_store),
-      outbox_([this]() { return transports_.DirectChat(); }),
       epoch_coordinator_(store),
       psk_coordinator_(store, psk_store),
       public_lock_(store, psk_store),
       session_keys_(psk_store, account_keys.Kem()),
       own_cards_(identity, account_keys),
       card_service_(identity, own_cards_, account_keys, contacts),
-      control_lane_(
-          identity, own_cards_, account_keys, session_keys_, [this]() { return transports_.DirectChat(); }, outbox_),
-      relay_grants_(identity, account_keys, control_lane_),
-      recipient_relays_(account_keys,
-                        [this](const std::string& peer_id, const std::string& account_id,
-                               std::function<void(Roe<PeerCardRecord>)> done) {
-                          card_service_.Fetch(peer_id, account_id, std::move(done));
-                        }),
-      inboxes_(InboxPorts()) {
+      delivery_(identity, own_cards_, account_keys, session_keys_, std::move(relay)) {
   redirectLogger("MeshDeliveryOrchestrator");
   WireCardHooks();
   WireReceivePipeline(invite_gate);
@@ -139,8 +125,8 @@ MeshDeliveryOrchestrator::MeshDeliveryOrchestrator(
   } else {
     log().warning << "direct chat/history/blob unavailable (Amp required)";
   }
-  chat_sync_ =
-      std::make_unique<ChatSyncWorkflow>(store_, identity_, relay_, *receive_pipeline_, inbox_, transports_.History());
+  chat_sync_ = std::make_unique<ChatSyncWorkflow>(store_, identity_, delivery_.PreferredRelay(), *receive_pipeline_,
+                                                  inbox_, transports_.History());
   chat_sync_->SetOnMessagesChanged([this]() {
     if (on_messages_changed_) {
       AppRuntime::PostUI([this]() { on_messages_changed_(); });
@@ -149,12 +135,6 @@ MeshDeliveryOrchestrator::MeshDeliveryOrchestrator(
 }
 
 void MeshDeliveryOrchestrator::WireCardHooks() {
-  // A contact added by QR is written to its locator's relay until its card is kept (multi-relay R4).
-  recipient_relays_.SetStartingRelays([this](const std::string& account_id) {
-    auto contact = contacts_.FindByIdentity(account_id, mesh::ContactIdKind::Account);
-    return contact && *contact ? ContactRelays(**contact, std::nullopt).origins : std::vector<std::string>{};
-  });
-  relay_grants_.SetOnGrantReceived([this](const std::string& grantor) { OnGrantReceived(grantor); });
   // Our device list changed here (a device linked in, a sibling's newer list, the nickname): our other devices
   // hear, through our own mailbox (M022).
   own_cards_.SetOnChanged([this](const AccountCard& card) {
@@ -252,7 +232,8 @@ void MeshDeliveryOrchestrator::WireReceivePipeline(GroupInviteGate* invite_gate)
     inbox_.AfterMessageDeleted(thread_id, original);
   });
   // Our other device deleted or edited again a message whose edit is still queued here: that edit is not sent.
-  receive_pipeline_->SetCancelPendingSend([this](const std::string& message_id) { outbox_.Cancel(message_id); });
+  receive_pipeline_->SetCancelPendingSend(
+      [this](const std::string& message_id) { delivery_.Outbox().Cancel(message_id); });
   // A peer (or another of our devices) edited a message we hold: its preview, mention marker and summary follow.
   receive_pipeline_->SetOnMessageEdited(
       [this](const std::string& thread_id, const ThreadMessage& before, const ThreadMessage& after) {
@@ -266,9 +247,22 @@ void MeshDeliveryOrchestrator::WireOutbox() {
   });
   // Chat reaches an account over a live link to one of the devices its card lists.
   transports_.SetDevicesOf([this](const std::string& key) { return card_service_.DevicesOf(key); });
-  outbox_.SetRelayClient(relay_.get()); // until SetRelayClients gives the sender (stable for the hub's life)
+  DeliveryHost::Ports ports;
+  ports.direct_chat = [this]() { return transports_.DirectChat(); };
+  ports.ask_card = [this](const std::string& peer_id, const std::string& account_id,
+                          std::function<void(Roe<PeerCardRecord>)> done) {
+    card_service_.Fetch(peer_id, account_id, std::move(done));
+  };
+  // A contact added by QR is written to its locator's relay until its card is kept (multi-relay R4).
+  ports.starting_relays = [this](const std::string& account_id) {
+    auto contact = contacts_.FindByIdentity(account_id, mesh::ContactIdKind::Account);
+    return contact && *contact ? ContactRelays(**contact, std::nullopt).origins : std::vector<std::string>{};
+  };
+  ports.take = [this](const RelayInboxCoordinator::Batch& batch, const std::string& account_id) {
+    TakeRelayBatch(batch, account_id);
+  };
   // On the worker that finished the send: the row is marked before the UI hears of it.
-  outbox_.SetOnOutcome([this](const DeliveryOutcome& outcome) {
+  ports.sent = [this](const DeliveryOutcome& outcome) {
     if (!outcome.ok && outcome.retrying) {
       // B236: the outbox tries again (a stranger quota's backoff, a relay that did not answer): the row stays queued,
       // nothing is told yet — only the outbox giving up fails it.
@@ -287,17 +281,9 @@ void MeshDeliveryOrchestrator::WireOutbox() {
     if (outcome.failure == SendFailure::PaymentRequired && !outcome.ok) {
       NotePaymentRequired(outcome.relay_recipient, outcome.initiation_floor);
     }
-  });
-  outbox_.SetThreadPaused([this](const std::string& thread_id) { return IsThreadCompromised(thread_id); });
-}
-
-std::optional<std::string> MeshDeliveryOrchestrator::RelayRecipientFor(const std::string& account_id) {
-  // The relay delivers to the Account ID (its inbox, MR001): any account may be sent to; one not registered on our
-  // relay is refused there (recipient_not_registered).
-  if (!IsAccountIdentityValue(account_id)) {
-    return std::nullopt;
-  }
-  return account_id;
+  };
+  ports.thread_paused = [this](const std::string& thread_id) { return IsThreadCompromised(thread_id); };
+  delivery_.SetPorts(std::move(ports));
 }
 
 void MeshDeliveryOrchestrator::NotePaymentRequired(const std::string& recipient, const int64_t floor) {
@@ -313,7 +299,7 @@ void MeshDeliveryOrchestrator::NotePaymentRequired(const std::string& recipient,
   (void)initiation_billing_->MarkClosed(recipient);
   if (stale_card && *stale_card) {
     AppRuntime::PostWorkerNormal([this, recipient]() {
-      (void)recipient_relays_.Refresh(recipient);
+      (void)delivery_.Recipients().Refresh(recipient);
       if (on_messages_changed_) {
         AppRuntime::PostUI([this]() { on_messages_changed_(); });
       }
@@ -356,7 +342,7 @@ void MeshDeliveryOrchestrator::NotifyContactsOfDevices(const std::vector<std::st
     sends.push_back(ControlSend{.peer_identity = account, .control = notice, .with_card = true});
   }
   // Background: every contact, nothing live — the critical lane stays for signaling.
-  control_lane_.SendToMany(
+  delivery_.Lane().SendToMany(
       std::move(sends),
       [this](std::vector<ControlSendResult> results) {
         size_t told = 0;
@@ -377,7 +363,7 @@ void MeshDeliveryOrchestrator::NudgeSiblings() {
   if (auto card = own_cards_.Card(util::NowUnixMs()); !card || card->devices.size() < 2) {
     return;
   }
-  if (auto sent = control_lane_.NotifySiblings(DeviceListNotice(), SiblingNotice::DeviceList); !sent) {
+  if (auto sent = delivery_.Lane().NotifySiblings(DeviceListNotice(), SiblingNotice::DeviceList); !sent) {
     log().info << "siblings not nudged: " << sent.error().message;
   }
 }
@@ -415,17 +401,10 @@ void MeshDeliveryOrchestrator::MirrorToSiblings(const ThreadMessage& sent, SentC
       log().warning << "sent copy not built message_id=" << sent.id << ": " << notice.error().message;
       return;
     }
-    if (auto copied = control_lane_.NotifySiblings(*notice, SiblingNotice::SentCopy); !copied) {
+    if (auto copied = delivery_.Lane().NotifySiblings(*notice, SiblingNotice::SentCopy); !copied) {
       log().info << "sent copy not sent message_id=" << sent.id << ": " << copied.error().message;
     }
   });
-}
-
-Roe<void> MeshDeliveryOrchestrator::NotifyOwnDevices(const ThreadMessage& control) {
-  if (auto card = own_cards_.Card(util::NowUnixMs()); !card || card->devices.size() < 2) {
-    return {};
-  }
-  return control_lane_.NotifySiblings(control, SiblingNotice::Signal);
 }
 
 GroupCardLookup MeshDeliveryOrchestrator::GroupChangeCards() {
@@ -457,7 +436,7 @@ void MeshDeliveryOrchestrator::AskForNewerCard(const std::string& account, const
     }
     // Through the relay: a direct link may be refused by the peer's privacy gate (not a contact of theirs). With
     // our card: the device answering may not know ours either.
-    if (auto asked = control_lane_.Send(account, *notice, false, true); !asked) {
+    if (auto asked = delivery_.Lane().Send(account, *notice, false, true); !asked) {
       log().info << "newer card not asked of " << account << ": " << asked.error().message;
       return;
     }
@@ -479,7 +458,7 @@ void MeshDeliveryOrchestrator::ShowCardTo(const std::string& account) {
     it->second = now;
   }
   AppRuntime::PostWorkerNormal([this, account]() {
-    if (auto sent = control_lane_.Send(account, DeviceListNotice(), false, true); !sent) {
+    if (auto sent = delivery_.Lane().Send(account, DeviceListNotice(), false, true); !sent) {
       log().info << "card not shown to " << account << ": " << sent.error().message;
       return;
     }
@@ -492,7 +471,7 @@ void MeshDeliveryOrchestrator::AnswerCardAsk(const std::string& to_device, const
   if (!self || *self != to_device) {
     return; // the device named answers (its siblings hold the same list)
   }
-  if (auto sent = control_lane_.Send(asker_account, DeviceListNotice(), false, true); !sent) {
+  if (auto sent = delivery_.Lane().Send(asker_account, DeviceListNotice(), false, true); !sent) {
     log().info << "card not sent to " << asker_account << ": " << sent.error().message;
     return;
   }
@@ -537,7 +516,7 @@ void MeshDeliveryOrchestrator::NoteMissingCopy(const RelayReceiveOutcome::Missin
         return;
       }
       // With our card: the asker's device may be one the sender does not know yet (that is why it missed a copy).
-      if (auto asked = control_lane_.Send(missing.sender_account, *notice, false, true); !asked) {
+      if (auto asked = delivery_.Lane().Send(missing.sender_account, *notice, false, true); !asked) {
         log().info << "copy not asked for message_id=" << missing.message_id << ": " << asked.error().message;
         return;
       }
@@ -624,13 +603,13 @@ Roe<void> MeshDeliveryOrchestrator::ResendDirectCopy(const Thread& thread, const
     return signed_ok.error();
   }
   const bool linked = LinkedTo(device.peer_id);
-  outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                               .thread_id = thread.id,
-                               .message_id = message.id,
-                               .amp_peer_key = linked ? device.peer_id : std::string(),
-                               .relay_recipient = relay_recipient,
-                               .amp_fallback_key = asker,
-                               .copy_device = device.peer_id});
+  delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                          .thread_id = thread.id,
+                                          .message_id = message.id,
+                                          .amp_peer_key = linked ? device.peer_id : std::string(),
+                                          .relay_recipient = relay_recipient,
+                                          .amp_fallback_key = asker,
+                                          .copy_device = device.peer_id});
   return {};
 }
 
@@ -687,13 +666,13 @@ Roe<void> MeshDeliveryOrchestrator::ResendGroupCopy(const Thread& thread, const 
   if (auto signed_ok = SignEnvelope(envelope); !signed_ok) {
     return signed_ok.error();
   }
-  outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                               .thread_id = thread.id,
-                               .message_id = message.id,
-                               .amp_peer_key = LinkedTo(device.peer_id) ? device.peer_id : std::string(),
-                               .relay_recipient = RelayRecipientFor(asker),
-                               .amp_fallback_key = asker,
-                               .group_member = asker});
+  delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                          .thread_id = thread.id,
+                                          .message_id = message.id,
+                                          .amp_peer_key = LinkedTo(device.peer_id) ? device.peer_id : std::string(),
+                                          .relay_recipient = RelayRecipientFor(asker),
+                                          .amp_fallback_key = asker,
+                                          .group_member = asker});
   return {};
 }
 
@@ -701,7 +680,7 @@ void MeshDeliveryOrchestrator::NotifySiblings() {
   if (auto card = own_cards_.Card(util::NowUnixMs())) {
     siblings_told_card_at_.store(card->issued_at);
   }
-  if (auto sent = control_lane_.NotifySiblings(DeviceListNotice(), SiblingNotice::DeviceList); !sent) {
+  if (auto sent = delivery_.Lane().NotifySiblings(DeviceListNotice(), SiblingNotice::DeviceList); !sent) {
     log().info << "siblings not told of the device list: " << sent.error().message;
   }
   if (on_own_devices_changed_) {
@@ -745,12 +724,8 @@ void MeshDeliveryOrchestrator::RegisterPeerKeysFromDirectory(const mesh::Directo
 }
 
 void MeshDeliveryOrchestrator::SetRelayClients(RelayClients clients) {
-  {
-    std::lock_guard lock(relay_mu_);
-    relay_ = clients.preferred;
-  }
-  outbox_.SetRelayClient(clients.sender ? clients.sender : clients.preferred.get());
-  inboxes_.SetInboxes(std::move(clients.inboxes), profile_data_dir_);
+  delivery_.SetRelays(DeliveryHost::Relays{
+      .preferred = clients.preferred, .sender = clients.sender, .inboxes = std::move(clients.inboxes)});
   if (chat_sync_) {
     // The same workflow (its hooks and its attachment downloads stay); a sync in flight keeps the relay it asked.
     chat_sync_->SetHistoryRelay(clients.history ? std::move(clients.history) : std::move(clients.preferred));
@@ -758,40 +733,9 @@ void MeshDeliveryOrchestrator::SetRelayClients(RelayClients clients) {
   TailSyncActiveE2eThread();
 }
 
-std::shared_ptr<IRelayClient> MeshDeliveryOrchestrator::PreferredRelay() const {
-  std::lock_guard lock(relay_mu_);
-  return relay_;
-}
-
-void MeshDeliveryOrchestrator::SetOnInboxPolled(std::function<void(const std::string& origin, bool ok)> polled) {
-  std::lock_guard lock(own_hooks_mu_);
-  on_inbox_polled_ = std::move(polled);
-}
-
 void MeshDeliveryOrchestrator::SetOnOwnCardChanged(std::function<void(const AccountCard& card)> changed) {
   std::lock_guard lock(own_hooks_mu_);
   on_own_card_changed_ = std::move(changed);
-}
-
-void MeshDeliveryOrchestrator::SetInboxReady(std::function<bool(const std::string& origin)> ready) {
-  std::lock_guard lock(inbox_ready_mu_);
-  inbox_ready_ = std::move(ready);
-}
-
-bool MeshDeliveryOrchestrator::InboxReady(const std::string& origin) const {
-  std::lock_guard lock(inbox_ready_mu_);
-  return !inbox_ready_ || inbox_ready_(origin);
-}
-
-void MeshDeliveryOrchestrator::SetInboxMailbox(
-    std::function<std::string(const std::string& origin, bool preferred)> mailbox) {
-  std::lock_guard lock(inbox_ready_mu_);
-  inbox_mailbox_ = std::move(mailbox);
-}
-
-std::string MeshDeliveryOrchestrator::InboxMailbox(const std::string& origin, const bool preferred) const {
-  std::lock_guard lock(inbox_ready_mu_);
-  return inbox_mailbox_ ? inbox_mailbox_(origin, preferred) : std::string();
 }
 
 void MeshDeliveryOrchestrator::SetInitiationBillingStore(InitiationBillingStore* store) {
@@ -812,7 +756,7 @@ void MeshDeliveryOrchestrator::SetGroupMembership(GroupMembershipWorkflow* group
 void MeshDeliveryOrchestrator::SetProfileDataDir(std::string profile_data_dir) {
   profile_data_dir_ = std::move(profile_data_dir);
   transports_.SetProfileDataDir(profile_data_dir_);
-  inboxes_.SetInboxes(inboxes_.Inboxes(), profile_data_dir_); // the cursors live in the profile
+  delivery_.SetProfileDataDir(profile_data_dir_); // the inboxes' cursors live in the profile
 }
 
 void MeshDeliveryOrchestrator::SetContent(std::shared_ptr<CasStore> content) {
@@ -848,23 +792,11 @@ void MeshDeliveryOrchestrator::RegisterContactDirectEndpoints(const Contact& con
   transports_.RegisterContactEndpoints(contact);
 }
 
-void MeshDeliveryOrchestrator::SetRelayGrantStore(IRelayGrantStore* store) {
-  relay_grants_.SetStore(store);
-}
-
-void MeshDeliveryOrchestrator::GrantCallPeers(std::vector<std::string> accounts) {
-  if (accounts.empty()) {
-    return;
-  }
-  // Signing and the lane sends block: not on the calls loop.
-  AppRuntime::PostWorkerNormal([this, accounts = std::move(accounts)]() { relay_grants_.GrantCallPeers(accounts); });
-}
-
 void MeshDeliveryOrchestrator::NoteVerifiedSender(const RelayEnvelope& envelope, const bool sender_verified) {
   // A verified envelope: its sender is online now — a grant of ours it has not confirmed goes again, one of its we
   // lack is asked for (MR005).
   if (sender_verified) {
-    relay_grants_.NoteHeardFrom(envelope.sender_contact_id);
+    delivery_.RelayGrants().NoteHeardFrom(envelope.sender_contact_id);
   }
 }
 
@@ -1200,33 +1132,6 @@ Roe<ByteVector> MeshDeliveryOrchestrator::PeerKemPublicKey(const PeerSessionKey&
   return RawKemPublicKey(device->kem_public_key_b64, "the device KEM key");
 }
 
-Roe<void> MeshDeliveryOrchestrator::SendControl(const std::string& peer_identity, const ThreadMessage& control,
-                                                const bool urgent, const bool with_card) {
-  // M021 d4 (#777): a device the account's newest list leaves out does not speak for it, on the lane as in a chat.
-  // Every caller here (calls, group invite-link and membership / roster controls) speaks for the account; the card,
-  // copy and device-list asks a signed-out device still needs go to control_lane_ directly, not through here.
-  if (own_cards_.SignedOut()) {
-    return SignedOutSendError();
-  }
-  return control_lane_.Send(peer_identity, control, urgent, with_card);
-}
-
-void MeshDeliveryOrchestrator::SendControlToMany(std::vector<ControlSend> sends, ControlSendsDone done,
-                                                 const WorkerLane lane) {
-  if (own_cards_.SignedOut()) { // as SendControl: each caller is told, nothing is sealed or queued
-    std::vector<ControlSendResult> results;
-    results.reserve(sends.size());
-    for (const ControlSend& send : sends) {
-      results.push_back(ControlSendResult{.peer_identity = send.peer_identity, .queued = SignedOutSendError()});
-    }
-    if (done) {
-      done(std::move(results));
-    }
-    return;
-  }
-  control_lane_.SendToMany(std::move(sends), std::move(done), lane);
-}
-
 ThreadPeerLinkView MeshDeliveryOrchestrator::GetThreadPeerLink(const std::string& thread_id) const {
   ThreadPeerLinkView view;
   auto thread = store_.GetThread(thread_id);
@@ -1235,13 +1140,16 @@ ThreadPeerLinkView MeshDeliveryOrchestrator::GetThreadPeerLink(const std::string
   }
   const std::string& peer = (*thread)->peer_identity_value;
   // The relay delivers to the peer's Account ID (MR001).
-  view.relay_available = PreferredRelay() != nullptr && IsAccountIdentityValue(peer);
+  view.relay_available = delivery_.PreferredRelay() != nullptr && IsAccountIdentityValue(peer);
   mesh::IChatPeerLinks* links = transports_.Links();
   if (peer.empty() || !links) {
     view.path_kind = view.relay_available && !peer.empty() ? ThreadPeerPathKind::ViaRelay : ThreadPeerPathKind::Failed;
     return view;
   }
-  const mesh::MeshPeerLinkSnapshot snap = links->GetLinkSnapshot(peer);
+  // The UI's read (the chat header every 400 ms, each new message, the call screen) never waits for the io lock, which
+  // the pump holds for a whole turn (#816): the link state as the lane last published it (at most a walk old). Without a
+  // lane (no Amp: tests, the relay-only stack) the links answer in place.
+  const mesh::MeshPeerLinkSnapshot snap = links->PublishedLinkSnapshot(peer);
   view.phase = snap.phase;
   view.has_direct_endpoint = snap.has_endpoint;
   view.carrier_backed = snap.carrier_backed;
@@ -1404,7 +1312,7 @@ void MeshDeliveryOrchestrator::SetSupportAccountId(std::string account_id) {
 }
 
 void MeshDeliveryOrchestrator::PurgeRetryQueueForThread(const std::string& thread_id) {
-  outbox_.PurgeThread(thread_id);
+  delivery_.Outbox().PurgeThread(thread_id);
 }
 
 Roe<uint32_t> MeshDeliveryOrchestrator::StartNewSecureChat(const std::string& thread_id) {
@@ -1620,11 +1528,6 @@ void MeshDeliveryOrchestrator::MaybeRepairGap(const std::string& thread_id, cons
   });
 }
 
-void MeshDeliveryOrchestrator::OnGrantReceived(const std::string& grantor) {
-  // The sends its stranger quota held back go at once (a held chat's probe among them: accepted, the chat is free).
-  AppRuntime::PostWorkerNormal([this, grantor]() { outbox_.ReleaseHeldFor(grantor); });
-}
-
 void MeshDeliveryOrchestrator::NoteStrangerHeld(const std::string& thread_id, const std::string& message_id) {
   if (thread_id.empty() || message_id.empty()) {
     return;
@@ -1669,7 +1572,7 @@ void MeshDeliveryOrchestrator::ApplySendOutcome(const DeliveryOutcome& outcome) 
   // The outbox ends a request before it reports it: anything of the message still known to it is another request
   // (another copy, M022), which then decides. The delivery state only is written: a whole row read earlier would write
   // back words blanked since (a voided edit of ours).
-  const bool still_under_way = outbox_.SendStartedMs(outcome.message_id).has_value();
+  const bool still_under_way = delivery_.Outbox().SendStartedMs(outcome.message_id).has_value();
   const RowMarkResult row = ApplyOutcomeToRow(store_, outcome, still_under_way);
   if (row.delivered_now) {
     MirrorDelivered(outcome.thread_id, outcome.message_id);
@@ -1874,13 +1777,13 @@ Roe<void> MeshDeliveryOrchestrator::DispatchDirect(const Thread& thread, const T
         failure = signed_ok.error();
         continue;
       }
-      outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                                   .thread_id = thread.id,
-                                   .message_id = appended.id,
-                                   .amp_peer_key = device.peer_id,
-                                   .relay_recipient = relay_recipient,
-                                   .critical_lane = options.critical_lane,
-                                   .copy_device = device.peer_id});
+      delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                              .thread_id = thread.id,
+                                              .message_id = appended.id,
+                                              .amp_peer_key = device.peer_id,
+                                              .relay_recipient = relay_recipient,
+                                              .critical_lane = options.critical_lane,
+                                              .copy_device = device.peer_id});
       any = true;
     }
     if (!relay_copies.empty()) {
@@ -1890,14 +1793,14 @@ Roe<void> MeshDeliveryOrchestrator::DispatchDirect(const Thread& thread, const T
         failure = signed_ok.error();
       } else {
         // The relay (it reaches every device); a peer not on our relay, over a link to one of its devices.
-        outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                                     .thread_id = thread.id,
-                                     .message_id = appended.id,
-                                     .amp_peer_key = relay_recipient ? std::string() : amp_peer_key,
-                                     .relay_recipient = relay_recipient,
-                                     .amp_fallback_key = amp_peer_key,
-                                     .critical_lane = options.critical_lane,
-                                     .copy_device = "relay"});
+        delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                                .thread_id = thread.id,
+                                                .message_id = appended.id,
+                                                .amp_peer_key = relay_recipient ? std::string() : amp_peer_key,
+                                                .relay_recipient = relay_recipient,
+                                                .amp_fallback_key = amp_peer_key,
+                                                .critical_lane = options.critical_lane,
+                                                .copy_device = "relay"});
         any = true;
       }
     }
@@ -1916,12 +1819,12 @@ Roe<void> MeshDeliveryOrchestrator::DispatchDirect(const Thread& thread, const T
       return signed_ok.error();
     }
     // Amp dials the Account ID (invite listen multiaddrs / contact endpoints); the relay delivers to it.
-    outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                                 .thread_id = thread.id,
-                                 .message_id = appended.id,
-                                 .amp_peer_key = amp_peer_key,
-                                 .relay_recipient = relay_recipient,
-                                 .critical_lane = options.critical_lane});
+    delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                            .thread_id = thread.id,
+                                            .message_id = appended.id,
+                                            .amp_peer_key = amp_peer_key,
+                                            .relay_recipient = relay_recipient,
+                                            .critical_lane = options.critical_lane});
   }
   return {};
 }
@@ -2152,12 +2055,12 @@ Roe<void> MeshDeliveryOrchestrator::DispatchGroup(const Thread& thread, const Th
       any_missed = true;
       continue;
     }
-    outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                                 .thread_id = thread.id,
-                                 .message_id = message.id,
-                                 .amp_peer_key = device,
-                                 .relay_recipient = RelayRecipientFor(recipient),
-                                 .group_member = recipient});
+    delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                            .thread_id = thread.id,
+                                            .message_id = message.id,
+                                            .amp_peer_key = device,
+                                            .relay_recipient = RelayRecipientFor(recipient),
+                                            .group_member = recipient});
   }
   for (const std::string& recipient : members_in_order) {
     const std::optional<std::string> relay_recipient = RelayRecipientFor(recipient);
@@ -2173,13 +2076,13 @@ Roe<void> MeshDeliveryOrchestrator::DispatchGroup(const Thread& thread, const Th
       any_missed = true;
       continue;
     }
-    outbox_.Send(DeliveryRequest{.envelope = std::move(envelope),
-                                 .thread_id = thread.id,
-                                 .message_id = message.id,
-                                 .amp_peer_key = relay_recipient ? std::string() : recipient,
-                                 .relay_recipient = relay_recipient,
-                                 .amp_fallback_key = recipient,
-                                 .group_member = recipient});
+    delivery_.Outbox().Send(DeliveryRequest{.envelope = std::move(envelope),
+                                            .thread_id = thread.id,
+                                            .message_id = message.id,
+                                            .amp_peer_key = relay_recipient ? std::string() : recipient,
+                                            .relay_recipient = relay_recipient,
+                                            .amp_fallback_key = recipient,
+                                            .group_member = recipient});
   }
   if (any_missed) {
     NotifyGroupMembersMissed(thread.id, message.id);
@@ -2215,7 +2118,7 @@ void MeshDeliveryOrchestrator::ApplyGroupMemberOutcome(const DeliveryOutcome& ou
     }
     NotifyGroupMembersMissed(outcome.thread_id, outcome.message_id);
     // The last member's copy to end, with none out: the message failed (B236; a group's reason is not told per row).
-    if (ApplyOutcomeToRow(store_, outcome, outbox_.SendStartedMs(outcome.message_id).has_value()).changed &&
+    if (ApplyOutcomeToRow(store_, outcome, delivery_.Outbox().SendStartedMs(outcome.message_id).has_value()).changed &&
         on_messages_changed_) {
       AppRuntime::PostUI([this]() { on_messages_changed_(); });
     }
@@ -2314,12 +2217,12 @@ Roe<ThreadMessage> MeshDeliveryOrchestrator::SendEdit(const std::string& thread_
 }
 
 void MeshDeliveryOrchestrator::CancelPendingSend(const std::string& message_id) {
-  outbox_.Cancel(message_id);
+  delivery_.Outbox().Cancel(message_id);
 }
 
 Roe<bool> MeshDeliveryOrchestrator::ResendStoredMessage(const std::string& thread_id, const std::string& message_id) {
   std::lock_guard resend_lock(stored_resend_mu_);
-  if (outbox_.SendStartedMs(message_id)) {
+  if (delivery_.Outbox().SendStartedMs(message_id)) {
     return false; // still being tried: never a second send beside it
   }
   auto thread = store_.GetThread(thread_id);
@@ -2419,7 +2322,7 @@ Roe<bool> MeshDeliveryOrchestrator::ResendStoredMessage(const std::string& threa
 }
 
 std::optional<int64_t> MeshDeliveryOrchestrator::SendStartedMs(const std::string& message_id) const {
-  if (auto started = outbox_.SendStartedMs(message_id)) {
+  if (auto started = delivery_.Outbox().SendStartedMs(message_id)) {
     return started;
   }
   std::lock_guard lock(resume_mu_);
@@ -2439,9 +2342,9 @@ void MeshDeliveryOrchestrator::PrimeQueuedResume() {
     }
     resume_primed_ = true;
   }
-  const QueuedResumePlan plan =
-      PlanQueuedResume(store_, util::NowUnixMs(), created_ms_,
-                       [this](const std::string& message_id) { return outbox_.SendStartedMs(message_id).has_value(); });
+  const QueuedResumePlan plan = PlanQueuedResume(
+      store_, util::NowUnixMs(), created_ms_,
+      [this](const std::string& message_id) { return delivery_.Outbox().SendStartedMs(message_id).has_value(); });
   size_t given_up = 0;
   for (const QueuedRow& row : plan.give_up) {
     // Too old to turn up by itself now: failed (the red mark; a tap sends it).
@@ -2508,142 +2411,16 @@ void MeshDeliveryOrchestrator::ResumeQueuedSends() {
   }
 }
 
-void MeshDeliveryOrchestrator::RetryFailedOutbound() {
-  outbox_.Retry();
-}
-
-void MeshDeliveryOrchestrator::SetOnBriefRelayHealthChanged(std::function<void(BriefRelayHealthState)> callback) {
-  std::lock_guard lock(brief_relay_health_cb_mu_);
-  on_brief_relay_health_changed_ = std::move(callback);
-}
-
-void MeshDeliveryOrchestrator::SetOnRelayNotRegistered(std::function<void()> callback) {
-  std::lock_guard lock(brief_relay_health_cb_mu_);
-  on_relay_not_registered_ = std::move(callback);
-}
-
-void MeshDeliveryOrchestrator::StoreBriefRelayHealth(const BriefRelayHealthState state) {
-  if (brief_relay_health_.exchange(static_cast<int>(state), std::memory_order_relaxed) == static_cast<int>(state)) {
-    return;
-  }
-  std::function<void(BriefRelayHealthState)> callback;
-  {
-    std::lock_guard lock(brief_relay_health_cb_mu_); // the poll worker vs. the owner's reset
-    callback = on_brief_relay_health_changed_;
-  }
-  if (callback) {
-    callback(state);
-  }
-}
-
 void MeshDeliveryOrchestrator::PollAndMerge() {
   SyncInboxFromWake(false);
 }
 
-namespace {
-
-std::string FormatUnixMsIso8601Utc(const int64_t unix_ms) {
-  const std::time_t seconds = static_cast<std::time_t>(unix_ms / 1000);
-  std::tm tm_utc{};
-  if (!civil_time::UtcTime(seconds, &tm_utc)) {
-    return {};
-  }
-  std::ostringstream oss;
-  oss << std::put_time(&tm_utc, "%Y-%m-%dT%H:%M:%S");
-  oss << '.' << std::setw(3) << std::setfill('0') << (unix_ms % 1000) << 'Z';
-  return oss.str();
-}
-
-} // namespace
-
-Roe<RelayDeleteResult> MeshDeliveryOrchestrator::ClearUndeliveredOlderThan(const int older_than_days) {
-  const std::shared_ptr<IRelayClient> relay = PreferredRelay();
-  if (!relay) {
-    return Error("Relay client unavailable");
-  }
-  if (older_than_days <= 0) {
-    return Error("older_than_days must be positive");
-  }
-  auto identity = identity_.Get();
-  if (!identity) {
-    return Error("Identity unavailable");
-  }
-  const int64_t before_ms = util::NowUnixMs() - static_cast<int64_t>(older_than_days) * 24LL * 60 * 60 * 1000;
-  const std::string before = FormatUnixMsIso8601Utc(before_ms);
-  auto cleared = relay->ClearInbox(identity->account_id, before);
-  if (!cleared) {
-    return cleared;
-  }
-  // Our other relays' inboxes too (multi-relay R2), best effort: the preferred relay's answer is the one reported.
-  for (const RelayInbox& inbox : inboxes_.Inboxes()) {
-    if (inbox.client == relay || !InboxReady(inbox.origin)) {
-      continue;
-    }
-    if (auto other = inbox.client->ClearInbox(identity->account_id, before)) {
-      cleared->deleted += other->deleted;
-    } else {
-      log().warning << "clearing the inbox on another relay failed: " << other.error().message;
-    }
-  }
-  return cleared;
-}
-
 void MeshDeliveryOrchestrator::SyncInboxFromWake(const bool force) {
   // The first sync with a relay after the start: what was queued when the app last stopped goes again (B236).
-  if (PreferredRelay() && !queued_sends_resumed_.exchange(true)) {
+  if (delivery_.PreferredRelay() && !queued_sends_resumed_.exchange(true)) {
     AppRuntime::PostWorkerNormal([this]() { ResumeQueuedSends(); });
   }
-  RetryFailedOutbound();
-  if (inbox_sync_held_.load(std::memory_order_acquire)) {
-    return;
-  }
-  last_relay_poll_ms_ = util::NowUnixMs();
-  auto identity = identity_.Get();
-  if (!identity) {
-    return;
-  }
-  // Every poll asked for is kept (RelayInboxCoordinator): one asked while another is in flight runs after it — a
-  // call's MediaKey may land meanwhile. HTTP polls never run on Browser IO (a 30 s curl wait starved AcceptInvite).
-  inboxes_.Sync(force, identity->account_id);
-}
-
-RelayInboxCoordinator::Ports MeshDeliveryOrchestrator::InboxPorts() {
-  RelayInboxCoordinator::Ports ports;
-  ports.poll = [](std::function<void()> fn) { AppRuntime::PostWorkerBackground(std::move(fn)); };
-  // Front of IO so ingest is not stuck behind other long work; HTTP already finished.
-  ports.ingest = [](std::function<void()> fn) { AppRuntime::PostWorkerCritical(std::move(fn)); };
-  // Ack off Browser IO — another HTTP round-trip must not stall the queue.
-  ports.ack = [](std::function<void()> fn) { AppRuntime::PostWorkerNormal(std::move(fn)); };
-  ports.take = [this](const RelayInboxCoordinator::Batch& batch, const std::string& account_id) {
-    TakeRelayBatch(batch, account_id);
-  };
-  ports.polled = [this](const std::string& origin, const bool preferred, const Error* failure) {
-    std::function<void(const std::string&, bool)> polled;
-    {
-      std::lock_guard lock(own_hooks_mu_);
-      polled = on_inbox_polled_;
-    }
-    if (polled) {
-      polled(origin, failure == nullptr);
-    }
-    if (!preferred) {
-      return; // another relay re-registers by itself (RelayRegistrationsWorkflow)
-    }
-    StoreBriefRelayHealth(failure ? BriefRelayHealthState::Failed : BriefRelayHealthState::Ok);
-    if (failure && IsRelayUserNotRegistered(*failure)) {
-      std::function<void()> callback;
-      {
-        std::lock_guard lock(brief_relay_health_cb_mu_); // the poll worker vs. the owner's reset
-        callback = on_relay_not_registered_;
-      }
-      if (callback) {
-        callback();
-      }
-    }
-  };
-  ports.ready = [this](const std::string& origin) { return InboxReady(origin); };
-  ports.mailbox = [this](const std::string& origin, const bool preferred) { return InboxMailbox(origin, preferred); };
-  return ports;
+  delivery_.SyncInbox(force); // what the outbox holds goes again, then the inboxes are polled
 }
 
 void MeshDeliveryOrchestrator::TakeRelayBatch(const RelayInboxCoordinator::Batch& batch,

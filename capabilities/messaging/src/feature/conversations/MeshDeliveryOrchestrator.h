@@ -35,12 +35,8 @@
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "common/chat/SystemControl.h"
 #include "lib/delivery/IControlLaneSeenStore.h"
-#include "domain/delivery/RelayGrantCoordinator.h"
-#include "domain/delivery/ControlLane.h"
-#include "domain/delivery/DeliveryOutbox.h"
 #include "domain/delivery/E2ePublicSessionKeys.h"
-#include "domain/delivery/RecipientRelays.h"
-#include "domain/delivery/RelayInboxCoordinator.h"
+#include "feature/delivery/DeliveryHost.h"
 #include "feature/conversations/PeerTransports.h"
 #include "feature/conversations/QueuedResend.h"
 #include "lib/messaging/RelayReceivePipeline.h"
@@ -155,8 +151,8 @@ public:
                                    const std::string& emoji);
   void PollAndMerge();
   /**
-   * Polls our relay inboxes (RelayInboxCoordinator): the preferred one at every sync, the others at every fourth;
-   * `force` (a push, a wake) polls every one.
+   * Polls our relay inboxes (DeliveryHost::SyncInbox: the preferred one at every sync, the others at every fourth;
+   * `force`, a push or a wake, polls every one); the first sync with a relay starts ResumeQueuedSends.
    */
   void SyncInboxFromWake(bool force = true);
   /**
@@ -177,47 +173,10 @@ public:
    * (StrangerHold) — so it sends nothing more for now. Blocking (the store); any thread.
    */
   bool ChatSendHeld(const std::string& thread_id) const;
-  /** A grant from `grantor` was kept: what its stranger quota held back is sent at once (the outbox). Any thread. */
-  void OnGrantReceived(const std::string& grantor);
   /** Tests: sees each sent-copy handed to our other devices. Set before messaging runs. */
   void SetOnMirrorForTest(std::function<void(const ThreadMessage& sent, const SentCopyTarget& target)> seen) {
     on_mirror_for_test_ = std::move(seen);
   }
-  /**
-   * Holds every inbox poll (none goes until released): mail waits on the relays. The app lab's probe uses it to keep
-   * messages on a relay while it replays requests (multi-relay MR007); nothing in the product holds. Any thread.
-   */
-  void HoldInboxSync(bool held) { inbox_sync_held_.store(held, std::memory_order_release); }
-  /** Last HTTP Brief/relay poll outcome for ambient status chrome. */
-  enum class BriefRelayHealthState {
-    Unknown = 0,
-    Ok = 1,
-    Failed = 2,
-  };
-  BriefRelayHealthState BriefRelayHealth() const {
-    return static_cast<BriefRelayHealthState>(brief_relay_health_.load(std::memory_order_relaxed));
-  }
-  /**
-   * The relay health changed (Unknown/Ok/Failed): fired only on a change, on the poll worker thread, so keep the
-   * callback short and thread-safe. Set before messaging runs; pass nullptr to clear (any thread).
-   */
-  /**
-   * Forget the last poll result (back to Unknown) WITHOUT firing the callback: the owner just reset its own copy,
-   * and the next result, Ok included, must count as a change or the owner never hears it.
-   */
-  void ResetBriefRelayHealth() {
-    brief_relay_health_.store(static_cast<int>(BriefRelayHealthState::Unknown), std::memory_order_relaxed);
-  }
-  void SetOnBriefRelayHealthChanged(std::function<void(BriefRelayHealthState)> callback);
-  /**
-   * Our preferred relay answered a poll `not_registered` (IsRelayUserNotRegistered), after the health is marked
-   * Failed: called on the poll worker on every such poll (each ~2 s in the foreground), so keep it short and
-   * thread-safe. Set before messaging runs; pass nullptr to clear (any thread).
-   */
-  void SetOnRelayNotRegistered(std::function<void()> callback);
-  /** Me recovery: delete undelivered relay rows older than `older_than_days` (does not clear local chat). */
-  Roe<RelayDeleteResult> ClearUndeliveredOlderThan(int older_than_days);
-  void RetryFailedOutbound();
   /** The relay clients (multi-relay R2). */
   struct RelayClients {
     /** The preferred relay's: clearing the inbox. */
@@ -229,22 +188,10 @@ public:
     /** Our inboxes, preferred first (polled). */
     std::vector<RelayInbox> inboxes;
   };
+  /** Delivery's (DeliveryHost::SetRelays) and the history the chat sync asks; the open private chat tail-syncs. */
   void SetRelayClients(RelayClients clients);
-  /** Whether another relay of ours may be polled now (we are registered there); none: always. Any thread. */
-  void SetInboxReady(std::function<bool(const std::string& origin)> ready);
-  /**
-   * The registration we hold at an inbox's relay now (RelayInboxCoordinator::Ports::mailbox: a cursor counts in that
-   * mailbox); none, or empty: unknown. Any thread.
-   */
-  void SetInboxMailbox(std::function<std::string(const std::string& origin, bool preferred)> mailbox);
-  /** Each poll of an inbox of ours (`ok`: it answered), on the poll lane (My relays' reachability). */
-  void SetOnInboxPolled(std::function<void(const std::string& origin, bool ok)> polled);
   /** Our account card changed here (issued, or a sibling's newer one taken), outside any lock (My relays follow). */
   void SetOnOwnCardChanged(std::function<void(const AccountCard& card)> changed);
-  /** Whose directories a stale recipient's card is asked of: our relays, then our other directories (RecipientRelays). */
-  void SetCardDirectories(std::vector<std::string> origins) { recipient_relays_.SetDirectories(std::move(origins)); }
-  /** A recipient's relays for the sender, from the cards kept here (valid while this lives). */
-  RelayRoutes RecipientRelayRoutes() { return recipient_relays_.Routes(); }
   /** The system-control families features bind (call control, …); passed on to the receive path. Not owned. */
   void SetSystemControls(const SystemControlRegistry* controls);
   void SetGroupMembership(GroupMembershipWorkflow* groups);
@@ -276,14 +223,6 @@ public:
     card_service_.SetAudienceEveryone(
         [gate]() { return gate && gate->Snapshot()->audience == mesh::DirectAudience::Everyone; });
   }
-  /** The relay recipient for `account_id`: the Account ID itself (its inbox, MR001); none for another kind of id. */
-  static std::optional<std::string> RelayRecipientFor(const std::string& account_id);
-  /** This account's relay grants: issued to who we accept, held from who accepted us (MR005). */
-  RelayGrantCoordinator& RelayGrants() { return relay_grants_; }
-  /** Where the relay grants are kept (the profile's store); none: none are issued or attached. */
-  void SetRelayGrantStore(IRelayGrantStore* store);
-  /** The participants of a call we answered or are in get our relay grant (MR005), off the caller's thread. */
-  void GrantCallPeers(std::vector<std::string> accounts);
   /** Account cards between devices (the card exchange over Amp). */
   AccountCardService& AccountCards() { return card_service_; }
   /** This account's own key card and device list (M021). */
@@ -306,11 +245,6 @@ public:
    * same `device_list` notice through our own mailbox — receiving any sibling notice prompts a sync.
    */
   void NudgeSiblings();
-  /**
-   * A control notice to our own account's other devices (one record to our own mailbox, sealed to the account
-   * KEM): applied there by its family (M021 d5: a call taken here). Nothing when our card lists only us.
-   */
-  Roe<void> NotifyOwnDevices(const ThreadMessage& control);
   /**
    * What we sent shows on our other devices (M021 d3): a sent-copy notice to our own mailbox, when our card lists
    * other devices. Off the caller's thread.
@@ -417,18 +351,6 @@ public:
     transports_.SetClearWarm(std::move(clear));
   }
   /**
-   * Send `control` (an identified system message) to `peer_identity` on the control lane
-   * (kRelayRouteControl): a copy per device on the peer's card, each E2E under that device pair's e2e_public
-   * session (the account copy for a peer with no card, M024), not sequenced, never stored. Queued on the critical lane — the relay first (retried
-   * while fresh), else Amp. Our card rides it when the peer may not hold it; `with_card` when the caller knows it
-   * may hold none of ours (ControlLane::Send).
-   */
-  Roe<void> SendControl(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,
-                        bool with_card = false);
-  /** Each of `sends` on the control lane, sealed per pair and in parallel off this thread (ControlLane::SendToMany). */
-  void SendControlToMany(std::vector<ControlSend> sends, ControlSendsDone done = {},
-                         WorkerLane lane = WorkerLane::Critical);
-  /**
    * Our card to each of `accounts` on the control lane (the `device_list` notice, as to our siblings): a device
    * they do not know yet — one restored from a recovery phrase — is on their list before they next write.
    */
@@ -438,12 +360,61 @@ public:
   /** Clear dial backoff and dial again for the thread's peer. */
   void RetryPeerDial(const std::string& thread_id);
 
+  // --- Delivery's (DeliveryHost, capability-repos CR029 move 2b): forwards until the callers reach it ---------
+  /** The outbox, the control lane, relay grants, recipients' relays and our relay inboxes this orchestrator rides. */
+  DeliveryHost& Delivery() { return delivery_; }
+  /** DeliveryHost::HoldInboxSync. Any thread. */
+  void HoldInboxSync(bool held) { delivery_.HoldInboxSync(held); }
+  using BriefRelayHealthState = DeliveryHost::BriefRelayHealthState;
+  BriefRelayHealthState BriefRelayHealth() const { return delivery_.BriefRelayHealth(); }
+  void ResetBriefRelayHealth() { delivery_.ResetBriefRelayHealth(); }
+  void SetOnBriefRelayHealthChanged(std::function<void(BriefRelayHealthState)> callback) {
+    delivery_.SetOnBriefRelayHealthChanged(std::move(callback));
+  }
+  void SetOnRelayNotRegistered(std::function<void()> callback) {
+    delivery_.SetOnRelayNotRegistered(std::move(callback));
+  }
+  Roe<RelayDeleteResult> ClearUndeliveredOlderThan(int older_than_days) {
+    return delivery_.ClearUndeliveredOlderThan(older_than_days);
+  }
+  void RetryFailedOutbound() { delivery_.RetryFailedOutbound(); }
+  void SetInboxReady(std::function<bool(const std::string& origin)> ready) {
+    delivery_.SetInboxReady(std::move(ready));
+  }
+  void SetInboxMailbox(std::function<std::string(const std::string& origin, bool preferred)> mailbox) {
+    delivery_.SetInboxMailbox(std::move(mailbox));
+  }
+  void SetOnInboxPolled(std::function<void(const std::string& origin, bool ok)> polled) {
+    delivery_.SetOnInboxPolled(std::move(polled));
+  }
+  void SetCardDirectories(std::vector<std::string> origins) { delivery_.SetCardDirectories(std::move(origins)); }
+  RelayRoutes RecipientRelayRoutes() { return delivery_.RecipientRelayRoutes(); }
+  static std::optional<std::string> RelayRecipientFor(const std::string& account_id) {
+    return DeliveryHost::RelayRecipientFor(account_id);
+  }
+  RelayGrantCoordinator& RelayGrants() { return delivery_.RelayGrants(); }
+  void SetRelayGrantStore(IRelayGrantStore* store) { delivery_.SetRelayGrantStore(store); }
+  void GrantCallPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
+  void OnGrantReceived(const std::string& grantor) { delivery_.OnGrantReceived(grantor); }
+  Roe<void> SendControl(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,
+                        bool with_card = false) {
+    return delivery_.SendControl(peer_identity, control, urgent, with_card);
+  }
+  void SendControlToMany(std::vector<ControlSend> sends, ControlSendsDone done = {},
+                         WorkerLane lane = WorkerLane::Critical) {
+    delivery_.SendControlToMany(std::move(sends), std::move(done), lane);
+  }
+  Roe<void> NotifyOwnDevices(const ThreadMessage& control) { return delivery_.NotifyOwnDevices(control); }
+
 private:
-  /** The constructor's steps: card and grant hooks (our card's changes, a grant received, a locator's relay). */
+  /** The constructor's steps: card hooks (our card's changes). */
   void WireCardHooks();
   /** The receive pipeline and what its cards, edits and retractions reach. */
   void WireReceivePipeline(GroupInviteGate* invite_gate);
-  /** The outbox's relay, outcomes and pauses, and the transports' inbound and device lookups. */
+  /**
+   * Delivery's ports (DeliveryHost::Ports: the transports, the card exchange, a locator's relay, a batch taken in, a
+   * send's outcome on its row, the paused threads), and the transports' inbound and device lookups.
+   */
   void WireOutbox();
   /** A message to or from a peer over its link: its warm mark lasts (PeerWarmMarks::Touch). */
   void NoteMessageActivity(const std::string& thread_id, const std::string& device_peer_id);
@@ -526,12 +497,7 @@ private:
   IThreadStore& store_;
   ContactsStore& contacts_;
   IdentityStore& identity_;
-  /** The preferred relay's, replaced by SetRelayClients: read it with PreferredRelay (any thread). */
-  std::shared_ptr<IRelayClient> PreferredRelay() const;
-  mutable std::mutex relay_mu_;
-  std::shared_ptr<IRelayClient> relay_;
   mutable std::mutex own_hooks_mu_;
-  std::function<void(const std::string&, bool)> on_inbox_polled_;
   std::function<void(const AccountCard&)> on_own_card_changed_;
   InboxController& inbox_;
   AccountKeyResolver& account_keys_;
@@ -547,8 +513,6 @@ private:
   /** The mesh transports (direct chat, history, blobs) and the peers' dial endpoints; after the
    *  pipeline their inbound handler feeds, so they go first. */
   PeerTransports transports_;
-  /** Amp-or-relay sends and their retries; outcomes come back to ApplySend* on a worker. */
-  DeliveryOutbox outbox_;
   std::unique_ptr<ChatSyncWorkflow> chat_sync_;
   EpochBumpCoordinator epoch_coordinator_;
   PskSessionCoordinator psk_coordinator_;
@@ -579,7 +543,7 @@ private:
     std::vector<BackgroundNotice> background_notices;
     std::vector<std::pair<std::string, std::string>> inbound_messages;
   };
-  /** A poll's batch from one of our relays, through the receive pipeline (the critical worker). */
+  /** A poll's batch from our relays (DeliveryHost::Ports::take), through the receive pipeline (the critical worker). */
   void TakeRelayBatch(const RelayInboxCoordinator::Batch& batch, const std::string& local_account_id);
   void IngestRelayEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id, RelayIngestNotes& notes);
   /**
@@ -588,9 +552,6 @@ private:
    */
   bool RemovedHere(const RelayEnvelope& envelope, const std::string& local_account_id) const;
   void PostRelayIngestNotes(RelayIngestNotes notes);
-  RelayInboxCoordinator::Ports InboxPorts();
-  bool InboxReady(const std::string& origin) const;
-  std::string InboxMailbox(const std::string& origin, bool preferred) const;
   std::optional<BackgroundNotice> BackgroundNoticeFor(const RelayReceiveOutcome& outcome,
                                                       const std::string& local_account);
   /**
@@ -667,26 +628,18 @@ private:
   std::atomic<int64_t> siblings_told_card_at_{0};
   /** A link to device `peer_id` is up (its copy goes over it, M022). */
   bool LinkedTo(const std::string& peer_id) const;
-  /** The pair's e2e_public sessions (the control lane, call media-key wraps). */
+  /** The pair's e2e_public sessions (the control lane, call media-key wraps); delivery_'s lane seals in them. */
   E2ePublicSessionKeys session_keys_;
   /** Our cards: the key card carried with every key_init, the account card served to who asks. */
   OwnCards own_cards_;
   std::function<void()> on_sibling_notice_;
   std::function<void()> on_own_devices_changed_;
   AccountCardService card_service_;
-  /** Identified system messages to a peer (call signaling): E2E, unsequenced, never stored. */
-  ControlLane control_lane_;
-  /** Relay grants issued and held (MR005); after the control lane, which carries them. */
-  RelayGrantCoordinator relay_grants_;
-  /** A recipient's relays from its kept card, and its newest card fetched when they are stale (multi-relay R2). */
-  RecipientRelays recipient_relays_;
-  uint64_t last_relay_poll_ms_ = 0;
-  std::atomic<bool> inbox_sync_held_{false};
   /** When this orchestrator was made: a row written since is sent by its own send, never by ResumeQueuedSends. */
   const int64_t created_ms_ = util::NowUnixMs();
   /** Tests: each sent-copy handed to our siblings (MirrorToSiblings), before the device check. */
   std::function<void(const ThreadMessage& sent, const SentCopyTarget& target)> on_mirror_for_test_;
-  /** ResumeQueuedSends ran (or is running) in this process. */
+  /** ResumeQueuedSends ran (or is running) in this process: the first inbox sync with a relay starts it. */
   std::atomic<bool> queued_sends_resumed_{false};
   /** PrimeQueuedResume's plan: the rows to send again, not yet handed to the outbox (shown queued meanwhile). */
   mutable std::mutex resume_mu_;
@@ -696,20 +649,15 @@ private:
   std::mutex stranger_hold_mu_;
   /** One ResendStoredMessage at a time: a tap and the start's resume never both send a message. */
   std::mutex stored_resend_mu_;
-  /** 0 = Unknown, 1 = Ok, 2 = Failed — see BriefRelayHealthState. */
-  std::atomic<int> brief_relay_health_{0};
-  void StoreBriefRelayHealth(BriefRelayHealthState state);
-  std::mutex brief_relay_health_cb_mu_;
-  std::function<void(BriefRelayHealthState)> on_brief_relay_health_changed_;
-  mutable std::mutex inbox_ready_mu_;
-  std::function<bool(const std::string&)> inbox_ready_;
-  std::function<std::string(const std::string&, bool)> inbox_mailbox_; // guarded by inbox_ready_mu_
   /** One relay batch through the pipeline at a time (two relays may carry the same message). */
   std::mutex relay_ingest_mu_;
-  /** Our relay inboxes, polled (last: its posted polls capture this, and it reads the members above). */
-  RelayInboxCoordinator inboxes_;
-  std::function<void()> on_relay_not_registered_; // under brief_relay_health_cb_mu_
   std::atomic<bool> sync_pending_{false};
+  /**
+   * Delivery (CR029 move 2b): the outbox, the control lane, relay grants, recipients' relays and our relay inboxes.
+   * Last: its inbox polls and its sends' outcomes reach the members above through its ports, so it goes first (its
+   * inboxes first of all, as before), and its lane seals in session_keys_ with own_cards_, which outlive it.
+   */
+  DeliveryHost delivery_;
 };
 
 } // namespace pbr

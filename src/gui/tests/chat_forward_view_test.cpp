@@ -286,7 +286,7 @@ TEST_F(ChatForwardViewTest, OutsideSelectionALinkStillOpens) {
 std::vector<MessageDisplayRow> AttachmentTranscript() {
   const auto row = [](const std::string& id, const std::string& name, const std::string& mime, const uint64_t bytes,
                       const int64_t at) {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.mime = mime;
     fields.filename = name;
     fields.byte_length = bytes;
@@ -514,7 +514,7 @@ int BraceDepthAt(const std::string& source, const size_t at) {
 }
 
 ThreadMessage AttachmentMessage(const std::string& name, const std::string& mime, const uint64_t bytes) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = mime;
   fields.filename = name;
   fields.byte_length = bytes;

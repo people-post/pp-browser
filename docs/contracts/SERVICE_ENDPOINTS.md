@@ -84,7 +84,7 @@ second hot **signing key**, which signs nothing in release 1); the relay's own k
 |------|------|
 | Operator set | `u8 threshold ‖ u8 n ‖ n × LenBytes(typed ML-DSA-65 key)`, keys sorted by their bytes, distinct, `1 ≤ threshold ≤ n ≤ 8` |
 | **Relay id** | `BLAKE2b-256("pp-browser:relay-id" 00 ‖ u8 1 ‖ founding operator set)`, written `relay:` + base64url-unpadded (49 characters; `RelayId`, `foundation/crypto/RelayId.h`). It never changes for the relay: an operator-set change keeps it |
-| Relay certificate | `u8 1 ‖ LenBytes body ‖ u8 m ‖ m × (u8 signer_index ‖ LenBytes typed signature)`; signed bytes `"pp-browser:relay-certificate" 00 ‖ u8 1 ‖ body`; body = `LenBytes founding set ‖ u64 k ‖ k × LenBytes set change ‖ u64 sequence ‖ i64 issued_at ‖ i64 expires_at ‖ u64 o ‖ o × LenUtf8 origin ‖ LenBytes transport key ‖ LenBytes signing key ‖ ext area` (`RelayCertificate`, `lib/net/RelayCertificate.h`) |
+| Relay certificate | `u8 1 ‖ LenBytes body ‖ u8 m ‖ m × (u8 signer_index ‖ LenBytes typed signature)`; signed bytes `"pp-browser:relay-certificate" 00 ‖ u8 1 ‖ body`; body = `LenBytes founding set ‖ u64 k ‖ k × LenBytes set change ‖ u64 sequence ‖ i64 issued_at ‖ i64 expires_at ‖ u64 o ‖ o × LenUtf8 origin ‖ LenBytes transport key ‖ LenBytes signing key ‖ ext area` (`RelayCertificate`, `lib/net/certificate/RelayCertificate.h`) |
 | Operator-set change | `u8 1 ‖ LenBytes body ‖ u8 m ‖ signatures`; signed bytes `"pp-browser:relay-operator-set-change" 00 ‖ u8 1 ‖ relay id (32) ‖ body`; body = `u64 set_generation ‖ LenBytes new set ‖ ext area`, signed by the set it replaces |
 
 **A relay address is its origin and its relay id** (MR008 as § 3.3 amends it; `RelayAddress`). Its written form, the
@@ -174,7 +174,7 @@ for an origin that certificate lists (`Audience`, `HeldAudience`).
   each relay `{origin, relay_id}`.
 - **pp-node** expects its `registration.base_url` to prove `registration.relay_id` (`PP_NODE_REGISTRATION_RELAY_ID`;
   with the compiled prod registration URL, the compiled `PP_RELAY_ID_PROD`, with the build's prod certificate as its
-  floor; [CONFIGURATION](../ops/CONFIGURATION.md#pp-node-relay-identity)), kept in its data directory
+  floor; [pp-node CONFIGURATION](https://github.com/people-post/pp-node/blob/main/docs/CONFIGURATION.md#pp-node-relay-identity)), kept in its data directory
   (`relay_pins.json`, the same format), and keeps the highest certificate from `relay-identity`, `client-compat` and
   the build. The compiled URL is matched however it is spelled (trailing `/`, case, default port). With none named a
   release build does not register there or send heartbeats (an ERROR names
@@ -624,7 +624,7 @@ Failure codes (`{ error, code }`; `ClassifyBlobFailure` takes the `code` first, 
 | `UPLOAD_NOT_CONFIGURED` (503) | `UploadNotConfigured` | "server hasn't enabled uploads" (`UploadNotConfiguredNoDirect` after a failed direct push) |
 | `BLOB_NOT_PENDING`, `INVALID_BYTE_LENGTH`, `UPLOAD_INCOMPLETE` (400) | `Generic` | failure line (after start: the blob is deleted) |
 
-"Delete for everyone" succeeds once the retract is sent and the message is deleted here; deleting our server copy by the link's blob id (`DeleteUploadedAttachmentCopy`, `blob/delete`) is a separate best-effort step whose failure is logged (WARNING, blob id and the delete's own error); an old CDN link has nothing to delete and is skipped (one INFO line). "Delete for me", clearing history and deleting a thread do not touch the server copy (it expires 7 days after `complete`).
+"Delete for everyone" succeeds once the retract is sent and the message is deleted here; deleting our server copy by the link's blob id (`DeleteRelayFileCopy`, `blob/delete`) is a separate best-effort step whose failure is logged (WARNING, blob id and the delete's own error); an old CDN link has nothing to delete and is skipped (one INFO line). "Delete for me", clearing history and deleting a thread do not touch the server copy (it expires 7 days after `complete`).
 
 ## HTTP account lockers (multi-device M023)
 

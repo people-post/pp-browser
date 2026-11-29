@@ -18,7 +18,11 @@
 #include <sodium.h>
 
 #include <chrono>
+#include <functional>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace pbr {
 namespace {
@@ -175,6 +179,65 @@ TEST_F(AmpChatHistoryTransportTest, FetchHistoryRoundTrip) {
   ASSERT_EQ(response->messages.size(), 2u);
   EXPECT_EQ(response->messages[0].sender_seq, 1u);
   EXPECT_EQ(response->messages[1].sender_seq, 2u);
+}
+
+// #816: the response arrives on the io lane; it is parsed (up to a page of 100 messages) and handed to the caller on the
+// worker, never inside the lane's turn.
+TEST_F(AmpChatHistoryTransportTest, TheResponseIsParsedAndHandedOverOnTheWorkerNotTheLane) {
+  data_->SeedOutbound(1, "alpha");
+  std::mutex queue_mu;
+  std::vector<std::function<void()>> worker_queue; // the test is the worker: it runs these after pumping
+  client_history_->Stop();
+  client_history_ = std::make_unique<AmpChatHistoryTransport>(
+      mesh_->chat_a(), [this] { mesh_->PumpBoth(); }, *data_->store, *data_->identity, *data_->psk_store,
+      keys_resolver_,
+      [&](std::function<void()> task) {
+        std::lock_guard lock(queue_mu);
+        worker_queue.push_back(std::move(task));
+      },
+      mesh_->MakePostIoA(), mesh_->MakePostAfterA());
+  client_history_->SetLocalPeerIdForTest(mesh_->peer_id_a);
+  client_history_->Start();
+
+  ChatHistoryRequest request;
+  request.requester_identity_kind = "account";
+  request.requester_identity_value = "account:requester";
+  request.peer_identity_kind = "account";
+  request.peer_identity_value = data_->identity->Get()->account_id;
+  request.channel = ThreadChannel::E2e;
+  request.session_epoch = 1;
+  request.limit = 10;
+  request.order = "asc";
+
+  bool on_worker = false;
+  std::optional<bool> handed_on_worker;
+  size_t messages = 0;
+  client_history_->FetchChatHistoryAsync(request, [&](Roe<ChatHistoryResponse> response) {
+    handed_on_worker = on_worker && static_cast<bool>(response);
+    messages = response ? response->messages.size() : 0;
+  });
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+  bool queued = false;
+  while (!queued && std::chrono::steady_clock::now() < deadline) {
+    mesh_->PumpBoth();
+    std::lock_guard lock(queue_mu);
+    queued = !worker_queue.empty();
+  }
+  ASSERT_TRUE(queued) << "the response never came";
+  EXPECT_FALSE(handed_on_worker.has_value()) << "parsed and handed over inside the lane's turn";
+  std::vector<std::function<void()>> tasks;
+  {
+    std::lock_guard lock(queue_mu);
+    tasks.swap(worker_queue);
+  }
+  on_worker = true;
+  for (auto& task : tasks) {
+    task();
+  }
+  on_worker = false;
+  ASSERT_TRUE(handed_on_worker.has_value());
+  EXPECT_TRUE(*handed_on_worker);
+  EXPECT_EQ(messages, 1u);
 }
 
 } // namespace

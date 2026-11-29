@@ -127,7 +127,10 @@ void AmpAccountCardTransport::FetchAsync(const std::string& peer_id, const Accou
                                          std::function<void(Roe<AccountCardReply>)> on_done) {
   auto settled = std::make_shared<std::atomic<bool>>(false);
   auto session_holder = std::make_shared<std::shared_ptr<pp::amp::ChannelSession>>();
-  auto finish = [on_done = std::move(on_done), settled, session_holder](Roe<AccountCardReply> value) {
+  // A reply, a timeout or a failed open completes on the io lane: the caller's continuation goes to a worker, never runs
+  // there. It verifies the card and writes the card store and contacts.json (#816).
+  auto finish = [on_done = std::move(on_done), settled, session_holder,
+                 post_worker = impl_->post_worker](Roe<AccountCardReply> value) {
     if (settled->exchange(true, std::memory_order_acq_rel)) {
       return;
     }
@@ -135,7 +138,10 @@ void AmpAccountCardTransport::FetchAsync(const std::string& peer_id, const Accou
       (*session_holder)->Close();
     }
     if (on_done) {
-      on_done(std::move(value));
+      auto deliver = [on_done, value = std::make_shared<Roe<AccountCardReply>>(std::move(value))]() mutable {
+        on_done(std::move(*value));
+      };
+      post_worker ? post_worker(std::move(deliver)) : deliver();
     }
   };
   if (!started_) {

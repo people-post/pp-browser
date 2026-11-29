@@ -363,7 +363,7 @@ private:
   /** Per kept message: some chat refused it (so `send_errors` counts messages, not sends). */
   std::vector<bool> send_failed_;
   /** Per kept message: the attachment it carries (kind Attachment only). */
-  std::vector<std::optional<ChatAttachmentFields>> fields_;
+  std::vector<std::optional<ContentRef>> fields_;
   bool has_attachments_ = false;
   size_t target_at_ = 0;
   size_t message_at_ = 0;

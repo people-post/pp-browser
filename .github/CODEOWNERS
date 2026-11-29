@@ -17,7 +17,7 @@ cmake/PpPins.cmake                   @yhw1630
 cmake/PpCore.cmake                   @yhw1630
 cmake/PpCppUi.cmake                  @yhw1630 @gzdemon77
 cmake/PpFetchPin.cmake               @yhw1630 @gzdemon77
-cmake/PpLedger.cmake                 @yhw1630
+cmake/PpNode.cmake                   @yhw1630
 scripts/vendor/                      @yhw1630 @gzdemon77
 third_party/                         @yhw1630 @gzdemon77
 packaging/                           @yhw1630

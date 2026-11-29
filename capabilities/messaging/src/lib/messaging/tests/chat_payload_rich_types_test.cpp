@@ -2,7 +2,7 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ChatPayloadValidator.h"
 #include "lib/delivery/ReactionTypes.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "foundation/crypto/AttachmentContentHash.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "common/EmojiKey.h"
@@ -109,7 +109,7 @@ TEST(ChatPayloadRichTypesTest, CryptoTxRoundTrip) {
 TEST(ChatPayloadRichTypesTest, AttachmentRoundTrip) {
   using namespace pbr;
 
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = "https://cdn.example/blobs/abc";
   fields.mime = "image/png";
   fields.filename = "diagram.png";
@@ -141,7 +141,7 @@ TEST(ChatPayloadRichTypesTest, AttachmentRoundTrip) {
 TEST(ChatPayloadRichTypesTest, DirectOnlyAttachmentWithoutUrlRoundTrips) {
   using namespace pbr;
 
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = "application/pdf";
   fields.filename = "doc.pdf";
   fields.byte_length = 1000;
@@ -163,11 +163,11 @@ TEST(ChatPayloadRichTypesTest, DirectOnlyAttachmentWithoutUrlRoundTrips) {
   EXPECT_EQ(decoded->content_hash, fields.content_hash);
 
   // Still invalid: no declared size, no type, damaged key material.
-  ChatAttachmentFields no_size = fields;
+  ContentRef no_size = fields;
   no_size.byte_length = 0;
   EXPECT_FALSE(
       static_cast<bool>(ChatPayloadCodec::DecodeAttachmentJson(ChatPayloadCodec::AttachmentFieldsToJson(no_size))));
-  ChatAttachmentFields no_key = fields;
+  ContentRef no_key = fields;
   no_key.content_key.clear();
   EXPECT_FALSE(
       static_cast<bool>(ChatPayloadCodec::DecodeAttachmentJson(ChatPayloadCodec::AttachmentFieldsToJson(no_key))));

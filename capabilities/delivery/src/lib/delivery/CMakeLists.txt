@@ -9,7 +9,6 @@ pp_browser_add_lib_library(pp_lib_delivery
     PskBundleCodec.cpp
     PskFingerprint.cpp
     SessionKeyDeriver.cpp
-    AttachmentContentCipher.cpp
     BackendClientSet.cpp
     ChatPayloadCodec.cpp
     ChatPayloadValidator.cpp

@@ -3,7 +3,7 @@
 #
 # N-HARD-CGNAT-ISH     — topology asserts (A↛B, hop↛peer-private, peers→hop via SNAT)
 # One scenario per major purpose; what distinguishes the retired siblings is pinned in gtests
-# (packaging/pp-node/HARD_LAB.md § Retired scenarios).
+# (pp-node's packaging/pp-node/HARD_LAB.md § Retired scenarios).
 # B-HARD-CALL-NAT-STACK   — Invite/Accept control over Amp chat across SNAT + dirty-book media
 #                           (--product-stack): the one phase whose call control rides real chat
 # B-HARD-CALL-NAT-COLD-DIRTY — cold relayed reach (signaling via /share, no peer link at start):
@@ -38,7 +38,7 @@
 #   PP_HARD_NAT_CALL_EXPECT=fail     — call must fail (lab reproduces dogfood)
 #
 # Prefer: ./scripts/test/pp_local_test.sh run --suite hard-w5
-# See packaging/pp-node/HARD_LAB.md Wave 5 + projects/hard-lab/DECISIONS.md HL004
+# See pp-node's packaging/pp-node/HARD_LAB.md Wave 5 + projects/hard-lab/DECISIONS.md HL004
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -91,7 +91,7 @@ esac
 case "${PHASE}" in
   stack|cold-dirty|cold-await|upgrade|flip|private|group-move|broadcast|all) ;;
   product|dirty|both|circuit|cold|punch|mobile|group|group-adjust)
-    pp_hard_die "--phase ${PHASE} was retired: one scenario per major purpose, differences in gtests (packaging/pp-node/HARD_LAB.md § Retired scenarios)" ;;
+    pp_hard_die "--phase ${PHASE} was retired: one scenario per major purpose, differences in gtests (pp-node's packaging/pp-node/HARD_LAB.md § Retired scenarios)" ;;
   *) pp_hard_die "--phase must be stack|cold-dirty|cold-await|upgrade|flip|private|group-move|broadcast|all (got ${PHASE})" ;;
 esac
 

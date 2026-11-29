@@ -196,7 +196,7 @@ TEST_F(RunLogSentinelTest, AnAttachmentsFileNameIsNeverLogged) {
   SaveContact("c-5", "Dan", "dan");
   auto thread = inbox_->FindOrCreateDirectThread("c-5", ThreadChannel::E2ePublic);
   ASSERT_TRUE(thread) << thread.error().message;
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = "https://cdn.example/file";
   fields.mime = "application/pdf";
   fields.filename = std::string("tax return ") + kSentinel + ".pdf";

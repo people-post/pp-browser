@@ -387,11 +387,14 @@ void AmpChatBlobTransport::FetchChatBlobAsync(const ChatBlobRequest& request,
   const auto deadline = Clock::now() + kChatBlobOperationTimeout;
   auto session_holder = std::make_shared<std::shared_ptr<pp::amp::ChannelSession>>();
 
-  auto finish = [finish_once, session_holder](Roe<std::vector<uint8_t>> value) {
+  // Every completion below runs on the io lane (a frame, a timeout, an open that failed): the caller's continuation goes
+  // to a worker, never runs there. It may fetch from the relay's CDN or decrypt the whole file (#816).
+  auto finish = [finish_once, session_holder, post_worker = post_worker_](Roe<std::vector<uint8_t>> value) {
     if (*session_holder) {
       (*session_holder)->Close();
     }
-    (*finish_once)(std::move(value));
+    RunWorker(post_worker, [finish_once, value = std::make_shared<Roe<std::vector<uint8_t>>>(
+                                             std::move(value))]() mutable { (*finish_once)(std::move(*value)); });
   };
 
   const std::string peer_key = request.peer_identity_value;
