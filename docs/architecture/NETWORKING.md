@@ -55,7 +55,7 @@ Who may learn this device's IP address is one setting, `mesh.direct_connections`
 | Punch target | Declines the introducer's `offer` (no candidates, no burst) | `PunchServer` (`pp_punch_served_total{role=target_declined}`) |
 | Calls | Relay only: no direct dial, no punch, no move onto a direct link; the relay anchors | `CallStack::PathPolicyFor` → `RelayOnlyPolicy` |
 | Call signalling | Invite / accept carry no listen addresses; a signalling punch is not answered | `CallSessionWorkflow`, `SignalingPunchExchange` |
-| Chat, attachments, history | No new dial — an existing link, else the Brief relay | `DisclosureGatedPeerLinks` in `MeshDeliveryOrchestrator` |
+| Chat, attachments, history | No new dial — an existing link, else the Brief relay | `DisclosureGatedPeerLinks` in delivery's `PeerReach` (the orchestrator's) |
 
 A link that is already up may carry traffic (P003). Relays and seeds use the plain links (relay operators see addresses: privacy T4); so do peer-announce and broadcast viewing — watching a publisher is the viewer's choice (P005). The ch0 capability carries our listen multiaddrs only to allowed peers (`MeshHost` → Amp `SetListenAddrDisclosure`). Registration publishes our listen addresses to the org directory — readable by anyone — only when the audience in force is `everyone` (a Node, or a user who chose it; `PublishesAddresses`); otherwise it registers the PeerId alone and peers reach us by it through relays. Addresses registered before the change stay on the server until the next registration.
 
