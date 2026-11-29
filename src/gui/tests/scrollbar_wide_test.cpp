@@ -1,7 +1,9 @@
 // The desktop scrollbars (wide.rcss "Scrollbars (desktop)"): the thin bar has to be grabbable. Real stylesheets, the
 // real wide chat view, a mouse driven through the context (move, press on the bar, move down, release).
+#include "gui/chat/ChatController.h"
 #include "gui/chat/ChatDataModel.h"
 #include "gui/shell/DataModelHost.h"
+#include "gui/shell/ShellLayoutRml.h"
 #include "foundation/i18n/LocalizationService.h"
 
 #include <ui/core/Core.h>
@@ -22,6 +24,9 @@ namespace {
  *  SDL hit-test callback (DesktopWindowChrome.cpp HitTestCallback) answers SDL_HITTEST_RESIZE_* for it before the
  *  UI library sees the press. */
 constexpr float kResizeBandDp = 5.f;
+
+/** Where the drawn part of a desktop thumb ends, counted from its scroller's right edge: just outside the resize band. */
+constexpr float kThumbFromEdgeDp = 5.f;
 
 class NullRender : public ui::RenderInterface {
 public:
@@ -254,8 +259,11 @@ TEST_F(ScrollbarWideTest, TranscriptBarHasItsBoxAndDragsTheTranscript) {
   ASSERT_NE(bar.slider, nullptr);
   const Box b = BoxOf(bar.slider);
   EXPECT_FLOAT_EQ(PillOf(bar.slider).W(), 6.f) << "the drawn thumb is 6dp wide";
-  EXPECT_FLOAT_EQ(b.W(), 12.f) << "and the sliderbar that takes the press is 12dp wide";
+  EXPECT_FLOAT_EQ(b.W(), 14.f) << "and the sliderbar that takes the press is 14dp wide";
   EXPECT_GT(b.H(), 20.f);
+  EXPECT_FLOAT_EQ(BoxOf(messages).right - PillOf(bar.slider).right, kThumbFromEdgeDp)
+      << "the drawn thumb ends 5dp from the transcript's right edge";
+  EXPECT_FLOAT_EQ(BoxOf(messages).right, b.right) << "and the grab area runs on to the edge";
 
   // Mid-transcript, so the thumb is clear of the header and the composer strips.
   messages->Scroll().SetScrollTop(messages->Scroll().GetScrollHeight() / 4.f);
@@ -280,6 +288,9 @@ TEST_F(ScrollbarWideTest, ListBarHasItsBoxAndDragsTheList) {
   const Box t = BoxOf(bar.slider);
   EXPECT_FLOAT_EQ(PillOf(bar.slider).W(), 3.f) << "the drawn thumb is 3dp wide";
   EXPECT_FLOAT_EQ(t.W(), 12.f) << "and the sliderbar that takes the press is 12dp wide";
+  EXPECT_FLOAT_EQ(BoxOf(list).right - PillOf(bar.slider).right, kThumbFromEdgeDp)
+      << "the drawn thumb ends 5dp from the list's right edge";
+  EXPECT_FLOAT_EQ(BoxOf(list).right, t.right) << "and the grab area runs on to the edge";
   ui::Element* hit = context->GetElementAtPoint({t.CenterX(), t.CenterY()});
   EXPECT_EQ(hit, bar.slider);
   const float before = list->Scroll().GetScrollTop();
@@ -364,7 +375,8 @@ TEST_F(ScrollbarWideTest, TranscriptThumbAtTheTwoEndsIsNotCoveredBySomethingElse
 
 // The window's right edge is a resize handle (DesktopWindowChrome's SDL hit test, 5dp): a press there never reaches
 // the UI. A scroller that is the right-most thing in the window must keep its whole sliderbar (the part that takes a
-// press) outside that band, and the rows must not slide under the bar.
+// press) of its DRAWN part outside that band (the transparent grab area may run on into it), and the rows must not
+// slide under the bar.
 TEST_F(ScrollbarWideTest, TranscriptBarAtTheWindowEdgeIsOutsideTheResizeBand) {
   constexpr int kWindowRight = 900; // the chat column is the right-most pane and ends at the window edge
   LoadChat(kWindowRight, 80);
@@ -373,12 +385,15 @@ TEST_F(ScrollbarWideTest, TranscriptBarAtTheWindowEdgeIsOutsideTheResizeBand) {
   const Bar bar = BarOf(messages);
   ASSERT_NE(bar.slider, nullptr);
   const Box t = BoxOf(bar.slider);
-  EXPECT_LE(t.right, kWindowRight - kResizeBandDp) << "sliderbar spans " << t.left << ".." << t.right
-                                                   << " dp, the resize band starts at " << kWindowRight - kResizeBandDp;
+  const Box pill = PillOf(bar.slider);
+  EXPECT_LE(pill.right, kWindowRight - kResizeBandDp)
+      << "the drawn thumb spans " << pill.left << ".." << pill.right << " dp, the resize band starts at "
+      << kWindowRight - kResizeBandDp;
   // The rows stop where the bar's gutter starts: the bar overlaps no row.
   ui::Element* row = First("message-row");
   ASSERT_NE(row, nullptr);
   EXPECT_LE(BoxOf(row).right, t.left) << "a row reaches " << BoxOf(row).right << ", the bar starts at " << t.left;
+  EXPECT_FLOAT_EQ(kWindowRight - pill.right, kThumbFromEdgeDp) << "the drawn thumb is 5dp from the window edge";
 }
 
 TEST_F(ScrollbarWideTest, ListBarAtTheWindowEdgeIsOutsideTheResizeBand) {
@@ -389,8 +404,11 @@ TEST_F(ScrollbarWideTest, ListBarAtTheWindowEdgeIsOutsideTheResizeBand) {
   const Bar bar = BarOf(list);
   ASSERT_NE(bar.slider, nullptr);
   const Box t = BoxOf(bar.slider);
-  EXPECT_LE(t.right, kWindowRight - kResizeBandDp) << "sliderbar spans " << t.left << ".." << t.right
-                                                   << " dp, the resize band starts at " << kWindowRight - kResizeBandDp;
+  const Box pill = PillOf(bar.slider);
+  EXPECT_LE(pill.right, kWindowRight - kResizeBandDp)
+      << "the drawn thumb spans " << pill.left << ".." << pill.right << " dp, the resize band starts at "
+      << kWindowRight - kResizeBandDp;
+  EXPECT_FLOAT_EQ(kWindowRight - pill.right, kThumbFromEdgeDp);
   ui::Element* row = list->GetChild(0);
   ASSERT_NE(row, nullptr);
   EXPECT_LE(BoxOf(row).right, t.left) << "a row reaches " << BoxOf(row).right << ", the bar starts at " << t.left;
@@ -430,8 +448,8 @@ TEST_F(ScrollbarWideTest, ListThumbDragsFromBesideThePaintedPart) {
   ASSERT_NE(bar.slider, nullptr);
   const Box pill = PillOf(bar.slider);
   const float before = list->Scroll().GetScrollTop();
-  Drag(pill.left - 4.f, pill.CenterY(), 60.f);
-  EXPECT_GT(list->Scroll().GetScrollTop(), before) << "pressed 4dp left of the painted thumb (" << pill.left << ")";
+  Drag(pill.left - 3.f, pill.CenterY(), 60.f);
+  EXPECT_GT(list->Scroll().GetScrollTop(), before) << "pressed 3dp left of the painted thumb (" << pill.left << ")";
 }
 
 TEST_F(ScrollbarWideTest, TranscriptThumbDragsFromBesideThePaintedPart) {
@@ -501,6 +519,123 @@ TEST_F(ScrollbarWideTest, ComposerBarStillTakesHover) {
   context->ProcessMouseMove(static_cast<int>(t.CenterX()), static_cast<int>(t.CenterY()), 0);
   context->Update();
   EXPECT_EQ(context->GetHoverElement(), bar.slider);
+}
+
+/** The whole wide shell (ShellLayoutRml's root: the chat pane, its floating composer strip, the real views), as the
+ *  desktop shows a conversation, in a window `window_w` dp wide. */
+class ScrollbarShellTest : public ScrollbarWideTest {
+protected:
+  static bool Intersects(const Box& a, const Box& b) {
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  }
+
+  static void Fill(std::string& root, const std::string& id, const std::string& body) {
+    const std::string empty = "id=\"" + id + "\"></div>";
+    const size_t at = root.find(empty);
+    ASSERT_NE(at, std::string::npos) << id;
+    root.replace(at, empty.size(), "id=\"" + id + "\">" + body + "</div>");
+  }
+
+  void LoadShell(const int window_w, const bool ai, const int rows = 60) {
+    state.use_messages_layout = true;
+    state.has_turns = true;
+    state.thread_title = "Ann Lee";
+    state.thread_is_ai = ai;
+    state.show_jump_to_latest = true;
+    state.jump_to_latest_count = "3";
+    for (int i = 0; i < rows; ++i) {
+      MessageDisplayRow row;
+      row.message_id = "m" + std::to_string(i);
+      row.row_class = i % 2 ? "message-row-user" : "message-row-peer";
+      row.content_rml = "<div class=\"bubble bubble-user\"><p class=\"bubble-text\">Message " + std::to_string(i) +
+                        " with a little text in it</p></div>";
+      state.messages.push_back(row);
+    }
+    ShellState shell;
+    shell.layout_mode = LayoutMode::Expanded;
+    shell.nav_tab = ai ? NavTab::Home : NavTab::Sessions;
+    shell.panes.push_back({.spec = {.key = "chat", .rml_path = "views/chat.rml", .provides_composer = true}, .id = 1});
+    shell.primary_pane_key = "chat";
+    std::string root = ShellLayoutRml(shell, false, "").ShellRoot();
+    Fill(root, "pane-body-chat", Asset("views/chat_wide.rml"));
+    Fill(root, "pane-composer-chat", Asset("views/composer_wide.rml"));
+    const std::string rml =
+        "<rml><head><style>" + Sheets() +
+        "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
+        "<div class=\"shell-body shell-body--wide\" style=\"position: absolute; top: 0; left: 0; width: " +
+        std::to_string(window_w) + "dp; height: 800dp;\">" + LocalizationService::Instance().LocalizeText(root) +
+        "</div></body></rml>";
+    Show(rml);
+    for (int i = 0; i < 4; ++i) { // the frames of the real loop: the spacer and the jump button follow the panel
+      ChatController::KeepClearOfComposer(document->QuerySelector("#pane-chat"), "pane-composer-chat");
+      context->Update();
+    }
+  }
+};
+
+// Feedback: the composer covered the scrollbar. The transcript is an absolute scroller over the whole chat pane and the
+// composer strip floats over the pane's bottom, so the track's lower end ran behind the card. The card, its strip and
+// the scroll-to-latest button leave the scrollbar's lane clear, and the track runs down beside the card.
+TEST_F(ScrollbarShellTest, ComposerAndJumpButtonLeaveTheTranscriptScrollbarLaneClear) {
+  for (const int width : {900, 1280}) {
+    for (const bool ai : {false, true}) {
+      SCOPED_TRACE("window " + std::to_string(width) + (ai ? " AI chat" : " peer chat"));
+      state = ChatScreenState{};
+      LoadShell(width, ai);
+      ui::Element* messages = First("messages");
+      ASSERT_NE(messages, nullptr);
+      ASSERT_GT(messages->Scroll().GetScrollHeight(), messages->GetClientHeight());
+      const Bar bar = BarOf(messages);
+      ASSERT_NE(bar.scrollbar, nullptr);
+      const Box lane = BoxOf(bar.scrollbar);
+      ui::Element* card = document->QuerySelector(".shell-pane-composer-bar > .bar-material");
+      ui::Element* strip = document->QuerySelector(".shell-pane-composer-bar");
+      ui::Element* jump = First("chat-jump-latest");
+      ASSERT_NE(card, nullptr);
+      ASSERT_NE(strip, nullptr);
+      ASSERT_NE(jump, nullptr);
+      EXPECT_FALSE(Intersects(BoxOf(card), lane)) << "card " << BoxOf(card).left << ".." << BoxOf(card).right
+                                                  << ", scrollbar " << lane.left << ".." << lane.right;
+      EXPECT_FALSE(Intersects(BoxOf(strip), lane)) << "the strip's box takes the press, so it stays off the lane too";
+      EXPECT_FALSE(Intersects(BoxOf(jump), lane)) << "jump button " << BoxOf(jump).left << ".." << BoxOf(jump).right;
+      EXPECT_GE(lane.bottom, BoxOf(card).bottom) << "the track runs down beside the card";
+      // The thumb at the newest end sits beside the card and is what a press there lands on.
+      messages->Scroll().SetScrollTop(messages->Scroll().GetScrollHeight());
+      context->Update();
+      const Box t = BoxOf(bar.slider ? bar.slider : BarOf(messages).slider);
+      EXPECT_GT(t.bottom, BoxOf(card).top) << "at the newest end the thumb reaches down beside the card";
+      ui::Element* hit = context->GetElementAtPoint({t.CenterX(), t.bottom - 4.f});
+      EXPECT_EQ(hit, BarOf(messages).slider)
+          << "under the thumb's lower end: " << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+    }
+  }
+}
+
+// Feedback: the desktop emoji button should be like the phone's (composer.rml): the accent-tinted round key, right of the
+// text field. The phone's key carries the .prompt-icon-home-emoji icon (components.rcss, tinted in colors.rcss.tmpl).
+TEST_F(ScrollbarShellTest, WideComposerEmojiButtonIsRightOfTheFieldAndWearsThePhonesLook) {
+  context->ActivateTheme("light", true);
+  LoadShell(1280, false);
+  ui::Element* emoji = document->QuerySelector(".prompt-composer--wide .prompt-emoji-btn");
+  ui::Element* input = document->QuerySelector("#draft-input");
+  ui::Element* pill = document->QuerySelector(".prompt-composer--wide .prompt-composer-pill");
+  ASSERT_NE(emoji, nullptr);
+  ASSERT_NE(input, nullptr);
+  ASSERT_NE(pill, nullptr);
+  EXPECT_GE(BoxOf(emoji).left, BoxOf(input).right) << "the emoji key is to the right of the text field";
+  EXPECT_GE(BoxOf(emoji).left, BoxOf(pill).right) << "and of its pill";
+  // The same icon class as the phone's key: it is in composer.rml's emoji button, and the wide one has an element of it.
+  const std::string phone = Asset("views/composer.rml");
+  const size_t button = phone.find("class=\"prompt-emoji-btn\"");
+  ASSERT_NE(button, std::string::npos);
+  const size_t end = phone.find("</button>", button);
+  ASSERT_NE(phone.substr(button, end - button).find("prompt-icon-home-emoji"), std::string::npos)
+      << "the phone's key wears prompt-icon-home-emoji";
+  ui::Element* icon = emoji->QuerySelector(".prompt-icon-home-emoji");
+  ASSERT_NE(icon, nullptr) << "the wide key has the phone's icon element";
+  EXPECT_NE(icon->GetComputedValues().display(), ui::Style::Display::None);
+  EXPECT_GT(static_cast<int>(icon->GetComputedValues().background_color().alpha), 0) << "tinted round fill";
+  EXPECT_FLOAT_EQ(icon->GetBox().GetSize(ui::BoxArea::Border).x, 32.f) << "the phone's 32dp circle";
 }
 
 } // namespace
