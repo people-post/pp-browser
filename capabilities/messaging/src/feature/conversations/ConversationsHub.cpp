@@ -3522,6 +3522,9 @@ void ConversationsHub::Shutdown() {
   contacts_.reset();
   store_.reset();
   at_rest_.clear();
+  // The pricing stores go with the rest of the profile: nothing reads a closed profile's (a reset wipes its folder).
+  payment_promises_.reset();
+  initiation_billing_.reset();
   signing_key_store_.Clear();
   kem_key_store_.Clear();
   messaging_ready_ = false;
