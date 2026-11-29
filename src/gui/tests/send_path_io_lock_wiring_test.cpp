@@ -78,5 +78,16 @@ TEST(SendPathIoLockWiringTest, TheHubTakesNoIoLock) {
   EXPECT_EQ(source.find("WithIoLock"), std::string::npos) << "the warm-mark clear is posted";
 }
 
+TEST(SendPathIoLockWiringTest, NobodyDrivesTheLaneByHand) {
+  // Pump() from a thread that is not the lane's driver takes the io lock, waits for the turn, then is refused.
+  const std::string calls =
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp");
+  ASSERT_FALSE(calls.empty());
+  EXPECT_EQ(calls.find("runtime_.Pump()"), std::string::npos) << "a post wakes the pump";
+  const std::string hub =
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp");
+  EXPECT_EQ(hub.find("AmpDht()->Tick()"), std::string::npos) << "the DHT ticks on the lane (MeshHost's io tick)";
+}
+
 } // namespace
 } // namespace pbr

@@ -1853,14 +1853,12 @@ void ConversationsHub::TickMesh() {
     return;
   }
   // Mesh UDP drain is MeshHost's MeshPumpThread (on datagrams and the mesh's own deadlines). Policy stays on the 1s timer.
+  // The DHT ticks on the io lane (MeshHost's io tick), never from here: that waited for the lane's turn (#816).
   if (mesh_messaging_) {
     mesh_messaging_->TickMesh();
   }
   if (mesh_owner_) {
     mesh_owner_->MaybeRefreshDirectory();
-  }
-  if (mesh_ && mesh_->AmpDht()) {
-    mesh_->AmpDht()->Tick();
   }
   SyncMobileEphemeralListen();
   SyncLanMdnsAdvertisement();
