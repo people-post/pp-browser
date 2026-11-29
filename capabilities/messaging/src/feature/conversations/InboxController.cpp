@@ -870,6 +870,9 @@ TranscriptAttachmentView InboxController::AttachmentView(const ThreadMessage& me
   if (attachment_downloads_) {
     view.state = attachment_downloads_->StateFor(message.thread_id, *fields);
     view.download_percent = attachment_downloads_->ProgressPercent(message.thread_id, fields->content_hash);
+    if (view.state == AttachmentFetchWorkflow::DownloadState::Downloading) {
+      view.download_key = attachment_downloads_->JobKeyFor(message.thread_id, fields->content_hash);
+    }
     if (wants_preview && view.state == AttachmentFetchWorkflow::DownloadState::Ready) {
       // Made on a worker, never here; only these rows are drawn again when it is done (the chat-preview callback).
       attachment_downloads_->RequestChatPreview(message.thread_id, *fields);

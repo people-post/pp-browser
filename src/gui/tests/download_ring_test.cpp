@@ -1,0 +1,328 @@
+// The download ring (DEV/PLAN-attachment-auto-continue-and-cheap-progress.md, C and B1): the not-ready card shows the
+// upload ring's look (a translucent disc, a ring with the percent) instead of a text line; a tap cancels the download;
+// progress redraws only the ring(s) of its attachment key, found by the `dl-key` attribute.
+#include "feature/conversations/InboxController.h"
+#include "foundation/i18n/LocalizationService.h"
+#include "gui/chat/DownloadRings.h"
+#include "gui/chat/TranscriptRml.h"
+#include "lib/delivery/ChatPayloadCodec.h"
+#include "lib/messaging/TranscriptAssembly.h"
+
+#include <ui/core/Core.h>
+#include <ui/dom/Context.h>
+#include <ui/dom/ElementDocument.h>
+#include <ui/paint/RenderInterface.h>
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+
+namespace pbr {
+namespace {
+
+using State = AttachmentFetchWorkflow::DownloadState;
+
+TranscriptRow Att(const std::string& id, const std::string& name, const std::string& mime, const uint64_t bytes) {
+  ContentRef fields;
+  fields.mime = mime;
+  fields.filename = name;
+  fields.byte_length = bytes;
+  fields.url = "https://example.invalid/blob";
+  fields.content_hash.assign(32, 1);
+  fields.content_key.assign(32, 2);
+  fields.blob_nonce.assign(24, 3);
+  TranscriptRow row;
+  row.message.id = id;
+  row.message.thread_id = "t";
+  row.message.sender_contact_id = "contact-1";
+  row.message.content_type = ChatContentType::Attachment;
+  row.message.payload_json = ChatPayloadCodec::AttachmentFieldsToJson(fields);
+  row.message.timestamp = 0; // no clock text: the markup does not depend on the time zone
+  return row;
+}
+
+std::string Render(const TranscriptRow& row, const State state, const int percent = -1,
+                   const std::string& key = "t|0101") {
+  TranscriptFacts facts;
+  facts.attachment = [=](const ThreadMessage&) {
+    TranscriptAttachmentView view;
+    view.state = state;
+    view.download_percent = percent;
+    view.download_key = key;
+    return view;
+  };
+  const auto rows = RenderTranscript({row}, facts);
+  return rows.empty() ? std::string() : std::string(rows[0].content_rml.c_str());
+}
+
+bool Has(const std::string& text, const std::string& part) {
+  return text.find(part) != std::string::npos;
+}
+
+// --- The markup ------------------------------------------------------------------------------------------------------
+
+TEST(DownloadRingMarkup, ADownloadingPictureShowsTheRingAtItsPercentAndTapCancels) {
+  const std::string rml = Render(Att("m1", "photo.jpg", "image/jpeg", 50000), State::Downloading, 37);
+  EXPECT_TRUE(Has(rml, "<h3 class=\"heading-3\">photo.jpg</h3><p class=\"text muted\">48 KB</p>"))
+      << "name and size stay";
+  EXPECT_TRUE(Has(rml, "dl-key=\"t|0101\""));
+  EXPECT_TRUE(Has(rml, "decorator: conic-gradient(white 0%, white 37%, transparent 37%)"));
+  EXPECT_TRUE(Has(rml, ">37%</p>")) << "a picture's percent sits under the disc";
+  EXPECT_TRUE(Has(rml, "data-event-click=\"cancel_attachment_download('m1')\""));
+  EXPECT_TRUE(Has(rml, "title=\"chat.attachment.cancel_download\""));
+  EXPECT_TRUE(Has(rml, "id=\"m1-t|0101-dl-ring\"")) << "both the message and the attachment in the id";
+  EXPECT_TRUE(Has(rml, "id=\"m1-t|0101-dl-percent\""));
+  EXPECT_FALSE(Has(rml, "chat.attachment.downloading")) << "the text line is gone";
+  EXPECT_FALSE(Has(rml, "download_attachment("));
+}
+
+TEST(DownloadRingMarkup, AWaitingFileShowsZeroPercentAndAnEmptyRing) {
+  const std::string waiting = Render(Att("m2", "plan.pdf", "application/pdf", 5000), State::Downloading, -1);
+  EXPECT_TRUE(Has(waiting, "style=\"decorator: none\""));
+  EXPECT_TRUE(Has(waiting, "class=\"chat-file-percent\">0%</span>")) << "a file's percent is in the disc's middle";
+  EXPECT_FALSE(Has(waiting, "chat-pending-percent"));
+  EXPECT_TRUE(Has(waiting, "cancel_attachment_download('m2')"));
+  const std::string started = Render(Att("m2", "plan.pdf", "application/pdf", 5000), State::Downloading, 0);
+  EXPECT_EQ(waiting, started) << "waiting and just started look the same";
+}
+
+TEST(DownloadRingMarkup, ThePictureAndVideoCardsAreAlikeAndFileDiffersOnlyInWherePercentSits) {
+  const std::string video = Render(Att("m3", "clip.mp4", "video/mp4", 5000), State::Downloading, 5);
+  EXPECT_TRUE(Has(video, "chat-pending-percent\">5%</p>"));
+}
+
+TEST(DownloadRingMarkup, TheDownloadFailedAndTooLargeCardsAreUnchanged) {
+  const std::string head =
+      "<div class=\"chat-card chat-attachment-card bubble-tail-host bubble-tail-host--in\"><svg class=\"bubble-tail "
+      "bubble-tail-in\" src=\"../icons/v2/bubble-tail-left.svg\" width=\"16\" height=\"20\"></svg><h3 "
+      "class=\"heading-3\">photo.jpg</h3><p class=\"text muted\">48 KB</p>";
+  const TranscriptRow row = Att("m1", "photo.jpg", "image/jpeg", 50000);
+  const std::string clock = "</div>"; // no time on the message: no clock line
+  EXPECT_EQ(Render(row, State::Pending),
+            head +
+                "<button class=\"chat-suggestion\" type=\"button\" "
+                "data-event-click=\"download_attachment('m1')\">chat.attachment.download</button>" +
+                clock);
+  EXPECT_EQ(Render(row, State::Failed),
+            head +
+                "<p class=\"text muted\">chat.attachment.download_failed</p><button class=\"chat-suggestion\" "
+                "type=\"button\" data-event-click=\"retry_attachment('m1')\">chat.attachment.retry</button>" +
+                clock);
+  EXPECT_EQ(Render(row, State::TooLarge),
+            head + "<p class=\"text muted\">chat.attachment.too_large_receive</p>" + clock);
+}
+
+// --- The ring in a real document -------------------------------------------------------------------------------------
+
+class NullRender : public ui::RenderInterface {
+public:
+  ui::CompiledGeometryHandle CompileGeometry(ui::Span<const ui::Vertex>, ui::Span<const int>) override { return 1; }
+  void RenderGeometry(ui::CompiledGeometryHandle, ui::Vector2f, ui::TextureHandle) override {}
+  void ReleaseGeometry(ui::CompiledGeometryHandle) override {}
+  ui::TextureHandle LoadTexture(ui::Vector2i& size, const ui::String&) override {
+    size = {100, 100};
+    return 2;
+  }
+  ui::TextureHandle GenerateTexture(ui::Span<const ui::byte>, ui::Vector2i) override { return 1; }
+  void ReleaseTexture(ui::TextureHandle) override {}
+  void EnableScissorRegion(bool) override {}
+  void SetScissorRegion(ui::Rectanglei) override {}
+};
+
+std::string ReadAll(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::ostringstream out;
+  out << in.rdbuf();
+  std::string text = out.str();
+  text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+  return text;
+}
+
+std::string AssetPath(const char* relative) {
+  return std::string(PP_BROWSER_ASSETS_DIR) + "/" + relative;
+}
+
+class DownloadRingDomTest : public testing::Test {
+protected:
+  void SetUp() override {
+    ui::SetRenderInterface(&renderer);
+    initialized = ui::Initialise();
+    ASSERT_TRUE(initialized);
+    ASSERT_TRUE(ui::LoadFontFace(AssetPath("fonts/Inter-Regular.ttf"), /*fallback_face=*/true));
+    context = ui::CreateContext("download-ring-test", {1000, 900});
+    ASSERT_NE(context, nullptr);
+  }
+  void TearDown() override {
+    if (context) {
+      ui::RemoveContext("download-ring-test");
+    }
+    if (initialized) {
+      ui::Shutdown();
+    }
+    ui::SetRenderInterface(nullptr);
+  }
+  /** `cards` (card markup, each in its own row) at a phone's (390dp) or the desktop's (wide, 700dp) width. */
+  void Show(const std::vector<std::string>& cards, const bool wide) {
+    std::string body;
+    for (const std::string& card : cards) {
+      body += "<div class=\"message-row message-row-in\">" + card + "</div>";
+    }
+    const std::string rml =
+        "<rml><head><style>" + ReadAll(AssetPath("themes/components.rcss")) +
+        ReadAll(AssetPath("themes/colors-light.rcss")) + ReadAll(AssetPath("themes/wide.rcss")) +
+        "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\"><div class=\"" +
+        std::string(wide ? "shell-body--wide" : "shell-body--compact") + "\" style=\"width: " + (wide ? "700" : "390") +
+        "dp;\"><div class=\"shell-chat-overlay\">" + body + "</div></div></body></rml>";
+    document = context->LoadDocumentFromMemory(rml);
+    ASSERT_NE(document, nullptr);
+    document->Show();
+    context->Update();
+    context->Update();
+  }
+  ui::Element* Ring(const size_t index) {
+    ui::ElementList found;
+    document->GetElementsByClassName(found, "chat-pending-ring");
+    return index < found.size() ? found[index] : nullptr;
+  }
+  std::string DecoratorOf(const size_t index) {
+    ui::Element* ring = Ring(index);
+    const ui::Property* decorator = ring ? ring->GetLocalProperty("decorator") : nullptr;
+    return decorator ? decorator->ToString() : std::string("<unset>");
+  }
+  std::string PercentTextOf(ui::Element* outer) {
+    ui::ElementList found;
+    outer->GetElementsByClassName(found, "chat-pending-percent");
+    if (found.empty()) {
+      outer->GetElementsByClassName(found, "chat-file-percent");
+    }
+    std::string text;
+    if (!found.empty()) {
+      found[0]->GetInnerRML(text);
+    }
+    return text;
+  }
+  static std::string Card(const std::string& id, const std::string& key, const int percent,
+                          const std::string& mime = "image/jpeg") {
+    return Render(Att(id, "photo.jpg", mime, 50000), State::Downloading, percent, key);
+  }
+  struct Box {
+    float left, top, width, height;
+  };
+  static Box BorderBox(ui::Element* element) {
+    const ui::Vector2f at = element->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = element->GetBox().GetSize(ui::BoxArea::Border);
+    return {at.x, at.y, size.x, size.y};
+  }
+
+  NullRender renderer;
+  bool initialized = false;
+  ui::Context* context = nullptr;
+  ui::ElementDocument* document = nullptr;
+};
+
+TEST_F(DownloadRingDomTest, TheLibraryFindsRingsByTheirAttributeEvenWithABarInTheKey) {
+  Show({Card("m1", "t|aa", 10), Card("m2", "t|bb", 20), Card("m3", "t|aa", 10)}, false);
+  ui::ElementList found;
+  document->QuerySelectorAll(found, "[dl-key=\"t|aa\"]");
+  ASSERT_EQ(found.size(), 2u) << "the attribute selector works with the '|' of a key";
+  found.clear();
+  document->QuerySelectorAll(found, "[dl-key=\"t|zz\"]");
+  EXPECT_TRUE(found.empty());
+}
+
+TEST_F(DownloadRingDomTest, ProgressRedrawsEveryRingOfItsKeyAndNoOther) {
+  Show({Card("m1", "t|aa", 10), Card("m2", "t|bb", 20), Card("m3", "t|aa", 10)}, false);
+  EXPECT_EQ(DownloadRings::Draw(document, "t|aa", 55), 2);
+  EXPECT_EQ(DecoratorOf(0), "conic-gradient(white 0%, white 55%, transparent 55%)");
+  EXPECT_EQ(DecoratorOf(2), "conic-gradient(white 0%, white 55%, transparent 55%)");
+  EXPECT_EQ(DecoratorOf(1), "conic-gradient(white 0%, white 20%, transparent 20%)") << "the other key is not touched";
+  ui::ElementList outer;
+  document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+  EXPECT_EQ(PercentTextOf(outer[0]), "55%");
+  EXPECT_EQ(PercentTextOf(outer[1]), "55%");
+  EXPECT_EQ(DownloadRings::Draw(document, "t|none", 90), 0) << "a key with no ring in the chat: nothing";
+  EXPECT_EQ(DownloadRings::Draw(nullptr, "t|aa", 90), 0);
+  EXPECT_EQ(DownloadRings::Draw(document, "t|a\"a", 90), 0) << "a key that cannot be quoted is not looked for";
+}
+
+TEST_F(DownloadRingDomTest, WaitingDrawsZeroPercentAndAnEmptyRing) {
+  Show({Card("m1", "t|aa", 60)}, false);
+  EXPECT_EQ(DownloadRings::Draw(document, "t|aa", -1), 1);
+  EXPECT_EQ(DecoratorOf(0), "none");
+  ui::ElementList outer;
+  document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+  EXPECT_EQ(PercentTextOf(outer[0]), "0%");
+}
+
+TEST_F(DownloadRingDomTest, ARowThatShowsThePictureAlreadyHasNoRingSoLateProgressChangesNothing) {
+  Show({Render(Att("m1", "photo.jpg", "application/pdf", 50000), State::Pending)}, false);
+  EXPECT_EQ(DownloadRings::Draw(document, "t|0101", 70), 0);
+}
+
+TEST_F(DownloadRingDomTest, KeysDrawnDirectlyAreDrawnAgainWithTheTrueValueAfterAFullSync) {
+  Show({Card("m1", "t|aa", 0), Card("m2", "t|bb", 40)}, false);
+  DownloadRings rings;
+  EXPECT_FALSE(rings.RedrawDue());
+  EXPECT_EQ(rings.Apply(document, {{"t|aa", 60}, {"t|none", 10}}), 1);
+  EXPECT_EQ(DecoratorOf(0), "conic-gradient(white 0%, white 60%, transparent 60%)");
+  EXPECT_FALSE(rings.RedrawDue()) << "not before a full sync";
+  rings.FullSyncDone();
+  EXPECT_TRUE(rings.RedrawDue());
+  // The task went back to waiting: the rebuilt row is the same string as the first one, the screen shows 60%.
+  std::vector<std::string> asked;
+  rings.Redraw(document, [&](const std::string& key) {
+    asked.push_back(key);
+    return -1;
+  });
+  EXPECT_EQ(asked, (std::vector<std::string>{"t|aa"})) << "only the keys drawn directly";
+  EXPECT_EQ(DecoratorOf(0), "none");
+  ui::ElementList outer;
+  document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+  EXPECT_EQ(PercentTextOf(outer[0]), "0%");
+  EXPECT_FALSE(rings.RedrawDue()) << "once";
+  EXPECT_EQ(DecoratorOf(1), "conic-gradient(white 0%, white 40%, transparent 40%)");
+}
+
+TEST_F(DownloadRingDomTest, DrawingTwiceWithAFullSyncBetweenKeepsTheLatestValue) {
+  Show({Card("m1", "t|aa", 0)}, false);
+  DownloadRings rings;
+  rings.Apply(document, {{"t|aa", 40}});
+  rings.FullSyncDone();
+  rings.Redraw(document, [](const std::string&) { return 40; });
+  rings.Apply(document, {{"t|aa", 70}});
+  EXPECT_EQ(DecoratorOf(0), "conic-gradient(white 0%, white 70%, transparent 70%)");
+}
+
+TEST_F(DownloadRingDomTest, TheRingIsCentredInItsCardAndTheCardDoesNotGrowWithProgress) {
+  for (const bool wide : {false, true}) {
+    SCOPED_TRACE(wide ? "desktop width" : "phone width");
+    for (const char* mime : {"image/jpeg", "application/pdf"}) {
+      SCOPED_TRACE(mime);
+      Show({Card("m1", "t|aa", 0, mime)}, wide);
+      ui::ElementList card_list;
+      document->GetElementsByClassName(card_list, "chat-attachment-card");
+      ASSERT_FALSE(card_list.empty());
+      ui::Element* card = card_list[0];
+      ui::ElementList outer;
+      document->QuerySelectorAll(outer, "[dl-key=\"t|aa\"]");
+      ASSERT_EQ(outer.size(), 1u);
+      ui::Element* disc = Ring(0)->GetParentNode();
+      const Box c = BorderBox(card);
+      const Box d = BorderBox(disc);
+      EXPECT_NEAR(d.left + d.width / 2, c.left + c.width / 2, 1.0f) << "the disc is centred in the card";
+      EXPECT_NEAR(d.width, 48.f, 0.5f);
+      EXPECT_GT(c.width, 48.f);
+      const float height_at_zero = c.height;
+      DownloadRings::Draw(document, "t|aa", 37);
+      context->Update();
+      EXPECT_FLOAT_EQ(BorderBox(card).height, height_at_zero) << "no reflow between 0% and 37%";
+      EXPECT_NEAR(BorderBox(Ring(0)->GetParentNode()).left + 24, c.left + c.width / 2, 1.0f);
+    }
+  }
+}
+
+} // namespace
+} // namespace pbr

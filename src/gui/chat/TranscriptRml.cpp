@@ -715,6 +715,34 @@ std::string FileCardClockRml(const ThreadMessage& message, const SendMark mark) 
   return clock.empty() ? std::string("<div class=\"chat-attachment-clock\"></div>") : clock;
 }
 
+/**
+ * The ring of a download in progress or waiting, in the not-ready card in place of a text line: the upload ring's disc
+ * and ring (the same classes), a tap cancels the download. A picture or video has its percent under the disc, a file
+ * in the disc's middle (the upload's two looks). Waiting (percent < 0) and just started draw the same 0%. The outer
+ * element's `dl-key` is what a progress report finds the ring by (DownloadRings); the ids carry both the message and
+ * the attachment, so a file shown in two messages or two files in one never share an id.
+ */
+std::string DownloadRingRml(const std::string& message_id, const std::string& key, const int percent,
+                            const bool percent_in_disc) {
+  const std::string id = StructuredTextParser::EscapeText(message_id + "-" + key);
+  const std::string text = PendingPercentText(std::max(percent, 0));
+  const std::string core =
+      percent_in_disc
+          ? "<span id=\"" + id + "-dl-percent\" class=\"chat-file-percent\">" + text + "</span>"
+          : "<svg class=\"chat-pending-icon\" src=\"../icons/v2/close.svg\" width=\"18\" height=\"18\"></svg>";
+  std::string html =
+      "<div class=\"chat-download-ring\" dl-key=\"" + StructuredTextParser::EscapeText(key) +
+      "\"><button class=\"chat-pending-disc\" type=\"button\" title=\"" +
+      StructuredTextParser::EscapeText(Tr("chat.attachment.cancel_download")) +
+      "\" data-event-click=\"cancel_attachment_download('" + JsArgInAttribute(message_id) + "')\"><div id=\"" + id +
+      "-dl-ring\" class=\"chat-pending-ring\" style=\"decorator: " + PendingRingDecorator(std::max(percent, 0)) +
+      "\"></div><div class=\"chat-pending-core\">" + core + "</div></button>";
+  if (!percent_in_disc) {
+    html += "<p id=\"" + id + "-dl-percent\" class=\"chat-pending-percent\">" + text + "</p>";
+  }
+  return html + "</div>";
+}
+
 std::string AttachmentRml(const ThreadMessage& message, const TranscriptFacts& facts, const SendMark mark) {
   auto fields = ChatPayloadCodec::DecodeAttachmentJson(message.payload_json);
   const std::string label = fields && !fields->filename.empty()
@@ -802,11 +830,8 @@ std::string AttachmentRml(const ThreadMessage& message, const TranscriptFacts& f
     if (state == AttachmentFetchWorkflow::DownloadState::TooLarge) {
       html += "<p class=\"text muted\">" + Tr("chat.attachment.too_large_receive") + "</p>";
     } else if (state == AttachmentFetchWorkflow::DownloadState::Downloading) {
-      html += "<p class=\"text muted\">" +
-              (view.download_percent >= 0
-                   ? Tr("chat.attachment.downloading_percent", {{"percent", std::to_string(view.download_percent)}})
-                   : Tr("chat.attachment.downloading")) +
-              "</p>";
+      html += DownloadRingRml(message.id, view.download_key, view.download_percent,
+                              !IsAttachmentImageMime(fields->mime) && !IsAttachmentVideoMime(fields->mime));
     } else if (state == AttachmentFetchWorkflow::DownloadState::Pending) {
       html += "<button class=\"chat-suggestion\" type=\"button\" data-event-click=\"download_attachment('" +
               JsArgInAttribute(message.id) + "')\">" + Tr("chat.attachment.download") + "</button>";
