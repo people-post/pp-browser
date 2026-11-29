@@ -92,6 +92,11 @@ public:
   /** Signs the relay, push-device, blob and locker requests (the profile's identity). Any client, made before or after. */
   void SetSigner(RelayAuthSigner signer);
   /**
+   * What every client signs with: the slot SetSigner fills (set on a client once, before it is handed out). A copy reads
+   * the slot at each call (no signer: "Relay auth signer not configured"). Any thread.
+   */
+  RelayAuthSigner Signer() const;
+  /**
    * The profile's relay pins: who each signed request is for (none: nothing can be signed). Before Apply: a client
    * keeps the audience it was made with, so this drops the clients made so far (the next Apply makes them anew).
    */
@@ -148,8 +153,6 @@ private:
   void WireDirectory();
   /** The directory client of our relay at `origin`, kept while it stays ours. */
   std::shared_ptr<mesh::IDirectoryClient> RelayDirectory(const std::string& origin);
-  /** What every client signs with: the slot SetSigner fills (set on a client once, before it is handed out). */
-  RelayAuthSigner Signer() const;
   /** A relay the person added (not one the deployment configures), outside developer builds: public addresses only. */
   bool PublicOnly(const std::string& origin) const;
   /** The audience of the relay at `url` (none without pins). */

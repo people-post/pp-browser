@@ -7,6 +7,7 @@
 #include "common/tests/TeardownLikeTheApp.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/MlDsa.h"
+#include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/crypto/TypedBlob.h"
 #include "lib/pricing/PaymentPromiseCodec.h"
 #include "lib/pricing/PaymentPromiseWireCodec.h"
@@ -447,6 +448,29 @@ TEST_F(HubProfileLifetimeTest, NetworkReportsOnAnotherThreadWhileMessagingIsBuil
   monitor.join();
   runtimes_.link_status.Stop();
   EXPECT_FALSE(runtimes_.link_status.RelayHealthBound());
+}
+
+// The relay signer (our relays' clients sign each request with the profile's identity, from any thread) is safe on its
+// own: once the identity is gone (Shutdown, then the session frees the profile) a client still holding the signer gets
+// the signer's error, whatever the teardown quiesce did, instead of reaching a null or freed identity.
+TEST_F(HubProfileLifetimeTest, TheRelaySignerFailsCleanlyOnceTheIdentityIsGone) {
+  std::filesystem::create_directories(data_dir_);
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(data_dir_.string()));
+  hub_->BindSecrets(secrets);
+  ASSERT_TRUE(Open());
+  ASSERT_TRUE(secrets.Unlock(SecretText("1234"))); // a new vault: its key goes to the profile's stores
+  auto ready = hub_->EnsureMessagingReady();       // the signer is wired with the local messaging stack
+  ASSERT_TRUE(ready) << ready.error().message;
+  const RelayAuthSigner signer = runtimes_.relays.Clients().Signer(); // what a client in flight holds
+  const std::vector<uint8_t> request{1, 2, 3};
+  EXPECT_TRUE(signer(request)) << "signs while the profile is open";
+
+  Close(); // the hub's Shutdown, then the profile (and its identity) freed
+  auto after = signer(request);
+  ASSERT_FALSE(after);
+  EXPECT_EQ(after.error().message, "Relay auth signer not configured");
+  secrets.Shutdown();
 }
 
 TEST(HubAloneTest, AHubBuiltAloneOwnsItsRuntimesAndOpensTheirProfilePartItself) {
