@@ -69,8 +69,9 @@ GROUPS: dict[str, list[str]] = {
     # Public posts (CR009, amended by CR029). Never above messaging.
     "social": ["lib/posts"],
     # Secure delivery (CR020): sessions, envelopes and their codecs, the control lane, the outbox, the relay's
-    # message client, and the records they carry (threads, messages, channels) with the store ports.
-    "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery"],
+    # message client, and the records they carry (threads, messages, channels) with the store ports; its feature
+    # level (CR029 move 2b): the records plane's runtime messaging's hub composed (our relays).
+    "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery", "feature/delivery"],
     # Initiation pricing and payment promises: what contacting someone costs, for messages and calls alike.
     "pricing": ["lib/pricing"],
     # Devices, hardware codecs and the media engine every realtime feature runs on (CR023 step 2, L016).

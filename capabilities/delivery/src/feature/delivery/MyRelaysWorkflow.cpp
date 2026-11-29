@@ -1,4 +1,4 @@
-#include "feature/conversations/MyRelaysWorkflow.h"
+#include "feature/delivery/MyRelaysWorkflow.h"
 
 #include "common/Utilities.h"
 #include "lib/people/RegistrationStatus.h"
