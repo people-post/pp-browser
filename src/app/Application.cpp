@@ -158,6 +158,8 @@
 #include "common/StartupTiming.h"
 #include "common/Metrics.h"
 #include "mesh/reachability/Reachability.h"
+#include "amp/link/IoLaneMutex.h"
+#include "foundation/platform/SdlEventWatchScope.h"
 
 #include <ui/dom/Context.h>
 #include <ui/Core.h>
@@ -419,6 +421,24 @@ void WireMyRelaysCommands(SettingsCommands& commands, ConversationsFacade& facad
   };
 }
 
+/**
+ * The io lane's lock taken inside an SDL event watch (#816): SDL holds its watch lock there and the lane posts to the
+ * UI, which needs it, so the wait can deadlock. A Debug build stops at the call (the stack names it); a release says so
+ * once and goes on.
+ */
+void ReportIoLockInSdlWatch() {
+#if !defined(NDEBUG)
+  logging::getLogger("Mesh.Lane").error << "the io lane's lock taken inside an SDL event watch: this can deadlock "
+                                           "against the lane posting to the UI (#816). Post to the lane instead.";
+  std::abort();
+#else
+  static std::atomic<bool> told{false};
+  if (!told.exchange(true)) {
+    logging::getLogger("Mesh.Lane").warning << "the io lane's lock taken inside an SDL event watch (#816; once)";
+  }
+#endif
+}
+
 } // namespace
 
 Application::Application() {
@@ -426,6 +446,8 @@ Application::Application() {
   AppRuntimeConfig runtime = ProductRuntimeConfig();
   runtime.name_thread = os::SetCurrentThreadName;
   AppRuntime::Initialize(runtime);
+  // #816: nothing inside SDL's event watches may wait for the mesh's io lane.
+  pp::amp::IoLaneMutex::SetLockProbe(&SdlEventWatchScope::Inside, &ReportIoLockInSdlWatch);
   secrets_ = std::make_unique<ProfileSecretsEngine>();
   // Registered before Bootstrap so a PIN-from-environment unlock reaches it too; main() applies the
   // secrets once the SessionStore exists, and the callback covers every later unlock.
@@ -503,6 +525,7 @@ Application::Application() {
 }
 
 Application::~Application() {
+  pp::amp::IoLaneMutex::SetLockProbe(nullptr, nullptr);
   PendingNotificationTap::Instance().SetRecordedHandler(nullptr);
   EmojiPickerController::ClearInstance();
   PeoplePickerController::ClearInstance();

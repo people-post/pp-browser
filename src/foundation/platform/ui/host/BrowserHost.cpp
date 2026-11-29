@@ -2,6 +2,7 @@
 #include "foundation/platform/MobileOrientation.h"
 #include "foundation/platform/ScreenAwake.h"
 #include "foundation/platform/ScreenKeyboard.h"
+#include "foundation/platform/SdlEventWatchScope.h"
 #include "foundation/platform/UikitWindowGeometry.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
@@ -172,6 +173,7 @@ static int g_live_resize_last_pixel_h = 0;
 // delivers events to watches. Redraw from here so the compositor does not stretch
 // the last frame (see SDL wiki AppFreezeDuringDrag).
 static bool SDLCALL LiveResizeEventWatch(void* /*userdata*/, SDL_Event* event) {
+  const pbr::SdlEventWatchScope in_watch; // no io-lane lock from here, the frame drawn included (#816)
   if (!data || !g_live_resize_redraw || !g_live_resize_context || !event || g_in_live_resize_redraw)
     return true;
 
