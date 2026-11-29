@@ -856,8 +856,9 @@ std::string AttachmentRml(const ThreadMessage& message, const TranscriptFacts& f
       html += "<p class=\"text muted\">" + Tr("chat.attachment.too_large_receive") + "</p>";
     } else {
       // The ring, the Download button or the failed line with Retry: one element a tap redraws on its own.
-      html += DownloadStateRml(message.id, state, view.download_key, view.download_percent,
-                               !IsAttachmentImageMime(fields->mime) && !IsAttachmentVideoMime(fields->mime));
+      html +=
+          DownloadStateRml(message.id, state, view.download_key, view.download_percent,
+                           !fields || (!IsAttachmentImageMime(fields->mime) && !IsAttachmentVideoMime(fields->mime)));
     }
     html += AttachmentClockRml(message, mark, "chat-attachment-clock"); // a card still waiting for its file
   }
