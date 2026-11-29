@@ -152,6 +152,14 @@ if(PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL "")
   add_compile_definitions(PP_BROWSER_DEV_TOOLS=1)
 endif()
 
+# Local developer builds only (P012, projects/privacy/DECISIONS.md): Screen protection starts off for a profile that never
+# saved the switch, so the PIN screens can be screenshotted while developing. Never pass it from CI or the release
+# scripts: scripts/check/check_dev_only_options.sh fails when .github/workflows, scripts/platform or Gradle name it.
+option(PP_BROWSER_DEV_SCREEN_PROTECTION_OFF "Local developer builds: screen protection starts off" OFF)
+if(PP_BROWSER_DEV_SCREEN_PROTECTION_OFF)
+  add_compile_definitions(PP_BROWSER_DEV_SCREEN_PROTECTION_OFF=1)
+endif()
+
 include(UiDemo) # after PP_BROWSER_DEV_TOOLS and the PP_API_URL_* settings it checks
 
 add_subdirectory(src)

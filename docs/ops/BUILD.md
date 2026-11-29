@@ -218,6 +218,10 @@ The client ships with no backend origin. Each built-in backend (prod, staging, d
 
 Precedence: `PP_BROWSER_ORIGIN` > the backend picked in Me → Network (`backend.env` in the config file: `prod` → `PP_API_URL_PROD` (never in a tester build), `staging` (and a saved `qa`) → `PP_API_URL_STAGING`, `dev` → `PP_API_URL_DEV`, `custom` → the relay / directory / registration URLs saved in the config file). Each backend has its own local profile, so switching never mixes identities ([DATA_LAYOUT.md](../contracts/DATA_LAYOUT.md#per-backend-profiles)). `XDG_DATA_HOME` / `--config` still keep whole data sets apart.
 
+### Screen protection off (local developer builds only)
+
+`-DPP_BROWSER_DEV_SCREEN_PROTECTION_OFF=ON` makes Me → Account & security → Screen protection start **off** for a profile that has never saved the switch, so the PIN screens and the Account & security page can be screenshotted while developing ([P012](../../projects/privacy/DECISIONS.md)). Default OFF: every other build, CI's and the release scripts' included, starts with the protection on. The option sets the compile definition `PP_BROWSER_DEV_SCREEN_PROTECTION_OFF`, which picks `kScreenProtectionDefault` (`src/foundation/data/UserPreferences.h`); a saved `screen_protection` in `preferences.json` always wins over it. Only a developer's own install script passes it. `scripts/check/check_dev_only_options.sh` fails when `.github/workflows/`, `scripts/platform/` or `android/app/build.gradle` name it (`--root <dir>` checks another tree).
+
 ### Cloud LLM (optional)
 
 Open **Me → Assistant**, choose **Cloud (OpenAI-compatible)**, enter your API key, and save.
