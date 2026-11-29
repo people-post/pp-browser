@@ -9,6 +9,7 @@
 #include "foundation/platform/PlatformOpenFile.h"
 #include "lib/messaging/AttachmentPlatform.h"
 
+#include <chrono>
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
@@ -146,6 +147,89 @@ TEST_F(ProductStackProfileTest, AParticipantRegisteredLaterRunsFromTheNextPointO
   stack_->CloseProfile();
   EXPECT_EQ(log_.front(), "b:teardown");
   EXPECT_EQ(log_.back(), "a:shutdown");
+}
+
+// The app's quit and reset go through the session (THREADING.md § Shutdown order, § Teardown quiesce).
+TEST_F(ProductStackProfileTest, AQuitAsksTheSessionToStopAndItsParticipantsUnblockInReverse) {
+  stack_->AddParticipant(first_);
+  stack_->AddParticipant(second_);
+  ASSERT_TRUE(Open(dir_));
+  log_.clear();
+  stack_->RequestShutdown();
+  EXPECT_EQ(log_, (std::vector<std::string>{"b:abort", "a:abort"}));
+  auto refused = stack_->Hub().EnsureMessagingReady();
+  ASSERT_FALSE(refused);
+  EXPECT_EQ(refused.error().message, "shutdown in progress") << "messaging finishes no bring-up now";
+
+  // The quiesce drained (2 s at quit): the session closes the profile.
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(2)));
+  log_.clear();
+  stack_->CloseProfile();
+  EXPECT_EQ(log_.front(), "b:teardown");
+  EXPECT_EQ(log_.back(), "a:shutdown");
+  EXPECT_EQ(stack_->Profile(), nullptr);
+  AppRuntime::ReopenAfterTeardown();
+}
+
+TEST_F(ProductStackProfileTest, AQuitWhoseQuiesceTimedOutFlushesThroughTheSessionAndFreesNothing) {
+  stack_->AddParticipant(first_);
+  ASSERT_TRUE(Open(dir_));
+  ProfileData* profile = stack_->Profile();
+  stack_->RequestShutdown();
+  log_.clear();
+  stack_->FlushForExit(); // the app then leaks the whole stack
+  EXPECT_TRUE(log_.empty()) << "no participant is torn down";
+  EXPECT_TRUE(stack_->Hub().IsInitialized());
+  EXPECT_EQ(stack_->Profile(), profile);
+  EXPECT_EQ(&stack_->Hub().Store(), profile->threads.get());
+  stack_->CloseProfile(); // the test's own cleanup (the app would leak it)
+}
+
+TEST_F(ProductStackProfileTest, AQuitBeforeTheAppInitializedUnblocksTheParticipantsThroughTheSession) {
+  stack_->AddParticipant(first_);
+  stack_->AddParticipant(second_);
+  stack_->RequestShutdown();
+  stack_->AbortParticipantsForShutdown();
+  EXPECT_EQ(log_, (std::vector<std::string>{"b:abort", "a:abort", "b:abort", "a:abort"}));
+}
+
+TEST_F(ProductStackProfileTest, AResetStopsClosesAndOpensTheSameSessionAndItsParticipantsOnTheNewProfile) {
+  stack_->AddParticipant(first_);
+  ASSERT_TRUE(Open(dir_));
+  stack_->RequestShutdown();
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(10)));
+  stack_->CloseProfile(); // before the files are wiped
+  AppRuntime::ReopenAfterTeardown();
+  std::error_code ec;
+  std::filesystem::remove_all(dir_, ec);
+  const std::filesystem::path new_dir = dir_.string() + "-new";
+  log_.clear();
+  ASSERT_TRUE(Open(new_dir));
+  EXPECT_EQ(log_.front(), "a:stores");
+  ASSERT_NE(stack_->Profile(), nullptr);
+  EXPECT_EQ(first_.profile_seen, stack_->Profile());
+  EXPECT_EQ(stack_->Profile()->data_dir, new_dir.string());
+  auto ensured = stack_->Hub().EnsureMessagingReady();
+  ASSERT_FALSE(ensured); // no vault in this test
+  EXPECT_NE(ensured.error().message, "shutdown in progress") << "the new profile's messaging may come up";
+  stack_->CloseProfile();
+  std::filesystem::remove_all(new_dir, ec);
+}
+
+TEST_F(ProductStackProfileTest, AResetWhoseQuiesceTimedOutCancelsThroughTheSessionAndFreesNothing) {
+  stack_->AddParticipant(first_);
+  ASSERT_TRUE(Open(dir_));
+  ProfileData* profile = stack_->Profile();
+  stack_->RequestShutdown();
+  log_.clear();
+  stack_->CancelShutdownRequest(); // "try again": the same objects, all still open
+  EXPECT_TRUE(log_.empty());
+  EXPECT_TRUE(stack_->Hub().IsInitialized());
+  EXPECT_EQ(stack_->Profile(), profile);
+  auto ensured = stack_->Hub().EnsureMessagingReady();
+  ASSERT_FALSE(ensured);
+  EXPECT_NE(ensured.error().message, "shutdown in progress");
+  stack_->CloseProfile();
 }
 
 TEST_F(ProductStackProfileTest, TheSessionOpensTheProfileAndTheHubBorrowsIt) {

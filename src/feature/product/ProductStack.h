@@ -30,8 +30,9 @@ class ConversationsFacade;
  * on them), then the features riding the profile — calls and live broadcast (SessionParticipant). Conversations never
  * names calls, broadcast or the node role; this is where they meet.
  *
- * One per app: a profile opens (OpenProfile) and closes (CloseProfile) on it, at start, at a reset and at quit. The
- * session runs the lifecycle (step 2a-3): it opens the profile and its runtimes' profile part, then
+ * One per app: a profile opens (OpenProfile) and closes (CloseProfile) on it, at start, at a reset and at quit, and
+ * the app's quit and reset ask it to stop (RequestShutdown, AbortParticipantsForShutdown, CancelShutdownRequest,
+ * FlushForExit). The session runs the lifecycle (step 2a-3): it opens the profile and its runtimes' profile part, then
  * messaging on them; messaging reports the points of its lifecycle to the session (the hub's one HubLifecycleListener)
  * — the stores opened, messaging built, the policy prefs, the mesh's points, the changes, the teardown — and the session
  * runs its participants at each, in registration order (calls, then broadcast), and in reverse on the way down; then it
@@ -65,11 +66,25 @@ public:
    */
   void CloseProfile();
 
+  // --- The app's quit and reset (THREADING.md § Shutdown order, § Teardown quiesce) ------------------------------
+  /**
+   * The app is stopping (a quit, or a reset before its quiesce): messaging refuses to finish a bring-up in flight, the
+   * participants unblock their waits (OnShutdownRequested, reported by the hub, in reverse), then the mesh is told to
+   * stop. Any thread (the app's: UI).
+   */
+  void RequestShutdown();
+  /** A reset's quiesce timed out: messaging's RequestShutdown is undone (nothing was freed). UI thread. */
+  void CancelShutdownRequest();
   /**
    * The participants unblock their waits (OnShutdownRequested, in reverse): the app's quit when it never initialized
    * (after RequestShutdown, which tells them too). Any thread (the app's: UI).
    */
   void AbortParticipantsForShutdown();
+  /**
+   * A quit whose quiesce timed out: messaging persists its stores and frees nothing (work still running may touch
+   * them); the app then leaks the whole stack until exit. UI thread.
+   */
+  void FlushForExit();
 
   /**
    * Registers a participant (non-owning) after calls and broadcast: it runs at the points that come after (in

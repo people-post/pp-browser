@@ -99,8 +99,20 @@ void ProductStack::CloseProfile() {
   profile_.reset();         // closes the stores, in the order the hub let go of them
 }
 
+void ProductStack::RequestShutdown() {
+  hub_->RequestShutdown(); // its flag, the participants (OnShutdownRequested, reported back here), the mesh's stopping
+}
+
+void ProductStack::CancelShutdownRequest() {
+  hub_->CancelShutdownRequest();
+}
+
 void ProductStack::AbortParticipantsForShutdown() {
   OnShutdownRequested();
+}
+
+void ProductStack::FlushForExit() {
+  hub_->FlushForExit();
 }
 
 // --- What messaging reports: the session runs its participants --------------------------------------------------
