@@ -242,15 +242,15 @@ void MeshDeliveryOrchestrator::WireReceivePipeline(GroupInviteGate* invite_gate)
 }
 
 void MeshDeliveryOrchestrator::WireOutbox() {
-  PeerReach::Ports reach;
+  PeerAccess::Ports reach;
   reach.inbound = [this](RelayEnvelope envelope, std::string from_peer_id) {
     HandleDirectInbound(std::move(envelope), from_peer_id);
   };
   // Chat reaches an account over a live link to one of the devices its card lists.
   reach.devices_of = [this](const std::string& key) { return card_service_.DevicesOf(key); };
-  reach_.SetPorts(std::move(reach));
+  peers_.SetPorts(std::move(reach));
   DeliveryHost::Ports ports;
-  ports.direct_chat = [this]() { return reach_.DirectChat(); };
+  ports.direct_chat = [this]() { return peers_.DirectChat(); };
   ports.ask_card = [this](const std::string& peer_id, const std::string& account_id,
                           std::function<void(Roe<PeerCardRecord>)> done) {
     card_service_.Fetch(peer_id, account_id, std::move(done));
@@ -777,16 +777,16 @@ IChatBlobPeerService* MeshDeliveryOrchestrator::PeerBlobService() const {
 
 void MeshDeliveryOrchestrator::RegisterPeerDirectEndpoint(const std::string& peer_account_id,
                                                           const std::string& multiaddr) {
-  reach_.RegisterEndpoint(peer_account_id, multiaddr);
+  peers_.RegisterEndpoint(peer_account_id, multiaddr);
 }
 
 void MeshDeliveryOrchestrator::RegisterPeerDirectEndpoints(const std::string& peer_account_id,
                                                            const std::vector<std::string>& multiaddrs) {
-  reach_.RegisterEndpoints(peer_account_id, multiaddrs);
+  peers_.RegisterEndpoints(peer_account_id, multiaddrs);
 }
 
 void MeshDeliveryOrchestrator::RegisterContactDirectEndpoints(const Contact& contact) {
-  reach_.RegisterContactEndpoints(contact);
+  peers_.RegisterContactEndpoints(contact);
 }
 
 void MeshDeliveryOrchestrator::NoteVerifiedSender(const RelayEnvelope& envelope, const bool sender_verified) {
@@ -1075,11 +1075,11 @@ void MeshDeliveryOrchestrator::HandleDirectInbound(RelayEnvelope envelope, const
 void MeshDeliveryOrchestrator::TickMesh() {
   // Amp mesh pump is MeshHost::Tick via ConversationsHub; no PeerSessionManager. Peers quiet past
   // kRecentPeerWarmMs lose their warm mark.
-  reach_.TickWarmth();
+  peers_.TickWarmth();
 }
 
 void MeshDeliveryOrchestrator::WarmPeerForThread(const std::string& thread_id) {
-  if (!reach_.Attached()) {
+  if (!peers_.Attached()) {
     return;
   }
   auto thread = store_.GetThread(thread_id);
@@ -1094,17 +1094,17 @@ void MeshDeliveryOrchestrator::WarmPeerForThread(const std::string& thread_id) {
 }
 
 void MeshDeliveryOrchestrator::WarmPeerByKey(const std::string& peer_key) {
-  reach_.WarmByKey(peer_key);
+  peers_.WarmByKey(peer_key);
 }
 
 void MeshDeliveryOrchestrator::NoteMessageActivity(const std::string& thread_id, const std::string& device_peer_id) {
   // The mark sits on whichever key warmed it: the thread's peer (chat) or the device's PeerId (a call).
-  reach_.NotePeerActivity(device_peer_id);
+  peers_.NotePeerActivity(device_peer_id);
   if (thread_id.empty()) {
     return;
   }
   if (auto thread = store_.GetThread(thread_id); thread && *thread && (*thread)->kind == ThreadKind::Direct) {
-    reach_.NotePeerActivity((*thread)->peer_identity_value);
+    peers_.NotePeerActivity((*thread)->peer_identity_value);
   }
 }
 
@@ -1133,7 +1133,7 @@ ThreadPeerLinkView MeshDeliveryOrchestrator::GetThreadPeerLink(const std::string
   const std::string& peer = (*thread)->peer_identity_value;
   // The relay delivers to the peer's Account ID (MR001).
   view.relay_available = delivery_.PreferredRelay() != nullptr && IsAccountIdentityValue(peer);
-  mesh::IChatPeerLinks* links = reach_.Links();
+  mesh::IChatPeerLinks* links = peers_.Links();
   if (peer.empty() || !links) {
     view.path_kind = view.relay_available && !peer.empty() ? ThreadPeerPathKind::ViaRelay : ThreadPeerPathKind::Failed;
     return view;
@@ -1171,7 +1171,7 @@ ThreadPeerLinkView MeshDeliveryOrchestrator::GetThreadPeerLink(const std::string
 }
 
 void MeshDeliveryOrchestrator::RetryPeerDial(const std::string& thread_id) {
-  if (!reach_.Attached()) {
+  if (!peers_.Attached()) {
     return;
   }
   auto thread = store_.GetThread(thread_id);
@@ -2537,19 +2537,19 @@ void MeshDeliveryOrchestrator::AttachAmpTransports(
     mesh::IChatPeerLinks* amp_links, std::function<void()> amp_io_pump,
     std::function<void(std::function<void()>)> amp_worker_post, std::function<void(std::function<void()>)> amp_post_io,
     std::function<void(std::chrono::milliseconds, std::function<void()>)> amp_post_after) {
-  if (amp_links && reach_.Links() != amp_links) {
-    transports_.Detach(); // they ride the links PeerReach is about to let go of
+  if (amp_links && peers_.Links() != amp_links) {
+    transports_.Detach(); // they ride the links PeerAccess is about to let go of
   }
   // Delivery's direct chat and account cards first, then messaging's history and blobs on the same gated links.
-  if (!reach_.Attach(amp_links, amp_io_pump, amp_worker_post, amp_post_io, amp_post_after)) {
+  if (!peers_.Attach(amp_links, amp_io_pump, amp_worker_post, amp_post_io, amp_post_after)) {
     return;
   }
-  transports_.Attach(*reach_.PeopleLinks(), std::move(amp_io_pump), std::move(amp_worker_post), std::move(amp_post_io),
+  transports_.Attach(*peers_.PeopleLinks(), std::move(amp_io_pump), std::move(amp_worker_post), std::move(amp_post_io),
                      std::move(amp_post_after));
   if (chat_sync_) {
     chat_sync_->SetPeerHistoryClient(transports_.History());
   }
-  card_service_.Attach(reach_.AccountCards());
+  card_service_.Attach(peers_.AccountCards());
   // Once a start, with other devices on our list: they hear our card again (a notice lost to a restart). A
   // mesh that comes up again later (network change, foreground) does not repeat it for the same card (#391:
   // one notice per bring-up, each refused and retried).
@@ -2566,8 +2566,8 @@ void MeshDeliveryOrchestrator::DetachAmpTransports() {
     chat_sync_->SetPeerHistoryClient(nullptr);
   }
   card_service_.Attach(nullptr);
-  transports_.Detach(); // they ride PeerReach's links: before it
-  reach_.Detach();
+  transports_.Detach(); // they ride PeerAccess's links: before it
+  peers_.Detach();
 }
 
 void MeshDeliveryOrchestrator::MaybeEnqueueAttachmentDownload(const RelayReceiveOutcome& outcome) {

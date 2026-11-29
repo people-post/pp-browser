@@ -25,7 +25,7 @@ using Keys = std::vector<std::string>;
 
 TEST(PeerWarmMarksTest, ACallInviteMarksThePeerAtOnce) {
   Marks m;
-  m.marks.Warm("QmBob", 0); // ConversationsHub::PrefetchPeerReachability → WarmPeerByKey → PeerReach::WarmByKey
+  m.marks.Warm("QmBob", 0); // ConversationsHub::PrefetchPeerReachability → WarmPeerByKey → PeerAccess::WarmByKey
   EXPECT_EQ(m.marked, Keys{"QmBob"});
   EXPECT_TRUE(m.marks.IsWarm("QmBob"));
   m.marks.Warm("QmBob", 10);

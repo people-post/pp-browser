@@ -63,7 +63,7 @@ void PeerTransports::Attach(mesh::IChatPeerLinks& people, std::function<void()> 
                                                            signing_key_resolver_, worker_post, post_io, post_after);
   history->Start();
   history_ = std::move(history);
-  // Delivery's PeerReach attached direct chat and the account cards on these links just before.
+  // Delivery's PeerAccess attached direct chat and the account cards on these links just before.
   log().info << "direct chat/history/blob/account-card transport=amp";
 }
 

@@ -33,7 +33,7 @@ std::string Body(const std::string& source, const std::string& signature) {
 }
 
 const std::string kConversations = std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/";
-/** Delivery's feature level: PeerReach holds the peer links (CR029 move 2b). */
+/** Delivery's feature level: PeerAccess holds the peer links (CR029 move 2b). */
 const std::string kDelivery = std::string(PP_SOURCE_DIR) + "/capabilities/delivery/src/feature/delivery/";
 
 TEST(PeerLinkIoLockWiringTest, TheChatHeaderReadsWhatTheLanePublished) {
@@ -47,7 +47,7 @@ TEST(PeerLinkIoLockWiringTest, TheChatHeaderReadsWhatTheLanePublished) {
 
 TEST(PeerLinkIoLockWiringTest, OpeningAChatWarmsTheLinkOnTheLane) {
   const std::string body =
-      Body(ReadFile(kDelivery + "PeerReach.cpp"), "void PeerReach::WarmByKey(const std::string& peer_key)");
+      Body(ReadFile(kDelivery + "PeerAccess.cpp"), "void PeerAccess::WarmByKey(const std::string& peer_key)");
   ASSERT_FALSE(body.empty()) << "WarmByKey not found";
   const size_t post = body.find("PostToLinks(\"warm a peer link\", warm)");
   ASSERT_NE(post, std::string::npos) << "the warm-up is a task on the lane";
@@ -56,11 +56,11 @@ TEST(PeerLinkIoLockWiringTest, OpeningAChatWarmsTheLinkOnTheLane) {
 }
 
 TEST(PeerLinkIoLockWiringTest, ALaneTaskAfterADetachTouchesNothing) {
-  const std::string source = ReadFile(kDelivery + "PeerReach.cpp");
-  const std::string post = Body(source, "bool PeerReach::PostToLinks(");
+  const std::string source = ReadFile(kDelivery + "PeerAccess.cpp");
+  const std::string post = Body(source, "bool PeerAccess::PostToLinks(");
   ASSERT_FALSE(post.empty());
   EXPECT_NE(post.find("attached->load("), std::string::npos) << "a queued task checks the links are still attached";
-  const std::string detach = Body(source, "void PeerReach::Detach()");
+  const std::string detach = Body(source, "void PeerAccess::Detach()");
   EXPECT_NE(detach.find("attached_->store(false"), std::string::npos) << "Detach clears the token";
 }
 
