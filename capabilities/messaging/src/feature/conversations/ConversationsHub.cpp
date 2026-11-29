@@ -244,8 +244,20 @@ void ConversationsHub::WireRelayAuthSigner() {
   if (!identity_) {
     return;
   }
-  relays_.SetSigner(
-      [this](const std::vector<uint8_t>& sign_bytes) -> Roe<std::string> { return identity_->SignBytes(sign_bytes); });
+  // It signs with the identity the hub holds now (SetSigningIdentity follows identity_), from any thread, and holds
+  // only the shared slot: once the identity is gone a client still holding the signer gets the signer's error.
+  relays_.SetSigner([held = signing_identity_](const std::vector<uint8_t>& sign_bytes) -> Roe<std::string> {
+    std::shared_lock lock(held->mu);
+    if (held->identity == nullptr) {
+      return Error("Relay auth signer not configured");
+    }
+    return held->identity->SignBytes(sign_bytes);
+  });
+}
+
+void ConversationsHub::SetSigningIdentity(IdentityStore* identity) {
+  std::unique_lock lock(signing_identity_->mu); // waits for a signing in progress (local crypto, no network)
+  signing_identity_->identity = identity;
 }
 
 void ConversationsHub::UpdateOrgBackendClients(const HubSettings& settings) {
@@ -1105,6 +1117,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   message_store_bytes_ = profile.message_store_bytes;
   contacts_ = profile.contacts.get();
   identity_ = profile.identity.get();
+  SetSigningIdentity(identity_);
   initiation_billing_ = profile.initiation_billing.get();
   payment_promises_ = profile.payment_promises.get();
   peer_cards_ = profile.peer_cards.get();
@@ -1242,6 +1255,7 @@ void ConversationsHub::CloseRuntimesOfAFailedInitialize() {
   registrations_.Close();
   relays_.CloseClients();
   // The runtimes' identity ports read the hub's: none now (the other stores stay borrowed, as the hub kept them).
+  SetSigningIdentity(nullptr); // before the identity goes: no signing reaches it after this
   identity_ = nullptr;
 }
 
@@ -3538,7 +3552,8 @@ void ConversationsHub::Shutdown() {
   if (mesh_owner_) {
     mesh_owner_->StopDirectoryCache();
   }
-  relays_.CloseClients(); // the pins' hooks too (a client in flight may hold them longer)
+  relays_.CloseClients();      // the pins' hooks too (a client in flight may hold them longer)
+  SetSigningIdentity(nullptr); // before the identity goes: no signing reaches it after this
   identity_ = nullptr;
   if (contacts_) {
     contacts_->SetOnChanged({});

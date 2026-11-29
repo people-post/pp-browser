@@ -96,6 +96,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <shared_mutex>
 #include <string>
 #include <unordered_set>
 #include "common/PbrCompat.h"
@@ -757,6 +758,8 @@ private:
   /** Our relays to messaging: the inboxes it polls, the sender, the origins (multi-relay R2), and registration. */
   void WireOurRelays();
   void WireRelayAuthSigner();
+  /** The identity the relay signer signs with (identity_'s: set with it, cleared before it goes). Waits for a signing. */
+  void SetSigningIdentity(IdentityStore* identity);
   Roe<void> StartMesh(const HubSettings& settings);
   void StopMesh();
   void PublishMeshConfig();
@@ -883,6 +886,15 @@ private:
   IThreadStore* store_ = nullptr;
   ContactsStore* contacts_ = nullptr;
   IdentityStore* identity_ = nullptr;
+  /**
+   * What the relay signer signs with, shared with it (our relays' clients may hold it past the hub): the identity under a
+   * lock each signing holds (shared), so clearing it waits for one in progress and none reaches it after.
+   */
+  struct SigningIdentity {
+    std::shared_mutex mu;
+    IdentityStore* identity = nullptr;
+  };
+  std::shared_ptr<SigningIdentity> signing_identity_ = std::make_shared<SigningIdentity>();
   InitiationBillingStore* initiation_billing_ = nullptr;
   PaymentPromiseStore* payment_promises_ = nullptr;
   IPeerSessionStore* psk_store_ = nullptr;
