@@ -1,6 +1,6 @@
 // The warm mark on a peer's link (call invite / chat): put on at once, taken off once the peer has been quiet for
 // the spell, kept while calls or messages continue (#577).
-#include "feature/conversations/PeerWarmMarks.h"
+#include "feature/delivery/PeerWarmMarks.h"
 
 #include <gtest/gtest.h>
 
@@ -25,7 +25,7 @@ using Keys = std::vector<std::string>;
 
 TEST(PeerWarmMarksTest, ACallInviteMarksThePeerAtOnce) {
   Marks m;
-  m.marks.Warm("QmBob", 0); // ConversationsHub::PrefetchPeerReachability → WarmPeerByKey → PeerTransports::WarmByKey
+  m.marks.Warm("QmBob", 0); // ConversationsHub::PrefetchPeerReachability → WarmPeerByKey → PeerAccess::WarmByKey
   EXPECT_EQ(m.marked, Keys{"QmBob"});
   EXPECT_TRUE(m.marks.IsWarm("QmBob"));
   m.marks.Warm("QmBob", 10);

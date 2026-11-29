@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/messaging/RecentPeerWarmth.h"
+#include "lib/delivery/RecentPeerWarmth.h"
 
 #include <cstdint>
 #include <functional>
