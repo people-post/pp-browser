@@ -768,8 +768,14 @@ shares the *publication* with posts. So the axes are layers and the products are
    - **The conversation owns the timeline** (Hongwei agreed): typed entries from several writers — messages, call
      summaries, membership changes. Messaging is its main writer, not its owner; calls writes there, never into
      messaging.
-   - **Every call belongs to a conversation** (agreed); an ad-hoc call makes an implicit one, so members and keys
-     have one source.
+   - **Every call belongs to a conversation** (agreed; worded 2026-11-29 to the call decisions): the pair, a group,
+     or — a 1:1 call grown by mid-call invites — the call's own roster while it lasts. A call is never a thread
+     ([p2p-av-calls V005](../p2p-av-calls/DECISIONS.md#v005--call-session-separate-from-chat-thread-invite-only-join));
+     its own handle is its `call_id` and roster, a group's call names its `origin_group_id`, a grown call lasts while
+     anyone is in it (V053), and "Make a group…" makes a new, separate group (group-chat G022). Each device resolves
+     where its call lands from that, as [CALLS.md § The call's thread](../../docs/architecture/CALLS.md) says: the
+     group's thread, else its direct chat with the caller — the private one when there is one (chat tiers D089 /
+     E021).
    - **One live-session type with roles** (agreed): a group call is everyone publishing, a broadcast one publisher and
      many viewers; calls does not own fan-out, and broadcast does not depend on calls.
    - **Audience replies are the publication's** (agreed): comments on a post and live chat on a broadcast are one idea,
@@ -809,10 +815,20 @@ The moves, in this order (each in pp-browser, CR004):
    from it, not through ports the app fills from messaging.
 4. **A live-sessions layer:** one session type with publishers and subscribers by role, out of calls; broadcast stops
    linking calls.
-5. **Calls name their conversation on the wire** (today `origin_thread_id` is optional and local, an invite carries
-   only `origin_group_id`); an ad-hoc call makes an implicit one. A wire change: pp-specs, release-compatibility.
+5. **Calls resolve their conversation through the conversation layer** (today `resolve_call_thread`, a port the app
+   fills). No wire change (amended 2026-11-29): the wire already names it — the pair in the inviter and invitee, a
+   group's call its `origin_group_id`, a grown call its `call_id` and roster — and invites carry no thread id on
+   purpose, a thread being local to each device (CALLS.md).
 6. **A `publication` capability:** the author feed (signed chain, heads), announcements scoped to the account, audience
    replies; posts and broadcast on it. When posts need announcements.
 
 Calls can leave once 2–5 are done.
+
+**Move 2, as agreed (Hongwei, 2026-11-29):** the profile's session host is the app's (feature/product's
+`ProductStack`), so messaging becomes a participant like calls and broadcast rather than their host; the identity and
+account workflows (contact refresh, card exchange, the account locker, device linking, people search) become a
+pp-browser `account` capability above people, net and delivery (only pp-browser uses them; CR027's rule); and delivery
+gets a feature level for its runtime (`feature/delivery`). In the order 2b (delivery's runtime: `RelayAccess`,
+`DeliveryHost`, then the peer transports and the system controls) → 2c (account) → 2a (the session) → 2d (what is
+left), so the session composes separate objects instead of moving the hub's lifecycle twice.
 
