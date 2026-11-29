@@ -4,7 +4,7 @@
 #include "lib/content/CasStore.h"
 #include "lib/delivery/RelayClients.h"
 #include "domain/delivery/AmpAccountCardTransport.h"
-#include "feature/conversations/PeerWarmMarks.h"
+#include "feature/delivery/PeerWarmMarks.h"
 #include "common/Module.h"
 #include "common/chat/IDirectMessageClient.h"
 #include "common/chat/RelayEnvelope.h"

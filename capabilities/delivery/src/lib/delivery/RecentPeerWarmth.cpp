@@ -1,4 +1,4 @@
-#include "lib/messaging/RecentPeerWarmth.h"
+#include "lib/delivery/RecentPeerWarmth.h"
 
 #include <algorithm>
 

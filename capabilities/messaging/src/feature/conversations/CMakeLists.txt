@@ -23,7 +23,6 @@ pp_browser_add_feature_library(pp_feature_conversations
     QueuedResend.cpp
     StrangerHold.cpp
     PeerTransports.cpp
-    PeerWarmMarks.cpp
     AmpChatHistoryTransport.cpp
     MeshConnectivityWiring.cpp
     MeshNetworkReaction.cpp

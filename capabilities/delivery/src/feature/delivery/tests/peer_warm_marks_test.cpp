@@ -1,6 +1,6 @@
 // The warm mark on a peer's link (call invite / chat): put on at once, taken off once the peer has been quiet for
 // the spell, kept while calls or messages continue (#577).
-#include "feature/conversations/PeerWarmMarks.h"
+#include "feature/delivery/PeerWarmMarks.h"
 
 #include <gtest/gtest.h>
 
