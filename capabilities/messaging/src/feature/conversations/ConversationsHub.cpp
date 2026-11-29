@@ -1090,7 +1090,12 @@ void ConversationsHub::WatchMeshLaneTurns() {
     int unreported = 0;
   };
   auto rate = std::make_shared<Rate>();
-  mesh_->Amp()->Runtime().SetSlowTurnReporter(kSlowMeshTurn, [rate](const pp::amp::MeshRuntime::SlowTurn& turn) {
+  auto& runtime = mesh_->Amp()->Runtime();
+  // A burst of lane work (a reconnect storm, a large sync) yields to the socket, the link walk and keepalives once a turn
+  // has run this long; the rest runs in the next turn, at once (pp-cpp-amp's SetTurnBudget). One task is never cut.
+  constexpr std::chrono::milliseconds kMeshTurnBudget{10};
+  runtime.SetTurnBudget(kMeshTurnBudget);
+  runtime.SetSlowTurnReporter(kSlowMeshTurn, [rate](const pp::amp::MeshRuntime::SlowTurn& turn) {
     const auto now = std::chrono::steady_clock::now();
     int more = 0;
     {
