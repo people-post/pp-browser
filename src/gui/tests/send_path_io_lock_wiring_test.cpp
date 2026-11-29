@@ -109,5 +109,19 @@ TEST(SendPathIoLockWiringTest, AContactsRegistrationReadsThePublishedAddress) {
   EXPECT_EQ(body.find("->PreferredMultiaddr("), std::string::npos) << "the live read takes the io lock";
 }
 
+TEST(SendPathIoLockWiringTest, DebugBuildsLogWhatStillWaitsForTheLane) {
+  // pp-cpp-amp's off-lane report (#816 step 5): a Debug app logs each place off the lane that still takes the io lock
+  // outside a setup call; the reads kept under the lock on purpose say so with a setup scope.
+  const std::string app = ReadFile(std::string(PP_SOURCE_DIR) + "/src/app/Application.cpp");
+  const size_t installed = app.find("IoLaneMutex::SetOffLaneReporter(&ReportOffLaneLock)");
+  ASSERT_NE(installed, std::string::npos);
+  EXPECT_LT(app.rfind("#if !defined(NDEBUG)", installed), installed) << "Debug builds only";
+  EXPECT_NE(app.find("IoLaneMutex::SetOffLaneReporter(nullptr)"), std::string::npos) << "cleared at teardown";
+  const std::string leg = Body(
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp"),
+      "CallMediaLegId CallMediaLegCoordinator::StartLeg(");
+  EXPECT_NE(leg.find("IoLaneMutex::SetupScope leg_start;"), std::string::npos);
+}
+
 } // namespace
 } // namespace pbr

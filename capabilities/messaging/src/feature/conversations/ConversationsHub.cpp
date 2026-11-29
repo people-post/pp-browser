@@ -65,6 +65,7 @@
 #include "foundation/runtime/BackgroundSyncScheduler.h"
 #include "common/runtime/AppRuntime.h"
 #include "feature/conversations/MeshNetworkReaction.h"
+#include "amp/link/IoLaneMutex.h"
 #include "amp/link/NamedTask.h"
 #include "mesh/l4/circuit/CircuitBridgeTarget.h"
 #include "mesh/l4/circuit/CircuitRelayTypes.h"
@@ -157,6 +158,9 @@ MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
   reach.observe_node = [this](const std::string& peer_id) {
     ObservedNode seen;
     if (mesh_ && mesh_->Amp()) {
+      // Under the io lock on purpose: rare (once per directory node, on a worker), and capabilities are not in what the
+      // lane publishes (#816 step 5).
+      pp::amp::IoLaneMutex::SetupScope rare_read;
       if (auto told = mesh_->Amp()->Links().RemoteCapability(peer_id)) {
         seen.told = true;
         seen.amp_wire = told->amp_wire;

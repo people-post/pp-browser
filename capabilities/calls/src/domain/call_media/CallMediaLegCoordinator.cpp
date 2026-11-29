@@ -1,5 +1,6 @@
 #include "domain/call_media/CallMediaLegCoordinator.h"
 #include "mesh/shared/LaneFramePoster.h"
+#include "amp/link/IoLaneMutex.h"
 #include "mesh/types/MediaChannel.h"
 
 #include "mesh/l4/shared/ChannelSessionSlot.h"
@@ -2415,7 +2416,10 @@ CallMediaLegId CallMediaLegCoordinator::StartLeg(const CallMediaDirectConnectPar
     }
     return {};
   }
-  // Direct ADP endpoint or circuit-backed nested Session ([A024]) already Connected.
+  // Direct ADP endpoint or circuit-backed nested Session ([A024]) already Connected. Read under the io lock on purpose:
+  // a leg's start is setup, and a registration made a moment ago (through mesh's dial registry) is in the book only
+  // there, not yet in what the lane published (#816 step 5).
+  pp::amp::IoLaneMutex::SetupScope leg_start;
   if (!runtime_.Links().GetLinkSnapshot(params.peer_key).has_endpoint &&
       !runtime_.Links().IsConnected(params.peer_key)) {
     if (on_finished) {
