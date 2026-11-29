@@ -26,7 +26,6 @@ pp_browser_add_feature_library(pp_feature_conversations
     PeerWarmMarks.cpp
     AmpChatHistoryTransport.cpp
     MeshConnectivityWiring.cpp
-    PushDeviceCoordinator.cpp
     MeshNetworkReaction.cpp
     RelayGrantPeers.cpp
   PUBLIC_LIBS

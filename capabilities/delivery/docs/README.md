@@ -1,8 +1,8 @@
 # delivery — capability docs
 
-Secure delivery below messaging and realtime: pairwise and public E2E sessions, envelopes and their codecs, the control lane, the outbox, the relay's message client, and the records they carry (threads, messages, channels) with their store ports.
+Secure delivery below messaging and realtime: pairwise and public E2E sessions, envelopes and their codecs, the control lane, the outbox, the relay's message client, and the records they carry (threads, messages, channels) with their store ports. Its feature level holds the records plane's runtime the products ride ([CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) move 2b): first our relays (`OurRelays`: the backend's clients, My relays, the relays' identity pins, our registrations there and the push bindings), which messaging's hub owns and delegates to.
 
-**Paths** (under this folder; includes read as before, e.g. `"lib/delivery/…"`): [`src/lib/delivery/`](../src/lib/delivery/), [`src/domain/delivery/`](../src/domain/delivery/), [`src/common/chat/`](../src/common/chat/), [`src/common/thread/`](../src/common/thread/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:delivery`.
+**Paths** (under this folder; includes read as before, e.g. `"lib/delivery/…"`): [`src/lib/delivery/`](../src/lib/delivery/), [`src/domain/delivery/`](../src/domain/delivery/), [`src/feature/delivery/`](../src/feature/delivery/), [`src/common/chat/`](../src/common/chat/), [`src/common/thread/`](../src/common/thread/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:delivery`.
 
 **Below it:** content, people, net and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target), [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
 
