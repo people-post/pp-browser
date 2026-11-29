@@ -326,7 +326,8 @@ void ConversationsHub::ReissueAndAnnounceCard() {
 
 void ConversationsHub::WireOurRelays() {
   // Our other relays' registrations follow the list first; their inboxes are messaging's to poll.
-  std::vector<RelayInbox> inboxes = relays_.WireRegistrations();
+  registrations_.WireOtherRelays();
+  std::vector<RelayInbox> inboxes = relays_.Inboxes();
   if (contact_refresh_) {
     contact_refresh_->SetOurRelays(CardDirectories()); // the Refresh asks them after the contact's own relays
   }
@@ -368,7 +369,7 @@ void ConversationsHub::OfferOrgRelayCertificate(const std::string& certificate_b
 }
 
 void ConversationsHub::RegisterOnOtherRelaysSoon() {
-  relays_.RegisterOnOtherRelaysSoon();
+  registrations_.RegisterOnOtherRelaysSoon();
 }
 
 std::vector<std::string> ConversationsHub::OurRelayOrigins() const {
@@ -1053,22 +1054,21 @@ void ConversationsHub::PrefetchPeerReachability(const std::string& identity) {
 void ConversationsHub::OpenOurRelays(const HubSettings& settings) {
   // The pins, My relays (its list, seeded once from the deployment's relay and config) and our other relays'
   // registrations, before the clients are built (each signs for its relay's pin, MR007).
-  relays_.Open(RelayAccessSettings(settings), data_dir_, *identity_, MyRelaysPorts());
+  relays_.Open(RelayAccessSettings(settings), data_dir_, MyRelaysPorts());
+  registrations_.Open(*identity_);
 }
 
 RelayAccess::Ports ConversationsHub::RelayAccessPorts() {
   RelayAccess::Ports ports;
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
   ports.messaging_ready = [this]() { return IsMessagingReady(); };
-  ports.registration_card = [this]() { return registrations_.RegistrationCard(); };
+  ports.registrations = &registrations_; // the account's (PM014): RelayAccess asks it of our relays' registrations
   ports.pins_settled = [this]() {
     if (SetCardRelays() && IsMainDevice()) {
       // A relay pinned now (an Add) or one that does not match its address: our card lists it, or leaves it off.
       AppRuntime::PostWorkerNormal([this]() { ReissueAndAnnounceCard(); });
     }
   };
-  ports.heal_preferred = [this](const int64_t now_ms) { registrations_.HealPreferredRegistration(now_ms); };
-  ports.registered_account_id = [this]() { return registrations_.RegisteredAccountId(); };
   return ports;
 }
 
@@ -3909,6 +3909,7 @@ void ConversationsHub::Shutdown() {
   // My relays first: a change in progress ends (its ports stop here) before anything it touches goes; then the
   // other relays' registrations (a queued run, a revoke), before the identity they sign with.
   relays_.CloseWorkflows();
+  registrations_.Close();
   // The unknown-network timer (and its UI post) of this run never reach the hub again; a later run arms its own.
   attachment_network_lifetime_.InvalidateAndWait();
   attachment_network_timer_armed_.store(false);
@@ -4294,7 +4295,7 @@ bool ConversationsHub::RunOnHubThread(std::function<void()> task) {
 }
 
 std::shared_ptr<RelayRegistrationsWorkflow> ConversationsHub::OtherRelayRegistrations() const {
-  return relays_.OtherRelayRegistrations();
+  return registrations_.OtherRelayRegistrations();
 }
 
 MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {

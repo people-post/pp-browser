@@ -1,5 +1,5 @@
 // Our relays before a profile opens (or after it closed): nothing is there, and what is asked of it says so instead of
-// dereferencing null; the preferred relay's lost registration is made again at once, then after a backoff.
+// dereferencing null; what it asks of the account's registrations goes to the one its owner hands it (or none).
 #include "feature/delivery/RelayAccess.h"
 
 #include <gtest/gtest.h>
@@ -16,7 +16,6 @@ std::string ErrorOf(const Roe<void>& result) {
 TEST(OurRelaysTest, BeforeTheProfileOpensNothingIsThereAndChangesAreRefused) {
   RelayAccess relays;
   EXPECT_EQ(relays.Pins(), nullptr);
-  EXPECT_EQ(relays.OtherRelayRegistrations(), nullptr);
   EXPECT_EQ(relays.MyRelays(), nullptr);
   EXPECT_EQ(relays.Store(), nullptr);
   EXPECT_TRUE(relays.OurRelayOrigins().empty());
@@ -42,23 +41,26 @@ TEST(OurRelaysTest, TheRegistrationClientIsNeverNullAndRefusesWhenNoneIsConfigur
   EXPECT_EQ(held, relays.Registration()) << "the same stand-in each time";
 }
 
+// The account's registrations as the owner hands them over: only the Account ID is read here.
+class FixedRegistrations final : public AccountRegistrations {
+public:
+  std::string RegisteredAccountId() override { return "account:me"; }
+  bool RegisteredAt(const std::string&) override { return true; }
+  void NotRegisteredAt(const std::string&) override {}
+  void RegisterOnOtherRelaysSoon() override {}
+  Roe<void> Leave(const std::string&) override { return {}; }
+  void Rejoin(const std::string&) override {}
+};
+
 TEST(OurRelaysTest, WithoutPortsMessagingIsNotUpAndNoAccountIsRegistered) {
   RelayAccess relays;
   EXPECT_FALSE(relays.MessagingReady());
   EXPECT_TRUE(relays.RegisteredAccountId().empty());
-  relays.SetPorts({.messaging_ready = []() { return true; }, .registered_account_id = []() { return "account:me"; }});
+  FixedRegistrations registrations;
+  relays.SetPorts({.messaging_ready = []() { return true; }, .registrations = &registrations});
   EXPECT_TRUE(relays.MessagingReady());
-  EXPECT_EQ(relays.RegisteredAccountId(), "account:me");
-}
-
-TEST(OurRelaysTest, APreferredRegistrationLostAgainSoonIsMadeAgainAfterItsBackoff) {
-  RelayAccess relays;
-  const int64_t now = 10'000'000;
-  EXPECT_TRUE(relays.PreferredHealDue(now)) << "the first loss: at once";
-  const int64_t again = now + 1000;
-  EXPECT_FALSE(relays.PreferredHealDue(again)) << "lost again soon after: after the backoff";
-  EXPECT_FALSE(relays.PreferredHealDue(again + RegistrationLossBackoff::kFirstMs - 1));
-  EXPECT_TRUE(relays.PreferredHealDue(again + RegistrationLossBackoff::kFirstMs));
+  EXPECT_EQ(relays.RegisteredAccountId(), "account:me") << "the account's, asked of the registrations";
+  EXPECT_TRUE(relays.OtherRelayPushDevices().empty()) << "no relay of ours yet: none to bind";
 }
 
 } // namespace

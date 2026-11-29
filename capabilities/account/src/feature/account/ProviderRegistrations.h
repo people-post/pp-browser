@@ -1,6 +1,8 @@
 #pragma once
 
 #include "domain/registration/RegistrationClient.h"
+#include "domain/registration/RelayRegistrationsWorkflow.h"
+#include "feature/delivery/AccountRegistrations.h"
 #include "lib/net/OurRelaysStore.h"
 #include "lib/people/IdentityStore.h"
 #include "common/Module.h"
@@ -8,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,9 +26,10 @@ class RelayAccess;
  * capability-repos CR029 2c). Not built yet: the provider's signed receipt. Today the relay is the registrar (PM014's
  * transition, option C): the registration is made at each relay of ours, and the Brief LLM token comes from it.
  *
- * It holds the preferred relay's registration (the identity's: register, renew, the self-heal of one lost, MR007;
- * a preferred change renews it, MR006). Our account on our other relays is still delivery's RelayAccess's
- * (RelayRegistrationsWorkflow, multi-relay R2), as is the heal's backoff; it reads the relays' clients from it.
+ * It holds the preferred relay's registration (the identity's: register, renew, the self-heal of one lost, MR007,
+ * with its backoff; a preferred change renews it, MR006) and our account on our other relays (RelayRegistrationsWorkflow,
+ * multi-relay R2: every list change registers on the new ones). Our relays (delivery's RelayAccess, relays only) ask it
+ * through AccountRegistrations; it reads their clients and list from them.
  *
  * What is not registration reaches it through Ports its owner sets (the conversations hub, which owns one for its
  * lifetime, as long as RelayAccess, and forwards to it): our card to carry (issuing it is the account's own), whether
@@ -33,9 +37,10 @@ class RelayAccess;
  * binding, and the owner's shutdown.
  *
  * Threads as the hub's: the preferred relay's register and finish on the hub's thread (UI), their run on a worker; the
- * heal on a worker.
+ * heal on a worker; the other relays' registrations run on workers (RegisterOnOtherRelaysSoon), follow our relays on the
+ * owner's thread (WireOtherRelays), and are read from any thread (copies under a lock).
  */
-class ProviderRegistrations : public Module {
+class ProviderRegistrations : public Module, public AccountRegistrations {
 public:
   /** What the owner answers for it. Set once (SetPorts), before Open; a port not set answers no / nothing. */
   struct Ports {
@@ -60,6 +65,15 @@ public:
 
   void SetPorts(Ports ports) { ports_ = std::move(ports); }
 
+  // --- The profile's lifetime (the owner's thread) ------------------------------
+  /** The profile opens: our other relays' registrations, with the identity they sign with (after our relays open). */
+  void Open(IdentityStore& identity);
+  /**
+   * Shutdown's: our other relays' registrations (a queued run, a revoke) close, after My relays and before the identity
+   * they sign with goes. Waits for a run or a revoke in progress.
+   */
+  void Close();
+
   // --- The preferred relay's registration (the identity's) --------------------------
   /**
    * Register (or renew) this account: BeginRegistration, RunRegistration, FinishRegistration in a row. Asynchronous
@@ -80,9 +94,14 @@ public:
   Roe<void> FinishRegistration(const RegistrationResult& result, const std::string& account_id);
   /**
    * The preferred relay's lost registration (MR007 self-heal; a worker): made again whatever the auto-renew preference,
-   * when we believe it current, at once or after its backoff (RelayAccess::PreferredHealDue); push binds again.
+   * when we believe it current, at once or after its backoff (PreferredHealDue); push binds again.
    */
   void HealPreferredRegistration(int64_t now_ms);
+  /**
+   * The preferred relay's lost registration may be made again at `now_ms`: at once, or after a backoff when it was lost
+   * again soon after the last heal (RegistrationLossBackoff). Any thread.
+   */
+  bool PreferredHealDue(int64_t now_ms);
   /**
    * A preferred change (My relays' `register_preferred`, MR006; a worker): the registration is renewed at the new
    * preferred relay, whatever the auto-renew preference (the card lists the new order), then push binds there.
@@ -95,16 +114,41 @@ public:
   /** register/finish's extras for this account: its current card (Ports::card), when it has one to give. */
   RegistrationPublishOpts RegistrationCard();
 
+  // --- Our other relays (multi-relay R2) -------------------------------------------
+  /** Our other relays to their registrations, each with what it answered before this start. The owner's thread. */
+  void WireOtherRelays();
+  /** Our account on our other relays; none before Open and after Close. Any thread. */
+  std::shared_ptr<RelayRegistrationsWorkflow> OtherRelayRegistrations() const;
+
+  // --- AccountRegistrations: what our relays ask -------------------------------------
   /** The Account ID our relays know us by, once registered (empty: not registered). Any thread. */
-  std::string RegisteredAccountId();
+  std::string RegisteredAccountId() override;
+  bool RegisteredAt(const std::string& origin) override;
+  /** The preferred relay: HealPreferredRegistration; another of ours: lost there, registered on again (its backoff). */
+  void NotRegisteredAt(const std::string& origin) override;
+  /** Registers on our other relays that are due, off the caller's thread (after the preferred one, on a timer). */
+  void RegisterOnOtherRelaysSoon() override;
+  Roe<void> Leave(const std::string& origin) override;
+  void Rejoin(const std::string& origin) override;
 
 private:
+  bool Stopping() const { return ports_.stopping && ports_.stopping(); }
   bool Initialized() const { return ports_.initialized && ports_.initialized(); }
   bool MessagingReady() const { return ports_.messaging_ready && ports_.messaging_ready(); }
   IdentityStore* Identity() const { return ports_.identity ? ports_.identity() : nullptr; }
 
   RelayAccess& relays_;
   Ports ports_;
+  /**
+   * Our account on our other relays (multi-relay R2); with the identity it signs with. Read with
+   * OtherRelayRegistrations (a queued run, a worker); Close closes it before the identity goes.
+   */
+  std::shared_ptr<RelayRegistrationsWorkflow> relay_registrations_;
+  mutable std::mutex relay_registrations_mu_;
+  /** The preferred relay's lost registration (MR007 self-heal): when it is made again. */
+  std::mutex preferred_loss_mu_;
+  RegistrationLossBackoff preferred_loss_;
+  int64_t preferred_heal_due_ms_ = 0;
 };
 
 } // namespace pbr

@@ -1,8 +1,8 @@
 // The account's registrations (profile-model PM014; today at our relays): before the profile opens nothing is there
 // and what is asked says so; register and finish are refused until the profile is open and messaging up, and write
 // nothing; the preferred relay's lost registration is made again only when we believe it current, at once, then after
-// a backoff; a preferred change renews whatever the auto-renew preference. No relay is configured: the preferred
-// relay's client is the stand-in that refuses.
+// a backoff; a preferred change renews whatever the auto-renew preference; our other relays' registrations open and
+// close with the profile. No relay is configured: the preferred relay's client is the stand-in that refuses.
 #include "feature/account/ProviderRegistrations.h"
 
 #include "feature/delivery/RelayAccess.h"
@@ -71,6 +71,7 @@ protected:
     ASSERT_TRUE(static_cast<bool>(identity_->LoadOrCreate()));
   }
   void TearDown() override {
+    registrations_.Close();
     identity_.reset();
     std::filesystem::remove_all(dir_);
   }
@@ -99,9 +100,26 @@ protected:
 };
 
 TEST_F(ProviderRegistrationsTest, BeforeTheProfileOpensNothingIsThere) {
+  EXPECT_EQ(registrations_.OtherRelayRegistrations(), nullptr);
   EXPECT_TRUE(registrations_.RegisteredAccountId().empty());
+  EXPECT_FALSE(registrations_.RegisteredAt("https://b.example"));
+  EXPECT_TRUE(static_cast<bool>(registrations_.Leave("https://b.example"))) << "nothing of ours there to revoke";
   EXPECT_FALSE(registrations_.PreferredRegistrationRecord().has_value());
   EXPECT_FALSE(registrations_.RegistrationCard().account_card.has_value()) << "no card to carry";
+  registrations_.WireOtherRelays(); // no workflow, no relays: nothing happens
+}
+
+TEST_F(ProviderRegistrationsTest, OurOtherRelaysRegistrationsOpenAndCloseWithTheProfile) {
+  registrations_.Open(*identity_);
+  const auto opened = registrations_.OtherRelayRegistrations();
+  ASSERT_NE(opened, nullptr);
+  registrations_.Open(*identity_); // a reset: the old one is closed and replaced
+  const auto reopened = registrations_.OtherRelayRegistrations();
+  ASSERT_NE(reopened, nullptr);
+  EXPECT_NE(reopened, opened);
+  EXPECT_TRUE(opened->Due(0).empty()) << "closed: nothing is due";
+  registrations_.Close();
+  EXPECT_EQ(registrations_.OtherRelayRegistrations(), nullptr);
 }
 
 TEST_F(ProviderRegistrationsTest, RegisterAndFinishAreRefusedUntilTheProfileIsOpenAndWriteNothing) {
@@ -144,6 +162,17 @@ TEST_F(ProviderRegistrationsTest, OurRelaysAreToldTheAccountIdOnlyOnceRegistered
   EXPECT_TRUE(registrations_.RegisteredAccountId().empty());
   RegisteredThere();
   EXPECT_EQ(registrations_.RegisteredAccountId(), identity_->Get().value().account_id);
+  relays_.SetPorts({.registrations = &registrations_});
+  EXPECT_EQ(relays_.RegisteredAccountId(), identity_->Get().value().account_id) << "what the push binding names";
+}
+
+TEST_F(ProviderRegistrationsTest, APreferredRegistrationLostAgainSoonIsMadeAgainAfterItsBackoff) {
+  const int64_t now = 10'000'000;
+  EXPECT_TRUE(registrations_.PreferredHealDue(now)) << "the first loss: at once";
+  const int64_t again = now + 1000;
+  EXPECT_FALSE(registrations_.PreferredHealDue(again)) << "lost again soon after: after the backoff";
+  EXPECT_FALSE(registrations_.PreferredHealDue(again + RegistrationLossBackoff::kFirstMs - 1));
+  EXPECT_TRUE(registrations_.PreferredHealDue(again + RegistrationLossBackoff::kFirstMs));
 }
 
 TEST_F(ProviderRegistrationsTest, OnlyARegistrationWeBelieveCurrentIsHealedAndThenAfterItsBackoff) {
@@ -166,6 +195,15 @@ TEST_F(ProviderRegistrationsTest, OnlyARegistrationWeBelieveCurrentIsHealedAndTh
   EXPECT_TRUE(lines->Text().empty()) << "lost again soon after: after the backoff";
   registrations_.HealPreferredRegistration(now + 1000 + RegistrationLossBackoff::kFirstMs);
   EXPECT_NE(lines->Text().find("registering again"), std::string::npos) << "the backoff passed";
+}
+
+TEST_F(ProviderRegistrationsTest, ARelayNotOursSayingWeAreNotRegisteredHealsNothing) {
+  const auto lines = CapturedLines();
+  Ready();
+  RegisteredThere();
+  registrations_.Open(*identity_);
+  registrations_.NotRegisteredAt("https://elsewhere.example"); // no relay of ours: not the preferred one
+  EXPECT_TRUE(lines->Text().empty());
 }
 
 TEST_F(ProviderRegistrationsTest, APreferredChangeRenewsWhateverTheAutoRenewPreference) {
