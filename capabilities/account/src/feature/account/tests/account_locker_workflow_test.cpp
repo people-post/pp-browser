@@ -624,7 +624,8 @@ TEST_F(AccountLockerWorkflowNamesTest, OnlyTheMainDeviceNamesAnotherAndOnlyOneOn
 
 TEST_F(AccountLockerWorkflowNamesTest, NamesStayOutOfLogsAndMetrics) {
   auto capture = std::make_shared<Lines>();
-  for (const char* channel : {"AccountLocker", "Metrics", "ConversationsHub", "RelayAccess", "ProviderRegistrations"}) {
+  for (const char* channel :
+       {"AccountLocker", "Metrics", "ConversationsHub", "RelayAccess", "ProviderRegistrations", "OwnAccount"}) {
     logging::getLogger(channel).addHandler(capture);
   }
   const std::string marker = "ZZ-NAME-MARKER";

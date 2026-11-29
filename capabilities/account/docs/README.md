@@ -2,8 +2,13 @@
 
 The identity and account workflows: what pp-browser does with people's data (keys, cards, contacts, devices, the locker
 format stay people's, capability-repos [CR008](../../../projects/capability-repos/DECISIONS.md#cr008--identity-is-people-the-backend-client-is-net-pricing-is-part-of-messaging))
-when it needs net and delivery. Our own account: the account locker — seal, publish, fetch, restore, the exported copy
-(`AccountLockerWorkflow`) — and our profile icon (`OwnProfileIconSync`). Other people: contact refresh
+when it needs net and delivery. Our own account (`OwnAccount`): our card — its relay list (multi-relay MR002), re-issuing
+and announcing it, getting it back from our relays' directories, the card our registrations carry (its data and rules
+stay people's `OwnCards`) — our devices (multi-device [M021](../../../projects/multi-device-account/DECISIONS.md#m021--per-device-sessions-a-master-device-keeps-the-device-list-stated-limits):
+the list, names, taking one off, the main role, a new list) and linking a device ([M027](../../../projects/multi-device-account/DECISIONS.md#m027--a-device-links-by-a-sealed-qr-handshake-the-seed-rides-sealed-each-device-its-own-dek)),
+over Ports its holder fills (the stores, the orchestrator's own card and sends, the locker, the lifecycle); the account
+locker — seal, publish, fetch, restore, the exported copy (`AccountLockerWorkflow`) — and our profile icon
+(`OwnProfileIconSync`). Other people: contact refresh
 (`ContactRefreshWorkflow`), card exchange (`ContactCardExchange`), contacts' profiles from the directory
 (`ContactProfileRefresh`), the directory search (`PeopleSearch`, over the `PeopleSearchSources` port its holder fills),
 and the account-card locator — the QR code and invite link (`ContactLocator`, [ACCOUNT_CARD § Locator](../../../docs/contracts/ACCOUNT_CARD.md#locator-qr-code-invite-link)).
@@ -20,10 +25,10 @@ move 2c, below messaging.
 [`src/feature/account/`](../src/feature/account/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its
 folders' (`pp_lib_account`, `pp_feature_account`); its tests carry the CTest label `capability:account`.
 
-**Not here (yet):** the conversations hub still builds these workflows (and owns `ProviderRegistrations`, filling its
-ports: our card to carry, the identity, messaging up, the locker keeping the binding) and holds our account — issuing
-our card, devices and linking, the locker's lifecycle — and the contacts' freshness; they come here in the next steps
-of move 2c. The Brief LLM token's renewal stays the hub's until the provider's receipt replaces it (PM014's transition).
+**Not here (yet):** the conversations hub still builds these workflows (and owns `ProviderRegistrations` and
+`OwnAccount`, filling their ports) and holds the rest of our account — the locker's lifecycle and restore, our profile
+— and the contacts' freshness; they come here in the next steps of move 2c. The Brief LLM token's renewal stays the
+hub's until the provider's receipt replaces it (PM014's transition).
 The account card service stays delivery's (multi-device [M025](../../../projects/multi-device-account/DECISIONS.md#m025--lane-cards-told-per-device-a-lane-record-waits-for-its-senders-card));
 contact actions, sharing a contact into a chat and peer labels stay messaging's.
 

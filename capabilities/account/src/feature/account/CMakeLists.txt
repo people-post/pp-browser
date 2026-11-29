@@ -1,5 +1,5 @@
-# The account and contact workflows (CR029 move 2c): our account's locker (AccountLockerWorkflow) and profile icon
-# (OwnProfileIconSync); other people's cards and profiles (ContactRefreshWorkflow, ContactCardExchange,
+# The account and contact workflows (CR029 move 2c): our own account (OwnAccount: our card, devices and linking), its
+# locker (AccountLockerWorkflow) and profile icon (OwnProfileIconSync); other people's cards and profiles (ContactRefreshWorkflow, ContactCardExchange,
 # ContactProfileRefresh) and the directory search (PeopleSearch); the account's registrations with providers
 # (ProviderRegistrations, profile-model PM014: today at our relays, which ask it through delivery's
 # AccountRegistrations). The conversations hub owns them and fills their ports.
@@ -9,6 +9,7 @@ pp_browser_add_feature_library(pp_feature_account
     ContactCardExchange.cpp
     ContactProfileRefresh.cpp
     ContactRefreshWorkflow.cpp
+    OwnAccount.cpp
     OwnProfileIconSync.cpp
     PeopleSearch.cpp
     ProviderRegistrations.cpp

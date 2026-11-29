@@ -11,6 +11,7 @@
 #include "lib/people/AccountStateCodec.h"
 #include "lib/net/HttpLockerClient.h"
 #include "feature/account/AccountLockerWorkflow.h"
+#include "feature/account/OwnAccount.h"
 #include "feature/account/ProviderRegistrations.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -117,6 +118,10 @@ class OwnProfileIconSync;
  *   PM014; today at our relays) — the preferred relay's registration and our other relays'. RelayAccess asks it
  *   (AccountRegistrations); the hub owns it, answers its ports (our card, the identity, messaging up, the locker) and
  *   forwards the registration calls it had.
+ * - **Our own account (`own_account_`):** account's `OwnAccount` (CR029 2c) — our card (its relays, re-issuing and
+ *   announcing it, getting it back from our relays), our devices (multi-device M021) and linking a device (M027). The
+ *   hub owns it, answers its ports (the stores, the orchestrator's own card and sends, the locker, the lifecycle) and
+ *   forwards the calls it had.
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
@@ -719,11 +724,6 @@ private:
   /** The kept cards' readers: the directory's lookup cards kept, a stranger's price read from its card. */
   void WireCardReaders();
   void UnwireCardReaders();
-  /**
-   * Our card's relay list: our relays, preferred first, each pinned and in force (MR007; OwnCards::SetRelays). True
-   * when it changed.
-   */
-  bool SetCardRelays();
   /** Our relays to messaging: the inboxes it polls, the sender, the origins (multi-relay R2), and registration. */
   void WireOurRelays();
   /** Where an account's stored card is asked: our relays, preferred first, then our other http directories. */
@@ -842,29 +842,14 @@ private:
   /** Shutdown's steps: the orchestrator's and the inbox's hooks into the hub go; the DEK consumers are unregistered. */
   void UnhookMessaging();
   void UnregisterDekConsumers();
-  /** Our card re-issued with what changed, sent to our contacts and siblings, and to our relays. Blocks (a worker). */
-  void ReissueAndAnnounceCard();
-  /**
-   * BuildMessagingObjects' step: a device without a card of its own gets it back from our relays' directories (our
-   * relays, preferred first, then the org's; a relay not answering to its address is not asked, MR008).
-   */
-  void WireOwnCardRecovery();
-  /** Asks our relays' directories for `account_id`'s stored card (blocks: a worker). */
-  OwnCardAnswers AskOurRelaysForOwnCard(const std::string& account_id) const;
-  /** The network back, the app in front (any thread): a card of ours still to get back is asked for now. */
-  void RetryOwnCardRecoverySoon();
-  void NotifyOwnDevicesChanged();
-  std::mutex own_devices_changed_mu_;
-  std::function<void()> on_own_devices_changed_;
-  std::function<void()> device_removed_watch_;
+  /** OwnAccount's ports: what of the hub (the stores, our own card and its sends, the locker, the lifecycle) it reads. */
+  OwnAccount::Ports OwnAccountPorts();
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
   std::mutex account_sync_result_mu_;
   std::function<void(AccountSyncResult)> on_account_sync_result_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
   MyRelaysWorkflow::Ports MyRelaysPorts();
-  /** This device is the account's main one (or the account has no card yet). */
-  bool IsMainDevice();
   /**
    * Runs `task` on the hub's thread (UI) and waits for it; inline when already there. False when it was not taken
    * within 10 s, or before the hub shuts down: it then never runs.
@@ -909,12 +894,6 @@ private:
   std::shared_ptr<CasStore> content_;
   /** Peers' signing and KEM keys: kept cards, else the directory when one is configured. */
   std::unique_ptr<AccountKeyResolver> account_keys_;
-  /** Our card as our relays keep it, for a device just linked: kept, its nickname and floor this device's (M027). */
-  Roe<void> KeepLinkedAccountCard(const AccountCard& card);
-  /** Our preferred relay, for a link reply: none when it is the deployment's (the new device knows that one). */
-  std::optional<RelayAddress> LinkRelayHint() const;
-  /** The new device's one-time link key while it waits for the reply (M027). */
-  LinkOffer link_offer_;
   /** Contacts passed hand to hand (contact cards). */
   std::unique_ptr<ContactCardExchange> contact_cards_;
   std::unique_ptr<ContactProfileRefresh> contact_profile_refresh_;
@@ -977,6 +956,11 @@ private:
    * it): declared right after it, so it goes just before it.
    */
   ProviderRegistrations registrations_{relays_};
+  /**
+   * Our own account (account's OwnAccount, CR029 2c): our card, our devices and linking. It reads our relays and asks
+   * the registrations: declared after both, so it goes before them; the hub answers its ports and forwards to it.
+   */
+  OwnAccount own_account_{relays_, registrations_};
   /** The account locker (M023) on the backend's locker client (declared after the clients: goes first). */
   std::unique_ptr<AccountLockerWorkflow> account_locker_;
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */
@@ -1074,10 +1058,6 @@ private:
   void ApplyRestoredCardFloors();
   /** Recreate the groups a restore brought back, then check the members of every group still checking. */
   void ResumeGroupRosterChecks();
-  /** Our newest card to every contact (the control lane's device_list notice): after a restore, a revoke. */
-  void AnnounceOwnDevicesToContacts();
-  /** After the list changed here: sync the account locker (it brings the contacts), then announce to them. */
-  void SyncLockerThenAnnounceOwnDevices();
   uint64_t hub_policy_timer_id_ = 0;
   /** True while StartEphemeralListenAsync is in flight (avoid duplicate starts from UI tick). */
   bool mobile_ephemeral_start_inflight_ = false;
