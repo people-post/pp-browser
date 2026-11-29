@@ -6,7 +6,7 @@
 #include "foundation/error/AppError.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "domain/attachments/ChatBlobRequest.h"
-#include "domain/attachments/RelayFileUrl.h"
+#include "domain/content/RelayFileUrl.h"
 #include "lib/net/HttpClient.h"
 #include "common/Logger.h"
 #include "common/PbrCompat.h"

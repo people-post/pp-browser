@@ -43,7 +43,7 @@
 #include "common/NetworkChange.h"
 #include "lib/messaging/AttachmentDownloadPolicy.h"
 #include "mesh/types/AddressDisclosure.h"
-#include "domain/attachments/LargeTransferLane.h"
+#include "domain/content/LargeTransferLane.h"
 #include "domain/attachments/OutgoingAttachmentStore.h"
 #include "domain/attachments/StoredAttachments.h"
 #include "lib/messaging/AttachmentLimits.h"

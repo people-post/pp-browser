@@ -1,4 +1,4 @@
-#include "domain/attachments/RelayFileUrl.h"
+#include "domain/content/RelayFileUrl.h"
 
 #include <gtest/gtest.h>
 

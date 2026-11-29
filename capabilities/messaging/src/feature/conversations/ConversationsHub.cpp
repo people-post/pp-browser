@@ -9,7 +9,7 @@
 #include "domain/attachments/AttachmentContent.h"
 #include "domain/attachments/AttachmentFetch.h"
 #include "common/chat/MessagingLimits.h"
-#include "domain/attachments/AttachmentMetrics.h"
+#include "domain/content/AttachmentMetrics.h"
 #include "lib/content/AttachmentContentCipher.h"
 #include "lib/messaging/DeleteForEveryone.h"
 #include "lib/messaging/EditMessage.h"

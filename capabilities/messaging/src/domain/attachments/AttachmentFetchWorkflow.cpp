@@ -1,6 +1,6 @@
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "domain/attachments/AttachmentContent.h"
-#include "domain/attachments/AttachmentMetrics.h"
+#include "domain/content/AttachmentMetrics.h"
 #include "common/Utilities.h"
 
 #include "common/chat/MessagingLimits.h"

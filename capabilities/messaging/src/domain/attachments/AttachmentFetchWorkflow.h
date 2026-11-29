@@ -5,7 +5,7 @@
 #include "foundation/crypto/CryptoTypes.h"
 #include "foundation/crypto/IDekConsumer.h"
 #include "lib/messaging/AttachmentDownloadPolicy.h"
-#include "domain/attachments/LargeTransferLane.h"
+#include "domain/content/LargeTransferLane.h"
 #include "domain/attachments/StoredAttachments.h"
 #include "lib/messaging/AttachmentLimits.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"
