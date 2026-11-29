@@ -301,6 +301,8 @@ Module map: [`src/gui/README.md`](../../src/gui/README.md).
 
 `pp_gui` links `pp_feature_*` (and lib/foundation as needed). Feature must not link or include `gui/`.
 
+**The view library.** `pp_gui_view` holds the `src/gui/` sources whose include closure stays inside `gui/` and `lib/ui/` (gestures, layout, data models, pure rules) and links only the UI engine and the base; `pp_gui` links it. The sources are `PP_GUI_VIEW_SOURCES` in `src/gui/CMakeLists.txt`; the files stay where they are and keep their `gui/…` includes. Their tests live in `src/gui/tests/view/` and build as `pp_browser_gui_view_test`, without the feature layer: `cmake --build build --target pp_browser_gui_view_test`. Two checks keep the list honest: `pp_gui_view_closure_check` (links the whole archive with only its own libraries, so a source that needs `pp_gui` or a feature fails on every platform) and the `gui_view_includes` ctest (`scripts/check/check_gui_view_includes.py`; no include chain into `lib/`, `domain/`, `feature/`). A view file that now needs those layers moves back to `pp_gui`, and its view tests back to `src/gui/tests/`.
+
 Cross-controller wiring (tool registration, tab ticks) lives in `src/app/`. Settings uses only `SettingsCommands` (declared in `feature/settings/`, bound on `SettingsController` from app) — no `BindMessaging`. Contacts/people-picker chat navigation uses injected `ChatSessionPorts` (filled from `ChatController` in app) without reversing the link graph.
 
 ## CMake targets
