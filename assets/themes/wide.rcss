@@ -669,7 +669,7 @@
 }
 
 /* ---- Scrollbars (desktop): the engine reserves 16dp for a scrollbar that has no slider look, so a long page scrolled with
-   no hint. Transcripts get a 6dp thumb (as the composer's), lists and pages a 3dp one; no arrows, no track, and the
+   no hint. Transcripts get a 6dp thumb (as the composer's), lists and pages a 3dp one (lists with the A-Z index have no bar: the index is the way around); no arrows, no track, and the
    bar's colour is in colors.rcss.tmpl. The phone keeps its width-0 rules (.shell-layer-compact / .shell-chat-overlay).
    Only the sliderbar takes a drag (WidgetScroll), and a press needs something to land on: the sliderbar has transparent
    side borders (a background is painted inside the borders, so the thumb is the visible rest; the engine rounds border
@@ -682,7 +682,6 @@
    the header. ---- */
 .shell-body--wide .messages scrollbarvertical,
 .shell-body--wide .sidebar-sessions scrollbarvertical,
-.shell-body--wide .contacts-wide-scroll scrollbarvertical,
 .shell-body--wide .settings-wide-scroll scrollbarvertical,
 .shell-body--wide .settings-detail-body scrollbarvertical,
 .shell-body--wide .contact-detail-panel scrollbarvertical,
@@ -693,6 +692,12 @@
   width: 12dp;
   margin-right: 0;
   pointer-events: auto;
+}
+
+/* The contacts list has the A-Z index to get around by (wheel and trackpad still scroll), so it has no bar: no opt-in
+   above, so it takes no input (foundation.rcss), and no width. */
+.shell-body--wide .contacts-wide-scroll scrollbarvertical {
+  width: 0dp;
 }
 
 .shell-body--wide .chat-messages-wrap .messages scrollbarvertical {
@@ -709,7 +714,6 @@
 }
 
 .shell-body--wide .sidebar-sessions scrollbarvertical sliderbar,
-.shell-body--wide .contacts-wide-scroll scrollbarvertical sliderbar,
 .shell-body--wide .settings-wide-scroll scrollbarvertical sliderbar,
 .shell-body--wide .settings-detail-body scrollbarvertical sliderbar,
 .shell-body--wide .contact-detail-panel scrollbarvertical sliderbar,
@@ -725,7 +729,6 @@
 
 .shell-body--wide .messages scrollbarvertical sliderarrowdec,
 .shell-body--wide .sidebar-sessions scrollbarvertical sliderarrowdec,
-.shell-body--wide .contacts-wide-scroll scrollbarvertical sliderarrowdec,
 .shell-body--wide .settings-wide-scroll scrollbarvertical sliderarrowdec,
 .shell-body--wide .settings-detail-body scrollbarvertical sliderarrowdec,
 .shell-body--wide .contact-detail-panel scrollbarvertical sliderarrowdec,
@@ -735,7 +738,6 @@
 .shell-body--wide .people-picker-wide-preview scrollbarvertical sliderarrowdec,
 .shell-body--wide .messages scrollbarvertical sliderarrowinc,
 .shell-body--wide .sidebar-sessions scrollbarvertical sliderarrowinc,
-.shell-body--wide .contacts-wide-scroll scrollbarvertical sliderarrowinc,
 .shell-body--wide .settings-wide-scroll scrollbarvertical sliderarrowinc,
 .shell-body--wide .settings-detail-body scrollbarvertical sliderarrowinc,
 .shell-body--wide .contact-detail-panel scrollbarvertical sliderarrowinc,
@@ -749,7 +751,6 @@
 
 .shell-body--wide .messages scrollbarvertical slidertrack,
 .shell-body--wide .sidebar-sessions scrollbarvertical slidertrack,
-.shell-body--wide .contacts-wide-scroll scrollbarvertical slidertrack,
 .shell-body--wide .settings-wide-scroll scrollbarvertical slidertrack,
 .shell-body--wide .settings-detail-body scrollbarvertical slidertrack,
 .shell-body--wide .contact-detail-panel scrollbarvertical slidertrack,

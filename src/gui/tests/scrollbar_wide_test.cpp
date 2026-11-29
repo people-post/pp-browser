@@ -467,6 +467,58 @@ TEST_F(ScrollbarWideTest, TranscriptThumbDragsFromBesideThePaintedPart) {
       << "pressed 2.5dp left of the painted thumb (" << pill.left << ")";
 }
 
+// Feedback: the A-Z index and the contacts list's scrollbar crowded each other. A list with the index has no bar (the
+// index is the way around): nothing in its right-hand strip takes a press, no gutter is reserved, a letter takes its
+// own presses, and the list still scrolls (wheel, programmatic offset).
+TEST_F(ScrollbarWideTest, ContactsListWithTheIndexHasNoScrollbar) {
+  std::string rows;
+  for (int i = 0; i < 40; ++i) {
+    rows += "<div class=\"contacts-row\">Contact " + std::to_string(i) + "</div>";
+  }
+  std::string letters;
+  for (char c = 'A'; c <= 'Z'; ++c) {
+    letters += std::string("<p class=\"contacts-index-letter\">") + c + "</p>";
+  }
+  Show("<rml><head><style>" + Sheets() +
+       "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
+       "<div class=\"shell-body shell-body--wide\" style=\"position: absolute; top: 0; left: 0; width: 320dp; "
+       "height: 700dp;\"><div class=\"contacts-panel contacts-panel--wide\">"
+       "<div class=\"contacts-list-view contacts-wide-scroll root-scroll\">" +
+       rows + "</div><div class=\"contacts-index\">" + letters + "</div></div></div></body></rml>");
+  ui::Element* scroller = First("contacts-wide-scroll");
+  ASSERT_NE(scroller, nullptr);
+  ASSERT_GT(scroller->Scroll().GetScrollHeight(), scroller->GetClientHeight()) << "the list has to overflow";
+  const Box s = BoxOf(scroller);
+  const Box row = BoxOf(First("contacts-row"));
+  // 8dp of the scroller's padding, and no reserved bar lane (it was 12dp more with the styled bar).
+  EXPECT_FLOAT_EQ(s.right - row.right, 8.f) << "rows end at " << row.right << ", the list at " << s.right;
+  for (const float y : {50.f, 300.f, 650.f}) {
+    for (const float dx : {1.f, 4.f, 8.f}) {
+      ui::Element* hit = context->GetElementAtPoint({s.right - dx, y});
+      EXPECT_FALSE(IsScrollbarPart(hit)) << "(" << s.right - dx << ", " << y
+                                         << "): " << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+    }
+  }
+  const float before = scroller->Scroll().GetScrollTop();
+  Drag(s.right - 4.f, 200.f, 60.f);
+  EXPECT_FLOAT_EQ(scroller->Scroll().GetScrollTop(), before) << "a drag in the right strip scrolled the list";
+  scroller->Scroll().SetScrollTop(120.f);
+  context->Update();
+  EXPECT_FLOAT_EQ(scroller->Scroll().GetScrollTop(), 120.f);
+  context->ProcessMouseMove(100, 300, 0);
+  context->ProcessMouseWheel({0.f, 1.f}, 0);
+  context->Update();
+  EXPECT_GT(scroller->Scroll().GetScrollTop(), 120.f) << "the wheel no longer scrolls the list";
+
+  ui::ElementList found;
+  document->GetElementsByClassName(found, "contacts-index-letter");
+  ASSERT_EQ(found.size(), 26u);
+  const Box m = BoxOf(found[12]);
+  ui::Element* hit = context->GetElementAtPoint({m.CenterX(), m.CenterY()});
+  EXPECT_EQ(hit, found[12]) << "a press on a letter lands on "
+                            << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+}
+
 // The thumb takes a slightly stronger colour while the pointer is over it (sliderbar:hover in colors.rcss.tmpl).
 TEST_F(ScrollbarWideTest, ThumbIsStrongerWhileHovered) {
   context->ActivateTheme("light", true); // the colour file's rules sit under @media (theme: light)
