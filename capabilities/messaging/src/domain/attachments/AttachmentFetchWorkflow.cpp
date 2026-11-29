@@ -684,8 +684,9 @@ void AttachmentFetchWorkflow::DrainQueue() {
         }
         const int tier = TierLocked(*it);
         // A job not charged yet needs its sender's limits when it starts (a tapped one never does): skipped while they
-        // are spent this pass.
-        const bool skipped = tier != 1 && !it->charged && over_budget_senders.contains(it->sender);
+        // are spent this pass. A file whose cancelled transfer has not ended waits for that end (which kicks the drain).
+        const bool skipped = (tier != 1 && !it->charged && over_budget_senders.contains(it->sender)) ||
+                             (!winding_down_.empty() && winding_down_.contains(JobKey(*it)));
         if (!skipped && !first_of_tier[tier]) {
           first_of_tier[tier] = static_cast<size_t>(it - queue_.begin());
         }
@@ -750,7 +751,8 @@ void AttachmentFetchWorkflow::DrainQueue() {
           std::find_if(queue_.begin(), queue_.end(), [&](const Job& item) { return JobKey(item) == key; });
       if (queued != queue_.end()) {
         queue_.erase(queued);
-        active_.insert(key);
+        job.token = ++last_token_;
+        active_.insert_or_assign(key, job.token);
         started = true;
         job.queued_behind = queue_.size();
         const int tier = TierLocked(job);
@@ -778,7 +780,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
         {
           std::lock_guard lock(mutex_);
           const std::string key = JobKey(job);
-          cancelled = !active_.contains(key); // cancelled while it waited (a tap on its ring, a delete): never fetched
+          cancelled = !ActiveIsLocked(key, job.token); // cancelled while it waited (a tap on its ring, a delete)
           if (!cancelled && RejudgeLocked(job)) {
             const AutoVerdict verdict = AutoVerdictLocked(job.fields);
             if (verdict != AutoVerdict::Yes && verdict != AutoVerdict::YesOnThisNetwork) {
@@ -789,6 +791,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
           }
         }
         if (cancelled) {
+          CancelledTransferEnded(job); // never fetched
           return;
         }
         if (!start) {
@@ -890,18 +893,24 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
   context.allow_local_cdn_for_test = allow_local_cdn_for_test_;
   context.run_peer_answer_inline_for_test = run_peer_answer_inline_for_test_;
   context.source = std::make_shared<std::atomic<AttachmentFetchSource>>(AttachmentFetchSource::None);
-  // Percent of the CDN download for the card; a deleted message (no longer active) cancels the transfer.
-  context.progress = [this, key](const uint64_t done, const uint64_t total) {
+  // Percent of the CDN download for the card; a cancel (a tap on the ring, a deleted message) ends the transfer. Only
+  // this transfer's own token counts: a newer download of the same file never keeps a cancelled one going.
+  context.progress = [this, key, token = job.token](const uint64_t done, const uint64_t total) {
     if (lane_ && lane_->Stopping()) {
       return false; // the app is shutting down
     }
+    const int percent = total > 0 ? static_cast<int>(std::min<uint64_t>(100, done * 100 / total)) : 0;
+    bool notify = false;
     {
       std::lock_guard lock(mutex_);
-      if (!active_.contains(key)) {
+      if (!ActiveIsLocked(key, token)) {
         return false;
       }
+      notify = SetProgressLocked(key, percent);
     }
-    SetProgress(key, total > 0 ? static_cast<int>(std::min<uint64_t>(100, done * 100 / total)) : 0);
+    if (notify) {
+      NotifyProgress(key, percent);
+    }
     return true;
   };
 
@@ -934,66 +943,55 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
                                         job.queued_behind, job.sender == kLocalSelfContactId);
             }
           };
-          // First: a message deleted (or history cleared) meanwhile cancelled this job, and a cancelled transfer
-          // that came back as an error is not a failure to show; its percent is gone with the job.
-          bool cancelled = false;
-          {
-            std::lock_guard lock(mutex_);
-            cancelled = !active_.contains(key);
-            if (cancelled) {
-              progress_.erase(key);
-            }
-          }
-          if (cancelled) {
+          // A cancelled job (a tap on its ring, a deleted message, a cleared history) ends without a trace: a transfer
+          // that came back as an error is not a failure to show, and its percent went with the cancel. Only then may
+          // a new download of the same file start.
+          const auto end_cancelled = [&] {
             fetch_metric("cancelled");
+            CancelledTransferEnded(job);
             if (on_done) {
               on_done();
             }
+          };
+          bool cancelled = false;
+          {
+            std::lock_guard lock(mutex_);
+            cancelled = !ActiveIsLocked(key, job.token);
+          }
+          if (cancelled) {
+            end_cancelled();
             return;
           }
           // Every answer of the relay spends one of the file's few downloads (expired, used up and deleted all look
           // the same 404): after one, no automatic retry asks again; the card's Download button does
           // (RetryDownload). A failure that never reached it (offline, no DNS, no connection) spent nothing.
-          const auto hold_back_spent_download = [&] {
-            if (suppression_ && !job.fields.url.empty()) {
-              (void)suppression_->Suppress(job.thread_id, job.fields.content_hash);
+          const auto end_failed = [&](const bool spent, const ShareWord result) {
+            if (!EndTransfer(job, spent ? TransferEnd::FailedSpent : TransferEnd::Failed)) {
+              end_cancelled(); // cancelled meanwhile: no failure, nothing suppressed
+              return;
             }
-          };
-          if (!plaintext) {
             report(false);
-            fetch_metric(IsAttachmentFetchNotReady(plaintext.error()) ? ShareWord("not_ready") : ShareWord("failed"));
-            if (FetchFailureReachedTheServer(plaintext.error())) {
-              hold_back_spent_download();
-            }
-            MarkFailed(key);
+            fetch_metric(result);
             if (on_done) {
               on_done();
             }
+          };
+          if (!plaintext) {
+            end_failed(FetchFailureReachedTheServer(plaintext.error()),
+                       IsAttachmentFetchNotReady(plaintext.error()) ? ShareWord("not_ready") : ShareWord("failed"));
             return;
           }
           const ByteVector bytes = std::move(*plaintext); // no second whole-file copy
           const ByteVector dek_copy = CopyDek();
           const std::shared_ptr<CasStore> content = Content();
           if (dek_copy.empty() || !content) {
-            report(false);
-            fetch_metric("not_stored");
-            hold_back_spent_download(); // the bytes came, so the download was spent
-            MarkFailed(key);
-            if (on_done) {
-              on_done();
-            }
+            end_failed(/*spent=*/true, "not_stored"); // the bytes came, so the download was spent
             return;
           }
           if (auto saved = SaveAttachmentPlaintext(*content, job.fields.content_hash, job.fields.mime, bytes,
                                                    job.fields.filename, dek_copy);
               !saved) {
-            report(false);
-            fetch_metric("not_stored");
-            hold_back_spent_download();
-            MarkFailed(key);
-            if (on_done) {
-              on_done();
-            }
+            end_failed(/*spent=*/true, "not_stored");
             return;
           }
           const uint64_t size_hint = job.fields.byte_length > 0 ? job.fields.byte_length : bytes.size();
@@ -1007,23 +1005,14 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
           }
           MaybeBuildPoster(job.thread_id, job.fields);
           MaybeBuildImageThumbnail(job.thread_id, job.fields, bytes); // from the bytes in hand, no second decrypt
-          // Cancelled while writing (message deleted): take back what was just written.
-          bool cancelled_meanwhile = false;
-          {
-            std::lock_guard lock(mutex_);
-            cancelled_meanwhile = !active_.contains(key);
-          }
-          if (cancelled_meanwhile) {
-            fetch_metric("cancelled");
+          // Cancelled while writing: take back what was just written (before a new download of it may start).
+          if (!EndTransfer(job, TransferEnd::Ready)) {
             DeleteFetchedBytes(profile_dir_, *content, job.thread_id, job.fields);
-            if (on_done) {
-              on_done();
-            }
+            end_cancelled();
             return;
           }
           report(true);
           fetch_metric("ok");
-          MarkReady(key);
           if (on_done) {
             on_done();
           }
@@ -1042,27 +1031,35 @@ int64_t AttachmentFetchWorkflow::NowMsLocked() const {
 }
 
 void AttachmentFetchWorkflow::SetProgress(const std::string& key, const int percent) {
+  bool notify = false;
   {
     std::lock_guard lock(mutex_);
-    auto& progress = progress_[key];
-    if (progress.latest == percent) {
-      return;
-    }
-    progress.latest = percent; // a refresh for any reason shows it
-    // Every notification redraws the whole chat: one only at least five points on from the last told (the end at
-    // once), and progress of all downloads together at most every kProgressNotifyGapMs. A step held back is told by
-    // the next one after the gap; the last one by the end's state change, which is never held back.
-    if (percent < 100 && percent - progress.told < 5) {
-      return;
-    }
-    const int64_t now_ms = NowMsLocked();
-    if (last_progress_notify_ms_ && now_ms - *last_progress_notify_ms_ < kProgressNotifyGapMs) {
-      return;
-    }
-    last_progress_notify_ms_ = now_ms;
-    progress.told = percent;
+    notify = SetProgressLocked(key, percent);
   }
-  NotifyProgress(key, percent);
+  if (notify) {
+    NotifyProgress(key, percent);
+  }
+}
+
+bool AttachmentFetchWorkflow::SetProgressLocked(const std::string& key, const int percent) {
+  auto& progress = progress_[key];
+  if (progress.latest == percent) {
+    return false;
+  }
+  progress.latest = percent; // a refresh for any reason shows it
+  // Every notification redraws the whole chat: one only at least five points on from the last told (the end at
+  // once), and progress of all downloads together at most every kProgressNotifyGapMs. A step held back is told by
+  // the next one after the gap; the last one by the end's state change, which is never held back.
+  if (percent < 100 && percent - progress.told < 5) {
+    return false;
+  }
+  const int64_t now_ms = NowMsLocked();
+  if (last_progress_notify_ms_ && now_ms - *last_progress_notify_ms_ < kProgressNotifyGapMs) {
+    return false;
+  }
+  last_progress_notify_ms_ = now_ms;
+  progress.told = percent;
+  return true;
 }
 
 int AttachmentFetchWorkflow::ProgressPercent(const std::string& thread_id,
@@ -1076,28 +1073,61 @@ int AttachmentFetchWorkflow::ProgressPercentForKey(const std::string& key) const
   return found == progress_.end() ? -1 : found->second.latest;
 }
 
-void AttachmentFetchWorkflow::MarkFailed(const std::string& key) {
-  {
-    std::lock_guard lock(mutex_);
-    progress_.erase(key);
-    active_.erase(key);
-    forced_.erase(key);
-    pending_.erase(key);
-    failed_.insert(key);
-  }
-  NotifyChanged();
+bool AttachmentFetchWorkflow::ActiveIsLocked(const std::string& key, const uint64_t token) const {
+  const auto found = active_.find(key);
+  return found != active_.end() && found->second == token;
 }
 
-void AttachmentFetchWorkflow::MarkReady(const std::string& key) {
+void AttachmentFetchWorkflow::StopActiveLocked(const std::string& key) {
+  const auto found = active_.find(key);
+  if (found == active_.end()) {
+    return;
+  }
+  winding_down_.insert_or_assign(key, found->second);
+  active_.erase(found);
+}
+
+bool AttachmentFetchWorkflow::EndTransfer(const Job& job, const TransferEnd end) {
+  const std::string key = JobKey(job);
   {
     std::lock_guard lock(mutex_);
+    if (!ActiveIsLocked(key, job.token)) {
+      return false;
+    }
+    if (end == TransferEnd::FailedSpent && suppression_ && !job.fields.url.empty()) {
+      // Under the lock, with the check: a cancel and a new tap (which clears the suppression) cannot come between.
+      (void)suppression_->Suppress(job.thread_id, job.fields.content_hash);
+    }
     progress_.erase(key);
     active_.erase(key);
     forced_.erase(key);
     pending_.erase(key);
-    failed_.erase(key);
+    if (end == TransferEnd::Ready) {
+      failed_.erase(key);
+    } else {
+      failed_.insert(key);
+    }
   }
   NotifyChanged();
+  return true;
+}
+
+void AttachmentFetchWorkflow::CancelledTransferEnded(const Job& job) {
+  const std::string key = JobKey(job);
+  bool ended = false;
+  {
+    std::lock_guard lock(mutex_);
+    if (const auto found = winding_down_.find(key); found != winding_down_.end() && found->second == job.token) {
+      winding_down_.erase(found);
+      ended = true;
+    }
+    if (!active_.contains(key)) {
+      progress_.erase(key);
+    }
+  }
+  if (ended) {
+    KickDrain(); // a new download of the file may have waited for this end
+  }
 }
 
 void AttachmentFetchWorkflow::MarkPending(const std::string& key) {
@@ -1465,7 +1495,14 @@ void AttachmentFetchWorkflow::ForgetThread(const std::string& thread_id) {
 
 void AttachmentFetchWorkflow::CancelJobsLocked(const std::function<bool(const std::string& key)>& matches) {
   std::erase_if(queue_, [&](const Job& job) { return matches(JobKey(job)); });
-  std::erase_if(active_, [&](const std::string& key) { return matches(key); });
+  for (auto it = active_.begin(); it != active_.end();) {
+    if (!matches(it->first)) {
+      ++it;
+      continue;
+    }
+    winding_down_.insert_or_assign(it->first, it->second); // a new download of it waits for this transfer's end
+    it = active_.erase(it);
+  }
   std::erase_if(forced_, [&](const std::string& key) { return matches(key); });
   std::erase_if(pending_, [&](const std::string& key) { return matches(key); });
   std::erase_if(failed_, [&](const std::string& key) { return matches(key); });
@@ -1693,8 +1730,9 @@ void AttachmentFetchWorkflow::CancelDownload(const std::string& key) {
     forced_.erase(key); // a tapped one is cancelled too
     taken = TakeQueuedLocked([&](const Job& job) { return KeyIs(key, job.thread_id, job.fields.content_hash); });
     // The one running: the same stop as a deleted message's (CancelJobsLocked): its progress callback ends a server
-    // download at the next step, and its finish stores nothing and takes back what it wrote.
-    active_.erase(key);
+    // download at the next step, and its finish stores nothing and takes back what it wrote. A tap on Download meanwhile
+    // waits queued for that end, then asks once.
+    StopActiveLocked(key);
     progress_.erase(key);
     failed_.erase(key);
     waiting_for_network_.erase(key);

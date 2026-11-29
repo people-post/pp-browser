@@ -12,7 +12,9 @@
 #include "common/thread/ThreadRecordTypes.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/sockets/testing/ScriptedHttpServer.h"
+#include "domain/content/LargeTransferLane.h"
 #include "lib/delivery/ChatPayloadCodec.h"
+#include "lib/messaging/AttachmentSuppressionStore.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
 
 #include <atomic>
@@ -64,18 +66,29 @@ protected:
     server_.SetHandler([this](const ScriptedHttpServer::Request& request) {
       std::shared_future<void> hold;
       std::string body;
+      bool fail = false;
       {
         std::lock_guard lock(mutex_);
         hold = holds_[request.target];
         body = bodies_[request.target];
+        if (int& left = fail_next_[request.target]; left > 0) {
+          --left;
+          fail = true;
+        }
       }
       if (hold.valid()) {
         hold.wait();
+      }
+      if (fail) {
+        return ScriptedHttpServer::Reply{.status = 404, .headers = {}, .body = "gone"};
       }
       return ScriptedHttpServer::Reply{.status = 200, .headers = {}, .body = body};
     });
   }
   void TearDown() override {
+    if (lane_) {
+      lane_->Shutdown();
+    }
     AppRuntime::ResumeWorkers();
     AppRuntime::Shutdown();
     // The UI mailbox outlives the runtime and the test: run what this fixture's workflow posted while it is alive.
@@ -153,6 +166,21 @@ protected:
     holds_["/" + name] = release.get_future().share();
     return release;
   }
+  /** The next `count` answers for `name` are a 404 (the relay was reached: one of its downloads spent). */
+  void FailNext(const std::string& name, const int count) {
+    std::lock_guard lock(mutex_);
+    fail_next_["/" + name] = count;
+  }
+  /** Downloads above the direct size run on their own lane, as in the app. */
+  void UseLane() {
+    lane_ = std::make_unique<LargeTransferLane>();
+    workflow_.SetTransferLane(lane_.get());
+  }
+  /** A spent download is suppressed on disk, as in the app (a suppressed file is never Ready). */
+  void UseSuppression() {
+    suppression_ = std::make_unique<AttachmentSuppressionStore>(dir_.string());
+    workflow_.SetSuppressionStore(suppression_.get());
+  }
   /** Waits until the drain has stopped with jobs waiting for the minute (its wake set). */
   bool WakeSet() {
     return WaitFor([&] { return Wakes() == 1u; });
@@ -205,13 +233,18 @@ protected:
   std::map<std::string, ContentRef> fields_;
   std::map<std::string, ThreadMessage> messages_;
   std::map<std::string, std::shared_future<void>> holds_;
+  std::map<std::string, int> fail_next_;
   std::vector<std::pair<int64_t, std::function<void()>>> wakes_;
   ScriptedHttpServer server_; // after what its handler reads: stopped before those go
   std::filesystem::path dir_;
   std::atomic<int64_t> now_ms_{100'000};
   std::atomic<uint64_t> disk_bytes_{0};
+  std::unique_ptr<LargeTransferLane> lane_;
+  std::unique_ptr<AttachmentSuppressionStore> suppression_;
   AttachmentFetchWorkflow workflow_;
 };
+
+constexpr size_t kLarge = static_cast<size_t>(kMaxDirectAttachmentBytes) + 1'000;
 
 TEST_F(DownloadOrderTest, TappedFirstThenOthersThenTheOwnDevices) {
   AppRuntime::PauseWorkers(); // all queued before the drain picks
@@ -607,6 +640,88 @@ TEST_F(DownloadOrderTest, TheNetworkStillGatesALargeOwnDeviceFile) {
   // The drain and its downloads run on the Normal lane (no lane in this fixture): wait for them, not a time.
   ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
   EXPECT_EQ(server_.Requests().size(), 0u);
+}
+
+// --- A cancelled transfer and the download that replaces it (review of 8716fdb68, item 1). ---
+
+/**
+ * A tap on the ring of the file being downloaded, then on Download before the cancelled transfer has ended: the new
+ * download asks the relay only once the old transfer has ended (not two requests at once), and the old one's end
+ * (its bytes, success or failure) touches nothing of the new: it is Ready from the new one, never Failed or suppressed.
+ */
+class ReplacedTransferTest : public DownloadOrderTest {
+protected:
+  /** `by_delete`: cancelled by deleting the message ("delete for me"), and the same file then asked for again. */
+  void Run(const std::string& name, const size_t bytes, const bool old_fails, const bool by_delete = false) {
+    UseSuppression();
+    const ThreadMessage message = File(name, "alice", bytes);
+    std::promise<void> answer = HoldAnswer(name);
+    if (old_fails) {
+      FailNext(name, 1);
+    }
+    workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+    ASSERT_TRUE(WaitFor([&] { return Gets(name) == 1u; })) << "the first transfer has started";
+    if (by_delete) {
+      workflow_.DeleteMessagesMedia("t1", {message}, {});
+    } else {
+      workflow_.CancelDownload(Key(name));
+      EXPECT_EQ(StateOf(name), State::Pending);
+    }
+    workflow_.EnqueueFromMessage("t1", message, /*force=*/true); // Download, while the old transfer still runs
+    EXPECT_EQ(StateOf(name), State::Downloading);
+    EXPECT_TRUE(workflow_.ForcedForTest(Key(name)));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(Gets(name), 1u) << "no second request while the cancelled one runs";
+    answer.set_value(); // the old transfer ends (aborted at its next step, or its answer dropped)
+    ASSERT_TRUE(WaitFor([&] { return StateOf(name) == State::Ready || StateOf(name) == State::Failed; }))
+        << "state " << static_cast<int>(StateOf(name));
+    ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(10)));
+    EXPECT_EQ(StateOf(name), State::Ready) << "stored by the new download, not failed or suppressed by the old";
+    EXPECT_EQ(Gets(name), 2u) << "the old request and exactly one for the new download";
+    EXPECT_FALSE(workflow_.ForcedForTest(Key(name))) << "the tap is done";
+    EXPECT_EQ(workflow_.ProgressPercentForKey(Key(name)), -1) << "no stale percent";
+  }
+};
+
+TEST_F(ReplacedTransferTest, ASmallFileTappedAgainWhileItsCancelledTransferRunsIsFetchedOnceMore) {
+  Run("small", 200'000, /*old_fails=*/false);
+}
+
+TEST_F(ReplacedTransferTest, ASmallFileWhoseCancelledTransferFailsIsStillReadyFromTheNewOne) {
+  Run("small", 200'000, /*old_fails=*/true);
+}
+
+TEST_F(ReplacedTransferTest, ALargeFileTappedAgainWhileItsCancelledTransferRunsIsFetchedOnceMore) {
+  UseLane();
+  Run("large", kLarge, /*old_fails=*/false);
+}
+
+TEST_F(ReplacedTransferTest, ALargeFileWhoseCancelledTransferFailsIsStillReadyFromTheNewOne) {
+  UseLane();
+  Run("large", kLarge, /*old_fails=*/true);
+}
+
+// The same when the message was deleted during the download and the same file is asked for again.
+TEST_F(ReplacedTransferTest, ALargeFileAskedForAgainAfterItsMessageWasDeletedMidDownloadIsFetchedOnceMore) {
+  UseLane();
+  Run("large", kLarge, /*old_fails=*/false, /*by_delete=*/true);
+}
+
+// Cancelled on the lane and not tapped again: when the transfer ends nothing is stored, and it is a Download row.
+TEST_F(DownloadOrderTest, CancellingARunningLargeDownloadStoresNothingAndLeavesADownloadRow) {
+  UseLane();
+  UseSuppression();
+  const ThreadMessage message = File("large", "alice", kLarge);
+  std::promise<void> answer = HoldAnswer("large");
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+  ASSERT_TRUE(WaitFor([&] { return Gets("large") == 1u; }));
+  workflow_.CancelDownload(Key("large"));
+  answer.set_value();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(10)));
+  EXPECT_EQ(StateOf("large"), State::Pending) << "not stored, not failed";
+  EXPECT_EQ(Gets("large"), 1u);
+  EXPECT_FALSE(workflow_.ForcedForTest(Key("large")));
 }
 
 } // namespace

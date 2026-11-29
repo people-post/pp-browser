@@ -143,6 +143,8 @@ public:
   void CancelAutomaticDownloads();
   /** Tests only: queued jobs waiting for the automatic limits from `sender` (empty: from anyone). */
   size_t AwaitingBudgetForTest(const std::string& sender) const;
+  /** Tests only: whether a tap asked for this download and it has not ended yet. */
+  bool ForcedForTest(const std::string& key) const { return IsForced(key); }
 
   /** Before clear-history: tombstone hashes and drop pending queue entries for the thread. */
   Roe<void> PrepareThreadHistoryClear(const std::string& thread_id, IThreadStore& store);
@@ -291,6 +293,8 @@ private:
     bool awaits_budget = false;
     /** Jobs still queued when it started (the `attachment.fetch` metric). */
     size_t queued_behind = 0;
+    /** Given when it starts (DrainQueue): names this transfer in active_, apart from a later one of the same file. */
+    uint64_t token = 0;
   };
   /** What the automatic limits say to one more download by itself. */
   enum class BudgetVerdict { Admitted, DiskFull, OverPace };
@@ -327,8 +331,26 @@ private:
   void EnqueueJob(Job job, bool force);
   void DrainQueue();
   void RunJobAsync(Job job, std::function<void()> on_done);
-  void MarkFailed(const std::string& key);
-  void MarkReady(const std::string& key);
+  /** Whether `token` is the transfer running for `key` (not cancelled, not replaced). */
+  bool ActiveIsLocked(const std::string& key, uint64_t token) const;
+  /** The transfer running for `key` (if any) is cancelled: it winds down, and no new one of the key starts before. */
+  void StopActiveLocked(const std::string& key);
+  enum class TransferEnd {
+    Ready,
+    Failed,
+    /** Failed after the relay answered: one of the file's few downloads is spent, no automatic retry asks again. */
+    FailedSpent,
+  };
+  /**
+   * The transfer `job` ends: when it is still the one running for its key, `end` is recorded (and true returned).
+   * False: it was cancelled; nothing of it is recorded, and the caller takes back what it wrote and then calls
+   * CancelledTransferEnded.
+   */
+  bool EndTransfer(const Job& job, TransferEnd end);
+  /** A cancelled transfer has ended (what it wrote taken back): a new download of its key may start. */
+  void CancelledTransferEnded(const Job& job);
+  /** Records `percent` for `key`; true when a progress notification is due. */
+  bool SetProgressLocked(const std::string& key, int percent);
   /** Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. */
   void CancelJobsLocked(const std::function<bool(const std::string& key)>& matches);
   void MarkPending(const std::string& key);
@@ -395,7 +417,15 @@ private:
   uint64_t dek_generation_ = 0;
   mutable std::mutex mutex_;
   std::vector<Job> queue_;
-  std::unordered_set<std::string> active_;
+  /** Started downloads (in the large-file lane or running): key -> the transfer's token. */
+  std::unordered_map<std::string, uint64_t> active_;
+  /**
+   * Cancelled transfers that have not ended yet (key -> token): a new download of the same file waits queued until the
+   * old transfer has ended, so the relay is never asked twice at once and the old end cannot touch the new.
+   */
+  std::unordered_map<std::string, uint64_t> winding_down_;
+  /** The last transfer token given. */
+  uint64_t last_token_ = 0;
   std::unordered_set<std::string> failed_;
   std::unordered_set<std::string> pending_;
   /**
