@@ -788,6 +788,12 @@ private:
   /** The DHT and directory for the role (the mesh owner's), against the seeds and directory nodes as now. */
   void ConfigureMeshQueries();
   void ApplyDhtFindPeerResult(const std::string& peer_id, const mesh::PeerRoutingRecord& record);
+  /**
+   * The status line's relay health port, bound to the orchestrator just built (its delivery's health) / taken off before
+   * the orchestrator goes (under the status line's lock: a report on another thread in progress finishes first).
+   */
+  void BindLinkStatus();
+  void UnbindLinkStatus();
   /** The messaging objects (orchestrator, groups, actions) over the open stores; the listener told. */
   void BuildMessagingObjects();
   /** Unlock: the relay-capable stack ready to use (built at Initialize; rebuilt after a discard). */
@@ -853,7 +859,8 @@ private:
   KnownPeople& known_people_;
   /**
    * The status line state: the OS network + our preferred relay's health (delivery's LinkStatus, CR029 move 2b), across
-   * messaging sessions; its port resets the orchestrator's health copy. Its grace timer stops at Shutdown.
+   * messaging sessions; its port resets the orchestrator's health copy (bound to each orchestrator while it lives:
+   * BindLinkStatus). Its grace timer stops at Shutdown.
    */
   LinkStatus& link_status_;
 

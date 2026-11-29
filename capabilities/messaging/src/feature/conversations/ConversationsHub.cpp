@@ -135,12 +135,7 @@ ConversationsHub::ConversationsHub(std::unique_ptr<SessionRuntimes> own, Session
   registrations_.SetPorts(ProviderRegistrationsPorts());
   own_account_.SetPorts(OwnAccountPorts());
   known_people_.SetPorts(KnownPeoplePorts());
-  // The status line's relay health and the orchestrator's go back to Unknown together (no callback).
-  link_status_.SetPorts(LinkStatus::Ports{.reset_relay_health = [this]() {
-    if (mesh_messaging_) {
-      mesh_messaging_->ResetBriefRelayHealth();
-    }
-  }});
+  // The status line's port is bound to each orchestrator while it lives (BindLinkStatus / UnbindLinkStatus).
 }
 
 MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
@@ -848,6 +843,7 @@ void ConversationsHub::DiscardMessagingBringUp() {
   if (HubLifecycleListener* listener = Listener()) {
     listener->OnMessagingDropped();
   }
+  UnbindLinkStatus();
   mesh_messaging_.reset();
   messaging_ready_ = false;
   mesh_ready_ = false;
@@ -1392,10 +1388,23 @@ void ConversationsHub::WireMyRelaysHooks() {
   mesh_messaging_->SetOnOwnCardChanged([this](const AccountCard& card) { own_account_.OnOwnCardChanged(card); });
 }
 
+void ConversationsHub::BindLinkStatus() {
+  // The status line's relay health and the orchestrator's go back to Unknown together (no callback). The port holds the
+  // orchestrator's delivery, not the hub: the status line calls it from any thread (the OS monitor's) under its lock.
+  DeliveryHost& delivery = mesh_messaging_->Delivery();
+  link_status_.SetPorts(LinkStatus::Ports{.reset_relay_health = [&delivery]() { delivery.ResetBriefRelayHealth(); }});
+}
+
+void ConversationsHub::UnbindLinkStatus() {
+  // Under the status line's lock: a report in progress (another thread) finishes first, none starts after.
+  link_status_.SetPorts({});
+}
+
 void ConversationsHub::BuildMessagingObjects() {
   mesh_messaging_ =
       std::make_unique<MeshDeliveryOrchestrator>(*store_, *contacts_, *identity_, relays_.Relay(), *inbox_,
                                                  *account_keys_, *psk_store_, *group_roster_, group_invite_gate_.get());
+  BindLinkStatus();
   own_account_.SetCardRelays(); // before the first card is asked for
   // Another relay of ours is polled once it holds our registration.
   mesh_messaging_->SetInboxReady([this](const std::string& origin) {
@@ -3467,6 +3476,7 @@ void ConversationsHub::Shutdown() {
     peer_cards_->SetOnDevicesAdded(nullptr);
   }
   // Destroy P2P before groups — P2P held a non-owning Groups pointer.
+  UnbindLinkStatus();
   mesh_messaging_.reset();
   // Nothing receives any more: the pricing families may let go of their stores.
   system_controls_.Unbind(kInitiationBillingFamily);

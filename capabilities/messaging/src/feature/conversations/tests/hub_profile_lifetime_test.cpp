@@ -15,8 +15,10 @@
 
 #include <gtest/gtest.h>
 #include <filesystem>
+#include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 #include "common/PbrCompat.h"
 
@@ -407,6 +409,44 @@ TEST_F(HubProfileLifetimeTest, ThePaymentPromiseFamilyChecksSignaturesWithTheSes
   ASSERT_TRUE(pending);
   EXPECT_EQ(pending->size(), 1u);
   Close();
+}
+
+// The status line (LinkStatus, any thread: the OS monitor's report) resets the orchestrator's relay health through its
+// port. The port is bound to the orchestrator while it lives and taken off (under the status line's lock, which a
+// report in progress holds) before it goes: it never reads the hub's orchestrator pointer from another thread.
+TEST_F(HubProfileLifetimeTest, TheStatusLinesHealthPortIsBoundToTheOrchestratorOnlyWhileItLives) {
+  EXPECT_FALSE(runtimes_.link_status.RelayHealthBound()) << "no messaging yet";
+  ASSERT_TRUE(Open());
+  EXPECT_TRUE(runtimes_.link_status.RelayHealthBound());
+  runtimes_.link_status.NewSession(); // resets the orchestrator's copy through the port
+  EXPECT_EQ(hub_->MeshMessaging().BriefRelayHealth(), MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown);
+  hub_->Shutdown();
+  EXPECT_FALSE(runtimes_.link_status.RelayHealthBound()) << "taken off before the orchestrator went";
+  runtimes_.link_status.NewSession(); // reaches nothing
+  runtimes_.link_status.Stop();
+  runtimes_.CloseProfile();
+  profile_.reset();
+}
+
+// The same under load: the OS network flaps on another thread while the profile opens and closes (messaging built and
+// dropped each time). Before, the port read the hub's orchestrator pointer unlocked while the hub's thread reset it.
+TEST_F(HubProfileLifetimeTest, NetworkReportsOnAnotherThreadWhileMessagingIsBuiltAndDropped) {
+  std::atomic<bool> stop{false};
+  std::thread monitor([this, &stop]() {
+    bool linked = false;
+    while (!stop.load()) {
+      runtimes_.link_status.OnNetwork(linked); // an outage resets the relay health through the port
+      linked = !linked;
+    }
+  });
+  for (int i = 0; i < 20; ++i) {
+    ASSERT_TRUE(Open());
+    Close();
+  }
+  stop.store(true);
+  monitor.join();
+  runtimes_.link_status.Stop();
+  EXPECT_FALSE(runtimes_.link_status.RelayHealthBound());
 }
 
 TEST(HubAloneTest, AHubBuiltAloneOwnsItsRuntimesAndOpensTheirProfilePartItself) {

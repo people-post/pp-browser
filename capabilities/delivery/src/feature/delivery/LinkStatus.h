@@ -36,7 +36,10 @@ public:
   using Scheduler = std::function<void(std::chrono::milliseconds, std::function<void()>)>;
   static constexpr std::chrono::milliseconds kUnknownGrace{5000};
 
-  /** What the owner answers for it. Set once (SetPorts), before anything is reported; a port not set does nothing. */
+  /**
+   * What the owner answers for it (SetPorts: before anything is reported, again when its source changes); a port not set
+   * does nothing. SetPorts takes the lock a report holds while it calls a port: once it returns, the old ports never run.
+   */
   struct Ports {
     /**
      * The relay health's source forgets its last result too (DeliveryHost::ResetBriefRelayHealth: no callback), so the
@@ -50,6 +53,8 @@ public:
   LinkStatus& operator=(const LinkStatus&) = delete;
 
   void SetPorts(Ports ports);
+  /** Whether a relay health source is bound now (Ports::reset_relay_health set: the owner's messaging is up). Any thread. */
+  bool RelayHealthBound() const;
   /** Fires on a change only (any thread); nullptr clears it. Set before the network is watched. */
   void SetOnChanged(std::function<void(State)> callback);
   State Current() const;
