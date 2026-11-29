@@ -55,6 +55,7 @@
 #include "lib/messaging/GroupTypes.h"
 #include "lib/delivery/SendRelayOptions.h"
 #include "domain/attachments/AttachmentClient.h"
+#include "domain/content/RelayFileTransfer.h"
 #include "lib/net/BlobQuota.h"
 #include "lib/net/HttpClient.h"
 #include "lib/net/OrgBackendClientsImpl.h"
@@ -3219,7 +3220,7 @@ void ConversationsHub::DeleteUploadedCopy(const ThreadMessage& message) {
   if (!identity || identity->account_id.empty()) {
     return;
   }
-  if (auto removed = DeleteUploadedAttachmentCopy(*blob, identity->account_id, fields->url); !removed) {
+  if (auto removed = DeleteRelayFileCopy(*blob, identity->account_id, fields->url); !removed) {
     // The copy expires on its own (7 days); the detail names the blob id, never the link.
     log().warning << "uploaded copy not deleted: " << AppError::Log(removed.error());
   }

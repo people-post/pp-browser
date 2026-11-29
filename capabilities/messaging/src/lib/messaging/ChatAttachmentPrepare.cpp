@@ -1,7 +1,6 @@
 #include "lib/messaging/ChatAttachmentPrepare.h"
 
-#include "lib/content/AttachmentContentCipher.h"
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "lib/content/SealedContent.h"
 #include "lib/messaging/AttachmentCache.h"
 
 #include "common/PbrCompat.h"
@@ -18,27 +17,16 @@ Roe<PreparedChatAttachment> PrepareChatAttachmentFromBytes(const std::vector<uin
     return Error("Attachment is over the size limit");
   }
 
-  auto content_key = AttachmentContentCipher::GenerateContentKey();
-  if (!content_key) {
-    return content_key.error();
-  }
-  auto encrypted = AttachmentContentCipher::Encrypt(*content_key, plaintext);
-  if (!encrypted) {
-    return encrypted.error();
-  }
-  auto content_hash = AttachmentContentHash(plaintext);
-  if (!content_hash) {
-    return content_hash.error();
+  auto sealed = SealContent(plaintext);
+  if (!sealed) {
+    return sealed.error();
   }
 
   PreparedChatAttachment prepared;
+  prepared.fields = std::move(sealed->ref);
   prepared.fields.filename = filename.empty() ? "attachment" : filename;
   prepared.fields.mime = mime.empty() ? AttachmentMimeFromFilename(prepared.fields.filename) : mime;
-  prepared.fields.byte_length = plaintext.size();
-  prepared.fields.content_hash = *content_hash;
-  prepared.fields.content_key = *content_key;
-  prepared.fields.blob_nonce = encrypted->nonce;
-  prepared.ciphertext = std::move(encrypted->ciphertext); // no second copy
+  prepared.ciphertext = std::move(sealed->ciphertext); // no second copy
   return prepared;
 }
 

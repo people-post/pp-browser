@@ -1,6 +1,7 @@
 #include "domain/attachments/AttachmentClient.h"
 
 #include "domain/attachments/ChatBlobRequest.h"
+#include "domain/content/RelayFileTransfer.h"
 #include "domain/content/RelayFileUrl.h"
 #include "lib/content/AttachmentContentCipher.h"
 #include "common/runtime/AppRuntime.h"
@@ -84,20 +85,6 @@ Error NoteDirectFailed(Error server_error) {
   return server_error;
 }
 
-Roe<ContentRef> UploadPreparedToRelay(IBlobClient& blob, const std::string& account_id,
-                                      const PreparedChatAttachment& prepared) {
-  const BackgroundActivity background("attachment upload");
-  const std::string body(reinterpret_cast<const char*>(prepared.ciphertext.data()), prepared.ciphertext.size());
-  auto uploaded = UploadRelayFileBytes(blob, account_id, body);
-  if (!uploaded) {
-    return uploaded.error();
-  }
-
-  ContentRef fields = prepared.fields;
-  fields.url = uploaded->url;
-  return fields;
-}
-
 /**
  * The person's cancel (`options.cancelled`): the upload's progress answers "stop" from then on, and whatever result
  * comes after it becomes "cancelled": the staged copy (if any) is removed and a server copy deleted, so the caller
@@ -125,7 +112,7 @@ bool HonourCancel(const std::shared_ptr<IBlobClient>& blob, const std::string& r
       store->Remove(record_id);
     }
     if (result && !resuming) {
-      (void)DeleteUploadedAttachmentCopy(*blob, relay_id, result->url); // uploaded before the cancel landed
+      (void)DeleteRelayFileCopy(*blob, relay_id, result->url); // uploaded before the cancel landed
     }
     finish(Error("Attachment send cancelled"));
   };
@@ -349,26 +336,6 @@ void DeliverStaged(const std::shared_ptr<IBlobClient>& blob, IdentityStore& iden
 
 } // namespace
 
-Roe<void> DeleteUploadedAttachmentCopy(IBlobClient& blob, const std::string& account_id, const std::string& url) {
-  if (url.empty()) {
-    return {}; // sent peer-direct: nothing on the server
-  }
-  const std::string blob_id = RelayFileUrl::BlobIdOf(url);
-  if (blob_id.empty()) {
-    // An old CDN link: nothing this account can delete through the files relay.
-    logging::getLogger("AttachmentClient").info << "uploaded copy skipped: not a relay file link";
-    return {};
-  }
-  auto deleted = DeleteRelayFile(blob, account_id, blob_id);
-  if (!deleted && !(AppError::CategoryOf(deleted.error()) == ErrorCategory::Blob &&
-                    deleted.error().code == static_cast<int32_t>(Err::Blob::Expired))) {
-    Error failed = deleted.error(); // its own code (network, rate limit, ...), with the id for the log
-    failed.message = "blob=" + blob_id + " " + failed.message;
-    return failed;
-  }
-  return {}; // deleted, or already gone
-}
-
 uint64_t AttachmentQuotaNeededBytes(const Error& quota_error) {
   const uint64_t asked = RelayFileQuotaNeededBytes(quota_error);
   // No size in the error: free enough for the largest attachment this client sends.
@@ -442,32 +409,32 @@ void UploadChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore&
     // the callback (a moved-from copy there once made every direct push fail on "invalid content hash").
     const std::string relay_id = *account_id;
     const auto prepared_shared = std::make_shared<PreparedChatAttachment>(std::move(*prepared));
-    TryPeerPushAsync(*prepared_shared, identity, options,
-                     [blob, relay_id, prepared_shared, finish](Roe<void> pushed) mutable {
-                       auto continue_result = [blob, relay_id, prepared_shared, finish = std::move(finish),
-                                               pushed = std::move(pushed)]() mutable {
-                         if (pushed) {
-                           finish(prepared_shared->fields);
-                           return;
-                         }
-                         LogDirectPushFailed(prepared_shared->fields.byte_length, pushed.error());
-                         auto uploaded = UploadPreparedToRelay(*blob, relay_id, *prepared_shared);
-                         if (!uploaded) {
-                           finish(NoteDirectFailed(uploaded.error()));
-                           return;
-                         }
-                         finish(std::move(uploaded));
-                       };
-                       if (AppRuntime::IsRunning()) {
-                         AppRuntime::PostWorkerNormal(std::move(continue_result));
-                       } else {
-                         continue_result();
-                       }
-                     });
+    TryPeerPushAsync(
+        *prepared_shared, identity, options, [blob, relay_id, prepared_shared, finish](Roe<void> pushed) mutable {
+          auto continue_result = [blob, relay_id, prepared_shared, finish = std::move(finish),
+                                  pushed = std::move(pushed)]() mutable {
+            if (pushed) {
+              finish(prepared_shared->fields);
+              return;
+            }
+            LogDirectPushFailed(prepared_shared->fields.byte_length, pushed.error());
+            auto uploaded = UploadSealedToRelay(*blob, relay_id, prepared_shared->fields, prepared_shared->ciphertext);
+            if (!uploaded) {
+              finish(NoteDirectFailed(uploaded.error()));
+              return;
+            }
+            finish(std::move(uploaded));
+          };
+          if (AppRuntime::IsRunning()) {
+            AppRuntime::PostWorkerNormal(std::move(continue_result));
+          } else {
+            continue_result();
+          }
+        });
     return;
   }
 
-  finish(UploadPreparedToRelay(*blob, *account_id, *prepared));
+  finish(UploadSealedToRelay(*blob, *account_id, prepared->fields, prepared->ciphertext));
 }
 
 void ResumeChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,

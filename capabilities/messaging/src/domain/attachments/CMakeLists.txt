@@ -1,9 +1,11 @@
 include(PpBrowserDomain)
 
 # Chat attachments for any feature: the peer-direct blob request and its mesh transport
-# (`/pp/blob/1.0.0`, AmpChatBlobTransport), the CDN upload / fetch clients, background fetch +
-# decrypt (AttachmentFetchWorkflow), and the content store binding (AttachmentContent → lib/content).
-# Relay files and the large-transfer lanes are content's (domain/content, CR029).
+# (`/pp/blob/1.0.0`, AmpChatBlobTransport), sending one (a direct push raced with the server upload,
+# staging and resume: AttachmentClient), fetching one (pending → peer → server: AttachmentFetch),
+# background fetch + decrypt (AttachmentFetchWorkflow), and the content store binding (AttachmentContent
+# → lib/content). Sealing, relay files (upload, download, delete), the large-transfer lanes and the
+# transfer metric are content's (lib/content, domain/content; capability-repos CR029).
 pp_browser_add_domain_library(pp_domain_attachments
   SOURCES
     AmpChatBlobTransport.cpp

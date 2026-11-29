@@ -526,7 +526,7 @@ public:
   /** The messaging session ended or a new one starts: a registration signal already posted is dropped on the UI thread. */
   void InvalidateRelayRegistrationSignals();
   AttachmentFetchWorkflow& Attachments();
-  /** Our uploaded relay copy of an attachment message, if any (DeleteUploadedAttachmentCopy); a failure is logged. */
+  /** Our uploaded relay copy of an attachment message, if any (DeleteRelayFileCopy); a failure is logged. */
   void DeleteUploadedCopy(const ThreadMessage& message);
   std::string ContactIconLocalPath(const Contact& contact);
   std::string IdentityIconLocalPath(const std::string& identity);

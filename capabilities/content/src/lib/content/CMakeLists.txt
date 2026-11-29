@@ -8,7 +8,9 @@ pp_browser_add_lib_library(pp_lib_content
     CasLibrary.cpp
     CasStore.cpp
     PrivateContent.cpp
+    SealedContent.cpp
   PUBLIC_LIBS
+    pp_content_common
     pp_foundation_error
     pp_foundation_crypto
     sodium)
