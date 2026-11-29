@@ -121,7 +121,7 @@ struct Collect : pbr::logging::Handler {
 TEST(OwnDevicesTest, ANameNeverReachesALogOrAMetricOnTheWayToTheView) {
   LoadLocales();
   auto capture = std::make_shared<Collect>();
-  for (const char* channel : {"Metrics", "Settings", "AccountLocker", "ConversationsHub"}) {
+  for (const char* channel : {"Metrics", "Settings", "AccountLocker", "ConversationsHub", "OurRelays"}) {
     pbr::logging::getLogger(channel).addHandler(capture);
   }
   const pbr::OwnDevicesView view = pbr::OwnDevicesViewFor({"self", "other"}, "self", false,
