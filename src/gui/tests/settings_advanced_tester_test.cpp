@@ -27,11 +27,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace pbr {
@@ -153,6 +156,27 @@ protected:
     context->Update();
   }
   std::string Text(const char* id) { return document->GetElementById(id)->GetInnerRML().c_str(); }
+  /**
+   * Runs the workers and the UI until `done` holds, at most `budget` (TEST_STRATEGY § Deterministic tests): a click
+   * can be several hops (a worker, its reply on the UI, which posts the next worker task), and one drain waits only for
+   * the work queued before it began.
+   */
+  bool RunUntil(const std::function<bool()>& done,
+                const std::chrono::milliseconds budget = std::chrono::milliseconds(5000)) {
+    const auto deadline = std::chrono::steady_clock::now() + budget;
+    while (true) {
+      AppRuntime::DrainWorkersThenUI();
+      AppRuntime::RunUITasks();
+      context->Update();
+      if (done()) {
+        return true;
+      }
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return false;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
   std::vector<std::string> ServiceIds() {
     std::vector<std::string> ids;
     for (const SettingsChoicePage::Option& option : settings.BackendChoiceOptions()) {
@@ -580,7 +604,7 @@ TEST_F(SettingsAdvancedSubpageTest, ATapOnTheHelpMarkInTheTransferRowDoesNotOpen
 // M027: the reply shows only once the person said the new device shows the same digits, and goes when the page is left.
 TEST_F(SettingsAdvancedSubpageTest, TheLinkReplyShowsAfterTheDigitsMatchAndGoesWhenThePageIsLeft) {
   AppRuntime::Initialize();
-  int sealed = 0;
+  std::atomic<int> sealed = 0; // counted on the worker that seals
   commands.scan_link_offer = [](std::function<void(std::string)> done) { done("offer"); };
   commands.link_offer_code = [](const std::string& offer) -> Roe<std::string> {
     EXPECT_EQ(offer, "offer");
@@ -610,18 +634,15 @@ TEST_F(SettingsAdvancedSubpageTest, TheLinkReplyShowsAfterTheDigitsMatchAndGoesW
 
   accept = false;
   Click("copy_code");
-  AppRuntime::DrainWorkersThenUI();
-  AppRuntime::RunUITasks();
-  context->Update();
+  ASSERT_TRUE(RunUntil([&] { return confirms == 1; })) << "the digits are asked about";
   EXPECT_EQ(confirms, 1);
   EXPECT_EQ(sealed, 0) << "digits not confirmed: nothing sealed";
   EXPECT_EQ(Text("copied"), "0") << "a cancelled check leaves the buttons";
 
   accept = true;
   Click("copy_code");
-  AppRuntime::DrainWorkersThenUI();
-  AppRuntime::RunUITasks();
-  context->Update();
+  // Two hops: the code on a worker, the check on the UI, then the seal on a worker and its reply on the UI.
+  ASSERT_TRUE(RunUntil([&] { return sealed.load() == 1 && Text("copied") == "1"; }));
   EXPECT_EQ(sealed, 1);
   EXPECT_EQ(Text("copied"), "1");
 
