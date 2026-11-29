@@ -30,8 +30,10 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <cstdlib>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/crypto/ProfileUnlockGate.h"
@@ -439,6 +441,29 @@ void ReportIoLockInSdlWatch() {
 #endif
 }
 
+#if !defined(NDEBUG)
+/**
+ * Debug builds: each place a thread off the mesh's io lane still waits for its turn (#816, step 5), logged the first
+ * time and then at each power of two, with its count. Setup and teardown calls are marked and not told; this lists
+ * what is left. Runs before the lock is taken, on any thread: it takes no lock but its own.
+ */
+void ReportOffLaneLock(const pp::amp::IoLaneMutex::CallSite where) {
+  static std::mutex mu;
+  static std::unordered_map<std::string, uint64_t> seen;
+  const std::string site =
+      where.file != nullptr ? std::string(where.file) + ":" + std::to_string(where.line) : "a call inside Amp";
+  uint64_t count = 0;
+  {
+    std::lock_guard lock(mu);
+    count = ++seen[site];
+  }
+  if ((count & (count - 1)) == 0) {
+    logging::getLogger("Mesh.Lane").warning << "off-lane io lock (" << count << "x): " << site
+                                            << " waits for the lane's turn (#816)";
+  }
+}
+#endif
+
 } // namespace
 
 Application::Application() {
@@ -448,6 +473,9 @@ Application::Application() {
   AppRuntime::Initialize(runtime);
   // #816: nothing inside SDL's event watches may wait for the mesh's io lane.
   pp::amp::IoLaneMutex::SetLockProbe(&SdlEventWatchScope::Inside, &ReportIoLockInSdlWatch);
+#if !defined(NDEBUG)
+  pp::amp::IoLaneMutex::SetOffLaneReporter(&ReportOffLaneLock); // what still waits for the lane (#816 step 5)
+#endif
   secrets_ = std::make_unique<ProfileSecretsEngine>();
   // Registered before Bootstrap so a PIN-from-environment unlock reaches it too; main() applies the
   // secrets once the SessionStore exists, and the callback covers every later unlock.
@@ -526,6 +554,7 @@ Application::Application() {
 
 Application::~Application() {
   pp::amp::IoLaneMutex::SetLockProbe(nullptr, nullptr);
+  pp::amp::IoLaneMutex::SetOffLaneReporter(nullptr);
   PendingNotificationTap::Instance().SetRecordedHandler(nullptr);
   EmojiPickerController::ClearInstance();
   PeoplePickerController::ClearInstance();
