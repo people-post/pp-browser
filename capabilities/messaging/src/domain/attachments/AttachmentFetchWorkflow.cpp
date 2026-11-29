@@ -1969,8 +1969,10 @@ void AttachmentFetchWorkflow::RequestDownload(const std::string& thread_id, cons
       std::lock_guard lock(mutex_);
       if (deleting_.contains(AttachmentHashHex(fields->content_hash))) {
         // Asked for while its bytes are being deleted: done right after, so the delete cannot suppress it again.
-        deferred_requests_.push_back(
-            DeferredRequest{.thread_id = thread_id, .message_id = message_id, .store = &store});
+        deferred_requests_.push_back(DeferredRequest{.thread_id = thread_id,
+                                                     .message_id = message_id,
+                                                     .store = &store,
+                                                     .key = JobKey(thread_id, fields->content_hash)});
         return;
       }
     }
@@ -1996,6 +1998,11 @@ void AttachmentFetchWorkflow::CancelDownload(const std::string& key) {
     std::lock_guard lock(mutex_);
     forced_.erase(key); // a tapped one is cancelled too
     taken = TakeQueuedLocked([&](const Job& job) { return KeyIs(key, job.thread_id, job.fields.content_hash); });
+    // One asked for while its bytes are being deleted waits for that delete: it goes too (tapped or not).
+    std::erase_if(deferred_requests_, [&](const DeferredRequest& request) { return request.key == key; });
+    std::erase_if(deferred_jobs_, [&](const std::pair<Job, bool>& deferred) {
+      return KeyIs(key, deferred.first.thread_id, deferred.first.fields.content_hash);
+    });
     // The one running: the same stop as a deleted message's (CancelJobsLocked): its progress callback ends a server
     // download at the next step, and its finish stores nothing and takes back what it wrote. A tap on Download meanwhile
     // waits queued for that end (or its bound), then asks once; other files do not wait for it.
@@ -2029,6 +2036,18 @@ void AttachmentFetchWorkflow::CancelQueuedFromSender(const std::string& sender) 
       pending_.insert(key);
       throttled_.insert(key);
     }
+    // Those that came by themselves while their bytes were being deleted (waiting for that delete) go the same way.
+    std::erase_if(deferred_jobs_, [&](const std::pair<Job, bool>& deferred) {
+      const auto& [job, force] = deferred;
+      if (force || job.sender != sender) {
+        return false;
+      }
+      const std::string key = JobKey(job);
+      pending_.insert(key);
+      throttled_.insert(key);
+      dropped_waiting = true;
+      return true;
+    });
     // Those waiting for a network that allows them go the same way (they were never charged).
     for (auto it = waiting_for_network_.begin(); it != waiting_for_network_.end();) {
       if (it->second.sender != sender) {
@@ -2058,6 +2077,8 @@ void AttachmentFetchWorkflow::CancelAutomaticDownloads() {
     budget_wake_pending_ = false;
     timer = std::exchange(budget_wake_timer_, 0);
     taken = TakeQueuedLocked([](const Job&) { return true; });
+    // Those that came by themselves while their bytes were being deleted go too, unmarked (nothing charged yet).
+    std::erase_if(deferred_jobs_, [](const std::pair<Job, bool>& deferred) { return !deferred.second; });
     // Those waiting for a network that allows them go too, unmarked: the chat's look after the unlock records them again.
     for (const auto& [key, job] : waiting_for_network_) {
       pending_.erase(key);

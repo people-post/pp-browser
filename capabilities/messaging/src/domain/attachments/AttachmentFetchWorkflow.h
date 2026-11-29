@@ -128,10 +128,10 @@ public:
   void EnsureThreadQueued(const std::string& thread_id, IThreadStore& store);
 
   /**
-   * The person tapped a download's ring: a queued one leaves the queue (its automatic limits given back); the one
-   * running is stopped as a deleted message's is (a server download at its next progress step, a peer's answer dropped
-   * when it comes, what was written taken back). Either way a Download row that no later look queues again: only a tap
-   * on Download (RequestDownload) starts it.
+   * The person tapped a download's ring: a queued one, or one waiting for a delete of its bytes (DeleteLocalAttachments),
+   * leaves the queue (its automatic limits given back); the one running is stopped as a deleted message's is (a server
+   * download at its next progress step, a peer's answer dropped when it comes, what was written taken back). Either way
+   * a Download row that no later look queues again: only a tap on Download (RequestDownload) starts it.
    */
   void CancelDownload(const std::string& key);
   /**
@@ -561,6 +561,8 @@ private:
     std::string thread_id;
     std::string message_id;
     IThreadStore* store = nullptr;
+    /** JobKey of the file asked for (CancelDownload drops the request). */
+    std::string key;
   };
   std::vector<DeferredRequest> deferred_requests_;
   /** Under mutex_: hex → sends in flight using those bytes (AcquireBytesForSend). */

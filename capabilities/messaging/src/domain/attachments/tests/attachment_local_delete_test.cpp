@@ -570,6 +570,85 @@ TEST_F(CancelledWriteTest, ASendOfTheSameBytesDuringTheCancelledWriteKeepsThem) 
   EXPECT_EQ(StateIn("C", photo.fields), State::Ready);
 }
 
+// --- A download asked for while its bytes are being deleted, then cancelled (review item 4) -------------------------
+
+/** A delete of A's copy of `file` held at its first step (a grid thumbnail of it is being made) until Finish. */
+class ParkedDownloadTest : public AttachmentLocalDeleteTest {
+protected:
+  void TearDown() override {
+    Finish();
+    AttachmentLocalDeleteTest::TearDown();
+  }
+  void StartHeldDelete(const File& file) {
+    auto released = release_.get_future().share();
+    SetAttachmentPlatform(
+        {.image_thumbnail_jpeg = [this, released](const std::vector<uint8_t>&, int) -> Roe<std::vector<uint8_t>> {
+          if (calls_.fetch_add(1) == 0) {
+            entered_.set_value();
+          }
+          released.wait();
+          return std::vector<uint8_t>(64, 0xd8);
+        }});
+    workflow_->RequestGridThumbnail("A", file.fields.content_hash, file.fields.mime, 1);
+    ASSERT_EQ(entered_.get_future().wait_for(std::chrono::seconds(5)), std::future_status::ready);
+    deleter_ = std::thread([this, hash = file.fields.content_hash] { Delete({{"A", hash}}); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the delete has marked the bytes and waits
+  }
+  void Finish() {
+    if (!finished_) {
+      finished_ = true;
+      release_.set_value();
+      if (deleter_.joinable()) {
+        deleter_.join();
+      }
+    }
+    ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  }
+  std::atomic<int> calls_{0};
+  std::promise<void> entered_;
+  std::promise<void> release_;
+  std::thread deleter_;
+  bool finished_ = false;
+};
+
+// A tap on Download during the delete waits for it; a tap on the ring meanwhile cancels that waiting download too.
+TEST_F(ParkedDownloadTest, ATapOnDownloadDuringADeleteThenOnTheRingDownloadsNothing) {
+  const File photo = MakeFile("parked", 3000);
+  Keep(photo);
+  Post("A", "a1", photo.fields);
+  StartHeldDelete(photo);
+  workflow_->RequestDownload("A", "a1", threads_);
+  workflow_->CancelDownload(workflow_->JobKeyFor("A", photo.fields.content_hash));
+  Finish();
+  EXPECT_EQ(Gets("parked"), 0u) << "the cancelled download ran once the delete was done";
+  EXPECT_EQ(StateIn("A", photo.fields), State::Pending);
+}
+
+// A file arriving from a contact during the delete waits for it; the contact removed meanwhile: it never comes.
+TEST_F(ParkedDownloadTest, AFileWaitingForADeleteFromAContactRemovedMeanwhileDoesNotCome) {
+  const File photo = MakeFile("from_bob", 3000);
+  Keep(photo);
+  Post("A", "a1", photo.fields);
+  StartHeldDelete(photo);
+  workflow_->EnqueueFromMessage("B", Message("B", "b1", photo.fields, "bob")); // comes by itself (small)
+  workflow_->CancelQueuedFromSender("bob");
+  Finish();
+  EXPECT_EQ(Gets("from_bob"), 0u) << "the removed contact's file came once the delete was done";
+  EXPECT_EQ(StateIn("B", photo.fields), State::Pending) << "a Download row";
+}
+
+// The same at sign-out or a hub shutdown (CancelAutomaticDownloads): a file that came by itself does not start then.
+TEST_F(ParkedDownloadTest, AFileWaitingForADeleteIsDroppedWithTheOtherAutomaticDownloads) {
+  const File photo = MakeFile("auto", 3000);
+  Keep(photo);
+  Post("A", "a1", photo.fields);
+  StartHeldDelete(photo);
+  workflow_->EnqueueFromMessage("B", Message("B", "b1", photo.fields, "bob"));
+  workflow_->CancelAutomaticDownloads();
+  Finish();
+  EXPECT_EQ(Gets("auto"), 0u);
+}
+
 // --- The storage grid's thumbnails --------------------------------------------------------------------------------
 
 TEST_F(AttachmentLocalDeleteTest, GridThumbnailsAreMadeOnlyForTheCellsAskedFor) {
