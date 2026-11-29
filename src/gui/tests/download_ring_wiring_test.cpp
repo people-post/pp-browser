@@ -69,6 +69,27 @@ TEST(DownloadRingWiring, TheControllerListensForProgressAndRedrawsTheTouchedRing
   EXPECT_TRUE(Has(after, "AttachmentProgressForKey")) << "the true value, not the one that was drawn";
 }
 
+TEST(DownloadRingWiring, ATapOnlyNotesTheCardAndTheDrawHappensInAPostedTaskAfterTheClickHasFinished) {
+  // The tapped button lives in the markup the redraw replaces: drawing inside the click's dispatch freed its
+  // data-event-click controller while it ran (macOS crash, 2026-11-29).
+  const std::string show = Body(kController, "void ChatController::ShowDownloadCard(");
+  EXPECT_TRUE(Has(show, "download_rings_.NoteTapped("));
+  EXPECT_TRUE(Has(show, "AppRuntime::PostUI("));
+  EXPECT_TRUE(Has(show, "chat_window_alive_")) << "a destroyed controller draws nothing";
+  EXPECT_TRUE(Has(show, "download_rings_.ShowNoted("));
+  const size_t post = show.find("AppRuntime::PostUI(");
+  EXPECT_EQ(show.substr(0, post).find("ShowNoted("), std::string::npos)
+      << "not drawn before the post, i.e. in the click";
+  EXPECT_EQ(show.find("ShowTapped("), std::string::npos);
+  for (const char* handler :
+       {"void ChatController::DownloadAttachment(", "void ChatController::CancelAttachmentDownload(",
+        "void ChatController::RetryAttachmentDownload("}) {
+    const std::string body = Body(kController, handler);
+    EXPECT_TRUE(Has(body, "ShowDownloadCard(")) << handler;
+    EXPECT_FALSE(Has(body, "ShowNoted(") || Has(body, "ShowTapped(") || Has(body, "SetInnerRML")) << handler;
+  }
+}
+
 TEST(DownloadRingWiring, ProgressOnlyReachesTheChatByTheNarrowCallbackNotTheMessagesRefresh) {
   const std::string hub = Source(kHub);
   const size_t start = hub.find("attachment_downloads_->SetOnChanged(");
@@ -105,7 +126,7 @@ TEST(DownloadRingWiring, ATapOnTheRingDownloadOrRetryRedrawsItsCardsAndNoRow) {
     }
   }
   const std::string show = Body(kController, "void ChatController::ShowDownloadCard(");
-  EXPECT_TRUE(Has(show, "download_rings_.ShowTapped(context_->GetDocument(0), message_id"));
+  EXPECT_TRUE(Has(show, "download_rings_.ShowNoted("));
   for (const char* forbidden : {"SyncDisplayFromThread", "RefreshFromMessaging", "Dirty", "chat_.messages", "scroller_",
                                 "BuildMessageRows", "GetMessagesPage", "Rows(", "facade_"}) {
     EXPECT_FALSE(Has(show, forbidden)) << "no " << forbidden;

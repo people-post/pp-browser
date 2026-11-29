@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace ui {
 class Element;
@@ -44,6 +45,15 @@ public:
    */
   int ShowTapped(ui::Element* root, const std::string& message_id,
                  const std::function<std::optional<CardState>()>& state_of);
+  /**
+   * The tap handlers run inside the click's dispatch, and the tapped button (with the controller of its data-event-click)
+   * is inside the card's markup: replacing that markup there frees the controller while it is still running. So a
+   * handler only NoteTapped (true: the caller must schedule ShowNoted for after the dispatch, once per batch), and
+   * ShowNoted, run after the dispatch has unwound, draws each noted message's card(s) with ShowTapped. `root` null:
+   * the chat is not showing, the notes are dropped. Returns the cards changed.
+   */
+  bool NoteTapped(const std::string& message_id);
+  int ShowNoted(ui::Element* root, const std::function<std::optional<CardState>(const std::string&)>& state_of);
   /** After a full sync's layout: the cards drawn by ShowTapped show the true state again (see the class comment). */
   void RedrawCards(ui::Element* root,
                    const std::function<std::optional<CardState>(const std::string& message_id)>& state_of);
@@ -60,6 +70,8 @@ private:
   std::set<std::string> touched_;
   /** The files whose cards ShowTapped drew, each with the message that was tapped. */
   std::map<std::string, std::string> touched_cards_;
+  /** The messages tapped inside the current dispatch, drawn by ShowNoted afterwards (in tap order, none twice). */
+  std::vector<std::string> noted_;
   bool redraw_due_ = false;
 };
 

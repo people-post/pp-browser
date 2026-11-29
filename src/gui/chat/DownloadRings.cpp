@@ -103,6 +103,25 @@ int DownloadRings::ShowTapped(ui::Element* root, const std::string& message_id,
   return DrawCards(root, key, *face);
 }
 
+bool DownloadRings::NoteTapped(const std::string& message_id) {
+  const bool first = noted_.empty();
+  if (std::find(noted_.begin(), noted_.end(), message_id) == noted_.end()) {
+    noted_.push_back(message_id);
+  }
+  return first;
+}
+
+int DownloadRings::ShowNoted(ui::Element* root,
+                             const std::function<std::optional<CardState>(const std::string&)>& state_of) {
+  std::vector<std::string> noted;
+  noted.swap(noted_);
+  int changed = 0;
+  for (const std::string& message_id : noted) {
+    changed += ShowTapped(root, message_id, [&]() { return state_of(message_id); });
+  }
+  return changed;
+}
+
 void DownloadRings::RedrawCards(ui::Element* root,
                                 const std::function<std::optional<CardState>(const std::string&)>& state_of) {
   std::map<std::string, std::string> cards;

@@ -5,6 +5,7 @@
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/chat/DownloadRings.h"
 #include "gui/chat/TranscriptRml.h"
+#include "gui/shell/DataModelHost.h"
 #include "lib/ai/StructuredTextParser.h"
 #include "common/Utilities.h"
 #include "lib/delivery/ChatPayloadCodec.h"
@@ -162,6 +163,7 @@ protected:
     ASSERT_NE(context, nullptr);
   }
   void TearDown() override {
+    DataModelHost::Instance().Clear();
     if (context) {
       ui::RemoveContext("download-ring-test");
     }
@@ -179,7 +181,9 @@ protected:
     const std::string rml =
         "<rml><head><style>" + ReadAll(AssetPath("themes/components.rcss")) +
         ReadAll(AssetPath("themes/colors-light.rcss")) + ReadAll(AssetPath("themes/wide.rcss")) +
-        "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\"><div class=\"" +
+        "</style></head><body" + (data_model.empty() ? std::string() : " data-model=\"" + data_model + "\"") +
+        " style=\"padding: 0; font-family: Inter; font-size: 15dp;" +
+        (data_model.empty() ? std::string() : " height: 900dp;") + "\"><div class=\"" +
         std::string(wide ? "shell-body--wide" : "shell-body--compact") + "\" style=\"width: " + (wide ? "700" : "390") +
         "dp;\"><div class=\"shell-chat-overlay\">" + body + "</div></div></body></rml>";
     document = context->LoadDocumentFromMemory(rml);
@@ -227,6 +231,7 @@ protected:
   bool initialized = false;
   ui::Context* context = nullptr;
   ui::ElementDocument* document = nullptr;
+  std::string data_model; // when set, the body binds this data model (Show)
 };
 
 TEST_F(DownloadRingDomTest, TheLibraryFindsRingsByTheirAttributeEvenWithABarInTheKey) {
@@ -526,6 +531,106 @@ TEST_F(DownloadRingDomTest, ACardRedrawnToItsOwnLookDoesNotMoveOrResizeTheCardMo
     EXPECT_GT(BorderBox(cards[0]).height, 40.f);
     EXPECT_LE(BorderBox(cards[0]).width, 320.f);
   }
+}
+
+// --- The tap is drawn after its click has finished ---------------------------------------------------------------------
+//
+// The crash (macOS, 2026-11-29): the tap handler replaced the card's inner markup inside the click's dispatch, which freed
+// the button's data-event-click controller (a ui::DataControllerEvent) while DataControllerEvent::ProcessEvent was still
+// running it. The rule: a handler only NoteTapped; ShowNoted draws after the dispatch.
+
+class DownloadTapDispatchTest : public DownloadRingDomTest {
+protected:
+  void SetUp() override {
+    DownloadRingDomTest::SetUp();
+    data_model = "dl";
+    ASSERT_TRUE(DataModelHost::Instance().Register(context, "dl", [this](ui::DataModelConstructor& ctor) {
+      for (const char* name : {"cancel_attachment_download", "download_attachment", "retry_attachment"}) {
+        ctor.BindEventCallback(name, [this](ui::DataModelHandle, ui::Event&, const ui::VariantList& args) {
+          OnTap(args.empty() ? std::string() : std::string(args[0].Get<ui::String>().c_str()));
+        });
+      }
+    }));
+  }
+  /** What ChatController's handlers do: the workflow call (state_), then the redraw request. */
+  void OnTap(const std::string& message_id) {
+    ++handler_calls;
+    state_ = state_ == State::Downloading ? State::Pending : State::Downloading;
+    (void)rings.NoteTapped(message_id);
+    ui::ElementList now;
+    document->QuerySelectorAll(now, "[dl-card] [data-event-click]");
+    during_dispatch_ok = during_dispatch_ok && now.size() == 1 && now[0] == clicked && CardRml() == before;
+  }
+  std::optional<Face> StateOf(const std::string&) { return Face{state_, -1}; }
+  std::string CardRml() {
+    ui::ElementList cards;
+    document->QuerySelectorAll(cards, "[dl-card=\"t|aa\"]");
+    std::string rml;
+    if (!cards.empty()) {
+      cards[0]->GetInnerRML(rml);
+    }
+    return rml;
+  }
+  /** A real click on the card's tappable element (mouse move, down, up through the context). */
+  void Click() {
+    ui::ElementList found;
+    document->QuerySelectorAll(found, "[dl-card] [data-event-click]");
+    ASSERT_EQ(found.size(), 1u);
+    clicked = found[0];
+    before = CardRml();
+    const ui::Vector2f at = clicked->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = clicked->GetBox().GetSize(ui::BoxArea::Border);
+    context->ProcessMouseMove(static_cast<int>(at.x + size.x / 2), static_cast<int>(at.y + size.y / 2), 0);
+    context->ProcessMouseButtonDown(0, 0);
+    context->ProcessMouseButtonUp(0, 0);
+  }
+  DownloadRings rings;
+  State state_ = State::Downloading;
+  int handler_calls = 0;
+  bool during_dispatch_ok = true;
+  ui::Element* clicked = nullptr;
+  std::string before;
+};
+
+TEST_F(DownloadTapDispatchTest, TheCardIsNotTouchedWhileTheClickIsBeingDispatchedAndChangesAfterwards) {
+  Show({Card("m1", "t|aa", 40)}, false);
+  Click();
+  EXPECT_EQ(handler_calls, 1);
+  EXPECT_TRUE(during_dispatch_ok) << "the tapped button and the card's markup were untouched inside the handler";
+  EXPECT_EQ(CardRml(), before) << "still the ring: nothing is drawn until the dispatch has unwound";
+  EXPECT_EQ(rings.ShowNoted(document, [this](const std::string& id) { return StateOf(id); }), 1);
+  EXPECT_TRUE(Has(CardRml(), "download_attachment('m1')")) << "now the Download button";
+}
+
+TEST_F(DownloadTapDispatchTest, RepeatedTapsEachReachTheHandlerOnceAndNothingIsTouchedDuringDispatch) {
+  Show({Card("m1", "t|aa", 40)}, false);
+  const auto show_noted = [this] {
+    return rings.ShowNoted(document, [this](const std::string& id) { return StateOf(id); });
+  };
+  Click(); // the ring: cancel -> Pending, the Download button after the dispatch
+  ASSERT_EQ(handler_calls, 1);
+  ASSERT_EQ(show_noted(), 1);
+  Click(); // the NEW button: download -> Downloading, the ring after the dispatch
+  ASSERT_EQ(handler_calls, 2);
+  ASSERT_EQ(show_noted(), 1);
+  EXPECT_TRUE(Has(CardRml(), "cancel_attachment_download('m1')"));
+  context->Update();
+  Click(); // the new ring again
+  EXPECT_EQ(handler_calls, 3);
+  EXPECT_EQ(show_noted(), 1);
+  EXPECT_TRUE(during_dispatch_ok);
+}
+
+TEST_F(DownloadTapDispatchTest, ANoteIsDrawnOnceAndAChatThatIsGoneDrawsNothing) {
+  Show({Card("m1", "t|aa", 40)}, false);
+  EXPECT_TRUE(rings.NoteTapped("m1")) << "the first note asks for the draw";
+  EXPECT_FALSE(rings.NoteTapped("m1")) << "a second one in the same dispatch does not post another";
+  EXPECT_EQ(rings.ShowNoted(nullptr, [this](const std::string& id) { return StateOf(id); }), 0) << "chat not showing";
+  const std::string untouched = CardRml();
+  EXPECT_EQ(rings.ShowNoted(document, [this](const std::string& id) { return StateOf(id); }), 0)
+      << "the dropped note is not drawn later";
+  EXPECT_EQ(CardRml(), untouched);
+  EXPECT_TRUE(rings.NoteTapped("m1")) << "and the next tap asks again";
 }
 
 } // namespace

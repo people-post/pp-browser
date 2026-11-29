@@ -5487,13 +5487,24 @@ std::optional<DownloadRings::CardState> ChatController::DownloadCardState(const 
 }
 
 void ChatController::ShowDownloadCard(const std::string& message_id) {
-  if (!messaging_ready_ || !ChatShowing() || !context_ || context_->GetNumDocuments() == 0) {
-    return; // not showing: the rows are drawn from the true state when the chat is shown
+  // Called from a tap handler, i.e. inside the click's dispatch, and the tapped button lives in the markup the redraw
+  // replaces: drawing here frees the button's data-event controller while it still runs (a use-after-free). So only
+  // note the tap; the posted task runs in the same loop turn once ProcessEvents has returned (Application::Run:
+  // ProcessEvents, RunUITasks, then layout and the frame), so the card still changes before the next frame is drawn.
+  if (!download_rings_.NoteTapped(message_id)) {
+    return; // a draw is already posted for this dispatch
   }
-  // A tap shows its result on its own card(s) now, whatever the full sync does and whenever it comes (the state change
-  // still reaches it: it draws the rows from the true state and RedrawCards then makes sure of this card).
-  (void)download_rings_.ShowTapped(context_->GetDocument(0), message_id,
-                                   [this, &message_id]() { return DownloadCardState(message_id); });
+  AppRuntime::PostUI([this, alive = std::weak_ptr<int>(chat_window_alive_)]() {
+    if (!alive.lock()) {
+      return; // the controller is gone
+    }
+    // Not showing (or no document): the notes are dropped, the rows are drawn from the true state when the chat is shown.
+    const bool showing = messaging_ready_ && ChatShowing() && context_ && context_->GetNumDocuments() > 0;
+    // A tap shows its result on its own card(s) now, whatever the full sync does and whenever it comes (the state change
+    // still reaches it: it draws the rows from the true state and RedrawCards then makes sure of this card).
+    (void)download_rings_.ShowNoted(showing ? context_->GetDocument(0) : nullptr,
+                                    [this](const std::string& id) { return DownloadCardState(id); });
+  });
 }
 
 void ChatController::UpdatePeerLinkChrome() {
