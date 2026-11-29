@@ -10,10 +10,17 @@ the account locker's lifecycle and publish and a restore from the recovery phras
 and our profile (the Me page's view, the nickname, our photo, our locator), over Ports its holder fills (the stores, the
 orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle). It holds the
 account locker — seal, publish, fetch, restore, the exported copy (`AccountLockerWorkflow`) — and our profile icon's
-sync (`OwnProfileIconSync`). Other people: contact refresh
-(`ContactRefreshWorkflow`), card exchange (`ContactCardExchange`), contacts' profiles from the directory
-(`ContactProfileRefresh`), the directory search (`PeopleSearch`, over the `PeopleSearchSources` port its holder fills),
-and the account-card locator — the QR code and invite link (`ContactLocator`, [ACCOUNT_CARD § Locator](../../../docs/contracts/ACCOUNT_CARD.md#locator-qr-code-invite-link)).
+sync (`OwnProfileIconSync`). Other people (`KnownPeople`, the second feature object; neither reaches the other, what
+one needs of the other goes through their holder's ports): our contacts and the peers whose cards we hold, kept fresh —
+a contact's nickname and photo from the directory when stale, one at a time or in a sweep spaced out, the contact
+page's Refresh and its relay line, their photos (one fetch at a time per photo, a failed one waits before the next
+try), the directory's lookup cards kept once they verify, the nickname a kept card carries, and where an account's
+stored card is asked (our relays, then the other http directories) — over Ports its holder fills (the address book, the
+identity and the kept cards, the settings' directories, the orchestrator's card fetch and contact routes, the pages'
+redraw, the lifecycle). Its workflows: contact refresh (`ContactRefreshWorkflow`), card exchange
+(`ContactCardExchange`), contacts' profiles from the directory (`ContactProfileRefresh`); the directory search
+(`PeopleSearch`, over the `PeopleSearchSources` port `KnownPeople` fills), and the account-card locator — the QR code
+and invite link (`ContactLocator`, [ACCOUNT_CARD § Locator](../../../docs/contracts/ACCOUNT_CARD.md#locator-qr-code-invite-link)).
 The account's registrations with providers (`ProviderRegistrations`, [profile-model PM014](../../../projects/profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider):
 one per provider, shared by its services; the provider's signed receipt is not built yet, so the relay is the
 registrar): the preferred relay's registration (register, renew on a preferred change, the self-heal of one lost with
@@ -27,9 +34,10 @@ move 2c, below messaging.
 [`src/feature/account/`](../src/feature/account/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its
 folders' (`pp_lib_account`, `pp_feature_account`); its tests carry the CTest label `capability:account`.
 
-**Not here (yet):** the conversations hub still builds the other people's workflows and holds the contacts' freshness
-(contact refresh, contact icons, card readers, people search: the next step of move 2c); it owns `ProviderRegistrations`
-and `OwnAccount` and fills their ports. What the locker keeps of groups and relay grants, and a restore's groups and
+**Not here (yet):** the conversations hub owns `ProviderRegistrations`, `OwnAccount` and `KnownPeople` and fills their
+ports; it still holds people's data objects they read (the address book, the kept cards and their rows, the directory's
+cached hits) until the profile session (move 2a) does. A stranger's price read from its kept card stays pricing's (the
+hub's card readers), as does what the directory's hits say of it. What the locker keeps of groups and relay grants, and a restore's groups and
 grants once messaging is up, stay messaging's (through `OwnAccount`'s ports). The Brief LLM token's renewal stays the
 hub's until the provider's receipt replaces it (PM014's transition).
 The account card service stays delivery's (multi-device [M025](../../../projects/multi-device-account/DECISIONS.md#m025--lane-cards-told-per-device-a-lane-record-waits-for-its-senders-card));
