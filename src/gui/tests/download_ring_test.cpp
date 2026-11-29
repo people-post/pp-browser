@@ -6,7 +6,9 @@
 #include "gui/chat/DownloadRings.h"
 #include "gui/chat/TranscriptRml.h"
 #include "lib/ai/StructuredTextParser.h"
+#include "common/Utilities.h"
 #include "lib/delivery/ChatPayloadCodec.h"
+#include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/TranscriptAssembly.h"
 
 #include <ui/core/Core.h>
@@ -232,6 +234,33 @@ TEST_F(DownloadRingDomTest, TheLibraryFindsRingsByTheirAttributeEvenWithABarInTh
   EXPECT_TRUE(found.empty());
 }
 
+// The key is `thread id|hash hex` (AttachmentFetchWorkflow::JobKeyFor). A thread id is made by util::GenerateUuid
+// (InboxController::CreateAiThread / CreateDirectThread, SqliteThreadStore::FindOrCreateDirectThread / Group) and the
+// hash by AttachmentHashHex: neither has a quote or a backslash, so the key goes into the selector as it is.
+TEST(DownloadRingKey, AThreadIdIsAUuidAndTheHashIsHexSoAKeyNeedsNoQuoting) {
+  std::vector<uint8_t> hash(32);
+  for (size_t i = 0; i < hash.size(); ++i) {
+    hash[i] = static_cast<uint8_t>(i * 8 + 7); // every nibble value
+  }
+  const std::string hex = AttachmentHashHex(hash);
+  ASSERT_EQ(hex.size(), 64u);
+  EXPECT_EQ(hex.find_first_not_of("0123456789abcdef"), std::string::npos) << hex;
+  for (int i = 0; i < 1000; ++i) {
+    const std::string id = util::GenerateUuid();
+    ASSERT_EQ(id.size(), 36u) << id;
+    ASSERT_EQ(id.find_first_not_of("0123456789abcdef-"), std::string::npos) << id;
+  }
+}
+
+TEST_F(DownloadRingDomTest, AKeyOfARealThreadIdAndHashIsFoundAndDrawn) {
+  std::vector<uint8_t> hash(32, 0xab);
+  const std::string key = util::GenerateUuid() + "|" + AttachmentHashHex(hash);
+  Show({Card("m1", key, 10), Card("m2", "t|bb", 20)}, false);
+  EXPECT_EQ(DownloadRings::Draw(document, key, 40), 1);
+  EXPECT_EQ(DecoratorOf(0), "conic-gradient(white 0%, white 40%, transparent 40%)");
+  EXPECT_EQ(DecoratorOf(1), "conic-gradient(white 0%, white 20%, transparent 20%)");
+}
+
 TEST_F(DownloadRingDomTest, ProgressRedrawsEveryRingOfItsKeyAndNoOther) {
   Show({Card("m1", "t|aa", 10), Card("m2", "t|bb", 20), Card("m3", "t|aa", 10)}, false);
   EXPECT_EQ(DownloadRings::Draw(document, "t|aa", 55), 2);
@@ -244,7 +273,8 @@ TEST_F(DownloadRingDomTest, ProgressRedrawsEveryRingOfItsKeyAndNoOther) {
   EXPECT_EQ(PercentTextOf(outer[1]), "55%");
   EXPECT_EQ(DownloadRings::Draw(document, "t|none", 90), 0) << "a key with no ring in the chat: nothing";
   EXPECT_EQ(DownloadRings::Draw(nullptr, "t|aa", 90), 0);
-  EXPECT_EQ(DownloadRings::Draw(document, "t|a\"a", 90), 0) << "a key that cannot be quoted is not looked for";
+  EXPECT_EQ(DownloadRings::Draw(document, "t|a\"a", 90), 0)
+      << "a key that cannot be quoted (never made) is not looked for";
 }
 
 TEST_F(DownloadRingDomTest, WaitingDrawsZeroPercentAndAnEmptyRing) {

@@ -20,7 +20,10 @@ ui::Element* FirstOfClass(ui::Element* root, const char* name) {
 
 int DownloadRings::Draw(ui::Element* root, const std::string& key, const int percent) {
   if (!root || key.empty() || key.find_first_of("\"\\") != std::string::npos) {
-    return 0; // a key with a quote in it cannot be put in the selector: its ring waits for the next full sync
+    // Never made: a key is a thread id (util::GenerateUuid) and a hash's hex (AttachmentHashHex), neither of which has
+    // a quote or a backslash (download_ring_test: DownloadRingKey). Such a key could not go into the selector
+    // unescaped, and nothing would draw its ring before the row's next rebuild.
+    return 0;
   }
   ui::ElementList rings;
   root->QuerySelectorAll(rings, "[dl-key=\"" + key + "\"]");
