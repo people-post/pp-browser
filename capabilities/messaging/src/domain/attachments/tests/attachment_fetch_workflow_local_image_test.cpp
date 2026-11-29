@@ -169,7 +169,7 @@ TEST(AttachmentFetchWorkflowLocalImageTest, DeleteThreadMediaRemovesCasObjectsAn
     const ByteVector file_bytes = {0x25, 0x50, 0x44, 0x46, 1, 2, 3, 4};
     auto file = h.workflow.StoreLocalImage(thread.id, file_bytes, "application/pdf"); // same CAS, any bytes
     ASSERT_TRUE(file);
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.url = "https://cdn.example/blob";
     fields.mime = "application/pdf";
     fields.filename = "a.pdf";
@@ -307,11 +307,11 @@ protected:
     }
   }
   /** Stores `bytes` as a picture of this thread and returns its attachment fields. */
-  ChatAttachmentFields Store(const ByteVector& bytes) {
+  ContentRef Store(const ByteVector& bytes) {
     auto hash = AttachmentContentHash(bytes);
     EXPECT_TRUE(hash);
     EXPECT_TRUE(SaveAttachmentPlaintext(*content_, *hash, "image/png", bytes, "pic.png", TestDek()));
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.url = "https://cdn.example/pic";
     fields.mime = "image/png";
     fields.filename = "pic.png";
@@ -321,7 +321,7 @@ protected:
     fields.blob_nonce.assign(24, 0x22);
     return fields;
   }
-  ThreadMessage MessageOf(const std::string& id, const ChatAttachmentFields& fields) {
+  ThreadMessage MessageOf(const std::string& id, const ContentRef& fields) {
     ThreadMessage message;
     message.id = id;
     message.thread_id = "t1";
@@ -329,7 +329,7 @@ protected:
     message.payload_json = ChatPayloadCodec::AttachmentFieldsToJson(fields);
     return message;
   }
-  bool PreviewExists(const ChatAttachmentFields& fields) const {
+  bool PreviewExists(const ContentRef& fields) const {
     return AttachmentPosterExists(data_dir_.string(), "t1", fields.content_hash);
   }
   std::vector<uint8_t> Started() {
@@ -406,10 +406,10 @@ TEST_F(ChatPreviewTest, ThePreviewIsMadeForAPictureLongerThanThePreviewOnly) {
   const ByteVector fits = PngOf(640, 480, 50'000, 2);
   const ByteVector large_small_side = PngOf(600, 400, static_cast<size_t>(kMaxDirectAttachmentBytes) + 10, 3);
   const ByteVector unreadable(50'000, 4);
-  const ChatAttachmentFields tall_fields = Store(tall);
-  const ChatAttachmentFields fits_fields = Store(fits);
-  const ChatAttachmentFields large_fields = Store(large_small_side);
-  ChatAttachmentFields unreadable_fields = Store(unreadable);
+  const ContentRef tall_fields = Store(tall);
+  const ContentRef fits_fields = Store(fits);
+  const ContentRef large_fields = Store(large_small_side);
+  ContentRef unreadable_fields = Store(unreadable);
   workflow_.MaybeBuildImageThumbnail("t1", tall_fields, tall);
   workflow_.MaybeBuildImageThumbnail("t1", fits_fields, fits);
   workflow_.MaybeBuildImageThumbnail("t1", large_fields, large_small_side);
@@ -426,12 +426,12 @@ TEST_F(ChatPreviewTest, ThePreviewIsMadeForAPictureLongerThanThePreviewOnly) {
 
 // At most two at once, the newest request first (the rows are drawn oldest first: the last asked for are on screen).
 TEST_F(ChatPreviewTest, AtMostTwoAtOnceAndTheNewestRequestFirst) {
-  std::vector<ChatAttachmentFields> pictures;
+  std::vector<ContentRef> pictures;
   for (uint8_t i = 0; i < 6; ++i) {
     pictures.push_back(Store(PngOf(2000, 1500, 10'000, static_cast<uint8_t>(10 + i))));
   }
   workflow_.ClearDek(); // the requests wait: their order is then the queue's alone
-  for (const ChatAttachmentFields& fields : pictures) {
+  for (const ContentRef& fields : pictures) {
     workflow_.RequestChatPreview("t1", fields);
   }
   hold_gate();
@@ -455,7 +455,7 @@ TEST_F(ChatPreviewTest, AtMostTwoAtOnceAndTheNewestRequestFirst) {
 // The shared worker pool busy with slow work (opening a chat: the sessions' configures held it for seconds) does not
 // hold the previews back: they run on threads of their own.
 TEST_F(ChatPreviewTest, APreviewIsMadeWhileTheSharedPoolIsBusy) {
-  const ChatAttachmentFields fields = Store(PngOf(2000, 1500, 10'000, 90));
+  const ContentRef fields = Store(PngOf(2000, 1500, 10'000, 90));
   SharedPoolHog hog;
   ASSERT_TRUE(hog.AllHeld());
   workflow_.RequestChatPreview("t1", fields);
@@ -466,14 +466,14 @@ TEST_F(ChatPreviewTest, APreviewIsMadeWhileTheSharedPoolIsBusy) {
 
 // Two previews are made at once when two or more wait (each thread takes its own), never more than two.
 TEST_F(ChatPreviewTest, TwoPreviewsAreMadeAtOnceWhileTheSharedPoolIsBusy) {
-  std::vector<ChatAttachmentFields> pictures;
+  std::vector<ContentRef> pictures;
   for (uint8_t i = 0; i < 5; ++i) {
     pictures.push_back(Store(PngOf(2000, 1500, 10'000, static_cast<uint8_t>(100 + i))));
   }
   SharedPoolHog hog;
   ASSERT_TRUE(hog.AllHeld());
   hold_gate();
-  for (const ChatAttachmentFields& fields : pictures) {
+  for (const ContentRef& fields : pictures) {
     workflow_.RequestChatPreview("t1", fields);
   }
   const bool two_at_once = WaitUntil([&] { return running_.load() == 2; }, std::chrono::seconds(3));
@@ -495,12 +495,12 @@ TEST_F(ChatPreviewTest, DestroyingTheWorkflowWithPreviewsQueuedAndRunningWaitsFo
   workflow->SetProfileDataDir(data_dir_.string());
   workflow->SetContent(content_);
   ASSERT_TRUE(workflow->SetDek(TestDek()));
-  std::vector<ChatAttachmentFields> pictures;
+  std::vector<ContentRef> pictures;
   for (uint8_t i = 0; i < 6; ++i) {
     pictures.push_back(Store(PngOf(2000, 1500, 10'000, static_cast<uint8_t>(110 + i))));
   }
   hold_gate();
-  for (const ChatAttachmentFields& fields : pictures) {
+  for (const ContentRef& fields : pictures) {
     workflow->RequestChatPreview("t1", fields);
   }
   ASSERT_TRUE(WaitUntil([&] { return running_.load() == 2; }));
@@ -517,10 +517,10 @@ TEST_F(ChatPreviewTest, DestroyingTheWorkflowWithPreviewsQueuedAndRunningWaitsFo
 
 // Leaving the chat drops its requests not started; the storage grid's queue and cancel are its own.
 TEST_F(ChatPreviewTest, LeavingTheChatCancelsOnlyItsOwnRequestsAndTheyCanBeAskedAgain) {
-  const ChatAttachmentFields chat_a = Store(PngOf(2000, 1500, 10'000, 20));
-  const ChatAttachmentFields chat_b = Store(PngOf(2000, 1500, 10'000, 21));
-  const ChatAttachmentFields grid_a = Store(PngOf(2000, 1500, 10'000, 22));
-  const ChatAttachmentFields grid_b = Store(PngOf(2000, 1500, 10'000, 23));
+  const ContentRef chat_a = Store(PngOf(2000, 1500, 10'000, 20));
+  const ContentRef chat_b = Store(PngOf(2000, 1500, 10'000, 21));
+  const ContentRef grid_a = Store(PngOf(2000, 1500, 10'000, 22));
+  const ContentRef grid_b = Store(PngOf(2000, 1500, 10'000, 23));
   workflow_.ClearDek();
   workflow_.RequestChatPreview("t1", chat_a);
   workflow_.RequestChatPreview("t1", chat_b);
@@ -539,12 +539,12 @@ TEST_F(ChatPreviewTest, LeavingTheChatCancelsOnlyItsOwnRequestsAndTheyCanBeAsked
 }
 
 TEST_F(ChatPreviewTest, TheGridsOrderIsKeptWhileTheChatAsks) {
-  std::vector<ChatAttachmentFields> grid;
+  std::vector<ContentRef> grid;
   for (uint8_t i = 0; i < 4; ++i) {
     grid.push_back(Store(PngOf(2000, 1500, 10'000, static_cast<uint8_t>(30 + i))));
   }
   workflow_.ClearDek();
-  for (const ChatAttachmentFields& fields : grid) {
+  for (const ContentRef& fields : grid) {
     workflow_.RequestGridThumbnail("t1", fields.content_hash, fields.mime, 1);
   }
   workflow_.CancelChatPreviews(); // the chat left: nothing of the grid goes
@@ -563,7 +563,7 @@ TEST_F(ChatPreviewTest, TheGridsOrderIsKeptWhileTheChatAsks) {
 }
 
 TEST_F(ChatPreviewTest, NothingIsMadeWhileLockedAndItIsMadeAfterTheUnlock) {
-  const ChatAttachmentFields fields = Store(PngOf(2000, 1500, 10'000, 40));
+  const ContentRef fields = Store(PngOf(2000, 1500, 10'000, 40));
   workflow_.ClearDek();
   workflow_.RequestChatPreview("t1", fields);
   std::this_thread::sleep_for(std::chrono::milliseconds(80));
@@ -576,9 +576,9 @@ TEST_F(ChatPreviewTest, NothingIsMadeWhileLockedAndItIsMadeAfterTheUnlock) {
 // and nothing derived from the plaintext is left in memory.
 TEST_F(ChatPreviewTest, ALockWhileMakingLeavesNoPreviewAndNoPlaintextInMemory) {
   const ByteVector small = PngOf(1000, 800, 10'000, 50);
-  const ChatAttachmentFields small_fields = Store(small);
+  const ContentRef small_fields = Store(small);
   ASSERT_TRUE(workflow_.EnsureLocalViewPath("t1", small_fields.content_hash, "image/png", "pic.png"));
-  const ChatAttachmentFields fields = Store(PngOf(2000, 1500, 10'000, 51));
+  const ContentRef fields = Store(PngOf(2000, 1500, 10'000, 51));
   hold_gate();
   workflow_.RequestChatPreview("t1", fields);
   ASSERT_TRUE(WaitUntil([&] { return Started().size() == 1; }));
@@ -598,7 +598,7 @@ TEST_F(ChatPreviewTest, ALockWhileMakingLeavesNoPreviewAndNoPlaintextInMemory) {
 // picture longer than 640 px): a lock while it is written leaves nothing in the view cache.
 TEST_F(ChatPreviewTest, ALockWhileMakingFromTheBytesInHandLeavesNoPreview) {
   const ByteVector bytes = PngOf(1000, 800, 10'000, 52);
-  const ChatAttachmentFields fields = Store(bytes);
+  const ContentRef fields = Store(bytes);
   hold_gate();
   std::thread maker([&] { workflow_.MaybeBuildImageThumbnail("t1", fields, bytes); });
   const bool started = WaitUntil([&] { return Started().size() == 1; });
@@ -627,9 +627,9 @@ TEST_F(ChatPreviewTest, ALockWhileMakingFromTheBytesInHandLeavesNoPreview) {
 // Each page's cancel takes only its own requests: the chat leaving keeps the storage grid's, and the grid's page
 // cancelled keeps the chat's.
 TEST_F(ChatPreviewTest, TheGridsCancelAndTheChatsCancelEachTakeOnlyTheirOwn) {
-  const ChatAttachmentFields chat_a = Store(PngOf(2000, 1500, 10'000, 80));
-  const ChatAttachmentFields grid_a = Store(PngOf(2000, 1500, 10'000, 81));
-  const ChatAttachmentFields grid_b = Store(PngOf(2000, 1500, 10'000, 82));
+  const ContentRef chat_a = Store(PngOf(2000, 1500, 10'000, 80));
+  const ContentRef grid_a = Store(PngOf(2000, 1500, 10'000, 81));
+  const ContentRef grid_b = Store(PngOf(2000, 1500, 10'000, 82));
   workflow_.ClearDek();
   workflow_.RequestGridThumbnail("t1", grid_a.content_hash, grid_a.mime, 7);
   workflow_.RequestChatPreview("t1", chat_a);
@@ -647,7 +647,7 @@ TEST_F(ChatPreviewTest, TheGridsCancelAndTheChatsCancelEachTakeOnlyTheirOwn) {
 
 // Bytes the platform cannot make a preview from: remembered (its row is a file card), not tried again, said once.
 TEST_F(ChatPreviewTest, APreviewThatCannotBeMadeIsRememberedAndNotTriedAgain) {
-  const ChatAttachmentFields fields = Store(PngOf(2000, 1500, 10'000, 60));
+  const ContentRef fields = Store(PngOf(2000, 1500, 10'000, 60));
   fail_ = true;
   workflow_.RequestChatPreview("t1", fields);
   ASSERT_TRUE(WaitUntil([&] { return FailedCount() == 1; }));
@@ -662,8 +662,8 @@ TEST_F(ChatPreviewTest, APreviewThatCannotBeMadeIsRememberedAndNotTriedAgain) {
 TEST_F(ChatPreviewTest, DeletingAMessageTakesItsPreviewUnlessAnotherMessageShowsTheSameFile) {
   const ByteVector small = PngOf(1000, 800, 10'000, 70);
   const ByteVector large = PngOf(4000, 3000, static_cast<size_t>(kMaxDirectAttachmentBytes) + 10, 71);
-  const ChatAttachmentFields small_fields = Store(small);
-  const ChatAttachmentFields large_fields = Store(large);
+  const ContentRef small_fields = Store(small);
+  const ContentRef large_fields = Store(large);
   workflow_.MaybeBuildImageThumbnail("t1", small_fields, small);
   workflow_.MaybeBuildImageThumbnail("t1", large_fields, large);
   auto view = workflow_.EnsureLocalViewPath("t1", small_fields.content_hash, "image/png", "pic.png");

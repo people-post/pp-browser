@@ -1049,7 +1049,7 @@ private:
   std::shared_ptr<IBlobClient> BlobClient() const;
   std::function<bool(uint64_t done, uint64_t total)> LaneAwareProgress(
       std::function<bool(uint64_t done, uint64_t total)> progress);
-  void FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ChatAttachmentFields> fields,
+  void FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                             const std::function<void(Roe<ThreadMessage>)>& finish);
   /** The preferred relay's (shared: work in flight keeps the client it started with, MR006). */
   std::shared_ptr<IRelayClient> relay_;

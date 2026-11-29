@@ -1337,8 +1337,8 @@ void ConversationsFacade::RetryAttachmentDownload(const std::string& thread_id, 
 }
 
 namespace {
-std::optional<ChatAttachmentFields> AttachmentFieldsOfMessage(ConversationsHub& hub, const std::string& thread_id,
-                                                              const std::string& message_id) {
+std::optional<ContentRef> AttachmentFieldsOfMessage(ConversationsHub& hub, const std::string& thread_id,
+                                                    const std::string& message_id) {
   auto found = hub.Store().GetMessage(thread_id, message_id); // by id: one row, not a 10000-row scan
   if (!found || !found->has_value() || (*found)->content_type != ChatContentType::Attachment) {
     return std::nullopt;

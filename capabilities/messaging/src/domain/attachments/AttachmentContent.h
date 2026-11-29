@@ -56,7 +56,7 @@ Roe<std::string> EnsureAttachmentImageThumbnailFromContent(const std::string& pr
  * and its view when it shows inline (`max_receive_bytes`: AttachmentLimits).
  */
 Roe<void> CopyAttachmentPlaintext(const std::string& profile_dir, CasStore& content, const std::string& thread_id,
-                                  const ChatAttachmentFields& fields, const ByteVector& plaintext,
-                                  const ByteVector& dek, uint64_t max_receive_bytes);
+                                  const ContentRef& fields, const ByteVector& plaintext, const ByteVector& dek,
+                                  uint64_t max_receive_bytes);
 
 } // namespace pbr

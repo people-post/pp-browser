@@ -11,7 +11,7 @@
 namespace pbr {
 
 struct PreparedChatAttachment {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   std::vector<uint8_t> ciphertext;
 };
 

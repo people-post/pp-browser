@@ -220,7 +220,7 @@ protected:
 
 TEST_F(PendingPictureLayoutTest, TheBubbleHasTheSentPicturesSizeWithOrWithoutItsThumbnail) {
   // The sent picture's card as TranscriptRml draws it, for the same 4032 x 3024 photo.
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = "image/jpeg";
   fields.filename = "photo.jpg";
   fields.byte_length = 50000;
@@ -314,7 +314,7 @@ TEST_F(PendingPictureLayoutTest, LockingTakesTheThumbnailOutOfTheMountedBubble) 
 
 TranscriptRow SentAttachment(const std::string& id, const std::string& name, const std::string& mime,
                              const uint64_t bytes) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = mime;
   fields.filename = name;
   fields.byte_length = bytes;

@@ -23,7 +23,7 @@ namespace pbr {
 namespace {
 
 /** The ciphertext length a declared plaintext length implies; the declared length is the sender's word. */
-uint64_t ExpectedCiphertextBytes(const ChatAttachmentFields& fields) {
+uint64_t ExpectedCiphertextBytes(const ContentRef& fields) {
   return fields.byte_length + kAttachmentCipherOverheadBytes;
 }
 
@@ -31,13 +31,13 @@ uint64_t ExpectedCiphertextBytes(const ChatAttachmentFields& fields) {
  * One line per server download: the blob id, the final status and the redirects followed. Never the link (its
  * `t=` is the download credential) nor where it redirected (a presigned storage URL).
  */
-void LogServerFetch(const ChatAttachmentFields& fields, const long status, const long redirects) {
+void LogServerFetch(const ContentRef& fields, const long status, const long redirects) {
   const std::string blob_id = RelayFileUrl::BlobIdOf(fields.url);
   logging::getLogger("AttachmentFetch").info << "attachment fetch blob=" << (blob_id.empty() ? "-" : blob_id)
                                              << " http=" << status << " redirects=" << redirects;
 }
 
-void LogServerFetchFailed(const ChatAttachmentFields& fields, const Error& why) {
+void LogServerFetchFailed(const ContentRef& fields, const Error& why) {
   const std::string blob_id = RelayFileUrl::BlobIdOf(fields.url);
   logging::getLogger("AttachmentFetch").info << "attachment fetch blob=" << (blob_id.empty() ? "-" : blob_id)
                                              << " failed: " << why.message;
@@ -49,7 +49,7 @@ Error ServerFetchStatusError(const long status) {
                         "Attachment download failed with status " + std::to_string(status));
 }
 
-Roe<std::vector<uint8_t>> FetchAttachmentCiphertextFromCdn(const ChatAttachmentFields& fields,
+Roe<std::vector<uint8_t>> FetchAttachmentCiphertextFromCdn(const ContentRef& fields,
                                                            const AttachmentFetchContext& context) {
   if (fields.url.empty()) {
     return Error("Attachment URL is required");
@@ -111,7 +111,7 @@ Roe<std::vector<uint8_t>> FetchAttachmentCiphertextFromCdn(const ChatAttachmentF
   return bytes;
 }
 
-void FetchAttachmentCiphertextFromPeerAsync(const ChatAttachmentFields& fields, const AttachmentFetchContext& context,
+void FetchAttachmentCiphertextFromPeerAsync(const ContentRef& fields, const AttachmentFetchContext& context,
                                             std::function<void(Roe<std::vector<uint8_t>>)> on_done) {
   auto finish = [on_done = std::move(on_done)](Roe<std::vector<uint8_t>> value) {
     if (on_done) {
@@ -170,7 +170,7 @@ bool FetchFailureReachedTheServer(const Error& error) {
   }
 }
 
-bool CanFetchAttachment(const ChatAttachmentFields& fields, const AttachmentFetchContext& context) {
+bool CanFetchAttachment(const ContentRef& fields, const AttachmentFetchContext& context) {
   if (!fields.url.empty()) {
     return true;
   }
@@ -185,7 +185,7 @@ bool CanFetchAttachment(const ChatAttachmentFields& fields, const AttachmentFetc
   return false;
 }
 
-void FetchAttachmentCiphertextAsync(const ChatAttachmentFields& fields, const AttachmentFetchContext& context,
+void FetchAttachmentCiphertextAsync(const ContentRef& fields, const AttachmentFetchContext& context,
                                     std::function<void(Roe<std::vector<uint8_t>>)> on_done) {
   auto finish = [on_done = std::move(on_done)](Roe<std::vector<uint8_t>> value) {
     if (on_done) {
@@ -222,8 +222,7 @@ void FetchAttachmentCiphertextAsync(const ChatAttachmentFields& fields, const At
   finish(FetchAttachmentCiphertextFromCdn(fields, context));
 }
 
-Roe<std::vector<uint8_t>> FetchAttachmentCiphertext(const ChatAttachmentFields& fields,
-                                                    const AttachmentFetchContext& context) {
+Roe<std::vector<uint8_t>> FetchAttachmentCiphertext(const ContentRef& fields, const AttachmentFetchContext& context) {
   auto result_promise = std::make_shared<std::promise<Roe<std::vector<uint8_t>>>>();
   auto result_future = result_promise->get_future();
   FetchAttachmentCiphertextAsync(fields, context, [result_promise](Roe<std::vector<uint8_t>> value) {
@@ -244,7 +243,7 @@ Roe<std::vector<uint8_t>> FetchAttachmentCiphertext(const ChatAttachmentFields& 
   return result_future.get();
 }
 
-void FetchAndDecryptAttachmentAsync(const ChatAttachmentFields& fields, const AttachmentFetchContext& context,
+void FetchAndDecryptAttachmentAsync(const ContentRef& fields, const AttachmentFetchContext& context,
                                     std::function<void(Roe<std::vector<uint8_t>>)> on_done) {
   FetchAttachmentCiphertextAsync(
       fields, context, [fields, context, on_done = std::move(on_done)](Roe<std::vector<uint8_t>> ciphertext) {
@@ -297,8 +296,7 @@ void FetchAndDecryptAttachmentAsync(const ChatAttachmentFields& fields, const At
       });
 }
 
-Roe<std::vector<uint8_t>> FetchAndDecryptAttachment(const ChatAttachmentFields& fields,
-                                                    const AttachmentFetchContext& context) {
+Roe<std::vector<uint8_t>> FetchAndDecryptAttachment(const ContentRef& fields, const AttachmentFetchContext& context) {
   auto result_promise = std::make_shared<std::promise<Roe<std::vector<uint8_t>>>>();
   auto result_future = result_promise->get_future();
   FetchAndDecryptAttachmentAsync(fields, context, [result_promise](Roe<std::vector<uint8_t>> value) {

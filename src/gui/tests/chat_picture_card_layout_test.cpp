@@ -132,7 +132,7 @@ protected:
 };
 
 TranscriptRow PictureRow(const std::string& id) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = "image/jpeg";
   fields.filename = "photo.jpg";
   fields.byte_length = 50000;

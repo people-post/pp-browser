@@ -33,7 +33,7 @@ protected:
     std::filesystem::remove_all(dir_, ec);
   }
 
-  Roe<std::vector<uint8_t>> RunWith(const std::vector<uint8_t>& cipher, ChatAttachmentFields fields) {
+  Roe<std::vector<uint8_t>> RunWith(const std::vector<uint8_t>& cipher, ContentRef fields) {
     EXPECT_TRUE(SavePendingAttachmentCiphertext(dir_.string(), "t1", fields.content_hash, cipher, {}));
     return FetchAndDecryptAttachment(fields, context_);
   }
@@ -41,7 +41,7 @@ protected:
 
   std::filesystem::path dir_;
   std::vector<uint8_t> plain_;
-  ChatAttachmentFields fields_;
+  ContentRef fields_;
   std::vector<uint8_t> cipher_;
   AttachmentFetchContext context_;
 };
@@ -82,16 +82,16 @@ TEST_F(FetchSizeTest, ADifferentCiphertextLengthIsRefusedAndDropped) {
 }
 
 TEST_F(FetchSizeTest, ALyingDeclaredSizeIsRefused) {
-  ChatAttachmentFields small_claim = fields_;
+  ContentRef small_claim = fields_;
   small_claim.byte_length = 10; // claims 10 bytes, the object is 1000
   EXPECT_FALSE(RunWith(cipher_, small_claim));
-  ChatAttachmentFields big_claim = fields_;
+  ContentRef big_claim = fields_;
   big_claim.byte_length = 5'000'000;
   EXPECT_FALSE(RunWith(cipher_, big_claim));
 }
 
 TEST_F(FetchSizeTest, ZeroDeclaredSizeIsNeverFetched) {
-  ChatAttachmentFields zero = fields_;
+  ContentRef zero = fields_;
   zero.byte_length = 0;
   EXPECT_FALSE(RunWith(cipher_, zero));
   zero.url = "https://cdn.example/x"; // the CDN path also refuses before any request

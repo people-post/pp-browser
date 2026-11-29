@@ -17,7 +17,7 @@ constexpr int64_t kSentAt = 1'000'000'000;
 constexpr const char kBlobId[] = "0b8c2a52-6f2e-4a52-9d1e-1f2a3b4c5d6e";
 
 std::string Payload(const std::string& url) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = url;
   fields.mime = "image/jpeg";
   fields.filename = "photo.jpg";

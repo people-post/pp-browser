@@ -81,8 +81,8 @@ Roe<std::string> EnsureAttachmentImageThumbnailFromContent(const std::string& pr
 }
 
 Roe<void> CopyAttachmentPlaintext(const std::string& profile_dir, CasStore& content, const std::string& thread_id,
-                                  const ChatAttachmentFields& fields, const ByteVector& plaintext,
-                                  const ByteVector& dek, const uint64_t max_receive_bytes) {
+                                  const ContentRef& fields, const ByteVector& plaintext, const ByteVector& dek,
+                                  const uint64_t max_receive_bytes) {
   if (plaintext.empty()) {
     return Error("Sent attachment is empty");
   }

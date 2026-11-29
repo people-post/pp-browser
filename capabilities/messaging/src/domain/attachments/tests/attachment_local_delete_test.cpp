@@ -99,7 +99,7 @@ protected:
   }
 
   struct File {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     std::vector<uint8_t> plain;
   };
   /** A file served at /<name> (its ciphertext), typed `mime` when given. */
@@ -125,7 +125,7 @@ protected:
     ASSERT_TRUE(SaveAttachmentPlaintext(*content_, file.fields.content_hash, file.fields.mime, file.plain,
                                         file.fields.filename, Dek()));
   }
-  ThreadMessage Message(const std::string& thread_id, const std::string& id, const ChatAttachmentFields& fields,
+  ThreadMessage Message(const std::string& thread_id, const std::string& id, const ContentRef& fields,
                         const std::string& sender = "alice") {
     ThreadMessage message;
     message.id = id;
@@ -136,13 +136,13 @@ protected:
     message.timestamp = 1000;
     return message;
   }
-  ThreadMessage Post(const std::string& thread_id, const std::string& id, const ChatAttachmentFields& fields,
+  ThreadMessage Post(const std::string& thread_id, const std::string& id, const ContentRef& fields,
                      const std::string& sender = "alice") {
     ThreadMessage message = Message(thread_id, id, fields, sender);
     EXPECT_TRUE(threads_.AppendMessage(message));
     return message;
   }
-  void PostAiImage(const std::string& id, const ChatAttachmentFields& fields) {
+  void PostAiImage(const std::string& id, const ContentRef& fields) {
     ThreadMessage message;
     message.id = id;
     message.thread_id = "ai";
@@ -152,8 +152,8 @@ protected:
     message.ai_image_json = AiImageRefToJson(AiImageRef{.content_hash = fields.content_hash, .mime = "image/png"});
     ASSERT_TRUE(threads_.AppendMessage(message));
   }
-  bool Stored(const ChatAttachmentFields& fields) const { return AttachmentBlobExists(*content_, fields.content_hash); }
-  State StateIn(const std::string& thread_id, const ChatAttachmentFields& fields) const {
+  bool Stored(const ContentRef& fields) const { return AttachmentBlobExists(*content_, fields.content_hash); }
+  State StateIn(const std::string& thread_id, const ContentRef& fields) const {
     return workflow_->StateFor(thread_id, fields);
   }
   StoredAttachmentDeleteResult Delete(std::vector<StoredAttachmentRef> items) {
@@ -167,7 +167,7 @@ protected:
     return result;
   }
   /** Files of this object in the thread's view folder (view, poster, thumbnail). */
-  size_t ViewFiles(const std::string& thread_id, const ChatAttachmentFields& fields) const {
+  size_t ViewFiles(const std::string& thread_id, const ContentRef& fields) const {
     std::error_code ec;
     size_t count = 0;
     const std::string hex = AttachmentHashHex(fields.content_hash);
@@ -782,7 +782,7 @@ TEST_F(AttachmentLocalDeleteTest, ListingThreeThousandItemsInFiftyChatsIsQuick) 
         plain[1] = static_cast<uint8_t>(i);
         auto prepared = PrepareChatAttachmentFromBytes(plain, "f" + std::to_string(i) + ".bin", "", 1'000'000);
         ASSERT_TRUE(prepared);
-        ChatAttachmentFields fields = prepared->fields;
+        ContentRef fields = prepared->fields;
         fields.mime = i % 3 == 0 ? "video/mp4" : (i % 3 == 1 ? "image/jpeg" : "application/pdf");
         fields.url = "https://example.invalid/f";
         ASSERT_TRUE(

@@ -17,7 +17,7 @@ struct OutgoingAttachmentRecord {
   std::string id;
   std::string thread_id;
   /** Everything the message will carry; `url` stays empty until the ciphertext is on the server. */
-  ChatAttachmentFields fields;
+  ContentRef fields;
   uint64_t cipher_bytes = 0;
   /** The ciphertext has reached the recipient (server copy or direct push): only the message is left to send. */
   bool delivered = false;

@@ -4,7 +4,7 @@ Chat on top of delivery: its stores (as ports; the SQLite ones are the app's, CR
 
 **Paths** (under this folder; includes read as before, e.g. `"lib/messaging/…"`): [`src/lib/messaging/`](../src/lib/messaging/), [`src/lib/voice/`](../src/lib/voice/), [`src/domain/attachments/`](../src/domain/attachments/), [`src/feature/conversations/`](../src/feature/conversations/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:messaging`.
 
-**Below it:** delivery, pricing, social and what is below them ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target), [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
+**Below it:** delivery, pricing, media, content and what is below them ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target), [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
 
 ## Docs about it
 
