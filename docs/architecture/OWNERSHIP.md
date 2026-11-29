@@ -53,6 +53,7 @@ Callbacks and listeners are **non-owning** (`weak_ptr`, raw under a documented p
 | Area | Parent | Child |
 |------|--------|-------|
 | App composition | `Application` / Hub | services, presenters ([RUNTIME_COMPOSITION](RUNTIME_COMPOSITION.md)) |
+| Profile session | `ProductStack` | the profile, the runtimes, the mesh, the hub, the participants (the hub's one listener is the session: a non-owning pointer it clears, with its participants' list, before they go) |
 | Calls | `CallStack` / UI path | SDL / SFU / ringtone |
 | Mesh | `PeerLinkManager` → link/mux → L4 slot | `ChannelSession` (A027) |
 | Tests | gtest fixture | stores, then `remove_all` ([TEST_STRATEGY](../ops/TEST_STRATEGY.md#unit-test-conventions)) |
@@ -74,7 +75,7 @@ RequestStop(gen) → Drain(deadline) → Join(deadline) → destroy
 
 Do **not** destroy (or `unique_ptr::reset`) an object while a detached / still-running worker may touch it — on join timeout, **leak until process exit** (`release()`), matching `MeshHost` / `ThreadRuntime` shutdown.
 
-Primary owners: `CallStack`/`CallDirectPath`, `ConversationsHub` (borrows the `MeshHost` its owner `ProductMesh` builds, the profile's stores and data objects its session `ProductStack` opens — `ProfileData`, closed after the hub's `Shutdown` — and the session's runtimes — `SessionRuntimes`: our relays, the status line, the account's registrations, our own account, the people we know, the system-control registry and people's key stores for the session's whole life, the key resolver and the directory nicknames per profile; the hub sets their ports, opens and closes them inside its `Initialize` / `Shutdown` and takes its ports off when it goes), `AppRuntime`, LAN mDNS, `ILocalNotifier`, `CallRingtone`.
+Primary owners: `CallStack`/`CallDirectPath`, `ConversationsHub` (borrows the `MeshHost` its owner `ProductMesh` builds, the profile's stores and data objects its session `ProductStack` opens — `ProfileData`, closed after the hub's `Shutdown` — and the session's runtimes — `SessionRuntimes`: our relays, the status line, the account's registrations, our own account, the people we know, the system-control registry and people's key stores for the session's whole life, the key resolver and the directory nicknames per profile; the hub sets their ports, opens and closes them inside its `Initialize` / `Shutdown` and takes its ports off when it goes; it reports its lifecycle points to its one listener, the session, which runs the participants — calls, broadcast — at each and holds them: the session clears the hub's listener and forgets its participants after the profile closes, before any of them goes), `AppRuntime`, LAN mDNS, `ILocalNotifier`, `CallRingtone`.
 
 ## Lifetime (ticket + Invalidate)
 

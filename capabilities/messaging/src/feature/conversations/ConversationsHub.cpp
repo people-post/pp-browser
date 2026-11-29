@@ -206,46 +206,25 @@ void ConversationsHub::WireMeshConnectivity() {
   }
 }
 
-void ConversationsHub::AddParticipant(HubParticipant& participant) {
-  std::lock_guard lock(participants_mu_);
-  participants_.push_back(&participant);
+void ConversationsHub::SetLifecycleListener(HubLifecycleListener* listener) {
+  listener_.store(listener, std::memory_order_release);
 }
 
-void ConversationsHub::ClearParticipants() {
-  std::lock_guard lock(participants_mu_);
-  participants_.clear();
-}
-
-std::vector<HubParticipant*> ConversationsHub::Participants() const {
-  std::lock_guard lock(participants_mu_);
-  return participants_;
-}
-
-std::vector<HubParticipant*> ConversationsHub::ParticipantsDown() const {
-  auto participants = Participants();
-  std::reverse(participants.begin(), participants.end());
-  return participants;
-}
-
-bool ConversationsHub::ParticipantsWantEphemeralListen() const {
-  for (HubParticipant* participant : Participants()) {
-    if (participant->WantsEphemeralListen()) {
-      return true;
-    }
-  }
-  return false;
+bool ConversationsHub::ListenerWantsEphemeralListen() const {
+  HubLifecycleListener* listener = Listener();
+  return listener != nullptr && listener->WantsEphemeralListen();
 }
 
 void ConversationsHub::NotifyMessagingBuilt() {
   WireMeshConnectivity();
-  for (HubParticipant* participant : Participants()) {
-    participant->OnMessagingBuilt(*this);
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnMessagingBuilt();
   }
 }
 
 void ConversationsHub::NotifyPolicyPrefs(const PolicyPrefs& prefs) {
-  for (HubParticipant* participant : Participants()) {
-    participant->OnPolicyPrefs(prefs);
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnPolicyPrefs(prefs);
   }
 }
 
@@ -409,14 +388,15 @@ void ConversationsHub::StartMeshServices() {
   }
 
   ApplyMeshAdmissionPolicies();
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshMediaDetach();
+  HubLifecycleListener* listener = Listener();
+  if (listener) {
+    listener->OnMeshMediaDetach();
   }
   if (mesh_owner_) {
     mesh_owner_->WireMeshObjects();
   }
-  for (HubParticipant* participant : Participants()) {
-    participant->OnMeshServicesStarted(*this);
+  if (listener) {
+    listener->OnMeshServicesStarted();
   }
   PublishNodeAdvertisedAddrs();
   SyncLanMdnsAdvertisement();
@@ -433,8 +413,8 @@ void ConversationsHub::NoteObservedAddress() {
   }
   // Our public mapping moved (a NAT rebind, or a network change's re-probe): mobility churn (k6).
   if (!last_observed_addr_.empty() && observed != last_observed_addr_) {
-    for (HubParticipant* participant : Participants()) {
-      participant->OnObservedAddressChanged();
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->OnObservedAddressChanged();
     }
   }
   last_observed_addr_ = observed;
@@ -459,8 +439,8 @@ void ConversationsHub::StopNetworkWatch() {
 
 void ConversationsHub::OnLocalNetworkChanged(const NetworkChange& change) {
   const auto local = ReactMeshToNetworkChange(change, mesh_);
-  for (HubParticipant* participant : Participants()) {
-    participant->OnLocalNetworkChanged(change, local ? &*local : nullptr);
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnLocalNetworkChanged(change, local ? &*local : nullptr);
   }
   {
     // A tunnel with nothing under it (airplane mode, VPN still on) counts as offline for the status line.
@@ -509,7 +489,7 @@ void ConversationsHub::SyncLanMdnsAdvertisement() {
   }
 
   const bool node_listen = IsHelpNetworkEnabled();
-  const bool ephemeral = host_.mobile && ParticipantsWantEphemeralListen();
+  const bool ephemeral = host_.mobile && ListenerWantsEphemeralListen();
   if (!node_listen && !ephemeral) {
     mesh_owner_->AdvertiseOnLan({}, 0);
     return;
@@ -595,7 +575,7 @@ void ConversationsHub::ApplyMeshAdmissionPolicies() {
   const bool prefer = config_.mesh.prefer_contacts_for_routing;
   const bool node = IsHelpNetworkEnabled();
   // A017: Amp listen is always on; treat mobile in-call as link-scope hosting.
-  const bool mobile_ephemeral = host_.mobile && ParticipantsWantEphemeralListen();
+  const bool mobile_ephemeral = host_.mobile && ListenerWantsEphemeralListen();
   std::unordered_set<std::string> contact_ids;
   if (contacts_) {
     if (auto listed = contacts_->List()) {
@@ -768,8 +748,9 @@ void ConversationsHub::StopMesh() {
       mesh->AbortInflightCircuitRequests();
     }
   };
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshStopping(abort_circuits);
+  HubLifecycleListener* listener = Listener();
+  if (listener) {
+    listener->OnMeshStopping(abort_circuits);
   }
   if (mesh_owner_) {
     mesh_owner_->DropMediaRelayClient();
@@ -778,8 +759,8 @@ void ConversationsHub::StopMesh() {
   if (mesh && mesh_owner_) {
     mesh_owner_->Stop();
   }
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshStopped();
+  if (listener) {
+    listener->OnMeshStopped();
   }
   if (mesh_owner_) {
     mesh_owner_->EndMeshStop();
@@ -790,16 +771,12 @@ void ConversationsHub::StopMesh() {
   }
 }
 
-void ConversationsHub::AbortParticipantsForShutdown() {
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnShutdownRequested();
-  }
-}
-
 void ConversationsHub::RequestShutdown() {
   shutdown_requested_.store(true, std::memory_order_release);
   // Unblock circuit / dial waits inside an in-flight StartMesh / EnsureMessagingReady.
-  AbortParticipantsForShutdown();
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnShutdownRequested();
+  }
   if (mesh_) {
     mesh_->SetStopping(true);
     mesh_->AbortInflightCircuitRequests();
@@ -868,8 +845,8 @@ void ConversationsHub::DiscardMessagingBringUp() {
     }
   }
   StopMesh();
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnMessagingDropped();
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnMessagingDropped();
   }
   mesh_messaging_.reset();
   messaging_ready_ = false;
@@ -1169,12 +1146,12 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
     if (mesh_messaging_) {
       mesh_messaging_->DecideHeldMentions(change.group_id); // G015: a check that settled decides its held mentions
     }
-    for (HubParticipant* participant : Participants()) {
-      participant->OnGroupRosterChanged(change);
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->OnGroupRosterChanged(change);
     }
   });
-  for (HubParticipant* participant : Participants()) {
-    if (auto opened = participant->OnStoresOpened(*this); !opened) {
+  if (HubLifecycleListener* listener = Listener()) {
+    if (auto opened = listener->OnStoresOpened(); !opened) {
       return opened.error();
     }
   }
@@ -1228,10 +1205,8 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
     for (IDekConsumer* at_rest : at_rest_) {
       secrets_->RegisterDekConsumer(at_rest);
     }
-    for (HubParticipant* participant : Participants()) {
-      for (IDekConsumer* consumer : participant->DekConsumers()) {
-        secrets_->RegisterDekConsumer(consumer);
-      }
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->RegisterDekConsumers(*secrets_);
     }
     // Initialized while the vault is open (Reset chats): the new stores get the key now, so the chat store opens.
     if (secrets_->IsUnlocked()) {
@@ -1563,7 +1538,7 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   mesh_messaging_->AttachAmpTransports(amp_links, std::move(amp_pump), std::move(amp_worker), std::move(amp_post_io),
                                        std::move(amp_post_after));
   WireAttachmentDownloads();
-  // Same orchestrator, now with Amp transports: participants keep what they built on it (rebuilding
+  // Same orchestrator, now with Amp transports: what rides the hub keeps what it built on it (rebuilding
   // the call sessions here abandoned a call already ringing over the relay).
   WireMeshConnectivity();
   RegisterContactEndpoints();
@@ -3238,8 +3213,9 @@ void ConversationsHub::RefreshMeshCapabilities(const MeshConfig& mesh) {
   config_.mesh = mesh;
   PublishMeshConfig();
   // Rewire sequence (L015): dependents let go of the mesh objects → reset → rewire → rebind.
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshMediaDetach();
+  HubLifecycleListener* listener = Listener();
+  if (listener) {
+    listener->OnMeshMediaDetach();
   }
   if (mesh_owner_) {
     mesh_owner_->DetachMeshObjects();
@@ -3252,8 +3228,8 @@ void ConversationsHub::RefreshMeshCapabilities(const MeshConfig& mesh) {
   if (mesh_owner_) {
     mesh_owner_->WireMeshObjects(); // the hop policy pushes now: the role may have changed what is a candidate
   }
-  for (HubParticipant* participant : Participants()) {
-    participant->OnMeshMediaRebound(*this);
+  if (listener) {
+    listener->OnMeshMediaRebound();
   }
   SyncMobileEphemeralListen();
 }
@@ -3402,10 +3378,8 @@ void ConversationsHub::UnregisterDekConsumers() {
     for (IDekConsumer* at_rest : at_rest_) {
       secrets_->UnregisterDekConsumer(at_rest);
     }
-    for (HubParticipant* participant : ParticipantsDown()) {
-      for (IDekConsumer* consumer : participant->DekConsumers()) {
-        secrets_->UnregisterDekConsumer(consumer);
-      }
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->UnregisterDekConsumers(*secrets_);
     }
   }
 }
@@ -3446,8 +3420,10 @@ void ConversationsHub::Shutdown() {
     inbox_->SetOnThreadChanged(nullptr);
   }
   UnhookMessaging();
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnTeardownStarting();
+  // The listener is read once for the whole way down (it is set before Initialize and cleared after Shutdown).
+  HubLifecycleListener* const listener = Listener();
+  if (listener) {
+    listener->OnTeardownStarting();
   }
 
   router_.reset();
@@ -3465,9 +3441,9 @@ void ConversationsHub::Shutdown() {
   UnregisterDekConsumers();
   // Stop mesh (joins MeshPump) before dropping session façade.
   StopMesh();
-  // Participants let go of messaging before it goes (the call sessions deliver through it).
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnMessagingDropped();
+  // What rides the hub lets go of messaging before it goes (it may deliver through it).
+  if (listener) {
+    listener->OnMessagingDropped();
   }
   // The relay client and the lane let go of the grants before they go with the orchestrator (and the sender, of the
   // cards it reads relays from).
@@ -3519,9 +3495,9 @@ void ConversationsHub::Shutdown() {
     attachment_downloads_->SetContent(nullptr); // a worker still running keeps its own reference
   }
   content_.reset(); // the hub's share; the session holds the store until it closes the profile
-  // Participants free the rest (media engine, key and session stores) after DEK unregister above.
-  for (HubParticipant* participant : ParticipantsDown()) {
-    participant->OnShutdown();
+  // What rides the hub frees the rest (its media, key and session stores) after the DEK unregister above.
+  if (listener) {
+    listener->OnShutdown();
   }
   if (mesh_owner_) {
     mesh_owner_->ClearMeshObjects();

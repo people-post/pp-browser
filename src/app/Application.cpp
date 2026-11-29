@@ -3524,7 +3524,7 @@ void Application::Shutdown() {
     }
     if (messaging_) {
       messaging_->RequestShutdown();
-      messaging_->AbortParticipantsForShutdown();
+      product_->AbortParticipantsForShutdown(); // the session's participants (it holds them)
     }
     ShutdownMessaging();
     if (AppRuntime::IsRunning()) {

@@ -27,12 +27,12 @@ ProfileStorage InMemoryStorage() {
   return {.open_stores = &test::OpenInMemoryProfileStores, .open_content_index = &test::OpenInMemoryObjectIndex};
 }
 
-/** What a participant saw of the hub's borrowed stores at each step of the way down. */
-class SeeingParticipant : public HubParticipant {
+/** What the hub's listener (the session's stand-in) saw of the hub's borrowed stores at each step of the way down. */
+class SeeingListener : public HubLifecycleListener {
 public:
-  explicit SeeingParticipant(ConversationsHub& hub) : hub_(hub) {}
+  explicit SeeingListener(ConversationsHub& hub) : hub_(hub) {}
 
-  Roe<void> OnStoresOpened(ConversationsHub&) override {
+  Roe<void> OnStoresOpened() override {
     if (refuse) {
       return Error("refused");
     }
@@ -141,44 +141,44 @@ TEST_F(HubProfileLifetimeTest, ShutdownLetsGoOfEveryStoreOfTheProfileThePricingS
   EXPECT_FALSE(hub_->ListPaymentPromises());
 }
 
-TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheStoresGoInTheOrderTheyAlwaysDid) {
-  SeeingParticipant participant(*hub_);
-  hub_->AddParticipant(participant);
+TEST_F(HubProfileLifetimeTest, TheListenerSeesTheStoresGoInTheOrderTheyAlwaysDid) {
+  SeeingListener session(*hub_);
+  hub_->SetLifecycleListener(&session);
   ASSERT_TRUE(Open());
   hub_->Shutdown();
-  hub_->ClearParticipants();
+  hub_->SetLifecycleListener(nullptr);
   // The rosters and the content store were let go of before the participants' OnShutdown; the peer sessions after.
-  EXPECT_EQ(participant.rosters_at_shutdown, nullptr);
-  EXPECT_FALSE(participant.content_at_shutdown);
-  EXPECT_EQ(participant.peer_sessions_at_shutdown, profile_->peer_sessions.get());
+  EXPECT_EQ(session.rosters_at_shutdown, nullptr);
+  EXPECT_FALSE(session.content_at_shutdown);
+  EXPECT_EQ(session.peer_sessions_at_shutdown, profile_->peer_sessions.get());
 }
 
 TEST_F(HubProfileLifetimeTest, ARosterChangeAfterShutdownNoLongerReachesTheHub) {
-  SeeingParticipant participant(*hub_);
-  hub_->AddParticipant(participant);
+  SeeingListener session(*hub_);
+  hub_->SetLifecycleListener(&session);
   ASSERT_TRUE(Open());
   GroupMetadata metadata;
   metadata.group_id = "g1";
   ASSERT_TRUE(profile_->rosters->UpsertMetadata(metadata));
-  EXPECT_EQ(participant.roster_changes, 1); // through the hub's hook on the rosters
+  EXPECT_EQ(session.roster_changes, 1); // through the hub's hook on the rosters
   hub_->Shutdown();
   // The rosters outlive the hub's Shutdown now (the session closes them): the hub took its hook off them.
   ASSERT_TRUE(profile_->rosters->UpsertMetadata(metadata));
-  EXPECT_EQ(participant.roster_changes, 1);
-  hub_->ClearParticipants();
+  EXPECT_EQ(session.roster_changes, 1);
+  hub_->SetLifecycleListener(nullptr);
 }
 
 TEST_F(HubProfileLifetimeTest, AFailedInitializeKeepsTheProfileBorrowedAsTheHubKeptItsStores) {
-  SeeingParticipant participant(*hub_);
-  participant.refuse = true;
-  hub_->AddParticipant(participant);
+  SeeingListener session(*hub_);
+  session.refuse = true;
+  hub_->SetLifecycleListener(&session);
   auto opened = Open();
   ASSERT_FALSE(opened);
   EXPECT_EQ(opened.error().message, "refused");
   EXPECT_FALSE(hub_->IsInitialized());
   EXPECT_EQ(&hub_->Store(), profile_->threads.get());
   EXPECT_EQ(hub_->GroupRosterOrNull(), profile_->rosters.get());
-  hub_->ClearParticipants();
+  hub_->SetLifecycleListener(nullptr);
 }
 
 TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgain) {
@@ -192,7 +192,7 @@ TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgai
   hub_->Shutdown();
 }
 
-/** What a participant saw of the session's runtimes, through the hub, at one step of the way down. */
+/** What the listener saw of the session's runtimes, through the hub, at one step of the way down. */
 struct RuntimesSeen {
   RelayAccess* relays = nullptr;
   SystemControlRegistry* system_controls = nullptr;
@@ -203,10 +203,10 @@ struct RuntimesSeen {
   bool shadows_open = false;
 };
 
-/** Notes the runtimes as the hub lends them at each step of its Shutdown. */
-class RuntimesParticipant : public HubParticipant {
+/** Notes the runtimes as the hub lends them at each step of its Shutdown (the hub's listener, the session's stand-in). */
+class RuntimesListener : public HubLifecycleListener {
 public:
-  RuntimesParticipant(ConversationsHub& hub, SessionRuntimes& runtimes) : hub_(hub), runtimes_(runtimes) {}
+  RuntimesListener(ConversationsHub& hub, SessionRuntimes& runtimes) : hub_(hub), runtimes_(runtimes) {}
 
   void OnTeardownStarting() override { teardown_starting = See(); }
   void OnMessagingDropped() override { messaging_dropped = See(); }
@@ -269,14 +269,13 @@ TEST_F(HubProfileLifetimeTest, TheHubBorrowsTheSessionsRuntimesForItsWholeLife) 
   profile_.reset();
 }
 
-TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheSameRuntimesAtEveryStepDown) {
-  RuntimesParticipant participant(*hub_, runtimes_);
-  hub_->AddParticipant(participant);
+TEST_F(HubProfileLifetimeTest, TheListenerSeesTheSameRuntimesAtEveryStepDown) {
+  RuntimesListener session(*hub_, runtimes_);
+  hub_->SetLifecycleListener(&session);
   ASSERT_TRUE(Open());
   hub_->Shutdown();
-  hub_->ClearParticipants();
-  for (const RuntimesSeen* seen :
-       {&participant.teardown_starting, &participant.messaging_dropped, &participant.shutdown}) {
+  hub_->SetLifecycleListener(nullptr);
+  for (const RuntimesSeen* seen : {&session.teardown_starting, &session.messaging_dropped, &session.shutdown}) {
     EXPECT_EQ(seen->relays, &runtimes_.relays);
     EXPECT_EQ(seen->system_controls, &runtimes_.system_controls);
     EXPECT_EQ(seen->signing_keys, &runtimes_.signing_keys);
@@ -286,12 +285,12 @@ TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheSameRuntimesAtEveryStepDown) {
   }
   // The close points stay where they were: the families and the locker go after messaging is dropped, before the
   // participants' OnShutdown.
-  EXPECT_TRUE(participant.teardown_starting.locker);
-  EXPECT_TRUE(participant.messaging_dropped.locker);
-  EXPECT_FALSE(participant.shutdown.locker);
-  EXPECT_GT(participant.messaging_dropped.families, 0u);
-  EXPECT_EQ(participant.messaging_dropped.families, participant.teardown_starting.families);
-  EXPECT_EQ(participant.shutdown.families, 0u);
+  EXPECT_TRUE(session.teardown_starting.locker);
+  EXPECT_TRUE(session.messaging_dropped.locker);
+  EXPECT_FALSE(session.shutdown.locker);
+  EXPECT_GT(session.messaging_dropped.families, 0u);
+  EXPECT_EQ(session.messaging_dropped.families, session.teardown_starting.families);
+  EXPECT_EQ(session.shutdown.families, 0u);
 }
 
 TEST_F(HubProfileLifetimeTest, AResetClosesTheRuntimesProfilePartAndOpensItAgainOnTheSameRuntimes) {

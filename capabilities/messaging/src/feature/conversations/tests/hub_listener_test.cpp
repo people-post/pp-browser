@@ -18,33 +18,31 @@ namespace {
 // RunUITasks run them on a dead stack frame (crashed about one run in two). It is freed the way the app frees it,
 // after the runtime quiesce (THREADING.md § Teardown quiesce).
 
-/** Records the hooks it gets, tagged with its name, into a shared log. */
-class RecordingParticipant : public HubParticipant {
+/** The hub's one listener (the profile session's stand-in): records the points it hears into a log. */
+class RecordingListener : public HubLifecycleListener {
 public:
-  RecordingParticipant(std::string name, std::vector<std::string>& log) : name_(std::move(name)), log_(log) {}
+  explicit RecordingListener(std::vector<std::string>& log) : log_(log) {}
 
   void OnLocalNetworkChanged(const NetworkChange&, const mesh::LocalNetworkChange* local) override {
-    log_.push_back(name_ + (local ? (local->attachment_changed ? ":moved" : ":same") : ":baseline"));
+    log_.push_back(local ? (local->attachment_changed ? "moved" : "same") : "baseline");
   }
-  void OnShutdownRequested() override { log_.push_back(name_ + ":abort"); }
+  void OnShutdownRequested() override { log_.push_back("abort"); }
 
 private:
-  std::string name_;
   std::vector<std::string>& log_;
 };
 
-TEST(HubParticipantTest, NetworkChangesReachParticipantsInOrderWithTheMeshsView) {
+// The order among what rides the hub is the session's (ProductStack's tests): the hub tells its one listener.
+TEST(HubListenerTest, NetworkChangesReachTheListenerWithTheMeshsView) {
   std::vector<std::string> log;
-  RecordingParticipant calls("calls", log);
-  RecordingParticipant broadcast("broadcast", log);
+  RecordingListener session(log);
   test::TestOwner<ConversationsHub> hub;
-  hub->AddParticipant(calls);
-  hub->AddParticipant(broadcast);
+  hub->SetLifecycleListener(&session);
 
   NetworkChange baseline;
   baseline.current.online = true;
   hub->OnLocalNetworkChanged(baseline);
-  EXPECT_EQ(log, (std::vector<std::string>{"calls:baseline", "broadcast:baseline"}));
+  EXPECT_EQ(log, (std::vector<std::string>{"baseline"}));
 
   log.clear();
   NetworkChange moved;
@@ -54,8 +52,8 @@ TEST(HubParticipantTest, NetworkChangesReachParticipantsInOrderWithTheMeshsView)
   moved.current.online = true;
   moved.current.fingerprint = "cellular";
   hub->OnLocalNetworkChanged(moved);
-  EXPECT_EQ(log, (std::vector<std::string>{"calls:moved", "broadcast:moved"}));
-  hub->ClearParticipants();
+  EXPECT_EQ(log, (std::vector<std::string>{"moved"}));
+  hub->SetLifecycleListener(nullptr);
 }
 
 // The Chats header's status line (#175): the OS network and the relay's last poll become one state (delivery's
@@ -94,7 +92,7 @@ public:
   test::TestOwner<ConversationsHub> hub;
 };
 
-TEST(HubParticipantTest, LinkIsOnlineWhenTheNetworkIsUpAndTheRelayAnswered) {
+TEST(HubListenerTest, LinkIsOnlineWhenTheNetworkIsUpAndTheRelayAnswered) {
   LinkFixture f;
   EXPECT_EQ(f.hub->CurrentLinkState(), LinkFixture::Link::Unknown);
   f.Network(true);
@@ -107,7 +105,7 @@ TEST(HubParticipantTest, LinkIsOnlineWhenTheNetworkIsUpAndTheRelayAnswered) {
   EXPECT_EQ(f.seen.size(), 1u);
 }
 
-TEST(HubParticipantTest, LinkIsOfflineWhenTheNetworkIsDownWhateverTheRelaySaid) {
+TEST(HubListenerTest, LinkIsOfflineWhenTheNetworkIsDownWhateverTheRelaySaid) {
   LinkFixture f;
   f.Network(true);
   f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
@@ -124,26 +122,28 @@ TEST(HubParticipantTest, LinkIsOfflineWhenTheNetworkIsDownWhateverTheRelaySaid) 
   EXPECT_EQ(f.hub->NetworkOnline(), 0);
 }
 
-TEST(HubParticipantTest, TheWayDownRunsInReverseAndClearedParticipantsHearNothing) {
+TEST(HubListenerTest, AShutdownRequestReachesTheListenerAndAClearedListenerHearsNothing) {
   std::vector<std::string> log;
-  RecordingParticipant calls("calls", log);
-  RecordingParticipant broadcast("broadcast", log);
+  RecordingListener session(log);
   test::TestOwner<ConversationsHub> hub;
-  hub->AddParticipant(calls);
-  hub->AddParticipant(broadcast);
+  hub->SetLifecycleListener(&session);
 
-  hub->AbortParticipantsForShutdown();
-  EXPECT_EQ(log, (std::vector<std::string>{"broadcast:abort", "calls:abort"}));
+  hub->RequestShutdown();
+  EXPECT_EQ(log, (std::vector<std::string>{"abort"}));
 
   log.clear();
-  hub->ClearParticipants();
-  hub->AbortParticipantsForShutdown();
+  hub->CancelShutdownRequest();
+  hub->SetLifecycleListener(nullptr);
+  hub->RequestShutdown();
+  NetworkChange baseline;
+  hub->OnLocalNetworkChanged(baseline);
   EXPECT_TRUE(log.empty());
+  hub->CancelShutdownRequest();
 }
 
 // B216: the relay answering again is the UI's "reconnected" signal; it arrives on the UI thread (posted), and only
 // when the health turns Ok.
-TEST(HubParticipantTest, ThePollTurningOkIsPostedToTheUiAsPollOk) {
+TEST(HubListenerTest, ThePollTurningOkIsPostedToTheUiAsPollOk) {
   LinkFixture f;
   AppRuntime::RunUITasks(); // nothing of an earlier test left
   std::vector<RelayRegistrationSignal> signals;
@@ -162,7 +162,7 @@ TEST(HubParticipantTest, ThePollTurningOkIsPostedToTheUiAsPollOk) {
 }
 
 // A signal of a session that ended before the posted task ran never reaches the UI's callback.
-TEST(HubParticipantTest, ARegistrationSignalOfAnEndedSessionIsDropped) {
+TEST(HubListenerTest, ARegistrationSignalOfAnEndedSessionIsDropped) {
   LinkFixture f;
   AppRuntime::RunUITasks();
   std::vector<RelayRegistrationSignal> signals;
