@@ -250,6 +250,7 @@ struct CallMediaLegCoordinator::Impl : std::enable_shared_from_this<Impl> {
   /** Now on the leg's timer clock. */
   int64_t NowMs() const { return clock ? clock->NowMs() : 0; }
 
+  /** On the io lane, after what was posted before; the post wakes the pump, so the caller never drives it (#816). */
   void PostIo(std::function<void()> task) {
     if (!runtime || stopped.load(std::memory_order_acquire) || !task) {
       return;
@@ -2453,7 +2454,6 @@ void CallMediaLegCoordinator::HangUpLeg(const CallMediaLegId id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::HangUpCall(const std::string& call_id) {
@@ -2467,7 +2467,6 @@ void CallMediaLegCoordinator::HangUpCall(const std::string& call_id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachLeg(const CallMediaLegId id) {
@@ -2480,7 +2479,6 @@ void CallMediaLegCoordinator::DetachLeg(const CallMediaLegId id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachCall(const std::string& call_id) {
@@ -2493,7 +2491,6 @@ void CallMediaLegCoordinator::DetachCall(const std::string& call_id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachCallUnlessActive(const std::string& call_id) {
@@ -2506,7 +2503,6 @@ void CallMediaLegCoordinator::DetachCallUnlessActive(const std::string& call_id)
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachAll() {
@@ -2524,7 +2520,6 @@ void CallMediaLegCoordinator::DetachAll() {
       }
     }
   });
-  runtime_.Pump();
 }
 
 bool CallMediaLegCoordinator::IsLegActive(const CallMediaLegId id) const {
@@ -2621,7 +2616,6 @@ CallMediaBundlePhase CallMediaLegCoordinator::BundlePhase(const CallMediaLegId i
 void CallMediaLegCoordinator::MigrateLeg(const CallMediaLegId id, const pp::amp::LinkHandle link, LegFinished done) {
   impl_->PostIo(
       [impl = impl_, id, link, done = std::move(done)]() mutable { impl->BeginMigration(id, link, std::move(done)); });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::SetIgnoreMigrateForTest(const bool ignore) {
@@ -2633,7 +2627,6 @@ void CallMediaLegCoordinator::MigrateLegToKind(const CallMediaLegId id, const Ca
   impl_->PostIo([impl = impl_, id, kind, done = std::move(done)]() mutable {
     impl->BeginMigrationToKind(id, kind, std::move(done));
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::AddStandbyLegOfKind(const CallMediaLegId id, const CallMediaLinkKind kind,
@@ -2641,7 +2634,6 @@ void CallMediaLegCoordinator::AddStandbyLegOfKind(const CallMediaLegId id, const
   impl_->PostIo([impl = impl_, id, kind, done = std::move(done)]() mutable {
     impl->BeginMigrationToKind(id, kind, std::move(done), /*standby_only=*/true);
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::SetAutoMigrateToDirect(const bool enable) {
