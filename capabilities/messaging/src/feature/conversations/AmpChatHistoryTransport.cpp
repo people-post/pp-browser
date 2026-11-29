@@ -213,24 +213,28 @@ void AmpChatHistoryTransport::FetchChatHistoryAsync(const ChatHistoryRequest& re
   const auto deadline = Clock::now() + kFetchTimeout;
   auto session_holder = std::make_shared<std::shared_ptr<pp::amp::ChannelSession>>();
   auto finish = std::make_shared<std::function<void(Roe<std::string>)>>();
-  *finish = [finish_once, session_holder](Roe<std::string> value) {
+  // A frame, a timeout or a failed open completes on the io lane: the response (up to a page of 100 messages) is parsed
+  // on a worker, and the caller's continuation runs there too (#816).
+  *finish = [finish_once, session_holder, post_worker = post_worker_](Roe<std::string> value) {
     if (*session_holder) {
       (*session_holder)->Close();
     }
-    if (!value) {
-      (*finish_once)(value.error());
-      return;
-    }
-    auto root = TryParseObject(*value);
-    if (!root) {
-      (*finish_once)(Error("Invalid chat-history response JSON"));
-      return;
-    }
-    if (IsUpdateNeededRefusal(*root)) {
-      (*finish_once)(Error("chat history: the peer's app cannot read the request (update_needed)"));
-      return;
-    }
-    (*finish_once)(ChatHistoryResponseFromJson(*root));
+    RunWorker(post_worker, [finish_once, value = std::make_shared<Roe<std::string>>(std::move(value))]() {
+      if (!*value) {
+        (*finish_once)(value->error());
+        return;
+      }
+      auto root = TryParseObject(**value);
+      if (!root) {
+        (*finish_once)(Error("Invalid chat-history response JSON"));
+        return;
+      }
+      if (IsUpdateNeededRefusal(*root)) {
+        (*finish_once)(Error("chat history: the peer's app cannot read the request (update_needed)"));
+        return;
+      }
+      (*finish_once)(ChatHistoryResponseFromJson(*root));
+    });
   };
 
   const std::string peer_key = request.peer_identity_value;
