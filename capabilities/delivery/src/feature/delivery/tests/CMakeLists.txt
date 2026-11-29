@@ -1,0 +1,1 @@
+pp_browser_add_feature_folder_tests(pp_feature_delivery pp_browser_feature_delivery_test)

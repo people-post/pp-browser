@@ -3,6 +3,7 @@
 # messages, channels) with the store ports. Messaging and realtime both ride it. Its src/ mirrors the tree it came
 # from ("lib/delivery/…", "common/chat/…"). It uses people, net and the base below them.
 pp_browser_capability(delivery)
+include(PpBrowserFeature)
 
 # Its common layer: the records and their DTOs (chat payloads, relay envelopes, the thread store ports).
 add_library(pp_delivery_common STATIC
@@ -21,4 +22,6 @@ endif()
 if(NOT PP_BROWSER_HEADLESS)
   add_subdirectory(src/lib/delivery)
   add_subdirectory(src/domain/delivery)
+  # Its feature level (CR029 move 2b): the records plane's runtime that messaging's hub composed.
+  add_subdirectory(src/feature/delivery)
 endif()
