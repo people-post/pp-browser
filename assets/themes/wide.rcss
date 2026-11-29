@@ -845,6 +845,12 @@
   border-radius: 20dp;
 }
 
+/* The microphone's glyph is 24dp, as large as the emoji key's (it was 18dp, which looked small); the 40dp key is unchanged. */
+.shell-body--wide .prompt-composer--wide .prompt-composer-row .prompt-mic-btn svg {
+  width: 24dp;
+  height: 24dp;
+}
+
 .shell-body--wide .prompt-composer--wide .prompt-composer-pill .prompt-capture-btn {
   margin-bottom: 0;
   align-self: center;

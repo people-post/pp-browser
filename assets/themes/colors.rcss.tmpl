@@ -4942,6 +4942,37 @@ input.checkbox:checked {
   color: {{label-3}};
 }
 
+/* The composer's keys under the pointer: the header buttons' soft fill (fill-2), stronger (fill) while pressed; the emoji
+   key's tint gets stronger. Before the live-microphone rule below, which wins while recording; a greyed key shows none. */
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn:hover,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn:hover,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn:hover {
+  background-color: {{fill-2}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn:active,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn:active,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn:active {
+  background-color: {{fill}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn:hover .prompt-icon-home-emoji {
+  background-color: {{x-home-emoji-fill-hover}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn:active .prompt-icon-home-emoji {
+  background-color: {{x-home-emoji-fill-active}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn.prompt-entry-off:hover,
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn.prompt-entry-off:active,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn.prompt-entry-off:hover,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn.prompt-entry-off:active,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn.prompt-entry-off:hover,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn.prompt-entry-off:active {
+  background-color: transparent;
+}
+
 .shell-body--wide .prompt-composer--wide .prompt-voice-live-pill {
   background-color: {{bg-card}};
 }
