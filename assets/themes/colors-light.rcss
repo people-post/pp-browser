@@ -3165,7 +3165,8 @@ input.checkbox:checked {
 }
 
 .shell-chat-overlay .prompt-emoji-btn .prompt-icon-home-emoji,
-.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji {
+.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji,
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn .prompt-icon-home-emoji {
   background-color: #007aff1f;
   image-color: #007aff;
 }

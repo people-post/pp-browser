@@ -13720,7 +13720,8 @@ input.checkbox {
 }
 
 .shell-chat-overlay .prompt-emoji-btn .prompt-icon-home-emoji,
-.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji {
+.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji,
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn .prompt-icon-home-emoji {
   display: block;
   width: 32dp;
   height: 32dp;
