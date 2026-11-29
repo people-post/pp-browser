@@ -138,6 +138,12 @@ Roe<std::string> EnsureAttachmentViewPath(const std::string& profile_dir, const 
 std::string AttachmentPosterPath(const std::string& profile_dir, const std::string& thread_id,
                                  const std::vector<uint8_t>& content_hash);
 
+/**
+ * How many times a view file or a poster has been looked for on disk (FindBlobFile, AttachmentPosterExists) since the
+ * start: a test reads it before and after drawing a card to see that a card that is not downloaded looks for nothing.
+ */
+uint64_t AttachmentFileLookupCount();
+
 bool AttachmentPosterExists(const std::string& profile_dir, const std::string& thread_id,
                             const std::vector<uint8_t>& content_hash);
 
