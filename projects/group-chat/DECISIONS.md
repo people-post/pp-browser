@@ -199,6 +199,8 @@ Cross-project refs: [D076/D089/D095](../chat-storage-and-memory/DECISIONS.md), [
 **Status:** Accepted (Hongwei, 2026-11-05) — **o1 implemented 2026-11-05** (roles, the preset in the owner's statement, `@everyone` for admins: [WIRE_SCHEMAS § Owner-signed roster](../../docs/contracts/WIRE_SCHEMAS.md)); the preset **takes effect with o4** (2026-11-05: members invite and rename per the preset, and the owner switches it in the group's settings, "Who can add people and rename"). Amends G001 (owner-only invites) and G015 (`@everyone` owner-only). Phases [PHASES § O](PHASES.md#o--open-groups-g017g023).
 **Decision:** Groups are **open by invite**: members may bring people in, and the owner and admins keep order. There is no group directory or public join (open by invite only, for now).
 
+**Amended 2026-11-29 (Hongwei):** a group stays a private group; a directory and public join are for **communities**, a kind of their own chosen at creation, sequenced by a node ([pp-specs node-services NS006](https://github.com/people-post/pp-specs/blob/main/programs/node-services/DECISIONS.md#ns006--groups-by-kind-private-groups-and-communities)). G014's limit stands for private groups.
+
 1. **Roles.** `owner` (one), `admin` (any number, appointed and demoted by the owner), `member`. Roles live in the owner's signed statement (G012, G018).
 2. **Two presets, set by the owner:**
 
