@@ -690,6 +690,7 @@
 .shell-body--wide .people-picker-wide-preview scrollbarvertical {
   width: 12dp;
   margin-right: 6dp;
+  pointer-events: auto;
 }
 
 .shell-body--wide .chat-messages-wrap .messages scrollbarvertical {

@@ -790,6 +790,7 @@ select selectbox option {
 /* Without a sized scrollbar, text past the visible rows scrolls away with no hint. */
 .prompt-composer-input scrollbarvertical {
   width: 6dp;
+  pointer-events: auto;
 }
 
 .prompt-composer-input scrollbarvertical sliderbar {
