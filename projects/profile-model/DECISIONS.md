@@ -31,6 +31,8 @@ guard reads the profile's network, not its backend key.
 different server with different url"). Built. Narrowed by
 [PM011](#pm011--a-backend-holds-only-the-operators-services-the-rest-are-profile-settings-seeded-from-it): the table
 holds only the operator's services; directory, mesh node list and promoted MCP are profile settings it seeds.
+Amended by [PM014](#pm014--providers-run-services-an-account-registers-once-per-provider) (2026-11-29): a backend is the
+table a **provider** publishes; the relay is one of its services, not the backend.
 **Decision:**
 - A **backend** has an id, a network (PM001) and a table of services, each with its own URL and, where the service is
   a relay, the relay id it must prove: org relay, directory, registration, account locker, client-compat, LLM gateway,
@@ -194,6 +196,8 @@ URL makes a new profile on the next start without saying so (#745).
 **Date:** 2026-11-23
 **Status:** Accepted (Hongwei, 2026-11-23: "shrink backend definitions … so that it only holds services that are no
 longer split"). Built; the outcome is in [DATA_LAYOUT](../../docs/contracts/DATA_LAYOUT.md) (`services.json`), [CONFIGURATION](../../docs/ops/CONFIGURATION.md) (`promoted_mcp`). Narrows PM002, PM004 and PM006.
+Amended by [PM014](#pm014--providers-run-services-an-account-registers-once-per-provider) (2026-11-29): registration
+is the provider's (one per provider, shared by its services); the account locker is a relay service.
 **Decision:**
 - A backend's services are only those that need the account's registration there, or are the operator's own:
   registration and org relay (its identity, PM010), account locker, the Brief LLM token and the gateway that takes it,
@@ -218,6 +222,8 @@ same network only, custom only, explicit — for what profile settings give with
 
 **Date:** 2026-11-23
 **Status:** Accepted (Hongwei, 2026-11-23). Built. Makes PM009's rule permanent; closes DESIGN open questions 4–6.
+Amended by [PM014](#pm014--providers-run-services-an-account-registers-once-per-provider) (2026-11-29): the home
+backend is the **home provider**.
 **Decision:**
 - A profile's backend is its account's **home operator** on its network: exactly one, for the profile's life. A profile
   never uses two backends at once.
@@ -281,3 +287,62 @@ during the testnet's soak, and it makes a third party's chain part of our backen
 networks on a list we sign: an open-source app can be rebuilt without either, and a list's key is one more thing a
 thief of the chain's keys would want.
 
+
+## PM014 — Providers run services; an account registers once per provider
+
+**Date:** 2026-11-29
+**Status:** Accepted (Hongwei, 2026-11-29: "many services need account registration, relay is one of them … when an
+operator runs multiple services in one backend or node, they do hope that registration can be shared across services";
+the name *provider*, option A with the relay's token as the transition, and registration at the account level). A model:
+the code still registers at the relay and takes the Brief LLM token from it (the transition below). Amends
+[PM002](#pm002--a-backend-is-a-named-table-of-services-each-with-its-own-url),
+[PM011](#pm011--a-backend-holds-only-the-operators-services-the-rest-are-profile-settings-seeded-from-it),
+[PM012](#pm012--a-profile-has-exactly-one-home-backend-permanently), multi-relay
+[MR006](../multi-relay/DECISIONS.md#mr006--the-preferred-relay-carries-the-users-relay-services-org-services-stay-on-the-orgs-origin)
+and multi-device-account
+[M006](../multi-device-account/DECISIONS.md#m006--brief-register-binding-one-relay-id-per-account-id-per-server).
+**Context:** "Relay" sat inside "backend": PM011 listed registration and the account locker as the backend's services,
+MR006 called registration and the directory relay services, and the code's backend client set holds the relays'
+clients beside the LLM token, client-compat and locker addresses. Many services need an account's registration — the
+relay is one — and an operator running several of them, on one backend or one node, wants one registration for all.
+pp-node's node-relay already admits accounts at the owner's node by an invite signed with the provider's authority
+(NR008, NR011), for the relay alone.
+**Decision:**
+- **A provider** runs services under one authority (NR011's provider: an Account ID now, an org's key set with
+  delegation later): the org's backend, the owner of a pp-node-plus. **A service** is one thing a provider offers at
+  its own endpoints (PM002), and says whether it needs registration: the **relay** (the relay protocol: mailbox,
+  cards, account locker, files; node-relay), the LLM gateway, the push binding need it; a directory lookup,
+  client-compat, crash intake and the mesh node list do not. **A backend** is the table a provider publishes: its
+  services and the seeds a new profile starts from (PM002, PM011). **A relay is a service, not the backend**: the org's
+  relay is a relay the operator runs, whatever origin it shares with other services.
+- **One registration per provider, shared by its services (option A).** Registering — admitted by the provider's
+  rules: the owner's own account, an invite (NR008), later a settled payment or an org's delegate — returns a
+  **receipt** signed with the provider's authority, which every service of that provider accepts by checking it against
+  the provider's key set (NR011's reserved chain of authority). Short-lived and renewed by the app, with a signed revoke
+  for at once, as NR008's invites. A service needs no runtime call to another to know it.
+- **Account-level:** a registration is the account's and covers its devices through its card (as M006 for relays:
+  one binding per Account ID per **provider**, not per server).
+- **The pieces, as before, in these words:**
+  - The **home backend** (PM012) is the **home provider**: the one provider a profile is bound to, its registration
+    made with the profile; its services that are not relays (the LLM, support, crash intake) are the ones the app uses.
+  - **The relay list** (MR002, MR006) is the providers whose relay this account uses, each with its registration there,
+    preferred first; the home provider's relay is seeded first.
+  - **The account locker** is a relay-protocol service that needs registration: at the home provider's relay for
+    release 1 (MR006 "in this step", PM012), on every listed relay later.
+  - **The directory** is a lookup that needs no registration (cards verify against the Account ID): a profile's
+    directory providers (PM011) are providers' directory services; a lookup by Account ID can be anyone's, a name
+    search is a provider's (N029).
+  - PM011's **registration** entry is the provider's **registrar**, where the receipt comes from.
+  - The **push binding** is a relay service, bound at each relay we are registered with; the **push gateway** is a
+    provider's service (the org's) that relays call, so any relay can wake a phone.
+- **The transition (option C):** today the relay is the registrar and the Brief LLM token is taken from it. That stays
+  until the provider's receipt exists; then the LLM gateway, and every later service that needs registration, takes
+  the receipt instead.
+**Rationale:** Operators group services, and an account should register once with whoever runs them, as with any
+online provider; a signed receipt lets a fleet of servers or one node check it alike, with nothing shared between them
+at runtime and no format change for orgs (NR011). Naming the relay a service ends the mixing: what follows the relay
+list follows it, and what is the operator's stays the provider's.
+**Alternatives rejected:** a shared registrar that every service asks (a runtime dependency, one point of failure
+across servers; one node gets the same from the receipt checked in-process); the relay as registrar for good, its token
+taken by the other services (today's way; it keeps the relay inside the backend); no registration, every request
+account-signed against per-service allowlists (no shared policy; NR008 rejected the allowlist for relays).
