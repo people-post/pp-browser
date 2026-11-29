@@ -1,5 +1,5 @@
 // The chat / call warm mark lasts kRecentPeerWarmMs after the last call or message with a peer, not forever (#577).
-#include "lib/messaging/RecentPeerWarmth.h"
+#include "lib/delivery/RecentPeerWarmth.h"
 
 #include <gtest/gtest.h>
 
