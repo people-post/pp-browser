@@ -72,7 +72,7 @@
 #include "feature/conversations/HubMeshOwner.h"
 #include "feature/conversations/HubSettings.h"
 #include "lib/delivery/BackendClientSet.h"
-#include "feature/delivery/OurRelays.h"
+#include "feature/delivery/RelayAccess.h"
 #include "domain/registration/RelayRegistrationsWorkflow.h"
 #include "lib/net/ProfileIconClient.h"
 #include "lib/people/MeshHopPolicy.h"
@@ -107,7 +107,7 @@ class OwnProfileIconSync;
  * Ownership planes:
  * - **ConversationsCore (this class):** stores, inbox/P2P/groups/router, LAN mDNS, policy timers,
  *   N025 ephemeral-listen *execution* glue.
- * - **Our relays (`relays_`):** delivery's `OurRelays` (capability-repos CR029 move 2b) — the backend's clients, the
+ * - **Our relays (`relays_`):** delivery's `RelayAccess` (capability-repos CR029 move 2b) — the backend's clients, the
  *   relays this account uses and their identity pins, its registrations there, My relays and the push bindings. The
  *   hub owns it, answers its ports (our card, the preferred relay's registration, messaging up, shutdown) and forwards
  *   the accessors it had.
@@ -340,7 +340,7 @@ public:
    * Our relays (delivery's, CR029 move 2b): the backend's clients, the relays this account uses and their pins, our
    * registrations there and the push bindings (PushDeviceCoordinator takes it). From construction to the hub's end.
    */
-  pbr::OurRelays& Relays() { return relays_; }
+  RelayAccess& Relays() { return relays_; }
   /** The org's client-compat client (shared, as Registration; none: not configured). Any thread. */
   std::shared_ptr<IClientCompatClient> ClientCompat() const;
   /** Profile data directory used for stores and client-compat cache. */
@@ -822,8 +822,8 @@ private:
   static constexpr int64_t kRelayGrantSweepIntervalMs = 6LL * 60 * 60 * 1000;
   /** Initialize's step: our relays (relays_.Open: the pins, My relays, our other relays' registrations). */
   void OpenOurRelays(const HubSettings& settings);
-  /** OurRelays' ports: what of the hub (the card, the preferred registration, messaging up) it reads. */
-  pbr::OurRelays::Ports OurRelaysPorts();
+  /** RelayAccess' ports: what of the hub (the card, the preferred registration, messaging up) it reads. */
+  RelayAccess::Ports RelayAccessPorts();
   /** Initialize's step: the contact cards, the profile refresh and the contact page's Refresh, and their hooks. */
   void OpenContactCards();
   /** BuildMessagingObjects' steps: what the account locker reads and takes, and My relays' hooks on the orchestrator. */
@@ -960,11 +960,11 @@ private:
   void FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                             const std::function<void(Roe<ThreadMessage>)>& finish);
   /**
-   * Our relays (delivery's OurRelays, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
+   * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
    * other relays'), My relays, the pins and our registrations on the other relays. Declared before what holds its
    * clients (the locker, the orchestrator's sender, the actions' directory): they go first.
    */
-  pbr::OurRelays relays_;
+  RelayAccess relays_;
   /** The account locker (M023) on the backend's locker client (declared after the clients: goes first). */
   std::unique_ptr<AccountLockerWorkflow> account_locker_;
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */

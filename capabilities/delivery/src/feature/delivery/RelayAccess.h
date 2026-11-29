@@ -28,10 +28,10 @@
 namespace pbr {
 
 /**
- * Our relays: the relays this account uses and talks to, on the records plane below the products (capability-repos
- * CR029 move 2b, its first cut out of messaging's hub). It holds the backend's clients for one profile
- * (BackendClientSet, built from the settings and My relays' list), the list itself (OurRelaysStore, changed through
- * MyRelaysWorkflow), the identity each relay of ours and the org's origins are expected to prove (RelayPins, MR007 /
+ * Relay access: how this profile reaches relays and is reachable at them, on the records plane below the products
+ * (capability-repos CR029 move 2b, its first cut out of messaging's hub). What goes through them is DeliveryHost's. It
+ * holds the backend's clients for one profile (BackendClientSet, built from the settings and My relays' list), the list
+ * itself (OurRelaysStore, changed through MyRelaysWorkflow), the identity each relay of ours and the org's origins are expected to prove (RelayPins, MR007 /
  * MR008), our account on our other relays (RelayRegistrationsWorkflow, multi-relay R2), the push bindings there
  * (PushBindingGate; PushDeviceCoordinator) and what the relay's polls say of our registration (B216).
  *
@@ -43,7 +43,7 @@ namespace pbr {
  * Threads as the owner's: the clients are applied, and the relays' identities expected and checked, on the owner's
  * thread (the hub's, UI); the accessors that say so are read from any thread (copies under a lock).
  */
-class OurRelays : public Module {
+class RelayAccess : public Module {
 public:
   /** What it reads of the app's settings, as values (CR015): the owner projects them (HubSettings). */
   struct Settings {
@@ -86,7 +86,7 @@ public:
     std::function<std::string()> registered_account_id;
   };
 
-  OurRelays();
+  RelayAccess();
 
   void SetPorts(Ports ports) { ports_ = std::move(ports); }
   /** The endpoints an empty config entry falls back to (the app's platform defaults); before the clients are built. */
