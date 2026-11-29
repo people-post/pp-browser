@@ -4,6 +4,7 @@
 #include "feature/settings/SettingsCommands.h"
 #include "foundation/data/SessionStore.h"
 #include "foundation/data/UserPreferences.h"
+#include "foundation/error/AppError.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/Platform.h"
 #include "gui/ProfileSettingsSection.h"
@@ -78,7 +79,8 @@ protected:
     ASSERT_TRUE(settings.RegisterModel(context));
     document = context->LoadDocumentFromMemory(
         "<rml><body><div data-model=\"settings\">"
-        "<button id=\"toggle\" data-event-click=\"toggle_screen_protection()\">x</button></div></body></rml>");
+        "<button id=\"toggle\" data-event-click=\"toggle_screen_protection()\">x</button>"
+        "<button id=\"notify\" data-event-click=\"toggle_show_notifications()\">x</button></div></body></rml>");
     ASSERT_NE(document, nullptr);
     document->Show();
     context->Update();
@@ -102,6 +104,10 @@ protected:
 
   void Tap() {
     document->GetElementById("toggle")->DispatchEvent(ui::EventId::Click, {});
+    context->Update();
+  }
+  void TapNotifications() {
+    document->GetElementById("notify")->DispatchEvent(ui::EventId::Click, {});
     context->Update();
   }
   SettingsHost& host() { return settings; }
@@ -164,6 +170,36 @@ TEST(ScreenProtectionDefaultTest, AFlushBeforeAnySyncLeavesAProfileThatNeverSave
   SettingsUiState never_synced;
   ASSERT_TRUE(static_cast<bool>(section.Flush(never_synced, fresh_store)));
   EXPECT_EQ(fresh_store.Snapshot().profile_prefs.screen_protection, kScreenProtectionDefault);
+}
+
+// The toggle saves its own field only: a pending edit of another profile field neither goes out with it nor can hold it back.
+TEST_F(ScreenProtectionSwitchTest, APendingUnrelatedProfileEditIsNotSavedByTheToggle) {
+  const bool notifications = store.Snapshot().profile_prefs.show_notifications;
+  TapNotifications(); // debounced: pending in the page, not in the store
+  ASSERT_EQ(store.Snapshot().profile_prefs.show_notifications, notifications);
+  Tap();
+  EXPECT_FALSE(store.Snapshot().profile_prefs.screen_protection);
+  EXPECT_FALSE(ValueOnDisk());
+  EXPECT_EQ(store.Snapshot().profile_prefs.show_notifications, notifications) << "still pending, not saved early";
+  // The section's own later flush saves the pending edit and does not write a stale switch value back.
+  settings.OnMeSurfaceClosed();
+  EXPECT_EQ(store.Snapshot().profile_prefs.show_notifications, !notifications);
+  EXPECT_FALSE(store.Snapshot().profile_prefs.screen_protection);
+  EXPECT_FALSE(ValueOnDisk());
+}
+
+// A profile section flush that fails on another field (the nickname save) must neither run for the toggle nor keep it from being saved.
+TEST_F(ScreenProtectionSwitchTest, TheToggleIsSavedEvenWhenTheNicknameSaveWouldFail) {
+  int nickname_saves = 0;
+  commands.save_profile_nickname = [&nickname_saves](const std::string&) -> Roe<void> {
+    ++nickname_saves;
+    return AppError::Network(Err::Network::HttpRejected, "refused");
+  };
+  settings.BindCommands(commands);
+  Tap();
+  EXPECT_EQ(nickname_saves, 0);
+  EXPECT_FALSE(store.Snapshot().profile_prefs.screen_protection);
+  EXPECT_FALSE(ValueOnDisk());
 }
 
 TEST_F(ScreenProtectionSwitchTest, ATapFlipsTheValueAndItIsSavedAtOnceWithoutWaitingForTheDebounce) {

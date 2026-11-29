@@ -2518,13 +2518,24 @@ void SettingsController::ToggleShowNotifications() {
 }
 
 void SettingsController::ToggleScreenProtection() {
-  bindings_.screen_protection = bindings_.screen_protection == "on" ? "off" : "on";
+  const bool wanted = bindings_.screen_protection != "on";
+  bindings_.screen_protection = wanted ? "on" : "off";
   PullBindingsToUiState();
-  MarkSectionDirty("profile", /*show_toast=*/false);
-  // Saved now, not after the debounce: the next frame and the next launch both read the stored value (P012).
-  FlushSection("profile", /*show_toast=*/false);
+  // Saved now, not after the debounce: the next frame and the next launch both read the stored value (P012). Only this
+  // field is written: a whole-section flush would also save (and could be held back by) the other pending profile edits.
+  // Held back like every settings save while the page is being rebuilt.
+  if (!suppress_auto_save_ && !UiEditSession::Instance().RemountBlocking()) {
+    ProfilePreferences prefs = Store().Snapshot().profile_prefs;
+    prefs.screen_protection = wanted;
+    prefs.schema_version = ProfilePreferences::kSchemaVersion;
+    if (auto saved = Store().SaveProfilePrefs(prefs); !saved) {
+      log().warning << "ToggleScreenProtection save failed: " << AppError::Log(saved.error());
+      ReportFailure(saved.error());
+    }
+  }
   // The switch shows what is in force: a save that failed or was held back leaves the store (which protection reads)
-  // with the old value, and the switch goes back to it (a failure was already reported by FlushSection).
+  // with the old value, and the switch goes back to it. ui_state_ follows, so a later flush of the profile section
+  // writes the same value.
   bindings_.screen_protection = Store().Snapshot().profile_prefs.screen_protection ? "on" : "off";
   PullBindingsToUiState();
   DirtyAll();
