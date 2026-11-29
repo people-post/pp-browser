@@ -583,13 +583,12 @@ void Application::ShutdownMessaging() {
   }
   {
     StartupPhase phase("Shutdown::ConversationsHub");
-    if (product_) {
-      product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
-    } else {
-      // The stack was leaked at a quit whose quiesce timed out (a second Shutdown, from the destructor): the hub shuts
-      // down as it always did here; the profile's stores stay leaked with the stack.
-      messaging_->Shutdown();
+    if (!product_) {
+      // The stack was leaked at a quit whose quiesce timed out: work still running may touch it, so it is left as it is
+      // until exit — the hub, the profile's stores and the secrets alike (Shutdown runs once, shutdown_run_).
+      return;
     }
+    product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
   }
   // Torn down for good: a registration reply the teardown dropped never comes, so what waited for it lets go now (the
   // update button, the renewal slot), whether or not the re-initialization below succeeds.
@@ -3273,6 +3272,10 @@ void Application::Run() {
 }
 
 void Application::Shutdown() {
+  if (shutdown_run_) {
+    return; // main's call, then the destructor's: once (a leaked stack stays untouched, shutdown_run_)
+  }
+  shutdown_run_ = true;
   StartupMark("shutdown_begin");
   StartupPhase shutdown_total("Application::Shutdown");
   StopGraceTimer();
