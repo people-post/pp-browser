@@ -590,10 +590,12 @@ TEST_F(DeliveryOutboxTest, AGroupMessageIsActiveUntilItsLastMemberRequestEnds) {
     request.envelope.recipient_account_id = who;
     return request;
   };
-  outbox->Send(member("bob"));
+  // Carol's copy first: her relay is down, so her request cannot end before the retry below, whenever the workers run
+  // (bob's first, with a relay that answers at once, could end before the check: TEST_STRATEGY § Deterministic tests).
+  outbox->Send(member("carol"));
   const std::optional<int64_t> started = outbox->SendStartedMs("m1");
   ASSERT_TRUE(started);
-  outbox->Send(member("carol"));
+  outbox->Send(member("bob"));
   Drain();
   EXPECT_EQ(outbox->SendStartedMs("m1"), started) << "bob's copy is out, carol's is queued: still under way";
   relay.RecipientDown("carol", false);

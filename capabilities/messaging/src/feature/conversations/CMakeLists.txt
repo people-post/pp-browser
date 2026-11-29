@@ -22,6 +22,7 @@ pp_browser_add_feature_library(pp_feature_conversations
     MeshNetworkReaction.cpp
     RelayGrantPeers.cpp
     ProfileData.cpp
+    SessionRuntimes.cpp
   PUBLIC_LIBS
     pp_feature_account
     pp_feature_delivery

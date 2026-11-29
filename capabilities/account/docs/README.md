@@ -34,9 +34,10 @@ move 2c, below messaging.
 [`src/feature/account/`](../src/feature/account/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its
 folders' (`pp_lib_account`, `pp_feature_account`); its tests carry the CTest label `capability:account`.
 
-**Not here (yet):** the conversations hub owns `ProviderRegistrations`, `OwnAccount` and `KnownPeople` and fills their
-ports; it still holds people's data objects they read (the address book, the kept cards and their rows, the directory's
-cached hits) until the profile session (move 2a) does. A stranger's price read from its kept card stays pricing's (the
+**Not here (yet):** the app's profile session (feature/product's `ProductStack`, CR029 move 2a) owns
+`ProviderRegistrations`, `OwnAccount` and `KnownPeople` (in messaging's `SessionRuntimes`) and the people's data objects
+they read (the address book, the kept cards and their rows, the key resolver, the directory's cached hits); the
+conversations hub borrows them, fills their ports and opens and closes them with each profile. A stranger's price read from its kept card stays pricing's (the
 hub's card readers), as does what the directory's hits say of it. What the locker keeps of groups and relay grants, and a restore's groups and
 grants once messaging is up, stay messaging's (through `OwnAccount`'s ports). The Brief LLM token's renewal stays the
 hub's until the provider's receipt replaces it (PM014's transition).
