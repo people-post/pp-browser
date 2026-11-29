@@ -61,6 +61,11 @@ public:
   void MaybeRefreshDirectory() override;
   void StopDirectoryCache() override;
   std::shared_ptr<MeshNodeReputation> NodeReputation() const override;
+  /**
+   * The mesh host it built: from a Start that succeeded to Release (null otherwise). Read where the hub reports the
+   * mesh's points (its services started, a rewire): the features riding the session take the running mesh here.
+   */
+  mesh::MeshHost* Host() { return mesh_.get(); }
   mesh::MeshConnectivity& Connectivity() override { return *connectivity_; }
   /** The media relay client (calls and broadcast). */
   mesh::MeshMediaRelay& MediaRelay() { return *media_relay_; }

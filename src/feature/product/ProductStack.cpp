@@ -1,6 +1,7 @@
 #include "feature/product/ProductStack.h"
 
 #include "feature/conversations/ConversationsFacade.h"
+#include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/platform/ImageThumbnail.h"
 #include "foundation/platform/PlatformOpenFile.h"
 #include "foundation/platform/Platform.h"
@@ -10,12 +11,14 @@
 #include "lib/messaging/AttachmentPlatform.h"
 #include "lib/storage/ProfileStorage.h"
 
+#include <algorithm>
+
 #include "common/PbrCompat.h"
 
 namespace pbr {
 
 ProductStack::ProductStack()
-    : hub_(std::make_unique<ConversationsHub>(runtimes_)), calls_(mesh_, *this), broadcast_(*hub_, mesh_, *this) {
+    : hub_(std::make_unique<ConversationsHub>(runtimes_)), calls_(mesh_, *this), broadcast_(mesh_, *this) {
   // What the attachment cache asks of the OS: the platform's (quarantine mark, video posters).
   SetAttachmentPlatform({
       .mark_downloaded = [](const std::string& path) { return os::MarkFileAsDownloaded(path); },
@@ -36,14 +39,36 @@ ProductStack::ProductStack()
   hub_->SetInLiveCallQuery([this](const std::string& call_id, const std::string& inviter) {
     return calls_.InLiveCallWith(call_id, inviter);
   });
-  // Order matters: up in this order (calls, then broadcast), down in reverse.
-  hub_->AddParticipant(calls_);
-  hub_->AddParticipant(broadcast_);
+  // The session runs the lifecycle (CR029 move 2a step 2a-3): messaging reports its points here, the session runs the
+  // participants at each. Order matters: up in this order (calls, then broadcast), down in reverse.
+  AddParticipant(calls_);
+  AddParticipant(broadcast_);
+  hub_->SetLifecycleListener(this);
 }
 
 ProductStack::~ProductStack() {
   CloseProfile();
-  hub_->ClearParticipants();
+  // Nothing of messaging reaches the session or its participants any more (a hub that was never initialized, or a
+  // failed Initialize, lets go here too); the participants go after the hub (members, in reverse).
+  hub_->SetLifecycleListener(nullptr);
+  std::lock_guard lock(participants_mu_);
+  participants_.clear();
+}
+
+void ProductStack::AddParticipant(SessionParticipant& participant) {
+  std::lock_guard lock(participants_mu_);
+  participants_.push_back(&participant);
+}
+
+std::vector<SessionParticipant*> ProductStack::Participants() const {
+  std::lock_guard lock(participants_mu_);
+  return participants_;
+}
+
+std::vector<SessionParticipant*> ProductStack::ParticipantsDown() const {
+  std::vector<SessionParticipant*> participants = Participants();
+  std::reverse(participants.begin(), participants.end());
+  return participants;
 }
 
 Roe<void> ProductStack::OpenProfile(const HubSettings& settings, const std::string& profile_data_dir) {
@@ -72,6 +97,131 @@ void ProductStack::CloseProfile() {
   hub_->Shutdown();         // lets go of the profile's stores and runtimes (and the participants of theirs)
   runtimes_.CloseProfile(); // the key resolver, the directory nicknames; the key stores forget the profile's keys
   profile_.reset();         // closes the stores, in the order the hub let go of them
+}
+
+void ProductStack::AbortParticipantsForShutdown() {
+  OnShutdownRequested();
+}
+
+// --- What messaging reports: the session runs its participants --------------------------------------------------
+
+Roe<void> ProductStack::OnStoresOpened() {
+  // Messaging borrowed the session's profile (opened before it initialized): the participants open theirs on it.
+  for (SessionParticipant* participant : Participants()) {
+    if (auto opened = participant->OnStoresOpened(*profile_); !opened) {
+      return opened.error();
+    }
+  }
+  return {};
+}
+
+void ProductStack::RegisterDekConsumers(ProfileSecretsEngine& secrets) {
+  for (SessionParticipant* participant : Participants()) {
+    for (IDekConsumer* consumer : participant->DekConsumers()) {
+      secrets.RegisterDekConsumer(consumer);
+    }
+  }
+}
+
+void ProductStack::UnregisterDekConsumers(ProfileSecretsEngine& secrets) {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    for (IDekConsumer* consumer : participant->DekConsumers()) {
+      secrets.UnregisterDekConsumer(consumer);
+    }
+  }
+}
+
+void ProductStack::OnMessagingBuilt() {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnMessagingBuilt();
+  }
+}
+
+void ProductStack::OnPolicyPrefs(const HubPolicyPrefs& prefs) {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnPolicyPrefs(prefs);
+  }
+}
+
+void ProductStack::OnTeardownStarting() {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnTeardownStarting();
+  }
+}
+
+void ProductStack::OnMessagingDropped() {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnMessagingDropped();
+  }
+}
+
+void ProductStack::OnShutdown() {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnShutdown();
+  }
+}
+
+void ProductStack::OnMeshMediaDetach() {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnMeshMediaDetach();
+  }
+}
+
+void ProductStack::OnMeshServicesStarted() {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnMeshServicesStarted();
+  }
+}
+
+void ProductStack::OnMeshMediaRebound() {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnMeshMediaRebound();
+  }
+}
+
+void ProductStack::OnMeshStopping(const std::function<void()>& abort_circuits) {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnMeshStopping(abort_circuits);
+  }
+}
+
+void ProductStack::OnMeshStopped() {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnMeshStopped();
+  }
+}
+
+void ProductStack::OnObservedAddressChanged() {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnObservedAddressChanged();
+  }
+}
+
+void ProductStack::OnGroupRosterChanged(const GroupRosterChange& change) {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnGroupRosterChanged(change);
+  }
+}
+
+void ProductStack::OnLocalNetworkChanged(const NetworkChange& change, const mesh::LocalNetworkChange* local) {
+  for (SessionParticipant* participant : Participants()) {
+    participant->OnLocalNetworkChanged(change, local);
+  }
+}
+
+void ProductStack::OnShutdownRequested() {
+  for (SessionParticipant* participant : ParticipantsDown()) {
+    participant->OnShutdownRequested();
+  }
+}
+
+bool ProductStack::WantsEphemeralListen() const {
+  for (SessionParticipant* participant : Participants()) {
+    if (participant->WantsEphemeralListen()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void ProductStack::BindFacade(ConversationsFacade& facade) {

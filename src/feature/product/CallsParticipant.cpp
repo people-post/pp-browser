@@ -20,9 +20,11 @@ namespace pbr {
 namespace {
 
 /**
- * The call stack's view of the session and the hub: the profile's stores (the session's, open while the sessions
- * built on them are: they are reset before the profile closes), the system-control registry (the session's, for its
- * whole life), delivery through messaging, the mesh objects.
+ * The call stack's view of the session and its messaging part: the profile's stores (the session's, open while the
+ * sessions built on them are: they are reset before the profile closes), the system-control registry (the session's,
+ * for its whole life), the mesh objects (the session's mesh); delivery through messaging (the orchestrator, `hub`), and
+ * the hub's mesh glue (who may learn our address, what the mesh's reach reads, the prefetch, the ephemeral listen)
+ * until it moves to the mesh's owner.
  */
 CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, ProfileData& profile, ProductMesh& mesh) {
   CallStackDeps deps;
@@ -228,9 +230,8 @@ bool CallsParticipant::InLiveCallWith(const std::string& call_id, const std::str
   return local && call_queries::InLiveCallWith(*sessions, *local, call_id, identity);
 }
 
-Roe<void> CallsParticipant::OnStoresOpened(ConversationsHub& /*hub*/) {
-  // The session opened the profile before the hub initialized on it.
-  const ProfileData& profile = *session_.Profile();
+Roe<void> CallsParticipant::OnStoresOpened(ProfileData& profile) {
+  // The session's profile, opened before messaging initialized on it.
   auto stores = OpenSqliteCallStores(profile.profile_db_path, profile.profile_id);
   if (!stores) {
     return stores.error();
@@ -242,8 +243,9 @@ std::vector<IDekConsumer*> CallsParticipant::DekConsumers() {
   return stack_.AtRestStores();
 }
 
-void CallsParticipant::OnMessagingBuilt(ConversationsHub& hub) {
-  stack_.BuildSessions(MakeCallStackDeps(hub, session_, *session_.Profile(), mesh_));
+void CallsParticipant::OnMessagingBuilt() {
+  // Delivery is messaging's (the session's messaging part); the profile, the registry and the mesh are the session's.
+  stack_.BuildSessions(MakeCallStackDeps(session_.Hub(), session_, *session_.Profile(), mesh_));
 }
 
 void CallsParticipant::OnPolicyPrefs(const HubPolicyPrefs& prefs) {
@@ -266,11 +268,11 @@ void CallsParticipant::OnMeshMediaDetach() {
   stack_.DetachMeshMedia();
 }
 
-void CallsParticipant::OnMeshServicesStarted(ConversationsHub&) {
+void CallsParticipant::OnMeshServicesStarted() {
   stack_.OnMeshServicesStarted();
 }
 
-void CallsParticipant::OnMeshMediaRebound(ConversationsHub&) {
+void CallsParticipant::OnMeshMediaRebound() {
   stack_.RebindMeshMedia();
 }
 

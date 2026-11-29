@@ -284,6 +284,17 @@ part (`SessionRuntimes::CloseProfile`: the key resolver, the directory nicknames
 profile (`ProfileData`, in that order), then the secrets. The runtimes themselves stay for the next profile; they go
 with the session, after the hub, the mesh and the participants.
 
+**The participants' hooks** (CR029 move 2a step 2a-3): the hub reports each point of its lifecycle to its one listener,
+the session (`HubLifecycleListener`), on the thread it reaches that point on, and the session runs its participants
+(`SessionParticipant`: calls, then broadcast) there, in registration order — in reverse on the way down
+(`OnMeshMediaDetach`, `OnMeshStopping` / `OnMeshStopped`, `OnShutdownRequested`, `OnTeardownStarting`, the DEK
+consumers' unregistering, `OnMessagingDropped`, `OnShutdown`). The threads are the hub's: UI for the profile's points
+(`OnStoresOpened`, the DEK consumers, the teardown's) and `OnObservedAddressChanged` / `OnMeshMediaRebound`; the unlock's
+thread for `OnMessagingBuilt` / `OnPolicyPrefs` after a discarded bring-up (UI, or the PIN unlock's worker); the mesh
+bring-up worker for `OnMeshServicesStarted` and a restart's stop; the roster writer's thread for
+`OnGroupRosterChanged`; any thread for `OnLocalNetworkChanged` and `OnShutdownRequested`. The session reads its list
+under a lock (a copy per point), as the hub read its participants.
+
 **Budgets:**
 - Window hide: immediate on `Backend::RequestExit` / start of `Application::Shutdown`
 - `CallDirectPath::PrepareForTeardown(0)`: abort + generation bump only (no sleep-spin)

@@ -4,16 +4,74 @@
 #include "common/runtime/AppRuntime.h"
 #include "common/tests/TeardownLikeTheApp.h"
 #include "feature/product/ProductOwners.h"
+#include "feature/product/SessionParticipant.h"
+#include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/platform/PlatformOpenFile.h"
 #include "lib/messaging/AttachmentPlatform.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
+#include <string>
+#include <vector>
 #include "common/PbrCompat.h"
 
 namespace pbr {
 namespace {
+
+/** A participant registered after calls and broadcast: logs the points the session runs it at, tagged with its name. */
+class RecordingParticipant : public SessionParticipant {
+public:
+  RecordingParticipant(std::string name, std::vector<std::string>& log) : name_(std::move(name)), log_(log) {}
+
+  Roe<void> OnStoresOpened(ProfileData& profile) override {
+    Note("stores");
+    profile_seen = &profile;
+    if (refuse) {
+      return Error("refused");
+    }
+    return {};
+  }
+  std::vector<IDekConsumer*> DekConsumers() override {
+    Note("dek");
+    return {};
+  }
+  void OnMessagingBuilt() override { Note("built"); }
+  void OnPolicyPrefs(const HubPolicyPrefs&) override { Note("prefs"); }
+  void OnTeardownStarting() override { Note("teardown"); }
+  void OnMessagingDropped() override { Note("dropped"); }
+  void OnShutdown() override { Note("shutdown"); }
+  void OnMeshMediaDetach() override { Note("detach"); }
+  void OnMeshServicesStarted() override { Note("services"); }
+  void OnMeshMediaRebound() override { Note("rebound"); }
+  void OnMeshStopping(const std::function<void()>&) override { Note("mesh_stopping"); }
+  void OnMeshStopped() override { Note("mesh_stopped"); }
+  void OnObservedAddressChanged() override { Note("observed"); }
+  void OnGroupRosterChanged(const GroupRosterChange&) override { Note("roster"); }
+  void OnLocalNetworkChanged(const NetworkChange&, const mesh::LocalNetworkChange* local) override {
+    Note(local ? "network" : "baseline");
+  }
+  void OnShutdownRequested() override { Note("abort"); }
+  bool WantsEphemeralListen() const override { return false; }
+
+  bool refuse = false;
+  ProfileData* profile_seen = nullptr;
+
+private:
+  void Note(const std::string& point) { log_.push_back(name_ + ":" + point); }
+
+  std::string name_;
+  std::vector<std::string>& log_;
+};
+
+bool HasFamily(SystemControlRegistry& registry, const std::string& name) {
+  for (const SystemControlFamily& family : *registry.Snapshot()) {
+    if (family.name == name) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // The profile session (capability-repos CR029 move 2a): ProductStack opens the profile's stores before the hub
 // initializes on them and closes them after the hub's Shutdown; a reset closes and opens again on the same stack.
@@ -37,8 +95,58 @@ protected:
   Roe<void> Open(const std::filesystem::path& dir) { return stack_->OpenProfile(HubSettings{}, dir.string()); }
 
   std::filesystem::path dir_;
+  // What the stack's participants and messaging borrow outlives it (it is freed in TearDown, before these go).
+  std::vector<std::string> log_;
+  RecordingParticipant first_{"a", log_};
+  RecordingParticipant second_{"b", log_};
+  ProfileSecretsEngine secrets_;
   std::unique_ptr<ProductStack> stack_;
 };
+
+// 2a-3: the session runs the lifecycle. Messaging reports its points to the session (its one listener); the session
+// runs its participants at each, in registration order (calls, broadcast, then these two), in reverse on the way down.
+TEST_F(ProductStackProfileTest, TheSessionRunsItsParticipantsInOrderUpAndInReverseDown) {
+  std::filesystem::create_directories(dir_);
+  ASSERT_TRUE(secrets_.Initialize(dir_.string()));
+  stack_->Hub().BindSecrets(secrets_); // the DEK consumers are registered at the hub's point (none without secrets)
+  stack_->AddParticipant(first_);
+  stack_->AddParticipant(second_);
+  ASSERT_TRUE(Open(dir_));
+  EXPECT_EQ(log_, (std::vector<std::string>{"a:stores", "b:stores", "a:dek", "b:dek", "a:built", "b:built", "a:prefs",
+                                            "b:prefs"}));
+  EXPECT_EQ(first_.profile_seen, stack_->Profile()) << "the session hands its own profile";
+  EXPECT_TRUE(HasFamily(stack_->Runtimes().system_controls, "call")) << "calls ran before them, as registered";
+
+  log_.clear();
+  stack_->Hub().Apply(HubPolicyPrefs{});
+  EXPECT_EQ(log_, (std::vector<std::string>{"a:prefs", "b:prefs"}));
+
+  log_.clear();
+  stack_->CloseProfile();
+  // The hub's Shutdown, its points as they always were (no mesh ran: its stop points still come), each in reverse.
+  EXPECT_EQ(log_, (std::vector<std::string>{"b:teardown", "a:teardown", "b:dek", "a:dek", "b:mesh_stopping",
+                                            "a:mesh_stopping", "b:mesh_stopped", "a:mesh_stopped", "b:dropped",
+                                            "a:dropped", "b:shutdown", "a:shutdown"}));
+  secrets_.Shutdown();
+}
+
+TEST_F(ProductStackProfileTest, AParticipantRegisteredLaterRunsFromTheNextPointOn) {
+  stack_->AddParticipant(first_);
+  ASSERT_TRUE(Open(dir_));
+  log_.clear();
+  stack_->AddParticipant(second_); // after the profile opened: last up, first down
+  NetworkChange baseline;
+  baseline.current.online = true;
+  stack_->Hub().OnLocalNetworkChanged(baseline); // any thread: the OS monitor's
+  stack_->Hub().Apply(HubPolicyPrefs{});
+  EXPECT_EQ(log_, (std::vector<std::string>{"a:baseline", "b:baseline", "a:prefs", "b:prefs"}));
+  EXPECT_EQ(second_.profile_seen, nullptr) << "it never saw the stores open";
+
+  log_.clear();
+  stack_->CloseProfile();
+  EXPECT_EQ(log_.front(), "b:teardown");
+  EXPECT_EQ(log_.back(), "a:shutdown");
+}
 
 TEST_F(ProductStackProfileTest, TheSessionOpensTheProfileAndTheHubBorrowsIt) {
   EXPECT_EQ(stack_->Profile(), nullptr);
@@ -87,15 +195,6 @@ TEST_F(ProductStackProfileTest, AResetClosesTheProfileAndOpensANewOneOnTheSameSt
   EXPECT_EQ(stack_->Hub().ProfileId(), new_dir.filename().string());
   stack_->CloseProfile();
   std::filesystem::remove_all(new_dir, ec);
-}
-
-bool HasFamily(SystemControlRegistry& registry, const std::string& name) {
-  for (const SystemControlFamily& family : *registry.Snapshot()) {
-    if (family.name == name) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // 2a-2: the runtimes that run on each profile are the session's; the hub and calls borrow them.
