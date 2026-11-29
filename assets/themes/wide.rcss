@@ -669,18 +669,16 @@
 }
 
 /* ---- Scrollbars (desktop): the engine reserves 16dp for a scrollbar that has no slider look, so a long page scrolled with
-   no hint. Transcripts get a 6dp bar (as the composer's), lists and pages a 3dp one; no arrows, no track, and the bar's
-   colour is in colors.rcss.tmpl. The phone keeps its width-0 rules (.shell-layer-compact / .shell-chat-overlay). ---- */
-.shell-body--wide .messages scrollbarvertical {
-  width: 6dp;
-}
-
-.shell-body--wide .messages scrollbarvertical sliderbar {
-  width: 6dp;
-  min-height: 24dp;
-  border-radius: 3dp;
-}
-
+   no hint. Transcripts get a 6dp thumb (as the composer's), lists and pages a 3dp one; no arrows, no track, and the
+   bar's colour is in colors.rcss.tmpl. The phone keeps its width-0 rules (.shell-layer-compact / .shell-chat-overlay).
+   Only the sliderbar takes a drag (WidgetScroll), and a press needs something to land on: the sliderbar is 12dp wide
+   with transparent side borders (a background is painted inside the borders, so the thumb is the visible rest; the
+   engine rounds border widths to whole dp and rounds a corner only while its radius exceeds the border, so the thumb is
+   square-ended). The bar is kept 6dp in from its scroller's right edge, since the window's last 5dp take a press as a
+   resize grip (ShellHost, DesktopWindowChrome) before the UI sees it; the layout reserves the bar's whole margin box.
+   The transcript runs up under the 64dp header (top: -64dp), so its bar starts 64dp lower: its thumb is never beneath
+   the header. ---- */
+.shell-body--wide .messages scrollbarvertical,
 .shell-body--wide .sidebar-sessions scrollbarvertical,
 .shell-body--wide .contacts-wide-scroll scrollbarvertical,
 .shell-body--wide .settings-wide-scroll scrollbarvertical,
@@ -690,7 +688,19 @@
 .shell-body--wide .news-reader-scroll--wide scrollbarvertical,
 .shell-body--wide .people-picker-wide-list scrollbarvertical,
 .shell-body--wide .people-picker-wide-preview scrollbarvertical {
-  width: 3dp;
+  width: 12dp;
+  margin-right: 6dp;
+}
+
+.shell-body--wide .chat-messages-wrap .messages scrollbarvertical {
+  margin-top: 64dp;
+}
+
+.shell-body--wide .messages scrollbarvertical sliderbar {
+  width: 6dp;
+  min-height: 24dp;
+  border-left: 3dp transparent;
+  border-right: 3dp transparent;
 }
 
 .shell-body--wide .sidebar-sessions scrollbarvertical sliderbar,
@@ -704,7 +714,8 @@
 .shell-body--wide .people-picker-wide-preview scrollbarvertical sliderbar {
   width: 3dp;
   min-height: 24dp;
-  border-radius: 1.5dp;
+  border-left: 5dp transparent;
+  border-right: 4dp transparent;
 }
 
 .shell-body--wide .messages scrollbarvertical sliderarrowdec,
