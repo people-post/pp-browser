@@ -978,29 +978,15 @@ void ConversationsHub::RegisterMeshDirectoryEndpoints() {
   if (!mesh_messaging_ || !mesh_owner_ || !mesh_owner_->HasDirectoryCache()) {
     return;
   }
-  const mesh::AmpDialLocalContext local_ctx = mesh::CollectAmpDialLocalContext();
-  for (const mesh::MeshDirectoryNode& node : DirectoryNodes()) {
-    if (node.peer_id.empty() || node.multiaddrs.empty()) {
-      continue;
-    }
-    mesh_messaging_->RegisterPeerDirectEndpoints(node.peer_id, mesh::RankAmpDialMultiaddrs(node.multiaddrs, local_ctx));
-  }
+  mesh_messaging_->Reach().RegisterNodeEndpoints(DirectoryNodes());
 }
 
 void ConversationsHub::RegisterDhtBootstrapEndpoints() {
   if (!mesh_messaging_) {
     return;
   }
-  MeshConfig mesh_cfg = config_.mesh;
-  std::vector<mesh::MeshDirectoryNode> directory_nodes;
-  directory_nodes = DirectoryNodes();
-  for (const std::string& ma : EffectiveBootstrapPeers(mesh_cfg, directory_nodes)) {
-    const std::string peer_id = PeerIdFromMultiaddr(ma);
-    if (peer_id.empty() || ma.empty()) {
-      continue;
-    }
-    mesh_messaging_->RegisterPeerDirectEndpoint(peer_id, ma);
-  }
+  // Which seeds (the directory's nodes, then the config's: EffectiveBootstrapPeers) is ours; delivery books them.
+  mesh_messaging_->Reach().RegisterBootstrapPeers(EffectiveBootstrapPeers(config_.mesh, DirectoryNodes()));
   RegisterMeshDirectoryEndpoints();
 }
 
@@ -1008,8 +994,7 @@ void ConversationsHub::ApplyDhtFindPeerResult(const std::string& peer_id, const 
   if (!mesh_messaging_ || peer_id.empty()) {
     return;
   }
-  mesh_messaging_->RegisterPeerDirectEndpoints(
-      peer_id, mesh::RankAmpDialMultiaddrs(record.multiaddrs, mesh::CollectAmpDialLocalContext()));
+  mesh_messaging_->Reach().RegisterRankedEndpoints(peer_id, record.multiaddrs);
 }
 
 void ConversationsHub::ConfigureMeshQueries() {
