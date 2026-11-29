@@ -832,3 +832,12 @@ gets a feature level for its runtime (`feature/delivery`). In the order 2b (deli
 `DeliveryHost`, then the peer transports and the system controls) → 2c (account) → 2a (the session) → 2d (what is
 left), so the session composes separate objects instead of moving the hub's lifecycle twice.
 
+**2c, as agreed (Hongwei, 2026-11-29):** `account` holds two feature objects that do not reach each other — our own
+account (our card, devices and linking, the locker and restore, our profile) and other people (contact refresh, card
+exchange, icons, people search, card readers) — and **the account's registrations with providers**
+([profile-model PM014](../profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider):
+one per provider, shared by its services). `RelayAccess` becomes relays only and asks the account whether it is
+registered with a relay's provider; the backend's services that are not relays leave its client set. The account
+card service stays delivery's (multi-device M025: a lane record waits for its sender's card); account gives it our card.
+Contact actions, sharing a contact into a chat and peer labels stay messaging's.
+

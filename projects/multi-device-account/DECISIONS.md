@@ -68,6 +68,7 @@ Directory / identity publish the full **1952-byte ML-DSA-65** public key; Accoun
 ## M006 — Brief register binding: one relay id per Account ID per server
 
 **Date:** 2026-08-11  
+**Amended by** [profile-model PM014](../profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider) (2026-11-29): the binding is per **provider** (one registration shared by its services), not per server; still account-level, covering the devices through the card.  
 **Decision:** Registration proves the **account** key. Each Brief-compatible server maintains **at most one** active `relay_user_id` per Account ID. Other servers may bind the same Account ID to different route ids later.  
 **Rationale:** Portable account with provider-local mailboxes; devices attach under the binding rather than re-registering as new people.  
 **Alternatives:** Keep register tied to device/Peer ID key only; multiple relay ids per account on one server.
