@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -86,6 +87,7 @@ protected:
     });
   }
   void TearDown() override {
+    EXPECT_TRUE(workflow_.QueueIndexConsistentForTest()) << "the queue's indexes follow the queue";
     if (lane_) {
       lane_->Shutdown();
     }
@@ -811,6 +813,86 @@ TEST_F(DownloadOrderTest, ALargeTappedFileWaitingOnTheLaneAtALockStartsOnceAtThe
   ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
   ASSERT_TRUE(AllReady({"second"}));
   EXPECT_EQ(Gets("second"), 1u);
+}
+
+// A full store found by the drain: the waiting files its cap stops become Download rows in one go; a large file's
+// (lower) cap leaves the small ones waiting, a small file's stops everything.
+TEST_F(DownloadOrderTest, AFullStoreTurnsTheWaitingFilesItsCapStopsIntoDownloadRowsAtOnce) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
+  workflow_.SetAutoAllowedOnNetwork(true);
+  AttachmentLimits limits = workflow_.Limits();
+  limits.auto_download_max_count_per_minute = 0; // every automatic file waits for the minute
+  workflow_.SetLimits(limits);
+  AppRuntime::PauseWorkers();
+  const std::vector<std::string> small = Burst("s", "alice", 3);
+  const std::vector<std::string> large = Burst("l", "bob", 2, kLarge);
+  ASSERT_EQ(workflow_.AwaitingBudgetForTest(""), 5u);
+  disk_bytes_ = (limits.auto_download_disk_cap_bytes + limits.auto_download_small_disk_cap_bytes) / 2;
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(WaitFor([&] { return CountIn(large, State::Pending) == 2u; }));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("alice"), 3u) << "the small ones still wait for the minute";
+  EXPECT_EQ(CountIn(small, State::Downloading), 3u);
+
+  disk_bytes_ = limits.auto_download_small_disk_cap_bytes;
+  now_ms_ += 60'000;
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto); // a kick
+  ASSERT_TRUE(WaitFor([&] { return CountIn(small, State::Pending) == 3u; }));
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 0u);
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(CountIn(small, State::Pending) + CountIn(large, State::Pending), 5u) << "the chat's look leaves them";
+  EXPECT_EQ(server_.Requests().size(), 0u);
+}
+
+// --- Cost with a full backlog (review item 4). Prints the numbers, asserts no time; run by hand:
+// --gtest_also_run_disabled_tests --gtest_filter='DownloadOrderTest.DISABLED_BacklogCost' (Release build). ---
+
+TEST_F(DownloadOrderTest, DISABLED_BacklogCost) {
+  AttachmentLimits limits = workflow_.Limits();
+  limits.auto_download_max_count_per_minute = 0; // every automatic file waits for the minute
+  workflow_.SetLimits(limits);
+  constexpr int kMessages = 10'000;
+  constexpr int kSenders = 50;
+  std::vector<ThreadMessage> messages;
+  messages.reserve(kMessages);
+  for (int i = 0; i < kMessages; ++i) {
+    messages.push_back(File("m" + std::to_string(i), "s" + std::to_string(i % kSenders), 200));
+  }
+  AppRuntime::PauseWorkers(); // the drain waits: the passes below are the UI thread's work alone
+  const auto ms_since = [](const std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  };
+  auto start = std::chrono::steady_clock::now();
+  for (const ThreadMessage& message : messages) {
+    workflow_.EnqueueFromMessage("t1", message);
+  }
+  const double first_ms = ms_since(start);
+  ASSERT_EQ(workflow_.AwaitingBudgetForTest(""), 2'000u) << "the cap";
+  start = std::chrono::steady_clock::now();
+  for (const ThreadMessage& message : messages) { // the chat's look (EnsureThreadQueued) with the queue full
+    workflow_.EnqueueFromMessage("t1", message);
+  }
+  const double backfill_ms = ms_since(start);
+  ASSERT_EQ(workflow_.AwaitingBudgetForTest(""), 2'000u);
+  start = std::chrono::steady_clock::now();
+  size_t decoded = 0;
+  for (const ThreadMessage& message : messages) { // the part of a look that is the message's own payload
+    decoded += ChatPayloadCodec::DecodeAttachmentJson(message.payload_json) ? 1 : 0;
+  }
+  const double decode_ms = ms_since(start);
+  ASSERT_EQ(decoded, messages.size());
+
+  disk_bytes_ = 2'000'000'000; // the store is full: every waiting file becomes a Download row
+  start = std::chrono::steady_clock::now();
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(WaitFor([&] { return workflow_.AwaitingBudgetForTest("") == 0u; }, std::chrono::seconds(120)));
+  const double disk_full_ms = ms_since(start);
+  std::printf(
+      "[ backlog ] %d messages, 2000 waiting: first pass %.1f ms, backfill pass %.1f ms (decoding the payloads "
+      "alone %.1f ms), disk-full drain %.1f ms\n",
+      kMessages, first_ms, backfill_ms, decode_ms, disk_full_ms);
+  EXPECT_EQ(server_.Requests().size(), 0u);
 }
 
 } // namespace

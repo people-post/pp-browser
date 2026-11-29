@@ -168,8 +168,10 @@ void AttachmentFetchWorkflow::SetDownloadPolicy(const AttachmentDownloadPolicy p
     // A queued job no tap asked for that the new policy does not start by itself becomes a Download row now: the jobs
     // waiting for the minute may be many, and the drain judges again only those that depend on the network.
     for (auto it = queue_.begin(); it != queue_.end();) {
-      const AutoVerdict verdict = forced_.contains(JobKey(*it)) ? AutoVerdict::Yes : AutoVerdictLocked(it->fields);
+      const AutoVerdict verdict =
+          !forced_.empty() && forced_.contains(JobKey(*it)) ? AutoVerdict::Yes : AutoVerdictLocked(it->fields);
       if (verdict == AutoVerdict::No || verdict == AutoVerdict::NotOnThisNetwork) {
+        UnindexQueuedLocked(*it);
         held_back.push_back(*it);
         HoldBackLocked(std::move(*it), verdict);
         it = queue_.erase(it);
@@ -417,6 +419,9 @@ ByteVector AttachmentFetchWorkflow::CopyDek() const {
 }
 
 std::string AttachmentFetchWorkflow::JobKey(const Job& job) const {
+  if (!job.key.empty()) {
+    return job.key;
+  }
   return job.thread_id + "|" + AttachmentHashHex(job.fields.content_hash);
 }
 
@@ -458,20 +463,49 @@ AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictFor(con
 }
 
 bool AttachmentFetchWorkflow::JobQueuedLocked(const std::string& key) const {
-  return std::any_of(queue_.begin(), queue_.end(),
-                     [&](const Job& queued) { return KeyIs(key, queued.thread_id, queued.fields.content_hash); });
+  return queued_keys_.contains(key);
+}
+
+void AttachmentFetchWorkflow::IndexQueuedLocked(const Job& job) {
+  ++queued_keys_[JobKey(job)];
+  if (job.awaits_budget) {
+    ++awaiting_by_sender_[job.sender];
+    ++awaiting_total_;
+  }
+}
+
+void AttachmentFetchWorkflow::UnindexQueuedLocked(const Job& job) {
+  if (const auto found = queued_keys_.find(JobKey(job)); found != queued_keys_.end() && --found->second <= 0) {
+    queued_keys_.erase(found);
+  }
+  if (job.awaits_budget) {
+    if (const auto found = awaiting_by_sender_.find(job.sender);
+        found != awaiting_by_sender_.end() && --found->second == 0) {
+      awaiting_by_sender_.erase(found);
+    }
+    awaiting_total_ -= std::min<size_t>(awaiting_total_, 1);
+  }
+}
+
+bool AttachmentFetchWorkflow::QueueIndexConsistentForTest() const {
+  std::lock_guard lock(mutex_);
+  std::unordered_map<std::string, int> keys;
+  std::unordered_map<std::string, size_t> by_sender;
+  size_t total = 0;
+  for (const Job& job : queue_) {
+    ++keys[JobKey(job)];
+    if (job.awaits_budget) {
+      ++by_sender[job.sender];
+      ++total;
+    }
+  }
+  return keys == queued_keys_ && by_sender == awaiting_by_sender_ && total == awaiting_total_;
 }
 
 bool AttachmentFetchWorkflow::RoomToAwaitBudgetLocked(const std::string& sender) const {
-  size_t from_sender = 0;
-  size_t total = 0;
-  for (const Job& queued : queue_) {
-    if (queued.awaits_budget) {
-      ++total;
-      from_sender += queued.sender == sender ? 1 : 0;
-    }
-  }
-  return from_sender < kMaxAwaitingBudgetPerSender && total < kMaxAwaitingBudget;
+  const auto found = awaiting_by_sender_.find(sender);
+  const size_t from_sender = found == awaiting_by_sender_.end() ? 0 : found->second;
+  return from_sender < kMaxAwaitingBudgetPerSender && awaiting_total_ < kMaxAwaitingBudget;
 }
 
 std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::TakeQueuedLocked(
@@ -484,6 +518,7 @@ std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::TakeQueuedLoc
       continue;
     }
     progress_.erase(key);
+    UnindexQueuedLocked(*it);
     taken.push_back(std::move(*it));
     it = queue_.erase(it);
   }
@@ -491,7 +526,7 @@ std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::TakeQueuedLoc
 }
 
 bool AttachmentFetchWorkflow::RejudgeLocked(const Job& job) const {
-  return job.network_dependent && !forced_.contains(JobKey(job));
+  return job.network_dependent && (forced_.empty() || !forced_.contains(JobKey(job)));
 }
 
 void AttachmentFetchWorkflow::HoldBackLocked(Job job, const AutoVerdict verdict) {
@@ -563,6 +598,7 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
   }
 
   const std::string key = JobKey(job);
+  job.key = key;
   if (!force && suppression_ && suppression_->IsSuppressed(job.thread_id, job.fields.content_hash)) {
     MarkPending(key);
     return;
@@ -642,6 +678,7 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
     if (!duplicate) {
       failed_.erase(key);
       queue_.push_back(job);
+      IndexQueuedLocked(job);
       should_start = !draining_;
       draining_ = true;
     }
@@ -655,7 +692,7 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
 }
 
 int AttachmentFetchWorkflow::TierLocked(const Job& job) const {
-  if (forced_.contains(JobKey(job))) {
+  if (!forced_.empty() && forced_.contains(JobKey(job))) {
     return 1; // tapped
   }
   return job.sender == kLocalSelfContactId ? 3 : 2; // from another of the account's devices : from someone else
@@ -686,6 +723,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
           continue;
         }
         if (verdict != AutoVerdict::Yes && verdict != AutoVerdict::YesOnThisNetwork) {
+          UnindexQueuedLocked(*it);
           held_back.push_back(*it);
           HoldBackLocked(std::move(*it), verdict);
           it = queue_.erase(it);
@@ -741,12 +779,35 @@ void AttachmentFetchWorkflow::DrainQueue() {
         continue;
       }
       if (admit != BudgetVerdict::Admitted) {
+        // A full store: this file and every other one waiting for the automatic limits that the same cap stops (one
+        // whose cap is no higher: a small file's cap stops the large ones too) become Download rows in one pass, not
+        // one rescan per file.
         {
           std::lock_guard lock(mutex_);
-          std::erase_if(queue_, [&](const Job& queued) { return JobKey(queued) == key; });
-          throttled_.insert(key);
+          const auto disk_cap = [this](const uint64_t bytes) {
+            return bytes > kMaxDirectAttachmentBytes ? limits_.auto_download_disk_cap_bytes
+                                                     : limits_.auto_download_small_disk_cap_bytes;
+          };
+          const uint64_t full_at = disk_cap(job.fields.byte_length);
+          std::erase_if(queue_, [&](const Job& queued) {
+            const bool held =
+                KeyIs(key, queued.thread_id, queued.fields.content_hash) ||
+                (queued.awaits_budget && !queued.charged && disk_cap(queued.fields.byte_length) <= full_at &&
+                 (forced_.empty() || !forced_.contains(JobKey(queued))));
+            if (!held) {
+              return false;
+            }
+            const std::string held_key = JobKey(queued);
+            UnindexQueuedLocked(queued);
+            throttled_.insert(held_key);
+            progress_.erase(held_key);
+            if (!active_.contains(held_key) && !failed_.contains(held_key)) {
+              pending_.insert(held_key);
+            }
+            return true;
+          });
         }
-        MarkPending(key);
+        NotifyChanged();
         continue;
       }
       job.charged = true;
@@ -761,10 +822,11 @@ void AttachmentFetchWorkflow::DrainQueue() {
       if (locked) {
         draining_ = false; // locked meanwhile: it stays queued, SetDek kicks the drain again
       }
-      const auto queued =
-          locked ? queue_.end()
-                 : std::find_if(queue_.begin(), queue_.end(), [&](const Job& item) { return JobKey(item) == key; });
+      const auto queued = locked ? queue_.end() : std::find_if(queue_.begin(), queue_.end(), [&](const Job& item) {
+        return KeyIs(key, item.thread_id, item.fields.content_hash);
+      });
       if (queued != queue_.end()) {
+        UnindexQueuedLocked(*queued);
         queue_.erase(queued);
         job.token = ++last_token_;
         active_.insert_or_assign(key, job.token);
@@ -808,6 +870,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
             progress_.erase(key);
             if (forced_.contains(key)) {
               queue_.insert(queue_.begin(), job); // still charged if it was: given back only if it never starts
+              IndexQueuedLocked(job);
               requeued = true;
             }
           } else if (!cancelled && RejudgeLocked(job)) {
@@ -1525,7 +1588,13 @@ void AttachmentFetchWorkflow::ForgetThread(const std::string& thread_id) {
 }
 
 void AttachmentFetchWorkflow::CancelJobsLocked(const std::function<bool(const std::string& key)>& matches) {
-  std::erase_if(queue_, [&](const Job& job) { return matches(JobKey(job)); });
+  std::erase_if(queue_, [&](const Job& job) {
+    if (!matches(JobKey(job))) {
+      return false;
+    }
+    UnindexQueuedLocked(job);
+    return true;
+  });
   for (auto it = active_.begin(); it != active_.end();) {
     if (!matches(it->first)) {
       ++it;

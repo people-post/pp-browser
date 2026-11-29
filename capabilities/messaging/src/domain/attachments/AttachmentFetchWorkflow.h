@@ -147,6 +147,8 @@ public:
   void CancelAutomaticDownloads();
   /** Tests only: queued jobs waiting for the automatic limits from `sender` (empty: from anyone). */
   size_t AwaitingBudgetForTest(const std::string& sender) const;
+  /** Tests only: whether the queue's indexes (queued keys, waiting counts) agree with the queue. */
+  bool QueueIndexConsistentForTest() const;
   /** Tests only: whether a tap asked for this download and it has not ended yet. */
   bool ForcedForTest(const std::string& key) const { return IsForced(key); }
 
@@ -285,6 +287,8 @@ public:
 
 private:
   struct Job {
+    /** JobKey, kept once it is known (EnqueueJob): the queue is looked at per step and per row. */
+    std::string key;
     std::string thread_id;
     std::string message_id;
     std::string sender;
@@ -320,6 +324,9 @@ private:
   AutoVerdict AutoVerdictLocked(const ContentRef& fields) const;
   AutoVerdict AutoVerdictFor(const ContentRef& fields) const;
   bool JobQueuedLocked(const std::string& key) const;
+  /** Under mutex_: a job was put in queue_ / is taken out of it (the indexes below follow). */
+  void IndexQueuedLocked(const Job& job);
+  void UnindexQueuedLocked(const Job& job);
   /** Whether one more job from `sender` may wait queued for the automatic limits (the per-sender and total caps). */
   bool RoomToAwaitBudgetLocked(const std::string& sender) const;
   /** Takes the queued jobs no tap asked for that `matches` out of the queue (their percent goes); the caller refunds. */
@@ -421,6 +428,11 @@ private:
   uint64_t dek_generation_ = 0;
   mutable std::mutex mutex_;
   std::vector<Job> queue_;
+  /** Under mutex_, indexes of queue_ (O(1) checks for a look over a whole chat): key -> times queued; per sender and in
+   *  all, the jobs waiting for the automatic limits. */
+  std::unordered_map<std::string, int> queued_keys_;
+  std::unordered_map<std::string, size_t> awaiting_by_sender_;
+  size_t awaiting_total_ = 0;
   /** Started downloads (in the large-file lane or running): key -> the transfer's token. */
   std::unordered_map<std::string, uint64_t> active_;
   /**

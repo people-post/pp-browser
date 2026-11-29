@@ -27,6 +27,7 @@ protected:
     ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
   }
   void TearDown() override {
+    EXPECT_TRUE(workflow_.QueueIndexConsistentForTest()) << "the queue's indexes follow the queue";
     std::error_code ec;
     std::filesystem::remove_all(dir_, ec);
   }
