@@ -181,6 +181,30 @@ TEST_F(HubProfileLifetimeTest, AFailedInitializeKeepsTheProfileBorrowedAsTheHubK
   hub_->SetLifecycleListener(nullptr);
 }
 
+// A failed Initialize leaves nothing of the runtimes open on the profile's identity: the next opening frees the old
+// profile (its identity with it) before Initialize opens them again, so what Initialize opened closes before the error,
+// in Shutdown's order (My relays, the other relays' registrations, the clients and pins) and the identity is let go of.
+TEST_F(HubProfileLifetimeTest, AFailedInitializeLeavesNothingOfTheRuntimesOpenOnTheProfilesIdentity) {
+  SeeingListener session(*hub_);
+  session.refuse = true;
+  hub_->SetLifecycleListener(&session);
+  ASSERT_FALSE(Open());
+  // The profile stays open (the session's); its identity registered, as a profile that ran before.
+  ASSERT_TRUE(profile_->identity->SetDek(ByteVector(kDataEncryptionKeySize, 7)));
+  auto identity = profile_->identity->LoadOrCreate();
+  ASSERT_TRUE(identity);
+  LocalIdentity registered = *identity;
+  registered.registered = true;
+  ASSERT_TRUE(profile_->identity->Update(registered));
+
+  EXPECT_EQ(runtimes_.relays.MyRelays(), nullptr) << "My relays closed";
+  EXPECT_EQ(runtimes_.registrations.OtherRelayRegistrations(), nullptr) << "the other relays' registrations closed";
+  EXPECT_EQ(runtimes_.relays.Pins(), nullptr) << "the clients and the pins closed";
+  EXPECT_EQ(runtimes_.registrations.RegisteredAccountId(), "") << "no runtime reads the identity any more";
+  EXPECT_EQ(runtimes_.relays.RegisteredAccountId(), "");
+  hub_->SetLifecycleListener(nullptr);
+}
+
 TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgain) {
   ASSERT_TRUE(Open());
   Close(); // the session closes the profile after the hub's Shutdown

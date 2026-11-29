@@ -56,7 +56,8 @@ public:
    * Opens the profile at `profile_data_dir` on the app's storage and initializes the hub on it (the participants run
    * at the points it reports: OnStoresOpened, the DEK consumers, OnMessagingBuilt, OnPolicyPrefs). A no-op while the
    * hub is initialized. When the hub's Initialize fails the profile stays open (and borrowed) until the next
-   * OpenProfile replaces it or the stack goes, as the hub kept it when it owned it. UI thread.
+   * OpenProfile replaces it or the stack goes, as the hub kept it when it owned it; the runtimes' relays and
+   * registrations it opened are closed again (nothing of them holds the identity the next OpenProfile frees). UI thread.
    */
   Roe<void> OpenProfile(const HubSettings& settings, const std::string& profile_data_dir);
   /**

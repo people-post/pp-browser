@@ -1152,6 +1152,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   });
   if (HubLifecycleListener* listener = Listener()) {
     if (auto opened = listener->OnStoresOpened(); !opened) {
+      CloseRuntimesOfAFailedInitialize();
       return opened.error();
     }
   }
@@ -1234,6 +1235,17 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   }
   initialized_ = true;
   return {};
+}
+
+void ConversationsHub::CloseRuntimesOfAFailedInitialize() {
+  // What Initialize opened of the session's runtimes before it failed, closed in Shutdown's order: My relays, then our
+  // other relays' registrations (they sign with the identity), then the clients and the pins. The next opening frees
+  // this profile, its identity with it, before Initialize opens them again: nothing may hold the identity meanwhile.
+  relays_.CloseWorkflows();
+  registrations_.Close();
+  relays_.CloseClients();
+  // The runtimes' identity ports read the hub's: none now (the other stores stay borrowed, as the hub kept them).
+  identity_ = nullptr;
 }
 
 void ConversationsHub::WireCardReaders() {
