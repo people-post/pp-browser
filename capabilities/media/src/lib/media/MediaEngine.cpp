@@ -1,6 +1,7 @@
 #include "lib/media/MediaEngine.h"
 #include "lib/media/AutoreleasePool.h"
 #include "lib/media/MediaThreadName.h"
+#include "common/ThreadExecutor.h"
 
 #include "mesh/types/MediaChannel.h"
 #include "lib/media/VideoLevelProfile.h"
@@ -32,6 +33,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -301,6 +303,12 @@ struct MediaEngine::Shared {
   std::function<void()> on_video_frame;
   /** Under `mu`; a session takes a copy when it starts. */
   std::function<std::unique_ptr<IVideoCodec>()> make_video_codec = CreatePlatformVideoCodec;
+  /**
+   * Remote video is decoded here, never on the thread that received it (#816: that is the mesh's io lane, and a decode
+   * waits on the hardware codec for up to its budget). One thread for the engine: each stream's access units are
+   * decoded in order (RemoteDecoder::pending). ~MediaEngine stops it first, so no session is ever released on it.
+   */
+  std::unique_ptr<pp::ThreadExecutor> video_decode = std::make_unique<pp::ThreadExecutor>();
   /** Where devices come from: `own_devices` (constructor) or `test_devices` (skip-open); under `mu`. */
   MediaDeviceArbiter* devices = nullptr;
   MediaDeviceArbiter* own_devices = nullptr;
@@ -517,7 +525,14 @@ struct MediaEngine::Impl {
   struct RemoteDecoder {
     std::mutex decode_mu;
     std::unique_ptr<IVideoCodec> codec;
+    /** Access units received and not yet decoded, oldest first; `draining`: a drain is posted or running. */
+    std::mutex queue_mu;
+    std::deque<std::vector<uint8_t>> pending;
+    bool draining = false;
   };
+  /** Access units a stream may have waiting: past it the stream is behind (about a second of video). */
+  static constexpr size_t kMaxQueuedVideo = 30;
+  std::atomic<int> video_behind_logs{0};
   std::unordered_map<uint32_t, std::shared_ptr<RemoteDecoder>> remote_decoders;
   /** Per remote video stream: how its frames reached us, before decoding (the transport's share of smoothness). */
   std::unordered_map<uint32_t, VideoArrivalStats> video_arrivals;
@@ -2276,12 +2291,9 @@ struct MediaEngine::Impl {
         restarts != decoder_restarts.end() && restarts->second > kMaxCodecRestarts) {
       return nullptr; // its decoders kept hanging: no video from this stream this call
     }
-    auto created = make_video_codec(VideoCodecRole::Decoder);
-    if (!created) {
-      return nullptr;
-    }
+    // Its codec is made on the decode thread (DecodeRemoteVideo): making a hardware codec waits on it, up to its create
+    // budget, and this runs on the receiving thread under the media lock.
     auto decoder = std::make_shared<RemoteDecoder>();
-    decoder->codec = std::move(created);
     remote_decoders.emplace(stream_id, decoder);
     return decoder;
   }
@@ -2293,9 +2305,78 @@ struct MediaEngine::Impl {
   }
 
   /** Not under `mutex` (#474): one access unit through the stream's decoder, the frame to the screen. */
+  /**
+   * The receiving thread's part (the mesh's io lane, a relay reader): the access unit joins the stream's queue and the
+   * decode thread decodes the queue in order. A stream past kMaxQueuedVideo is behind: what waits is dropped and a fresh
+   * IDR asked for, as after a loss, so the picture catches up rather than lagging further.
+   */
+  void QueueRemoteVideo(const std::shared_ptr<Impl>& self, uint32_t stream_id, std::shared_ptr<RemoteDecoder> decoder,
+                        const std::vector<uint8_t>& payload) {
+    bool post = false;
+    bool behind = false;
+    {
+      std::lock_guard lock(decoder->queue_mu);
+      if (decoder->pending.size() >= kMaxQueuedVideo) {
+        decoder->pending.clear();
+        behind = true;
+      }
+      decoder->pending.push_back(payload);
+      post = !std::exchange(decoder->draining, true);
+    }
+    if (behind) {
+      if (video_behind_logs.fetch_add(1, std::memory_order_relaxed) < 5) {
+        EngineLog().warning << "remote video decode behind stream=" << stream_id << ": " << kMaxQueuedVideo
+                            << " access units dropped, asking for an IDR";
+      }
+      NoteVideoRefreshNeeded(stream_id);
+    }
+    if (post) {
+      shared->video_decode->Post(
+          [self, stream_id, decoder = std::move(decoder)]() { self->DrainRemoteVideo(stream_id, decoder); });
+    }
+  }
+
+  /** Decode thread: the stream's queue, in order, until it is empty or the decoder is no longer the stream's. */
+  void DrainRemoteVideo(uint32_t stream_id, const std::shared_ptr<RemoteDecoder>& decoder) {
+    for (;;) {
+      bool current = false;
+      {
+        std::lock_guard lock(mutex);
+        current = active && StillTheDecoderLocked(stream_id, decoder);
+      }
+      std::vector<uint8_t> unit;
+      {
+        std::lock_guard lock(decoder->queue_mu);
+        if (!current) {
+          decoder->pending.clear(); // stopped, dropped or replaced: nothing left here to show
+        }
+        if (decoder->pending.empty()) {
+          decoder->draining = false;
+          return;
+        }
+        unit = std::move(decoder->pending.front());
+        decoder->pending.pop_front();
+      }
+      DecodeRemoteVideo(stream_id, decoder, reinterpret_cast<const std::byte*>(unit.data()), unit.size());
+    }
+  }
+
   void DecodeRemoteVideo(uint32_t stream_id, const std::shared_ptr<RemoteDecoder>& decoder, const std::byte* data,
                          size_t size) {
     std::lock_guard decode(decoder->decode_mu);
+    if (!decoder->codec) {
+      {
+        std::lock_guard lock(mutex);
+        if (!active || !StillTheDecoderLocked(stream_id, decoder)) {
+          return; // stopped (or dropped) since the drain looked: no codec to make for it
+        }
+      }
+      decoder->codec = make_video_codec(VideoCodecRole::Decoder);
+      if (!decoder->codec) {
+        ForgetUnmadeDecoder(stream_id, decoder); // the next packet tries again
+        return;
+      }
+    }
     IVideoCodec& codec = *decoder->codec;
     if (!codec.HasDecoder()) {
       if (auto configured = codec.ConfigureDecoder(); !configured) {
@@ -2342,6 +2423,14 @@ struct MediaEngine::Impl {
       }
     }
     PublishRemoteFrame(stream_id, std::move(**decoded));
+  }
+
+  /** Decode thread: the stream's codec could not be made; the entry goes so the next packet makes one again. */
+  void ForgetUnmadeDecoder(uint32_t stream_id, const std::shared_ptr<RemoteDecoder>& decoder) {
+    std::lock_guard lock(mutex);
+    if (StillTheDecoderLocked(stream_id, decoder)) {
+      remote_decoders.erase(stream_id);
+    }
   }
 
   /**
@@ -2566,6 +2655,9 @@ MediaEngine::MediaEngine(MediaDeviceArbiter& devices)
 MediaEngine::~MediaEngine() {
   AudioSession::RemoveInterruptionEndedHandler(interruption_handler_);
   Stop();
+  // Before anything else lets go of the engine's state: a decode still queued is dropped here, and no session can be
+  // released on the decode thread (its Stop joins it, which it cannot do from there).
+  shared_->video_decode->Stop();
   // Product quit / owner teardown: give retired sessions a moment; one stuck on a device is left to
   // the process exit (it keeps what it uses alive).
   if (!WaitForRetiredSessions(kRetiredWaitOnDestroy)) {
@@ -2616,6 +2708,14 @@ void MediaEngine::SetHardwareLimits(const HardwareLimits& limits) {
     shared_->limits = limits;
   }
   RefreshIdleSession();
+}
+
+void MediaEngine::WaitForVideoDecodeForTest() {
+  // The decode thread is serial: a task posted now runs once every drain posted before it has emptied its queue.
+  auto done = std::make_shared<std::promise<void>>();
+  auto decoded = done->get_future();
+  shared_->video_decode->Post([done] { done->set_value(); });
+  (void)decoded.wait_for(std::chrono::seconds(10));
 }
 
 void MediaEngine::SetVideoCodecFactoryForTest(std::function<std::unique_ptr<IVideoCodec>()> make) {
@@ -2750,7 +2850,8 @@ void MediaEngine::OnInboundPacket(const MediaPacket& packet) {
   const std::shared_ptr<Impl> impl = Session();
   // Audio is taken under mutex: ReleaseAudioLocked (stop, a failed Start) destroys the remote tracks'
   // Opus decoders while the media_relay client reader can already deliver frames (guest attach
-  // dogfood crash). Video is decoded after it (#474): only its decoder is found under it.
+  // dogfood crash). Video is decoded after it (#474), on the engine's decode thread (#816: this runs on
+  // the mesh's io lane): only its decoder is found under it, and the access unit is queued.
   std::shared_ptr<Impl::RemoteDecoder> video_decoder;
   {
     std::unique_lock lock(impl->mutex);
@@ -2787,8 +2888,7 @@ void MediaEngine::OnInboundPacket(const MediaPacket& packet) {
     }
   }
   if (video_decoder) {
-    impl->DecodeRemoteVideo(packet.stream_id, video_decoder, reinterpret_cast<const std::byte*>(packet.payload.data()),
-                            packet.payload.size());
+    impl->QueueRemoteVideo(impl, packet.stream_id, std::move(video_decoder), packet.payload);
   }
 }
 
