@@ -143,7 +143,7 @@ protected:
   }
 
   ThreadMessage Message(const PreparedChatAttachment& prepared, const std::string& url) {
-    ChatAttachmentFields fields = prepared.fields;
+    ContentRef fields = prepared.fields;
     fields.url = url;
     ThreadMessage message;
     message.id = "m1";

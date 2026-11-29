@@ -116,11 +116,11 @@ protected:
     return options;
   }
 
-  Roe<ChatAttachmentFields> Upload(const size_t size, ChatAttachmentUploadOptions options) {
-    Roe<ChatAttachmentFields> result = Error("not called");
+  Roe<ContentRef> Upload(const size_t size, ChatAttachmentUploadOptions options) {
+    Roe<ContentRef> result = Error("not called");
     const std::vector<uint8_t> bytes(size, 0x42);
     UploadChatAttachmentAsync(blob_, *identity_, bytes, "doc.pdf", "", std::move(options),
-                              [&result](Roe<ChatAttachmentFields> value) { result = std::move(value); });
+                              [&result](Roe<ContentRef> value) { result = std::move(value); });
     return result;
   }
 
@@ -163,10 +163,10 @@ TEST_F(AttachmentClientTest, TheSendKeepsTheClientItStartedWithWhenTheCallersIsR
     blob_.reset();
     held_after_drop = !started.expired();
   };
-  Roe<ChatAttachmentFields> result = Error("not called");
+  Roe<ContentRef> result = Error("not called");
   size_t uploaded = 0;
   UploadChatAttachmentAsync(blob_, *identity_, std::vector<uint8_t>(1000, 0x42), "doc.pdf", "", Options(direct_),
-                            [&result, &uploaded, &started](Roe<ChatAttachmentFields> value) {
+                            [&result, &uploaded, &started](Roe<ContentRef> value) {
                               if (auto client = started.lock()) {
                                 uploaded = client->UploadedBodies().size();
                               }
@@ -310,11 +310,11 @@ protected:
     };
     return options;
   }
-  Roe<ChatAttachmentFields> UploadStaged(const size_t size, ChatAttachmentUploadOptions options) {
-    Roe<ChatAttachmentFields> result = Error("not called");
+  Roe<ContentRef> UploadStaged(const size_t size, ChatAttachmentUploadOptions options) {
+    Roe<ContentRef> result = Error("not called");
     const std::vector<uint8_t> bytes(size, 0x42);
     UploadChatAttachmentAsync(blob_, *identity_, bytes, "clip.mp4", "", std::move(options),
-                              [&result](Roe<ChatAttachmentFields> value) { result = std::move(value); });
+                              [&result](Roe<ContentRef> value) { result = std::move(value); });
     return result;
   }
   std::unique_ptr<OutgoingAttachmentStore> store_;
@@ -350,9 +350,9 @@ TEST_F(StagedUploadTest, ThePlaintextCanBeFreedOnceStagedAndTheUploadStillGoesOu
     staged_ = record;
     std::vector<uint8_t>().swap(bytes);
   };
-  Roe<ChatAttachmentFields> result = Error("not called");
+  Roe<ContentRef> result = Error("not called");
   UploadChatAttachmentAsync(blob_, *identity_, bytes, "clip.mp4", "", std::move(options),
-                            [&result](Roe<ChatAttachmentFields> value) { result = std::move(value); });
+                            [&result](Roe<ContentRef> value) { result = std::move(value); });
   ASSERT_TRUE(result) << result.error().message;
   EXPECT_TRUE(bytes.empty());
   auto cipher = store_->ReadCipher(staged_.id);
@@ -375,9 +375,9 @@ TEST_F(StagedUploadTest, AFailedUploadKeepsTheCiphertextAndAResumeSendsTheSameBy
   EXPECT_FALSE(sealed->delivered);
 
   blob_->ClearFileStartError();
-  Roe<ChatAttachmentFields> resumed = Error("not called");
+  Roe<ContentRef> resumed = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *sealed, Staged(direct_),
-                            [&](Roe<ChatAttachmentFields> value) { resumed = std::move(value); });
+                            [&](Roe<ContentRef> value) { resumed = std::move(value); });
   ASSERT_TRUE(resumed) << resumed.error().message;
   EXPECT_EQ(resumed->content_key, key_before) << "same key: the message the recipient gets still decrypts";
   ASSERT_EQ(blob_->UploadedBodies().size(), 1u);
@@ -403,9 +403,9 @@ TEST_F(StagedUploadTest, ADeliveredRecordResumesWithoutAnyNetwork) {
   auto record = store_->Load(staged_.id, TestDek());
   ASSERT_TRUE(record);
   const auto starts = blob_->FileStartCallCount();
-  Roe<ChatAttachmentFields> again = Error("not called");
+  Roe<ContentRef> again = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *record, Staged(direct_),
-                            [&](Roe<ChatAttachmentFields> value) { again = std::move(value); });
+                            [&](Roe<ContentRef> value) { again = std::move(value); });
   ASSERT_TRUE(again);
   EXPECT_EQ(again->url, fields->url);
   EXPECT_EQ(blob_->FileStartCallCount(), starts);
@@ -421,9 +421,9 @@ TEST_F(StagedUploadTest, ACancelledResumeOfADeliveredRecordStillGivesTheFields) 
   ASSERT_TRUE(record->delivered);
   auto options = Staged(direct_);
   options.cancelled = std::make_shared<std::atomic<bool>>(true);
-  Roe<ChatAttachmentFields> resumed = Error("not called");
+  Roe<ContentRef> resumed = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *record, std::move(options),
-                            [&](Roe<ChatAttachmentFields> value) { resumed = std::move(value); });
+                            [&](Roe<ContentRef> value) { resumed = std::move(value); });
   ASSERT_TRUE(resumed) << resumed.error().message;
   EXPECT_TRUE(store_->Load(staged_.id, TestDek()));
 }
@@ -456,9 +456,9 @@ TEST_F(StagedUploadTest, ResumeWithoutTheCiphertextTellsTheCallerToPickAgain) {
   auto record = store_->Load(staged_.id, TestDek());
   ASSERT_TRUE(record);
   std::filesystem::remove(store_->CipherPath(staged_.id)); // cleaned after a day, or lost
-  Roe<ChatAttachmentFields> resumed = Error("not called");
+  Roe<ContentRef> resumed = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *record, Staged(direct_),
-                            [&](Roe<ChatAttachmentFields> value) { resumed = std::move(value); });
+                            [&](Roe<ContentRef> value) { resumed = std::move(value); });
   EXPECT_FALSE(resumed);
 }
 
@@ -532,9 +532,9 @@ TEST_F(StagedUploadTest, ACancelledResumeKeepsTheRecordForRetry) {
     cancelled->store(true);
     return true;
   };
-  Roe<ChatAttachmentFields> resumed = Error("not called");
+  Roe<ContentRef> resumed = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *record, std::move(options),
-                            [&](Roe<ChatAttachmentFields> value) { resumed = std::move(value); });
+                            [&](Roe<ContentRef> value) { resumed = std::move(value); });
   ASSERT_FALSE(resumed);
   EXPECT_EQ(resumed.error().message, "Attachment send cancelled");
   EXPECT_TRUE(store_->HasCipher(staged_.id));
@@ -542,9 +542,9 @@ TEST_F(StagedUploadTest, ACancelledResumeKeepsTheRecordForRetry) {
   // Retry again, uncancelled: it sends.
   auto again_record = store_->Load(staged_.id, TestDek());
   ASSERT_TRUE(again_record);
-  Roe<ChatAttachmentFields> again = Error("not called");
+  Roe<ContentRef> again = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *again_record, Staged(direct_),
-                            [&](Roe<ChatAttachmentFields> value) { again = std::move(value); });
+                            [&](Roe<ContentRef> value) { again = std::move(value); });
   EXPECT_TRUE(again);
 }
 
@@ -559,9 +559,9 @@ TEST_F(StagedUploadTest, ACancelledResumeTouchesNoNetwork) {
   const auto starts = blob_->FileStartCallCount();
   auto options = Staged(direct_);
   options.cancelled = std::make_shared<std::atomic<bool>>(true);
-  Roe<ChatAttachmentFields> resumed = Error("not called");
+  Roe<ContentRef> resumed = Error("not called");
   ResumeChatAttachmentAsync(blob_, *identity_, *record, std::move(options),
-                            [&](Roe<ChatAttachmentFields> value) { resumed = std::move(value); });
+                            [&](Roe<ContentRef> value) { resumed = std::move(value); });
   EXPECT_FALSE(resumed);
   EXPECT_EQ(blob_->FileStartCallCount(), starts);
   EXPECT_TRUE(store_->HasCipher(staged_.id));
@@ -583,7 +583,7 @@ protected:
   void Send(ChatAttachmentUploadOptions options, const size_t size = 5000) {
     const std::vector<uint8_t> bytes(size, 0x42);
     UploadChatAttachmentAsync(blob_, *identity_, bytes, "voice.ogg", "", std::move(options),
-                              [this](Roe<ChatAttachmentFields> value) {
+                              [this](Roe<ContentRef> value) {
                                 ++results_;
                                 result_ = std::move(value);
                               });
@@ -605,7 +605,7 @@ protected:
   std::chrono::milliseconds head_start_delay_{0};
   int head_starts_ = 0;
   int results_ = 0;
-  Roe<ChatAttachmentFields> result_ = Error("not called");
+  Roe<ContentRef> result_ = Error("not called");
 };
 
 TEST_F(DirectHeadStartTest, ASlowPushGetsTheServerBesideItAfterOneSecondAndTheServerResultIsSent) {
@@ -860,9 +860,9 @@ TEST_F(DirectHeadStartTest, ARetryRacesTheSameWay) {
   peer_.hold = true;
   auto record = Record();
   ASSERT_TRUE(record);
-  Roe<ChatAttachmentFields> resumed = Error("not called");
+  Roe<ContentRef> resumed = Error("not called");
   int resumed_results = 0;
-  ResumeChatAttachmentAsync(blob_, *identity_, *record, Raced(direct_), [&](Roe<ChatAttachmentFields> value) {
+  ResumeChatAttachmentAsync(blob_, *identity_, *record, Raced(direct_), [&](Roe<ContentRef> value) {
     ++resumed_results;
     resumed = std::move(value);
   });

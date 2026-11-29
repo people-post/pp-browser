@@ -84,8 +84,8 @@ Error NoteDirectFailed(Error server_error) {
   return server_error;
 }
 
-Roe<ChatAttachmentFields> UploadPreparedToRelay(IBlobClient& blob, const std::string& account_id,
-                                                const PreparedChatAttachment& prepared) {
+Roe<ContentRef> UploadPreparedToRelay(IBlobClient& blob, const std::string& account_id,
+                                      const PreparedChatAttachment& prepared) {
   const BackgroundActivity background("attachment upload");
   const std::string body(reinterpret_cast<const char*>(prepared.ciphertext.data()), prepared.ciphertext.size());
   auto uploaded = UploadRelayFileBytes(blob, account_id, body);
@@ -93,7 +93,7 @@ Roe<ChatAttachmentFields> UploadPreparedToRelay(IBlobClient& blob, const std::st
     return uploaded.error();
   }
 
-  ChatAttachmentFields fields = prepared.fields;
+  ContentRef fields = prepared.fields;
   fields.url = uploaded->url;
   return fields;
 }
@@ -108,7 +108,7 @@ Roe<ChatAttachmentFields> UploadPreparedToRelay(IBlobClient& blob, const std::st
  */
 bool HonourCancel(const std::shared_ptr<IBlobClient>& blob, const std::string& relay_id,
                   ChatAttachmentUploadOptions& options, OutgoingAttachmentStore* store, const std::string& record_id,
-                  std::function<void(Roe<ChatAttachmentFields>)>& finish, const bool resuming = false) {
+                  std::function<void(Roe<ContentRef>)>& finish, const bool resuming = false) {
   const auto cancelled = options.cancelled;
   if (!cancelled) {
     return false;
@@ -116,8 +116,7 @@ bool HonourCancel(const std::shared_ptr<IBlobClient>& blob, const std::string& r
   options.progress = [cancelled, progress = std::move(options.progress)](const uint64_t done, const uint64_t total) {
     return !cancelled->load() && (!progress || progress(done, total));
   };
-  finish = [blob, relay_id, store, record_id, cancelled, resuming,
-            finish = std::move(finish)](Roe<ChatAttachmentFields> result) {
+  finish = [blob, relay_id, store, record_id, cancelled, resuming, finish = std::move(finish)](Roe<ContentRef> result) {
     if (!cancelled->load() || (result && result->url.empty())) {
       finish(std::move(result)); // not cancelled, or the contact already has it (too late to cancel)
       return;
@@ -174,7 +173,7 @@ void LogDelivered(const char* won, const uint64_t plaintext_bytes, const int64_t
  */
 void DeliverStaged(const std::shared_ptr<IBlobClient>& blob, IdentityStore& identity, OutgoingAttachmentRecord record,
                    std::shared_ptr<PreparedChatAttachment> in_memory, ChatAttachmentUploadOptions options,
-                   std::function<void(Roe<ChatAttachmentFields>)> finish, const bool resuming = false) {
+                   std::function<void(Roe<ContentRef>)> finish, const bool resuming = false) {
   auto account_id = RequireRegisteredAccountId(identity);
   if (!account_id) {
     finish(account_id.error());
@@ -384,9 +383,8 @@ bool AttachmentTriesPeerDirect(const std::optional<Thread>& thread, const uint64
 void UploadChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,
                                const std::vector<uint8_t>& plaintext, const std::string& filename,
                                const std::string& mime, ChatAttachmentUploadOptions options,
-                               std::function<void(Roe<ChatAttachmentFields>)> on_done) {
-  std::function<void(Roe<ChatAttachmentFields>)> finish = [on_done =
-                                                               std::move(on_done)](Roe<ChatAttachmentFields> value) {
+                               std::function<void(Roe<ContentRef>)> on_done) {
+  std::function<void(Roe<ContentRef>)> finish = [on_done = std::move(on_done)](Roe<ContentRef> value) {
     if (on_done) {
       on_done(std::move(value));
     }
@@ -474,8 +472,8 @@ void UploadChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore&
 
 void ResumeChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,
                                const OutgoingAttachmentRecord& record, ChatAttachmentUploadOptions options,
-                               std::function<void(Roe<ChatAttachmentFields>)> on_done) {
-  auto finish = [on_done = std::move(on_done)](Roe<ChatAttachmentFields> value) {
+                               std::function<void(Roe<ContentRef>)> on_done) {
+  auto finish = [on_done = std::move(on_done)](Roe<ContentRef> value) {
     if (on_done) {
       on_done(std::move(value));
     }

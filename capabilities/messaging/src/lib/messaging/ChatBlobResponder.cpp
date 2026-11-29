@@ -55,8 +55,8 @@ Roe<DirectChatTarget> AuthorizeRequest(IThreadStore& store, const ChatBlobReques
   return target;
 }
 
-Roe<ChatAttachmentFields> FindAttachmentFields(IThreadStore& store, const std::string& thread_id,
-                                               const std::vector<uint8_t>& content_hash) {
+Roe<ContentRef> FindAttachmentFields(IThreadStore& store, const std::string& thread_id,
+                                     const std::vector<uint8_t>& content_hash) {
   auto page = store.GetMessagesPage(thread_id, std::nullopt, 10000);
   if (!page) {
     return page.error();

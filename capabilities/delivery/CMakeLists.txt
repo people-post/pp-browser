@@ -11,7 +11,7 @@ add_library(pp_delivery_common STATIC
   src/common/chat/RelayStreamKey.cpp
   src/common/chat/SystemControl.cpp)
 target_include_directories(pp_delivery_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
-target_link_libraries(pp_delivery_common PUBLIC pp_pbr_common)
+target_link_libraries(pp_delivery_common PUBLIC pp_pbr_common pp_content_common)
 pp_browser_apply_warnings(pp_delivery_common)
 if(PP_BROWSER_BUILD_TESTS)
   add_subdirectory(src/common/chat/tests)

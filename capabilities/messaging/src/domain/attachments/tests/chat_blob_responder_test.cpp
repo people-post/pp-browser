@@ -77,12 +77,12 @@ public:
     thread = *created;
   }
 
-  ChatAttachmentFields MakeAttachmentFields() {
+  ContentRef MakeAttachmentFields() {
     auto hash = AttachmentContentHash(plain);
     if (!hash) {
       throw std::runtime_error("attachment hash failed");
     }
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.url = "https://cdn.example/blobs/peer-only";
     fields.mime = "image/png";
     fields.filename = "photo.png";
@@ -93,7 +93,7 @@ public:
     return fields;
   }
 
-  void SeedAttachmentMessage(const ChatAttachmentFields& fields, const std::string& sender = kLocalSelfContactId) {
+  void SeedAttachmentMessage(const ContentRef& fields, const std::string& sender = kLocalSelfContactId) {
     auto encoded = ChatPayloadCodec::EncodeAttachment(fields, fields.filename);
     if (!encoded) {
       throw std::runtime_error("encode attachment failed");
@@ -118,7 +118,7 @@ public:
     }
   }
 
-  ChatBlobRequest MakeFetchRequest(const ChatAttachmentFields& fields) {
+  ChatBlobRequest MakeFetchRequest(const ContentRef& fields) {
     ChatBlobRequest request;
     request.op = ChatBlobOp::Fetch;
     request.requester_identity_kind = "account";
@@ -131,7 +131,7 @@ public:
     return Signed(request);
   }
 
-  ChatBlobRequest MakePushRequest(const ChatAttachmentFields& fields) {
+  ChatBlobRequest MakePushRequest(const ContentRef& fields) {
     ChatBlobRequest request = MakeFetchRequest(fields);
     request.op = ChatBlobOp::Push;
     return Signed(request);
@@ -255,7 +255,7 @@ TEST(ChatBlobResponderTest, ServePushRejectsPastPerThreadPendingCap) {
 
   Roe<void> last_result;
   for (int i = 0; i < 65; ++i) {
-    ChatAttachmentFields fields = harness.MakeAttachmentFields();
+    ContentRef fields = harness.MakeAttachmentFields();
     fields.content_hash.assign(kAttachmentContentHashSize, static_cast<uint8_t>(i));
     last_result = ChatBlobResponder::ServePush(harness.store, harness.MakePushRequest(fields), harness.local_relay_id,
                                                harness.profile_data_dir, ciphertext, harness.OnItsLink());

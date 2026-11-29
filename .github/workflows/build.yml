@@ -187,13 +187,13 @@ jobs:
             net: &net
               - *people
             content: &content
-              - *capability_base
+              - *net
               - 'capabilities/content/**'
             social: &social
               - *people
               - 'capabilities/social/**'
             delivery: &delivery
-              - *net
+              - *content
               - 'capabilities/delivery/**'
             pricing: &pricing
               - *delivery

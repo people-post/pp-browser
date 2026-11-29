@@ -100,10 +100,10 @@ protected:
     }
     return options;
   }
-  Roe<ChatAttachmentFields> Upload(const size_t size, const bool staged) {
-    Roe<ChatAttachmentFields> result = Error("not called");
+  Roe<ContentRef> Upload(const size_t size, const bool staged) {
+    Roe<ContentRef> result = Error("not called");
     UploadChatAttachmentAsync(blob_, *identity_, std::vector<uint8_t>(size, 0x42), "photo.jpg", "", Options(staged),
-                              [&result](Roe<ChatAttachmentFields> value) { result = std::move(value); });
+                              [&result](Roe<ContentRef> value) { result = std::move(value); });
     return result;
   }
 
@@ -341,7 +341,7 @@ TEST_F(AttachmentLogRedactionTest, NoLogLineCarriesTheShareTokenOrTheStorageUrl)
     }
     return ScriptedHttpServer::Reply{.status = 404, .headers = {}, .body = R"({"error":"Not found"})"};
   });
-  ChatAttachmentFields fields = prepared->fields;
+  ContentRef fields = prepared->fields;
   fields.url = link;
   AttachmentFetchContext context;
   context.allow_local_cdn_for_test = true;
@@ -390,7 +390,7 @@ TEST_F(AttachmentLogRedactionTest, ALinkSentBeforeTheBlobRoutesStillOpens) {
     }
     return ScriptedHttpServer::Reply{.status = 404, .headers = {}, .body = R"({"error":"Not found"})"};
   });
-  ChatAttachmentFields fields = prepared->fields;
+  ContentRef fields = prepared->fields;
   fields.url = server_.Origin() + "/api/relay/v1/files/" + blob_id + "/download?t=Old_Token-abcdefghijklmnopqrstu";
   AttachmentFetchContext context;
   context.allow_local_cdn_for_test = true;
@@ -435,12 +435,12 @@ protected:
   }
   size_t Gets() const { return server_.Requests().size(); }
   /** A small attachment message from alice whose link points at `origin`. */
-  ThreadMessage Message(const std::string& origin, const std::string& id, ChatAttachmentFields* fields_out) {
+  ThreadMessage Message(const std::string& origin, const std::string& id, ContentRef* fields_out) {
     auto prepared = PrepareChatAttachmentFromBytes(std::vector<uint8_t>(2000, static_cast<uint8_t>(id.back())), "p.jpg",
                                                    "", 1'000'000);
     EXPECT_TRUE(prepared);
     cipher_ = std::string(prepared->ciphertext.begin(), prepared->ciphertext.end());
-    ChatAttachmentFields fields = prepared->fields;
+    ContentRef fields = prepared->fields;
     fields.url = origin + "/api/relay/v1/blob/f-" + id + "/download?t=Some_Token-abcdefghijk";
     ThreadMessage message;
     message.id = id;
@@ -453,7 +453,7 @@ protected:
     *fields_out = fields;
     return message;
   }
-  AttachmentFetchWorkflow::DownloadState State(const ChatAttachmentFields& fields) const {
+  AttachmentFetchWorkflow::DownloadState State(const ContentRef& fields) const {
     return workflow_.StateFor("t1", fields);
   }
 
@@ -474,7 +474,7 @@ TEST_F(AttachmentDownloadSuppressionTest, AFailureBeforeAnyAnswerIsNotHeldBack) 
     ScriptedHttpServer gone; // a port where nothing listens once it is gone
     port = gone.Port();
   }
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("http://127.0.0.1:" + std::to_string(port), "m-offline", &fields);
   workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
   ASSERT_TRUE(WaitFor([&] { return State(fields) == AttachmentFetchWorkflow::DownloadState::Failed; }));
@@ -492,7 +492,7 @@ TEST_F(AttachmentDownloadSuppressionTest, AFailureBeforeAnyAnswerIsNotHeldBack) 
 
 // The bytes came (the download was spent) but could not be stored: held back like a 404.
 TEST_F(AttachmentDownloadSuppressionTest, AStoreFailureAfterTheDownloadIsHeldBack) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message(server_.Origin(), "m-store", &fields);
   const std::string cipher = cipher_;
   server_.SetHandler([cipher](const ScriptedHttpServer::Request&) {
@@ -511,7 +511,7 @@ TEST_F(AttachmentDownloadSuppressionTest, AStoreFailureAfterTheDownloadIsHeldBac
 TEST_F(AttachmentDownloadSuppressionTest, AFailedDownloadIsNotFetchedAgainUntilTheRetryTap) {
   auto prepared = PrepareChatAttachmentFromBytes(std::vector<uint8_t>(2000, 0x21), "p.jpg", "", 1'000'000);
   ASSERT_TRUE(prepared);
-  ChatAttachmentFields fields = prepared->fields;
+  ContentRef fields = prepared->fields;
   fields.url = server_.Origin() + "/api/relay/v1/blob/f-1/download?t=Expired_Token-abcdefghijk";
   ThreadMessage message;
   message.id = "m1";

@@ -63,8 +63,9 @@ GROUPS: dict[str, list[str]] = {
     "people": ["lib/people", "domain/peers", "common/directory"],
     # The Brief backend client (CR008): registration, directory, blobs, push. Deployment-specific.
     "net": ["lib/net", "domain/registration"],
-    # The content store and the attachment cipher, on the records plane (CR029): below messaging and posts alike.
-    "content": ["lib/content"],
+    # The records plane's content (CR029): the file reference messages and posts carry, the content store, the
+    # attachment cipher and the relay-file transfer. Below delivery, messaging and posts alike.
+    "content": ["lib/content", "common/content"],
     # Public posts (CR009, amended by CR029). Never above messaging.
     "social": ["lib/posts"],
     # Secure delivery (CR020): sessions, envelopes and their codecs, the control lane, the outbox, the relay's
@@ -95,15 +96,15 @@ ALLOWED: dict[str, set[str]] = {
     "base": set(),
     "people": {"base"},
     "net": {"base", "people"},
-    "content": {"base"},
+    "content": {"base", "people", "net"},
     "social": {"base", "people"},
-    "delivery": {"base", "people", "net"},
-    "pricing": {"base", "people", "net", "delivery"},
+    "delivery": {"base", "people", "net", "content"},
+    "pricing": {"base", "people", "net", "content", "delivery"},
     "media": {"base"},
     "messaging": {"base", "people", "net", "content", "delivery", "pricing", "media"},
     # Realtime rides delivery, not chat (CR020): call history reaches the records through delivery's store port.
-    "calls": {"base", "people", "net", "delivery", "pricing", "media"},
-    "broadcast": {"base", "people", "net", "delivery", "pricing", "media", "calls"},
+    "calls": {"base", "people", "net", "content", "delivery", "pricing", "media"},
+    "broadcast": {"base", "people", "net", "content", "delivery", "pricing", "media", "calls"},
     "node": {"base", "people", "net"},
     "relay": {"base", "people", "net"},
     "ledger": {"base"},

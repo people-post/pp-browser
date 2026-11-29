@@ -36,9 +36,9 @@ class CapabilityOrderTest(unittest.TestCase):
         self.assertEqual(S.above("media"), {"media", "messaging", "calls", "broadcast"})
         self.assertEqual(S.above("calls"), {"calls", "broadcast"})
         self.assertEqual(S.above("messaging"), {"messaging"})
-        self.assertEqual(S.above("content"), {"content", "messaging"})
-        self.assertEqual(S.above("people"), set(S.CAPABILITY_TAGS) - {"media", "content", "product", "ledger"})
-        self.assertEqual(S.above("net"), {"net", "delivery", "pricing", "messaging", "calls", "broadcast", "node", "relay"})
+        self.assertEqual(S.above("content"), {"content", "delivery", "pricing", "messaging", "calls", "broadcast"})
+        self.assertEqual(S.above("people"), set(S.CAPABILITY_TAGS) - {"media", "product", "ledger"})
+        self.assertEqual(S.above("net"), {"net", "content", "delivery", "pricing", "messaging", "calls", "broadcast", "node", "relay"})
 
     def test_every_capability_folder_has_a_tag(self):
         folders = {d for d in os.listdir(os.path.join(ROOT, "capabilities"))

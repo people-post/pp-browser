@@ -11,7 +11,7 @@ Docs: [docs/README.md](docs/README.md) (architecture, contracts, projects, decis
 ## What it builds on
 
 The capability order ([DESIGN § Target](../../projects/capability-repos/DESIGN.md#target)): **base, people, net,
-delivery, pricing, media**, and the pinned libraries (pp-cpp-common, -crypto, -amp, -mesh; SDL3 from pp-cpp-ui for
+content, delivery, pricing, media**, and the pinned libraries (pp-cpp-common, -crypto, -amp, -mesh; SDL3 from pp-cpp-ui for
 media's devices; [`cmake/PpPins.cmake`](../../cmake/PpPins.cmake)) and `third_party/` (Opus, curl, zlib, googletest).
 Not messaging, social, broadcast, node, nor anything of the app's (`src/`): no include root, no link. The gate
 (`scripts/check/check_capability_edges.py`) checks the includes and links, the compiler the include roots (CR022), and

@@ -1,16 +1,16 @@
 # content — capability docs
 
-The profile's content store — content-addressed private and public realms (`CasStore` over the `IObjectIndex` port),
-the library, private content by hash — and the attachment content cipher (`AttachmentContentCipher`). The records
-plane's (capability-repos [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)):
-below messaging (attachments) and posts (their media) alike. Chat's attachment policy (views, suppression, the RAM
+The file reference messages and posts carry (`ContentRef`, `common/content`), the profile's content store —
+content-addressed private and public realms (`CasStore` over the `IObjectIndex` port), the library, private content by
+hash — the attachment content cipher (`AttachmentContentCipher`) and the relay-file transfer. The records plane's (capability-repos [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)):
+below delivery (whose message codec carries the reference), messaging (attachments) and posts (their media) alike. Chat's attachment policy (views, suppression, the RAM
 cache) stays messaging's.
 
-**Paths** (under this folder; includes read as before, e.g. `"lib/content/…"`): [`src/lib/content/`](../src/lib/content/).
-Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (`pp_lib_content`, and `pp_lib_content_testing` with the
+**Paths** (under this folder; includes read as before, e.g. `"lib/content/…"`): [`src/lib/content/`](../src/lib/content/), [`src/common/content/`](../src/common/content/).
+Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (`pp_content_common`, headers only; `pp_lib_content`, and `pp_lib_content_testing` with the
 index in memory for tests); its tests carry the CTest label `capability:content`.
 
-**Below it:** the base only ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
+**Below it:** people, net and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
 [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)). Its
 SQLite index is the app's (`src/lib/storage`, CR024).
 

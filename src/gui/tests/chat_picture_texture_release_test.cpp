@@ -82,7 +82,7 @@ std::vector<MessageDisplayRow> PosterAndCoverRows() {
   std::vector<TranscriptRow> rows;
   for (const auto& [id, mime, name] : {std::tuple<std::string, std::string, std::string>{"vid", "video/mp4", "a.mp4"},
                                        {"song", "audio/mpeg", "a.mp3"}}) {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.mime = mime;
     fields.filename = name;
     fields.byte_length = 900'000;

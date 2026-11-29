@@ -317,7 +317,7 @@ ByteVector FixedBytes(const size_t size, const uint8_t seed) {
 
 struct Picture {
   ByteVector bytes;
-  ChatAttachmentFields fields;
+  ContentRef fields;
 };
 
 Roe<Picture> LoadPicture(const DemoSeedDeps& deps, const char* asset, const char* filename, const uint8_t seed) {
@@ -370,11 +370,11 @@ int64_t TimeOf(const DemoSeedDeps& deps, const At at) {
 }
 
 /** The attachment fields of a picture / file / video line (a file or video: the landscape bytes, its own name). */
-ChatAttachmentFields FieldsOf(const Line& line, const Picture& landscape, const Picture& portrait) {
+ContentRef FieldsOf(const Line& line, const Picture& landscape, const Picture& portrait) {
   if (line.pic == Pic::Portrait) {
     return portrait.fields;
   }
-  ChatAttachmentFields fields = landscape.fields;
+  ContentRef fields = landscape.fields;
   if (line.pic == Pic::File || line.pic == Pic::Video || line.pic == Pic::Voice) {
     fields.mime = line.pic == Pic::File ? "application/pdf" : line.pic == Pic::Video ? "video/mp4" : "audio/ogg";
     fields.filename = line.text;

@@ -119,9 +119,9 @@ TEST(LargeAttachmentE2e, SendReceiveOpenAgainstTheFakeBlobServer) {
       last_percent = percent;
       return true;
     };
-    Roe<ChatAttachmentFields> result = Error("not called");
+    Roe<ContentRef> result = Error("not called");
     UploadChatAttachmentAsync(blob, identity, plaintext, "clip.mp4", "", options,
-                              [&](Roe<ChatAttachmentFields> value) { result = std::move(value); });
+                              [&](Roe<ContentRef> value) { result = std::move(value); });
     ASSERT_TRUE(result) << result.error().message;
     std::cout << "E2E after-upload peak_rss_mb=" << PeakResidentBytes() / 1'000'000 << std::endl;
     ASSERT_FALSE(result->url.empty());
@@ -137,7 +137,7 @@ TEST(LargeAttachmentE2e, SendReceiveOpenAgainstTheFakeBlobServer) {
     ASSERT_FALSE(staged.empty());
     auto cipher = store.ReadCipher(staged.front().id);
     ASSERT_TRUE(cipher);
-    const ChatAttachmentFields& f = staged.front().fields;
+    const ContentRef& f = staged.front().fields;
     auto plain = AttachmentContentCipher::Decrypt(f.content_key, f.blob_nonce, std::move(*cipher), f.content_hash);
     ASSERT_TRUE(plain) << plain.error().message;
     const std::filesystem::path resumed = dir / "resumed";

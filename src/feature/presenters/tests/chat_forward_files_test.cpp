@@ -71,7 +71,7 @@ ThreadMessage CardRow(const std::string& id, const int64_t order) {
 ThreadMessage AttachmentRow(const std::string& id, const int64_t order, const std::string& filename,
                             const std::string& mime, const uint64_t declared, const uint8_t tag,
                             const std::string& sender = "contact-a") {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = "https://relay.example/secret-url-" + id;
   fields.mime = mime;
   fields.filename = filename;

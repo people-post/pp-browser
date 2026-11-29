@@ -27,7 +27,7 @@ Value BytesToJsonArray(const std::vector<uint8_t>& bytes) {
   return ArrayValue(std::move(out));
 }
 
-Object AttachmentFieldsJsonObject(const ChatAttachmentFields& fields) {
+Object AttachmentFieldsJsonObject(const ContentRef& fields) {
   Object out;
   out.set("url", fields.url);
   out.set("mime", fields.mime);
@@ -278,8 +278,7 @@ Roe<std::vector<uint8_t>> ChatPayloadCodec::EncodeCryptoTx(const ChatCryptoTxFie
   });
 }
 
-Roe<std::vector<uint8_t>> ChatPayloadCodec::EncodeAttachment(const ChatAttachmentFields& fields,
-                                                             const std::string& text) {
+Roe<std::vector<uint8_t>> ChatPayloadCodec::EncodeAttachment(const ContentRef& fields, const std::string& text) {
   return EncodePayloadBytes(kContentTypeAttachment, text, [&](OutputArchive& ar) {
     ar & kSubVersion;
     WriteLenUtf8(ar, fields.url);
@@ -345,7 +344,7 @@ Roe<std::vector<uint8_t>> ChatPayloadCodec::EncodeToRow(const ThreadMessage& mes
       return EncodeCryptoTx(fields, message.text);
     }
     case ChatContentType::Attachment: {
-      ChatAttachmentFields fields;
+      ContentRef fields;
       if (auto decoded = DecodeAttachmentJson(message.payload_json)) {
         fields = *decoded;
       }
@@ -491,7 +490,7 @@ Roe<void> ChatPayloadCodec::ApplyRowToMessage(const std::vector<uint8_t>& chat_p
 
   if (content_type == kContentTypeAttachment) {
     message.content_type = ChatContentType::Attachment;
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.url = ReadLenUtf8(ar);
     fields.mime = ReadLenUtf8(ar);
     fields.filename = ReadLenUtf8(ar);
@@ -571,12 +570,12 @@ Roe<ChatCryptoTxFields> ChatPayloadCodec::DecodeCryptoTxJson(const std::string& 
 constexpr size_t kAttachmentContentKeySize = 32;
 constexpr size_t kAttachmentBlobNonceSize = 24;
 
-Roe<ChatAttachmentFields> ChatPayloadCodec::DecodeAttachmentJson(const std::string& payload_json) {
+Roe<ContentRef> ChatPayloadCodec::DecodeAttachmentJson(const std::string& payload_json) {
   auto json = TryParseObject(payload_json);
   if (!json) {
     return Error("Invalid attachment JSON");
   }
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = json->getString("url").value_or("");
   fields.mime = json->getString("mime").value_or("");
   fields.filename = json->getString("filename").value_or("");
@@ -593,7 +592,7 @@ Roe<ChatAttachmentFields> ChatPayloadCodec::DecodeAttachmentJson(const std::stri
   return fields;
 }
 
-std::string ChatPayloadCodec::AttachmentFieldsToJson(const ChatAttachmentFields& fields) {
+std::string ChatPayloadCodec::AttachmentFieldsToJson(const ContentRef& fields) {
   return DumpJson(attachment_codec::AttachmentFieldsJsonObject(fields));
 }
 

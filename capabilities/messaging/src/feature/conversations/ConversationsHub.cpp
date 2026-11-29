@@ -3416,7 +3416,7 @@ void ConversationsHub::SendAttachmentAsync(const std::string& thread_id, Outgoin
   auto run = [this, job, finish, blob = BlobClient(), name = attachment.filename, mime = attachment.mime,
               upload_opts = std::move(upload_opts)]() mutable {
     UploadChatAttachmentAsync(std::move(blob), Identity(), *job->plaintext, name, mime, std::move(upload_opts),
-                              [this, job, finish](Roe<ChatAttachmentFields> fields) mutable {
+                              [this, job, finish](Roe<ContentRef> fields) mutable {
                                 auto continue_send = [this, job, finish = std::move(finish),
                                                       fields = std::move(fields)]() mutable {
                                   FinishAttachmentSend(job, std::move(fields), finish);
@@ -3521,7 +3521,7 @@ void ConversationsHub::ResumeAttachmentNow(const std::string& thread_id, const s
   auto run = [this, job, finish, blob = BlobClient(), record = std::move(*record),
               upload_opts = std::move(upload_opts)]() mutable {
     ResumeChatAttachmentAsync(std::move(blob), Identity(), record, std::move(upload_opts),
-                              [this, job, finish](Roe<ChatAttachmentFields> fields) mutable {
+                              [this, job, finish](Roe<ContentRef> fields) mutable {
                                 auto continue_send = [this, job, finish = std::move(finish),
                                                       fields = std::move(fields)]() mutable {
                                   FinishAttachmentSend(job, std::move(fields), finish);
@@ -3588,8 +3588,7 @@ void ConversationsHub::CleanStaleAttachmentFiles() {
   (void)WipeAllAttachmentViewCaches(data_dir_); // plaintext views live for a session only: none from the last one
 }
 
-void ConversationsHub::FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job,
-                                            Roe<ChatAttachmentFields> fields,
+void ConversationsHub::FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                                             const std::function<void(Roe<ThreadMessage>)>& finish) {
   const auto elapsed = [&]() { return util::NowUnixMs() - job->started_ms; };
   if (!fields) {

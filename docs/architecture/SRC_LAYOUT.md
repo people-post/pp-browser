@@ -93,7 +93,7 @@ product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node
 |------------|-------|
 | people | `lib/people`, `domain/peers`, `common/directory` |
 | net | `lib/net`, `domain/registration` |
-| content | `lib/content` — the content store and the attachment cipher, on the records plane (CR029) |
+| content | `lib/content`, `common/content` — the file reference (`ContentRef`), the content store, the attachment cipher and the relay-file transfer, on the records plane below delivery (CR029) |
 | social | `lib/posts` |
 | delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020) |
 | pricing | `lib/pricing` |

@@ -456,7 +456,7 @@ ForwardRun::RateLimitKind ForwardRun::ClassifyRateLimit() const {
 }
 
 bool ForwardRun::StartAttachment() {
-  const ChatAttachmentFields& fields = *fields_[message_at_];
+  const ContentRef& fields = *fields_[message_at_];
   const auto fail = [this]() {
     FailMessage(message_at_);
     last_sent_id_.clear();

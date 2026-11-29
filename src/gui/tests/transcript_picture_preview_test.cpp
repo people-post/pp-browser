@@ -27,7 +27,7 @@ namespace pbr {
 namespace {
 
 TranscriptRow PictureRow(const std::string& id, const uint8_t hash_byte = 1) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = "image/jpeg";
   fields.filename = "photo.jpg";
   fields.byte_length = 900'000;

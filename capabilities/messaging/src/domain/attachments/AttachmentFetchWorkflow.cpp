@@ -35,7 +35,7 @@ constexpr size_t kMaxGridThumbnailJobs = 2;
 std::vector<std::vector<uint8_t>> MessageContentHashes(const ThreadMessage& message);
 /** Bytes a cancelled download wrote: CAS object, view, poster, RAM copy. */
 void DeleteFetchedBytes(const std::string& profile_dir, CasStore& content, const std::string& thread_id,
-                        const ChatAttachmentFields& fields);
+                        const ContentRef& fields);
 
 } // namespace
 } // namespace pbr
@@ -321,8 +321,7 @@ std::string AttachmentFetchWorkflow::JobKey(const std::string& thread_id,
   return thread_id + "|" + AttachmentHashHex(content_hash);
 }
 
-AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictLocked(
-    const ChatAttachmentFields& fields) const {
+AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictLocked(const ContentRef& fields) const {
   const uint64_t bytes = fields.byte_length;
   if (bytes == 0 || bytes > limits_.max_receive_bytes) {
     return AutoVerdict::No; // an undeclared size is the sender's word for nothing: only a tap fetches it
@@ -349,7 +348,7 @@ AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictLocked(
              : AutoVerdict::NotOnThisNetwork;
 }
 
-AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictFor(const ChatAttachmentFields& fields) const {
+AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictFor(const ContentRef& fields) const {
   std::lock_guard lock(mutex_);
   return AutoVerdictLocked(fields);
 }
@@ -633,7 +632,7 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
 
   // A copy of the fields for the call: the callback below moves `job` away, and the arguments of one call are
   // evaluated before it runs (reading job.fields there found them already moved-from: no url, no hash).
-  const ChatAttachmentFields fields = job.fields;
+  const ContentRef fields = job.fields;
   // Download, decrypt and store, all of it, also if the app goes to the background meanwhile (released with the
   // last copy of the callbacks below).
   auto background = std::make_shared<BackgroundActivity>("attachment download");
@@ -850,7 +849,7 @@ void AttachmentFetchWorkflow::NotifyChatPreviewDone(const std::string& thread_id
 }
 
 AttachmentFetchWorkflow::DownloadState AttachmentFetchWorkflow::StateFor(const std::string& thread_id,
-                                                                         const ChatAttachmentFields& fields) const {
+                                                                         const ContentRef& fields) const {
   const std::vector<uint8_t>& content_hash = fields.content_hash;
   const uint64_t byte_length = fields.byte_length;
   if (profile_dir_.empty() || thread_id.empty() || content_hash.size() != kAttachmentContentHashSize) {
@@ -1035,7 +1034,7 @@ void RemoveThreadViewsOf(const std::string& profile_dir, const std::string& thre
 }
 
 void DeleteFetchedBytes(const std::string& profile_dir, CasStore& content, const std::string& thread_id,
-                        const ChatAttachmentFields& fields) {
+                        const ContentRef& fields) {
   DeleteLocalBytes(profile_dir, content, thread_id, fields.content_hash, fields.mime, fields.filename);
 }
 
@@ -1135,7 +1134,7 @@ void AttachmentFetchWorkflow::CancelJobsLocked(const std::function<bool(const st
   std::erase_if(chat_preview_failed_, [&](const std::string& key) { return matches(key); });
 }
 
-void AttachmentFetchWorkflow::MaybeBuildPoster(const std::string& thread_id, const ChatAttachmentFields& fields,
+void AttachmentFetchWorkflow::MaybeBuildPoster(const std::string& thread_id, const ContentRef& fields,
                                                const bool after_open) {
   if (!IsAttachmentVideoMime(fields.mime) || profile_dir_.empty() || thread_id.empty()) {
     return;
@@ -1152,7 +1151,7 @@ void AttachmentFetchWorkflow::MaybeBuildPoster(const std::string& thread_id, con
                                           fields.filename, dek_copy, fields.byte_length, Limits().max_receive_bytes);
 }
 
-void AttachmentFetchWorkflow::MaybeBuildImageThumbnail(const std::string& thread_id, const ChatAttachmentFields& fields,
+void AttachmentFetchWorkflow::MaybeBuildImageThumbnail(const std::string& thread_id, const ContentRef& fields,
                                                        const ByteVector& plaintext) {
   if (!IsAttachmentImageMime(fields.mime) || profile_dir_.empty() || thread_id.empty()) {
     return;
@@ -1190,7 +1189,7 @@ void AttachmentFetchWorkflow::MaybeBuildImageThumbnail(const std::string& thread
   delete_cv_.notify_all();
 }
 
-void AttachmentFetchWorkflow::RequestChatPreview(const std::string& thread_id, const ChatAttachmentFields& fields) {
+void AttachmentFetchWorkflow::RequestChatPreview(const std::string& thread_id, const ContentRef& fields) {
   if (!IsAttachmentImageMime(fields.mime) || profile_dir_.empty() || thread_id.empty() ||
       fields.content_hash.size() != kAttachmentContentHashSize || !AppRuntime::IsRunning()) {
     return; // never on the caller's (render) thread

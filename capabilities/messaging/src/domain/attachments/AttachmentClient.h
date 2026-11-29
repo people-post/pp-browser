@@ -92,12 +92,12 @@ uint64_t AttachmentQuotaNeededBytes(const Error& quota_error);
  */
 void ResumeChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,
                                const OutgoingAttachmentRecord& record, ChatAttachmentUploadOptions options,
-                               std::function<void(Roe<ChatAttachmentFields>)> on_done);
+                               std::function<void(Roe<ContentRef>)> on_done);
 
 /** The same for bytes already in memory (a shrunk picture, a file read by the caller); it holds `blob` as above. */
 void UploadChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,
                                const std::vector<uint8_t>& plaintext, const std::string& filename,
                                const std::string& mime, ChatAttachmentUploadOptions options,
-                               std::function<void(Roe<ChatAttachmentFields>)> on_done);
+                               std::function<void(Roe<ContentRef>)> on_done);
 
 } // namespace pbr

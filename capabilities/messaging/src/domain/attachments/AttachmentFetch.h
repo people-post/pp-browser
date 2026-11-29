@@ -42,18 +42,16 @@ void CleanIncomingCiphertext(const std::string& profile_data_dir);
 bool FetchFailureReachedTheServer(const Error& error);
 
 /** True when CDN URL, pending ciphertext, or peer fetch path may apply. */
-bool CanFetchAttachment(const ChatAttachmentFields& fields, const AttachmentFetchContext& context);
+bool CanFetchAttachment(const ContentRef& fields, const AttachmentFetchContext& context);
 
 /** Fetch ciphertext: pending local → peer-direct → CDN GET. */
-Roe<std::vector<uint8_t>> FetchAttachmentCiphertext(const ChatAttachmentFields& fields,
-                                                    const AttachmentFetchContext& context);
-void FetchAttachmentCiphertextAsync(const ChatAttachmentFields& fields, const AttachmentFetchContext& context,
+Roe<std::vector<uint8_t>> FetchAttachmentCiphertext(const ContentRef& fields, const AttachmentFetchContext& context);
+void FetchAttachmentCiphertextAsync(const ContentRef& fields, const AttachmentFetchContext& context,
                                     std::function<void(Roe<std::vector<uint8_t>>)> on_done);
 
 /** Decrypt verified attachment bytes (local → peer → CDN ladder). */
-Roe<std::vector<uint8_t>> FetchAndDecryptAttachment(const ChatAttachmentFields& fields,
-                                                    const AttachmentFetchContext& context);
-void FetchAndDecryptAttachmentAsync(const ChatAttachmentFields& fields, const AttachmentFetchContext& context,
+Roe<std::vector<uint8_t>> FetchAndDecryptAttachment(const ContentRef& fields, const AttachmentFetchContext& context);
+void FetchAndDecryptAttachmentAsync(const ContentRef& fields, const AttachmentFetchContext& context,
                                     std::function<void(Roe<std::vector<uint8_t>>)> on_done);
 
 } // namespace pbr
