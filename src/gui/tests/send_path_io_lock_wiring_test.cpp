@@ -1,0 +1,82 @@
+// The send path never waits for the io lane's turn (#816, step 4): each transport's reachability check reads what the
+// lane published (pp-cpp-mesh's Published* reads), a call's media frames are posted to the lane (LaneFramePoster), and
+// the hub's warm-mark clear is posted. Read from source, as the other wiring tests do: a direct read under the io lock
+// brought back into these paths fails here.
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <utility>
+
+namespace pbr {
+namespace {
+
+/** A source file's text with LF line ends: Windows CI checks sources out with CRLF (core.autocrlf). */
+std::string ReadFile(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::ostringstream out;
+  out << in.rdbuf();
+  std::string text = out.str();
+  std::erase(text, '\r');
+  return text;
+}
+
+/** The body of the function whose definition starts with `signature` (up to its closing brace at column 0). */
+std::string Body(const std::string& source, const std::string& signature) {
+  const size_t start = source.find(signature);
+  if (start == std::string::npos) {
+    return {};
+  }
+  const size_t end = source.find("\n}\n", start);
+  return source.substr(start, end == std::string::npos ? std::string::npos : end - start);
+}
+
+/** No read of the links that takes the io lock: only the published ones. */
+void ExpectOnlyPublishedReads(const std::string& body, const std::string& where) {
+  ASSERT_FALSE(body.empty()) << where << " not found";
+  EXPECT_NE(body.find("Published"), std::string::npos) << where;
+  for (const char* direct : {".IsReachable(", "->IsReachable(", ".GetLinkSnapshot(", "->GetLinkSnapshot(",
+                             ".IsConnected(", "->IsConnected("}) {
+    EXPECT_EQ(body.find(direct), std::string::npos) << where << " reads " << direct << " under the io lock";
+  }
+}
+
+TEST(SendPathIoLockWiringTest, EveryTransportsReachabilityReadsWhatTheLanePublished) {
+  const std::string caps = std::string(PP_SOURCE_DIR) + "/capabilities/";
+  for (const auto& [file, function] : {
+           std::pair<const char*, const char*>{"messaging/src/domain/attachments/AmpChatBlobTransport.cpp",
+                                               "bool AmpChatBlobTransport::IsPeerReachable("},
+           {"messaging/src/feature/conversations/AmpChatHistoryTransport.cpp",
+            "bool AmpChatHistoryTransport::IsPeerReachable("},
+           {"broadcast/src/feature/broadcast/AmpBroadcastTransport.cpp",
+            "bool AmpBroadcastTransport::IsPeerReachable("},
+           {"broadcast/src/feature/broadcast/AmpPeerAnnounceTransport.cpp",
+            "bool AmpPeerAnnounceTransport::IsPeerReachable("},
+           {"broadcast/src/feature/broadcast/AmpBroadcastRpcClient.cpp", "bool IsPeerReachable(const State& state"},
+           {"delivery/src/domain/delivery/AmpDirectChatTransport.cpp",
+            "std::string AmpDirectChatTransport::ReachableKey("},
+           {"delivery/src/domain/delivery/AmpDirectChatTransport.cpp", "bool AmpDirectChatTransport::IsPeerConnected("},
+       }) {
+    ExpectOnlyPublishedReads(Body(ReadFile(caps + file), function), function);
+  }
+}
+
+TEST(SendPathIoLockWiringTest, ACallsMediaFramesArePostedToTheLane) {
+  const std::string body = Body(
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp"),
+      "Roe<void> CallMediaLegCoordinator::SendMedia(");
+  ASSERT_FALSE(body.empty()) << "SendMedia not found";
+  EXPECT_NE(body.find("frame_poster.Post(runtime_,"), std::string::npos) << "posted, at most so many waiting";
+  EXPECT_EQ(body.find("WithIoLock"), std::string::npos) << "a frame never waits for the lane's turn";
+}
+
+TEST(SendPathIoLockWiringTest, TheHubTakesNoIoLock) {
+  const std::string source =
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp");
+  ASSERT_FALSE(source.empty());
+  EXPECT_EQ(source.find("WithIoLock"), std::string::npos) << "the warm-mark clear is posted";
+}
+
+} // namespace
+} // namespace pbr

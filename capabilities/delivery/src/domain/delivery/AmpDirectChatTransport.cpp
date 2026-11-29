@@ -196,8 +196,10 @@ void AmpDirectChatTransport::SetDevicesOf(DevicesOf devices_of) {
 }
 
 std::string AmpDirectChatTransport::ReachableKey(const std::string& key) const {
+  // What the io lane published (the live state on the lane): the send path never waits for its turn (#816).
   const auto reaches = [this](const std::string& k) {
-    return links_.IsReachable(k) || links_.GetLinkSnapshot(k).has_endpoint || links_.IsConnected(k);
+    return links_.PublishedIsReachable(k) || links_.PublishedLinkSnapshot(k).has_endpoint ||
+           links_.PublishedIsConnected(k);
   };
   if (key.empty() || reaches(key)) {
     return key.empty() ? std::string() : key;
@@ -207,7 +209,7 @@ std::string AmpDirectChatTransport::ReachableKey(const std::string& key) const {
   }
   const std::vector<std::string> devices = devices_of_(key);
   for (const std::string& device : devices) {
-    if (links_.IsConnected(device)) {
+    if (links_.PublishedIsConnected(device)) {
       return device;
     }
   }
@@ -220,16 +222,17 @@ std::string AmpDirectChatTransport::ReachableKey(const std::string& key) const {
 }
 
 bool AmpDirectChatTransport::IsPeerConnected(const std::string& peer_key) const {
+  // Published, as ReachableKey.
   if (peer_key.empty()) {
     return false;
   }
-  if (links_.IsConnected(peer_key)) {
+  if (links_.PublishedIsConnected(peer_key)) {
     return true;
   }
   // An account: any of its devices with a link up (what SendEnvelope then picks, ReachableKey).
   if (devices_of_) {
     for (const std::string& device : devices_of_(peer_key)) {
-      if (links_.IsConnected(device)) {
+      if (links_.PublishedIsConnected(device)) {
         return true;
       }
     }

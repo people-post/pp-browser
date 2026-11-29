@@ -1,4 +1,5 @@
 #include "domain/call_media/CallMediaLegCoordinator.h"
+#include "mesh/shared/LaneFramePoster.h"
 #include "mesh/types/MediaChannel.h"
 
 #include "mesh/l4/shared/ChannelSessionSlot.h"
@@ -96,6 +97,8 @@ CallMediaFailure Aborted() {
 } // namespace
 
 struct CallMediaLegCoordinator::Impl : std::enable_shared_from_this<Impl> {
+  /** SendMedia's frames onto their session: posted to the io lane, never waiting for its turn (#816). */
+  mesh::LaneFramePoster frame_poster;
   /**
    * One path of a call (call-path-resilience k3): the link its channels are bound on and those
    * channels. The call's identity, key and callbacks stay on the Bundle across paths.
@@ -2729,13 +2732,13 @@ Roe<void> CallMediaLegCoordinator::SendMedia(const CallMediaLegId id, const uint
       !sealed) {
     return sealed.error();
   }
-  auto framed = mesh::EncodeMediaDataFrame(frame);
-  // The channel session is io-affine: the capture thread enqueues under the runtime io lock, or it
-  // races the mesh pump on the same session — a link drop orphaning the session cleared its queue
-  // mid-push (hard-w5 cold-upgrade answerer SIGSEGV, 2026-09-29). Not under the callback lock: a
-  // failed write fails the channel synchronously and its closed callback takes that lock
-  // (io lock → callback lock, as the io tick). Same rule as MediaRelayClientCoordinator::SendFrame.
-  if (!runtime_.WithIoLock([&]() { return session->EnqueueOutbound(std::move(framed)); })) {
+  auto framed = std::make_shared<std::vector<uint8_t>>(mesh::EncodeMediaDataFrame(frame));
+  // The channel session is io-affine: the enqueue runs on the io lane, posted from the capture thread and never waiting
+  // for the lane's turn (#816), or it races the mesh pump on the same session — a link drop orphaning the session
+  // cleared its queue mid-push (hard-w5 cold-upgrade answerer SIGSEGV, 2026-09-29). Not under the callback lock: a
+  // failed write fails the channel synchronously and its closed callback takes that lock (io lock → callback lock, as
+  // the io tick). Same rule as MediaRelayClientCoordinator::SendFrame. Past the frames that may wait, refused.
+  if (!impl_->frame_poster.Post(runtime_, [session, framed] { return session->EnqueueOutbound(std::move(*framed)); })) {
     return Error("amp call-media: send queue full");
   }
   return Roe<void>();

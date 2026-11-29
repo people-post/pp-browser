@@ -70,6 +70,7 @@
 #include "foundation/runtime/BackgroundSyncScheduler.h"
 #include "common/runtime/AppRuntime.h"
 #include "feature/conversations/MeshNetworkReaction.h"
+#include "amp/link/NamedTask.h"
 #include "mesh/l4/circuit/CircuitBridgeTarget.h"
 #include "mesh/l4/circuit/CircuitRelayTypes.h"
 #include "mesh/l4/media_relay/MediaRelayTypes.h"
@@ -1679,7 +1680,9 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   // not clear, so the clear goes to Amp, as MeshPorts' MarkWarm does.
   mesh_messaging_->SetClearPeerWarm([this](const std::string& peer_key) {
     if (pp::amp::AmpStack* amp = mesh_ ? mesh_->Amp() : nullptr) {
-      amp->Runtime().WithIoLock([&] { amp->Links().ClearWarm(peer_key); });
+      // Posted: the caller (the warm marks' sweep, on a worker) never waits for the lane's turn (#816).
+      amp->Runtime().PostToIo(
+          pp::amp::Named("clear a warm mark", [&links = amp->Links(), peer_key] { links.ClearWarm(peer_key); }));
     }
   });
   // Keep the same MeshDeliveryOrchestrator instance — timers / SyncInbox workers may already
