@@ -132,6 +132,51 @@ protected:
     Show(rml);
   }
 
+  /** A list on the phone: the real class inside a compact layer, enough rows to scroll. */
+  void LoadCompactList(const char* css_class, const int width_dp, const int rows) {
+    std::string items;
+    for (int i = 0; i < rows; ++i) {
+      items += "<div style=\"height: 56dp;\">Row " + std::to_string(i) + "</div>";
+    }
+    Show("<rml><head><style>" + Sheets() +
+         "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
+         "<div class=\"shell-body\" style=\"position: absolute; top: 0; left: 0; width: " +
+         std::to_string(width_dp) +
+         "dp; height: 600dp;\"><div class=\"shell-layer shell-layer-compact\"><div class=\"" + css_class +
+         "\" style=\"width: " + std::to_string(width_dp) + "dp; height: 600dp;\">" + items +
+         "</div></div></div></body></rml>");
+  }
+
+  static bool IsScrollbarPart(ui::Element* e) {
+    if (!e) {
+      return false;
+    }
+    const std::string tag = e->GetTagName();
+    return tag.rfind("scrollbar", 0) == 0 || tag.rfind("slider", 0) == 0;
+  }
+
+  /** The scroller's right-hand 8dp strip takes no pointer input as a scrollbar: not under the thumb, nor under the
+   *  track below it; a tap on the track and a press-drag from the thumb leave the content where it is. */
+  void ExpectInertStrip(ui::Element* scroller) {
+    ASSERT_NE(scroller, nullptr);
+    ASSERT_GT(scroller->Scroll().GetScrollHeight(), scroller->GetClientHeight()) << "the scroller has to overflow";
+    const Bar bar = BarOf(scroller);
+    ASSERT_NE(bar.slider, nullptr);
+    const Box s = BoxOf(scroller);
+    const float x = s.right - 4.f;
+    const Box thumb = BoxOf(bar.slider);
+    for (const float y : {thumb.CenterY(), s.bottom - 20.f}) {
+      ui::Element* hit = context->GetElementAtPoint({x, y});
+      EXPECT_FALSE(IsScrollbarPart(hit)) << "under (" << x << ", " << y
+                                         << "): " << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+    }
+    const float before = scroller->Scroll().GetScrollTop();
+    Drag(x, s.bottom - 20.f, 0.f); // a tap on the track below the thumb
+    EXPECT_FLOAT_EQ(scroller->Scroll().GetScrollTop(), before) << "a tap in the right strip pages the list";
+    Drag(x, thumb.CenterY(), 60.f); // a press-drag that starts on the thumb
+    EXPECT_FLOAT_EQ(scroller->Scroll().GetScrollTop(), before) << "a drag from the right strip drags the thumb";
+  }
+
   void Show(const std::string& rml) {
     document = context->LoadDocumentFromMemory(rml);
     ASSERT_NE(document, nullptr);
@@ -252,7 +297,7 @@ TEST_F(ScrollbarWideTest, EngineHoverNeverLandsOnAScrollbarEvenTheDefaultOne) {
     items += "<div style=\"height: 56dp;\">Row " + std::to_string(i) + "</div>";
   }
   Show("<rml><head><style>" + Asset("themes/foundation.rcss") +
-       "#l { width: 300dp; height: 600dp; overflow-y: auto; }"
+       "scrollbarvertical { pointer-events: auto; } #l { width: 300dp; height: 600dp; overflow-y: auto; }"
        "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\"><div id=\"l\">" +
        items + "</div></body></rml>");
   ui::Element* list = document->GetElementById("l");
@@ -271,7 +316,7 @@ TEST_F(ScrollbarWideTest, EngineHoverNeverLandsOnAScrollbarEvenTheDefaultOne) {
       << "(fact, not a failure) with the bar ignored, what is left under the thumb is the scroller itself";
 }
 
-// Control: the same mouse sequence on the engine's default 16dp bar (no wide.rcss) and on a 3dp bar made by hand.
+// Control (opted in to pointer input, since foundation.rcss makes bars inert): the same mouse sequence on the engine's default 16dp bar (no wide.rcss) and on a 3dp bar made by hand.
 TEST_F(ScrollbarWideTest, ControlDefaultAndHandMadeBarsDrag) {
   for (const char* style :
        {"",
@@ -282,7 +327,7 @@ TEST_F(ScrollbarWideTest, ControlDefaultAndHandMadeBarsDrag) {
       items += "<div style=\"height: 56dp;\">Row " + std::to_string(i) + "</div>";
     }
     Show(std::string("<rml><head><style>") + Asset("themes/foundation.rcss") +
-         "#l { width: 300dp; height: 600dp; overflow-y: auto; } " + style +
+         "scrollbarvertical { pointer-events: auto; } #l { width: 300dp; height: 600dp; overflow-y: auto; } " + style +
          "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\"><div id=\"l\">" + items +
          "</div></body></rml>");
     ui::Element* list = document->GetElementById("l");
@@ -419,6 +464,43 @@ TEST_F(ScrollbarWideTest, ThumbIsStrongerWhileHovered) {
   context->Update();
   EXPECT_GT(rest, 0) << "the thumb has a colour at rest";
   EXPECT_GT(alpha(), rest) << "alpha at rest " << rest << ", hovered " << alpha();
+}
+
+// pp-cpp-ui lets scrollbars take hover, click and drag. Only the deliberately styled desktop bars may: every other
+// bar (the engine's invisible 16dp default, and the phone's width-0 ones the engine forces back to 16dp) stays inert.
+TEST_F(ScrollbarWideTest, PhoneChatListScrollbarTakesNoPointerInput) {
+  LoadCompactList("sidebar-sessions", 360, 40);
+  ExpectInertStrip(First("sidebar-sessions"));
+}
+
+TEST_F(ScrollbarWideTest, PhoneZeroedPageScrollbarTakesNoPointerInput) {
+  LoadCompactList("settings-list-view", 360, 40);
+  ExpectInertStrip(First("settings-list-view"));
+}
+
+TEST_F(ScrollbarWideTest, UnstyledDesktopListScrollbarTakesNoPointerInput) {
+  LoadList("ai-list-sessions", 320, 40);
+  ExpectInertStrip(First("ai-list-sessions"));
+}
+
+TEST_F(ScrollbarWideTest, ComposerBarStillTakesHover) {
+  std::string items;
+  for (int i = 0; i < 30; ++i) {
+    items += "<div style=\"height: 20dp;\">Line " + std::to_string(i) + "</div>";
+  }
+  Show("<rml><head><style>" + Sheets() +
+       "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
+       "<div class=\"prompt-composer-input\" style=\"width: 300dp; height: 100dp; overflow-y: auto;\">" +
+       items + "</div></body></rml>");
+  ui::Element* box = First("prompt-composer-input");
+  ASSERT_NE(box, nullptr);
+  const Bar bar = BarOf(box);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box t = BoxOf(bar.slider);
+  ASSERT_EQ(context->GetElementAtPoint({t.CenterX(), t.CenterY()}), bar.slider);
+  context->ProcessMouseMove(static_cast<int>(t.CenterX()), static_cast<int>(t.CenterY()), 0);
+  context->Update();
+  EXPECT_EQ(context->GetHoverElement(), bar.slider);
 }
 
 } // namespace
