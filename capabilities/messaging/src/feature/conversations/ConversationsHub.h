@@ -142,8 +142,8 @@ class ProfileSecretsEngine;
  *   - **The status line (`link_status_`):** delivery's `LinkStatus`, told the network and the relay's polls.
  *   - **The system-control registry (`system_controls_`):** the hub binds messaging's and pricing's families; the
  *     session hands the same registry to calls.
- *   - **People's key stores and resolver, the directory nicknames** (`signing_key_store_`, `kem_key_store_`,
- *     `account_keys_`, `directory_shadows_`).
+ *   - **People's key stores and resolver, the directory nicknames** (`signing_key_store_`, `account_keys_`,
+ *     `directory_shadows_`; the KEM keys reach the hub through the resolver).
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
@@ -830,7 +830,6 @@ private:
   SystemControlRegistry& system_controls_;
   /** Peers' keys as last resolved; cleared when the session closes a profile. */
   PeerSigningKeyStore& signing_key_store_;
-  PeerKemKeyStore& kem_key_store_;
   /**
    * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
    * other relays'), My relays and the pins. Opened at Initialize (OpenOurRelays); its workflows close first at

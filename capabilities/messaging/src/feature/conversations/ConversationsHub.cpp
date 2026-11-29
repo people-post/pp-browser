@@ -124,7 +124,6 @@ ConversationsHub::ConversationsHub(std::unique_ptr<SessionRuntimes> own, Session
       runtimes_(borrowed != nullptr ? *borrowed : *own_runtimes_),
       system_controls_(runtimes_.system_controls),
       signing_key_store_(runtimes_.signing_keys),
-      kem_key_store_(runtimes_.kem_keys),
       relays_(runtimes_.relays),
       registrations_(runtimes_.registrations),
       own_account_(runtimes_.own_account),
