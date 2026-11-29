@@ -5443,6 +5443,13 @@ void ChatController::DownloadAttachment(const std::string& message_id) {
   facade_->RequestAttachmentDownload(ActiveThreadId(), message_id);
 }
 
+void ChatController::CancelAttachmentDownload(const std::string& message_id) {
+  if (!messaging_ready_ || !facade_ || message_id.empty()) {
+    return;
+  }
+  facade_->CancelAttachmentDownload(ActiveThreadId(), message_id);
+}
+
 void ChatController::UpdatePeerLinkChrome() {
   chrome_.UpdatePeerLink();
   voice_->Refresh(); // a call starting or ending greys / frees the microphone
@@ -7771,6 +7778,13 @@ bool ChatController::Setup(ui::Context* context) {
                                    return;
                                  }
                                  DownloadAttachment(message_id);
+                               }));
+        ctor.BindEventCallback("cancel_attachment_download",
+                               DataEvent<std::string>([this](const std::string& message_id) {
+                                 if (IsPendingUploadRowId(message_id)) {
+                                   return;
+                                 }
+                                 CancelAttachmentDownload(message_id);
                                }));
         ctor.BindEventCallback("retry_attachment", DataEvent<std::string>([this](const std::string& message_id) {
                                  if (IsPendingUploadRowId(message_id)) {

@@ -75,6 +75,30 @@ constexpr int kOthersBeforeOwnFloor = 3;
 constexpr int64_t kAutoDownloadBudgetWindowMs = 60 * 1000;
 /** How late past its deadline a budget wake may still come before it is taken as lost. */
 constexpr int64_t kBudgetWakeLatenessMs = 1000;
+/**
+ * Jobs waiting queued for the automatic limits: at most this many from one sender, and this many in all (the queue,
+ * scanned at every drain step, stays bounded). One more is not recorded at all: its row still shows the download coming,
+ * and the open chat's look every minute (EnsureThreadQueued) queues it once there is room.
+ */
+constexpr size_t kMaxAwaitingBudgetPerSender = 200;
+constexpr size_t kMaxAwaitingBudget = 2000;
+
+/** JobKey(thread_id, content_hash) == key, without building the key (the queue is scanned per row and per look). */
+bool KeyIs(const std::string& key, const std::string& thread_id, const std::vector<uint8_t>& content_hash) {
+  static constexpr char kHex[] = "0123456789abcdef"; // AttachmentHashHex's
+  if (key.size() != thread_id.size() + 1 + content_hash.size() * 2 ||
+      key.compare(0, thread_id.size(), thread_id) != 0 || key[thread_id.size()] != '|') {
+    return false;
+  }
+  size_t at = thread_id.size() + 1;
+  for (const uint8_t byte : content_hash) {
+    if (key[at] != kHex[byte >> 4] || key[at + 1] != kHex[byte & 0x0f]) {
+      return false;
+    }
+    at += 2;
+  }
+  return true;
+}
 
 /** Content hashes a message refers to (attachment, AI image). */
 std::vector<std::vector<uint8_t>> MessageContentHashes(const ThreadMessage& message);
@@ -137,9 +161,28 @@ void AttachmentFetchWorkflow::SetSuppressionStore(AttachmentSuppressionStore* su
 }
 
 void AttachmentFetchWorkflow::SetDownloadPolicy(const AttachmentDownloadPolicy policy) {
+  std::vector<Job> held_back;
   {
     std::lock_guard lock(mutex_);
     policy_ = policy;
+    // A queued job no tap asked for that the new policy does not start by itself becomes a Download row now: the jobs
+    // waiting for the minute may be many, and the drain judges again only those that depend on the network.
+    for (auto it = queue_.begin(); it != queue_.end();) {
+      const AutoVerdict verdict = forced_.contains(JobKey(*it)) ? AutoVerdict::Yes : AutoVerdictLocked(it->fields);
+      if (verdict == AutoVerdict::No || verdict == AutoVerdict::NotOnThisNetwork) {
+        held_back.push_back(*it);
+        HoldBackLocked(std::move(*it), verdict);
+        it = queue_.erase(it);
+        continue;
+      }
+      ++it;
+    }
+  }
+  for (const Job& job : held_back) {
+    RefundBudget(job);
+  }
+  if (!held_back.empty()) {
+    NotifyChanged();
   }
   KickDrain(); // queued jobs waiting for the network are judged again under the new policy
 }
@@ -348,6 +391,7 @@ void AttachmentFetchWorkflow::ClearDek() {
     audio_tags_.clear(); // read from plaintext: forgotten with the view cache
     audio_tags_requested_.clear();
   }
+  CancelAutomaticDownloads(); // a lock: nothing starts by itself until the next unlock and look
   if (!profile_dir_.empty()) {
     (void)WipeAllAttachmentViewCaches(profile_dir_);
   }
@@ -412,7 +456,36 @@ AttachmentFetchWorkflow::AutoVerdict AttachmentFetchWorkflow::AutoVerdictFor(con
 }
 
 bool AttachmentFetchWorkflow::JobQueuedLocked(const std::string& key) const {
-  return std::any_of(queue_.begin(), queue_.end(), [&](const Job& queued) { return JobKey(queued) == key; });
+  return std::any_of(queue_.begin(), queue_.end(),
+                     [&](const Job& queued) { return KeyIs(key, queued.thread_id, queued.fields.content_hash); });
+}
+
+bool AttachmentFetchWorkflow::RoomToAwaitBudgetLocked(const std::string& sender) const {
+  size_t from_sender = 0;
+  size_t total = 0;
+  for (const Job& queued : queue_) {
+    if (queued.awaits_budget) {
+      ++total;
+      from_sender += queued.sender == sender ? 1 : 0;
+    }
+  }
+  return from_sender < kMaxAwaitingBudgetPerSender && total < kMaxAwaitingBudget;
+}
+
+std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::TakeQueuedLocked(
+    const std::function<bool(const Job&)>& matches) {
+  std::vector<Job> taken;
+  for (auto it = queue_.begin(); it != queue_.end();) {
+    const std::string key = JobKey(*it);
+    if (forced_.contains(key) || !matches(*it)) {
+      ++it;
+      continue;
+    }
+    progress_.erase(key);
+    taken.push_back(std::move(*it));
+    it = queue_.erase(it);
+  }
+  return taken;
 }
 
 bool AttachmentFetchWorkflow::RejudgeLocked(const Job& job) const {
@@ -521,15 +594,14 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
       }
       already_throttled = throttled_.contains(key);
     }
-    // A sender over the automatic limits (or a full store) leaves the file as a "Download" row. A job waiting for
-    // the network to be known is charged when it is judged, right before it starts. A file from another of the
-    // account's devices over the minute's limits waits queued instead and is charged when the minute allows (B248:
-    // downloaded slowly in the background, after the others' files); a full store stops it as any other.
+    // A full store leaves the file as a "Download" row. A job waiting for the network to be known is charged when it is
+    // judged, right before it starts. A file over its sender's minute waits queued and is charged when the minute
+    // allows (Kenneth 2026-11-29: downloaded slowly in the background, whoever sent it).
     BudgetVerdict admit = BudgetVerdict::Admitted;
     if (!already_throttled && verdict != AutoVerdict::NetworkUnknown) {
       admit = AdmitAutoDownload(job.sender, job.fields.byte_length);
     }
-    if (admit == BudgetVerdict::OverPace && !already_throttled && job.sender == kLocalSelfContactId) {
+    if (admit == BudgetVerdict::OverPace && !already_throttled) {
       job.awaits_budget = true;
     } else if (already_throttled || admit != BudgetVerdict::Admitted) {
       {
@@ -546,6 +618,9 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
   bool duplicate = false;
   {
     std::lock_guard lock(mutex_);
+    if (job.awaits_budget && !active_.contains(key) && !JobQueuedLocked(key) && !RoomToAwaitBudgetLocked(job.sender)) {
+      return; // no room to wait: not recorded (nothing was charged); a later look queues it
+    }
     pending_.erase(key);
     throttled_.erase(key); // asked for (or allowed): no longer held back
     waiting_for_network_.erase(key);
@@ -582,9 +657,9 @@ int AttachmentFetchWorkflow::TierLocked(const Job& job) const {
 }
 
 void AttachmentFetchWorkflow::DrainQueue() {
-  // This pass: jobs from the account's other devices that wait for the automatic limits are skipped (the minute's
-  // count or bytes are spent); a wake is set for when the window has moved on.
-  bool own_over_budget = false;
+  // This pass: the senders whose minute is spent (a job of theirs was just refused by the automatic limits). Their jobs
+  // not charged yet are skipped, others' go on; a wake is set for when the window has moved on.
+  std::unordered_set<std::string> over_budget_senders;
   for (;;) {
     std::optional<Job> candidate;
     bool candidate_rejudged = false;
@@ -608,8 +683,10 @@ void AttachmentFetchWorkflow::DrainQueue() {
           continue;
         }
         const int tier = TierLocked(*it);
-        // A tier-3 job not charged yet needs the limits when it starts: skipped while they are spent this pass.
-        if (!(own_over_budget && tier == 3 && !it->charged) && !first_of_tier[tier]) {
+        // A job not charged yet needs its sender's limits when it starts (a tapped one never does): skipped while they
+        // are spent this pass.
+        const bool skipped = tier != 1 && !it->charged && over_budget_senders.contains(it->sender);
+        if (!skipped && !first_of_tier[tier]) {
           first_of_tier[tier] = static_cast<size_t>(it - queue_.begin());
         }
         ++it;
@@ -637,7 +714,7 @@ void AttachmentFetchWorkflow::DrainQueue() {
       NotifyChanged();
     }
     if (!candidate) {
-      if (own_over_budget) {
+      if (!over_budget_senders.empty()) {
         ScheduleBudgetWake();
       }
       return;
@@ -646,11 +723,11 @@ void AttachmentFetchWorkflow::DrainQueue() {
     const std::string key = JobKey(job);
     bool charged_now = false;
     if (!job.charged && (candidate_rejudged || (job.awaits_budget && !IsForced(key)))) {
-      // Queued before any network was known (judged only now), or from another of the account's devices while its
-      // minute was spent: the automatic limits apply now.
+      // Queued before any network was known (judged only now), or while its sender's minute was spent: the automatic
+      // limits apply now.
       const BudgetVerdict admit = AdmitAutoDownload(job.sender, job.fields.byte_length);
-      if (admit == BudgetVerdict::OverPace && job.sender == kLocalSelfContactId) {
-        own_over_budget = true; // it waits queued (not a Download row): started when the minute allows
+      if (admit == BudgetVerdict::OverPace) {
+        over_budget_senders.insert(job.sender); // it waits queued (not a Download row): started when the minute allows
         continue;
       }
       if (admit != BudgetVerdict::Admitted) {
@@ -697,10 +774,12 @@ void AttachmentFetchWorkflow::DrainQueue() {
         // It may have waited behind another large file: judged again now, unless a tap forced it meanwhile (a running
         // one is never stopped).
         bool start = true;
+        bool cancelled = false;
         {
           std::lock_guard lock(mutex_);
           const std::string key = JobKey(job);
-          if (active_.contains(key) && RejudgeLocked(job)) {
+          cancelled = !active_.contains(key); // cancelled while it waited (a tap on its ring, a delete): never fetched
+          if (!cancelled && RejudgeLocked(job)) {
             const AutoVerdict verdict = AutoVerdictLocked(job.fields);
             if (verdict != AutoVerdict::Yes && verdict != AutoVerdict::YesOnThisNetwork) {
               start = false;
@@ -708,6 +787,9 @@ void AttachmentFetchWorkflow::DrainQueue() {
               HoldBackLocked(job, verdict);
             }
           }
+        }
+        if (cancelled) {
+          return;
         }
         if (!start) {
           RefundBudget(job);
@@ -743,6 +825,7 @@ bool AttachmentFetchWorkflow::IsForced(const std::string& key) const {
 void AttachmentFetchWorkflow::ScheduleBudgetWake() {
   std::function<void(int64_t, std::function<void()>)> schedule;
   uint64_t lost_timer = 0;
+  uint64_t generation = 0;
   {
     std::lock_guard lock(mutex_);
     const int64_t now_ms = NowMsLocked();
@@ -756,14 +839,18 @@ void AttachmentFetchWorkflow::ScheduleBudgetWake() {
     budget_wake_deadline_ms_ = now_ms + kAutoDownloadBudgetWindowMs;
     lost_timer = std::exchange(budget_wake_timer_, 0);
     schedule = budget_wake_for_test_;
+    generation = budget_wake_generation_;
   }
   if (lost_timer != 0) {
     AppRuntime::CancelCoordinatorTimer(lost_timer); // should it be only late, not lost, it does not wake twice
   }
   // The automatic limits count one minute back from now: a minute on, at least the oldest start has left the window.
-  auto wake = [this]() {
+  auto wake = [this, generation]() {
     {
       std::lock_guard lock(mutex_);
+      if (generation != budget_wake_generation_) {
+        return; // stopped since (CancelAutomaticDownloads): it does nothing
+      }
       budget_wake_pending_ = false;
       budget_wake_timer_ = 0;
     }
@@ -1015,10 +1102,8 @@ void AttachmentFetchWorkflow::MarkPending(const std::string& key) {
     if (active_.contains(key)) {
       return;
     }
-    for (const Job& queued : queue_) {
-      if (JobKey(queued) == key) {
-        return;
-      }
+    if (JobQueuedLocked(key)) {
+      return;
     }
     if (failed_.contains(key)) {
       return;
@@ -1106,10 +1191,8 @@ AttachmentFetchWorkflow::DownloadState AttachmentFetchWorkflow::StateFor(const s
   if (active_.contains(key)) {
     return DownloadState::Downloading;
   }
-  for (const Job& queued : queue_) {
-    if (JobKey(queued) == key) {
-      return DownloadState::Downloading;
-    }
+  if (JobQueuedLocked(key)) {
+    return DownloadState::Downloading;
   }
   if (pending_.contains(key)) {
     return DownloadState::Pending;
@@ -1566,6 +1649,76 @@ void AttachmentFetchWorkflow::RequestDownload(const std::string& thread_id, cons
     EnqueueFromMessage(thread_id, message, /*force=*/true);
     return;
   }
+}
+
+void AttachmentFetchWorkflow::CancelDownload(const std::string& key) {
+  if (key.empty()) {
+    return;
+  }
+  std::vector<Job> taken;
+  {
+    std::lock_guard lock(mutex_);
+    forced_.erase(key); // a tapped one is cancelled too
+    taken = TakeQueuedLocked([&](const Job& job) { return KeyIs(key, job.thread_id, job.fields.content_hash); });
+    // The one running: the same stop as a deleted message's (CancelJobsLocked): its progress callback ends a server
+    // download at the next step, and its finish stores nothing and takes back what it wrote.
+    active_.erase(key);
+    progress_.erase(key);
+    failed_.erase(key);
+    waiting_for_network_.erase(key);
+    // A Download row that no look queues again until a tap; also one not queued yet (no room to wait: its ring showed).
+    pending_.insert(key);
+    throttled_.insert(key);
+  }
+  for (const Job& job : taken) {
+    RefundBudget(job);
+  }
+  NotifyChanged();
+  KickDrain(); // the minute given back may start a waiting one
+}
+
+void AttachmentFetchWorkflow::CancelQueuedFromSender(const std::string& sender) {
+  std::vector<Job> taken;
+  {
+    std::lock_guard lock(mutex_);
+    taken = TakeQueuedLocked([&](const Job& job) { return job.sender == sender; });
+    for (const Job& job : taken) {
+      const std::string key = JobKey(job);
+      pending_.insert(key);
+      throttled_.insert(key);
+    }
+  }
+  for (const Job& job : taken) {
+    RefundBudget(job);
+  }
+  if (!taken.empty()) {
+    NotifyChanged();
+  }
+}
+
+void AttachmentFetchWorkflow::CancelAutomaticDownloads() {
+  std::vector<Job> taken;
+  uint64_t timer = 0;
+  {
+    std::lock_guard lock(mutex_);
+    ++budget_wake_generation_; // a wake set before does nothing when it comes
+    budget_wake_pending_ = false;
+    timer = std::exchange(budget_wake_timer_, 0);
+    taken = TakeQueuedLocked([](const Job&) { return true; });
+  }
+  if (timer != 0) {
+    AppRuntime::CancelCoordinatorTimer(timer);
+  }
+  for (const Job& job : taken) {
+    RefundBudget(job);
+  }
+}
+
+size_t AttachmentFetchWorkflow::AwaitingBudgetForTest(const std::string& sender) const {
+  std::lock_guard lock(mutex_);
+  return static_cast<size_t>(std::count_if(queue_.begin(), queue_.end(), [&](const Job& job) {
+    return job.awaits_budget && (sender.empty() || job.sender == sender);
+  }));
 }
 
 void AttachmentFetchWorkflow::EnsureThreadQueued(const std::string& thread_id, IThreadStore& store) {

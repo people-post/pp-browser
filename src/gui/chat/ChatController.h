@@ -638,6 +638,8 @@ private:
   /** Group chats: a tap on a member's avatar or name opens their page over the chat (contact or not). */
   void OpenGroupSender(const std::string& message_id);
   void DownloadAttachment(const std::string& message_id);
+  /** A tap on a download's ring (cancel_attachment_download): it stops and becomes a Download row. */
+  void CancelAttachmentDownload(const std::string& message_id);
   void RetryAttachmentDownload(const std::string& message_id);
   void SyncComposerInputState() override;
   void DeleteMessageForMe(const std::string& message_id) override;

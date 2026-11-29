@@ -78,8 +78,8 @@ public:
   /** Time source for the per-sender window (ms); tests only. */
   void SetClockForTest(std::function<int64_t()> now_ms);
   /**
-   * Tests only: replaces the coordinator timer that wakes the drain when jobs from the account's other devices wait
-   * for the automatic limits (`wake` after `delay_ms`).
+   * Tests only: replaces the coordinator timer that wakes the drain when queued jobs wait for the automatic limits
+   * (`wake` after `delay_ms`).
    */
   void SetBudgetWakeForTest(std::function<void(int64_t delay_ms, std::function<void()> wake)> schedule);
   /** Tests only: let a download use a plain-http loopback url. */
@@ -114,6 +114,24 @@ public:
 
   /** Queue attachment messages not cached yet (respects policy). */
   void EnsureThreadQueued(const std::string& thread_id, IThreadStore& store);
+
+  /**
+   * The person tapped a download's ring: a queued one leaves the queue (its automatic limits given back); the one
+   * running is stopped as a deleted message's is (a server download at its next progress step, a peer's answer dropped
+   * when it comes, what was written taken back). Either way a Download row that no later look queues again: only a tap
+   * on Download (RequestDownload) starts it.
+   */
+  void CancelDownload(const std::string& key);
+  /** A contact removed or blocked: its queued downloads no tap asked for go and become Download rows (as above). */
+  void CancelQueuedFromSender(const std::string& sender);
+  /**
+   * Lock, sign-out or account switch (ClearDek does it too): the wake for jobs waiting on the automatic limits is
+   * stopped (one already due does nothing) and the queued downloads no tap asked for are dropped, not marked, so the
+   * next look at their chat queues them again. A running one goes on as before.
+   */
+  void CancelAutomaticDownloads();
+  /** Tests only: queued jobs waiting for the automatic limits from `sender` (empty: from anyone). */
+  size_t AwaitingBudgetForTest(const std::string& sender) const;
 
   /** Before clear-history: tombstone hashes and drop pending queue entries for the thread. */
   Roe<void> PrepareThreadHistoryClear(const std::string& thread_id, IThreadStore& store);
@@ -256,7 +274,7 @@ private:
     bool network_dependent = false;
     /** The automatic limits were charged for it (given back when it does not start after all). */
     bool charged = false;
-    /** From another of the account's devices, over the minute's limits when queued: charged right before it starts. */
+    /** Over its sender's minute when queued: charged right before it starts (kMaxAwaitingBudget… of them at most). */
     bool awaits_budget = false;
     /** Jobs still queued when it started (the `attachment.fetch` metric). */
     size_t queued_behind = 0;
@@ -281,6 +299,10 @@ private:
   AutoVerdict AutoVerdictLocked(const ContentRef& fields) const;
   AutoVerdict AutoVerdictFor(const ContentRef& fields) const;
   bool JobQueuedLocked(const std::string& key) const;
+  /** Whether one more job from `sender` may wait queued for the automatic limits (the per-sender and total caps). */
+  bool RoomToAwaitBudgetLocked(const std::string& sender) const;
+  /** Takes the queued jobs no tap asked for that `matches` out of the queue (their percent goes); the caller refunds. */
+  std::vector<Job> TakeQueuedLocked(const std::function<bool(const Job&)>& matches);
   /** Whether a queued job is judged again before it starts: it depends on the network and no tap forced it. */
   bool RejudgeLocked(const Job& job) const;
   /** Gives back what the automatic limits recorded for a job that did not start after all. */
@@ -315,7 +337,7 @@ private:
   /** 1 tapped, 2 from someone else, 3 from another of the account's devices (DrainQueue starts the lowest first). */
   int TierLocked(const Job& job) const;
   bool IsForced(const std::string& key) const;
-  /** One wake of the drain when the automatic limits' window has moved on (own devices' jobs waiting for it). */
+  /** One wake of the drain when the automatic limits' window has moved on (queued jobs waiting for it). */
   void ScheduleBudgetWake();
   ByteVector CopyDekUnlocked() const;
   /** The workflow's clock (ms): SetClockForTest's, else a steady clock. The test clock must not take mutex_. */
@@ -358,7 +380,10 @@ private:
   std::unordered_set<std::string> active_;
   std::unordered_set<std::string> failed_;
   std::unordered_set<std::string> pending_;
-  /** Held back by the automatic-download limits: stays a "Download" row until the person taps it. */
+  /**
+   * Held back by a full store, or cancelled (a tap on its ring, its sender removed or blocked): stays a "Download" row
+   * that no look queues again until the person taps it.
+   */
   std::unordered_set<std::string> throttled_;
   /** Held back only because the current network does not allow it (also in pending_): queued when it does. */
   std::unordered_map<std::string, Job> waiting_for_network_;
@@ -406,6 +431,8 @@ private:
   /** Under mutex_: when the pending budget wake is due (the workflow's clock); past it, the wake was lost. */
   int64_t budget_wake_deadline_ms_ = 0;
   uint64_t budget_wake_timer_ = 0;
+  /** Under mutex_: bumped by CancelAutomaticDownloads; a wake set under an older one does nothing. */
+  uint64_t budget_wake_generation_ = 0;
   std::function<void(int64_t, std::function<void()>)> budget_wake_for_test_;
   /** Under mutex_: hex of the hashes a DeleteLocalAttachments is deleting. */
   std::unordered_set<std::string> deleting_;

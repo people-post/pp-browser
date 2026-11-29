@@ -1,7 +1,8 @@
 // B248: which queued download starts next. A tapped file first; then files from other people, first come first
 // served; files the account's other devices sent come after them, but one of theirs after every three of the others'
 // so they are never starved, and back to back when nothing else waits. Over the minute's automatic limits, files from
-// the account's other devices wait queued and start when the minute allows; others' files still become Download rows.
+// anyone wait queued and start when the minute allows (Kenneth 2026-11-29: "慢慢下着呗"); a full store still makes them
+// Download rows. A tap on a download's ring cancels it.
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 
@@ -18,8 +19,10 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <gtest/gtest.h>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -59,8 +62,17 @@ protected:
       wakes_.push_back({delay_ms, std::move(wake)});
     });
     server_.SetHandler([this](const ScriptedHttpServer::Request& request) {
-      std::lock_guard lock(mutex_);
-      return ScriptedHttpServer::Reply{.status = 200, .headers = {}, .body = bodies_[request.target]};
+      std::shared_future<void> hold;
+      std::string body;
+      {
+        std::lock_guard lock(mutex_);
+        hold = holds_[request.target];
+        body = bodies_[request.target];
+      }
+      if (hold.valid()) {
+        hold.wait();
+      }
+      return ScriptedHttpServer::Reply{.status = 200, .headers = {}, .body = body};
     });
   }
   void TearDown() override {
@@ -96,6 +108,54 @@ protected:
     message.content_type = ChatContentType::Attachment;
     message.payload_json = ChatPayloadCodec::AttachmentFieldsToJson(fields);
     return message;
+  }
+  /** `count` files named `<prefix><i>` from `sender`, each queued as it arrives; the messages are kept for Backfill. */
+  std::vector<std::string> Burst(const std::string& prefix, const std::string& sender, const int count,
+                                 const size_t bytes = 2'000) {
+    std::vector<std::string> names;
+    for (int i = 0; i < count; ++i) {
+      names.push_back(prefix + std::to_string(i));
+      const ThreadMessage message = File(names.back(), sender, bytes);
+      {
+        std::lock_guard lock(mutex_);
+        messages_[names.back()] = message;
+      }
+      workflow_.EnqueueFromMessage("t1", message);
+    }
+    return names;
+  }
+  /** What the open chat's look every minute (EnsureThreadQueued) does: every message of the chat queued again. */
+  void Backfill() {
+    std::map<std::string, ThreadMessage> messages;
+    {
+      std::lock_guard lock(mutex_);
+      messages = messages_;
+    }
+    for (const auto& [name, message] : messages) {
+      workflow_.EnqueueFromMessage("t1", message);
+    }
+  }
+  std::string Key(const std::string& name) {
+    std::lock_guard lock(mutex_);
+    return workflow_.JobKeyFor("t1", fields_[name].content_hash);
+  }
+  size_t Gets(const std::string& name) const {
+    size_t count = 0;
+    for (const auto& request : server_.Requests()) {
+      count += request.target == "/" + name ? 1 : 0;
+    }
+    return count;
+  }
+  /** The server holds its answer for `name` until the returned promise is set. */
+  std::promise<void> HoldAnswer(const std::string& name) {
+    std::promise<void> release;
+    std::lock_guard lock(mutex_);
+    holds_["/" + name] = release.get_future().share();
+    return release;
+  }
+  /** Waits until the drain has stopped with jobs waiting for the minute (its wake set). */
+  bool WakeSet() {
+    return WaitFor([&] { return Wakes() == 1u; });
   }
   State StateOf(const std::string& name) {
     ContentRef fields;
@@ -143,6 +203,8 @@ protected:
   std::mutex mutex_;
   std::map<std::string, std::string> bodies_;
   std::map<std::string, ContentRef> fields_;
+  std::map<std::string, ThreadMessage> messages_;
+  std::map<std::string, std::shared_future<void>> holds_;
   std::vector<std::pair<int64_t, std::function<void()>>> wakes_;
   ScriptedHttpServer server_; // after what its handler reads: stopped before those go
   std::filesystem::path dir_;
@@ -252,22 +314,278 @@ TEST_F(DownloadOrderTest, ALostBudgetWakeIsSetAgainByTheNextKickAfterItsDeadline
   EXPECT_EQ(CountIn(names, State::Pending), 0u);
 }
 
-// The same burst from another person: still ten, the rest Download rows that never start by themselves.
-TEST_F(DownloadOrderTest, ThirtyFilesFromAnotherPersonStillThrottleAsBefore) {
-  std::vector<std::string> names;
-  for (int i = 0; i < 30; ++i) {
-    names.push_back("a" + std::to_string(i));
-    workflow_.EnqueueFromMessage("t1", File(names.back(), "alice"));
+// The same burst from another person (Kenneth 2026-11-29): no Download rows either; ten a minute, never more.
+TEST_F(DownloadOrderTest, ThirtyFilesFromAnotherPersonAlsoStartAMinuteAtATimeAndNoneIsADownloadRow) {
+  const std::vector<std::string> names = Burst("a", "alice", 30);
+  EXPECT_EQ(CountIn(names, State::Pending), 0u) << "queued, not Download rows";
+  size_t requests_before = 0;
+  for (size_t minute = 1; minute <= 3; ++minute) {
+    ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == minute * 10; })) << "minute " << minute;
+    if (minute < 3) {
+      ASSERT_TRUE(WakeSet()) << "a wake is set for the next minute";
+      EXPECT_EQ(server_.Requests().size() - requests_before, 10u) << "no more than ten in a minute";
+      requests_before = server_.Requests().size();
+      EXPECT_EQ(CountIn(names, State::Downloading), 30 - minute * 10) << "the rest wait queued";
+      EXPECT_EQ(CountIn(names, State::Pending), 0u);
+      now_ms_ += 60'000;
+      RunWake();
+    }
   }
-  EXPECT_EQ(CountIn(names, State::Pending), 20u);
+  EXPECT_EQ(server_.Requests().size(), 30u);
+  EXPECT_EQ(Wakes(), 0u) << "nothing waits any more";
+}
+
+// 500 from one person: at most 200 wait queued for the minute; the others are not recorded at all (still the empty
+// ring, not a Download row) and the open chat's look every minute queues them as room frees up, until all are in.
+TEST_F(DownloadOrderTest, FiveHundredFromOnePersonWaitTwoHundredAtMostAndAllComeWithTheChatsLook) {
+  const std::vector<std::string> names = Burst("a", "alice", 500);
+  EXPECT_LE(workflow_.AwaitingBudgetForTest("alice"), 200u);
+  EXPECT_GE(workflow_.AwaitingBudgetForTest("alice"), 190u) << "the queue is filled up to the cap";
+  EXPECT_EQ(CountIn(names, State::Pending), 0u) << "none is a Download row";
+  size_t requests_before = 0;
+  for (int minute = 1; minute <= 60 && CountIn(names, State::Ready) < names.size(); ++minute) {
+    ASSERT_TRUE(WaitFor([&] { return Wakes() == 1u || CountIn(names, State::Ready) == names.size(); }))
+        << "minute " << minute;
+    EXPECT_LE(server_.Requests().size() - requests_before, 10u) << "minute " << minute;
+    requests_before = server_.Requests().size();
+    EXPECT_LE(workflow_.AwaitingBudgetForTest("alice"), 200u) << "minute " << minute;
+    EXPECT_EQ(CountIn(names, State::Pending), 0u) << "minute " << minute;
+    if (Wakes() == 0u) {
+      break;
+    }
+    now_ms_ += 60'000;
+    Backfill();
+    RunWake();
+  }
+  ASSERT_TRUE(AllReady(names));
+  EXPECT_EQ(server_.Requests().size(), 500u) << "each once";
+}
+
+// Someone over the minute does not hold back someone else: their queued files are skipped for the pass, the other
+// sender's start at once.
+TEST_F(DownloadOrderTest, APersonOverTheMinuteDoesNotHoldBackAnother) {
+  const std::vector<std::string> alice = Burst("a", "alice", 15);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(alice, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  EXPECT_EQ(CountIn(alice, State::Downloading), 5u) << "waiting, not Download rows";
+  const std::vector<std::string> bob = Burst("b", "bob", 1);
+  ASSERT_TRUE(AllReady(bob)) << "started without waiting for the wake";
+  EXPECT_EQ(Wakes(), 1u);
+  EXPECT_EQ(CountIn(alice, State::Ready), 10u);
+}
+
+TEST_F(DownloadOrderTest, AFloodFromOnePersonDoesNotHoldBackAnothersOverflow) {
+  const std::vector<std::string> alice = Burst("a", "alice", 500);
+  const std::vector<std::string> bob = Burst("b", "bob", 15);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(bob, State::Ready) == 10u && CountIn(alice, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  EXPECT_EQ(server_.Requests().size(), 20u);
+  now_ms_ += 60'000;
+  RunWake();
+  ASSERT_TRUE(AllReady(bob)) << "bob's last five in the next minute, behind none of alice's 200";
+  ASSERT_TRUE(WaitFor([&] { return CountIn(alice, State::Ready) == 20u; }));
+  ASSERT_TRUE(WakeSet());
+  EXPECT_EQ(server_.Requests().size(), 35u);
+}
+
+// The floor still holds while someone's files wait for the minute: one of the own devices' after every three others'.
+TEST_F(DownloadOrderTest, TheOwnDevicesFloorHoldsWhileSomeoneWaitsForTheMinute) {
+  AppRuntime::PauseWorkers();
+  const std::vector<std::string> alice = Burst("a", "alice", 12); // a10, a11 over the minute
+  const std::vector<std::string> bob = Burst("b", "bob", 6);
+  const std::vector<std::string> own = Burst("s", kOwn, 4);
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(WaitFor([&] { return server_.Requests().size() == 20u; }));
+  ASSERT_TRUE(WakeSet());
+  EXPECT_EQ(StartOrder(), (std::vector<std::string>{"a0", "a1", "a2", "s0", "a3", "a4", "a5", "s1", "a6", "a7",
+                                                    "a8", "s2", "a9", "b0", "b1", "s3", "b2", "b3", "b4", "b5"}));
+  EXPECT_EQ(StateOf("a10"), State::Downloading);
+  EXPECT_EQ(StateOf("a11"), State::Downloading);
+  now_ms_ += 60'000;
+  RunWake();
+  ASSERT_TRUE(AllReady(alice));
+}
+
+// The budget wake lost to a reset while someone else's files wait: the next kick after its deadline sets another.
+TEST_F(DownloadOrderTest, ALostWakeForSomeoneElsesFilesIsSetAgainByTheNextKick) {
+  const std::vector<std::string> names = Burst("a", "alice", 20);
   ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
-  now_ms_ += 120'000;
-  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // kicks the drain
-  // The drain and its downloads run on the Normal lane (no lane in this fixture): wait for them, not a time.
-  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  ASSERT_TRUE(WakeSet()) << "never run: lost to a reset";
+  now_ms_ += 62'000;
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // what a rewire does
+  ASSERT_TRUE(AllReady(names));
+}
+
+// "Download nothing" chosen while files wait: those no one tapped become Download rows; the wake brings nothing.
+TEST_F(DownloadOrderTest, SwitchingToDownloadNothingTurnsTheWaitingFilesIntoDownloadRows) {
+  const std::vector<std::string> names = Burst("a", "alice", 30);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::OnDemand);
   EXPECT_EQ(CountIn(names, State::Pending), 20u);
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 0u);
+  now_ms_ += 60'000;
+  RunWake();
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(server_.Requests().size(), 10u);
+  EXPECT_EQ(CountIn(names, State::Pending), 20u);
+}
+
+// "Download everything" on an allowed network: large files keep to the same ten a minute and wait for the next.
+TEST_F(DownloadOrderTest, UnderDownloadEverythingTwelveLargeFilesComeTenAMinute) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
+  workflow_.SetAutoAllowedOnNetwork(true);
+  const std::vector<std::string> names =
+      Burst("big", "alice", 12, static_cast<size_t>(kMaxDirectAttachmentBytes) + 1'000);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  EXPECT_EQ(CountIn(names, State::Downloading), 2u);
+  now_ms_ += 60'000;
+  RunWake();
+  ASSERT_TRUE(AllReady(names));
+  EXPECT_EQ(server_.Requests().size(), 12u);
+}
+
+// A contact removed or blocked: their queued files go (Download rows), a tapped one stays, others' are untouched.
+TEST_F(DownloadOrderTest, CancellingASendersQueueLeavesTheirTappedFileAndEveryoneElses) {
+  AppRuntime::PauseWorkers();
+  const std::vector<std::string> alice = Burst("a", "alice", 15); // ten charged, five waiting
+  const std::vector<std::string> bob = Burst("b", "bob", 3);
+  workflow_.EnqueueFromMessage("t1", File("tap", "alice"), /*force=*/true);
+  workflow_.CancelQueuedFromSender("alice");
+  EXPECT_EQ(CountIn(alice, State::Pending), 15u) << "Download rows";
+  EXPECT_EQ(StateOf("tap"), State::Downloading);
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("alice"), 0u);
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(AllReady(bob));
+  ASSERT_TRUE(AllReady({"tap"}));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(server_.Requests().size(), 4u);
+  EXPECT_EQ(Wakes(), 0u) << "nothing waits";
+  EXPECT_TRUE(workflow_.TryAutoDownloadBudget("alice", 100)) << "the ten charged were given back";
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(CountIn(alice, State::Pending), 15u) << "the chat's look does not queue them again";
+}
+
+// Deleting the chat drops its waiting files too (CancelJobsLocked): the wake brings nothing.
+TEST_F(DownloadOrderTest, ForgettingTheChatDropsItsWaitingFiles) {
+  const std::vector<std::string> names = Burst("a", "alice", 30);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  workflow_.ForgetThread("t1");
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 0u);
+  now_ms_ += 60'000;
+  RunWake();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(server_.Requests().size(), 10u);
+}
+
+// A lock drops the waiting files (not marked: they still show the empty ring) and its wake sends nothing; after the
+// unlock the chat's look queues them again.
+TEST_F(DownloadOrderTest, ALockDropsTheWaitingFilesAndItsWakeSendsNothing) {
+  const std::vector<std::string> names = Burst("a", "alice", 30);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  workflow_.ClearDek();
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 0u);
+  EXPECT_EQ(CountIn(names, State::Pending), 0u) << "not Download rows";
+  now_ms_ += 60'000;
+  RunWake();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
   EXPECT_EQ(server_.Requests().size(), 10u);
   EXPECT_EQ(Wakes(), 0u);
+
+  ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
+  Backfill();
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 20u; }));
+}
+
+// Sign-out or an account switch: the waiting files go and the wake is stopped (one already set does nothing); the
+// workflow can then go with its real coordinator timer stopped.
+TEST_F(DownloadOrderTest, SignOutDropsTheWaitingFilesStopsTheWakeAndTheWorkflowCanGo) {
+  const std::vector<std::string> names = Burst("a", "alice", 30);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
+  ASSERT_TRUE(WakeSet());
+  workflow_.CancelAutomaticDownloads();
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 0u);
+  now_ms_ += 60'000;
+  workflow_.EnqueueFromMessage("t1", File("tap", "bob"), /*force=*/true); // a kick with something to run
+  ASSERT_TRUE(AllReady({"tap"}));
+  RunWake(); // the stopped wake: nothing
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(server_.Requests().size(), 11u);
+  EXPECT_EQ(Wakes(), 0u);
+
+  auto other = std::make_unique<AttachmentFetchWorkflow>(); // the app's coordinator timer, not the test's
+  other->SetProfileDataDir(dir_.string());
+  other->SetContent(MakeInMemoryIndexedCasStore(dir_.string(), "other"));
+  other->SetAllowLocalCdnForTest(true);
+  ASSERT_TRUE(other->SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
+  other->SetDiskUsageProvider([] { return uint64_t{0}; });
+  other->SetClockForTest([this] { return now_ms_.load(); });
+  for (int i = 0; i < 12; ++i) {
+    other->EnqueueFromMessage("t1", File("o" + std::to_string(i), "carol"));
+  }
+  ASSERT_TRUE(WaitFor([&] { return server_.Requests().size() == 21u; }));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(other->AwaitingBudgetForTest("carol"), 2u);
+  other->CancelAutomaticDownloads();
+  EXPECT_EQ(other->AwaitingBudgetForTest(""), 0u);
+  other.reset();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+}
+
+// A tap on a queued file's ring: out of the queue, its minute given back (the next waiting one starts in its place),
+// a Download row that neither the wake nor the chat's look queues again; a tap on Download then starts it at once.
+TEST_F(DownloadOrderTest, CancellingAQueuedDownloadMakesItADownloadRowUntilTapped) {
+  AppRuntime::PauseWorkers();
+  const std::vector<std::string> names = Burst("a", "alice", 12); // a0..a9 charged, a10, a11 waiting
+  workflow_.CancelDownload(Key("a3"));
+  workflow_.CancelDownload(Key("a10"));
+  EXPECT_EQ(StateOf("a3"), State::Pending);
+  EXPECT_EQ(StateOf("a10"), State::Pending);
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(StateOf("a11"), State::Ready) << "a3's minute was given back: a11 took it";
+  EXPECT_EQ(Wakes(), 0u) << "nothing waits";
+  EXPECT_EQ(Gets("a3"), 0u);
+  EXPECT_EQ(Gets("a10"), 0u);
+
+  now_ms_ += 60'000;
+  Backfill();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(StateOf("a3"), State::Pending) << "the chat's look leaves it";
+  EXPECT_EQ(StateOf("a10"), State::Pending);
+  EXPECT_EQ(server_.Requests().size(), 10u);
+
+  std::map<std::string, ThreadMessage> messages;
+  {
+    std::lock_guard lock(mutex_);
+    messages = messages_;
+  }
+  workflow_.EnqueueFromMessage("t1", messages["a3"], /*force=*/true); // the Download button
+  ASSERT_TRUE(AllReady({"a3"}));
+  EXPECT_EQ(Gets("a3"), 1u);
+}
+
+// A tap on the ring of the file being downloaded: the server download is stopped (at its next progress step, or its
+// answer dropped), nothing is stored, and it is a Download row.
+TEST_F(DownloadOrderTest, CancellingTheRunningDownloadStopsItAndLeavesADownloadRow) {
+  const ThreadMessage message = File("run", "alice", 200'000);
+  std::promise<void> answer = HoldAnswer("run");
+  workflow_.EnqueueFromMessage("t1", message);
+  ASSERT_TRUE(WaitFor([&] { return Gets("run") == 1u; })) << "the download has started";
+  workflow_.CancelDownload(Key("run"));
+  EXPECT_EQ(StateOf("run"), State::Pending);
+  answer.set_value();
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(StateOf("run"), State::Pending) << "not stored, not failed";
+  workflow_.EnqueueFromMessage("t1", message); // the chat's look
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Gets("run"), 1u);
 }
 
 TEST_F(DownloadOrderTest, AFullStoreStillStopsOwnDeviceFiles) {

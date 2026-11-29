@@ -429,6 +429,8 @@ public:
   Roe<BlobQuotaRecoveryPlan> PlanRelayQuotaRecovery(const Error& quota_error);
   Roe<void> DeleteRelayFileById(const std::string& blob_id);
   void RequestAttachmentDownload(const std::string& thread_id, const std::string& message_id);
+  /** A tap on a download's ring: it stops and becomes a Download row. */
+  void CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id);
   /**
    * Me → Storage → Manage storage. Each runs on a worker and calls `done` on the UI thread: the attachments this
    * device holds, one per (chat, hash); the bytes deleting `items` would free; the delete itself (see

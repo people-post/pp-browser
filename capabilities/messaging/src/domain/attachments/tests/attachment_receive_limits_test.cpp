@@ -147,19 +147,19 @@ TEST_F(ReceiveLimitsTest, OnADisallowedNetworkTheMinuteStaysAt20Mb) {
   workflow_.SetAutoAllowedOnNetwork(false);
   workflow_.SetClockForTest([]() { return int64_t{5'000}; });
   workflow_.SetDiskUsageProvider([]() { return uint64_t{0}; });
-  int admitted = 0;
   for (int i = 0; i < 10; ++i) {
     const uint8_t seed = static_cast<uint8_t>(40 + i);
     workflow_.EnqueueFromMessage("t1", AttachmentMessage("p" + std::to_string(i), "alice", seed, 3'900'000));
-    if (State(seed, 3'900'000) == AttachmentFetchWorkflow::DownloadState::Downloading) {
-      ++admitted;
-    }
+    EXPECT_EQ(State(seed, 3'900'000), AttachmentFetchWorkflow::DownloadState::Downloading) << "queued, file " << i;
   }
-  EXPECT_EQ(admitted, 5) << "5 x 3.9 MB = 19.5 MB; a sixth would pass 20 MB";
-  EXPECT_EQ(State(45, 3'900'000), AttachmentFetchWorkflow::DownloadState::Pending);
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("alice"), 5u) << "5 x 3.9 MB = 19.5 MB; a sixth would pass 20 MB";
+  EXPECT_FALSE(workflow_.TryAutoDownloadBudget("alice", 600'000)) << "19.5 MB charged: 0.6 more passes 20";
+  EXPECT_TRUE(workflow_.TryAutoDownloadBudget("alice", 500'000)) << "the waiting five are not charged yet";
 }
 
-TEST_F(ReceiveLimitsTest, TheEleventhSmallFileInAMinuteIsHeldBackWhateverThePolicy) {
+// Kenneth 2026-11-29: over the minute is not a Download row any more; the file waits queued for the next minute
+// (the DownloadOrderTest cases run the minutes).
+TEST_F(ReceiveLimitsTest, TheEleventhSmallFileInAMinuteWaitsForTheNextWhateverThePolicy) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
   workflow_.SetAutoAllowedOnNetwork(true);
   workflow_.SetClockForTest([]() { return int64_t{5'000}; });
@@ -169,21 +169,49 @@ TEST_F(ReceiveLimitsTest, TheEleventhSmallFileInAMinuteIsHeldBackWhateverThePoli
         "t1", AttachmentMessage("s" + std::to_string(i), "alice", static_cast<uint8_t>(60 + i), 1000));
   }
   EXPECT_EQ(State(69, 1000), AttachmentFetchWorkflow::DownloadState::Downloading) << "the tenth";
-  EXPECT_EQ(State(70, 1000), AttachmentFetchWorkflow::DownloadState::Pending) << "the eleventh";
+  EXPECT_EQ(State(70, 1000), AttachmentFetchWorkflow::DownloadState::Downloading) << "the eleventh waits queued";
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("alice"), 1u);
 }
 
-TEST_F(ReceiveLimitsTest, ThrottledAttachmentShowsDownloadAndNeverStartsByItself) {
-  AttachmentLimits limits;
-  limits.auto_download_max_count_per_minute = 0; // nothing may start by itself
-  workflow_.SetLimits(limits);
+// Only a full store leaves a Download row that never starts by itself (a look again, even with room by then, does not).
+TEST_F(ReceiveLimitsTest, AFileHeldBackByAFullStoreShowsDownloadAndNeverStartsByItself) {
+  uint64_t disk = 2'000'000'000;
   workflow_.SetClockForTest([]() { return int64_t{5'000}; });
-  workflow_.SetDiskUsageProvider([]() { return uint64_t{0}; });
+  workflow_.SetDiskUsageProvider([&disk]() { return disk; });
 
   workflow_.EnqueueFromMessage("t1", AttachmentMessage("m2", "alice", 3, 2000));
   EXPECT_EQ(State(3, 2000), AttachmentFetchWorkflow::DownloadState::Pending);
+  disk = 0;
   // Looking again (reopening the thread) does not try again either: still a row with "Download".
   workflow_.EnqueueFromMessage("t1", AttachmentMessage("m2", "alice", 3, 2000));
   EXPECT_EQ(State(3, 2000), AttachmentFetchWorkflow::DownloadState::Pending);
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 0u);
+}
+
+// Many senders at once: at most 2000 files wait for the minute in all; the rest are not recorded (still the empty
+// ring) and come with a later look at their chat.
+TEST_F(ReceiveLimitsTest, ThirtySendersOfAHundredWaitTwoThousandAtMostInAll) {
+  workflow_.SetClockForTest([]() { return int64_t{5'000}; });
+  workflow_.SetDiskUsageProvider([]() { return uint64_t{0}; });
+  std::vector<ContentRef> all;
+  for (int sender = 0; sender < 30; ++sender) {
+    for (int i = 0; i < 100; ++i) {
+      const int n = sender * 100 + i;
+      ContentRef fields = Fields("f" + std::to_string(n), 0, 1000);
+      fields.content_hash[0] = static_cast<uint8_t>(n & 0xff);
+      fields.content_hash[1] = static_cast<uint8_t>(n >> 8);
+      workflow_.EnqueueFromMessage("t1", MessageWith("f" + std::to_string(n), "s" + std::to_string(sender), fields));
+      all.push_back(fields);
+    }
+  }
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest(""), 2000u);
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("s0"), 90u) << "ten charged, ninety waiting";
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("s29"), 0u) << "no room left: not recorded";
+  size_t downloading = 0;
+  for (const ContentRef& fields : all) {
+    downloading += workflow_.StateFor("t1", fields) == AttachmentFetchWorkflow::DownloadState::Downloading ? 1 : 0;
+  }
+  EXPECT_EQ(downloading, all.size()) << "none is a Download row";
 }
 
 TEST_F(ReceiveLimitsTest, FullDiskStopsAutomaticDownloadsToo) {
@@ -381,9 +409,9 @@ TEST_F(ReceiveLimitsTest, AVoiceMessageUnderDownloadNothingStillCountsAgainstThe
     voice.mime = "audio/ogg";
     voice.filename = "voice-" + std::to_string(1000 + i) + ".ogg";
     workflow_.EnqueueFromMessage("t1", MessageWith("v" + std::to_string(i), "alice", voice));
-    EXPECT_EQ(workflow_.StateFor("t1", voice), i == 0 ? AttachmentFetchWorkflow::DownloadState::Downloading
-                                                      : AttachmentFetchWorkflow::DownloadState::Pending);
+    EXPECT_EQ(workflow_.StateFor("t1", voice), AttachmentFetchWorkflow::DownloadState::Downloading);
   }
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("alice"), 1u) << "the second waits for the next minute";
 }
 
 TEST_F(ReceiveLimitsTest, ProgressIsPerDownloadAndClearsWhenDone) {

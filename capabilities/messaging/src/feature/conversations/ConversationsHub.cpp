@@ -1200,6 +1200,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     AppRuntime::PostUI([this]() {
       if (!shutdown_requested_.load(std::memory_order_acquire)) {
         PublishAddressDisclosure();
+        DropDownloadsOfGoneContacts(); // every way of removing or blocking a contact ends in this store
       }
     });
     PublishAccountLockerSoon();
@@ -1214,6 +1215,9 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     }
   });
   PublishAddressDisclosure();
+  if (auto listed = contacts_->List()) {
+    auto_download_senders_ = AutoDownloadSenders(*listed);
+  }
   identity_ = std::make_unique<IdentityStore>(data_dir_, profile_id_);
   backend_data_dir_ = settings.backend_id.empty()
                           ? data_dir_
@@ -3414,6 +3418,21 @@ void ConversationsHub::RequestAttachmentDownload(const std::string& thread_id, c
   Attachments().RequestDownload(thread_id, message_id, Store());
 }
 
+void ConversationsHub::CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id) {
+  if (!IsInitialized() || thread_id.empty() || message_id.empty()) {
+    return;
+  }
+  auto message = Store().GetMessage(thread_id, message_id);
+  if (!message || !*message || (*message)->content_type != ChatContentType::Attachment) {
+    return;
+  }
+  auto fields = ChatPayloadCodec::DecodeAttachmentJson((*message)->payload_json);
+  if (!fields) {
+    return;
+  }
+  Attachments().CancelDownload(Attachments().JobKeyFor(thread_id, fields->content_hash));
+}
+
 std::vector<StoredAttachmentItem> ConversationsHub::ListStoredAttachments() {
   if (!IsInitialized()) {
     return {};
@@ -4082,6 +4101,11 @@ void ConversationsHub::Shutdown() {
   }
   link_grace_lifetime_.InvalidateAndWait();        // the status line's Unknown timer of this run
   storage_callbacks_lifetime_.InvalidateAndWait(); // the attachment change reports of this run (rewired at Initialize)
+  if (attachment_downloads_) {
+    // The workflow outlives the run (rewired at the next Initialize) and is let go by the secrets before their ClearDek:
+    // its wake stops here and the downloads queued by themselves go (a tapped or running one goes on as before).
+    attachment_downloads_->CancelAutomaticDownloads();
+  }
   transfer_lane_.Shutdown(); // aborts a transfer at its next progress tick and joins both lane threads
   AppLifecycle::RemoveListener(lifecycle_background_id_);
   AppLifecycle::RemoveListener(lifecycle_foreground_id_);
@@ -4320,6 +4344,48 @@ void ConversationsHub::SetOnOwnDevicesChanged(std::function<void()> callback) {
 void ConversationsHub::SetDeviceRemovedWatch(std::function<void()> callback) {
   std::lock_guard lock(own_devices_changed_mu_);
   device_removed_watch_ = std::move(callback);
+}
+
+std::unordered_set<std::string> AutoDownloadSenders(const std::vector<Contact>& contacts) {
+  std::unordered_set<std::string> senders;
+  for (const Contact& contact : contacts) {
+    if (contact.trust == TrustLevel::Blocked) {
+      continue;
+    }
+    senders.insert(contact.id);
+    if (auto account = ContactAccountId(contact)) {
+      senders.insert(*account); // what a received message names its sender by
+    }
+  }
+  return senders;
+}
+
+std::vector<std::string> SendersNoLongerAutoDownloaded(const std::unordered_set<std::string>& before,
+                                                       const std::unordered_set<std::string>& after) {
+  std::vector<std::string> gone;
+  for (const std::string& sender : before) {
+    if (!after.contains(sender)) {
+      gone.push_back(sender);
+    }
+  }
+  return gone;
+}
+
+void ConversationsHub::DropDownloadsOfGoneContacts() {
+  if (!contacts_) {
+    return;
+  }
+  auto listed = contacts_->List();
+  if (!listed) {
+    return;
+  }
+  std::unordered_set<std::string> now = AutoDownloadSenders(*listed);
+  if (attachment_downloads_) {
+    for (const std::string& sender : SendersNoLongerAutoDownloaded(auto_download_senders_, now)) {
+      attachment_downloads_->CancelQueuedFromSender(sender);
+    }
+  }
+  auto_download_senders_ = std::move(now);
 }
 
 void ConversationsHub::SetOnContactsChanged(std::function<void()> callback) {

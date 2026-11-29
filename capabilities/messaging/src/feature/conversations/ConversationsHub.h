@@ -102,6 +102,15 @@ class ContactProfileRefresh;
 class OwnProfileIconSync;
 
 /**
+ * The senders whose files download by themselves: every listed contact not blocked, by its id and its account id. A
+ * sender in an earlier set and not in a later one was removed or blocked: its queued automatic downloads go
+ * (AttachmentFetchWorkflow::CancelQueuedFromSender).
+ */
+std::unordered_set<std::string> AutoDownloadSenders(const std::vector<Contact>& contacts);
+std::vector<std::string> SendersNoLongerAutoDownloaded(const std::unordered_set<std::string>& before,
+                                                       const std::unordered_set<std::string>& after);
+
+/**
  * App-only messaging composition root (also known as ConversationsCore).
  *
  * Ownership planes:
@@ -448,6 +457,8 @@ public:
   /** One file of a confirmed quota recovery (`/blob/delete`). */
   Roe<void> DeleteRelayFileById(const std::string& blob_id);
   void RequestAttachmentDownload(const std::string& thread_id, const std::string& message_id);
+  /** A tap on a download's ring: it stops and becomes a Download row (AttachmentFetchWorkflow::CancelDownload). */
+  void CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id);
   /** Me → Storage → Manage storage (AttachmentFetchWorkflow): blocking, call on a worker. */
   std::vector<StoredAttachmentItem> ListStoredAttachments();
   uint64_t ReleasableAttachmentBytes(const std::vector<StoredAttachmentRef>& items);
@@ -731,6 +742,8 @@ private:
   void ApplyMeshAdmissionPolicies();
   /** Republish who may learn our address (setting + contacts; projects/privacy T1). UI thread. */
   void PublishAddressDisclosure();
+  /** A contact removed or blocked since the last look: its queued automatic downloads go. UI thread. */
+  void DropDownloadsOfGoneContacts();
   /** The audience in force: the setting, or everyone in the Node role (P004). */
   mesh::DirectAudience EffectiveDirectAudience() const;
   void PublishNodeAdvertisedAddrs();
@@ -851,6 +864,8 @@ private:
   std::function<void()> device_removed_watch_;
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
+  /** UI thread: AutoDownloadSenders at the last contacts change (taken at Initialize). */
+  std::unordered_set<std::string> auto_download_senders_;
   std::mutex account_sync_result_mu_;
   std::function<void(AccountSyncResult)> on_account_sync_result_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
