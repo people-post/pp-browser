@@ -89,5 +89,62 @@ TEST_F(ProductStackProfileTest, AResetClosesTheProfileAndOpensANewOneOnTheSameSt
   std::filesystem::remove_all(new_dir, ec);
 }
 
+bool HasFamily(SystemControlRegistry& registry, const std::string& name) {
+  for (const SystemControlFamily& family : *registry.Snapshot()) {
+    if (family.name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// 2a-2: the runtimes that run on each profile are the session's; the hub and calls borrow them.
+TEST_F(ProductStackProfileTest, TheSessionOwnsTheRuntimesTheHubAndTheCallsBorrowThem) {
+  SessionRuntimes& runtimes = stack_->Runtimes();
+  ConversationsHub& hub = stack_->Hub();
+  EXPECT_EQ(&hub.Relays(), &runtimes.relays);
+  EXPECT_EQ(&hub.SystemControls(), &runtimes.system_controls);
+  EXPECT_EQ(&stack_->SystemControls(), &runtimes.system_controls);
+  EXPECT_EQ(&hub.SigningKeys(), &runtimes.signing_keys);
+  EXPECT_EQ(runtimes.account_keys, nullptr);
+
+  ASSERT_TRUE(Open(dir_));
+  ASSERT_NE(runtimes.account_keys, nullptr);
+  ASSERT_NE(runtimes.directory_shadows, nullptr);
+  EXPECT_EQ(&hub.DirectoryShadows(), runtimes.directory_shadows.get());
+  // The call stack, built with the messaging objects, binds its family in the session's registry.
+  EXPECT_TRUE(HasFamily(runtimes.system_controls, "call"));
+  EXPECT_NE(hub.AccountLocker(), nullptr);
+
+  stack_->CloseProfile();
+  // Closed in order: the hub (its families, the calls' too, unbound), then the runtimes' profile part, then the
+  // profile; the runtimes themselves stay for the next profile.
+  EXPECT_TRUE(runtimes.system_controls.Snapshot()->empty());
+  EXPECT_EQ(runtimes.account_keys, nullptr);
+  EXPECT_EQ(runtimes.directory_shadows, nullptr);
+  EXPECT_EQ(stack_->Profile(), nullptr);
+  EXPECT_EQ(hub.AccountLocker(), nullptr);
+  EXPECT_EQ(&hub.Relays(), &runtimes.relays);
+}
+
+TEST_F(ProductStackProfileTest, AResetOpensTheSameRuntimesOnTheNewProfile) {
+  SessionRuntimes& runtimes = stack_->Runtimes();
+  ASSERT_TRUE(Open(dir_));
+  runtimes.signing_keys.PutUncheckedForTest("account", "account:peer",
+                                            {.signing_public_key_b64 = "key", .source = "test"});
+  stack_->CloseProfile();
+  EXPECT_FALSE(runtimes.signing_keys.Get("account", "account:peer")) << "the closed profile's keys are forgotten";
+  std::error_code ec;
+  std::filesystem::remove_all(dir_, ec);
+  const std::filesystem::path new_dir = dir_.string() + "-new";
+  ASSERT_TRUE(Open(new_dir));
+  EXPECT_EQ(&stack_->Hub().Relays(), &runtimes.relays);
+  ASSERT_NE(runtimes.directory_shadows, nullptr);
+  EXPECT_EQ(&stack_->Hub().DirectoryShadows(), runtimes.directory_shadows.get());
+  EXPECT_TRUE(HasFamily(runtimes.system_controls, "call"));
+  stack_->CloseProfile();
+  std::filesystem::remove_all(new_dir, ec);
+}
+
 } // namespace
 } // namespace pbr

@@ -44,8 +44,11 @@ void BroadcastParticipant::SetOnChanged(std::function<void()> callback) {
   on_changed_ = std::move(callback);
 }
 
-/** A publisher's device key: ours (the profile's identity), or the one pinned / learned for its peer id (the hub's). */
-static std::optional<std::vector<uint8_t>> PublisherKey(IdentityStore& identity, ConversationsHub& hub,
+/**
+ * A publisher's device key: ours (the profile's identity), or the one pinned / learned for its peer id (the session's
+ * key store).
+ */
+static std::optional<std::vector<uint8_t>> PublisherKey(IdentityStore& identity, PeerSigningKeyStore& signing_keys,
                                                         const std::string& peer_id) {
   std::string local_peer_id;
   std::vector<uint8_t> local_pk;
@@ -57,8 +60,8 @@ static std::optional<std::vector<uint8_t>> PublisherKey(IdentityStore& identity,
   }
   return ResolvePeerAnnouncePublisherKey(
       peer_id, local_peer_id, local_pk,
-      [&hub](const std::string& kind, const std::string& value) -> std::optional<std::string> {
-        auto record = hub.SigningKeys().Get(kind, value);
+      [&signing_keys](const std::string& kind, const std::string& value) -> std::optional<std::string> {
+        auto record = signing_keys.Get(kind, value);
         if (!record) {
           return std::nullopt;
         }
@@ -80,8 +83,10 @@ void BroadcastParticipant::OnMeshServicesStarted(ConversationsHub& hub) {
       // The profile's identity (the session's): open while the services are (they go when the mesh stops, before the
       // profile closes).
       IdentityStore& identity = *session_.Profile()->identity;
-      deps.publisher_key = [&identity, &hub](const std::string& peer_id) {
-        return PublisherKey(identity, hub, peer_id);
+      // The peers' signing keys: the session's key store, for its whole life.
+      PeerSigningKeyStore& signing_keys = session_.Runtimes().signing_keys;
+      deps.publisher_key = [&identity, &signing_keys](const std::string& peer_id) {
+        return PublisherKey(identity, signing_keys, peer_id);
       };
       if (auto local = identity.Get()) {
         deps.local_peer_id = local->peer_id;
@@ -132,7 +137,10 @@ void BroadcastParticipant::Rebuild(ConversationsHub& hub) {
   deps.lane = mesh_.Connectivity().Lane();
   // The profile's identity (the session's): open while the broadcast hub is (it goes when the mesh stops or detaches).
   IdentityStore& identity = *session_.Profile()->identity;
-  deps.publisher_key = [&identity, &hub](const std::string& peer_id) { return PublisherKey(identity, hub, peer_id); };
+  PeerSigningKeyStore& signing_keys = session_.Runtimes().signing_keys; // the session's, for its whole life
+  deps.publisher_key = [&identity, &signing_keys](const std::string& peer_id) {
+    return PublisherKey(identity, signing_keys, peer_id);
+  };
   deps.put_program_key = [services](const std::string& program_id, const std::string& join_handle,
                                     BroadcastProgramKey key) {
     AmpBroadcastTransport::LiveProgramKey live;

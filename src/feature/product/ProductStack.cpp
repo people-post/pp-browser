@@ -15,7 +15,7 @@
 namespace pbr {
 
 ProductStack::ProductStack()
-    : hub_(std::make_unique<ConversationsHub>()), calls_(mesh_, *this), broadcast_(*hub_, mesh_, *this) {
+    : hub_(std::make_unique<ConversationsHub>(runtimes_)), calls_(mesh_, *this), broadcast_(*hub_, mesh_, *this) {
   // What the attachment cache asks of the OS: the platform's (quarantine mark, video posters).
   SetAttachmentPlatform({
       .mark_downloaded = [](const std::string& path) { return os::MarkFileAsDownloaded(path); },
@@ -57,8 +57,11 @@ Roe<void> ProductStack::OpenProfile(const HubSettings& settings, const std::stri
   if (!opened) {
     return opened.error();
   }
-  // One a failed Initialize left open goes now, the new one opened first (the hub's order when it opened them).
+  // One a failed Initialize left open goes now, the new one opened first (the hub's order when it opened them): the
+  // runtimes' profile part before it (it reads the old profile's kept cards).
+  runtimes_.CloseProfile();
   profile_ = std::move(*opened);
+  runtimes_.OpenProfile(*profile_); // the key resolver and the directory nicknames, on the new profile
   return hub_->Initialize(settings, *profile_);
 }
 
@@ -66,8 +69,9 @@ void ProductStack::CloseProfile() {
   if (!hub_->IsInitialized()) {
     return;
   }
-  hub_->Shutdown(); // lets go of the profile's stores (and the participants of theirs)
-  profile_.reset(); // closes them, in the order the hub let go of them
+  hub_->Shutdown();         // lets go of the profile's stores and runtimes (and the participants of theirs)
+  runtimes_.CloseProfile(); // the key resolver, the directory nicknames; the key stores forget the profile's keys
+  profile_.reset();         // closes the stores, in the order the hub let go of them
 }
 
 void ProductStack::BindFacade(ConversationsFacade& facade) {

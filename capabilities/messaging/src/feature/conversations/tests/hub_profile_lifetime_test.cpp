@@ -1,5 +1,6 @@
 #include "feature/conversations/ConversationsHub.h"
 #include "feature/conversations/ProfileData.h"
+#include "feature/conversations/SessionRuntimes.h"
 #include "feature/conversations/tests/InMemoryProfileStorage.h"
 
 #include "common/tests/TeardownLikeTheApp.h"
@@ -47,31 +48,45 @@ private:
   ConversationsHub& hub_;
 };
 
-/** A hub on an in-memory profile in a temp folder of its own (no backend: no clients reach out). */
+/**
+ * A hub on an in-memory profile in a temp folder of its own (no backend: no clients reach out), on runtimes the test
+ * holds as the session does (ProductStack).
+ */
 class HubProfileLifetimeTest : public ::testing::Test {
 protected:
   HubProfileLifetimeTest()
       : data_dir_(std::filesystem::temp_directory_path() / ("pp_hub_profile_" + util::GenerateUuid())) {}
   ~HubProfileLifetimeTest() override {
-    hub_.Free(); // the hub goes before the profile it borrowed (the session closes it after the hub's Shutdown)
+    // The hub goes before the runtimes and the profile it borrowed (the session closes them after the hub's Shutdown).
+    hub_.Free();
+    runtimes_.CloseProfile();
     profile_.reset();
     std::error_code ec;
     std::filesystem::remove_all(data_dir_, ec);
   }
 
-  /** As ProductStack::OpenProfile: the profile first, then the hub on it. */
+  /** As ProductStack::OpenProfile: the profile, then the runtimes' profile part on it, then the hub on them. */
   Roe<void> Open() {
     auto opened = ProfileData::Open(InMemoryStorage(), data_dir_.string(), "");
     if (!opened) {
       return opened.error();
     }
+    runtimes_.CloseProfile();
     profile_ = std::move(*opened);
+    runtimes_.OpenProfile(*profile_);
     return hub_->Initialize(HubSettings{}, *profile_);
+  }
+  /** As ProductStack::CloseProfile: the hub's Shutdown, then the runtimes' profile part, then the profile. */
+  void Close() {
+    hub_->Shutdown();
+    runtimes_.CloseProfile();
+    profile_.reset();
   }
 
   std::filesystem::path data_dir_;
   std::unique_ptr<ProfileData> profile_;
-  test::TestOwner<ConversationsHub> hub_;
+  SessionRuntimes runtimes_;
+  test::TestOwner<ConversationsHub> hub_{runtimes_};
 };
 
 TEST_F(HubProfileLifetimeTest, TheHubBorrowsTheSessionsStoresAndFreesNoneOfThem) {
@@ -161,14 +176,167 @@ TEST_F(HubProfileLifetimeTest, AFailedInitializeKeepsTheProfileBorrowedAsTheHubK
 
 TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgain) {
   ASSERT_TRUE(Open());
-  hub_->Shutdown();
-  profile_.reset(); // the session closes the profile after the hub's Shutdown
+  Close(); // the session closes the profile after the hub's Shutdown
   ASSERT_TRUE(Open());
   EXPECT_TRUE(hub_->IsInitialized());
   EXPECT_EQ(&hub_->Store(), profile_->threads.get());
   EXPECT_EQ(hub_->InitiationBilling(), profile_->initiation_billing.get());
   EXPECT_TRUE(hub_->ListPaymentPromises());
   hub_->Shutdown();
+}
+
+/** What a participant saw of the session's runtimes, through the hub, at one step of the way down. */
+struct RuntimesSeen {
+  RelayAccess* relays = nullptr;
+  SystemControlRegistry* system_controls = nullptr;
+  PeerSigningKeyStore* signing_keys = nullptr;
+  bool locker = false;
+  size_t families = 0;
+  bool resolver_open = false;
+  bool shadows_open = false;
+};
+
+/** Notes the runtimes as the hub lends them at each step of its Shutdown. */
+class RuntimesParticipant : public HubParticipant {
+public:
+  RuntimesParticipant(ConversationsHub& hub, SessionRuntimes& runtimes) : hub_(hub), runtimes_(runtimes) {}
+
+  void OnTeardownStarting() override { teardown_starting = See(); }
+  void OnMessagingDropped() override { messaging_dropped = See(); }
+  void OnShutdown() override { shutdown = See(); }
+
+  RuntimesSeen teardown_starting;
+  RuntimesSeen messaging_dropped;
+  RuntimesSeen shutdown;
+
+private:
+  RuntimesSeen See() {
+    return {.relays = &hub_.Relays(),
+            .system_controls = &hub_.SystemControls(),
+            .signing_keys = &hub_.SigningKeys(),
+            .locker = hub_.AccountLocker() != nullptr,
+            .families = hub_.SystemControls().Snapshot()->size(),
+            .resolver_open = runtimes_.account_keys != nullptr,
+            .shadows_open = runtimes_.directory_shadows != nullptr};
+  }
+
+  ConversationsHub& hub_;
+  SessionRuntimes& runtimes_;
+};
+
+PeerSigningKeyRecord AKey() {
+  return {.signing_public_key_b64 = "key", .source = "test"};
+}
+
+TEST_F(HubProfileLifetimeTest, TheHubBorrowsTheSessionsRuntimesForItsWholeLife) {
+  // From its construction: the session's objects, not copies.
+  EXPECT_EQ(&hub_->Relays(), &runtimes_.relays);
+  EXPECT_EQ(&hub_->SystemControls(), &runtimes_.system_controls);
+  EXPECT_EQ(&hub_->SigningKeys(), &runtimes_.signing_keys);
+  EXPECT_EQ(runtimes_.account_keys, nullptr) << "no profile open: no resolver";
+
+  ASSERT_TRUE(Open());
+  // The profile part is the session's, opened before Initialize; the hub borrows it.
+  ASSERT_NE(runtimes_.account_keys, nullptr);
+  ASSERT_NE(runtimes_.directory_shadows, nullptr);
+  EXPECT_EQ(&hub_->DirectoryShadows(), runtimes_.directory_shadows.get());
+  EXPECT_EQ(&hub_->Relays(), &runtimes_.relays);
+  EXPECT_NE(hub_->AccountLocker(), nullptr);
+  // The hub's families (and pricing's) are bound in the session's registry.
+  EXPECT_TRUE(runtimes_.system_controls.Snapshot()->size() >= 2u);
+  runtimes_.signing_keys.PutUncheckedForTest("account", "account:peer", AKey());
+
+  hub_->Shutdown();
+  // The hub let go of them; the session's runtimes, the profile part included, are all still there until it closes.
+  EXPECT_EQ(&hub_->Relays(), &runtimes_.relays);
+  EXPECT_EQ(hub_->AccountLocker(), nullptr);
+  EXPECT_TRUE(runtimes_.system_controls.Snapshot()->empty()) << "every family the hub bound is unbound";
+  EXPECT_NE(runtimes_.account_keys, nullptr);
+  EXPECT_NE(runtimes_.directory_shadows, nullptr);
+  EXPECT_TRUE(runtimes_.signing_keys.Get("account", "account:peer"));
+
+  runtimes_.CloseProfile();
+  EXPECT_EQ(runtimes_.account_keys, nullptr);
+  EXPECT_EQ(runtimes_.directory_shadows, nullptr);
+  EXPECT_FALSE(runtimes_.signing_keys.Get("account", "account:peer")) << "the closed profile's keys are forgotten";
+  profile_.reset();
+}
+
+TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheSameRuntimesAtEveryStepDown) {
+  RuntimesParticipant participant(*hub_, runtimes_);
+  hub_->AddParticipant(participant);
+  ASSERT_TRUE(Open());
+  hub_->Shutdown();
+  hub_->ClearParticipants();
+  for (const RuntimesSeen* seen :
+       {&participant.teardown_starting, &participant.messaging_dropped, &participant.shutdown}) {
+    EXPECT_EQ(seen->relays, &runtimes_.relays);
+    EXPECT_EQ(seen->system_controls, &runtimes_.system_controls);
+    EXPECT_EQ(seen->signing_keys, &runtimes_.signing_keys);
+    // The session's profile part outlives every step of the hub's Shutdown.
+    EXPECT_TRUE(seen->resolver_open);
+    EXPECT_TRUE(seen->shadows_open);
+  }
+  // The close points stay where they were: the families and the locker go after messaging is dropped, before the
+  // participants' OnShutdown.
+  EXPECT_TRUE(participant.teardown_starting.locker);
+  EXPECT_TRUE(participant.messaging_dropped.locker);
+  EXPECT_FALSE(participant.shutdown.locker);
+  EXPECT_GT(participant.messaging_dropped.families, 0u);
+  EXPECT_EQ(participant.messaging_dropped.families, participant.teardown_starting.families);
+  EXPECT_EQ(participant.shutdown.families, 0u);
+}
+
+TEST_F(HubProfileLifetimeTest, AResetClosesTheRuntimesProfilePartAndOpensItAgainOnTheSameRuntimes) {
+  ASSERT_TRUE(Open());
+  const size_t families = runtimes_.system_controls.Snapshot()->size();
+  runtimes_.signing_keys.PutUncheckedForTest("account", "account:peer", AKey());
+  Close();
+  EXPECT_EQ(runtimes_.account_keys, nullptr);
+  EXPECT_FALSE(runtimes_.signing_keys.Get("account", "account:peer"));
+
+  ASSERT_TRUE(Open());
+  // The same runtimes, opened again for the new profile: the hub binds its families in the same registry again.
+  EXPECT_TRUE(hub_->IsInitialized());
+  EXPECT_EQ(&hub_->Relays(), &runtimes_.relays);
+  ASSERT_NE(runtimes_.directory_shadows, nullptr);
+  EXPECT_EQ(&hub_->DirectoryShadows(), runtimes_.directory_shadows.get());
+  EXPECT_EQ(runtimes_.system_controls.Snapshot()->size(), families);
+  EXPECT_NE(hub_->AccountLocker(), nullptr);
+  Close();
+}
+
+TEST_F(HubProfileLifetimeTest, TheHubsPortsComeOffTheRuntimesWhenItGoes) {
+  ASSERT_TRUE(Open());
+  Close();
+  hub_.Free();
+  // The runtimes outlive the hub: what they ask of it now answers no / nothing instead of reaching a freed hub.
+  EXPECT_FALSE(runtimes_.relays.MessagingReady());
+  EXPECT_EQ(runtimes_.relays.RegisteredAccountId(), "");
+  EXPECT_EQ(runtimes_.registrations.RegisteredAccountId(), "");
+  runtimes_.link_status.NewSession(); // its health port is the hub's: gone, nothing reset
+  runtimes_.link_status.Stop();
+}
+
+TEST(HubAloneTest, AHubBuiltAloneOwnsItsRuntimesAndOpensTheirProfilePartItself) {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("pp_hub_alone_" + util::GenerateUuid());
+  auto opened = ProfileData::Open(InMemoryStorage(), dir.string(), "");
+  ASSERT_TRUE(opened);
+  std::unique_ptr<ProfileData> profile = std::move(*opened);
+  {
+    test::TestOwner<ConversationsHub> hub;
+    ASSERT_TRUE(hub->Initialize(HubSettings{}, *profile));
+    EXPECT_NE(hub->AccountLocker(), nullptr);
+    hub->DirectoryShadows().Clear(); // its own runtimes' profile part, opened at Initialize
+    hub->SigningKeys().PutUncheckedForTest("account", "account:peer", AKey());
+    hub->Shutdown();
+    EXPECT_FALSE(hub->SigningKeys().Get("account", "account:peer")) << "closed at Shutdown, as the session closes it";
+    ASSERT_TRUE(hub->Initialize(HubSettings{}, *profile));
+    EXPECT_TRUE(hub->IsInitialized());
+  } // the hub shuts down and goes before the profile it borrowed
+  profile.reset();
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
 }
 
 TEST(ProfileDataTest, OpenRefusesWithoutStorage) {

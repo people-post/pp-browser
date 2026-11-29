@@ -21,7 +21,8 @@ namespace {
 
 /**
  * The call stack's view of the session and the hub: the profile's stores (the session's, open while the sessions
- * built on them are: they are reset before the profile closes), delivery through messaging, the mesh objects.
+ * built on them are: they are reset before the profile closes), the system-control registry (the session's, for its
+ * whole life), delivery through messaging, the mesh objects.
  */
 CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, ProfileData& profile, ProductMesh& mesh) {
   CallStackDeps deps;
@@ -152,7 +153,7 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
         messaging->TailSyncActiveE2eThread();
       }
     };
-    deps.system_controls = &hub.SystemControls();
+    deps.system_controls = &session.SystemControls(); // the session's registry, which the hub binds its families in
   }
   const MeshConnectivityWiringInputs reach = hub.MeshInputs();
   deps.mesh = reach.mesh;

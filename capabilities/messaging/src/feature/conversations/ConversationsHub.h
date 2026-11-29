@@ -37,6 +37,7 @@
 #include "feature/conversations/HubParticipant.h"
 #include "feature/conversations/HubPolicyPrefs.h"
 #include "feature/conversations/RelayGrantPeers.h"
+#include "feature/conversations/SessionRuntimes.h"
 #include "lib/messaging/ProfileStores.h"
 #include "lib/messaging/IThreadMentionsStore.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
@@ -117,23 +118,32 @@ class ProfileSecretsEngine;
  *   before Initialize and closes them after Shutdown; the hub borrows them in between (raw pointers, a share of the
  *   content store), hooks into them at Initialize and lets go of each at Shutdown where it once freed it. It frees
  *   none of them.
- * - **Our relays (`relays_`):** delivery's `RelayAccess` (capability-repos CR029 move 2b) — the backend's clients, the
- *   relays this account uses and their identity pins, My relays and the push bindings. The hub owns it, answers its
- *   ports (a pin change re-issuing our card, messaging up, shutdown) and forwards the accessors it had.
- * - **The account's registrations (`registrations_`):** account's `ProviderRegistrations` (CR029 2c, profile-model
- *   PM014; today at our relays) — the preferred relay's registration and our other relays'. RelayAccess asks it
- *   (AccountRegistrations); the hub owns it, answers its ports (our card, the identity, messaging up, the locker) and
- *   forwards the registration calls it had.
- * - **Our own account (`own_account_`):** account's `OwnAccount` (CR029 2c) — our card (its relays, re-issuing and
- *   announcing it, getting it back from our relays), our devices (multi-device M021) and linking a device (M027), the
- *   account locker and a restore from the recovery phrase (M023), our profile. The hub owns it, answers its ports (the
- *   stores, the orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle)
- *   and forwards the calls it had.
- * - **The people we know (`known_people_`):** account's `KnownPeople` (CR029 2c; it does not reach OwnAccount) — our
- *   contacts and the peers whose cards we hold, kept fresh: the profiles' refresh and the contact page's Refresh, their
- *   photos, contact cards, the directory's lookup cards, where cards are asked. The hub owns it, lends it the people's
- *   data it reads (the address book, the kept cards: the profile session's), answers its ports (the stores, the settings' directories, the
- *   orchestrator's card fetch and routes, the pages' redraw) and forwards the calls it had.
+ * - **The session's runtimes (`SessionRuntimes`, CR029 move 2a step 2a-2):** the profile session's (ProductStack's) for
+ *   its whole life; the hub borrows them (references, from its construction to its end), sets their ports (what they
+ *   read of messaging), opens and closes them with each profile at the steps of Initialize and Shutdown where it always
+ *   did, and forwards the accessors it had. Their profile part — the peers' key resolver and the directory nicknames
+ *   — the session opens before Initialize and closes after Shutdown; the hub borrows it in between (pointers). A hub
+ *   built alone (a test's) owns runtimes of its own and opens and closes their profile part itself. They are:
+ *   - **Our relays (`relays_`):** delivery's `RelayAccess` (CR029 move 2b) — the backend's clients, the relays this
+ *     account uses and their identity pins, My relays and the push bindings. The hub answers its ports (a pin change
+ *     re-issuing our card, messaging up, shutdown).
+ *   - **The account's registrations (`registrations_`):** account's `ProviderRegistrations` (CR029 2c, profile-model
+ *     PM014; today at our relays) — the preferred relay's registration and our other relays'. RelayAccess asks it
+ *     (AccountRegistrations); the hub answers its ports (our card, the identity, messaging up, the locker).
+ *   - **Our own account (`own_account_`):** account's `OwnAccount` (CR029 2c) — our card (its relays, re-issuing and
+ *     announcing it, getting it back from our relays), our devices (multi-device M021) and linking a device (M027), the
+ *     account locker and a restore from the recovery phrase (M023), our profile. The hub answers its ports (the
+ *     stores, the orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle).
+ *   - **The people we know (`known_people_`):** account's `KnownPeople` (CR029 2c; it does not reach OwnAccount) — our
+ *     contacts and the peers whose cards we hold, kept fresh: the profiles' refresh and the contact page's Refresh,
+ *     their photos, contact cards, the directory's lookup cards, where cards are asked. The hub lends it the people's
+ *     data it reads (the address book, the kept cards, the key resolver: the session's) and answers its ports (the
+ *     stores, the settings' directories, the orchestrator's card fetch and routes, the pages' redraw).
+ *   - **The status line (`link_status_`):** delivery's `LinkStatus`, told the network and the relay's polls.
+ *   - **The system-control registry (`system_controls_`):** the hub binds messaging's and pricing's families; the
+ *     session hands the same registry to calls.
+ *   - **People's key stores and resolver, the directory nicknames** (`signing_key_store_`, `kem_key_store_`,
+ *     `account_keys_`, `directory_shadows_`).
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
@@ -187,15 +197,23 @@ public:
     bool operator!=(const NotificationPrefs& other) const { return !(*this == other); }
   };
 
+  /** A hub built alone (a test's, a tool's): it owns runtimes of its own and stands in for the session for them. */
   ConversationsHub();
+  /**
+   * The app's: on the profile session's runtimes (ProductStack's), borrowed for the hub's life; they must outlive it.
+   * The hub sets their ports here and takes them (and its other hooks on them) off when it goes.
+   */
+  explicit ConversationsHub(SessionRuntimes& runtimes);
+  /** Shutdown, then the hub's ports and hooks come off the runtimes (they outlive it). */
   ~ConversationsHub();
 
   /**
    * Core inbox/AI on the profile's stores — profile vault unlock is separate (ProfileSecretsEngine). `profile`: opened
-   * by the app's profile session (ProfileData::Open), borrowed until Shutdown; it must outlive Shutdown.
+   * by the app's profile session (ProfileData::Open, then its runtimes' profile part: SessionRuntimes::OpenProfile),
+   * borrowed until Shutdown; both must outlive Shutdown.
    */
   Roe<void> Initialize(const HubSettings& settings, ProfileData& profile);
-  /** Lets go of the profile's stores (the session closes them after this). */
+  /** Lets go of the profile's stores and the runtimes' profile part (the session closes them after this). */
   void Shutdown();
   /**
    * Quit when the runtime teardown quiesce timed out: persist stores but free nothing
@@ -291,6 +309,7 @@ public:
   // --- Lent to participants -------------------------------------------------
   /** Null until a messaging stack is built (and after it is dropped). */
   MeshDeliveryOrchestrator* MeshMessagingOrNull() { return mesh_messaging_.get(); }
+  /** The session's system-control registry (SessionRuntimes): the hub binds its families there. */
   SystemControlRegistry& SystemControls() { return system_controls_; }
   /** The group rosters (from stores open to hub teardown; null outside that). */
   IGroupRosterStore* GroupRosterOrNull() { return group_roster_; }
@@ -367,7 +386,7 @@ public:
   PushBindingGate& PushGate() { return relays_.PushGate(); }
   /**
    * Our relays (delivery's, CR029 move 2b): the backend's clients, the relays this account uses and their pins, and
-   * the push bindings (PushDeviceCoordinator takes it). From construction to the hub's end.
+   * the push bindings (PushDeviceCoordinator takes it). The session's (SessionRuntimes), for the hub's whole life.
    */
   RelayAccess& Relays() { return relays_; }
   /** The org's client-compat client (shared, as Registration; none: not configured). Any thread. */
@@ -795,6 +814,53 @@ private:
   void PublishMobileCallScopedAddrs();
   void StartCoordinatorTimers();
   void StopCoordinatorTimers();
+  /** Both constructors: `own` for a hub built alone, else `borrowed` (the session's). */
+  ConversationsHub(std::unique_ptr<SessionRuntimes> own, SessionRuntimes* borrowed);
+  /** ~ConversationsHub's: the ports and hooks the hub set on the runtimes come off (they outlive it). */
+  void UnhookRuntimes();
+
+  /** The runtimes of a hub built alone (first: they go after everything of the hub's); none: the session's. */
+  std::unique_ptr<SessionRuntimes> own_runtimes_;
+  /**
+   * The session's runtimes (SessionRuntimes; or own_runtimes_), for the hub's whole life: they outlive it. The hub sets
+   * their ports at construction and takes them off when it goes (~ConversationsHub).
+   */
+  SessionRuntimes& runtimes_;
+  /** System-control families features bind (the hub's, pricing's, the call stack's): read by receive threads. */
+  SystemControlRegistry& system_controls_;
+  /** Peers' keys as last resolved; cleared when the session closes a profile. */
+  PeerSigningKeyStore& signing_key_store_;
+  PeerKemKeyStore& kem_key_store_;
+  /**
+   * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
+   * other relays'), My relays and the pins. Opened at Initialize (OpenOurRelays); its workflows close first at
+   * Shutdown, its clients near the end (after what holds them: the locker, the orchestrator's sender, the actions'
+   * directory, the directory nicknames).
+   */
+  RelayAccess& relays_;
+  /**
+   * The account's registrations (account's ProviderRegistrations, CR029 2c, PM014): the preferred relay's and our
+   * other relays'. Opened at Initialize after our relays; closed at Shutdown, after My relays and before the identity
+   * goes.
+   */
+  ProviderRegistrations& registrations_;
+  /**
+   * Our own account (account's OwnAccount, CR029 2c): our card, our devices and linking, the account locker (M023, on
+   * the backend's locker client) and a restore, our profile. Its locker closes at Shutdown before the identity it seals
+   * with goes; the rest after the people we know.
+   */
+  OwnAccount& own_account_;
+  /**
+   * The people we know (account's KnownPeople, CR029 2c): contacts and the peers whose cards we hold, kept fresh. Our
+   * relays' directory card hook holds it from WireCardReaders to Shutdown's UnwireCardReaders; the people's data it
+   * reads (the address book, the kept cards, the key resolver) are the session's, let go of at Shutdown after its Close.
+   */
+  KnownPeople& known_people_;
+  /**
+   * The status line state: the OS network + our preferred relay's health (delivery's LinkStatus, CR029 move 2b), across
+   * messaging sessions; its port resets the orchestrator's health copy. Its grace timer stops at Shutdown.
+   */
+  LinkStatus& link_status_;
 
   std::string data_dir_;
   std::string backend_data_dir_;
@@ -807,9 +873,6 @@ private:
   std::shared_ptr<const MeshConfig> mesh_config_snapshot_ = std::make_shared<const MeshConfig>();
   /** Who may learn our address; read by mesh and call paths on any thread (outlives them all). */
   mesh::AddressDisclosureGate address_disclosure_;
-  /** System-control families features bind (call control): read by receive and delivery threads,
-   *  bound by the call stack — declared early, so it outlives them all. */
-  SystemControlRegistry system_controls_;
   AgentInboundPorts agent_inbound_;
   ProfileSecretsEngine* secrets_ = nullptr;
 
@@ -820,8 +883,6 @@ private:
   IdentityStore* identity_ = nullptr;
   InitiationBillingStore* initiation_billing_ = nullptr;
   PaymentPromiseStore* payment_promises_ = nullptr;
-  PeerSigningKeyStore signing_key_store_;
-  PeerKemKeyStore kem_key_store_;
   IPeerSessionStore* psk_store_ = nullptr;
   IControlLaneSeenStore* control_lane_seen_ = nullptr;
   /** The relay grants we hold and gave (MR005; profile.db). */
@@ -891,7 +952,8 @@ private:
   IThreadMentionsStore* thread_mentions_ = nullptr;
   std::unique_ptr<GroupInviteGate> group_invite_gate_;
   GroupInviteGate::InLiveCallFn in_live_call_;
-  std::unique_ptr<DirectoryShadowCache> directory_shadows_;
+  /** The directory nicknames of strangers (the session's runtimes' profile part), from Initialize to Shutdown. */
+  DirectoryShadowCache* directory_shadows_ = nullptr;
   std::unique_ptr<PeerDisplayResolver> peer_labels_;
   std::unique_ptr<GroupMembershipWorkflow> group_membership_;
   /** The invite links this device made (G021); may be null (a test's stores). */
@@ -904,8 +966,11 @@ private:
    * outlive a teardown); dropped at Shutdown.
    */
   std::shared_ptr<CasStore> content_;
-  /** Peers' signing and KEM keys: kept cards, else the directory when one is configured. */
-  std::unique_ptr<AccountKeyResolver> account_keys_;
+  /**
+   * Peers' signing and KEM keys: kept cards, else the directory when one is configured (the session's runtimes'
+   * profile part), from Initialize to Shutdown.
+   */
+  AccountKeyResolver* account_keys_ = nullptr;
   std::unique_ptr<InboxController> inbox_;
   std::unique_ptr<AttachmentSuppressionStore> attachment_suppressions_;
   std::unique_ptr<AttachmentFetchWorkflow> attachment_downloads_;
@@ -942,32 +1007,6 @@ private:
       std::function<bool(uint64_t done, uint64_t total)> progress);
   void FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                             const std::function<void(Roe<ThreadMessage>)>& finish);
-  /**
-   * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
-   * other relays'), My relays and the pins. Declared before what holds its clients (the locker, the orchestrator's
-   * sender, the actions' directory): they go first.
-   */
-  RelayAccess relays_;
-  /**
-   * The account's registrations (account's ProviderRegistrations, CR029 2c, PM014): the preferred relay's and our
-   * other relays'. Closed at Shutdown, after My relays and before the identity goes; as long as relays_ (which asks
-   * it): declared right after it, so it goes just before it.
-   */
-  ProviderRegistrations registrations_{relays_};
-  /**
-   * Our own account (account's OwnAccount, CR029 2c): our card, our devices and linking, the account locker (M023, on
-   * the backend's locker client) and a restore, our profile. It reads our relays and asks the registrations: declared
-   * after both, so it (and the locker) goes before them; the hub answers its ports and forwards to it.
-   */
-  OwnAccount own_account_{relays_, registrations_};
-  /**
-   * The people we know (account's KnownPeople, CR029 2c): contacts and the peers whose cards we hold, kept fresh. It
-   * reads our relays (their directory, origins, pins and directory card hook): declared after them, so it goes before
-   * them; their directory's card hook holds it from WireCardReaders to Shutdown's UnwireCardReaders. Nothing declared
-   * after it holds a reference into it; the people's data it reads (the address book, the kept cards) are the profile
-   * session's, borrowed by pointers declared before it and let go of at Shutdown after its Close.
-   */
-  KnownPeople known_people_{relays_};
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */
   std::mutex tap_resends_mu_;
   std::set<std::string> tap_resends_;
@@ -991,11 +1030,6 @@ private:
   bool reachability_banner_shown_ = false;
   uint64_t reachability_outbound_since_ms_ = 0;
   std::function<void()> on_reachability_updated_;
-  /**
-   * The status line state: the OS network + our preferred relay's health (delivery's LinkStatus, CR029 move 2b). From
-   * construction to the hub's end, across messaging sessions; its port resets the orchestrator's health copy.
-   */
-  LinkStatus link_status_;
   std::function<void()> on_peer_icons_changed_;
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;

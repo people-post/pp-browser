@@ -115,8 +115,23 @@ RelayAccess::Settings RelayAccessSettings(const HubSettings& settings) {
 
 } // namespace
 
-ConversationsHub::ConversationsHub() {
+ConversationsHub::ConversationsHub() : ConversationsHub(std::make_unique<SessionRuntimes>(), nullptr) {}
+
+ConversationsHub::ConversationsHub(SessionRuntimes& runtimes) : ConversationsHub(nullptr, &runtimes) {}
+
+ConversationsHub::ConversationsHub(std::unique_ptr<SessionRuntimes> own, SessionRuntimes* borrowed)
+    : own_runtimes_(std::move(own)),
+      runtimes_(borrowed != nullptr ? *borrowed : *own_runtimes_),
+      system_controls_(runtimes_.system_controls),
+      signing_key_store_(runtimes_.signing_keys),
+      kem_key_store_(runtimes_.kem_keys),
+      relays_(runtimes_.relays),
+      registrations_(runtimes_.registrations),
+      own_account_(runtimes_.own_account),
+      known_people_(runtimes_.known_people),
+      link_status_(runtimes_.link_status) {
   redirectLogger("ConversationsHub");
+  // The runtimes are the session's (CR029 move 2a): the hub answers their ports for its life (UnhookRuntimes).
   relays_.SetPorts(RelayAccessPorts());
   registrations_.SetPorts(ProviderRegistrationsPorts());
   own_account_.SetPorts(OwnAccountPorts());
@@ -238,6 +253,18 @@ void ConversationsHub::NotifyPolicyPrefs(const PolicyPrefs& prefs) {
 ConversationsHub::~ConversationsHub() {
   transfer_lane_.Shutdown(); // before any member a transfer job uses goes away
   Shutdown();
+  UnhookRuntimes();
+}
+
+void ConversationsHub::UnhookRuntimes() {
+  // The session's runtimes outlive the hub: nothing they keep may reach it once it is gone (their ports and the relay
+  // signer capture it). After Shutdown: nothing of theirs runs for the hub any more.
+  relays_.SetSigner({});
+  link_status_.SetPorts({});
+  known_people_.SetPorts({});
+  own_account_.SetPorts({});
+  registrations_.SetPorts({});
+  relays_.SetPorts({});
 }
 
 void ConversationsHub::WireRelayAuthSigner() {
@@ -1018,7 +1045,7 @@ OwnAccount::Ports ConversationsHub::OwnAccountPorts() {
   ports.secrets = [this]() { return secrets_; };
   // Our own card is people's OwnCards, held by the orchestrator (messaging's): none before it is built.
   ports.own_cards = [this]() -> OwnCards* { return mesh_messaging_ ? &mesh_messaging_->OwnAccountCards() : nullptr; };
-  ports.account_keys = [this]() { return account_keys_.get(); };
+  ports.account_keys = [this]() { return account_keys_; };
   ports.card_directories = [this]() { return known_people_.CardDirectories(); }; // contacts' cards are asked there too
   ports.notify_contacts_of_devices = [this](const std::vector<std::string>& accounts) {
     if (mesh_messaging_) {
@@ -1046,7 +1073,7 @@ KnownPeople::Ports ConversationsHub::KnownPeoplePorts() {
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
   ports.identity = [this]() { return identity_; };
   ports.contacts = [this]() { return contacts_; };
-  ports.account_keys = [this]() { return account_keys_.get(); };
+  ports.account_keys = [this]() { return account_keys_; };
   ports.directories = [this]() { return config_.directory; };
   ports.fetch_card = [this](const std::string& peer_id, const std::string& account_id,
                             std::function<void(Roe<PeerCardRecord>)> done) {
@@ -1078,6 +1105,9 @@ void ConversationsHub::OpenContactCards() {
 Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData& profile) {
   if (initialized_) {
     return {};
+  }
+  if (own_runtimes_) {
+    own_runtimes_->OpenProfile(profile); // a hub built alone stands in for the session (ProductStack::OpenProfile)
   }
   // Profile reset re-initializes the same hub after Shutdown — without this StartMesh refused
   // forever with "shutdown in progress".
@@ -1151,10 +1181,11 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   }
   group_invite_gate_ = std::make_unique<GroupInviteGate>(InviterStandingFromContacts(*contacts_), *group_roster_);
   group_invite_gate_->SetInLiveCall(in_live_call_);
-  directory_shadows_ = std::make_unique<DirectoryShadowCache>(relays_.Directory());
+  // The directory nicknames are the session's (its runtimes' profile part, opened before this): borrowed until Shutdown.
+  directory_shadows_ = runtimes_.directory_shadows.get();
   peer_labels_ =
       std::make_unique<PeerDisplayResolver>(*contacts_, PeerDisplaySourcesFrom(*directory_shadows_, group_roster_));
-  inbox_ = std::make_unique<InboxController>(*store_, *contacts_, *peer_labels_, directory_shadows_.get());
+  inbox_ = std::make_unique<InboxController>(*store_, *contacts_, *peer_labels_, directory_shadows_);
   inbox_->SetSystemControls(&system_controls_);
   inbox_->SetThreadMentions(thread_mentions_);
   directory_shadows_->SetOnUpdated([this]() {
@@ -1211,8 +1242,8 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   BindPricingFamilies();
   // The account locker keeps how new each account's newest card is (a restored device refuses older ones).
   peer_cards_->SetOnNewerCard([this]() { own_account_.PublishAccountLockerSoon(); });
-  account_keys_ =
-      std::make_unique<AccountKeyResolver>(signing_key_store_, kem_key_store_, *peer_cards_, relays_.Directory());
+  // The key resolver is the session's (its runtimes' profile part, on the kept cards): borrowed until Shutdown.
+  account_keys_ = runtimes_.account_keys.get();
   account_keys_->SetOwnAccount([this]() { return OwnAccountId(); }); // our own card is our devices' only
   kept_cards_loaded_ = false; // read at the first EnsureMessagingReady (the cards are in the chat store)
   WireCardReaders();
@@ -2796,7 +2827,7 @@ Roe<void> ConversationsHub::SendChargeRequired(const std::string& peer_identity,
 }
 
 AccountSigningKeyLookup ConversationsHub::AccountSigningKeys() const {
-  return [keys = account_keys_.get()](const std::string& account_id) -> Roe<ByteVector> {
+  return [keys = account_keys_](const std::string& account_id) -> Roe<ByteVector> {
     if (!keys) {
       return Error("account signing keys unavailable");
     }
@@ -3476,7 +3507,10 @@ void ConversationsHub::Shutdown() {
   known_people_.Close(); // the contact page's Refresh, the contact cards, the profiles' refresh
   own_account_.Close();  // our own photo's sync
   UnwireCardReaders();
-  account_keys_.reset();
+  if (account_keys_) {
+    account_keys_->SetOwnAccount(nullptr); // the resolver outlives the hub's Shutdown now (the session closes it)
+  }
+  account_keys_ = nullptr;
   if (peer_cards_) {
     peer_cards_->SetOnNewerCard(nullptr); // the kept cards outlive the hub's Shutdown now
   }
@@ -3496,7 +3530,12 @@ void ConversationsHub::Shutdown() {
   control_lane_seen_ = nullptr;
   inbox_.reset();
   peer_labels_.reset();
-  directory_shadows_.reset();
+  if (directory_shadows_) {
+    // The nicknames outlive the hub's Shutdown now (the session closes them): the hub takes its hooks off them.
+    directory_shadows_->SetOnUpdated(nullptr);
+    directory_shadows_->SetOnHitCached(nullptr);
+  }
+  directory_shadows_ = nullptr;
   if (mesh_owner_) {
     mesh_owner_->StopDirectoryCache();
   }
@@ -3511,8 +3550,10 @@ void ConversationsHub::Shutdown() {
   // The pricing stores go with the rest of the profile: nothing reads a closed profile's (a reset wipes its folder).
   payment_promises_ = nullptr;
   initiation_billing_ = nullptr;
-  signing_key_store_.Clear();
-  kem_key_store_.Clear();
+  // The key stores forget the profile's keys when the session closes its runtimes' profile part, right after this.
+  if (own_runtimes_) {
+    own_runtimes_->CloseProfile(); // a hub built alone stands in for the session
+  }
   messaging_ready_ = false;
   mesh_ready_ = false;
   mesh_bringup_scheduled_.store(false, std::memory_order_release);
