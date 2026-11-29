@@ -947,5 +947,70 @@ TEST_F(DownloadOrderTest, DISABLED_BacklogCost) {
   EXPECT_EQ(server_.Requests().size(), 0u);
 }
 
+// B248: a tap on Download must change the card to the ring at once. The workflow's state is Downloading as soon as the
+// tap queues the job, but the chat redraws only when told: each tap is exactly one state change (not progress only),
+// whether the cancelled file never started or its cancelled transfer is still winding down.
+class TapNotifiesTest : public DownloadOrderTest {
+protected:
+  void SetUp() override {
+    DownloadOrderTest::SetUp();
+    workflow_.SetOnChanged([this](const AttachmentFetchWorkflow::Change& change) {
+      (change.progress_only ? progress_told_ : state_told_)++;
+    });
+  }
+  static void RunUI() {
+    for (int i = 0; i < 100 && AppRuntime::HasPendingUITasks(); ++i) {
+      AppRuntime::RunUITasks();
+    }
+  }
+  int state_told_ = 0; // UI thread only: the test thread runs the UI tasks
+  int progress_told_ = 0;
+};
+
+TEST_F(TapNotifiesTest, ATapOnDownloadAfterCancellingAQueuedFileTellsTheChatOnceAndAtOnce) {
+  AppRuntime::PauseWorkers(); // the file never starts
+  const ThreadMessage message = File("q", "alice");
+  workflow_.EnqueueFromMessage("t1", message);
+  ASSERT_EQ(StateOf("q"), State::Downloading);
+  workflow_.CancelDownload(Key("q"));
+  RunUI();
+  EXPECT_EQ(StateOf("q"), State::Pending);
+  EXPECT_GE(state_told_, 1) << "the tap on the ring tells the chat";
+  state_told_ = 0;
+  progress_told_ = 0;
+
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true); // the Download button
+  EXPECT_EQ(StateOf("q"), State::Downloading);
+  RunUI();
+  EXPECT_EQ(state_told_, 1) << "the card changes to the ring in the same turn";
+  EXPECT_EQ(progress_told_, 0);
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(AllReady({"q"}));
+  EXPECT_EQ(Gets("q"), 1u);
+}
+
+TEST_F(TapNotifiesTest, ATapOnDownloadWhileTheCancelledTransferWindsDownTellsTheChatOnceAndAtOnce) {
+  const ThreadMessage message = File("run", "alice", 200'000);
+  std::promise<void> answer = HoldAnswer("run");
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+  ASSERT_TRUE(WaitFor([&] { return Gets("run") == 1u; })) << "the first transfer has started";
+  workflow_.CancelDownload(Key("run"));
+  RunUI();
+  EXPECT_EQ(StateOf("run"), State::Pending);
+  state_told_ = 0;
+  progress_told_ = 0;
+
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true); // the Download button
+  EXPECT_EQ(StateOf("run"), State::Downloading) << "the ring, though the old transfer has not ended";
+  RunUI();
+  EXPECT_EQ(state_told_, 1) << "the card changes to the ring in the same turn";
+  EXPECT_EQ(progress_told_, 0);
+  EXPECT_EQ(Gets("run"), 1u) << "no second request while the cancelled one runs";
+  answer.set_value();
+  ASSERT_TRUE(WaitFor([&] { return StateOf("run") == State::Ready; }));
+  RunUI();
+  EXPECT_EQ(Gets("run"), 2u);
+}
+
 } // namespace
 } // namespace pbr

@@ -697,6 +697,11 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
   }
   if (duplicate) {
     RefundBudget(job); // queued by another look meanwhile: this one spent nothing
+  } else if (force) {
+    // A tap on Download (or Retry): the card is the ring from this turn on. The state is Downloading as soon as the job
+    // is queued, whatever the drain does with it (it may wait for a cancelled transfer of the same bytes to end, a
+    // minute at most): without this the chat redraws at its next unrelated sync (B248).
+    NotifyChanged();
   }
   if (should_start) {
     AppRuntime::PostWorkerNormal([this]() { DrainQueue(); });
