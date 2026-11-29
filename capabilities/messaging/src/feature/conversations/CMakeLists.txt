@@ -21,6 +21,7 @@ pp_browser_add_feature_library(pp_feature_conversations
     MeshConnectivityWiring.cpp
     MeshNetworkReaction.cpp
     RelayGrantPeers.cpp
+    ProfileData.cpp
   PUBLIC_LIBS
     pp_feature_account
     pp_feature_delivery

@@ -158,9 +158,9 @@ media's (headers only) as `pp_media_common`; `lib/media` links SDL3 and Opus its
   `lib/delivery/testing/InMemoryDeliveryStore`). The app owns the database file, every schema and migration, at-rest
   encryption and the SQLite implementations, in one storage module, [`src/lib/storage`](../../src/lib/storage/)
   (the profile database, the thread store, rosters, prefs, mentions, peer sessions, the control lane's seen ids,
-  people's cards, social's posts), handed to the hub by `ProductStack` (`ConversationsHub::SetStorage`,
-  `lib/messaging/ProfileStores.h`); content's index (`SetContentStorage`; the hub builds the profile's one
-  `CasStore` on it and lends it out); and the call stores to `CallStack` by `CallsParticipant`
+  people's cards, social's posts), opened by the profile session `ProductStack` (`ProfileData::Open` in messaging's
+  `feature/conversations/ProfileData.h`, the ports in `lib/messaging/ProfileStores.h`) and lent to the hub; content's
+  index (the session builds the profile's one `CasStore` on it, the hub lends it out); and the call stores to `CallStack` by `CallsParticipant`
   (`lib/calls/CallStores.h`). An in-memory store and its SQLite one pass the same contract test
   (`lib/storage/tests/*_contract_test`).
 

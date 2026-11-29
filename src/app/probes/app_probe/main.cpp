@@ -294,6 +294,7 @@ public:
   }
 
   ConversationsHub& Hub() { return product_->Hub(); }
+  ProductStack& Product() { return *product_; }
   ProfileSecretsEngine& Secrets() { return secrets_; }
   SessionStore& Store() { return store_; }
 
@@ -1385,9 +1386,7 @@ public:
     Hub().SetOnCallWake(nullptr);
     Hub().RequestShutdown();
     if (AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(3000))) {
-      if (Hub().IsInitialized()) {
-        Hub().Shutdown();
-      }
+      product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
       if (secrets_.IsInitialized()) {
         secrets_.Shutdown();
       }
@@ -2188,7 +2187,7 @@ int main(int argc, char** argv) {
     options.restore_saved_copies.emplace_back(std::istreambuf_iterator<char>(copy_in),
                                               std::istreambuf_iterator<char>());
   }
-  auto booted = pbr::Bootstrap::Run(options, probe->Hub(), probe->Secrets());
+  auto booted = pbr::Bootstrap::Run(options, probe->Product(), probe->Secrets());
   if (!booted) {
     pbr::Object out;
     out.set("event", "boot_failed");

@@ -36,7 +36,7 @@ Destroy on the **owner’s thread**:
 | Rml / SDL teardown | UI |
 | `MediaEngine` `Stop` | Calls owner; devices and threads are released on the session's own retirement thread |
 | `ChannelSession` / mux / PeerLink | IO (`MeshPump`) |
-| SQLite stores | whatever opened them — close store before wiping files |
+| SQLite stores | whatever opened them — close store before wiping files (a profile's: its session, `ProductStack`'s `ProfileData`, after the hub's `Shutdown`) |
 
 Post teardown to the owner rather than destroying from a worker/callback on another thread. Calls chrome: [CALLS.md](CALLS.md) (never TearDown SDL on a worker).
 
@@ -74,7 +74,7 @@ RequestStop(gen) → Drain(deadline) → Join(deadline) → destroy
 
 Do **not** destroy (or `unique_ptr::reset`) an object while a detached / still-running worker may touch it — on join timeout, **leak until process exit** (`release()`), matching `MeshHost` / `ThreadRuntime` shutdown.
 
-Primary owners: `CallStack`/`CallDirectPath`, `ConversationsHub` (borrows the `MeshHost` its owner `ProductMesh` builds), `AppRuntime`, LAN mDNS, `ILocalNotifier`, `CallRingtone`.
+Primary owners: `CallStack`/`CallDirectPath`, `ConversationsHub` (borrows the `MeshHost` its owner `ProductMesh` builds, and the profile's stores and data objects its session `ProductStack` opens — `ProfileData`, closed after the hub's `Shutdown`), `AppRuntime`, LAN mDNS, `ILocalNotifier`, `CallRingtone`.
 
 ## Lifetime (ticket + Invalidate)
 

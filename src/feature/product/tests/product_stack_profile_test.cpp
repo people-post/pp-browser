@@ -1,0 +1,93 @@
+#include "feature/product/ProductStack.h"
+
+#include "common/Utilities.h"
+#include "common/runtime/AppRuntime.h"
+#include "common/tests/TeardownLikeTheApp.h"
+#include "feature/product/ProductOwners.h"
+#include "foundation/platform/PlatformOpenFile.h"
+#include "lib/messaging/AttachmentPlatform.h"
+
+#include <filesystem>
+#include <gtest/gtest.h>
+#include <memory>
+#include "common/PbrCompat.h"
+
+namespace pbr {
+namespace {
+
+// The profile session (capability-repos CR029 move 2a): ProductStack opens the profile's stores before the hub
+// initializes on them and closes them after the hub's Shutdown; a reset closes and opens again on the same stack.
+class ProductStackProfileTest : public ::testing::Test {
+protected:
+  void SetUp() override {
+    AppRuntime::Initialize(ProductRuntimeConfig());
+    dir_ = std::filesystem::temp_directory_path() / ("pp_browser_product_stack_" + util::GenerateUuid());
+    stack_ = std::make_unique<ProductStack>();
+  }
+  void TearDown() override {
+    test::FreeLikeTheApp(stack_);
+    // What the stack set for the whole process (the attachment cache's OS hooks, the open-file sound hooks).
+    SetAttachmentPlatform({});
+    SetPlatformOpenFileSoundHooks({}, {});
+    AppRuntime::Shutdown();
+    std::error_code ec;
+    std::filesystem::remove_all(dir_, ec);
+  }
+
+  Roe<void> Open(const std::filesystem::path& dir) { return stack_->OpenProfile(HubSettings{}, dir.string()); }
+
+  std::filesystem::path dir_;
+  std::unique_ptr<ProductStack> stack_;
+};
+
+TEST_F(ProductStackProfileTest, TheSessionOpensTheProfileAndTheHubBorrowsIt) {
+  EXPECT_EQ(stack_->Profile(), nullptr);
+  ASSERT_TRUE(Open(dir_));
+  ProfileData* profile = stack_->Profile();
+  ASSERT_NE(profile, nullptr);
+  ConversationsHub& hub = stack_->Hub();
+  EXPECT_TRUE(hub.IsInitialized());
+  EXPECT_EQ(&hub.Store(), profile->threads.get());
+  EXPECT_EQ(&hub.Contacts(), profile->contacts.get());
+  EXPECT_EQ(&hub.Identity(), profile->identity.get());
+  EXPECT_EQ(hub.GroupRosterOrNull(), profile->rosters.get());
+  EXPECT_EQ(hub.Content(), profile->content);
+  EXPECT_EQ(hub.ProfileDbPath(), profile->profile_db_path);
+  EXPECT_EQ(hub.ProfileId(), dir_.filename().string());
+
+  // Open again while the hub is up: nothing changes.
+  ASSERT_TRUE(Open(dir_));
+  EXPECT_EQ(stack_->Profile(), profile);
+}
+
+TEST_F(ProductStackProfileTest, CloseShutsTheHubDownThenClosesTheProfile) {
+  ASSERT_TRUE(Open(dir_));
+  stack_->CloseProfile();
+  EXPECT_FALSE(stack_->Hub().IsInitialized());
+  EXPECT_EQ(stack_->Profile(), nullptr);
+  EXPECT_EQ(stack_->Hub().GroupRosterOrNull(), nullptr);
+  EXPECT_EQ(stack_->Hub().PeerSessions(), nullptr);
+  EXPECT_EQ(stack_->Hub().InitiationBilling(), nullptr);
+  stack_->CloseProfile(); // no hub up: nothing to close
+  EXPECT_EQ(stack_->Profile(), nullptr);
+}
+
+TEST_F(ProductStackProfileTest, AResetClosesTheProfileAndOpensANewOneOnTheSameStack) {
+  ASSERT_TRUE(Open(dir_));
+  stack_->CloseProfile();
+  // The reset wipes the closed profile's folder (its stores are closed) and opens the new profile.
+  std::error_code ec;
+  std::filesystem::remove_all(dir_, ec);
+  EXPECT_FALSE(ec) << ec.message();
+  const std::filesystem::path new_dir = dir_.string() + "-new";
+  ASSERT_TRUE(Open(new_dir));
+  ASSERT_NE(stack_->Profile(), nullptr);
+  EXPECT_EQ(stack_->Profile()->data_dir, new_dir.string());
+  EXPECT_EQ(&stack_->Hub().Store(), stack_->Profile()->threads.get());
+  EXPECT_EQ(stack_->Hub().ProfileId(), new_dir.filename().string());
+  stack_->CloseProfile();
+  std::filesystem::remove_all(new_dir, ec);
+}
+
+} // namespace
+} // namespace pbr

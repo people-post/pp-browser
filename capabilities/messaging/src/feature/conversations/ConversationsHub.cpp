@@ -132,7 +132,7 @@ ConversationsHub::ConversationsHub() {
 MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
   MeshConnectivityWiringInputs reach;
   reach.mesh = [this]() { return mesh_; };
-  reach.contacts = contacts_.get();
+  reach.contacts = contacts_;
   reach.mesh_config = [this]() { return MeshConfigSnapshot(); };
   reach.list_directory_nodes = [this]() { return DirectoryNodes(); };
   reach.list_dht_nodes = [this]() {
@@ -321,7 +321,7 @@ Roe<void> ConversationsHub::StartMesh(const HubSettings& settings) {
 
   HubMeshOwner::StartRequest request;
   request.mesh = settings.mesh;
-  request.identity = identity_.get();
+  request.identity = identity_;
   request.profile_data_dir = data_dir_;
   request.address_disclosure = &address_disclosure_;
   request.stopping = shutdown_requested_.load(std::memory_order_acquire);
@@ -906,7 +906,7 @@ void ConversationsHub::ConfigureMeshQueries() {
   HubMeshOwner::QueryInputs inputs;
   inputs.mesh = config_.mesh;
   inputs.directory = config_.directory;
-  inputs.identity = identity_.get();
+  inputs.identity = identity_;
   inputs.directory_nodes = [this]() { return DirectoryNodes(); };
   // The mesh (and its DHT) goes before the owner's connectivity.
   inputs.reach_held_down = [connectivity = &mesh_owner_->Connectivity()](const std::string& peer_id) {
@@ -990,7 +990,7 @@ ProviderRegistrations::Ports ConversationsHub::ProviderRegistrationsPorts() {
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
   ports.initialized = [this]() { return IsInitialized(); };
   ports.messaging_ready = [this]() { return IsMessagingReady(); };
-  ports.identity = [this]() { return identity_.get(); };
+  ports.identity = [this]() { return identity_; };
   ports.listen_addrs = [this]() {
     std::vector<std::string> listen_addrs;
     // privacy Y2: the directory is readable by anyone — a narrower audience registers the PeerId only
@@ -1013,8 +1013,8 @@ OwnAccount::Ports ConversationsHub::OwnAccountPorts() {
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
   ports.initialized = [this]() { return IsInitialized(); };
   ports.messaging_ready = [this]() { return IsMessagingReady(); };
-  ports.identity = [this]() { return identity_.get(); };
-  ports.contacts = [this]() { return contacts_.get(); };
+  ports.identity = [this]() { return identity_; };
+  ports.contacts = [this]() { return contacts_; };
   ports.secrets = [this]() { return secrets_; };
   // Our own card is people's OwnCards, held by the orchestrator (messaging's): none before it is built.
   ports.own_cards = [this]() -> OwnCards* { return mesh_messaging_ ? &mesh_messaging_->OwnAccountCards() : nullptr; };
@@ -1030,7 +1030,7 @@ OwnAccount::Ports ConversationsHub::OwnAccountPorts() {
       mesh_messaging_->NudgeSiblings();
     }
   };
-  ports.peer_cards = [this]() { return peer_cards_.get(); };
+  ports.peer_cards = [this]() { return peer_cards_; };
   ports.system_device_name = [this]() { return config_.system_device_name; };
   ports.locker_sources = [this]() { return LockerSources(); };
   ports.take_grants = [this](const std::vector<AccountStateGrant>& grants, const bool look_up_keys) {
@@ -1044,8 +1044,8 @@ OwnAccount::Ports ConversationsHub::OwnAccountPorts() {
 KnownPeople::Ports ConversationsHub::KnownPeoplePorts() {
   KnownPeople::Ports ports;
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
-  ports.identity = [this]() { return identity_.get(); };
-  ports.contacts = [this]() { return contacts_.get(); };
+  ports.identity = [this]() { return identity_; };
+  ports.contacts = [this]() { return contacts_; };
   ports.account_keys = [this]() { return account_keys_.get(); };
   ports.directories = [this]() { return config_.directory; };
   ports.fetch_card = [this](const std::string& peer_id, const std::string& account_id,
@@ -1075,7 +1075,7 @@ void ConversationsHub::OpenContactCards() {
   own_account_.Open(data_dir_); // our own photo, when it was set on another device of the account
 }
 
-Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::string& profile_data_dir) {
+Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData& profile) {
   if (initialized_) {
     return {};
   }
@@ -1086,36 +1086,27 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
   config_ = settings;
   policy_ = settings.policy;
   PublishMeshConfig();
-  data_dir_ = profile_data_dir;
-  std::error_code ec;
-  std::filesystem::create_directories(data_dir_, ec);
-
-  profile_id_ = std::filesystem::path(data_dir_).filename().string();
-  if (profile_id_.empty()) {
-    profile_id_ = "default";
-  }
-
-  if (!open_stores_ || !open_content_index_) {
-    return Error("No storage for the profile's stores");
-  }
-  auto opened_stores = open_stores_(data_dir_, profile_id_);
-  if (!opened_stores) {
-    return opened_stores.error();
-  }
-  store_ = std::move(opened_stores->threads);
-  psk_store_ = std::move(opened_stores->peer_sessions);
-  control_lane_seen_ = std::move(opened_stores->control_lane_seen);
-  relay_grants_ = std::move(opened_stores->relay_grants);
-  group_roster_ = std::move(opened_stores->rosters);
-  invite_links_ = std::move(opened_stores->invite_links);
-  thread_prefs_ = std::move(opened_stores->thread_prefs);
-  thread_mentions_ = std::move(opened_stores->thread_mentions);
-  peer_card_rows_ = std::move(opened_stores->peer_cards);
-  content_ = std::make_shared<CasStore>(data_dir_, profile_id_, open_content_index_(data_dir_));
-  at_rest_ = std::move(opened_stores->at_rest);
-  profile_db_path_ = std::move(opened_stores->profile_db_path);
-  message_store_bytes_ = std::move(opened_stores->message_store_bytes);
-  contacts_ = std::make_unique<ContactsStore>(data_dir_);
+  // The profile's stores and data objects, opened by the session (CR029 move 2a): borrowed until Shutdown.
+  data_dir_ = profile.data_dir;
+  profile_id_ = profile.profile_id;
+  store_ = profile.threads.get();
+  psk_store_ = profile.peer_sessions.get();
+  control_lane_seen_ = profile.control_lane_seen.get();
+  relay_grants_ = profile.relay_grants.get();
+  group_roster_ = profile.rosters.get();
+  invite_links_ = profile.invite_links.get();
+  thread_prefs_ = profile.thread_prefs.get();
+  thread_mentions_ = profile.thread_mentions.get();
+  content_ = profile.content;
+  at_rest_ = profile.at_rest;
+  profile_db_path_ = profile.profile_db_path;
+  message_store_bytes_ = profile.message_store_bytes;
+  contacts_ = profile.contacts.get();
+  identity_ = profile.identity.get();
+  initiation_billing_ = profile.initiation_billing.get();
+  payment_promises_ = profile.payment_promises.get();
+  peer_cards_ = profile.peer_cards.get();
+  backend_data_dir_ = profile.backend_data_dir;
   // Contacts decide who may learn our address: republish on every change (any thread → UI).
   contacts_->SetOnChanged([this]() {
     AppRuntime::PostUI([this]() {
@@ -1135,18 +1126,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     }
   });
   PublishAddressDisclosure();
-  identity_ = std::make_unique<IdentityStore>(data_dir_, profile_id_);
-  backend_data_dir_ = settings.backend_id.empty()
-                          ? data_dir_
-                          : (std::filesystem::path(data_dir_) / "backends" / settings.backend_id).string();
-  if (!settings.backend_id.empty()) {
-    identity_->SetBackend(backend_data_dir_, settings.backend_id);
-  }
   OpenOurRelays(settings);
-  initiation_billing_ = std::make_unique<InitiationBillingStore>(data_dir_);
-  (void)initiation_billing_->Load();
-  payment_promises_ = std::make_unique<PaymentPromiseStore>(data_dir_);
-  (void)payment_promises_->Load();
 
   InstallOrgBackendClients(settings);
 
@@ -1172,11 +1152,11 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
   group_invite_gate_ = std::make_unique<GroupInviteGate>(InviterStandingFromContacts(*contacts_), *group_roster_);
   group_invite_gate_->SetInLiveCall(in_live_call_);
   directory_shadows_ = std::make_unique<DirectoryShadowCache>(relays_.Directory());
-  peer_labels_ = std::make_unique<PeerDisplayResolver>(
-      *contacts_, PeerDisplaySourcesFrom(*directory_shadows_, group_roster_.get()));
+  peer_labels_ =
+      std::make_unique<PeerDisplayResolver>(*contacts_, PeerDisplaySourcesFrom(*directory_shadows_, group_roster_));
   inbox_ = std::make_unique<InboxController>(*store_, *contacts_, *peer_labels_, directory_shadows_.get());
   inbox_->SetSystemControls(&system_controls_);
-  inbox_->SetThreadMentions(thread_mentions_.get());
+  inbox_->SetThreadMentions(thread_mentions_);
   directory_shadows_->SetOnUpdated([this]() {
     if (inbox_) {
       inbox_->NotifyThreadChanged();
@@ -1214,7 +1194,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
   }
 
   if (secrets_ != nullptr) {
-    secrets_->RegisterDekConsumer(identity_.get());
+    secrets_->RegisterDekConsumer(identity_);
     for (IDekConsumer* at_rest : at_rest_) {
       secrets_->RegisterDekConsumer(at_rest);
     }
@@ -1229,7 +1209,6 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     }
   }
   BindPricingFamilies();
-  peer_cards_ = std::make_unique<PeerCards>(*peer_card_rows_);
   // The account locker keeps how new each account's newest card is (a restored device refuses older ones).
   peer_cards_->SetOnNewerCard([this]() { own_account_.PublishAccountLockerSoon(); });
   account_keys_ =
@@ -1427,7 +1406,7 @@ void ConversationsHub::BuildMessagingObjects() {
   mesh_messaging_->SetOnRelayNotRegistered(
       [this]() { relays_.PostRelayRegistrationSignal(RelayRegistrationSignal::NotRegistered); });
   link_status_.NewSession(); // messaging is up: the 5 s clock for the first poll result starts now
-  mesh_messaging_->SetThreadMentions(thread_mentions_.get());
+  mesh_messaging_->SetThreadMentions(thread_mentions_);
   // Our device list changed: our address goes to our other devices too (M021).
   mesh_messaging_->SetOnOwnDevicesChanged([this]() { PublishAddressDisclosure(); });
   // A device with no link up is reached through the seed it is parked on (on the hub's thread).
@@ -1448,9 +1427,9 @@ void ConversationsHub::BuildMessagingObjects() {
   mesh_messaging_->SetProfileDataDir(data_dir_);
   WireOurRelays(); // the inboxes keep their cursors in the profile
   mesh_messaging_->SetContent(content_);
-  mesh_messaging_->SetControlLaneSeen(control_lane_seen_.get());
+  mesh_messaging_->SetControlLaneSeen(control_lane_seen_);
   mesh_messaging_->SetAddressDisclosure(&address_disclosure_);
-  mesh_messaging_->SetInitiationBillingStore(initiation_billing_.get());
+  mesh_messaging_->SetInitiationBillingStore(initiation_billing_);
   WireAttachmentDownloads();
   CleanStaleAttachmentFiles(); // once per start: staged sends older than a day, half-finished downloads
   group_membership_ = std::make_unique<GroupMembershipWorkflow>(*store_, *contacts_, *identity_, *group_roster_,
@@ -1467,7 +1446,7 @@ void ConversationsHub::BuildMessagingObjects() {
   BindCopyAskFamily();
   BindCardAskFamily();
   WireRelayGrants();
-  group_links_ = std::make_unique<GroupInviteLinkWorkflow>(*group_roster_, invite_links_.get(), *group_membership_,
+  group_links_ = std::make_unique<GroupInviteLinkWorkflow>(*group_roster_, invite_links_, *group_membership_,
                                                            *mesh_messaging_, *identity_);
   BindGroupLinkJoinFamily();
   // The account locker (OwnAccount's; what it keeps of groups, cards and grants is ours: LockerSources). The account's
@@ -2360,7 +2339,7 @@ void ConversationsHub::SendAttachmentAsync(const std::string& thread_id, Outgoin
 
   ChatAttachmentUploadOptions upload_opts;
   upload_opts.peer_client = mesh_messaging_ ? mesh_messaging_->PeerBlobClient() : nullptr;
-  upload_opts.contacts = contacts_.get();
+  upload_opts.contacts = contacts_;
   upload_opts.thread = active;
   upload_opts.thread_id = thread_id;
   upload_opts.max_plaintext_bytes = max_bytes;
@@ -2474,7 +2453,7 @@ void ConversationsHub::ResumeAttachmentNow(const std::string& thread_id, const s
 
   ChatAttachmentUploadOptions upload_opts;
   upload_opts.peer_client = mesh_messaging_ ? mesh_messaging_->PeerBlobClient() : nullptr;
-  upload_opts.contacts = contacts_.get();
+  upload_opts.contacts = contacts_;
   upload_opts.thread = *target;
   upload_opts.thread_id = thread_id;
   upload_opts.progress = LaneAwareProgress(std::move(progress));
@@ -2660,7 +2639,7 @@ void ConversationsHub::WireAttachmentDownloads() {
   attachment_downloads_->SetContent(content_);
   attachment_downloads_->SetLimits(CurrentAttachmentLimits());
   attachment_downloads_->SetTransferLane(&transfer_lane_);
-  attachment_downloads_->SetFetchDependencies(&Store(), contacts_.get(), identity_.get(),
+  attachment_downloads_->SetFetchDependencies(&Store(), contacts_, identity_,
                                               mesh_messaging_ ? mesh_messaging_->PeerBlobClient() : nullptr);
   attachment_downloads_->SetSuppressionStore(attachment_suppressions_.get());
   attachment_downloads_->SetDownloadPolicy(EffectiveAttachmentDownloadPolicy(
@@ -2838,7 +2817,7 @@ void ConversationsHub::WireRelayGrants() {
     return identity ? identity->account_id : std::string();
   });
   RelayGrantCoordinator& grants = mesh_messaging_->RelayGrants();
-  mesh_messaging_->SetRelayGrantStore(relay_grants_.get());
+  mesh_messaging_->SetRelayGrantStore(relay_grants_);
   grants.SetGrantedPeer([peers = grant_peers_.get()](const std::string& account) { return peers->Granted(account); });
   grants.SetBlockedPeer([peers = grant_peers_.get()](const std::string& account) { return peers->IsBlocked(account); });
   relays_.Clients().SetRelaySendHooks(grants.SendHooks());
@@ -2892,7 +2871,7 @@ void ConversationsHub::BindGroupLinkJoinFamily() {
     });
   };
   system_controls_.Bind(MakeGroupLinkJoinFamily(
-      [identity = identity_.get()]() -> std::optional<std::string> {
+      [identity = identity_]() -> std::optional<std::string> {
         auto account = identity->GetAccountId();
         if (!account || account->empty()) {
           return std::nullopt;
@@ -2941,7 +2920,7 @@ void ConversationsHub::BindCopyAskFamily() {
 void ConversationsHub::BindGroupRosterSyncFamily() {
   system_controls_.Bind(MakeGroupRosterSyncFamily(
       *group_roster_,
-      [identity = identity_.get()]() -> std::optional<std::string> {
+      [identity = identity_]() -> std::optional<std::string> {
         auto account = identity->GetAccountId();
         if (!account || account->empty()) {
           return std::nullopt;
@@ -2992,13 +2971,13 @@ void ConversationsHub::BindGroupRosterSyncFamily() {
 }
 
 void ConversationsHub::BindPricingFamilies() {
-  system_controls_.Bind(MakeInitiationBillingFamily(*initiation_billing_, [identity = identity_.get()]() -> int64_t {
+  system_controls_.Bind(MakeInitiationBillingFamily(*initiation_billing_, [identity = identity_]() -> int64_t {
     auto local = identity->Get();
     return local ? local->initiation_floor : 0;
   }));
   system_controls_.Bind(MakePaymentPromiseFamily(
       *payment_promises_,
-      [identity = identity_.get()]() -> std::optional<std::string> {
+      [identity = identity_]() -> std::optional<std::string> {
         auto account = identity->GetAccountId();
         if (!account || account->empty()) {
           return std::nullopt;
@@ -3387,7 +3366,7 @@ void ConversationsHub::UnregisterDekConsumers() {
       }
     }
     if (identity_) {
-      secrets_->UnregisterDekConsumer(identity_.get());
+      secrets_->UnregisterDekConsumer(identity_);
     }
     for (IDekConsumer* at_rest : at_rest_) {
       secrets_->UnregisterDekConsumer(at_rest);
@@ -3480,25 +3459,32 @@ void ConversationsHub::Shutdown() {
   group_links_.reset();
   group_membership_.reset();
   grant_peers_.reset();
-  relay_grants_.reset();
+  // The profile's stores and data objects are the session's (ProfileData): the hub lets go of each where it freed it
+  // when it owned them, and the session closes them, in this order, after this Shutdown.
+  relay_grants_ = nullptr;
   group_invite_gate_.reset();
-  group_roster_.reset();
-  invite_links_.reset();
-  thread_prefs_.reset();
+  if (group_roster_) {
+    group_roster_->SetOnChanged(nullptr); // the rosters outlive the hub's Shutdown now
+  }
+  group_roster_ = nullptr;
+  invite_links_ = nullptr;
+  thread_prefs_ = nullptr;
   if (inbox_) {
     inbox_->SetThreadMentions(nullptr);
   }
-  thread_mentions_.reset();
+  thread_mentions_ = nullptr;
   known_people_.Close(); // the contact page's Refresh, the contact cards, the profiles' refresh
   own_account_.Close();  // our own photo's sync
   UnwireCardReaders();
   account_keys_.reset();
-  peer_cards_.reset();
-  peer_card_rows_.reset();
+  if (peer_cards_) {
+    peer_cards_->SetOnNewerCard(nullptr); // the kept cards outlive the hub's Shutdown now
+  }
+  peer_cards_ = nullptr;
   if (attachment_downloads_) {
     attachment_downloads_->SetContent(nullptr); // a worker still running keeps its own reference
   }
-  content_.reset();
+  content_.reset(); // the hub's share; the session holds the store until it closes the profile
   // Participants free the rest (media engine, key and session stores) after DEK unregister above.
   for (HubParticipant* participant : ParticipantsDown()) {
     participant->OnShutdown();
@@ -3506,8 +3492,8 @@ void ConversationsHub::Shutdown() {
   if (mesh_owner_) {
     mesh_owner_->ClearMeshObjects();
   }
-  psk_store_.reset();
-  control_lane_seen_.reset();
+  psk_store_ = nullptr;
+  control_lane_seen_ = nullptr;
   inbox_.reset();
   peer_labels_.reset();
   directory_shadows_.reset();
@@ -3515,16 +3501,16 @@ void ConversationsHub::Shutdown() {
     mesh_owner_->StopDirectoryCache();
   }
   relays_.CloseClients(); // the pins' hooks too (a client in flight may hold them longer)
-  identity_.reset();
+  identity_ = nullptr;
   if (contacts_) {
     contacts_->SetOnChanged({});
   }
-  contacts_.reset();
-  store_.reset();
+  contacts_ = nullptr;
+  store_ = nullptr;
   at_rest_.clear();
   // The pricing stores go with the rest of the profile: nothing reads a closed profile's (a reset wipes its folder).
-  payment_promises_.reset();
-  initiation_billing_.reset();
+  payment_promises_ = nullptr;
+  initiation_billing_ = nullptr;
   signing_key_store_.Clear();
   kem_key_store_.Clear();
   messaging_ready_ = false;
@@ -3542,7 +3528,7 @@ IThreadLocalPrefsStore& ConversationsHub::ThreadPrefs() {
 }
 
 IThreadMentionsStore* ConversationsHub::ThreadMentions() {
-  return thread_mentions_.get();
+  return thread_mentions_;
 }
 
 MeshDeliveryOrchestrator& ConversationsHub::MeshMessaging() {
@@ -3574,7 +3560,7 @@ IdentityStore& ConversationsHub::Identity() {
 }
 
 IPeerSessionStore* ConversationsHub::PeerSessions() {
-  return psk_store_.get();
+  return psk_store_;
 }
 
 ProfileSecretsEngine* ConversationsHub::Secrets() {

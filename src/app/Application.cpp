@@ -583,7 +583,13 @@ void Application::ShutdownMessaging() {
   }
   {
     StartupPhase phase("Shutdown::ConversationsHub");
-    messaging_->Shutdown();
+    if (product_) {
+      product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
+    } else {
+      // The stack was leaked at a quit whose quiesce timed out (a second Shutdown, from the destructor): the hub shuts
+      // down as it always did here; the profile's stores stay leaked with the stack.
+      messaging_->Shutdown();
+    }
   }
   // Torn down for good: a registration reply the teardown dropped never comes, so what waited for it lets go now (the
   // update button, the renewal slot), whether or not the re-initialization below succeeds.
@@ -658,7 +664,7 @@ Roe<void> Application::ResetActiveProfile() {
   AttachBiometric();
   secrets_->RegisterDekConsumer(config_secrets_.get()); // Shutdown above dropped every consumer
 
-  if (auto hub = messaging_->Initialize(HubSettingsFor(config, new_profile_dir), new_profile_dir); !hub) {
+  if (auto hub = product_->OpenProfile(HubSettingsFor(config, new_profile_dir), new_profile_dir); !hub) {
     return hub.error();
   }
   WireHubCallbacks();
@@ -746,7 +752,7 @@ Roe<void> Application::ResetChatData() {
     return AppError::Storage(Err::Storage::Failed, "Failed to delete chat data: " + ec.message());
   }
 
-  if (auto hub = messaging_->Initialize(HubSettingsFor(config, profile_dir), profile_dir); !hub) {
+  if (auto hub = product_->OpenProfile(HubSettingsFor(config, profile_dir), profile_dir); !hub) {
     return hub.error();
   }
   WireHubCallbacks();
@@ -813,7 +819,7 @@ Roe<void> Application::StopMessagingForReset(const bool with_secrets) {
     ShutdownMessaging();
   } else if (messaging_ && messaging_->IsInitialized()) {
     StartupPhase phase("Shutdown::ConversationsHub");
-    messaging_->Shutdown();
+    product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close (before the chats' files go)
   }
   // Torn down for good: a registration reply the teardown dropped never comes, so what waited for it lets go now (the
   // update button, the renewal slot), whether or not the re-initialization below succeeds.

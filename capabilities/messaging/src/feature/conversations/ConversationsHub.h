@@ -56,6 +56,7 @@
 #include "feature/conversations/AgentInboundPorts.h"
 #include "feature/conversations/MessageRouter.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
+#include "feature/conversations/ProfileData.h"
 #include "feature/conversations/QueuedResend.h"
 #include "lib/net/BlobClient.h"
 #include "lib/net/BlobQuota.h"
@@ -108,8 +109,14 @@ class ProfileSecretsEngine;
  * App-only messaging composition root (also known as ConversationsCore).
  *
  * Ownership planes:
- * - **ConversationsCore (this class):** stores, inbox/P2P/groups/router, LAN mDNS, policy timers,
- *   N025 ephemeral-listen *execution* glue.
+ * - **ConversationsCore (this class):** inbox/P2P/groups/router, LAN mDNS, policy timers, N025 ephemeral-listen
+ *   *execution* glue.
+ * - **The profile's stores and data objects (`ProfileData`):** the app's profile session's (feature/product's
+ *   ProductStack, CR029 move 2a) — the thread store, peer sessions, rosters, prefs, mentions, invite links, relay
+ *   grants, kept cards, the content store, the address book, the identity, the pricing stores. The session opens them
+ *   before Initialize and closes them after Shutdown; the hub borrows them in between (raw pointers, a share of the
+ *   content store), hooks into them at Initialize and lets go of each at Shutdown where it once freed it. It frees
+ *   none of them.
  * - **Our relays (`relays_`):** delivery's `RelayAccess` (capability-repos CR029 move 2b) — the backend's clients, the
  *   relays this account uses and their identity pins, My relays and the push bindings. The hub owns it, answers its
  *   ports (a pin change re-issuing our card, messaging up, shutdown) and forwards the accessors it had.
@@ -124,15 +131,15 @@ class ProfileSecretsEngine;
  *   and forwards the calls it had.
  * - **The people we know (`known_people_`):** account's `KnownPeople` (CR029 2c; it does not reach OwnAccount) — our
  *   contacts and the peers whose cards we hold, kept fresh: the profiles' refresh and the contact page's Refresh, their
- *   photos, contact cards, the directory's lookup cards, where cards are asked. The hub owns it and the people's data
- *   it reads (the address book, the kept cards), answers its ports (the stores, the settings' directories, the
+ *   photos, contact cards, the directory's lookup cards, where cards are asked. The hub owns it, lends it the people's
+ *   data it reads (the address book, the kept cards: the profile session's), answers its ports (the stores, the settings' directories, the
  *   orchestrator's card fetch and routes, the pages' redraw) and forwards the calls it had.
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
  *   broadcast), owned and wired at the feature level (feature/product/ProductStack). The hub drives
- *   their lifecycle and lends them its stores and messaging; the neutral mesh objects are the mesh
- *   owner's (ProductMesh, CR018). It never names them.
+ *   their lifecycle and lends them messaging; the profile's stores are the session's (ProductStack gives them), the
+ *   neutral mesh objects the mesh owner's (ProductMesh, CR018). It never names them.
  *
  * UI/tools talk through ConversationsFacade / ports — not Hub accessors.
  * Profile secrets + identity DEK registration remain injected (`BindSecrets`).
@@ -183,8 +190,12 @@ public:
   ConversationsHub();
   ~ConversationsHub();
 
-  /** Core store/inbox/AI — profile vault unlock is separate (ProfileSecretsEngine). */
-  Roe<void> Initialize(const HubSettings& settings, const std::string& profile_data_dir);
+  /**
+   * Core inbox/AI on the profile's stores — profile vault unlock is separate (ProfileSecretsEngine). `profile`: opened
+   * by the app's profile session (ProfileData::Open), borrowed until Shutdown; it must outlive Shutdown.
+   */
+  Roe<void> Initialize(const HubSettings& settings, ProfileData& profile);
+  /** Lets go of the profile's stores (the session closes them after this). */
   void Shutdown();
   /**
    * Quit when the runtime teardown quiesce timed out: persist stores but free nothing
@@ -282,7 +293,7 @@ public:
   MeshDeliveryOrchestrator* MeshMessagingOrNull() { return mesh_messaging_.get(); }
   SystemControlRegistry& SystemControls() { return system_controls_; }
   /** The group rosters (from stores open to hub teardown; null outside that). */
-  IGroupRosterStore* GroupRosterOrNull() { return group_roster_.get(); }
+  IGroupRosterStore* GroupRosterOrNull() { return group_roster_; }
   std::string ProfileDbPath() const { return profile_db_path_; }
   /** The profile's content store (private and public objects; Me → Storage), from Initialize to teardown. */
   std::shared_ptr<CasStore> Content() const { return content_; }
@@ -583,8 +594,8 @@ public:
 
   /** P001: send `charge_required` and re-lock peer initiation billing. */
   Roe<void> SendChargeRequired(const std::string& peer_identity, std::optional<int64_t> floor_minor = std::nullopt);
-  InitiationBillingStore* InitiationBilling() const { return initiation_billing_.get(); }
-  PaymentPromiseStore* PaymentPromises() const { return payment_promises_.get(); }
+  InitiationBillingStore* InitiationBilling() const { return initiation_billing_; }
+  PaymentPromiseStore* PaymentPromises() const { return payment_promises_; }
 
   /** P002/P003: local signed payment-promise lifecycle (no settlement rails). */
   Roe<PaymentPromise> CreatePaymentPromiseOffer(const PaymentPromiseLifecycle::OfferParams& params);
@@ -647,11 +658,6 @@ public:
   void SetHost(Host host) { host_ = host; }
   /** The endpoints an empty config entry falls back to (the app's platform defaults); set before Initialize. */
   void SetBackendDefaults(BackendClientSet::Endpoints defaults) { relays_.SetDefaults(std::move(defaults)); }
-  /** Where the profile's stores come from (CR024): the app's storage, or a test's in-memory ones. */
-  void SetStorage(OpenProfileStores open) { open_stores_ = std::move(open); }
-  /** Opens the content index the profile's content store is built on (the app's storage, or a test's). */
-  using OpenContentIndex = std::function<std::unique_ptr<IObjectIndex>(const std::string& profile_data_dir)>;
-  void SetContentStorage(OpenContentIndex open) { open_content_index_ = std::move(open); }
   /**
    * G022: whether this device is in the live call `call_id` right now with `inviter` in it (the app's to say: calls
    * ride the hub, messaging never names them). A stranger's group invite made there may reach us. Set before
@@ -807,21 +813,19 @@ private:
   AgentInboundPorts agent_inbound_;
   ProfileSecretsEngine* secrets_ = nullptr;
 
-  // --- ConversationsCore stores / HTTP / inbox ---------------------------------
-  /** Opens the profile's stores (the app's storage); set before Initialize. */
-  OpenProfileStores open_stores_;
-  OpenContentIndex open_content_index_;
-  std::unique_ptr<IThreadStore> store_;
-  std::unique_ptr<ContactsStore> contacts_;
-  std::unique_ptr<IdentityStore> identity_;
-  std::unique_ptr<InitiationBillingStore> initiation_billing_;
-  std::unique_ptr<PaymentPromiseStore> payment_promises_;
+  // --- ConversationsCore stores (borrowed: the session's ProfileData) / HTTP / inbox -----------------
+  // From Initialize to Shutdown; null outside that (each is let go of at Shutdown where the hub once freed it).
+  IThreadStore* store_ = nullptr;
+  ContactsStore* contacts_ = nullptr;
+  IdentityStore* identity_ = nullptr;
+  InitiationBillingStore* initiation_billing_ = nullptr;
+  PaymentPromiseStore* payment_promises_ = nullptr;
   PeerSigningKeyStore signing_key_store_;
   PeerKemKeyStore kem_key_store_;
-  std::unique_ptr<IPeerSessionStore> psk_store_;
-  std::unique_ptr<IControlLaneSeenStore> control_lane_seen_;
+  IPeerSessionStore* psk_store_ = nullptr;
+  IControlLaneSeenStore* control_lane_seen_ = nullptr;
   /** The relay grants we hold and gave (MR005; profile.db). */
-  std::unique_ptr<IRelayGrantStore> relay_grants_;
+  IRelayGrantStore* relay_grants_ = nullptr;
   /** Who we give a grant: contacts not blocked, members of our groups. */
   std::unique_ptr<RelayGrantPeers> grant_peers_;
   /** Renews the grants in time (and issues missing ones) while messaging runs. */
@@ -878,24 +882,27 @@ private:
   std::function<void()> on_llm_token_renewed_;
   /** The stores encrypted at rest (the profile's data key goes to them). */
   std::vector<IDekConsumer*> at_rest_;
+  /** The profile's (copies: they stay after Shutdown, as they always did). */
   std::string profile_db_path_;
   std::function<uint64_t()> message_store_bytes_;
-  std::unique_ptr<IGroupRosterStore> group_roster_;
-  std::unique_ptr<IThreadLocalPrefsStore> thread_prefs_;
+  IGroupRosterStore* group_roster_ = nullptr;
+  IThreadLocalPrefsStore* thread_prefs_ = nullptr;
   /** Unread mentions of this account (G015 marker). */
-  std::unique_ptr<IThreadMentionsStore> thread_mentions_;
+  IThreadMentionsStore* thread_mentions_ = nullptr;
   std::unique_ptr<GroupInviteGate> group_invite_gate_;
   GroupInviteGate::InLiveCallFn in_live_call_;
   std::unique_ptr<DirectoryShadowCache> directory_shadows_;
   std::unique_ptr<PeerDisplayResolver> peer_labels_;
   std::unique_ptr<GroupMembershipWorkflow> group_membership_;
   /** The invite links this device made (G021); may be null (a test's stores). */
-  std::unique_ptr<IGroupInviteLinkStore> invite_links_;
+  IGroupInviteLinkStore* invite_links_ = nullptr;
   std::unique_ptr<GroupInviteLinkWorkflow> group_links_;
-  /** Account cards this device has checked and kept (profile.db). */
-  std::unique_ptr<IPeerCardStore> peer_card_rows_;
-  std::unique_ptr<PeerCards> peer_cards_;
-  /** The profile's content store, lent to attachments and the blob transport (they may outlive a teardown). */
+  /** Account cards this device has checked and kept (people's PeerCards over profile.db's rows). */
+  PeerCards* peer_cards_ = nullptr;
+  /**
+   * A share of the profile's content store (the session's), lent to attachments and the blob transport (they may
+   * outlive a teardown); dropped at Shutdown.
+   */
   std::shared_ptr<CasStore> content_;
   /** Peers' signing and KEM keys: kept cards, else the directory when one is configured. */
   std::unique_ptr<AccountKeyResolver> account_keys_;
@@ -957,8 +964,8 @@ private:
    * The people we know (account's KnownPeople, CR029 2c): contacts and the peers whose cards we hold, kept fresh. It
    * reads our relays (their directory, origins, pins and directory card hook): declared after them, so it goes before
    * them; their directory's card hook holds it from WireCardReaders to Shutdown's UnwireCardReaders. Nothing declared
-   * after it holds a reference into it; the people's data it reads (the address book, the kept cards) are declared
-   * before it and reset at Shutdown after its Close.
+   * after it holds a reference into it; the people's data it reads (the address book, the kept cards) are the profile
+   * session's, borrowed by pointers declared before it and let go of at Shutdown after its Close.
    */
   KnownPeople known_people_{relays_};
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */

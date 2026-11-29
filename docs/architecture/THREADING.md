@@ -276,6 +276,9 @@ RequestExit → HideWindow (<100ms close feel)
 → destroy hub / secrets / RmlUi / Backend::Shutdown
 ```
 
+`ShutdownMessaging` above is `ProductStack::CloseProfile`: the hub's `Shutdown` (it lets go of the profile's stores
+where it once freed them), then the profile session closes them (`ProfileData`, in that order), then the secrets.
+
 **Budgets:**
 - Window hide: immediate on `Backend::RequestExit` / start of `Application::Shutdown`
 - `CallDirectPath::PrepareForTeardown(0)`: abort + generation bump only (no sleep-spin)
@@ -295,8 +298,8 @@ Owners post raw `this` onto the worker pool, coordinator and UI mailbox, but tea
 | **Closed** | every queued / new post no-ops | dropped | end of the drain (success or budget) |
 
 - `QuiesceForTeardown` resumes paused pools, pumps the UI mailbox when called on the UI thread, and waits until no gated work is pending or running (its own enclosing task excepted). Returns **false** at the budget: work is still running — do not free what it may touch.
-- Quit (`Application::Shutdown`): 2 s budget (inside the 3 s watchdog). On false: `ConversationsHub::FlushForExit` and leak messaging until exit.
-- Profile reset: 10 s budget, then `ShutdownMessaging` and `ReopenAfterTeardown` before re-initializing. On false: reopen, `CancelShutdownRequest`, report "try again" — nothing freed.
+- Quit (`Application::Shutdown`): 2 s budget (inside the 3 s watchdog). On false: `ConversationsHub::FlushForExit` and leak messaging until exit (the whole `ProductStack`, the profile's stores with it).
+- Profile reset: 10 s budget, then `ShutdownMessaging` (the hub, then the profile's stores close: before the files are wiped) and `ReopenAfterTeardown` before re-initializing (`ProductStack::OpenProfile`: the stores, then the hub). On false: reopen, `CancelShutdownRequest`, report "try again" — nothing freed.
 - `ReopenAfterTeardown` bumps an epoch: posts and one-shot timers from before the quiesce stay dead; repeating timers resume (GUI timers must survive a reset — owners cancel their own).
 - `DrainWorkersThenUI` is a no-op once quiesced (the quiesce already drained). Otherwise it waits until every Critical / Normal worker task posted before it has **finished** — and what those tasks posted onto those lanes while they ran — then sits behind each owner thread → UI (pp-cpp-common v1.5.1; before, a marker task could run on a free pool thread beside an earlier task still running). Work posted after it began is not waited for, nor is the Background lane. From a worker task it does not wait for the calling task itself.
 - A post a mailbox drops unrun (stopped pool / owner) settles its gate count on destruction, so it cannot stall a later quiesce.

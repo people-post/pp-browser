@@ -68,6 +68,8 @@ public:
   void Shutdown();
 
   ConversationsHub& Conversations();
+  /** The profile session (Bootstrap opens the profile on it). */
+  ProductStack& Product() { return *product_; }
   /** App-owned profile vault / DEK service (Bootstrap initializes it). */
   ProfileSecretsEngine& Secrets();
   SessionStore& Store() { return store_; }
