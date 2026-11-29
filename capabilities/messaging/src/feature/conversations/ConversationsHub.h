@@ -11,6 +11,7 @@
 #include "lib/people/AccountStateCodec.h"
 #include "lib/net/HttpLockerClient.h"
 #include "feature/account/AccountLockerWorkflow.h"
+#include "feature/account/OwnAccount.h"
 #include "feature/account/ProviderRegistrations.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -102,7 +103,6 @@ namespace pbr {
 class IPeerSessionStore;
 class ProfileSecretsEngine;
 class ContactProfileRefresh;
-class OwnProfileIconSync;
 
 /**
  * App-only messaging composition root (also known as ConversationsCore).
@@ -117,6 +117,11 @@ class OwnProfileIconSync;
  *   PM014; today at our relays) — the preferred relay's registration and our other relays'. RelayAccess asks it
  *   (AccountRegistrations); the hub owns it, answers its ports (our card, the identity, messaging up, the locker) and
  *   forwards the registration calls it had.
+ * - **Our own account (`own_account_`):** account's `OwnAccount` (CR029 2c) — our card (its relays, re-issuing and
+ *   announcing it, getting it back from our relays), our devices (multi-device M021) and linking a device (M027), the
+ *   account locker and a restore from the recovery phrase (M023), our profile. The hub owns it, answers its ports (the
+ *   stores, the orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle)
+ *   and forwards the calls it had.
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
@@ -428,7 +433,7 @@ public:
   /** The master gave out a transfer code valid until `until_ms`: a device joining with it is kept (OwnCards). */
   void ExpectDeviceJoin(int64_t until_ms);
   /** The account locker (M023 s3): publish this account's state; fetch a seed's. Null until messaging is built. */
-  AccountLockerWorkflow* AccountLocker() { return account_locker_.get(); }
+  AccountLockerWorkflow* AccountLocker() { return own_account_.Locker(); }
   /** Publish the account locker (M023) once a burst of changes settles; no-op before messaging or without a seed. */
   void PublishAccountLockerSoon();
   /**
@@ -719,11 +724,6 @@ private:
   /** The kept cards' readers: the directory's lookup cards kept, a stranger's price read from its card. */
   void WireCardReaders();
   void UnwireCardReaders();
-  /**
-   * Our card's relay list: our relays, preferred first, each pinned and in force (MR007; OwnCards::SetRelays). True
-   * when it changed.
-   */
-  bool SetCardRelays();
   /** Our relays to messaging: the inboxes it polls, the sender, the origins (multi-relay R2), and registration. */
   void WireOurRelays();
   /** Where an account's stored card is asked: our relays, preferred first, then our other http directories. */
@@ -774,8 +774,6 @@ private:
   void ScheduleDirectoryHitIconFetch(const mesh::DirectoryHit& hit);
   void ScheduleContactIconFetch(const Contact& contact);
   void NotifyPeerIconsChanged();
-  /** After a locker sync: fetch our own photo when another device of the account set a new one (off the UI thread). */
-  void RefreshOwnProfileIconSoon();
   /** Blocking (a worker): refreshes one contact; true when a directory lookup was made. */
   bool RefreshContactProfileNow(const std::string& contact_id, bool force = false);
   void ContinueContactProfileSweep(std::shared_ptr<const std::vector<std::string>> contact_ids, size_t index);
@@ -836,35 +834,21 @@ private:
   ProviderRegistrations::Ports ProviderRegistrationsPorts();
   /** Initialize's step: the contact cards, the profile refresh and the contact page's Refresh, and their hooks. */
   void OpenContactCards();
-  /** BuildMessagingObjects' steps: what the account locker reads and takes, and My relays' hooks on the orchestrator. */
+  /**
+   * BuildMessagingObjects' steps: what the account locker reads and takes of the hub's layers (groups, card floors,
+   * relay grants; OwnAccount adds ours), and My relays' hooks on the orchestrator.
+   */
   AccountLockerWorkflow::Sources LockerSources();
   void WireMyRelaysHooks();
   /** Shutdown's steps: the orchestrator's and the inbox's hooks into the hub go; the DEK consumers are unregistered. */
   void UnhookMessaging();
   void UnregisterDekConsumers();
-  /** Our card re-issued with what changed, sent to our contacts and siblings, and to our relays. Blocks (a worker). */
-  void ReissueAndAnnounceCard();
-  /**
-   * BuildMessagingObjects' step: a device without a card of its own gets it back from our relays' directories (our
-   * relays, preferred first, then the org's; a relay not answering to its address is not asked, MR008).
-   */
-  void WireOwnCardRecovery();
-  /** Asks our relays' directories for `account_id`'s stored card (blocks: a worker). */
-  OwnCardAnswers AskOurRelaysForOwnCard(const std::string& account_id) const;
-  /** The network back, the app in front (any thread): a card of ours still to get back is asked for now. */
-  void RetryOwnCardRecoverySoon();
-  void NotifyOwnDevicesChanged();
-  std::mutex own_devices_changed_mu_;
-  std::function<void()> on_own_devices_changed_;
-  std::function<void()> device_removed_watch_;
+  /** OwnAccount's ports: what of the hub (the stores, our own card and its sends, the locker, the lifecycle) it reads. */
+  OwnAccount::Ports OwnAccountPorts();
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
-  std::mutex account_sync_result_mu_;
-  std::function<void(AccountSyncResult)> on_account_sync_result_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
   MyRelaysWorkflow::Ports MyRelaysPorts();
-  /** This device is the account's main one (or the account has no card yet). */
-  bool IsMainDevice();
   /**
    * Runs `task` on the hub's thread (UI) and waits for it; inline when already there. False when it was not taken
    * within 10 s, or before the hub shuts down: it then never runs.
@@ -909,17 +893,9 @@ private:
   std::shared_ptr<CasStore> content_;
   /** Peers' signing and KEM keys: kept cards, else the directory when one is configured. */
   std::unique_ptr<AccountKeyResolver> account_keys_;
-  /** Our card as our relays keep it, for a device just linked: kept, its nickname and floor this device's (M027). */
-  Roe<void> KeepLinkedAccountCard(const AccountCard& card);
-  /** Our preferred relay, for a link reply: none when it is the deployment's (the new device knows that one). */
-  std::optional<RelayAddress> LinkRelayHint() const;
-  /** The new device's one-time link key while it waits for the reply (M027). */
-  LinkOffer link_offer_;
   /** Contacts passed hand to hand (contact cards). */
   std::unique_ptr<ContactCardExchange> contact_cards_;
   std::unique_ptr<ContactProfileRefresh> contact_profile_refresh_;
-  /** Our own photo when it was set on another device of the account (after a locker sync). */
-  std::unique_ptr<OwnProfileIconSync> own_icon_sync_;
   std::unique_ptr<ContactRefreshWorkflow> contact_refresh_;
   std::unique_ptr<InboxController> inbox_;
   std::unique_ptr<AttachmentSuppressionStore> attachment_suppressions_;
@@ -977,8 +953,12 @@ private:
    * it): declared right after it, so it goes just before it.
    */
   ProviderRegistrations registrations_{relays_};
-  /** The account locker (M023) on the backend's locker client (declared after the clients: goes first). */
-  std::unique_ptr<AccountLockerWorkflow> account_locker_;
+  /**
+   * Our own account (account's OwnAccount, CR029 2c): our card, our devices and linking, the account locker (M023, on
+   * the backend's locker client) and a restore, our profile. It reads our relays and asks the registrations: declared
+   * after both, so it (and the locker) goes before them; the hub answers its ports and forwards to it.
+   */
+  OwnAccount own_account_{relays_, registrations_};
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */
   std::mutex tap_resends_mu_;
   std::set<std::string> tap_resends_;
@@ -1041,43 +1021,16 @@ private:
    */
   void WatchMeshLaneTurns();
   std::atomic<bool> shutdown_requested_{false};
-  /** What a restore brought back, until messaging is up to apply it. */
-  struct PendingRestore {
-    std::vector<AccountStateGroup> groups;
-    std::vector<AccountCardFloor> card_floors;
-    /** The grants given to the account (MR005): taken before the announce below, so its sends carry them. */
-    std::vector<AccountStateGrant> grants;
-    /** Tell the contacts this device's card (the restored phone is a new device of the account). */
-    bool announce = false;
-  };
-  std::mutex restored_mutex_;
-  PendingRestore restored_;
-  /** What a restore brought back beyond the account: applied now, or once messaging is up. */
-  void QueueRestoredState(AccountStateExtras extras);
-  /** Our relays for the account locker, with the issue time of the card that lists them. Any thread. */
-  AccountStateRelays LockerRelays() const;
-  /**
-   * The restored grants into the grant store (blocking: each is checked against its grantor's key), then, after a
-   * restore, each contact hears this device's card on the control lane, so its next message opens a session with this
-   * device (carrying its own card) instead of going to the account's earlier device. Both are taken under one lock: a
-   * second run finds neither. Worker.
-   */
-  void ApplyRestoredGrantsThenAnnounce();
   /** Grants the locker carried (a sync, a restore) into the grant store, each checked (RelayGrantCoordinator). Worker. */
   void TakeLockerGrants(const std::vector<AccountStateGrant>& grants, bool look_up_keys);
-  static constexpr int64_t kLockerPublishDelayMs = 5 * 1000;
   /** How often the locker is synced while running (another device's contact edits arrive this way). */
   static constexpr int64_t kLockerSyncIntervalMs = 10 * 60 * 1000;
   uint64_t locker_sync_timer_id_ = 0;
-  std::atomic<bool> locker_publish_queued_{false};
-  /** Before anything is received: no card older than the newest the locker knew speaks for its account. */
-  void ApplyRestoredCardFloors();
-  /** Recreate the groups a restore brought back, then check the members of every group still checking. */
+  /**
+   * Recreate the groups a restore brought back (OwnAccount keeps them), then check the members of every group still
+   * checking.
+   */
   void ResumeGroupRosterChecks();
-  /** Our newest card to every contact (the control lane's device_list notice): after a restore, a revoke. */
-  void AnnounceOwnDevicesToContacts();
-  /** After the list changed here: sync the account locker (it brings the contacts), then announce to them. */
-  void SyncLockerThenAnnounceOwnDevices();
   uint64_t hub_policy_timer_id_ = 0;
   /** True while StartEphemeralListenAsync is in flight (avoid duplicate starts from UI tick). */
   bool mobile_ephemeral_start_inflight_ = false;
