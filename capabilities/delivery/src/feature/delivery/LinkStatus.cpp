@@ -11,6 +11,11 @@ void LinkStatus::SetPorts(Ports ports) {
   ports_ = std::move(ports);
 }
 
+bool LinkStatus::RelayHealthBound() const {
+  std::lock_guard lock(mu_);
+  return static_cast<bool>(ports_.reset_relay_health);
+}
+
 void LinkStatus::SetOnChanged(std::function<void(State)> callback) {
   std::lock_guard lock(mu_);
   on_changed_ = std::move(callback);
