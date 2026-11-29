@@ -65,7 +65,7 @@ GROUPS: dict[str, list[str]] = {
     "net": ["lib/net", "domain/registration"],
     # The records plane's content (CR029): the file reference messages and posts carry, the content store, the
     # attachment cipher and the relay-file transfer. Below delivery, messaging and posts alike.
-    "content": ["lib/content", "common/content"],
+    "content": ["lib/content", "common/content", "domain/content"],
     # Public posts (CR009, amended by CR029). Never above messaging.
     "social": ["lib/posts"],
     # Secure delivery (CR020): sessions, envelopes and their codecs, the control lane, the outbox, the relay's

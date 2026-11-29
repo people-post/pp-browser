@@ -6,8 +6,8 @@ hash — the attachment content cipher (`AttachmentContentCipher`) and the relay
 below delivery (whose message codec carries the reference), messaging (attachments) and posts (their media) alike. Chat's attachment policy (views, suppression, the RAM
 cache) stays messaging's.
 
-**Paths** (under this folder; includes read as before, e.g. `"lib/content/…"`): [`src/lib/content/`](../src/lib/content/), [`src/common/content/`](../src/common/content/).
-Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (`pp_content_common`, headers only; `pp_lib_content`, and `pp_lib_content_testing` with the
+**Paths** (under this folder; includes read as before, e.g. `"lib/content/…"`): [`src/lib/content/`](../src/lib/content/), [`src/common/content/`](../src/common/content/), [`src/domain/content/`](../src/domain/content/) (relay files, the large-transfer lanes, the transfer metric).
+Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (`pp_content_common`, headers only; `pp_lib_content`; `pp_domain_content`; and `pp_lib_content_testing` with the
 index in memory for tests); its tests carry the CTest label `capability:content`.
 
 **Below it:** people, net and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),

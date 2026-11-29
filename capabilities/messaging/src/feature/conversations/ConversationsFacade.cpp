@@ -3,7 +3,7 @@
 #include "foundation/crypto/DataKeyVault.h"
 #include "foundation/crypto/ProfileSecretsEngine.h"
 #include "feature/conversations/GroupMentions.h"
-#include "domain/attachments/AttachmentMetrics.h"
+#include "domain/content/AttachmentMetrics.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/Utilities.h"
 

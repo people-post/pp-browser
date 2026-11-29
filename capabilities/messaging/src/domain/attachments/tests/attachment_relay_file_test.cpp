@@ -4,7 +4,7 @@
 #include "domain/attachments/AttachmentClient.h"
 #include "domain/attachments/AttachmentFetch.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
-#include "domain/attachments/RelayFileUrl.h"
+#include "domain/content/RelayFileUrl.h"
 
 #include "common/Logger.h"
 #include "common/Utilities.h"

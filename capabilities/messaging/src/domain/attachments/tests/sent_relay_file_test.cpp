@@ -40,43 +40,16 @@ RelayFileListResult Files(const std::vector<std::string>& blob_ids) {
   return listed;
 }
 
-// R6: the relay's own `expires_at` decides for a file it lists (the token lasts 7 days / 10 downloads,
-// WIRE_SCHEMAS.md), not our guess from the send time.
-TEST(SentRelayFileTest, AListedFileIsGoneOnceItsExpiryHasPassed) {
-  RelayFileListResult ours = Files({kBlobId});
-  ours.files[0].expires_at = "2001-09-09T01:46:40Z"; // 1'000'000'000'000 ms
-  const int64_t expires_ms = 1'000'000'000'000;
-  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), expires_ms - kRelayFileLifetimeMs * 3, expires_ms - 1, &ours))
-      << "listed and not expired: kept, however long ago it was sent";
-  EXPECT_TRUE(SentRelayFileGone(Payload(Link(kBlobId)), expires_ms - 1000, expires_ms, &ours)) << "its expiry passed";
-  ours.files[0].expires_at.clear();
-  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + kRelayFileLifetimeMs * 2, &ours))
-      << "listed with no expiry stated: kept";
+// The message's own link decides (content's RelayFileGone has the cases).
+TEST(SentRelayFileTest, AnAttachmentIsCheckedByItsLink) {
+  const RelayFileListResult others = Files({"other"});
+  EXPECT_TRUE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + 60'000, &others))
+      << "deleted from our files";
+  const RelayFileListResult ours = Files({kBlobId});
+  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + 60'000, &ours)) << "still on the server";
 }
 
-TEST(SentRelayFileTest, OnTheServerStillIsNotGone) {
-  const RelayFileListResult ours = Files({"other", kBlobId});
-  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + 60'000, &ours));
-}
-
-TEST(SentRelayFileTest, DeletedFromOurFilesIsGone) {
-  const RelayFileListResult ours = Files({"other"});
-  EXPECT_TRUE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + 60'000, &ours)) << "Me > Storage freed it";
-}
-
-TEST(SentRelayFileTest, PastTheRelaysFileLifetimeIsGone) {
-  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + kRelayFileLifetimeMs, nullptr));
-  EXPECT_TRUE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + kRelayFileLifetimeMs + 1, nullptr));
-}
-
-TEST(SentRelayFileTest, WhatCannotBeToldIsNotGone) {
-  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + 1, nullptr)) << "no listing (offline)";
-  RelayFileListResult full;
-  for (size_t i = 0; i < kRelayFileListCap; ++i) {
-    full.files.push_back(RelayFileRecord{.blob_id = "f" + std::to_string(i)});
-  }
-  EXPECT_FALSE(SentRelayFileGone(Payload(Link(kBlobId)), kSentAt, kSentAt + 1, &full))
-      << "a full list may leave it out";
+TEST(SentRelayFileTest, WhatIsNotARelayFileIsNotGone) {
   const RelayFileListResult none = Files({});
   EXPECT_FALSE(SentRelayFileGone(Payload(""), kSentAt, kSentAt + kRelayFileLifetimeMs * 2, &none))
       << "a direct push carried it: no server copy to lose";

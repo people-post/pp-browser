@@ -12,4 +12,5 @@ target_include_directories(pp_content_common INTERFACE ${PP_BROWSER_CAPABILITY_S
 # Its index lives in the profile's SQLite (the app's storage, CR024), which headless configures do not build.
 if(NOT PP_BROWSER_HEADLESS)
   add_subdirectory(src/lib/content)
+  add_subdirectory(src/domain/content)
 endif()
