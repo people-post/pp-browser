@@ -20,6 +20,7 @@
 #include "common/Module.h"
 #include "feature/conversations/ContactActionDispatcher.h"
 #include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/conversations/PeopleSearch.h"
 #include "domain/peers/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/MeshConnectivityWiring.h"
@@ -297,6 +298,8 @@ public:
   Roe<ThreadMessage> ShareContact(const std::string& thread_id, const std::string& contact_id);
   /** False when no HTTP directory provider is configured (Directory() must not be called then). */
   bool HasDirectory() const { return relays_.HasDirectory(); }
+  /** What the people search reads (PeopleSearch): the directory when one is configured, our identities. */
+  PeopleSearchSources PeopleSearch() { return {HasDirectory() ? &Directory() : nullptr, &Identity()}; }
   DirectoryShadowCache& DirectoryShadows();
   PeerDisplayResolver& PeerLabels();
   /**

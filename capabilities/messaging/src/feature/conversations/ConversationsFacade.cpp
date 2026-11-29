@@ -1492,7 +1492,7 @@ bool ConversationsFacade::IsHelpNetworkEnabled() {
 // --- Messaging tools helpers ------------------------------------------------
 
 Roe<std::vector<mesh::DirectoryHit>> ConversationsFacade::SearchPeople(const std::string& query) {
-  return SearchDirectoryPeople(hub_, query);
+  return SearchDirectoryPeople(hub_.PeopleSearch(), query);
 }
 
 Roe<std::vector<Contact>> ConversationsFacade::SearchLocalContacts(const std::string& query) {

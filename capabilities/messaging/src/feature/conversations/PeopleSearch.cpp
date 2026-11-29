@@ -3,22 +3,23 @@
 #include "common/Utilities.h"
 #include "common/directory/PeopleDiscoveryBlocks.h"
 #include "lib/people/DirectoryHitRank.h"
+#include "lib/people/IdentityStore.h"
 #include "lib/people/PeopleLookupFailure.h"
-#include "feature/conversations/ConversationsHub.h"
 
 #include <unordered_set>
 
 namespace pbr {
 
-Roe<std::vector<mesh::DirectoryHit>> SearchDirectoryPeople(ConversationsHub& hub, const std::string& query) {
-  if (!hub.HasDirectory()) {
+Roe<std::vector<mesh::DirectoryHit>> SearchDirectoryPeople(const PeopleSearchSources& sources,
+                                                           const std::string& query) {
+  if (sources.directory == nullptr) {
     return Error("Directory not configured");
   }
   std::vector<mesh::DirectoryHit> hits;
   bool searched_exact = false;
   if (const std::optional<std::string> exact_id = NormalizeExactPeopleId(query)) {
     const std::string& id = *exact_id;
-    auto hit = hub.Directory().LookupByAccount(id);
+    auto hit = sources.directory->LookupByAccount(id);
     if (hit) {
       hits.push_back(*hit);
       searched_exact = true;
@@ -31,7 +32,7 @@ Roe<std::vector<mesh::DirectoryHit>> SearchDirectoryPeople(ConversationsHub& hub
     }
   }
   if (!searched_exact && hits.empty()) {
-    auto found = hub.Directory().SearchPeople(query);
+    auto found = sources.directory->SearchPeople(query);
     if (!found) {
       return found.error();
     }
@@ -40,8 +41,10 @@ Roe<std::vector<mesh::DirectoryHit>> SearchDirectoryPeople(ConversationsHub& hub
   }
 
   std::unordered_set<std::string> self_ids;
-  if (auto identity = hub.Identity().Get()) {
-    self_ids = SelfIdentityValuesFromLocal(*identity);
+  if (sources.identity != nullptr) {
+    if (auto identity = sources.identity->Get()) {
+      self_ids = SelfIdentityValuesFromLocal(*identity);
+    }
   }
   if (self_ids.empty()) {
     return hits;

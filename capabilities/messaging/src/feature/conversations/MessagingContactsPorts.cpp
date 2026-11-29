@@ -20,7 +20,7 @@ MessagingContactsPorts MakeMessagingContactsPorts(ConversationsHub& hub) {
   ports.search_contacts = [&hub](const std::string& query) { return hub.Contacts().SearchLocal(query); };
   ports.get_contact = [&hub](const std::string& contact_id) { return hub.Contacts().Get(contact_id); };
   ports.upsert_contact = [&hub](const Contact& contact) { return hub.Contacts().Upsert(contact); };
-  ports.search_people = [&hub](const std::string& query) { return SearchDirectoryPeople(hub, query); };
+  ports.search_people = [&hub](const std::string& query) { return SearchDirectoryPeople(hub.PeopleSearch(), query); };
   ports.add_contact_from_directory_hit = [&hub](const mesh::DirectoryHit& hit) {
     return hub.Contacts().AddFromDirectoryHit(hit);
   };
