@@ -116,8 +116,7 @@ protected:
 
   enum class Where { Pushed, Server, Gone };
   /** A 2000-byte file in t1 from `sender`: already pushed to this device, served at `/name`, or gone (404). */
-  ThreadMessage File(const std::string& name, const std::string& sender, const Where where,
-                     ContentRef* fields_out) {
+  ThreadMessage File(const std::string& name, const std::string& sender, const Where where, ContentRef* fields_out) {
     std::vector<uint8_t> plain(2'000, 0x21);
     for (size_t i = 0; i < name.size(); ++i) {
       plain[i] = static_cast<uint8_t>(name[i]);
@@ -144,8 +143,7 @@ protected:
     return message;
   }
   /** Nothing that names the file, the chat, the sender or where it lives. */
-  static void ExpectNothingIdentifying(const std::string& line, const ContentRef& fields,
-                                       const std::string& sender) {
+  static void ExpectNothingIdentifying(const std::string& line, const ContentRef& fields, const std::string& sender) {
     EXPECT_EQ(line.find(fields.filename), std::string::npos) << line;
     EXPECT_EQ(line.find(AttachmentHashHex(fields.content_hash).substr(0, 8)), std::string::npos) << line;
     EXPECT_EQ(line.find("t1"), std::string::npos) << line;
