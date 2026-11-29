@@ -147,5 +147,32 @@ TEST_F(ScreenProtectionSwitchTest, AStoredValueIsNotTheBuildsDefault) {
   EXPECT_EQ(ScreenProtectionOnFrom(store)(), !kScreenProtectionDefault);
 }
 
+// The switch must show what protection reads (the store), also when the save did not happen.
+TEST_F(ScreenProtectionSwitchTest, AFailedSaveLeavesTheSwitchShowingTheValueInForce) {
+  const std::filesystem::path blocker = dir / "not-a-directory";
+  std::ofstream(blocker).put('x'); // a file where the profile directory should be: the save cannot succeed
+  BootstrapResult bootstrap;
+  bootstrap.profile_data_dir = (blocker / "profile").string();
+  bootstrap.profile_prefs.screen_protection = true;
+  SessionStore failing;
+  failing.Initialize(std::move(bootstrap));
+  commands.session_store = [&failing]() -> SessionStore& { return failing; };
+  settings.BindCommands(commands);
+
+  Tap();
+  EXPECT_TRUE(failing.Snapshot().profile_prefs.screen_protection) << "the store kept the old value";
+  EXPECT_EQ(std::string(host().UiState().screen_protection.c_str()), "on") << "the switch shows it, not the tap";
+  Tap();
+  EXPECT_EQ(std::string(host().UiState().screen_protection.c_str()), "on");
+}
+
+TEST_F(ScreenProtectionSwitchTest, ATapWhileSavingIsHeldBackLeavesTheSwitchShowingTheValueInForce) {
+  UiEditSession::Instance().BeginRemount(); // MarkSectionDirty / FlushSection do nothing meanwhile
+  Tap();
+  UiEditSession::Instance().EndRemount();
+  EXPECT_TRUE(store.Snapshot().profile_prefs.screen_protection);
+  EXPECT_EQ(std::string(host().UiState().screen_protection.c_str()), "on");
+}
+
 } // namespace
 } // namespace pbr

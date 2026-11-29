@@ -152,9 +152,10 @@ if(PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL "")
   add_compile_definitions(PP_BROWSER_DEV_TOOLS=1)
 endif()
 
-# Local developer builds only (P012, projects/privacy/DECISIONS.md): Screen protection starts off for a profile that never
-# saved the switch, so the PIN screens can be screenshotted while developing. Never pass it from CI or the release
-# scripts: scripts/check/check_dev_only_options.sh fails when .github/workflows, scripts/platform or Gradle name it.
+# Local developer builds only (P012, projects/privacy/DECISIONS.md): Screen protection starts off for a profile that is first
+# opened by such a build, so the PIN screens can be screenshotted while developing. Never pass it from CI or the release
+# scripts. scripts/check/check_dev_only_options.sh fails when .github/workflows, scripts/platform or Gradle name it, but
+# CI does not run it yet (that needs a line in the lint job of .github/workflows/build.yml): until then it is a manual check.
 option(PP_BROWSER_DEV_SCREEN_PROTECTION_OFF "Local developer builds: screen protection starts off" OFF)
 if(PP_BROWSER_DEV_SCREEN_PROTECTION_OFF)
   add_compile_definitions(PP_BROWSER_DEV_SCREEN_PROTECTION_OFF=1)

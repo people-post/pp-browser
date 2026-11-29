@@ -2521,6 +2521,10 @@ void SettingsController::ToggleScreenProtection() {
   MarkSectionDirty("profile", /*show_toast=*/false);
   // Saved now, not after the debounce: the next frame and the next launch both read the stored value (P012).
   FlushSection("profile", /*show_toast=*/false);
+  // The switch shows what is in force: a save that failed or was held back leaves the store (which protection reads)
+  // with the old value, and the switch goes back to it (a failure was already reported by FlushSection).
+  bindings_.screen_protection = Store().Snapshot().profile_prefs.screen_protection ? "on" : "off";
+  PullBindingsToUiState();
   DirtyAll();
 }
 
