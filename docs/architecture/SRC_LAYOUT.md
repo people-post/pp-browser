@@ -95,7 +95,7 @@ product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node
 | net | `lib/net`, `domain/registration` |
 | content | `lib/content`, `common/content` — the file reference (`ContentRef`), the content store, the attachment cipher and the relay-file transfer, on the records plane below delivery (CR029) |
 | social | `lib/posts` |
-| delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery`, `feature/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020); our relays (CR029 move 2b) |
+| delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery`, `feature/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020); our relays, the sends and our relay inboxes (CR029 move 2b) |
 | pricing | `lib/pricing` |
 | media | `lib/media`, `common/media_engine` — devices (`MediaDeviceArbiter`), hardware codecs, the media engine (`MediaEngine`) every realtime feature runs on (CR023 step 2) |
 | messaging | `lib/messaging`, `lib/voice`, `domain/attachments`, `feature/conversations` — chat: stores, inbox, groups, attachments, history, the hub; voice messages |
@@ -269,7 +269,7 @@ Module map, dependency rules, and test placement: [`src/feature/README.md`](../.
 | Path | Contents |
 |------|----------|
 | `feature/settings/` | Settings apply logic (no conversations/gui deps) |
-| `feature/delivery/` | Delivery's feature level (`pp_feature_delivery`, CR029 move 2b): `OurRelays` — the backend's clients, My relays (`MyRelaysWorkflow`), the relays' identity pins, our registrations on the other relays, the push bindings (`PushDeviceCoordinator`); the conversations hub owns it and fills its ports |
+| `feature/delivery/` | Delivery's feature level (`pp_feature_delivery`, CR029 move 2b): `OurRelays` — the backend's clients, My relays (`MyRelaysWorkflow`), the relays' identity pins, our registrations on the other relays, the push bindings (`PushDeviceCoordinator`); the conversations hub owns it and fills its ports. `DeliveryHost` — the outbox, the control lane, relay grants, recipients' relays, our relay inboxes' polls and the preferred relay's health; messaging's `MeshDeliveryOrchestrator` owns it and fills its ports (the transports, the receive pipeline, a send's outcome on its row) |
 | `feature/conversations/` | Conversations hub, chat on delivery (the transport bundle `PeerTransports`, chat history over the mesh); never includes calls / broadcast / call_media — they ride the hub as `HubParticipant`s |
 | `feature/presenters/` | The app's headless presenters (`pp_feature_presenters`, CR019): `ChatPresenter`, `CallPresenter` and their text (`SessionListText`, `SessionMenu`, `GroupEventText`); only app/ and gui/ include them |
 | `feature/product/` | `ProductStack` (`pp_feature_product`): owns the mesh (`ProductMesh`, built for the profile's role over `domain/node`, lent to the hub as its `HubMeshOwner`) and the hub, and registers calls (`CallsParticipant`) and broadcast (`BroadcastParticipant`) on it; where messaging meets AI (`MessagingTools`) and the people picker (`MessagingPeoplePickerPorts`); only app/ and gui/ include it |
