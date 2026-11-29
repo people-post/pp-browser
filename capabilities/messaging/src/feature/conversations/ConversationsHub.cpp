@@ -982,7 +982,7 @@ void ConversationsHub::RegisterMeshDirectoryEndpoints() {
   if (!mesh_messaging_ || !mesh_owner_ || !mesh_owner_->HasDirectoryCache()) {
     return;
   }
-  mesh_messaging_->Reach().RegisterNodeEndpoints(DirectoryNodes());
+  mesh_messaging_->Peers().RegisterNodeEndpoints(DirectoryNodes());
 }
 
 void ConversationsHub::RegisterDhtBootstrapEndpoints() {
@@ -990,7 +990,7 @@ void ConversationsHub::RegisterDhtBootstrapEndpoints() {
     return;
   }
   // Which seeds (the directory's nodes, then the config's: EffectiveBootstrapPeers) is ours; delivery books them.
-  mesh_messaging_->Reach().RegisterBootstrapPeers(EffectiveBootstrapPeers(config_.mesh, DirectoryNodes()));
+  mesh_messaging_->Peers().RegisterBootstrapPeers(EffectiveBootstrapPeers(config_.mesh, DirectoryNodes()));
   RegisterMeshDirectoryEndpoints();
 }
 
@@ -998,7 +998,7 @@ void ConversationsHub::ApplyDhtFindPeerResult(const std::string& peer_id, const 
   if (!mesh_messaging_ || peer_id.empty()) {
     return;
   }
-  mesh_messaging_->Reach().RegisterRankedEndpoints(peer_id, record.multiaddrs);
+  mesh_messaging_->Peers().RegisterRankedEndpoints(peer_id, record.multiaddrs);
 }
 
 void ConversationsHub::ConfigureMeshQueries() {

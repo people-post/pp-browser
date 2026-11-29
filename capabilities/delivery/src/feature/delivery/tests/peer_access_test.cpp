@@ -1,7 +1,7 @@
-// Reaching peers directly (PeerReach): the transports go on the links behind the disclosure gate and come off them,
+// Reaching peers directly (PeerAccess): the transports go on the links behind the disclosure gate and come off them,
 // where peers listen reaches the dial book (ranked, undialable hosts dropped, ADP lists at once), and warming a link is
 // a task on the io lane that does nothing once the links are gone (#816).
-#include "feature/delivery/PeerReach.h"
+#include "feature/delivery/PeerAccess.h"
 
 #include "lib/people/ContactTypes.h"
 #include "mesh/reachability/Reachability.h"
@@ -95,7 +95,7 @@ Addrs Ranked(const Addrs& addrs) {
 TEST(PeerReachTest, TheTransportsRideTheGatedLinksAndComeOffThem) {
   RecordingLinks links;
   mesh::AddressDisclosureGate gate;
-  PeerReach reach;
+  PeerAccess reach;
   reach.SetAddressDisclosure(&gate);
   EXPECT_FALSE(reach.Attached());
   EXPECT_EQ(reach.PeopleLinks(), nullptr);
@@ -120,7 +120,7 @@ TEST(PeerReachTest, TheTransportsRideTheGatedLinksAndComeOffThem) {
 
 TEST(PeerReachTest, WithNoGateThePeopleLinksAreThePlainOnesAndNoLinksIsNoAttach) {
   RecordingLinks links; // first: the links outlive what is attached to them, as the mesh does
-  PeerReach reach;
+  PeerAccess reach;
   EXPECT_FALSE(reach.Attach(nullptr));
   EXPECT_FALSE(reach.Attached());
   ASSERT_TRUE(reach.Attach(&links));
@@ -130,7 +130,7 @@ TEST(PeerReachTest, WithNoGateThePeopleLinksAreThePlainOnesAndNoLinksIsNoAttach)
 TEST(PeerReachTest, ReachAndLinkAreTheDirectChatsAndNothingWhileDetached) {
   RecordingLinks links;
   links.connected.insert("12D3KooWBob");
-  PeerReach reach;
+  PeerAccess reach;
   EXPECT_FALSE(reach.Reaches("12D3KooWBob"));
   EXPECT_FALSE(reach.LinkedTo("12D3KooWBob"));
   ASSERT_TRUE(reach.Attach(&links));
@@ -141,7 +141,7 @@ TEST(PeerReachTest, ReachAndLinkAreTheDirectChatsAndNothingWhileDetached) {
 
 TEST(PeerReachTest, UndialableAdpHostsNeverReachTheDialBook) {
   RecordingLinks links;
-  PeerReach reach;
+  PeerAccess reach;
   ASSERT_TRUE(reach.Attach(&links));
   reach.RegisterEndpoint("bob", kWildcard);
   EXPECT_TRUE(links.one_by_one.empty());
@@ -158,7 +158,7 @@ TEST(PeerReachTest, UndialableAdpHostsNeverReachTheDialBook) {
 TEST(PeerReachTest, AListWithAnotherKindOfAddressIsBookedWorstFirst) {
   RecordingLinks links;
   mesh::AddressDisclosureGate gate;
-  PeerReach reach;
+  PeerAccess reach;
   reach.SetAddressDisclosure(&gate);
   ASSERT_TRUE(reach.Attach(&links));
   reach.RegisterEndpoints("bob", {kPublic, kNotAdp});
@@ -170,7 +170,7 @@ TEST(PeerReachTest, AListWithAnotherKindOfAddressIsBookedWorstFirst) {
 
 TEST(PeerReachTest, NothingIsBookedWhileDetached) {
   RecordingLinks links;
-  PeerReach reach;
+  PeerAccess reach;
   reach.RegisterEndpoint("bob", kPublic);
   reach.RegisterEndpoints("bob", {kPublic});
   reach.RegisterBootstrapPeers({kPublic});
@@ -183,7 +183,7 @@ TEST(PeerReachTest, NothingIsBookedWhileDetached) {
 
 TEST(PeerReachTest, SeedsAreBookedUnderThePeerIdTheyName) {
   RecordingLinks links;
-  PeerReach reach;
+  PeerAccess reach;
   ASSERT_TRUE(reach.Attach(&links));
   reach.RegisterBootstrapPeers({kPublic, "/ip4/203.0.113.7/udp/443", ""});
   EXPECT_EQ(links.one_by_one, (std::vector<std::pair<std::string, std::string>>{{"12D3KooWBob", kPublic}}));
@@ -191,7 +191,7 @@ TEST(PeerReachTest, SeedsAreBookedUnderThePeerIdTheyName) {
 
 TEST(PeerReachTest, DirectoryNodesAreBookedRankedForThisDevice) {
   RecordingLinks links;
-  PeerReach reach;
+  PeerAccess reach;
   ASSERT_TRUE(reach.Attach(&links));
   mesh::MeshDirectoryNode node;
   node.peer_id = "12D3KooWNode";
@@ -213,7 +213,7 @@ TEST(PeerReachTest, DirectoryNodesAreBookedRankedForThisDevice) {
 
 TEST(PeerReachTest, AContactsAddressesAreBookedUnderItsAccount) {
   RecordingLinks links;
-  PeerReach reach;
+  PeerAccess reach;
   ASSERT_TRUE(reach.Attach(&links));
   Contact bob;
   bob.ids = {mesh::ContactId{.kind = mesh::ContactIdKind::Account, .value = "acct-bob", .primary = true}};
@@ -232,7 +232,7 @@ TEST(PeerReachTest, WarmingIsALaneTaskThatDoesNothingOnceTheLinksAreGone) {
   RecordingLinks links;
   links.with_endpoint.insert("bob");
   std::vector<std::function<void()>> lane;
-  PeerReach reach;
+  PeerAccess reach;
   ASSERT_TRUE(reach.Attach(&links, {}, {}, [&lane](std::function<void()> task) { lane.push_back(std::move(task)); }));
   reach.WarmByKey("bob");
   EXPECT_EQ(links.warmed, (std::vector<std::string>{"bob"})) << "the warm mark goes on at once";
@@ -253,7 +253,7 @@ TEST(PeerReachTest, WarmingIsALaneTaskThatDoesNothingOnceTheLinksAreGone) {
 TEST(PeerReachTest, WithNoLaneTheWarmUpRunsInPlaceAndOnlyForAPeerWithAnEndpoint) {
   RecordingLinks links;
   links.with_endpoint.insert("bob");
-  PeerReach reach;
+  PeerAccess reach;
   ASSERT_TRUE(reach.Attach(&links));
   EXPECT_FALSE(reach.PostToLinks("a test task", [](mesh::IChatPeerLinks&) {}));
   reach.WarmByKey("bob");
@@ -264,12 +264,12 @@ TEST(PeerReachTest, WithNoLaneTheWarmUpRunsInPlaceAndOnlyForAPeerWithAnEndpoint)
 
 TEST(PeerReachTest, AnAccountIsReachedOverALinkToADeviceItsOwnerNames) {
   RecordingLinks links;
-  PeerReach reach;
+  PeerAccess reach;
   std::vector<std::string> devices_asked;
-  reach.SetPorts(PeerReach::Ports{.inbound = {}, .devices_of = [&devices_asked](const std::string& account) {
-                                    devices_asked.push_back(account);
-                                    return std::vector<std::string>{"12D3KooWBob"};
-                                  }});
+  reach.SetPorts(PeerAccess::Ports{.inbound = {}, .devices_of = [&devices_asked](const std::string& account) {
+                                     devices_asked.push_back(account);
+                                     return std::vector<std::string>{"12D3KooWBob"};
+                                   }});
   ASSERT_TRUE(reach.Attach(&links));
   EXPECT_FALSE(reach.LinkedTo("acct-bob"));
   links.connected.insert("12D3KooWBob");

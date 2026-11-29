@@ -14,7 +14,7 @@ namespace pbr {
 
 /**
  * The status line's state (#175), on the records plane below the products (capability-repos CR029 move 2b, with
- * PeerReach its third cut out of messaging's hub): the OS network and our preferred relay's last poll
+ * PeerAccess its third cut out of messaging's hub): the OS network and our preferred relay's last poll
  * (DeliveryHost's health), combined.
  *   Offline    the OS network is down (or only a tunnel is up);
  *   Online     the OS network is up and the last relay poll was Ok;

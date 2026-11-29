@@ -44,7 +44,7 @@ struct Contact;
  * any thread while attached, and the warm marks hold their own lock. The dial book's calls go to the links as they are
  * made (the links take the io lock); warming a link never waits for it (#816): it is a task on the io lane.
  */
-class PeerReach : public Module {
+class PeerAccess : public Module {
 public:
   using WorkerPost = std::function<void(std::function<void()>)>;
   using PostAfter = std::function<void(std::chrono::milliseconds, std::function<void()>)>;
@@ -57,10 +57,10 @@ public:
     std::function<std::vector<std::string>(const std::string& account)> devices_of;
   };
 
-  PeerReach();
-  ~PeerReach() override;
-  PeerReach(const PeerReach&) = delete;
-  PeerReach& operator=(const PeerReach&) = delete;
+  PeerAccess();
+  ~PeerAccess() override;
+  PeerAccess(const PeerAccess&) = delete;
+  PeerAccess& operator=(const PeerAccess&) = delete;
 
   void SetPorts(Ports ports) { ports_ = std::move(ports); }
   /** People-facing traffic sees the links through this gate (set before Attach; not owned, outlives this). */

@@ -1,4 +1,4 @@
-#include "feature/delivery/PeerReach.h"
+#include "feature/delivery/PeerAccess.h"
 
 #include "amp/link/NamedTask.h"
 
@@ -24,23 +24,23 @@ int64_t SteadyNowMs() {
 
 } // namespace
 
-PeerReach::PeerReach() {
-  redirectLogger("PeerReach");
+PeerAccess::PeerAccess() {
+  redirectLogger("PeerAccess");
 }
 
-PeerReach::~PeerReach() {
+PeerAccess::~PeerAccess() {
   Detach();
 }
 
-mesh::IChatPeerLinks* PeerReach::PeopleLinks() const {
+mesh::IChatPeerLinks* PeerAccess::PeopleLinks() const {
   if (people_links_) {
     return people_links_.get();
   }
   return links_;
 }
 
-bool PeerReach::Attach(mesh::IChatPeerLinks* links, std::function<void()> io_pump, WorkerPost worker_post,
-                       WorkerPost post_io, PostAfter post_after) {
+bool PeerAccess::Attach(mesh::IChatPeerLinks* links, std::function<void()> io_pump, WorkerPost worker_post,
+                        WorkerPost post_io, PostAfter post_after) {
   if (!links) {
     log().warning << "Attach: no peer links";
     return false;
@@ -77,7 +77,7 @@ bool PeerReach::Attach(mesh::IChatPeerLinks* links, std::function<void()> io_pum
   return true;
 }
 
-void PeerReach::Detach() {
+void PeerAccess::Detach() {
   // Destructors call Stop() → RemoveProtocolHandler on the links; Amp must still be alive.
   direct_chat_.reset();
   account_card_.reset();
@@ -88,7 +88,7 @@ void PeerReach::Detach() {
   links_ = nullptr;
 }
 
-bool PeerReach::PostToLinks(const char* name, std::function<void(mesh::IChatPeerLinks& links)> fn) const {
+bool PeerAccess::PostToLinks(const char* name, std::function<void(mesh::IChatPeerLinks& links)> fn) const {
   if (!links_ || !post_io_ || !fn) {
     return false;
   }
@@ -101,17 +101,17 @@ bool PeerReach::PostToLinks(const char* name, std::function<void(mesh::IChatPeer
   return true;
 }
 
-bool PeerReach::Reaches(const std::string& peer_key) const {
+bool PeerAccess::Reaches(const std::string& peer_key) const {
   IDirectMessageClient* chat = direct_chat_.get();
   return chat && chat->IsPeerReachable(peer_key);
 }
 
-bool PeerReach::LinkedTo(const std::string& peer_id) const {
+bool PeerAccess::LinkedTo(const std::string& peer_id) const {
   IDirectMessageClient* chat = direct_chat_.get();
   return chat && chat->IsPeerConnected(peer_id);
 }
 
-void PeerReach::RegisterEndpoint(const std::string& peer_key, const std::string& multiaddr) {
+void PeerAccess::RegisterEndpoint(const std::string& peer_key, const std::string& multiaddr) {
   const bool is_adp = mesh::IsAdpMultiaddr(multiaddr);
   // B6: never register undialable ADP hosts (0.0.0.0 / :: / link-local) into the dial book.
   if (is_adp && !mesh::IsUsableAdpListen(multiaddr)) {
@@ -125,7 +125,7 @@ void PeerReach::RegisterEndpoint(const std::string& peer_key, const std::string&
   }
 }
 
-void PeerReach::RegisterEndpoints(const std::string& peer_key, const std::vector<std::string>& multiaddrs) {
+void PeerAccess::RegisterEndpoints(const std::string& peer_key, const std::vector<std::string>& multiaddrs) {
   if (peer_key.empty() || multiaddrs.empty()) {
     return;
   }
@@ -160,11 +160,11 @@ void PeerReach::RegisterEndpoints(const std::string& peer_key, const std::vector
   }
 }
 
-void PeerReach::RegisterRankedEndpoints(const std::string& peer_key, const std::vector<std::string>& multiaddrs) {
+void PeerAccess::RegisterRankedEndpoints(const std::string& peer_key, const std::vector<std::string>& multiaddrs) {
   RegisterEndpoints(peer_key, mesh::RankAmpDialMultiaddrs(multiaddrs, mesh::CollectAmpDialLocalContext()));
 }
 
-void PeerReach::RegisterContactEndpoints(const Contact& contact) {
+void PeerAccess::RegisterContactEndpoints(const Contact& contact) {
   const DirectChatTarget target = DirectChatTargetFromContact(contact, ThreadChannel::E2ePublic);
   if (target.peer_identity_value.empty()) {
     return;
@@ -191,7 +191,7 @@ void PeerReach::RegisterContactEndpoints(const Contact& contact) {
   }
 }
 
-void PeerReach::RegisterNodeEndpoints(const std::vector<mesh::MeshDirectoryNode>& nodes) {
+void PeerAccess::RegisterNodeEndpoints(const std::vector<mesh::MeshDirectoryNode>& nodes) {
   const mesh::AmpDialLocalContext local_ctx = mesh::CollectAmpDialLocalContext();
   for (const mesh::MeshDirectoryNode& node : nodes) {
     if (node.peer_id.empty() || node.multiaddrs.empty()) {
@@ -201,7 +201,7 @@ void PeerReach::RegisterNodeEndpoints(const std::vector<mesh::MeshDirectoryNode>
   }
 }
 
-void PeerReach::RegisterBootstrapPeers(const std::vector<std::string>& multiaddrs) {
+void PeerAccess::RegisterBootstrapPeers(const std::vector<std::string>& multiaddrs) {
   for (const std::string& ma : multiaddrs) {
     const std::string peer_id = PeerIdFromMultiaddr(ma);
     if (peer_id.empty() || ma.empty()) {
@@ -211,7 +211,7 @@ void PeerReach::RegisterBootstrapPeers(const std::vector<std::string>& multiaddr
   }
 }
 
-void PeerReach::WarmByKey(const std::string& peer_key) {
+void PeerAccess::WarmByKey(const std::string& peer_key) {
   if (!links_ || peer_key.empty()) {
     return;
   }
@@ -227,23 +227,23 @@ void PeerReach::WarmByKey(const std::string& peer_key) {
   }
 }
 
-void PeerReach::SetClearWarm(PeerWarmMarks::PeerFn clear_warm) {
+void PeerAccess::SetClearWarm(PeerWarmMarks::PeerFn clear_warm) {
   clear_warm_ = std::move(clear_warm);
   if (links_) {
     BindWarmMarks();
   }
 }
 
-void PeerReach::BindWarmMarks() {
+void PeerAccess::BindWarmMarks() {
   mesh::IChatPeerLinks* links = links_;
   warm_marks_.Bind([links](const std::string& peer_key) { links->MarkWarm(peer_key); }, clear_warm_);
 }
 
-void PeerReach::NotePeerActivity(const std::string& peer_key) {
+void PeerAccess::NotePeerActivity(const std::string& peer_key) {
   warm_marks_.Touch(peer_key, SteadyNowMs());
 }
 
-void PeerReach::TickWarmth() {
+void PeerAccess::TickWarmth() {
   warm_marks_.Tick(SteadyNowMs());
 }
 
