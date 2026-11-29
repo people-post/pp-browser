@@ -157,6 +157,7 @@ void FillRegistrationFields(ProfileIdentityView& view, const LocalIdentity& iden
 ConversationsHub::ConversationsHub() {
   redirectLogger("ConversationsHub");
   relays_.SetPorts(RelayAccessPorts());
+  registrations_.SetPorts(ProviderRegistrationsPorts());
   // The status line's relay health and the orchestrator's go back to Unknown together (no callback).
   link_status_.SetPorts(LinkStatus::Ports{.reset_relay_health = [this]() {
     if (mesh_messaging_) {
@@ -305,29 +306,6 @@ bool ConversationsHub::SetCardRelays() {
   return mesh_messaging_->OwnAccountCards().SetRelays(pins->PinnedRelays(OurRelayOrigins()));
 }
 
-void ConversationsHub::HealPreferredRegistration(const int64_t now_ms) {
-  auto identity = Identity().Get();
-  const std::shared_ptr<IRegistrationClient> registration = Registration();
-  // Only a registration we believe current: registered there and not expired (an expired one renews as it does).
-  const RegistrationStatus status =
-      identity ? ClassifyRegistration(*identity, now_ms, registration->BaseUrl()) : RegistrationStatus::Unregistered;
-  if (status != RegistrationStatus::Active && status != RegistrationStatus::ExpiringSoon) {
-    return;
-  }
-  if (!relays_.PreferredHealDue(now_ms)) {
-    return; // lost again soon after the last heal: after its backoff
-  }
-  log().warning << "the preferred relay no longer holds our registration; registering again";
-  // Whatever the auto-renew preference: the person registered there already (MR007 self-heal).
-  auto renewed = FinishAndPersistRegistration(*registration, Identity(), identity->nickname, {}, RegistrationCard(),
-                                              PreferredRegistrationHome());
-  if (!renewed) {
-    log().warning << "registering again on the preferred relay failed: " << renewed.error().message;
-    return;
-  }
-  (void)PushDeviceCoordinator::Register(relays_); // push binds again; polling resumes on its own
-}
-
 void ConversationsHub::ReissueAndAnnounceCard() {
   if (shutdown_requested_.load(std::memory_order_acquire) || !mesh_messaging_ || !IsMessagingReady()) {
     return; // the next start issues the card (and the registrations carry it)
@@ -348,7 +326,8 @@ void ConversationsHub::ReissueAndAnnounceCard() {
 
 void ConversationsHub::WireOurRelays() {
   // Our other relays' registrations follow the list first; their inboxes are messaging's to poll.
-  std::vector<RelayInbox> inboxes = relays_.WireRegistrations();
+  registrations_.WireOtherRelays();
+  std::vector<RelayInbox> inboxes = relays_.Inboxes();
   if (contact_refresh_) {
     contact_refresh_->SetOurRelays(CardDirectories()); // the Refresh asks them after the contact's own relays
   }
@@ -390,7 +369,7 @@ void ConversationsHub::OfferOrgRelayCertificate(const std::string& certificate_b
 }
 
 void ConversationsHub::RegisterOnOtherRelaysSoon() {
-  relays_.RegisterOnOtherRelaysSoon();
+  registrations_.RegisterOnOtherRelaysSoon();
 }
 
 std::vector<std::string> ConversationsHub::OurRelayOrigins() const {
@@ -1075,25 +1054,44 @@ void ConversationsHub::PrefetchPeerReachability(const std::string& identity) {
 void ConversationsHub::OpenOurRelays(const HubSettings& settings) {
   // The pins, My relays (its list, seeded once from the deployment's relay and config) and our other relays'
   // registrations, before the clients are built (each signs for its relay's pin, MR007).
-  relays_.Open(RelayAccessSettings(settings), data_dir_, *identity_, MyRelaysPorts());
+  relays_.Open(RelayAccessSettings(settings), data_dir_, MyRelaysPorts());
+  registrations_.Open(*identity_);
 }
 
 RelayAccess::Ports ConversationsHub::RelayAccessPorts() {
   RelayAccess::Ports ports;
   ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
   ports.messaging_ready = [this]() { return IsMessagingReady(); };
-  ports.registration_card = [this]() { return RegistrationCard(); };
+  ports.registrations = &registrations_; // the account's (PM014): RelayAccess asks it of our relays' registrations
   ports.pins_settled = [this]() {
     if (SetCardRelays() && IsMainDevice()) {
       // A relay pinned now (an Add) or one that does not match its address: our card lists it, or leaves it off.
       AppRuntime::PostWorkerNormal([this]() { ReissueAndAnnounceCard(); });
     }
   };
-  ports.heal_preferred = [this](const int64_t now_ms) { HealPreferredRegistration(now_ms); };
-  ports.registered_account_id = [this]() -> std::string {
-    auto identity = Identity().Get();
-    return identity && identity->registered ? identity->account_id : std::string();
+  return ports;
+}
+
+ProviderRegistrations::Ports ConversationsHub::ProviderRegistrationsPorts() {
+  ProviderRegistrations::Ports ports;
+  ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
+  ports.initialized = [this]() { return IsInitialized(); };
+  ports.messaging_ready = [this]() { return IsMessagingReady(); };
+  ports.identity = [this]() { return identity_.get(); };
+  ports.listen_addrs = [this]() {
+    std::vector<std::string> listen_addrs;
+    // privacy Y2: the directory is readable by anyone — a narrower audience registers the PeerId only
+    // (peers reach us by it through relays; allowed peers learn addresses over ch0 / call signalling).
+    if (mesh_ && mesh::PublishesAddresses(EffectiveDirectAudience())) {
+      listen_addrs = mesh_->AdvertisedListenMultiaddrs();
+      if (listen_addrs.empty() && mesh::IsUsableAdpListen(mesh_->AmpListenMultiaddr())) {
+        listen_addrs.push_back(mesh_->AmpListenMultiaddr());
+      }
+    }
+    return listen_addrs;
   };
+  ports.card = [this]() { return RegistrationCard(); }; // our card is the account's own to issue (the hub's for now)
+  ports.binding_stored = [this]() { PublishAccountLockerSoon(); };
   return ports;
 }
 
@@ -2226,71 +2224,19 @@ Roe<void> ConversationsHub::SaveProfileNickname(const std::string& nickname) {
 }
 
 Roe<RegistrationJob> ConversationsHub::BeginRegistration(const std::string& nickname) {
-  if (!IsInitialized()) {
-    return AppError::Pin(Err::Pin::Required, "Messaging hub not initialized");
-  }
-  if (!IsMessagingReady()) {
-    return AppError::Pin(Err::Pin::Required, "Unlock profile PIN to register");
-  }
-
-  auto identity = Identity().Get();
-  if (!identity) {
-    return identity.error();
-  }
-
-  if (!nickname.empty()) {
-    LocalIdentity updated = *identity;
-    updated.nickname = nickname;
-    if (auto saved = Identity().Update(updated); !saved) {
-      return saved.error();
-    }
-    identity = Identity().Get();
-    if (!identity) {
-      return identity.error();
-    }
-  }
-
-  std::vector<std::string> listen_addrs;
-  // privacy Y2: the directory is readable by anyone — a narrower audience registers the PeerId only
-  // (peers reach us by it through relays; allowed peers learn addresses over ch0 / call signalling).
-  if (mesh_ && mesh::PublishesAddresses(EffectiveDirectAudience())) {
-    listen_addrs = mesh_->AdvertisedListenMultiaddrs();
-    if (listen_addrs.empty() && mesh::IsUsableAdpListen(mesh_->AmpListenMultiaddr())) {
-      listen_addrs.push_back(mesh_->AmpListenMultiaddr());
-    }
-  }
-  return MakeRegistrationJob(Registration(), Identity(), *identity, std::move(listen_addrs), RegistrationCard());
+  return registrations_.BeginRegistration(nickname);
 }
 
 Roe<RegistrationResult> ConversationsHub::RunRegistration(const RegistrationJob& job) {
-  return RunRegistrationJob(job);
+  return ProviderRegistrations::RunRegistration(job);
 }
 
 Roe<void> ConversationsHub::FinishRegistration(const RegistrationResult& result, const std::string& account_id) {
-  if (!IsInitialized()) {
-    return AppError::Pin(Err::Pin::Required, "Messaging hub not initialized");
-  }
-  if (!IsMessagingReady()) {
-    return AppError::Pin(Err::Pin::Required, "Unlock profile PIN to register");
-  }
-  if (auto applied = PersistRenewal(Identity(), result, account_id, PreferredRegistrationHome()); !applied) {
-    return applied.error();
-  }
-  PublishAccountLockerSoon();  // the locker keeps the relay binding: a phrase restore needs it
-  RegisterOnOtherRelaysSoon(); // and our other relays follow the preferred one
-  return {};
+  return registrations_.FinishRegistration(result, account_id);
 }
 
 Roe<void> ConversationsHub::RegisterIdentity(const std::string& nickname) {
-  auto job = BeginRegistration(nickname);
-  if (!job) {
-    return job.error();
-  }
-  auto result = RunRegistration(*job);
-  if (!result) {
-    return result.error();
-  }
-  return FinishRegistration(*result, job->account_id);
+  return registrations_.RegisterIdentity(nickname);
 }
 
 Roe<void> ConversationsHub::RestoreFromRecoveryPhrase(const SecretText& phrase, const SecretText& pin,
@@ -3963,6 +3909,7 @@ void ConversationsHub::Shutdown() {
   // My relays first: a change in progress ends (its ports stop here) before anything it touches goes; then the
   // other relays' registrations (a queued run, a revoke), before the identity they sign with.
   relays_.CloseWorkflows();
+  registrations_.Close();
   // The unknown-network timer (and its UI post) of this run never reach the hub again; a later run arms its own.
   attachment_network_lifetime_.InvalidateAndWait();
   attachment_network_timer_armed_.store(false);
@@ -4348,31 +4295,7 @@ bool ConversationsHub::RunOnHubThread(std::function<void()> task) {
 }
 
 std::shared_ptr<RelayRegistrationsWorkflow> ConversationsHub::OtherRelayRegistrations() const {
-  return relays_.OtherRelayRegistrations();
-}
-
-std::optional<RelayRegistrationRecord> ConversationsHub::PreferredRegistrationRecord() {
-  auto identity = identity_ ? identity_->Get() : Roe<LocalIdentity>(Error("no identity"));
-  if (!identity) {
-    return std::nullopt;
-  }
-  RelayRegistrationRecord record{.expires_at = identity->registration_expires_at,
-                                 .card_issued_at = identity->registered_card_issued_at};
-  switch (ClassifyRegistration(*identity, util::NowUnixMs(), Registration()->BaseUrl())) {
-    case RegistrationStatus::Active:
-    case RegistrationStatus::ExpiringSoon:
-      record.state = RelayRegistrationRecord::State::Registered;
-      break;
-    case RegistrationStatus::Expired:
-      record.state = RelayRegistrationRecord::State::Expired;
-      break;
-    case RegistrationStatus::Unregistered:
-    case RegistrationStatus::WrongBackend:
-      // Never registered, or registered at the relay preferred before (a Make preferred whose renewal failed).
-      record = RelayRegistrationRecord{.state = RelayRegistrationRecord::State::NotRegistered};
-      break;
-  }
-  return record;
+  return registrations_.OtherRelayRegistrations();
 }
 
 MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
@@ -4397,21 +4320,13 @@ MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
     if (shutdown_requested_.load(std::memory_order_acquire)) {
       return Error(MyRelaysWorkflow::kClosed);
     }
-    // The card now lists the new order, so it goes whatever the auto-renew preference (ShouldPublishAccountCard),
-    // and the registration records the relay it was made at (#602's backend-switch path).
-    auto renewed =
-        MaybeAutoRenewRegistration(*Registration(), Identity(), true, RegistrationCard(), PreferredRegistrationHome());
-    if (!renewed) {
-      return renewed.error();
-    }
-    (void)PushDeviceCoordinator::Register(relays_); // the new preferred relay wakes the phone too
-    return {};
+    return registrations_.RenewAtPreferred(); // the card lists the new order: renewed there, push with it (MR006)
   };
   ports.preferred_registration = [this]() -> std::optional<RelayRegistrationRecord> {
     if (shutdown_requested_.load(std::memory_order_acquire)) {
       return std::nullopt;
     }
-    return PreferredRegistrationRecord();
+    return registrations_.PreferredRegistrationRecord();
   };
   ports.announce = [this]() { ReissueAndAnnounceCard(); };
   return ports;
@@ -4677,7 +4592,7 @@ std::string ConversationsHub::OwnAccountId() const {
 }
 
 RegistrationHome ConversationsHub::PreferredRegistrationHome() const {
-  return [this]() { return Registration()->BaseUrl(); };
+  return registrations_.PreferredRegistrationHome();
 }
 
 RegistrationPublishOpts ConversationsHub::RegistrationCard() {

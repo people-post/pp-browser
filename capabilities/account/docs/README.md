@@ -7,6 +7,12 @@ when it needs net and delivery. Our own account: the account locker — seal, pu
 (`ContactRefreshWorkflow`), card exchange (`ContactCardExchange`), contacts' profiles from the directory
 (`ContactProfileRefresh`), the directory search (`PeopleSearch`, over the `PeopleSearchSources` port its holder fills),
 and the account-card locator — the QR code and invite link (`ContactLocator`, [ACCOUNT_CARD § Locator](../../../docs/contracts/ACCOUNT_CARD.md#locator-qr-code-invite-link)).
+The account's registrations with providers (`ProviderRegistrations`, [profile-model PM014](../../../projects/profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider):
+one per provider, shared by its services; the provider's signed receipt is not built yet, so the relay is the
+registrar): the preferred relay's registration (register, renew on a preferred change, the self-heal of one lost with
+its backoff) and our account on our other relays (`RelayRegistrationsWorkflow`). Delivery's `RelayAccess`, relays only,
+asks it through `AccountRegistrations` (our registered Account ID, whether a relay of ours holds our registration, a
+relay saying it does not, a relay leaving or staying).
 A capability of its own by [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
 move 2c, below messaging.
 
@@ -14,9 +20,10 @@ move 2c, below messaging.
 [`src/feature/account/`](../src/feature/account/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its
 folders' (`pp_lib_account`, `pp_feature_account`); its tests carry the CTest label `capability:account`.
 
-**Not here (yet):** the conversations hub still builds these workflows and holds our account, devices and linking, the
-locker's lifecycle, the registrations and the contacts' freshness; they come here in the next steps of move 2c, with
-the account's registrations with providers ([profile-model PM014](../../../projects/profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider)).
+**Not here (yet):** the conversations hub still builds these workflows (and owns `ProviderRegistrations`, filling its
+ports: our card to carry, the identity, messaging up, the locker keeping the binding) and holds our account — issuing
+our card, devices and linking, the locker's lifecycle — and the contacts' freshness; they come here in the next steps
+of move 2c. The Brief LLM token's renewal stays the hub's until the provider's receipt replaces it (PM014's transition).
 The account card service stays delivery's (multi-device [M025](../../../projects/multi-device-account/DECISIONS.md#m025--lane-cards-told-per-device-a-lane-record-waits-for-its-senders-card));
 contact actions, sharing a contact into a chat and peer labels stay messaging's.
 

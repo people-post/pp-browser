@@ -11,6 +11,7 @@
 #include "lib/people/AccountStateCodec.h"
 #include "lib/net/HttpLockerClient.h"
 #include "feature/account/AccountLockerWorkflow.h"
+#include "feature/account/ProviderRegistrations.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/AccountCard.h"
@@ -110,9 +111,12 @@ class OwnProfileIconSync;
  * - **ConversationsCore (this class):** stores, inbox/P2P/groups/router, LAN mDNS, policy timers,
  *   N025 ephemeral-listen *execution* glue.
  * - **Our relays (`relays_`):** delivery's `RelayAccess` (capability-repos CR029 move 2b) — the backend's clients, the
- *   relays this account uses and their identity pins, its registrations there, My relays and the push bindings. The
- *   hub owns it, answers its ports (our card, the preferred relay's registration, messaging up, shutdown) and forwards
- *   the accessors it had.
+ *   relays this account uses and their identity pins, My relays and the push bindings. The hub owns it, answers its
+ *   ports (a pin change re-issuing our card, messaging up, shutdown) and forwards the accessors it had.
+ * - **The account's registrations (`registrations_`):** account's `ProviderRegistrations` (CR029 2c, profile-model
+ *   PM014; today at our relays) — the preferred relay's registration and our other relays'. RelayAccess asks it
+ *   (AccountRegistrations); the hub owns it, answers its ports (our card, the identity, messaging up, the locker) and
+ *   forwards the registration calls it had.
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
@@ -341,8 +345,8 @@ public:
   void RegisterOnOtherRelaysSoon();
   PushBindingGate& PushGate() { return relays_.PushGate(); }
   /**
-   * Our relays (delivery's, CR029 move 2b): the backend's clients, the relays this account uses and their pins, our
-   * registrations there and the push bindings (PushDeviceCoordinator takes it). From construction to the hub's end.
+   * Our relays (delivery's, CR029 move 2b): the backend's clients, the relays this account uses and their pins, and
+   * the push bindings (PushDeviceCoordinator takes it). From construction to the hub's end.
    */
   RelayAccess& Relays() { return relays_; }
   /** The org's client-compat client (shared, as Registration; none: not configured). Any thread. */
@@ -824,10 +828,12 @@ private:
   /** Renews the grants in time (and issues missing ones) while messaging runs. */
   uint64_t relay_grant_timer_id_ = 0;
   static constexpr int64_t kRelayGrantSweepIntervalMs = 6LL * 60 * 60 * 1000;
-  /** Initialize's step: our relays (relays_.Open: the pins, My relays, our other relays' registrations). */
+  /** Initialize's step: our relays (relays_.Open: the pins, My relays), then our other relays' registrations. */
   void OpenOurRelays(const HubSettings& settings);
-  /** RelayAccess' ports: what of the hub (the card, the preferred registration, messaging up) it reads. */
+  /** RelayAccess' ports: what of the hub (the pins settled, messaging up) it reads, and the account's registrations. */
   RelayAccess::Ports RelayAccessPorts();
+  /** ProviderRegistrations' ports: what of the hub (our card, the identity, messaging up, the locker) it reads. */
+  ProviderRegistrations::Ports ProviderRegistrationsPorts();
   /** Initialize's step: the contact cards, the profile refresh and the contact page's Refresh, and their hooks. */
   void OpenContactCards();
   /** BuildMessagingObjects' steps: what the account locker reads and takes, and My relays' hooks on the orchestrator. */
@@ -836,8 +842,6 @@ private:
   /** Shutdown's steps: the orchestrator's and the inbox's hooks into the hub go; the DEK consumers are unregistered. */
   void UnhookMessaging();
   void UnregisterDekConsumers();
-  /** The preferred relay's lost registration: made again whatever the auto-renew preference, with a backoff. */
-  void HealPreferredRegistration(int64_t now_ms);
   /** Our card re-issued with what changed, sent to our contacts and siblings, and to our relays. Blocks (a worker). */
   void ReissueAndAnnounceCard();
   /**
@@ -866,8 +870,6 @@ private:
    * within 10 s, or before the hub shuts down: it then never runs.
    */
   bool RunOnHubThread(std::function<void()> task);
-  /** The identity's registration on the preferred relay, as a My relays record (none: not registered there). */
-  std::optional<RelayRegistrationRecord> PreferredRegistrationRecord();
   /** Checks which other relays are due a registration while messaging runs. */
   uint64_t relay_registration_timer_id_ = 0;
   static constexpr int64_t kRelayRegistrationCheckIntervalMs = 60 * 1000;
@@ -965,10 +967,16 @@ private:
                             const std::function<void(Roe<ThreadMessage>)>& finish);
   /**
    * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
-   * other relays'), My relays, the pins and our registrations on the other relays. Declared before what holds its
-   * clients (the locker, the orchestrator's sender, the actions' directory): they go first.
+   * other relays'), My relays and the pins. Declared before what holds its clients (the locker, the orchestrator's
+   * sender, the actions' directory): they go first.
    */
   RelayAccess relays_;
+  /**
+   * The account's registrations (account's ProviderRegistrations, CR029 2c, PM014): the preferred relay's and our
+   * other relays'. Closed at Shutdown, after My relays and before the identity goes; as long as relays_ (which asks
+   * it): declared right after it, so it goes just before it.
+   */
+  ProviderRegistrations registrations_{relays_};
   /** The account locker (M023) on the backend's locker client (declared after the clients: goes first). */
   std::unique_ptr<AccountLockerWorkflow> account_locker_;
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */

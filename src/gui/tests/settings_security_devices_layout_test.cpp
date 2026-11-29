@@ -450,8 +450,8 @@ TEST_F(SettingsOwnDevicesTest, ALinkedDeviceRenamesOnlyItselfAndHasNoSheetForThe
 
 TEST_F(SettingsOwnDevicesTest, ANameNeverReachesTheLogsOrMetricsThroughTheDialogsAndSheet) {
   auto capture = std::make_shared<Collect>();
-  for (const char* channel :
-       {"Metrics", "Settings", "AccountLocker", "ConversationsHub", "RelayAccess", "SettingsOwnDevices"}) {
+  for (const char* channel : {"Metrics", "Settings", "AccountLocker", "ConversationsHub", "RelayAccess",
+                              "ProviderRegistrations", "SettingsOwnDevices"}) {
     logging::getLogger(channel).addHandler(capture);
   }
   names_["self-peer"] = "ZZ-NAME-MARKER";

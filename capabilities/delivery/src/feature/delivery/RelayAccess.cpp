@@ -56,8 +56,7 @@ RelayAccess::RelayAccess() {
   });
 }
 
-void RelayAccess::Open(const Settings& settings, const std::string& data_dir, IdentityStore& identity,
-                       MyRelaysWorkflow::Ports my_relays) {
+void RelayAccess::Open(const Settings& settings, const std::string& data_dir, MyRelaysWorkflow::Ports my_relays) {
   developer_relays_ = settings.developer_relays;
   org_first_use_ = settings.org_first_use;
   org_relay_pending_ = settings.org_relay_pending;
@@ -71,28 +70,18 @@ void RelayAccess::Open(const Settings& settings, const std::string& data_dir, Id
   our_relays_->LoadOrSeed(clients_.OrgRelayOf({.relay = settings.relay}),
                           RelayId::Parse(settings.relay.relay_id).value_or(RelayId{}), settings.relay_extra_base_urls,
                           settings.developer_relays);
-  CloseRelayRegistrations(); // a reset: closed at Shutdown already
-  auto registrations = std::make_shared<RelayRegistrationsWorkflow>(identity);
-  registrations->SetCard(
-      [this]() { return ports_.registration_card ? ports_.registration_card() : RegistrationPublishOpts{}; });
-  registrations->SetOnResult([this](const std::string& origin, const RelayRegistrationRecord& record) {
-    if (our_relays_) {
-      our_relays_->Record(origin, record);
-    }
-    NotifyOurRelaysChanged();
-  });
   FillMyRelaysPorts(my_relays);
   {
     std::lock_guard lock(my_relays_mu_);
     my_relays_ = std::make_shared<MyRelaysWorkflow>(*our_relays_, std::move(my_relays));
   }
-  // A relay that took our registration takes our push token too (any relay holding mail can wake the phone).
-  registrations->SetOnRegistered(
-      [this](const std::string& origin) { (void)PushDeviceCoordinator::RegisterOn(*this, origin); });
-  {
-    std::lock_guard lock(relay_registrations_mu_);
-    relay_registrations_ = std::move(registrations);
+}
+
+void RelayAccess::RecordRegistration(const std::string& origin, const RelayRegistrationRecord& record) {
+  if (our_relays_) {
+    our_relays_->Record(origin, record);
   }
+  NotifyOurRelaysChanged();
 }
 
 void RelayAccess::ApplyClients(const Settings& settings) {
@@ -310,31 +299,10 @@ void RelayAccess::HealRegistrationSoon(const std::string& origin) {
     if (Stopping() || !MessagingReady()) {
       return;
     }
-    const std::vector<std::string> ours = OurRelayOrigins();
-    if (!ours.empty() && SameRelay(origin, ours.front())) {
-      if (ports_.heal_preferred) {
-        ports_.heal_preferred(util::NowUnixMs());
-      }
-      return;
-    }
-    // Another relay of ours (a relay not ours, the org's origin alone, is not healed: nothing of ours is there).
-    if (const auto registrations = OtherRelayRegistrations();
-        registrations && registrations->Lost(origin, util::NowUnixMs())) {
-      RegisterOnOtherRelaysSoon();
+    if (ports_.registrations) {
+      ports_.registrations->NotRegisteredAt(origin); // the preferred relay's or another's: the account's to heal
     }
   });
-}
-
-bool RelayAccess::PreferredHealDue(const int64_t now_ms) {
-  std::lock_guard lock(preferred_loss_mu_);
-  if (preferred_heal_due_ms_ == 0) {
-    preferred_heal_due_ms_ = preferred_loss_.Lost(now_ms);
-  }
-  if (now_ms < preferred_heal_due_ms_) {
-    return false; // lost again soon after the last heal: after its backoff
-  }
-  preferred_heal_due_ms_ = 0;
-  return true;
 }
 
 void RelayAccess::OnRelayRequiresUpgrade(const std::string& origin) {
@@ -387,24 +355,10 @@ void RelayAccess::MarkRelayRowFailed(const std::string& origin, const std::strin
   }
 }
 
-std::vector<RelayInbox> RelayAccess::WireRegistrations() {
+std::vector<RelayInbox> RelayAccess::Inboxes() const {
   std::vector<RelayInbox> inboxes;
-  std::vector<RelayRegistrationsWorkflow::Relay> others;
-  const OurRelaysList kept = our_relays_ ? our_relays_->List() : OurRelaysList{};
   for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
     inboxes.push_back(RelayInbox{.origin = relay.origin, .client = relay.relay});
-    if (relay.registration) {
-      RelayRegistrationRecord last;
-      for (const OurRelayEntry& entry : kept.relays) {
-        if (SameRelay(entry.origin, relay.origin)) {
-          last = entry.registration; // what it answered before this start
-        }
-      }
-      others.push_back({.origin = relay.origin, .client = relay.registration, .last = std::move(last)});
-    }
-  }
-  if (const auto registrations = OtherRelayRegistrations()) {
-    registrations->SetRelays(std::move(others));
   }
   return inboxes;
 }
@@ -430,17 +384,6 @@ void RelayAccess::NotifyOurRelaysChanged() {
   }
 }
 
-void RelayAccess::RegisterOnOtherRelaysSoon() {
-  AppRuntime::PostWorkerNormal([this]() {
-    // A copy: Shutdown may take the workflow meanwhile; once it is closed this run does nothing.
-    const auto registrations = OtherRelayRegistrations();
-    if (!registrations || !MessagingReady() || Stopping()) {
-      return;
-    }
-    registrations->RunDue(util::NowUnixMs());
-  });
-}
-
 std::vector<std::string> RelayAccess::OurRelayOrigins() const {
   std::vector<std::string> origins;
   for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
@@ -460,29 +403,13 @@ std::shared_ptr<IRelayClient> RelayAccess::OurRelayClient(const std::string& ori
 
 std::vector<std::pair<std::string, std::shared_ptr<IPushDeviceClient>>> RelayAccess::OtherRelayPushDevices() {
   std::vector<std::pair<std::string, std::shared_ptr<IPushDeviceClient>>> out;
-  const auto registrations = OtherRelayRegistrations();
+  AccountRegistrations* const registrations = ports_.registrations;
   for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
-    if (relay.registration && relay.push_devices && registrations && registrations->Registered(relay.origin)) {
+    if (relay.registration && relay.push_devices && registrations && registrations->RegisteredAt(relay.origin)) {
       out.emplace_back(relay.origin, relay.push_devices); // shared: a binding in flight keeps it
     }
   }
   return out;
-}
-
-std::shared_ptr<RelayRegistrationsWorkflow> RelayAccess::OtherRelayRegistrations() const {
-  std::lock_guard lock(relay_registrations_mu_);
-  return relay_registrations_;
-}
-
-void RelayAccess::CloseRelayRegistrations() {
-  std::shared_ptr<RelayRegistrationsWorkflow> closing;
-  {
-    std::lock_guard lock(relay_registrations_mu_);
-    closing = std::move(relay_registrations_);
-  }
-  if (closing) {
-    closing->Close();
-  }
 }
 
 std::shared_ptr<MyRelaysWorkflow> RelayAccess::MyRelays() const {
@@ -503,7 +430,6 @@ void RelayAccess::CloseMyRelays() {
 
 void RelayAccess::CloseWorkflows() {
   CloseMyRelays();
-  CloseRelayRegistrations();
 }
 
 void RelayAccess::CloseClients() {
@@ -537,13 +463,16 @@ void RelayAccess::FillMyRelaysPorts(MyRelaysWorkflow::Ports& ports) {
     if (auto unbound = PushDeviceCoordinator::UnregisterOn(*this, origin); !unbound) {
       log().info << "push binding on " << origin << " not removed: " << unbound.error().message;
     }
-    const auto registrations = OtherRelayRegistrations();
-    if (!registrations) {
+    if (!ports_.registrations) {
       return {};
     }
-    return registrations->Revoke(origin); // with the account's push devices there
+    return ports_.registrations->Leave(origin); // with the account's push devices there
   };
-  ports.register_others = [this]() { RegisterOnOtherRelaysSoon(); };
+  ports.register_others = [this]() {
+    if (ports_.registrations) {
+      ports_.registrations->RegisterOnOtherRelaysSoon();
+    }
+  };
   ports.changed = [this]() { NotifyOurRelaysChanged(); };
   // Each identity port takes the profile's pins as they are when it runs (none once the profile closes).
   ports.check_identity = [this](const std::string& base_url, const RelayId& relay_id) {
@@ -559,10 +488,9 @@ void RelayAccess::FillMyRelaysPorts(MyRelaysWorkflow::Ports& ports) {
     }
   };
   ports.rejoin = [this](const std::string& origin) {
-    if (const auto registrations = OtherRelayRegistrations()) {
-      registrations->Rejoin(origin);
+    if (ports_.registrations) {
+      ports_.registrations->Rejoin(origin); // and registered on again
     }
-    RegisterOnOtherRelaysSoon();
   };
   ports.identity_mismatch = [this](const std::string& origin) {
     const auto pins = Pins();
