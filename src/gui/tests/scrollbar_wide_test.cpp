@@ -1,0 +1,425 @@
+// The desktop scrollbars (wide.rcss "Scrollbars (desktop)"): the thin bar has to be grabbable. Real stylesheets, the
+// real wide chat view, a mouse driven through the context (move, press on the bar, move down, release).
+#include "gui/chat/ChatDataModel.h"
+#include "gui/shell/DataModelHost.h"
+#include "foundation/i18n/LocalizationService.h"
+
+#include <ui/core/Core.h>
+#include <ui/dom/Context.h>
+#include <ui/dom/ElementDocument.h>
+#include <ui/paint/RenderInterface.h>
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+namespace pbr {
+namespace {
+
+/** The window-resize band at the window's edges: ShellHost.cpp passes 5.f to DesktopWindowChrome::SetLayout, and the
+ *  SDL hit-test callback (DesktopWindowChrome.cpp HitTestCallback) answers SDL_HITTEST_RESIZE_* for it before the
+ *  UI library sees the press. */
+constexpr float kResizeBandDp = 5.f;
+
+class NullRender : public ui::RenderInterface {
+public:
+  ui::CompiledGeometryHandle CompileGeometry(ui::Span<const ui::Vertex>, ui::Span<const int>) override { return 1; }
+  void RenderGeometry(ui::CompiledGeometryHandle, ui::Vector2f, ui::TextureHandle) override {}
+  void ReleaseGeometry(ui::CompiledGeometryHandle) override {}
+  ui::TextureHandle LoadTexture(ui::Vector2i&, const ui::String&) override { return 0; }
+  ui::TextureHandle GenerateTexture(ui::Span<const ui::byte>, ui::Vector2i) override { return 1; }
+  void ReleaseTexture(ui::TextureHandle) override {}
+  void EnableScissorRegion(bool) override {}
+  void SetScissorRegion(ui::Rectanglei) override {}
+};
+
+std::string ReadAll(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::ostringstream out;
+  out << in.rdbuf();
+  std::string text = out.str();
+  text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+  return text;
+}
+
+std::string Asset(const char* relative) {
+  return ReadAll(std::string(PP_BROWSER_ASSETS_DIR) + "/" + relative);
+}
+
+struct Box {
+  float left, top, right, bottom;
+  float W() const { return right - left; }
+  float H() const { return bottom - top; }
+  float CenterX() const { return (left + right) / 2.f; }
+  float CenterY() const { return (top + bottom) / 2.f; }
+};
+
+class ScrollbarWideTest : public testing::Test {
+protected:
+  void SetUp() override {
+    ui::SetRenderInterface(&renderer);
+    initialized = ui::Initialise();
+    ASSERT_TRUE(initialized);
+    ASSERT_TRUE(ui::LoadFontFace(Path("fonts/LatoLatin-Regular.ttf")));
+    ASSERT_TRUE(ui::LoadFontFace(Path("fonts/Inter-Regular.ttf"), /*fallback_face=*/true));
+    context = ui::CreateContext("scrollbar-wide-test", {1280, 800});
+    ASSERT_NE(context, nullptr);
+    ASSERT_TRUE(DataModelHost::Instance().Register(
+        context, "chat", [this](ui::DataModelConstructor& ctor) { BindChatScreenState(ctor, state); }));
+  }
+  void TearDown() override {
+    DataModelHost::Instance().Clear();
+    if (context) {
+      ui::RemoveContext("scrollbar-wide-test");
+    }
+    if (initialized) {
+      ui::Shutdown();
+    }
+    ui::SetRenderInterface(nullptr);
+  }
+  static std::string Path(const char* relative) { return std::string(PP_BROWSER_ASSETS_DIR) + "/" + relative; }
+
+  static std::string Sheets() {
+    return Asset("themes/foundation.rcss") + Asset("themes/components.rcss") + Asset("themes/wide.rcss") +
+           Asset("themes/colors-light.rcss");
+  }
+
+  /** The wide chat page, `rows` messages long, in a column `column_dp` wide at the window's right edge. */
+  void LoadChat(const int column_dp, const int rows) {
+    state.use_messages_layout = true;
+    state.has_turns = true;
+    state.thread_title = "Ann Lee";
+    state.show_call_actions = true;
+    state.show_search = true;
+    state.show_thread_menu = true;
+    for (int i = 0; i < rows; ++i) {
+      MessageDisplayRow row;
+      row.message_id = "m" + std::to_string(i);
+      row.row_class = i % 2 ? "message-row-user" : "message-row-peer";
+      row.content_rml = "<div class=\"bubble bubble-user\"><p class=\"bubble-text\">Message number " +
+                        std::to_string(i) + " with a little text in it</p></div>";
+      row.has_actions = true;
+      state.messages.push_back(row);
+    }
+    const std::string page = LocalizationService::Instance().LocalizeText(Asset("views/chat_wide.rml"));
+    const std::string rml =
+        "<rml><head><style>" + Sheets() +
+        "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
+        "<div class=\"shell-body shell-body--wide\" style=\"position: absolute; top: 0; left: 0; width: " +
+        std::to_string(column_dp) +
+        "dp; height: 700dp;\"><div class=\"shell-layer shell-layer-base\">"
+        "<div id=\"col\" class=\"shell-pane shell-pane-primary\" style=\"width: " +
+        std::to_string(column_dp) + "dp; height: 700dp;\"><div class=\"shell-pane-body\">" + page +
+        "</div></div></div></div></body></rml>";
+    Show(rml);
+  }
+
+  /** A list in the wide layout: the real class (a sidebar list), enough rows to scroll, at the window's right edge. */
+  void LoadList(const char* css_class, const int width_dp, const int rows) {
+    std::string items;
+    for (int i = 0; i < rows; ++i) {
+      items += "<div style=\"height: 56dp;\">Row " + std::to_string(i) + "</div>";
+    }
+    const std::string rml = "<rml><head><style>" + Sheets() +
+                            "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
+                            "<div class=\"shell-body shell-body--wide\" style=\"position: absolute; top: 0; left: 0; "
+                            "width: " +
+                            std::to_string(width_dp) + "dp; height: 600dp;\"><div class=\"" + css_class +
+                            "\" style=\"width: " + std::to_string(width_dp) + "dp; height: 600dp;\">" + items +
+                            "</div></div></body></rml>";
+    Show(rml);
+  }
+
+  void Show(const std::string& rml) {
+    document = context->LoadDocumentFromMemory(rml);
+    ASSERT_NE(document, nullptr);
+    document->Show();
+    context->Update();
+    context->Update();
+  }
+
+  static Box BoxOf(ui::Element* element) {
+    const ui::Vector2f at = element->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = element->GetBox().GetSize(ui::BoxArea::Border);
+    return {at.x, at.y, at.x + size.x, at.y + size.y};
+  }
+
+  /** The painted part of a slider: its padding box, inside the transparent side borders that only widen the grab area. */
+  static Box PillOf(ui::Element* slider) {
+    Box b = BoxOf(slider);
+    b.left += slider->GetBox().GetEdge(ui::BoxArea::Border, ui::BoxEdge::Left);
+    b.right -= slider->GetBox().GetEdge(ui::BoxArea::Border, ui::BoxEdge::Right);
+    return b;
+  }
+
+  ui::Element* First(const char* cls) {
+    ui::ElementList found;
+    document->GetElementsByClassName(found, cls);
+    return found.empty() ? nullptr : found[0];
+  }
+
+  /** The vertical scrollbar's parts of a scroller; fails the test if the scroller has none. */
+  struct Bar {
+    ui::Element* scrollbar = nullptr;
+    ui::Element* slider = nullptr;
+  };
+  Bar BarOf(ui::Element* scroller) {
+    Bar bar;
+    bar.scrollbar = scroller->Scroll().GetScrollbar(ui::ElementScroll::VERTICAL);
+    if (bar.scrollbar) {
+      for (int i = 0; i < bar.scrollbar->GetNumChildren(true); ++i) {
+        if (bar.scrollbar->GetChild(i)->GetTagName() == "sliderbar") {
+          bar.slider = bar.scrollbar->GetChild(i);
+        }
+      }
+    }
+    return bar;
+  }
+
+  /** Mouse: move onto (x, y), press, move to (x, y + dy), release. */
+  void Drag(const float x, const float y, const float dy) {
+    context->ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    context->Update();
+    context->ProcessMouseButtonDown(0, 0);
+    context->Update();
+    for (float step = 1.f; step <= 4.f; step += 1.f) {
+      context->ProcessMouseMove(static_cast<int>(x), static_cast<int>(y + dy * step / 4.f), 0);
+      context->Update();
+    }
+    context->ProcessMouseButtonUp(0, 0);
+    context->Update();
+  }
+
+  NullRender renderer;
+  bool initialized = false;
+  ui::Context* context = nullptr;
+  ui::ElementDocument* document = nullptr;
+  ChatScreenState state;
+};
+
+TEST_F(ScrollbarWideTest, TranscriptBarHasItsBoxAndDragsTheTranscript) {
+  LoadChat(900, 80);
+  ui::Element* messages = First("messages");
+  ASSERT_NE(messages, nullptr);
+  ASSERT_GT(messages->Scroll().GetScrollHeight(), messages->GetClientHeight()) << "the transcript has to overflow";
+  const Bar bar = BarOf(messages);
+  ASSERT_NE(bar.scrollbar, nullptr);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box b = BoxOf(bar.slider);
+  EXPECT_FLOAT_EQ(PillOf(bar.slider).W(), 6.f) << "the drawn thumb is 6dp wide";
+  EXPECT_FLOAT_EQ(b.W(), 12.f) << "and the sliderbar that takes the press is 12dp wide";
+  EXPECT_GT(b.H(), 20.f);
+
+  // Mid-transcript, so the thumb is clear of the header and the composer strips.
+  messages->Scroll().SetScrollTop(messages->Scroll().GetScrollHeight() / 4.f);
+  context->Update();
+  const Box t = BoxOf(bar.slider);
+  ui::Element* hit = context->GetElementAtPoint({t.CenterX(), t.CenterY()});
+  EXPECT_EQ(hit, bar.slider) << "what is under the middle of the thumb: "
+                             << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+
+  const float before = messages->Scroll().GetScrollTop();
+  Drag(t.CenterX(), t.CenterY(), 60.f);
+  EXPECT_GT(messages->Scroll().GetScrollTop(), before) << "dragging the thumb 60px down scrolls the transcript";
+}
+
+TEST_F(ScrollbarWideTest, ListBarHasItsBoxAndDragsTheList) {
+  LoadList("sidebar-sessions", 320, 40);
+  ui::Element* list = First("sidebar-sessions");
+  ASSERT_NE(list, nullptr);
+  ASSERT_GT(list->Scroll().GetScrollHeight(), list->GetClientHeight());
+  const Bar bar = BarOf(list);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box t = BoxOf(bar.slider);
+  EXPECT_FLOAT_EQ(PillOf(bar.slider).W(), 3.f) << "the drawn thumb is 3dp wide";
+  EXPECT_FLOAT_EQ(t.W(), 12.f) << "and the sliderbar that takes the press is 12dp wide";
+  ui::Element* hit = context->GetElementAtPoint({t.CenterX(), t.CenterY()});
+  EXPECT_EQ(hit, bar.slider);
+  const float before = list->Scroll().GetScrollTop();
+  Drag(t.CenterX(), t.CenterY(), 60.f);
+  EXPECT_GT(list->Scroll().GetScrollTop(), before);
+}
+
+// Root cause of "the mouse cannot select the bar": Context::UpdateHoverChain runs the hit through
+// PreferContentOverScrollbar (pp-cpp-ui src/dom/Context.cpp), which hands the press to whatever lies under the bar when
+// the bar is ignored. A scrollbar sits inside its scroller, so that is always the scroller itself: no press ever
+// lands on the bar, whatever its width, so the thumb never gets the drag. Checked on the engine's own 16dp bar.
+TEST_F(ScrollbarWideTest, EngineHoverNeverLandsOnAScrollbarEvenTheDefaultOne) {
+  std::string items;
+  for (int i = 0; i < 40; ++i) {
+    items += "<div style=\"height: 56dp;\">Row " + std::to_string(i) + "</div>";
+  }
+  Show("<rml><head><style>" + Asset("themes/foundation.rcss") +
+       "#l { width: 300dp; height: 600dp; overflow-y: auto; }"
+       "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\"><div id=\"l\">" +
+       items + "</div></body></rml>");
+  ui::Element* list = document->GetElementById("l");
+  ASSERT_NE(list, nullptr);
+  const Bar bar = BarOf(list);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box t = BoxOf(bar.slider);
+  ASSERT_EQ(context->GetElementAtPoint({t.CenterX(), t.CenterY()}), bar.slider) << "the plain hit test finds the thumb";
+  context->ProcessMouseMove(static_cast<int>(t.CenterX()), static_cast<int>(t.CenterY()), 0);
+  context->Update();
+  ui::Element* hover = context->GetHoverElement();
+  EXPECT_EQ(hover, bar.slider) << "a mouse over the thumb hovers: "
+                               << (hover ? hover->GetTagName() + "#" + hover->GetId() : "nothing");
+  ui::Element* under = context->GetElementAtPoint({t.CenterX(), t.CenterY()}, bar.scrollbar);
+  EXPECT_EQ(under, list)
+      << "(fact, not a failure) with the bar ignored, what is left under the thumb is the scroller itself";
+}
+
+// Control: the same mouse sequence on the engine's default 16dp bar (no wide.rcss) and on a 3dp bar made by hand.
+TEST_F(ScrollbarWideTest, ControlDefaultAndHandMadeBarsDrag) {
+  for (const char* style :
+       {"",
+        "scrollbarvertical { width: 3dp; } scrollbarvertical sliderbar { width: 3dp; } "
+        "scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; height: 0; }"}) {
+    std::string items;
+    for (int i = 0; i < 40; ++i) {
+      items += "<div style=\"height: 56dp;\">Row " + std::to_string(i) + "</div>";
+    }
+    Show(std::string("<rml><head><style>") + Asset("themes/foundation.rcss") +
+         "#l { width: 300dp; height: 600dp; overflow-y: auto; } " + style +
+         "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\"><div id=\"l\">" + items +
+         "</div></body></rml>");
+    ui::Element* list = document->GetElementById("l");
+    ASSERT_NE(list, nullptr);
+    const Bar bar = BarOf(list);
+    ASSERT_NE(bar.slider, nullptr);
+    const Box t = BoxOf(bar.slider);
+    const float before = list->Scroll().GetScrollTop();
+    Drag(t.CenterX(), t.CenterY(), 60.f);
+    EXPECT_GT(list->Scroll().GetScrollTop(), before) << "bar width " << t.W() << " style '" << style << "'";
+    document->Close();
+    context->Update();
+  }
+}
+
+// A transcript opens scrolled to the newest message and the track runs under the 64dp header (top: -64dp) and the
+// composer strip: what is under the thumb there?
+TEST_F(ScrollbarWideTest, TranscriptThumbAtTheTwoEndsIsNotCoveredBySomethingElse) {
+  LoadChat(900, 80);
+  ui::Element* messages = First("messages");
+  ASSERT_NE(messages, nullptr);
+  const Bar bar = BarOf(messages);
+  ASSERT_NE(bar.slider, nullptr);
+  for (const bool bottom : {true, false}) {
+    messages->Scroll().SetScrollTop(bottom ? messages->Scroll().GetScrollHeight() : 0.f);
+    context->Update();
+    const Box t = BoxOf(bar.slider);
+    ui::Element* hit = context->GetElementAtPoint({t.CenterX(), t.CenterY()});
+    EXPECT_EQ(hit, bar.slider) << (bottom ? "scrolled to the newest" : "scrolled to the oldest") << ": thumb y "
+                               << t.top << ".." << t.bottom << ", under its middle: "
+                               << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+  }
+}
+
+// The window's right edge is a resize handle (DesktopWindowChrome's SDL hit test, 5dp): a press there never reaches
+// the UI. A scroller that is the right-most thing in the window must keep its whole sliderbar (the part that takes a
+// press) outside that band, and the rows must not slide under the bar.
+TEST_F(ScrollbarWideTest, TranscriptBarAtTheWindowEdgeIsOutsideTheResizeBand) {
+  constexpr int kWindowRight = 900; // the chat column is the right-most pane and ends at the window edge
+  LoadChat(kWindowRight, 80);
+  ui::Element* messages = First("messages");
+  ASSERT_NE(messages, nullptr);
+  const Bar bar = BarOf(messages);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box t = BoxOf(bar.slider);
+  EXPECT_LE(t.right, kWindowRight - kResizeBandDp) << "sliderbar spans " << t.left << ".." << t.right
+                                                   << " dp, the resize band starts at " << kWindowRight - kResizeBandDp;
+  // The rows stop where the bar's gutter starts: the bar overlaps no row.
+  ui::Element* row = First("message-row");
+  ASSERT_NE(row, nullptr);
+  EXPECT_LE(BoxOf(row).right, t.left) << "a row reaches " << BoxOf(row).right << ", the bar starts at " << t.left;
+}
+
+TEST_F(ScrollbarWideTest, ListBarAtTheWindowEdgeIsOutsideTheResizeBand) {
+  constexpr int kWindowRight = 600;
+  LoadList("settings-wide-scroll", kWindowRight, 40);
+  ui::Element* list = First("settings-wide-scroll");
+  ASSERT_NE(list, nullptr);
+  const Bar bar = BarOf(list);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box t = BoxOf(bar.slider);
+  EXPECT_LE(t.right, kWindowRight - kResizeBandDp) << "sliderbar spans " << t.left << ".." << t.right
+                                                   << " dp, the resize band starts at " << kWindowRight - kResizeBandDp;
+  ui::Element* row = list->GetChild(0);
+  ASSERT_NE(row, nullptr);
+  EXPECT_LE(BoxOf(row).right, t.left) << "a row reaches " << BoxOf(row).right << ", the bar starts at " << t.left;
+}
+
+// The top end of the transcript: the track runs under the 64dp header unless the bar starts below it. At the oldest
+// message the thumb's top must be clear of the header and what is under its middle must be the sliderbar.
+TEST_F(ScrollbarWideTest, TranscriptThumbAtTheOldestEndIsBelowTheHeader) {
+  LoadChat(900, 80);
+  ui::Element* messages = First("messages");
+  ASSERT_NE(messages, nullptr);
+  const Bar bar = BarOf(messages);
+  ASSERT_NE(bar.slider, nullptr);
+  messages->Scroll().SetScrollTop(0.f);
+  context->Update();
+  const Box t = BoxOf(bar.slider);
+  ui::Element* header = First("bar-material");
+  ASSERT_NE(header, nullptr);
+  const Box h = BoxOf(header);
+  EXPECT_GE(t.top, h.bottom - 0.5f) << "thumb top " << t.top << ", header bottom " << h.bottom;
+  ui::Element* hit = context->GetElementAtPoint({t.CenterX(), t.CenterY()});
+  EXPECT_EQ(hit, bar.slider) << "under the thumb's middle: "
+                             << (hit ? hit->GetTagName() + "." + hit->GetClassNames() : "nothing");
+  // And it drags from there.
+  const float before = messages->Scroll().GetScrollTop();
+  Drag(t.CenterX(), t.CenterY(), 60.f);
+  EXPECT_GT(messages->Scroll().GetScrollTop(), before);
+}
+
+// Grab area: only the sliderbar itself is draggable, so it is wider than the painted thumb: a press left of the
+// painted part (still inside the sliderbar) drags.
+TEST_F(ScrollbarWideTest, ListThumbDragsFromBesideThePaintedPart) {
+  LoadList("sidebar-sessions", 320, 40);
+  ui::Element* list = First("sidebar-sessions");
+  ASSERT_NE(list, nullptr);
+  const Bar bar = BarOf(list);
+  ASSERT_NE(bar.slider, nullptr);
+  const Box pill = PillOf(bar.slider);
+  const float before = list->Scroll().GetScrollTop();
+  Drag(pill.left - 4.f, pill.CenterY(), 60.f);
+  EXPECT_GT(list->Scroll().GetScrollTop(), before) << "pressed 4dp left of the painted thumb (" << pill.left << ")";
+}
+
+TEST_F(ScrollbarWideTest, TranscriptThumbDragsFromBesideThePaintedPart) {
+  LoadChat(900, 80);
+  ui::Element* messages = First("messages");
+  ASSERT_NE(messages, nullptr);
+  const Bar bar = BarOf(messages);
+  ASSERT_NE(bar.slider, nullptr);
+  messages->Scroll().SetScrollTop(messages->Scroll().GetScrollHeight() / 4.f);
+  context->Update();
+  const Box pill = PillOf(bar.slider);
+  const float before = messages->Scroll().GetScrollTop();
+  Drag(pill.left - 2.5f, pill.CenterY(), 60.f);
+  EXPECT_GT(messages->Scroll().GetScrollTop(), before)
+      << "pressed 2.5dp left of the painted thumb (" << pill.left << ")";
+}
+
+// The thumb takes a slightly stronger colour while the pointer is over it (sliderbar:hover in colors.rcss.tmpl).
+TEST_F(ScrollbarWideTest, ThumbIsStrongerWhileHovered) {
+  context->ActivateTheme("light", true); // the colour file's rules sit under @media (theme: light)
+  LoadList("sidebar-sessions", 320, 40);
+  ui::Element* list = First("sidebar-sessions");
+  ASSERT_NE(list, nullptr);
+  const Bar bar = BarOf(list);
+  ASSERT_NE(bar.slider, nullptr);
+  const auto alpha = [&] { return static_cast<int>(bar.slider->GetComputedValues().background_color().alpha); };
+  const int rest = alpha();
+  const Box t = BoxOf(bar.slider);
+  context->ProcessMouseMove(static_cast<int>(t.CenterX()), static_cast<int>(t.CenterY()), 0);
+  context->Update();
+  EXPECT_GT(rest, 0) << "the thumb has a colour at rest";
+  EXPECT_GT(alpha(), rest) << "alpha at rest " << rest << ", hovered " << alpha();
+}
+
+} // namespace
+} // namespace pbr
