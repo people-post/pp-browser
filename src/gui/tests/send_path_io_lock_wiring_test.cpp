@@ -89,5 +89,15 @@ TEST(SendPathIoLockWiringTest, NobodyDrivesTheLaneByHand) {
   EXPECT_EQ(hub.find("AmpDht()->Tick()"), std::string::npos) << "the DHT ticks on the lane (MeshHost's io tick)";
 }
 
+TEST(SendPathIoLockWiringTest, ACallsCountersReadThePublishedStats) {
+  // Read after every task of the calls owner (CallStack's after-task hook): never under the io lock.
+  const std::string body = Body(
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp"),
+      "CallLinkCounters CallMediaLegCoordinator::ActiveLinkCounters() const {");
+  ASSERT_FALSE(body.empty()) << "ActiveLinkCounters not found";
+  EXPECT_NE(body.find("runtime_.PublishedConnectionStats("), std::string::npos);
+  EXPECT_EQ(body.find("Links().LinkConnectionStats("), std::string::npos) << "the live call takes the io lock";
+}
+
 } // namespace
 } // namespace pbr
