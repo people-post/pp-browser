@@ -2,16 +2,22 @@
 
 #include "domain/peers/OwnCards.h"
 #include "domain/registration/RegistrationClient.h"
+#include "feature/account/AccountLockerWorkflow.h"
+#include "lib/net/ProfileIconClient.h"
 #include "lib/people/AccountCard.h"
 #include "lib/people/AccountLocker.h"
+#include "lib/people/AccountStateCodec.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/LinkOffer.h"
+#include "lib/people/ProfileIdentityView.h"
 #include "common/Module.h"
 #include "common/Secret.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -21,14 +27,16 @@
 namespace pbr {
 
 class AccountKeyResolver;
-class AccountLockerWorkflow;
+class OwnProfileIconSync;
+class PeerCards;
 class ProfileSecretsEngine;
 class ProviderRegistrations;
 class RelayAccess;
 
 /**
  * Our own account (capability-repos CR029 2c, as agreed: one of account's two feature objects, which do not reach each
- * other; other people are the second): our card, our devices and linking a device.
+ * other; other people are the second): our card, our devices and linking a device, the account locker and a restore
+ * from the recovery phrase, and our profile.
  *
  * Our card's data and rules are people's `OwnCards` (the orchestrator holds it; this asks it through Ports::own_cards):
  * this is what the account does with it — its relay list (multi-relay MR002: our relays, preferred first, each pinned
@@ -36,20 +44,28 @@ class RelayAccess;
  * back from our relays' directories when this device has none, and the card our registrations carry. Our devices
  * (multi-device M021: the main device keeps the list; M025 / M026: keeping the card signed is every listed device's):
  * the list, renaming, taking one off, handing the main role over, a new list, and who hears. Linking (M027, the sealed
- * QR handshake): the new device's one-time key, the main device's checks and seal, the new device's import.
+ * QR handshake): the new device's one-time key, the main device's checks and seal, the new device's import. The
+ * account locker (M023: the recovery phrase is the root, an encrypted locker any provider can hold): its lifecycle
+ * (AccountLockerWorkflow, built with messaging), its publish once a burst of changes settles and what it reports, a
+ * restore from the phrase and what the restore brought back until messaging is up to apply it. Our profile: the Me
+ * page's view, the nickname, our photo (and fetching it when another device of the account set one) and our locator.
  *
  * What is not the account's reaches it through Ports its owner sets (the conversations hub, which owns one for its
  * lifetime, after our relays and the registrations, and forwards its calls to it): the profile's stores, the
- * orchestrator's own card and its sends to our contacts, the kept cards, where cards are asked, the locker, and the
- * owner's lifecycle (open, messaging up, shutting down). It reads our relays (delivery's RelayAccess) and asks the
- * account's registrations (ProviderRegistrations) directly.
+ * orchestrator's own card and its sends (the device announce, the siblings' nudge), the kept cards and their floors,
+ * where cards are asked, what the locker keeps of other layers (groups, card floors, relay grants) and the restore's
+ * hand-offs to them, and the owner's lifecycle (open, messaging up, shutting down). It reads our relays (delivery's
+ * RelayAccess) and asks the account's registrations (ProviderRegistrations) directly.
  *
  * Threads as the hub's: a method that blocks says so (a worker); the device list's listeners and the recovery's changes
  * run on any thread; what is posted goes to a worker (AppRuntime) and checks Ports::stopping when it runs.
  */
 class OwnAccount : public Module {
 public:
-  /** What the owner answers for it. Set once (SetPorts), before the profile opens; a port not set answers no / none. */
+  /**
+   * What the owner answers for it. Set once (SetPorts), before the profile opens; a port not set answers no / none —
+   * but the identity and the address book are read as open where the hub's code read them so (behind its checks).
+   */
   struct Ports {
     /** The owner shuts down (any thread): what is queued does nothing. */
     std::function<bool()> stopping;
@@ -71,16 +87,37 @@ public:
     std::function<std::vector<std::string>()> card_directories;
     /** Our newest card to these accounts (the control lane's device_list notice). A worker. */
     std::function<void(const std::vector<std::string>& accounts)> notify_contacts_of_devices;
-    /** The account locker (M023; null until messaging is built). */
-    std::function<AccountLockerWorkflow*()> locker;
-    /** Publish the account locker once a burst of changes settles. Any thread. */
-    std::function<void()> publish_locker_soon;
+    /** Our other devices look again at what we keep (our photo, the locker): the orchestrator's nudge. */
+    std::function<void()> nudge_siblings;
+    /** The kept cards' floors (people's PeerCards; null outside the profile's lifetime): a restore raises them. */
+    std::function<PeerCards*()> peer_cards;
+    /** This device's name as its system gives it (the locker's default for it). */
+    std::function<std::string()> system_device_name;
+    /**
+     * What the locker keeps and takes of other layers (G013 groups, the newest cards known, MR005 relay grants), as
+     * AccountLockerWorkflow::Sources; OwnAccount sets our devices, this device's name and our relays itself.
+     */
+    std::function<AccountLockerWorkflow::Sources()> locker_sources;
+    /** A restore's relay grants into the grant store, each checked (`look_up_keys`: the grantor's key looked up). */
+    std::function<void(const std::vector<AccountStateGrant>& grants, bool look_up_keys)> take_grants;
+    /** A restore's groups are recreated and every group still checking its members asks again (TakeRestoredGroups). */
+    std::function<void()> resume_group_checks;
+    /** Our photo changed here (fetched or cleared): the pages showing it redraw. Called on the UI thread. */
+    std::function<void()> peer_icons_changed;
   };
 
   /** `relays`: our relays; `registrations`: the account's registrations. Both outlive this. */
   OwnAccount(RelayAccess& relays, ProviderRegistrations& registrations);
 
+  ~OwnAccount();
+
   void SetPorts(Ports ports) { ports_ = std::move(ports); }
+
+  // --- The profile's lifetime (the owner's thread) --------------------------------------
+  /** The profile opens (`profile_data_dir`): our photo's sync from the directory (OwnProfileIconSync). */
+  void Open(const std::string& profile_data_dir);
+  /** Shutdown's: our photo's sync goes (with the contacts' workflows, before the kept cards). */
+  void Close();
 
   // --- Our card ---------------------------------------------------------------------
   /**
@@ -110,7 +147,7 @@ public:
   OwnCardAnswers AskOurRelaysForOwnCard(const std::string& account_id) const;
   /** The network back, the app in front (any thread): a card of ours still to get back is asked for now. */
   void RetryOwnCardRecoverySoon();
-  /** Our own card changed (the orchestrator's hook): our devices' listeners hear; a linked device follows its relays. */
+  /** Our card changed (the orchestrator's hook): our devices' listeners hear; a linked device follows its relays. */
   void OnOwnCardChanged(const AccountCard& card);
 
   // --- Our devices (M021) -------------------------------------------------------------
@@ -144,6 +181,64 @@ public:
   void AnnounceOwnDevicesToContacts();
   /** After the list changed here: sync the account locker (it brings the contacts), then announce to them. A worker. */
   void SyncLockerThenAnnounceOwnDevices();
+
+  // --- The account locker and a restore (M023) -----------------------------------------
+  /**
+   * Messaging built: the account locker over the profile's identity and address book, on the backend's locker client,
+   * keeping its state in `backend_data_dir`; a write here nudges our other devices.
+   */
+  void OpenLocker(IdentityStore& identity, ContactsStore& contacts, const std::string& backend_data_dir);
+  /** Messaging dropped or Shutdown's (before the identity goes): the locker goes. */
+  void CloseLocker();
+  /** The account locker: publish this account's state; fetch a seed's. Null until messaging is built. */
+  AccountLockerWorkflow* Locker() { return locker_.get(); }
+  /** The backend's clients changed: the locker takes the locker client now in force. The owner's thread. */
+  void UseLockerClient();
+  /**
+   * Publish the account locker once a burst of changes settles; no-op before messaging or without a seed. Any thread.
+   */
+  void PublishAccountLockerSoon();
+  /**
+   * An account-locker sync ended: Synced when it completed (with changes or without), Failed when the locker could not
+   * be read or written, CannotSync when it can never run in this state (no recovery seed, not registered, signed out).
+   * Not called when it did not run for now (messaging not up yet). Runs on a worker thread.
+   */
+  void SetOnAccountSyncResult(std::function<void(AccountSyncResult)> callback);
+  /** Our relays for the account locker, with the issue time of the card that lists them. Any thread. */
+  AccountStateRelays LockerRelays() const;
+  /**
+   * Fresh install, before unlocking: the account back from its recovery phrase (M023 §8) — its locker fetched by the
+   * phrase's keys (it holds the relay binding, so no locker: no restore), the account imported from the seed as a link
+   * does (a fresh DEK under `pin`, a fresh device list), the contacts put back; groups, card floors and the announce to
+   * contacts follow once messaging is up, as for any restore. `saved_copies`: exported locker files' text — the newest
+   * valid copy among them and the provider's is used (M023 §6 amendment).
+   */
+  Roe<void> RestoreFromRecoveryPhrase(const SecretText& phrase, const SecretText& pin,
+                                      const std::vector<std::string>& saved_copies = {});
+  /**
+   * The restored grants into the grant store (Ports::take_grants, blocking), then, after a restore, each contact hears
+   * this device's card on the control lane, so its next message opens a session with this device instead of going to
+   * the account's earlier device. Both are taken under one lock: a second run finds neither. Worker.
+   */
+  void ApplyRestoredGrantsThenAnnounce();
+  /** Before anything is received: no card older than the newest the locker knew speaks for its account. */
+  void ApplyRestoredCardFloors();
+  /** The groups a restore brought back, taken (a second call finds none): the owner recreates them. */
+  std::vector<AccountStateGroup> TakeRestoredGroups();
+
+  // --- Our profile ------------------------------------------------------------------------
+  /** Me → Profile projection (no LocalIdentity leak to settings UI). */
+  ProfileIdentityView LoadProfileIdentityView();
+  Roe<void> SaveProfileNickname(const std::string& nickname);
+  /** Uploads an icon the app prepared (decoded, sized, encoded: PrepareProfileIconFromFile). */
+  Roe<void> UploadProfileIcon(const PreparedProfileIcon& icon);
+  Roe<void> ClearProfileIcon();
+  /** Our own photo's local path when `identity` is our Account ID and messaging is up; empty otherwise. */
+  std::string OwnIconLocalPath(const std::string& identity);
+  /** After a locker sync: fetch our own photo when another device of the account set a new one (off the UI thread). */
+  void RefreshOwnProfileIconSoon();
+  /** This account's locator (ACCOUNT_CARD.md#locator-qr-code-invite-link): Account ID, nickname, devices. */
+  Roe<std::string> OwnContactLocator();
 
   // --- Linking a device (M027; docs/contracts/LINK_DEVICE.md) ---------------------------
   /** New device: a fresh one-time key and the offer it shows (LinkOffer::Begin; the one before is wiped). */
@@ -181,12 +276,15 @@ private:
   ProfileSecretsEngine* Secrets() const { return ports_.secrets ? ports_.secrets() : nullptr; }
   OwnCards* Own() const { return ports_.own_cards ? ports_.own_cards() : nullptr; }
   AccountKeyResolver* AccountKeys() const { return ports_.account_keys ? ports_.account_keys() : nullptr; }
-  AccountLockerWorkflow* Locker() const { return ports_.locker ? ports_.locker() : nullptr; }
-  void PublishLockerSoon() const {
-    if (ports_.publish_locker_soon) {
-      ports_.publish_locker_soon();
+  void NudgeSiblings() const {
+    if (ports_.nudge_siblings) {
+      ports_.nudge_siblings();
     }
   }
+  /** The profile's Account ID (empty before the identity reads). Any thread. */
+  std::string OwnAccountId() const;
+  /** What a restore brought back beyond the account: applied now, or once messaging is up. */
+  void QueueRestoredState(AccountStateExtras extras);
 
   /** Our card as our relays keep it, for a device just linked: kept, its nickname and floor this device's (M027). */
   Roe<void> KeepLinkedAccountCard(const AccountCard& card);
@@ -201,6 +299,27 @@ private:
   std::function<void()> device_removed_watch_;
   /** The new device's one-time link key while it waits for the reply (M027). */
   LinkOffer link_offer_;
+  /** The profile's data directory (Open): our photo's cache. */
+  std::string data_dir_;
+  /** Our own photo when it was set on another device of the account (after a locker sync); from Open to Close. */
+  std::unique_ptr<OwnProfileIconSync> own_icon_sync_;
+  /** The account locker (M023) on the backend's locker client; from OpenLocker to CloseLocker. */
+  std::unique_ptr<AccountLockerWorkflow> locker_;
+  static constexpr int64_t kLockerPublishDelayMs = 5 * 1000;
+  std::atomic<bool> locker_publish_queued_{false};
+  std::mutex account_sync_result_mu_;
+  std::function<void(AccountSyncResult)> on_account_sync_result_;
+  /** What a restore brought back, until messaging is up to apply it. */
+  struct PendingRestore {
+    std::vector<AccountStateGroup> groups;
+    std::vector<AccountCardFloor> card_floors;
+    /** The grants given to the account (MR005): taken before the announce below, so its sends carry them. */
+    std::vector<AccountStateGrant> grants;
+    /** Tell the contacts this device's card (the restored phone is a new device of the account). */
+    bool announce = false;
+  };
+  std::mutex restored_mutex_;
+  PendingRestore restored_;
 };
 
 } // namespace pbr

@@ -1,5 +1,5 @@
-# The account and contact workflows (CR029 move 2c): our own account (OwnAccount: our card, devices and linking), its
-# locker (AccountLockerWorkflow) and profile icon (OwnProfileIconSync); other people's cards and profiles (ContactRefreshWorkflow, ContactCardExchange,
+# The account and contact workflows (CR029 move 2c): our own account (OwnAccount: our card, devices and linking, the
+# locker and a restore, our profile), its locker (AccountLockerWorkflow) and profile icon (OwnProfileIconSync); other people's cards and profiles (ContactRefreshWorkflow, ContactCardExchange,
 # ContactProfileRefresh) and the directory search (PeopleSearch); the account's registrations with providers
 # (ProviderRegistrations, profile-model PM014: today at our relays, which ask it through delivery's
 # AccountRegistrations). The conversations hub owns them and fills their ports.

@@ -83,7 +83,8 @@ TEST_P(LinkPasteTest, APasteWithoutACodeIsRefusedWithThePlainWords) {
   // The same-named other kind of code (an offer pasted where a reply is wanted) is not this one either.
   const std::string other = std::string(prefix) == kLinkOfferTextPrefix ? kLinkReplyTextPrefix : kLinkOfferTextPrefix;
   EXPECT_FALSE(FindLinkPayload(prefix, LinkPayloadText(other, payload)));
-  // What the callers (ConversationsHub::LinkOfferCode / SealLinkReply / ImportLinkReply) then return, and its words.
+  // What the callers (OwnAccount::LinkOfferCode / SealLinkReply / ImportLinkReply, the hub's forwards) then return, and
+  // its words.
   const Error error = MakeLinkError(LinkError::Unreadable, "link: no code in what was given");
   ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
   for (const char* lang : {"en", "zh-Hans"}) {

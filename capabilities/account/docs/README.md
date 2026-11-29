@@ -5,10 +5,12 @@ format stay people's, capability-repos [CR008](../../../projects/capability-repo
 when it needs net and delivery. Our own account (`OwnAccount`): our card — its relay list (multi-relay MR002), re-issuing
 and announcing it, getting it back from our relays' directories, the card our registrations carry (its data and rules
 stay people's `OwnCards`) — our devices (multi-device [M021](../../../projects/multi-device-account/DECISIONS.md#m021--per-device-sessions-a-master-device-keeps-the-device-list-stated-limits):
-the list, names, taking one off, the main role, a new list) and linking a device ([M027](../../../projects/multi-device-account/DECISIONS.md#m027--a-device-links-by-a-sealed-qr-handshake-the-seed-rides-sealed-each-device-its-own-dek)),
-over Ports its holder fills (the stores, the orchestrator's own card and sends, the locker, the lifecycle); the account
-locker — seal, publish, fetch, restore, the exported copy (`AccountLockerWorkflow`) — and our profile icon
-(`OwnProfileIconSync`). Other people: contact refresh
+the list, names, taking one off, the main role, a new list), linking a device ([M027](../../../projects/multi-device-account/DECISIONS.md#m027--a-device-links-by-a-sealed-qr-handshake-the-seed-rides-sealed-each-device-its-own-dek)),
+the account locker's lifecycle and publish and a restore from the recovery phrase ([M023](../../../projects/multi-device-account/DECISIONS.md#m023--account-state-a-recovery-phrase-is-the-root-an-encrypted-account-locker-any-provider-can-hold)),
+and our profile (the Me page's view, the nickname, our photo, our locator), over Ports its holder fills (the stores, the
+orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle). It holds the
+account locker — seal, publish, fetch, restore, the exported copy (`AccountLockerWorkflow`) — and our profile icon's
+sync (`OwnProfileIconSync`). Other people: contact refresh
 (`ContactRefreshWorkflow`), card exchange (`ContactCardExchange`), contacts' profiles from the directory
 (`ContactProfileRefresh`), the directory search (`PeopleSearch`, over the `PeopleSearchSources` port its holder fills),
 and the account-card locator — the QR code and invite link (`ContactLocator`, [ACCOUNT_CARD § Locator](../../../docs/contracts/ACCOUNT_CARD.md#locator-qr-code-invite-link)).
@@ -25,9 +27,10 @@ move 2c, below messaging.
 [`src/feature/account/`](../src/feature/account/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its
 folders' (`pp_lib_account`, `pp_feature_account`); its tests carry the CTest label `capability:account`.
 
-**Not here (yet):** the conversations hub still builds these workflows (and owns `ProviderRegistrations` and
-`OwnAccount`, filling their ports) and holds the rest of our account — the locker's lifecycle and restore, our profile
-— and the contacts' freshness; they come here in the next steps of move 2c. The Brief LLM token's renewal stays the
+**Not here (yet):** the conversations hub still builds the other people's workflows and holds the contacts' freshness
+(contact refresh, contact icons, card readers, people search: the next step of move 2c); it owns `ProviderRegistrations`
+and `OwnAccount` and fills their ports. What the locker keeps of groups and relay grants, and a restore's groups and
+grants once messaging is up, stay messaging's (through `OwnAccount`'s ports). The Brief LLM token's renewal stays the
 hub's until the provider's receipt replaces it (PM014's transition).
 The account card service stays delivery's (multi-device [M025](../../../projects/multi-device-account/DECISIONS.md#m025--lane-cards-told-per-device-a-lane-record-waits-for-its-senders-card));
 contact actions, sharing a contact into a chat and peer labels stay messaging's.
