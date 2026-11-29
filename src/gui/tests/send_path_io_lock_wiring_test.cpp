@@ -99,5 +99,15 @@ TEST(SendPathIoLockWiringTest, ACallsCountersReadThePublishedStats) {
   EXPECT_EQ(body.find("Links().LinkConnectionStats("), std::string::npos) << "the live call takes the io lock";
 }
 
+TEST(SendPathIoLockWiringTest, AContactsRegistrationReadsThePublishedAddress) {
+  // RegisterContactEndpoints runs from the UI thread (after a reachability update) and per contact.
+  const std::string body =
+      Body(ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/delivery/src/feature/delivery/PeerAccess.cpp"),
+           "void PeerAccess::RegisterContactEndpoints(");
+  ASSERT_FALSE(body.empty()) << "RegisterContactEndpoints not found";
+  EXPECT_NE(body.find("PublishedPreferredMultiaddr("), std::string::npos);
+  EXPECT_EQ(body.find("->PreferredMultiaddr("), std::string::npos) << "the live read takes the io lock";
+}
+
 } // namespace
 } // namespace pbr

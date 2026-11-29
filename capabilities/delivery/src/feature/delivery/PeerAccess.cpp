@@ -181,7 +181,8 @@ void PeerAccess::RegisterContactEndpoints(const Contact& contact) {
   }
   for (const std::string& peer_id : PeerIdsFromContact(contact)) {
     if (links_) {
-      if (auto ma = links_->PreferredMultiaddr(peer_id)) {
+      // Published: a contact's registration runs from the UI thread too, never waiting for the lane's turn (#816).
+      if (auto ma = links_->PublishedPreferredMultiaddr(peer_id)) {
         RegisterEndpoint(peer_id, *ma);
         if (target.peer_identity_value != peer_id) {
           RegisterEndpoint(target.peer_identity_value, *ma);
