@@ -7,6 +7,7 @@
 #include "common/tests/TeardownLikeTheApp.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/MlDsa.h"
+#include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/crypto/TypedBlob.h"
 #include "lib/pricing/PaymentPromiseCodec.h"
 #include "lib/pricing/PaymentPromiseWireCodec.h"
@@ -15,8 +16,10 @@
 
 #include <gtest/gtest.h>
 #include <filesystem>
+#include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 #include "common/PbrCompat.h"
 
@@ -27,12 +30,12 @@ ProfileStorage InMemoryStorage() {
   return {.open_stores = &test::OpenInMemoryProfileStores, .open_content_index = &test::OpenInMemoryObjectIndex};
 }
 
-/** What a participant saw of the hub's borrowed stores at each step of the way down. */
-class SeeingParticipant : public HubParticipant {
+/** What the hub's listener (the session's stand-in) saw of the hub's borrowed stores at each step of the way down. */
+class SeeingListener : public HubLifecycleListener {
 public:
-  explicit SeeingParticipant(ConversationsHub& hub) : hub_(hub) {}
+  explicit SeeingListener(ConversationsHub& hub) : hub_(hub) {}
 
-  Roe<void> OnStoresOpened(ConversationsHub&) override {
+  Roe<void> OnStoresOpened() override {
     if (refuse) {
       return Error("refused");
     }
@@ -141,44 +144,87 @@ TEST_F(HubProfileLifetimeTest, ShutdownLetsGoOfEveryStoreOfTheProfileThePricingS
   EXPECT_FALSE(hub_->ListPaymentPromises());
 }
 
-TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheStoresGoInTheOrderTheyAlwaysDid) {
-  SeeingParticipant participant(*hub_);
-  hub_->AddParticipant(participant);
+TEST_F(HubProfileLifetimeTest, TheListenerSeesTheStoresGoInTheOrderTheyAlwaysDid) {
+  SeeingListener session(*hub_);
+  hub_->SetLifecycleListener(&session);
   ASSERT_TRUE(Open());
   hub_->Shutdown();
-  hub_->ClearParticipants();
+  hub_->SetLifecycleListener(nullptr);
   // The rosters and the content store were let go of before the participants' OnShutdown; the peer sessions after.
-  EXPECT_EQ(participant.rosters_at_shutdown, nullptr);
-  EXPECT_FALSE(participant.content_at_shutdown);
-  EXPECT_EQ(participant.peer_sessions_at_shutdown, profile_->peer_sessions.get());
+  EXPECT_EQ(session.rosters_at_shutdown, nullptr);
+  EXPECT_FALSE(session.content_at_shutdown);
+  EXPECT_EQ(session.peer_sessions_at_shutdown, profile_->peer_sessions.get());
 }
 
 TEST_F(HubProfileLifetimeTest, ARosterChangeAfterShutdownNoLongerReachesTheHub) {
-  SeeingParticipant participant(*hub_);
-  hub_->AddParticipant(participant);
+  SeeingListener session(*hub_);
+  hub_->SetLifecycleListener(&session);
   ASSERT_TRUE(Open());
   GroupMetadata metadata;
   metadata.group_id = "g1";
   ASSERT_TRUE(profile_->rosters->UpsertMetadata(metadata));
-  EXPECT_EQ(participant.roster_changes, 1); // through the hub's hook on the rosters
+  EXPECT_EQ(session.roster_changes, 1); // through the hub's hook on the rosters
   hub_->Shutdown();
   // The rosters outlive the hub's Shutdown now (the session closes them): the hub took its hook off them.
   ASSERT_TRUE(profile_->rosters->UpsertMetadata(metadata));
-  EXPECT_EQ(participant.roster_changes, 1);
-  hub_->ClearParticipants();
+  EXPECT_EQ(session.roster_changes, 1);
+  hub_->SetLifecycleListener(nullptr);
 }
 
 TEST_F(HubProfileLifetimeTest, AFailedInitializeKeepsTheProfileBorrowedAsTheHubKeptItsStores) {
-  SeeingParticipant participant(*hub_);
-  participant.refuse = true;
-  hub_->AddParticipant(participant);
+  SeeingListener session(*hub_);
+  session.refuse = true;
+  hub_->SetLifecycleListener(&session);
   auto opened = Open();
   ASSERT_FALSE(opened);
   EXPECT_EQ(opened.error().message, "refused");
   EXPECT_FALSE(hub_->IsInitialized());
   EXPECT_EQ(&hub_->Store(), profile_->threads.get());
   EXPECT_EQ(hub_->GroupRosterOrNull(), profile_->rosters.get());
-  hub_->ClearParticipants();
+  hub_->SetLifecycleListener(nullptr);
+}
+
+// A failed Initialize leaves nothing of the runtimes open on the profile's identity: the next opening frees the old
+// profile (its identity with it) before Initialize opens them again, so what Initialize opened closes before the error,
+// in Shutdown's order (My relays, the other relays' registrations, the clients and pins) and the identity is let go of.
+TEST_F(HubProfileLifetimeTest, AFailedInitializeLeavesNothingOfTheRuntimesOpenOnTheProfilesIdentity) {
+  SeeingListener session(*hub_);
+  session.refuse = true;
+  hub_->SetLifecycleListener(&session);
+  ASSERT_FALSE(Open());
+  // The profile stays open (the session's); its identity registered, as a profile that ran before.
+  ASSERT_TRUE(profile_->identity->SetDek(ByteVector(kDataEncryptionKeySize, 7)));
+  auto identity = profile_->identity->LoadOrCreate();
+  ASSERT_TRUE(identity);
+  LocalIdentity registered = *identity;
+  registered.registered = true;
+  ASSERT_TRUE(profile_->identity->Update(registered));
+
+  EXPECT_EQ(runtimes_.relays.MyRelays(), nullptr) << "My relays closed";
+  EXPECT_EQ(runtimes_.registrations.OtherRelayRegistrations(), nullptr) << "the other relays' registrations closed";
+  EXPECT_EQ(runtimes_.relays.Pins(), nullptr) << "the clients and the pins closed";
+  EXPECT_EQ(runtimes_.registrations.RegisteredAccountId(), "") << "no runtime reads the identity any more";
+  EXPECT_EQ(runtimes_.relays.RegisteredAccountId(), "");
+  hub_->SetLifecycleListener(nullptr);
+}
+
+// The session opens the profile again after a failed Initialize, freeing the one the hub still borrows first: the next
+// Initialize reads none of the freed profile's stores (its address disclosure read the old address book).
+TEST_F(HubProfileLifetimeTest, AnInitializeAfterAFailedOneReadsNothingOfTheFreedProfile) {
+  SeeingListener session(*hub_);
+  session.refuse = true;
+  hub_->SetLifecycleListener(&session);
+  ASSERT_FALSE(Open());
+  Contact contact;
+  contact.id = "c1";
+  contact.display_name = "Ann";
+  ASSERT_TRUE(profile_->contacts->Upsert(contact)); // an address book with someone in it, freed with the profile
+  session.refuse = false;
+  ASSERT_TRUE(Open()); // frees the old profile, then initializes on the new one
+  EXPECT_TRUE(hub_->IsInitialized());
+  EXPECT_EQ(&hub_->Contacts(), profile_->contacts.get());
+  hub_->Shutdown();
+  hub_->SetLifecycleListener(nullptr);
 }
 
 TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgain) {
@@ -192,7 +238,7 @@ TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgai
   hub_->Shutdown();
 }
 
-/** What a participant saw of the session's runtimes, through the hub, at one step of the way down. */
+/** What the listener saw of the session's runtimes, through the hub, at one step of the way down. */
 struct RuntimesSeen {
   RelayAccess* relays = nullptr;
   SystemControlRegistry* system_controls = nullptr;
@@ -203,10 +249,10 @@ struct RuntimesSeen {
   bool shadows_open = false;
 };
 
-/** Notes the runtimes as the hub lends them at each step of its Shutdown. */
-class RuntimesParticipant : public HubParticipant {
+/** Notes the runtimes as the hub lends them at each step of its Shutdown (the hub's listener, the session's stand-in). */
+class RuntimesListener : public HubLifecycleListener {
 public:
-  RuntimesParticipant(ConversationsHub& hub, SessionRuntimes& runtimes) : hub_(hub), runtimes_(runtimes) {}
+  RuntimesListener(ConversationsHub& hub, SessionRuntimes& runtimes) : hub_(hub), runtimes_(runtimes) {}
 
   void OnTeardownStarting() override { teardown_starting = See(); }
   void OnMessagingDropped() override { messaging_dropped = See(); }
@@ -269,14 +315,13 @@ TEST_F(HubProfileLifetimeTest, TheHubBorrowsTheSessionsRuntimesForItsWholeLife) 
   profile_.reset();
 }
 
-TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheSameRuntimesAtEveryStepDown) {
-  RuntimesParticipant participant(*hub_, runtimes_);
-  hub_->AddParticipant(participant);
+TEST_F(HubProfileLifetimeTest, TheListenerSeesTheSameRuntimesAtEveryStepDown) {
+  RuntimesListener session(*hub_, runtimes_);
+  hub_->SetLifecycleListener(&session);
   ASSERT_TRUE(Open());
   hub_->Shutdown();
-  hub_->ClearParticipants();
-  for (const RuntimesSeen* seen :
-       {&participant.teardown_starting, &participant.messaging_dropped, &participant.shutdown}) {
+  hub_->SetLifecycleListener(nullptr);
+  for (const RuntimesSeen* seen : {&session.teardown_starting, &session.messaging_dropped, &session.shutdown}) {
     EXPECT_EQ(seen->relays, &runtimes_.relays);
     EXPECT_EQ(seen->system_controls, &runtimes_.system_controls);
     EXPECT_EQ(seen->signing_keys, &runtimes_.signing_keys);
@@ -286,12 +331,12 @@ TEST_F(HubProfileLifetimeTest, ParticipantsSeeTheSameRuntimesAtEveryStepDown) {
   }
   // The close points stay where they were: the families and the locker go after messaging is dropped, before the
   // participants' OnShutdown.
-  EXPECT_TRUE(participant.teardown_starting.locker);
-  EXPECT_TRUE(participant.messaging_dropped.locker);
-  EXPECT_FALSE(participant.shutdown.locker);
-  EXPECT_GT(participant.messaging_dropped.families, 0u);
-  EXPECT_EQ(participant.messaging_dropped.families, participant.teardown_starting.families);
-  EXPECT_EQ(participant.shutdown.families, 0u);
+  EXPECT_TRUE(session.teardown_starting.locker);
+  EXPECT_TRUE(session.messaging_dropped.locker);
+  EXPECT_FALSE(session.shutdown.locker);
+  EXPECT_GT(session.messaging_dropped.families, 0u);
+  EXPECT_EQ(session.messaging_dropped.families, session.teardown_starting.families);
+  EXPECT_EQ(session.shutdown.families, 0u);
 }
 
 TEST_F(HubProfileLifetimeTest, AResetClosesTheRuntimesProfilePartAndOpensItAgainOnTheSameRuntimes) {
@@ -365,6 +410,67 @@ TEST_F(HubProfileLifetimeTest, ThePaymentPromiseFamilyChecksSignaturesWithTheSes
   ASSERT_TRUE(pending);
   EXPECT_EQ(pending->size(), 1u);
   Close();
+}
+
+// The status line (LinkStatus, any thread: the OS monitor's report) resets the orchestrator's relay health through its
+// port. The port is bound to the orchestrator while it lives and taken off (under the status line's lock, which a
+// report in progress holds) before it goes: it never reads the hub's orchestrator pointer from another thread.
+TEST_F(HubProfileLifetimeTest, TheStatusLinesHealthPortIsBoundToTheOrchestratorOnlyWhileItLives) {
+  EXPECT_FALSE(runtimes_.link_status.RelayHealthBound()) << "no messaging yet";
+  ASSERT_TRUE(Open());
+  EXPECT_TRUE(runtimes_.link_status.RelayHealthBound());
+  runtimes_.link_status.NewSession(); // resets the orchestrator's copy through the port
+  EXPECT_EQ(hub_->MeshMessaging().BriefRelayHealth(), MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown);
+  hub_->Shutdown();
+  EXPECT_FALSE(runtimes_.link_status.RelayHealthBound()) << "taken off before the orchestrator went";
+  runtimes_.link_status.NewSession(); // reaches nothing
+  runtimes_.link_status.Stop();
+  runtimes_.CloseProfile();
+  profile_.reset();
+}
+
+// The same under load: the OS network flaps on another thread while the profile opens and closes (messaging built and
+// dropped each time). Before, the port read the hub's orchestrator pointer unlocked while the hub's thread reset it.
+TEST_F(HubProfileLifetimeTest, NetworkReportsOnAnotherThreadWhileMessagingIsBuiltAndDropped) {
+  std::atomic<bool> stop{false};
+  std::thread monitor([this, &stop]() {
+    bool linked = false;
+    while (!stop.load()) {
+      runtimes_.link_status.OnNetwork(linked); // an outage resets the relay health through the port
+      linked = !linked;
+    }
+  });
+  for (int i = 0; i < 20; ++i) {
+    ASSERT_TRUE(Open());
+    Close();
+  }
+  stop.store(true);
+  monitor.join();
+  runtimes_.link_status.Stop();
+  EXPECT_FALSE(runtimes_.link_status.RelayHealthBound());
+}
+
+// The relay signer (our relays' clients sign each request with the profile's identity, from any thread) is safe on its
+// own: once the identity is gone (Shutdown, then the session frees the profile) a client still holding the signer gets
+// the signer's error, whatever the teardown quiesce did, instead of reaching a null or freed identity.
+TEST_F(HubProfileLifetimeTest, TheRelaySignerFailsCleanlyOnceTheIdentityIsGone) {
+  std::filesystem::create_directories(data_dir_);
+  ProfileSecretsEngine secrets;
+  ASSERT_TRUE(secrets.Initialize(data_dir_.string()));
+  hub_->BindSecrets(secrets);
+  ASSERT_TRUE(Open());
+  ASSERT_TRUE(secrets.Unlock(SecretText("1234"))); // a new vault: its key goes to the profile's stores
+  auto ready = hub_->EnsureMessagingReady();       // the signer is wired with the local messaging stack
+  ASSERT_TRUE(ready) << ready.error().message;
+  const RelayAuthSigner signer = runtimes_.relays.Clients().Signer(); // what a client in flight holds
+  const std::vector<uint8_t> request{1, 2, 3};
+  EXPECT_TRUE(signer(request)) << "signs while the profile is open";
+
+  Close(); // the hub's Shutdown, then the profile (and its identity) freed
+  auto after = signer(request);
+  ASSERT_FALSE(after);
+  EXPECT_EQ(after.error().message, "Relay auth signer not configured");
+  secrets.Shutdown();
 }
 
 TEST(HubAloneTest, AHubBuiltAloneOwnsItsRuntimesAndOpensTheirProfilePartItself) {

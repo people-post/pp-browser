@@ -33,8 +33,7 @@ Roe<void> Unavailable() {
 
 } // namespace
 
-BroadcastParticipant::BroadcastParticipant(ConversationsHub& hub, ProductMesh& mesh, ProductStack& session)
-    : hub_(hub), mesh_(mesh), session_(session) {}
+BroadcastParticipant::BroadcastParticipant(ProductMesh& mesh, ProductStack& session) : mesh_(mesh), session_(session) {}
 
 BroadcastParticipant::~BroadcastParticipant() {
   Reset();
@@ -70,9 +69,9 @@ static std::optional<std::vector<uint8_t>> PublisherKey(IdentityStore& identity,
       });
 }
 
-void BroadcastParticipant::OnMeshServicesStarted(ConversationsHub& hub) {
+void BroadcastParticipant::OnMeshServicesStarted() {
   services_.reset();
-  if (mesh::MeshHost* mesh = hub.Mesh(); mesh && mesh->IsRunning()) {
+  if (mesh::MeshHost* mesh = mesh_.Host(); mesh && mesh->IsRunning()) {
     if (auto chat = mesh->ChatDeps()) {
       BroadcastServicesDeps deps;
       deps.links = &chat->links;
@@ -100,7 +99,7 @@ void BroadcastParticipant::OnMeshServicesStarted(ConversationsHub& hub) {
       services_ = std::make_unique<BroadcastServices>(std::move(deps));
     }
   }
-  Rebuild(hub);
+  Rebuild();
 }
 
 void BroadcastParticipant::OnMeshStopping(const std::function<void()>&) {
@@ -118,9 +117,9 @@ void BroadcastParticipant::Reset() {
   broadcast_.reset();     // its workflows end on the media-sessions owner (the destructor waits)
 }
 
-void BroadcastParticipant::Rebuild(ConversationsHub& hub) {
+void BroadcastParticipant::Rebuild() {
   Reset();
-  mesh::MeshHost* mesh = hub.Mesh();
+  mesh::MeshHost* mesh = mesh_.Host();
   BroadcastServices* services = services_.get();
   if (!mesh || !mesh->IsRunning() || !services) {
     return;
@@ -238,12 +237,12 @@ Roe<ThreadMessage> BroadcastParticipant::ReplyToAnnouncePublisher(const std::str
     return Error("Empty announce reply");
   }
   ProfileData* profile = session_.Profile();
-  const ReplyPeer peer = FindReplyPeer(profile ? profile->contacts.get() : nullptr, hub_, tip_peer_id);
+  const ReplyPeer peer = FindReplyPeer(profile ? profile->contacts.get() : nullptr, session_.Hub(), tip_peer_id);
   auto plan = PlanAnnounceDmReply(tip_peer_id, peer.contact_id, peer.account_id, peer.title);
   if (!plan) {
     return plan.error();
   }
-  return SendReplyDm(profile ? profile->threads.get() : nullptr, hub_, plan->target, plan->contact_id,
+  return SendReplyDm(profile ? profile->threads.get() : nullptr, session_.Hub(), plan->target, plan->contact_id,
                      plan->thread_title, text);
 }
 
@@ -257,13 +256,13 @@ Roe<ThreadMessage> BroadcastParticipant::ReplyToAnnounceOverlay(const std::strin
     return Error("Overlay reply requires join_handle, viewer_msg_id, and text");
   }
   ProfileData* profile = session_.Profile();
-  const ReplyPeer peer = FindReplyPeer(profile ? profile->contacts.get() : nullptr, hub_, tip_peer_id);
+  const ReplyPeer peer = FindReplyPeer(profile ? profile->contacts.get() : nullptr, session_.Hub(), tip_peer_id);
   auto plan = PlanAnnounceOverlayReply(tip_peer_id, peer.contact_id, peer.account_id, peer.title, join_handle, text,
                                        viewer_msg_id);
   if (!plan) {
     return plan.error();
   }
-  return SendReplyDm(profile ? profile->threads.get() : nullptr, hub_, plan->dm.target, plan->dm.contact_id,
+  return SendReplyDm(profile ? profile->threads.get() : nullptr, session_.Hub(), plan->dm.target, plan->dm.contact_id,
                      plan->dm.thread_title, plan->message_body);
 }
 

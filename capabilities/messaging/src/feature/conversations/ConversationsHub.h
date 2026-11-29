@@ -34,7 +34,7 @@
 #include "lib/messaging/GroupInviteGate.h"
 #include "feature/conversations/GroupInviteLinkWorkflow.h"
 #include "feature/conversations/GroupMembershipWorkflow.h"
-#include "feature/conversations/HubParticipant.h"
+#include "feature/conversations/HubLifecycleListener.h"
 #include "feature/conversations/HubPolicyPrefs.h"
 #include "feature/conversations/RelayGrantPeers.h"
 #include "feature/conversations/SessionRuntimes.h"
@@ -96,6 +96,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <shared_mutex>
 #include <string>
 #include <unordered_set>
 #include "common/PbrCompat.h"
@@ -146,10 +147,12 @@ class ProfileSecretsEngine;
  *     `directory_shadows_`; the KEM keys reach the hub through the resolver).
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
- * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
- *   broadcast), owned and wired at the feature level (feature/product/ProductStack). The hub drives
- *   their lifecycle and lends them messaging; the profile's stores are the session's (ProductStack gives them), the
- *   neutral mesh objects the mesh owner's (ProductMesh, CR018). It never names them.
+ * - **Its one listener (`HubLifecycleListener`, CR029 move 2a step 2a-3):** the profile session (ProductStack), which
+ *   runs the features riding the profile as its participants, messaging being one of them. The
+ *   hub reports the points of its lifecycle (stores opened, messaging built, the mesh's points, teardown) to it, at the
+ *   points, threads and order it always drove its participants, and lends messaging (the orchestrator, the router, the
+ *   groups, the inbox) and, until the mesh glue moves to the mesh's owner, its mesh glue; the profile's stores and
+ *   runtimes are the session's, the neutral mesh objects the mesh owner's (ProductMesh, CR018). It never names them.
  *
  * UI/tools talk through ConversationsFacade / ports — not Hub accessors.
  * Profile secrets + identity DEK registration remain injected (`BindSecrets`).
@@ -210,7 +213,8 @@ public:
   /**
    * Core inbox/AI on the profile's stores — profile vault unlock is separate (ProfileSecretsEngine). `profile`: opened
    * by the app's profile session (ProfileData::Open, then its runtimes' profile part: SessionRuntimes::OpenProfile),
-   * borrowed until Shutdown; both must outlive Shutdown.
+   * borrowed until Shutdown; both must outlive Shutdown. When it fails (the listener refused the stores) the profile's
+   * stores stay borrowed, but what it opened of the runtimes is closed again and the identity let go of.
    */
   Roe<void> Initialize(const HubSettings& settings, ProfileData& profile);
   /** Lets go of the profile's stores and the runtimes' profile part (the session closes them after this). */
@@ -223,16 +227,11 @@ public:
   bool IsInitialized() const { return initialized_; }
 
   /**
-   * Abort in-flight call-media Connect before joining the worker pool / destroying the hub.
-   * Safe to call multiple times; no-op if media is not up.
-   */
-  /** Participants unblock their waits (shutdown requested). Any thread. */
-  void AbortParticipantsForShutdown();
-
-  /**
    * Mark app shutdown so an in-flight EnsureMessagingReady / StartMesh must not finish
    * bring-up (and must discard a partial stack). Call before AppRuntime::Shutdown joins
    * the unlock worker — otherwise mesh comes up during join and StopMesh runs with no pool.
+   * The listener hears OnShutdownRequested (what rides the hub unblocks its waits) before the mesh is told to stop.
+   * Any thread. The app asks it of the session (ProductStack::RequestShutdown).
    */
   void RequestShutdown();
   /** Undo RequestShutdown when the teardown was abandoned (profile reset quiesce timed out). */
@@ -300,13 +299,12 @@ public:
   void OnLocalNetworkChanged(const NetworkChange& change);
 
   /**
-   * Register a participant (non-owning) before Initialize; it must outlive the hub's Shutdown.
-   * The owner clears them after Shutdown, before they go.
+   * The hub's one listener (non-owning; the profile session): set before Initialize, cleared (nullptr) after Shutdown,
+   * before it goes. It hears the hub's lifecycle points (HubLifecycleListener); read from any thread.
    */
-  void AddParticipant(HubParticipant& participant);
-  void ClearParticipants();
+  void SetLifecycleListener(HubLifecycleListener* listener);
 
-  // --- Lent to participants -------------------------------------------------
+  // --- Lent to what rides the hub (through the session) ---------------------
   /** Null until a messaging stack is built (and after it is dropped). */
   MeshDeliveryOrchestrator* MeshMessagingOrNull() { return mesh_messaging_.get(); }
   /** The session's system-control registry (SessionRuntimes): the hub binds its families there. */
@@ -323,7 +321,7 @@ public:
   /** The mesh config as last published (immutable snapshot — read from any thread). */
   std::shared_ptr<const MeshConfig> MeshConfigSnapshot() const;
   void PrefetchPeerReachability(const std::string& identity);
-  /** Re-evaluate the mobile ephemeral listen (a participant's want changed). UI thread. */
+  /** Re-evaluate the mobile ephemeral listen (what rides the hub changed its want: a call). UI thread. */
   void SyncMobileEphemeralListen();
   MessageRouter& Router();
   ContactActionDispatcher& Actions();
@@ -760,6 +758,8 @@ private:
   /** Our relays to messaging: the inboxes it polls, the sender, the origins (multi-relay R2), and registration. */
   void WireOurRelays();
   void WireRelayAuthSigner();
+  /** The identity the relay signer signs with (identity_'s: set with it, cleared before it goes). Waits for a signing. */
+  void SetSigningIdentity(IdentityStore* identity);
   Roe<void> StartMesh(const HubSettings& settings);
   void StopMesh();
   void PublishMeshConfig();
@@ -778,10 +778,9 @@ private:
   /** Start or stop renewing the seed reservation (mesh.reachable_without_relay, desktop, mesh up). UI thread. */
   void SyncStayReachable();
   void NoteLanMdnsPeerId(const std::string& peer_id);
-  std::vector<HubParticipant*> Participants() const;
-  /** Participants in reverse registration order (the way down). */
-  std::vector<HubParticipant*> ParticipantsDown() const;
-  bool ParticipantsWantEphemeralListen() const;
+  /** The listener now (null: none); any thread. */
+  HubLifecycleListener* Listener() const { return listener_.load(std::memory_order_acquire); }
+  bool ListenerWantsEphemeralListen() const;
   void NotifyMessagingBuilt();
   void NotifyPolicyPrefs(const PolicyPrefs& prefs);
   void RegisterContactEndpoints();
@@ -792,7 +791,13 @@ private:
   /** The DHT and directory for the role (the mesh owner's), against the seeds and directory nodes as now. */
   void ConfigureMeshQueries();
   void ApplyDhtFindPeerResult(const std::string& peer_id, const mesh::PeerRoutingRecord& record);
-  /** The messaging objects (orchestrator, groups, actions) over the open stores; participants told. */
+  /**
+   * The status line's relay health port, bound to the orchestrator just built (its delivery's health) / taken off before
+   * the orchestrator goes (under the status line's lock: a report on another thread in progress finishes first).
+   */
+  void BindLinkStatus();
+  void UnbindLinkStatus();
+  /** The messaging objects (orchestrator, groups, actions) over the open stores; the listener told. */
   void BuildMessagingObjects();
   /** Unlock: the relay-capable stack ready to use (built at Initialize; rebuilt after a discard). */
   Roe<void> BuildLocalMessagingStack();
@@ -857,7 +862,8 @@ private:
   KnownPeople& known_people_;
   /**
    * The status line state: the OS network + our preferred relay's health (delivery's LinkStatus, CR029 move 2b), across
-   * messaging sessions; its port resets the orchestrator's health copy. Its grace timer stops at Shutdown.
+   * messaging sessions; its port resets the orchestrator's health copy (bound to each orchestrator while it lives:
+   * BindLinkStatus). Its grace timer stops at Shutdown.
    */
   LinkStatus& link_status_;
 
@@ -880,6 +886,15 @@ private:
   IThreadStore* store_ = nullptr;
   ContactsStore* contacts_ = nullptr;
   IdentityStore* identity_ = nullptr;
+  /**
+   * What the relay signer signs with, shared with it (our relays' clients may hold it past the hub): the identity under a
+   * lock each signing holds (shared), so clearing it waits for one in progress and none reaches it after.
+   */
+  struct SigningIdentity {
+    std::shared_mutex mu;
+    IdentityStore* identity = nullptr;
+  };
+  std::shared_ptr<SigningIdentity> signing_identity_ = std::make_shared<SigningIdentity>();
   InitiationBillingStore* initiation_billing_ = nullptr;
   PaymentPromiseStore* payment_promises_ = nullptr;
   IPeerSessionStore* psk_store_ = nullptr;
@@ -893,6 +908,11 @@ private:
   static constexpr int64_t kRelayGrantSweepIntervalMs = 6LL * 60 * 60 * 1000;
   /** Initialize's step: our relays (relays_.Open: the pins, My relays), then our other relays' registrations. */
   void OpenOurRelays(const HubSettings& settings);
+  /**
+   * Initialize failed (a listener refused the stores): what it opened of the runtimes closes, in Shutdown's order, and
+   * the identity is let go of, so nothing of the runtimes holds the profile's identity until the next Initialize.
+   */
+  void CloseRuntimesOfAFailedInitialize();
   /** RelayAccess' ports: what of the hub (the pins settled, messaging up) it reads, and the account's registrations. */
   RelayAccess::Ports RelayAccessPorts();
   /** ProviderRegistrations' ports: what of the hub (our card, the identity, messaging up, the locker) it reads. */
@@ -1013,9 +1033,8 @@ private:
   std::unique_ptr<ContactActionDispatcher> actions_;
   std::unique_ptr<MessageRouter> router_;
 
-  /** Registered participants (calls, broadcast); read from any thread. */
-  mutable std::mutex participants_mu_;
-  std::vector<HubParticipant*> participants_;
+  /** The one listener (the profile session), from before Initialize to after Shutdown; read from any thread. */
+  std::atomic<HubLifecycleListener*> listener_{nullptr};
 
   // --- The mesh (borrowed from its owner between start and stop) + app mesh glue ----
   HubMeshOwner* mesh_owner_ = nullptr;
@@ -1089,7 +1108,7 @@ private:
   LargeTransferLane transfer_lane_;
 };
 
-/** Preferred name for the app messaging assembler (holds MeshHost; calls and broadcast participate). */
+/** Preferred name for the app messaging assembler (borrows MeshHost; the profile session hears its lifecycle). */
 using ConversationsCore = ConversationsHub;
 
 } // namespace pbr

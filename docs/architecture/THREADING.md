@@ -260,7 +260,7 @@ Each component tree on an owner thread is run by **one runner**, its root — th
 6. **UI mailbox liveness** — power-save is an optimization; it must not defer `RunUITasks` / Present until user input.
 7. **Media is special** — do not run Opus/H264 in the general pool.
 8. **Hardware never blocks control** ([L016](../../projects/media-client-layers/DECISIONS.md#l016--no-control-thread-waits-on-hardware-per-session-media-a-background-cleanup-devices-with-budgets)) — the calls owner, UI and mesh I/O never join a media thread or wait on an OS device or codec. `MediaEngine::Stop` retires the session and returns; the session joins its threads and releases its devices on a cleanup thread of its own. `MediaDeviceArbiter` runs each device family (audio, camera) on its own device thread; an operation past its budget makes that family "not responding" (refused at once, recovers by itself when the operation returns). Hardware video codecs run behind `GuardedVideoCodec`: a thread of their own, every call at most its budget, a hung one dropped and replaced.
-9. **Join on shutdown** — abort inflight → stop L4 (MeshPump still drives their posted completions) → join MeshPump → free L4 → join general pool / coordinator. `AppRuntime::Shutdown` clears `ThreadRuntime::running_` then joins **before** uninstalling `WorkerDispatch`. In-flight `PostWorker` no-ops once `!IsRunning()` (and the pool no-ops once `stopped_`), so nested posts during join neither assert nor race onto another live worker. `ConversationsHub::RequestShutdown` must run **before** that join so unlock → `EnsureMessagingReady` discards mesh bring-up instead of finishing Amp during join (StopMesh after a dead pool segfaulted).
+9. **Join on shutdown** — abort inflight → stop L4 (MeshPump still drives their posted completions) → join MeshPump → free L4 → join general pool / coordinator. `AppRuntime::Shutdown` clears `ThreadRuntime::running_` then joins **before** uninstalling `WorkerDispatch`. In-flight `PostWorker` no-ops once `!IsRunning()` (and the pool no-ops once `stopped_`), so nested posts during join neither assert nor race onto another live worker. `ConversationsHub::RequestShutdown` (asked through the session, `ProductStack::RequestShutdown`) must run **before** that join so unlock → `EnsureMessagingReady` discards mesh bring-up instead of finishing Amp during join (StopMesh after a dead pool segfaulted).
 
 ---
 
@@ -269,7 +269,7 @@ Each component tree on an owner thread is run by **one runner**, its root — th
 ```text
 RequestExit → HideWindow (<100ms close feel)
 → AppRuntime::BeginShutdown (gen + 3s deadline + watchdog)
-→ RequestShutdown → AbortParticipantsForShutdown (calls: AbortCallMediaForShutdown; PrepareForTeardown non-blocking)
+→ ProductStack::RequestShutdown → the hub's RequestShutdown → the session's participants' OnShutdownRequested, in reverse (calls: AbortCallMediaForShutdown; PrepareForTeardown non-blocking)
 → AppRuntime::QuiesceForTeardown(≤2s) — see Teardown quiesce
 → MeshHost::Stop (abort + stop L4 → join MeshPump → free L4 / Amp)
 → AppRuntime::Shutdown (coordinator ≤500ms + WorkerPool ≤500ms; detach+leak on timeout)
@@ -283,6 +283,17 @@ before the card readers unwire, the relay clients near the end), then the profil
 part (`SessionRuntimes::CloseProfile`: the key resolver, the directory nicknames, the key stores' keys) and the
 profile (`ProfileData`, in that order), then the secrets. The runtimes themselves stay for the next profile; they go
 with the session, after the hub, the mesh and the participants.
+
+**The participants' hooks** (CR029 move 2a step 2a-3): the hub reports each point of its lifecycle to its one listener,
+the session (`HubLifecycleListener`), on the thread it reaches that point on, and the session runs its participants
+(`SessionParticipant`: calls, then broadcast) there, in registration order — in reverse on the way down
+(`OnMeshMediaDetach`, `OnMeshStopping` / `OnMeshStopped`, `OnShutdownRequested`, `OnTeardownStarting`, the DEK
+consumers' unregistering, `OnMessagingDropped`, `OnShutdown`). The threads are the hub's: UI for the profile's points
+(`OnStoresOpened`, the DEK consumers, the teardown's) and `OnObservedAddressChanged` / `OnMeshMediaRebound`; the unlock's
+thread for `OnMessagingBuilt` / `OnPolicyPrefs` after a discarded bring-up (UI, or the PIN unlock's worker); the mesh
+bring-up worker for `OnMeshServicesStarted` and a restart's stop; the roster writer's thread for
+`OnGroupRosterChanged`; any thread for `OnLocalNetworkChanged` and `OnShutdownRequested`. The session reads its list
+under a lock (a copy per point), as the hub read its participants.
 
 **Budgets:**
 - Window hide: immediate on `Backend::RequestExit` / start of `Application::Shutdown`
@@ -303,8 +314,8 @@ Owners post raw `this` onto the worker pool, coordinator and UI mailbox, but tea
 | **Closed** | every queued / new post no-ops | dropped | end of the drain (success or budget) |
 
 - `QuiesceForTeardown` resumes paused pools, pumps the UI mailbox when called on the UI thread, and waits until no gated work is pending or running (its own enclosing task excepted). Returns **false** at the budget: work is still running — do not free what it may touch.
-- Quit (`Application::Shutdown`): 2 s budget (inside the 3 s watchdog). On false: `ConversationsHub::FlushForExit` and leak messaging until exit (the whole `ProductStack`, the profile's stores and the session's runtimes with it).
-- Profile reset: 10 s budget, then `ShutdownMessaging` (the hub, then the runtimes' profile part and the profile's stores close: before the files are wiped) and `ReopenAfterTeardown` before re-initializing (`ProductStack::OpenProfile`: the stores, the runtimes' profile part, then the hub). On false: reopen, `CancelShutdownRequest`, report "try again" — nothing freed.
+- Quit (`Application::Shutdown`): the app asks the session (`ProductStack::RequestShutdown`; before the app initialized, `AbortParticipantsForShutdown` after it), then the 2 s budget (inside the 3 s watchdog). On false: `ProductStack::FlushForExit` (the hub's `FlushForExit`) and leak messaging until exit (the whole `ProductStack`, the profile's stores and the session's runtimes with it).
+- Profile reset: 10 s budget, then `ShutdownMessaging` (the hub, then the runtimes' profile part and the profile's stores close: before the files are wiped) and `ReopenAfterTeardown` before re-initializing (`ProductStack::OpenProfile`: the stores, the runtimes' profile part, then the hub). The stop is asked of the session (`ProductStack::RequestShutdown`). On false: reopen, `ProductStack::CancelShutdownRequest`, report "try again" — nothing freed.
 - `ReopenAfterTeardown` bumps an epoch: posts and one-shot timers from before the quiesce stay dead; repeating timers resume (GUI timers must survive a reset — owners cancel their own).
 - `DrainWorkersThenUI` is a no-op once quiesced (the quiesce already drained). Otherwise it waits until every Critical / Normal worker task posted before it has **finished** — and what those tasks posted onto those lanes while they ran — then sits behind each owner thread → UI (pp-cpp-common v1.5.1; before, a marker task could run on a free pool thread beside an earlier task still running). Work posted after it began is not waited for, nor is the Background lane. From a worker task it does not wait for the calling task itself.
 - A post a mailbox drops unrun (stopped pool / owner) settles its gate count on destruction, so it cannot stall a later quiesce.

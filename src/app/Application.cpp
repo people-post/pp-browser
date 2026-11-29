@@ -803,14 +803,14 @@ Roe<void> Application::StopMessagingForReset(const bool with_secrets) {
   qr_scan_->Close();
   avatar_crop_->Close();
   avatar_view_->Close();
-  if (messaging_) {
-    messaging_->RequestShutdown();
+  if (product_) {
+    product_->RequestShutdown(); // the session: messaging's flag, its participants unblocked, the mesh stopping
   }
   // Same teardown quiesce as quit, but the process lives on: reopen before re-initializing.
   if (!AppRuntime::QuiesceForTeardown(kProfileResetQuiesceBudget)) {
     AppRuntime::ReopenAfterTeardown();
-    if (messaging_) {
-      messaging_->CancelShutdownRequest();
+    if (product_) {
+      product_->CancelShutdownRequest(); // nothing was freed
     }
     return AppError::Storage(Err::Storage::Unavailable, "Background work is still running — try again");
   }
@@ -3462,9 +3462,9 @@ void Application::Shutdown() {
     // RequestShutdown first so an in-flight EnsureMessagingReady does not finish StartMesh during
     // join. It already AbortCallMediaForShutdown (PrepareForTeardown is non-blocking). Then
     // StopMesh via ShutdownMessaging joins MeshPump while AppRuntime is up.
-    if (messaging_) {
+    if (product_) {
       StartupPhase phase("Shutdown::RequestShutdown");
-      messaging_->RequestShutdown();
+      product_->RequestShutdown(); // through the session: messaging, then its participants unblocked
       StartupMark("shutdown_abort_call_media_done");
     }
     // Owners post raw `this` to workers / coordinator / UI; let queued work (e.g. call_leave)
@@ -3476,10 +3476,10 @@ void Application::Shutdown() {
     if (quiesced) {
       StartupPhase phase("Shutdown::MessagingAndMesh");
       ShutdownMessaging();
-    } else if (messaging_) {
-      // Work still running may touch messaging: persist, then keep it alive until exit.
+    } else if (product_) {
+      // Work still running may touch messaging: persist, then keep the whole session alive until exit.
       log().warning << "Shutdown: runtime work still running — skipping messaging teardown";
-      messaging_->FlushForExit();
+      product_->FlushForExit();
       (void)product_.release();
     }
     StartupMark("shutdown_stop_mesh_done");
@@ -3522,9 +3522,9 @@ void Application::Shutdown() {
     if (call_) {
       call_->PrepareForShutdown();
     }
-    if (messaging_) {
-      messaging_->RequestShutdown();
-      messaging_->AbortParticipantsForShutdown();
+    if (product_) {
+      product_->RequestShutdown();
+      product_->AbortParticipantsForShutdown();
     }
     ShutdownMessaging();
     if (AppRuntime::IsRunning()) {

@@ -71,8 +71,9 @@ flowchart TB
   ConversationsHub --> IdentityStore
   ConversationsHub --> ThreadStore
   ProductStack -->|owns| ConversationsHub
-  ProductStack -->|owns, registers as HubParticipant| CallStack
-  ProductStack -->|owns, registers as HubParticipant| BroadcastHub
+  ProductStack -->|owns, runs as SessionParticipant| CallStack
+  ProductStack -->|owns, runs as SessionParticipant| BroadcastHub
+  ConversationsHub -->|reports its lifecycle to| ProductStack
   CallStack --> MediaEngine
   ShellHost --> RmlUi
   ChatController --> RmlUi
@@ -304,11 +305,11 @@ Full model: [THREADING.md](THREADING.md).
 
 | Class | Location | Role |
 |-------|----------|------|
-| **Application** | `app/` | Owns the `ProductStack` (hub + participants), `ProfileSecretsEngine`, shell, all presenters (`SettingsController`, `ContactsController`, `PeoplePickerController`, `ChatController`, `ShellHost`), `AgentSession`, ClientCompat / BadgeAggregator / InputCoordinator / FlowCoordinator / CallController / ProfileUnlockGate / PinGate UI; binds ports; installs `ConfigApplyBridge` |
+| **Application** | `app/` | Owns the `ProductStack` (the profile session: the hub + participants; the app's quit and reset go through it), `ProfileSecretsEngine`, shell, all presenters (`SettingsController`, `ContactsController`, `PeoplePickerController`, `ChatController`, `ShellHost`), `AgentSession`, ClientCompat / BadgeAggregator / InputCoordinator / FlowCoordinator / CallController / ProfileUnlockGate / PinGate UI; binds ports; installs `ConfigApplyBridge` |
 | **SessionStore** | `foundation/data/` | Live disk DTOs; notifies on save/reload |
 | **ConfigApplyBridge** | `app/` | Projects nested service slices; fans out `Apply` |
-| **ProductStack** | `feature/product/` | The app's feature-level composition: owns `ConversationsHub` and the features riding it as `HubParticipant`s — `CallsParticipant` (owns `CallStack`) and `BroadcastParticipant` (owns `BroadcastHub`); the only feature module that sees conversations, calls and broadcast |
-| **ConversationsHub** (`ConversationsCore`) | `feature/conversations/` | App-only messaging assembler: stores, HTTP Brief clients, inbox/P2P/groups/router, LAN mDNS, policy timers; owns `MeshHost` and the neutral mesh objects; drives its `HubParticipant`s (calls, broadcast) through its lifecycle without naming them; nested network/policy slices |
+| **ProductStack** | `feature/product/` | The profile session and the app's feature-level composition: owns the profile, the runtimes, the mesh, `ConversationsHub` (its messaging part, whose lifecycle points it hears as the hub's one `HubLifecycleListener`) and the features riding the profile as `SessionParticipant`s it runs at those points — `CallsParticipant` (owns `CallStack`) and `BroadcastParticipant` (owns `BroadcastHub`); the only feature module that sees conversations, calls and broadcast |
+| **ConversationsHub** (`ConversationsCore`) | `feature/conversations/` | App-only messaging assembler: stores, HTTP Brief clients, inbox/P2P/groups/router, LAN mDNS, policy timers; owns `MeshHost` and the neutral mesh objects; reports its lifecycle to its one listener (the session, `HubLifecycleListener`) without naming what rides it; nested network/policy slices |
 | **MeshHost** | pp-cpp-mesh `mesh/` | Shared mesh composition root (`NodeRuntime` + dial-back + circuit/media relay + reachability). App Hub and headless `pp-node` (`NodeBootstrap`) both own one — not a second libp2p stack |
 | **CallStack** | `feature/calls/` | App-only call plane: media engine, CSM (with the calls' projection), mesh media bridge, CallMediaDirect, dial/hop helpers; owned by `CallsParticipant` |
 | **ConversationsFacade** | `feature/conversations/` | Non-owning wrapper over `ConversationsHub&`; app-owned; chat / chat sub-presenters / messaging tools / settings+badge wiring call its methods (no direct hub peeks) |
