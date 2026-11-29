@@ -88,6 +88,37 @@ Per-operation SQLite helpers (e.g. `ICallMediaKeyStore::OpenDb()`) close after e
 
 ---
 
+### Deterministic tests
+
+**Agents:** follow this for every test that runs async work, more than one thread, or a platform's files. CI runs
+`ctest -j` on Linux, macOS (a self-hosted, slower runner with a real home) and Windows; a test that passes here and
+fails there once is a test bug until shown otherwise. Each rule below is one we were bitten by.
+
+1. **No timing guesses.** Never `sleep` to let work finish. Wait for what the test checks, with a bound: run the
+   workers and the UI until the condition holds or a budget passes, and fail on the budget
+   (`RunUntil` in [`settings_advanced_tester_test.cpp`](../../src/gui/tests/settings_advanced_tester_test.cpp),
+   `DrainUntil` in calls' [`call_stack_compose_support.h`](../../capabilities/calls/src/feature/calls/tests/call_stack_compose_support.h)).
+   Where the code takes a clock or a scheduler (`run_after`, `LinkStatus`'s scheduler), inject it instead.
+2. **One drain is one hop.** `AppRuntime::DrainWorkersThenUI()` waits only for work queued before it began, never for
+   the background lane, timers or work posted while it runs, and returns `false` once its budget (2 s) passed. A click
+   that runs a worker whose UI reply posts the next worker task needs more than one: wait for the outcome (rule 1),
+   and do not ignore the return value. *(2026-11-29: the link-reply check passed on Linux and failed on the macOS
+   runner — the seal was the second hop.)*
+3. **Own every lifetime.** Before a fixture or a local goes, stop and join what the test started (workers, timers,
+   sessions, callbacks). No callback may capture `this` or a local that can be gone when it runs. A counter a worker
+   writes and the test reads is `std::atomic`.
+4. **Assume parallel runs.** Each test gets its own temp dir (and `HOME` where it reads one), no fixed ports, and
+   restores process-wide state it sets (singletons, `Set*Platform` hooks).
+5. **Assume three platforms.** Windows checks out with CRLF and locks open files (close stores before removing their
+   dirs, above; strip `\r` when reading text as bytes — #827). Do not depend on directory order, case sensitivity or
+   path separators.
+6. **Prefer behaviour to wiring.** A test that reads a source file finds it through the build's defines
+   (`PP_CPP_CORE_SOURCE_DIR`), not a path that can move.
+7. **Show it is not flaky before you are done:** run each new or changed test as
+   `ctest -R '<name>' --repeat until-fail:50 -j 12` while the full suite runs, and say so in the PR.
+8. **A test that failed once and passed on retry is not fine.** Reproduce it (repeat under load, or on the platform
+   that failed), then fix it or open an issue with the log; never retry until green.
+
 ## Tiers (ops labels)
 
 Same pyramid as [TESTING.md](../architecture/TESTING.md); labels used in this inventory:
