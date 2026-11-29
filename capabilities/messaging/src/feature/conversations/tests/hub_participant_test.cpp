@@ -58,8 +58,9 @@ TEST(HubParticipantTest, NetworkChangesReachParticipantsInOrderWithTheMeshsView)
   hub->ClearParticipants();
 }
 
-// The Chats header's status line (#175): the OS network and the relay's last poll become one state. The 5 s
-// "no poll result yet" timer is faked: the test holds the scheduled task and fires it by hand.
+// The Chats header's status line (#175): the OS network and the relay's last poll become one state (delivery's
+// LinkStatus; its own tests cover the state's transitions and grace). Here the hub's wiring: the OS network's change
+// and the relay's health reach it. The 5 s "no poll result yet" timer is faked: the test holds the scheduled task.
 class LinkFixture {
 public:
   using Health = MeshDeliveryOrchestrator::BriefRelayHealthState;
@@ -106,23 +107,6 @@ TEST(HubParticipantTest, LinkIsOnlineWhenTheNetworkIsUpAndTheRelayAnswered) {
   EXPECT_EQ(f.seen.size(), 1u);
 }
 
-TEST(HubParticipantTest, LinkIsConnectingAtOnceWhenTheRelayPollFails) {
-  LinkFixture f;
-  f.Network(true);
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Failed);
-  EXPECT_EQ(f.seen, (std::vector<LinkFixture::Link>{LinkFixture::Link::Connecting}));
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  EXPECT_EQ(f.seen, (std::vector<LinkFixture::Link>{LinkFixture::Link::Connecting, LinkFixture::Link::Online}));
-}
-
-TEST(HubParticipantTest, LinkWithNoPollResultBecomesConnectingOnlyWhenTheGraceElapses) {
-  LinkFixture f;
-  f.Network(true);
-  EXPECT_TRUE(f.seen.empty());
-  f.FireTimer();
-  EXPECT_EQ(f.seen, (std::vector<LinkFixture::Link>{LinkFixture::Link::Connecting}));
-}
-
 TEST(HubParticipantTest, LinkIsOfflineWhenTheNetworkIsDownWhateverTheRelaySaid) {
   LinkFixture f;
   f.Network(true);
@@ -138,52 +122,6 @@ TEST(HubParticipantTest, LinkIsOfflineWhenTheNetworkIsDownWhateverTheRelaySaid) 
   f.Network(true, true);
   EXPECT_EQ(f.seen.back(), LinkFixture::Link::Offline);
   EXPECT_EQ(f.hub->NetworkOnline(), 0);
-}
-
-TEST(HubParticipantTest, LinkLeavesOfflineForConnectingAtOnceWhenTheNetworkReturns) {
-  LinkFixture f;
-  f.Network(false);
-  EXPECT_EQ(f.seen, (std::vector<LinkFixture::Link>{LinkFixture::Link::Offline}));
-  f.Network(true); // health still Unknown: red would be false now, no 5 s wait
-  EXPECT_EQ(f.seen, (std::vector<LinkFixture::Link>{LinkFixture::Link::Offline, LinkFixture::Link::Connecting}));
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  EXPECT_EQ(f.seen.back(), LinkFixture::Link::Online);
-  EXPECT_EQ(f.seen.size(), 3u);
-}
-
-TEST(HubParticipantTest, AnOutageForgetsTheOldRelayResult) {
-  LinkFixture f;
-  f.Network(true);
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  f.Network(false);
-  f.Network(true); // the Ok from before the outage is stale
-  EXPECT_EQ(f.seen, (std::vector<LinkFixture::Link>{LinkFixture::Link::Online, LinkFixture::Link::Offline,
-                                                    LinkFixture::Link::Connecting}));
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  EXPECT_EQ(f.seen.back(), LinkFixture::Link::Online);
-}
-
-// iPhone 2026-11-09: Ok, a network blip, then Ok again must end Online (the hub forgets the old Ok and so does the
-// orchestrator, so the next Ok poll is reported as a change).
-TEST(HubParticipantTest, LinkIsOnlineAgainAfterANetworkBlipOnceThePollIsOkAgain) {
-  LinkFixture f;
-  f.Network(true);
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  f.Network(false);
-  f.Network(true);
-  EXPECT_EQ(f.seen.back(), LinkFixture::Link::Connecting) << "the old Ok is stale after an outage";
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  EXPECT_EQ(f.seen.back(), LinkFixture::Link::Online);
-  EXPECT_EQ(f.hub->CurrentLinkState(), LinkFixture::Link::Online);
-}
-
-TEST(HubParticipantTest, LinkIsOnlineAfterTheFirstOkPollWhenTheGraceAlreadyRanOut) {
-  LinkFixture f;
-  f.Network(true);
-  f.FireTimer();
-  EXPECT_EQ(f.seen.back(), LinkFixture::Link::Connecting);
-  f.hub->OnBriefRelayHealthChanged(LinkFixture::Health::Ok);
-  EXPECT_EQ(f.seen.back(), LinkFixture::Link::Online);
 }
 
 TEST(HubParticipantTest, TheWayDownRunsInReverseAndClearedParticipantsHearNothing) {
