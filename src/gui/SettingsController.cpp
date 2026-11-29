@@ -770,6 +770,8 @@ bool SettingsController::RegisterModel(ui::Context* context) {
     ctor.Bind("screen_protection", &controller.bindings_.screen_protection);
     controller.bindings_.screen_protection_hint_ios = ScreenProtectionHintIsIos(Platform::Detect());
     ctor.Bind("screen_protection_hint_ios", &controller.bindings_.screen_protection_hint_ios);
+    controller.bindings_.screen_protection_available = ScreenProtectionIsAvailable(Platform::OsName());
+    ctor.Bind("screen_protection_available", &controller.bindings_.screen_protection_available);
     ctor.Bind("show_notification_preview", &controller.bindings_.show_notification_preview);
     ctor.Bind("stay_connected", &controller.bindings_.stay_connected);
     controller.bindings_.stay_connected_available = Platform::Detect() == PlatformKind::Android;

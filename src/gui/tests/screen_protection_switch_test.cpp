@@ -136,6 +136,15 @@ TEST(ScreenProtectionHintTest, OnlyIosGetsTheAppSwitcherCaption) {
   EXPECT_FALSE(ScreenProtectionHintIsIos(PlatformKind::Desktop));
 }
 
+// Linux has no SecureScreen backend; Windows and macOS (and the phones) have one.
+TEST(ScreenProtectionHintTest, TheRowIsHiddenOnlyOnLinux) {
+  EXPECT_FALSE(ScreenProtectionIsAvailable("linux"));
+  for (const char* os : {"windows", "macos", "ios", "android"}) {
+    EXPECT_TRUE(ScreenProtectionIsAvailable(os)) << os;
+  }
+  EXPECT_EQ(ScreenProtectionIsAvailable(Platform::OsName()), std::string(Platform::OsName()) != "linux");
+}
+
 TEST(ScreenProtectionHintTest, BothCaptionsExistInBothLanguages) {
   for (const char* lang : {"en", "zh-Hans"}) {
     ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));

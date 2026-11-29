@@ -279,6 +279,8 @@ private:
     ui::String screen_protection = kScreenProtectionDefault ? "on" : "off";
     /** The Screen protection caption is the iPhone / iPad one (app switcher only). */
     bool screen_protection_hint_ios = false;
+    /** The Screen protection row shows (not on Linux, which has no SecureScreen backend). */
+    bool screen_protection_available = true;
     ui::String show_notification_preview = "on";
     ui::String stay_connected = "off";
     /** The "Stay connected" row shows (Android: phones without a push service). */

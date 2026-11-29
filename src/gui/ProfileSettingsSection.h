@@ -28,6 +28,9 @@ std::string ProfileExpiryToShow(const std::string& status_label, const std::stri
 /** The Screen protection caption: iOS can only cover the app switcher, so it gets its own, narrower wording. */
 bool ScreenProtectionHintIsIos(PlatformKind platform);
 
+/** The Screen protection row shows only where the OS can honour it: not on Linux (Platform::OsName() == "linux"). */
+bool ScreenProtectionIsAvailable(const char* os_name);
+
 /** Me → Profile section. Identity I/O via SettingsCommands ports — no ConversationsHub. */
 class ProfileSettingsSection : public SettingsSectionHandler {
 public:

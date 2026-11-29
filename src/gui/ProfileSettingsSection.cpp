@@ -5,6 +5,8 @@
 #include "lib/people/AvatarGlyph.h"
 #include "common/PbrCompat.h"
 
+#include <string_view>
+
 namespace pbr {
 
 void RefreshProfileAvatarGlyph(SettingsUiState& state) {
@@ -16,6 +18,11 @@ void RefreshProfileAvatarGlyph(SettingsUiState& state) {
 
 bool ScreenProtectionHintIsIos(const PlatformKind platform) {
   return platform == PlatformKind::IOS;
+}
+
+bool ScreenProtectionIsAvailable(const char* os_name) {
+  // Linux has no SecureScreen backend (SecureScreen_Default.cpp does nothing): the switch would promise what it cannot do.
+  return std::string_view(os_name) != "linux";
 }
 
 bool ProfileRegisterIsPrimary(bool show_register, const std::string& status_label) {

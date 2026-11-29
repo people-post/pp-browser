@@ -28,8 +28,8 @@
           </div>
         </div>
         <p class="text muted settings-help group-foot" data-if="security_biometric_shown">{{i18n:settings.security.biometric.help}}</p>
-        <!-- P012: the PIN screen and this page out of screenshots, recordings and screen sharing (the recovery phrase always is). -->
-        <div class="group-card">
+        <!-- P012: the PIN screen and this page out of screenshots, recordings and screen sharing (the recovery phrase always is). Not on Linux: nothing there can do it. -->
+        <div class="group-card" data-if="screen_protection_available">
           <div class="settings-toggle-row row group-row">
             <span class="group-row-body">
               <span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.security.screen_protection}}</span>
@@ -41,8 +41,8 @@
             </span>
           </div>
         </div>
-        <p class="text muted settings-help group-foot" data-if="!screen_protection_hint_ios">{{i18n:settings.security.screen_protection_hint}}</p>
-        <p class="text muted settings-help group-foot" data-if="screen_protection_hint_ios">{{i18n:settings.security.screen_protection_hint_ios}}</p>
+        <p class="text muted settings-help group-foot" data-if="screen_protection_available && !screen_protection_hint_ios">{{i18n:settings.security.screen_protection_hint}}</p>
+        <p class="text muted settings-help group-foot" data-if="screen_protection_available && screen_protection_hint_ios">{{i18n:settings.security.screen_protection_hint_ios}}</p>
         <div class="group-card group-card--pad settings-desktop-only">
           <p class="text muted group-note">{{i18n:settings.security.protection}} <span>{{pin_protection_status}}</span></p>
         </div>
