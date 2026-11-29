@@ -7,8 +7,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-# shellcheck source=pp_node_hop_lib.sh
-source "${ROOT}/scripts/test/pp_node_hop_lib.sh"
+# pp-node's hop library and node smokes: from the checkout this tree builds pp-node from.
+# shellcheck source=pp_node_root.sh
+source "${ROOT}/scripts/test/pp_node_root.sh"
+NODE_ROOT="$(pp_node_root "${ROOT}" "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}")"
+# shellcheck source=/dev/null
+source "${NODE_ROOT}/scripts/test/pp_node_hop_lib.sh"
 # shellcheck source=pp_mix_lib.sh
 source "${ROOT}/scripts/test/pp_mix_lib.sh"
 
@@ -36,7 +40,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 export PP_NODE_STATUS_URL="${STATUS_URL}"
-bash "${ROOT}/scripts/test/pp_node_image_smoke.sh" --status-url "${STATUS_URL}"
+bash "${NODE_ROOT}/scripts/test/pp_node_image_smoke.sh" --status-url "${STATUS_URL}"
 
 if [[ ! -x "${PROBE_BIN}" ]]; then
   echo "error: pp-node-probe missing (${PROBE_BIN})" >&2
@@ -55,8 +59,8 @@ export PP_NODE_PROBE_BRIDGES="${BRIDGES}"
 echo "=== N-MIX hop interference (call-hop×${CYCLES} ∥ fanout ∥ circuit-cap M=${BRIDGES}) ==="
 pp_mix_run_parallel \
   call-hop "bash '${ROOT}/scripts/test/pp_call_hop_smoke.sh' --status-url '${STATUS_URL}' --probe-bin '${CALL_PROBE_BIN}' --cycles '${CYCLES}'" \
-  fanout "bash '${ROOT}/scripts/test/pp_node_fanout_smoke.sh' --status-url '${STATUS_URL}' --probe-bin '${PROBE_BIN}'" \
-  circuit-cap "bash '${ROOT}/scripts/test/pp_node_circuit_cap_smoke.sh' --status-url '${STATUS_URL}' --probe-bin '${PROBE_BIN}' --bridges '${BRIDGES}'"
+  fanout "bash '${NODE_ROOT}/scripts/test/pp_node_fanout_smoke.sh' --status-url '${STATUS_URL}' --probe-bin '${PROBE_BIN}'" \
+  circuit-cap "bash '${NODE_ROOT}/scripts/test/pp_node_circuit_cap_smoke.sh' --status-url '${STATUS_URL}' --probe-bin '${PROBE_BIN}' --bridges '${BRIDGES}'"
 
 if ! curl -fsS -m 5 "${STATUS_URL}/healthz" >/dev/null; then
   echo "error: hop /healthz failed after mix" >&2

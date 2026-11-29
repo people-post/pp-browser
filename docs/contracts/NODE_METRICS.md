@@ -74,4 +74,4 @@ Owner names: `pp-media-sess` (`pp-connectivity` until 2026-10: mesh control move
 
 Code: pp-cpp-common `common/metrics/MetricsRegistry.*` (registry + rendering), `app/node/NodeMetrics.*` (scrape-time collectors). The mesh records into the registry its `MeshHost` is given; pp-node gives it the process registry (`MetricsRegistry::Global()`), the one `/metrics` renders.
 
-Grafana dashboard on these series (and the collector labels it expects): [`packaging/pp-node/monitoring/`](../../packaging/pp-node/monitoring/README.md). Keep it in step when a series is added or renamed.
+Grafana dashboard on these series (and the collector labels it expects): [`packaging/pp-node/monitoring/`](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/monitoring/README.md). Keep it in step when a series is added or renamed.

@@ -33,8 +33,8 @@ protected:
     return std::vector<uint8_t>(kAttachmentContentHashSize, seed);
   }
 
-  static ChatAttachmentFields Fields(const std::string& id, const uint8_t seed, const uint64_t byte_length) {
-    ChatAttachmentFields fields;
+  static ContentRef Fields(const std::string& id, const uint8_t seed, const uint64_t byte_length) {
+    ContentRef fields;
     fields.url = "https://cdn.example/blob/" + id; // fetchable, so only the limits decide
     fields.mime = "application/pdf";
     fields.filename = id + ".pdf";
@@ -50,8 +50,7 @@ protected:
     return MessageWith(id, sender, Fields(id, seed, byte_length));
   }
 
-  static ThreadMessage MessageWith(const std::string& id, const std::string& sender,
-                                   const ChatAttachmentFields& fields) {
+  static ThreadMessage MessageWith(const std::string& id, const std::string& sender, const ContentRef& fields) {
     ThreadMessage message;
     message.id = id;
     message.thread_id = "t1";
@@ -315,7 +314,7 @@ TEST_F(ReceiveLimitsTest, DownloadEverythingLeavesALargeFileWithoutAServerLinkTo
   workflow_.SetAutoAllowedOnNetwork(true);
   workflow_.SetClockForTest([]() { return int64_t{5'000}; });
   workflow_.SetDiskUsageProvider([]() { return uint64_t{0}; });
-  ChatAttachmentFields fields = Fields("peer", 13, 30'000'000);
+  ContentRef fields = Fields("peer", 13, 30'000'000);
   fields.url.clear(); // peer-direct only: the peer refuses a file this large
   EXPECT_EQ(workflow_.StateFor("t1", fields), AttachmentFetchWorkflow::DownloadState::Pending);
   workflow_.EnqueueFromMessage("t1", MessageWith("peer", "alice", fields));
@@ -350,20 +349,20 @@ TEST_F(ReceiveLimitsTest, DownloadNothingLeavesAPictureButTakesAVoiceMessage) {
   workflow_.SetClockForTest([]() { return int64_t{5'000}; });
   workflow_.SetDiskUsageProvider([]() { return uint64_t{0}; });
 
-  ChatAttachmentFields picture = Fields("pic", 20, 3'000'000);
+  ContentRef picture = Fields("pic", 20, 3'000'000);
   picture.mime = "image/jpeg";
   picture.filename = "pic.jpg";
   workflow_.EnqueueFromMessage("t1", MessageWith("pic", "alice", picture));
   EXPECT_EQ(workflow_.StateFor("t1", picture), AttachmentFetchWorkflow::DownloadState::Pending);
 
-  ChatAttachmentFields voice = Fields("voice", 21, 25'000);
+  ContentRef voice = Fields("voice", 21, 25'000);
   voice.mime = "audio/ogg";
   voice.filename = "voice-4200.ogg";
   EXPECT_EQ(workflow_.StateFor("t1", voice), AttachmentFetchWorkflow::DownloadState::Downloading);
   workflow_.EnqueueFromMessage("t1", MessageWith("voice", "alice", voice));
   EXPECT_EQ(workflow_.StateFor("t1", voice), AttachmentFetchWorkflow::DownloadState::Downloading);
 
-  ChatAttachmentFields song = Fields("song", 22, 25'000);
+  ContentRef song = Fields("song", 22, 25'000);
   song.mime = "audio/ogg";
   song.filename = "song.ogg";
   workflow_.EnqueueFromMessage("t1", MessageWith("song", "alice", song));
@@ -378,7 +377,7 @@ TEST_F(ReceiveLimitsTest, AVoiceMessageUnderDownloadNothingStillCountsAgainstThe
   workflow_.SetClockForTest([]() { return int64_t{5'000}; });
   workflow_.SetDiskUsageProvider([]() { return uint64_t{0}; });
   for (int i = 0; i < 2; ++i) {
-    ChatAttachmentFields voice = Fields("v" + std::to_string(i), static_cast<uint8_t>(23 + i), 25'000);
+    ContentRef voice = Fields("v" + std::to_string(i), static_cast<uint8_t>(23 + i), 25'000);
     voice.mime = "audio/ogg";
     voice.filename = "voice-" + std::to_string(1000 + i) + ".ogg";
     workflow_.EnqueueFromMessage("t1", MessageWith("v" + std::to_string(i), "alice", voice));

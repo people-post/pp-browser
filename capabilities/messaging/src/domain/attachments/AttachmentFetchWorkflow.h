@@ -5,7 +5,7 @@
 #include "foundation/crypto/CryptoTypes.h"
 #include "foundation/crypto/IDekConsumer.h"
 #include "lib/messaging/AttachmentDownloadPolicy.h"
-#include "domain/attachments/LargeTransferLane.h"
+#include "domain/content/LargeTransferLane.h"
 #include "domain/attachments/StoredAttachments.h"
 #include "lib/messaging/AttachmentLimits.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"
@@ -196,7 +196,7 @@ public:
   void ForgetThread(const std::string& thread_id);
 
   /** Best-effort video poster under blobs_view (R012); ignores errors. */
-  void MaybeBuildPoster(const std::string& thread_id, const ChatAttachmentFields& fields, bool after_open = false);
+  void MaybeBuildPoster(const std::string& thread_id, const ContentRef& fields, bool after_open = false);
 
   /**
    * Best-effort preview (kImagePreviewMaxSide) of a picture longer than that on its long side, or of any picture above
@@ -204,8 +204,7 @@ public:
    * original. Made from `plaintext` already in hand: call on a worker, not under a lock. A lock (or another unlock) or
    * a delete of the bytes while it is written takes it back, as RunGridThumbnails does.
    */
-  void MaybeBuildImageThumbnail(const std::string& thread_id, const ChatAttachmentFields& fields,
-                                const ByteVector& plaintext);
+  void MaybeBuildImageThumbnail(const std::string& thread_id, const ContentRef& fields, const ByteVector& plaintext);
   /**
    * The chat shows a picture's placeholder (its preview is not there: the view cache is wiped at every start and lock):
    * the preview is made on the previews' own threads (decrypted once into memory), at most two at once together with
@@ -215,7 +214,7 @@ public:
    * bytes is not tried again this run (ChatPreviewFailed); one stopped by a lock, a delete or CancelChatPreviews is
    * asked again when its row shows again.
    */
-  void RequestChatPreview(const std::string& thread_id, const ChatAttachmentFields& fields);
+  void RequestChatPreview(const std::string& thread_id, const ContentRef& fields);
   /** The chat page was left: its preview requests not started yet are dropped (the storage grid's stay). */
   void CancelChatPreviews();
   /** Whether this picture's preview could not be made from its bytes this run (its row is a file card). */
@@ -238,7 +237,7 @@ public:
                         const std::string& view_path);
 
   /** An item deleted from this chat (suppressed) is never Ready here, even while another chat keeps its bytes. */
-  DownloadState StateFor(const std::string& thread_id, const ChatAttachmentFields& fields) const;
+  DownloadState StateFor(const std::string& thread_id, const ContentRef& fields) const;
   /** Percent (0..100) of a download in progress; -1 when none is running or its size is not yet known. */
   int ProgressPercent(const std::string& thread_id, const std::vector<uint8_t>& content_hash) const;
   /** Test hook / UI: record a download's percent (notifies the transcript when it changes). */
@@ -252,7 +251,7 @@ private:
     std::string thread_id;
     std::string message_id;
     std::string sender;
-    ChatAttachmentFields fields;
+    ContentRef fields;
     /** Its start depends on the network allowing "download everything": judged again right before it starts. */
     bool network_dependent = false;
     /** The automatic limits were charged for it (given back when it does not start after all). */
@@ -279,8 +278,8 @@ private:
 
   std::string JobKey(const Job& job) const;
   std::string JobKey(const std::string& thread_id, const std::vector<uint8_t>& content_hash) const;
-  AutoVerdict AutoVerdictLocked(const ChatAttachmentFields& fields) const;
-  AutoVerdict AutoVerdictFor(const ChatAttachmentFields& fields) const;
+  AutoVerdict AutoVerdictLocked(const ContentRef& fields) const;
+  AutoVerdict AutoVerdictFor(const ContentRef& fields) const;
   bool JobQueuedLocked(const std::string& key) const;
   /** Whether a queued job is judged again before it starts: it depends on the network and no tap forced it. */
   bool RejudgeLocked(const Job& job) const;

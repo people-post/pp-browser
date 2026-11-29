@@ -9,8 +9,8 @@
 #include "domain/attachments/AttachmentContent.h"
 #include "domain/attachments/AttachmentFetch.h"
 #include "common/chat/MessagingLimits.h"
-#include "domain/attachments/AttachmentMetrics.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "domain/content/AttachmentMetrics.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "lib/messaging/DeleteForEveryone.h"
 #include "lib/messaging/EditMessage.h"
 #include "foundation/runtime/AppRuntimeMeshExecutors.h"
@@ -43,7 +43,7 @@
 #include "lib/delivery/RelayGrantSigner.h"
 #include "lib/people/PeerCards.h"
 
-#include "feature/conversations/PushDeviceCoordinator.h"
+#include "feature/delivery/PushDeviceCoordinator.h"
 #include "lib/people/RegistrationStatus.h"
 #include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/error/AppError.h"
@@ -55,13 +55,14 @@
 #include "lib/messaging/GroupTypes.h"
 #include "lib/delivery/SendRelayOptions.h"
 #include "domain/attachments/AttachmentClient.h"
+#include "domain/content/RelayFileTransfer.h"
 #include "lib/net/BlobQuota.h"
 #include "lib/net/HttpClient.h"
 #include "lib/net/OrgBackendClientsImpl.h"
 #include "lib/net/ProfileIconClient.h"
 #include "lib/net/ProfileIconFetch.h"
 #include "domain/registration/RegistrationClient.h"
-#include "lib/net/RelayOrigins.h"
+#include "lib/net/certificate/RelayOrigins.h"
 #include "lib/people/ProfileIconCache.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/ContactTypes.h"
@@ -122,6 +123,21 @@ std::string FormatExpiresDisplay(const std::string& iso) {
   return iso;
 }
 
+/** What our relays read of the hub's settings (RelayAccess::Settings). */
+RelayAccess::Settings RelayAccessSettings(const HubSettings& settings) {
+  return RelayAccess::Settings{.relay = settings.relay,
+                               .relay_extra_base_urls = settings.relay_extra_base_urls,
+                               .directory = settings.directory,
+                               .registration = settings.registration,
+                               .account_locker_url = settings.account_locker_url,
+                               .client_compat_url = settings.client_compat_url,
+                               .llm_token_url = settings.llm_token_url,
+                               .developer_relays = settings.developer_relays,
+                               .org_first_use = settings.org_first_use,
+                               .org_relay_pending = settings.org_relay_pending,
+                               .org_relay_certificate_b64 = settings.org_relay_certificate_b64};
+}
+
 void FillRegistrationFields(ProfileIdentityView& view, const LocalIdentity& identity, const std::string& backend_url) {
   const RegistrationStatus status = ClassifyRegistration(identity, 0, backend_url);
   view.registered = identity.registered ? "yes" : "no";
@@ -139,14 +155,7 @@ void FillRegistrationFields(ProfileIdentityView& view, const LocalIdentity& iden
 
 ConversationsHub::ConversationsHub() {
   redirectLogger("ConversationsHub");
-  // A name search asks our other relays' directories on workers while it asks the first itself (multi-relay R2).
-  clients_.SetDirectoryWorker([](std::function<void()> task) {
-    if (!AppRuntime::IsRunning()) {
-      task(); // no pool (a test, start-up): in turn
-      return;
-    }
-    AppRuntime::PostWorkerNormal(std::move(task));
-  });
+  relays_.SetPorts(RelayAccessPorts());
 }
 
 MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
@@ -261,76 +270,21 @@ void ConversationsHub::WireRelayAuthSigner() {
   if (!identity_) {
     return;
   }
-  clients_.SetSigner(
+  relays_.SetSigner(
       [this](const std::vector<uint8_t>& sign_bytes) -> Roe<std::string> { return identity_->SignBytes(sign_bytes); });
 }
 
 void ConversationsHub::UpdateOrgBackendClients(const HubSettings& settings) {
-  clients_.Apply({.relay = settings.relay,
-                  .directory = settings.directory,
-                  .registration = settings.registration,
-                  .account_locker = settings.account_locker_url,
-                  .client_compat = settings.client_compat_url,
-                  .llm_token = settings.llm_token_url,
-                  .our_relays = our_relays_ ? our_relays_->List().Origins() : std::vector<std::string>{},
-                  .extra_relays = settings.relay_extra_base_urls});
-  relay_ = clients_.Relay();
-  {
-    std::lock_guard lock(clients_mu_);
-    push_devices_ = clients_.PushDevices();
-    client_compat_ = clients_.ClientCompat();
-    registration_ = clients_.Registration();
-    blob_ = clients_.Blob();
-  }
+  const RelayAccess::Settings relay_settings = RelayAccessSettings(settings);
+  relays_.ApplyClients(relay_settings);
   if (account_locker_) {
-    account_locker_->SetClient(clients_.Locker());
+    account_locker_->SetClient(relays_.Clients().Locker());
   }
-  ExpectRelayIdentities(settings); // before the card lists them: each relay's address names its relay id (MR008)
+  // Before the card lists them: each relay's address names its relay id (MR008).
+  relays_.ExpectRelayIdentities(relay_settings);
   (void)SetCardRelays();
   WireOurRelays();
-  CheckRelayIdentitiesSoon();
-}
-
-void ConversationsHub::ExpectRelayIdentities(const HubSettings& settings) {
-  const std::shared_ptr<RelayPins> pins = RelayIdentityPins();
-  if (!pins) {
-    return;
-  }
-  // The org's first (the build's or the config's anchor), then ours (MR008, SIGNED_FORMATS § 3.5).
-  const auto expect = [&pins](const std::string& origin, const RelayId& relay_id) {
-    if (!origin.empty() && !relay_id.empty()) {
-      (void)pins->Expect(origin, relay_id); // a full store is logged and leaves that relay unused
-    }
-  };
-  // The locker service's own address names its relay id only where it is the registration URL's or the org relay's;
-  // anywhere else its id is unknown and the relay cannot be signed for (fails closed, profile-model PM002).
-  const std::string home_relay_id =
-      SameRelay(clients_.LockerHome(), settings.registration.base_url)
-          ? (settings.registration.relay_id.empty() && SameRelay(clients_.LockerHome(), clients_.OrgRelay())
-                 ? settings.relay.relay_id
-                 : settings.registration.relay_id)
-          : (SameRelay(clients_.LockerHome(), clients_.OrgRelay()) ? settings.relay.relay_id : std::string());
-  const RelayId org_id = RelayId::Parse(settings.relay.relay_id).value_or(RelayId{});
-  const RelayId home_id = RelayId::Parse(home_relay_id).value_or(RelayId{});
-  expect(clients_.OrgRelay(), org_id);
-  expect(clients_.LockerHome(), home_id);
-  // The build's certificate for the org's relay: the floor, so its audience is known before the first fetch (Q10).
-  if (!org_id.empty() && !settings.org_relay_certificate_b64.empty()) {
-    (void)pins->OfferCertificate(org_id, settings.org_relay_certificate_b64, "the build");
-  }
-  NoteOrgRelayWithoutId(settings, clients_.OrgRelay(), settings.relay.relay_id, "relay.relay_id");
-  NoteOrgRelayWithoutId(settings, clients_.LockerHome(), home_relay_id, "registration.relay_id");
-  const auto named_by_org = [&](const std::string& origin) {
-    return (!org_id.empty() && SameRelay(origin, clients_.OrgRelay())) ||
-           (!home_id.empty() && SameRelay(origin, clients_.LockerHome()));
-  };
-  if (our_relays_) {
-    for (const OurRelayEntry& entry : our_relays_->List().relays) {
-      if (!named_by_org(entry.origin)) {
-        expect(entry.origin, entry.relay_id); // the org's relay on our list keeps the build's id (a newer build's)
-      }
-    }
-  }
+  relays_.CheckRelayIdentitiesSoon();
 }
 
 bool ConversationsHub::SetCardRelays() {
@@ -344,219 +298,6 @@ bool ConversationsHub::SetCardRelays() {
   return mesh_messaging_->OwnAccountCards().SetRelays(pins->PinnedRelays(OurRelayOrigins()));
 }
 
-void ConversationsHub::OpenRelayPins() {
-  CloseRelayPins();
-  auto pins = std::make_shared<RelayPins>(data_dir_);
-  pins->SetKeep([this](const std::string& origin) { return KeepsPin(origin); });
-  pins->SetFirstUse([this](const std::string& origin) { return FirstUseAllowed(origin); });
-  pins->SetOnChanged([this](const std::string&) { OnRelayPinsChanged(); });
-  pins->SetOnNotRegistered([this](const std::string& origin) { HealRegistrationSoon(origin); });
-  pins->SetOnUpgradeRequired([this](const std::string& origin) { OnRelayRequiresUpgrade(origin); });
-  pins->SetOnRelayOutdated([this](const std::string& origin) { OnRelayOutdated(origin); });
-  {
-    std::lock_guard lock(relay_pins_mu_);
-    relay_pins_ = pins;
-  }
-  clients_.SetPins(std::move(pins)); // before the clients are built: each signs for its relay's pin
-}
-
-void ConversationsHub::CloseRelayPins() {
-  std::shared_ptr<RelayPins> closing;
-  {
-    std::lock_guard lock(relay_pins_mu_);
-    closing = std::move(relay_pins_);
-  }
-  if (!closing) {
-    return;
-  }
-  closing->SetKeep({});
-  closing->SetFirstUse({});
-  closing->SetOnChanged({});
-  closing->SetOnNotRegistered({});
-  closing->SetOnUpgradeRequired({});
-  closing->SetOnRelayOutdated({});
-}
-
-void ConversationsHub::OfferOrgRelayCertificate(const std::string& certificate_b64) {
-  const auto pins = RelayIdentityPins();
-  const auto relay_id = pins ? pins->PinnedRelayId(clients_.OrgRelay()) : std::nullopt;
-  if (!relay_id || certificate_b64.empty()) {
-    return; // none expected (a first use pins it from the relay's own answer)
-  }
-  AppRuntime::PostWorkerNormal([pins, relay_id = *relay_id, certificate_b64]() {
-    (void)pins->OfferCertificate(relay_id, certificate_b64, "client-compat");
-  });
-}
-
-bool ConversationsHub::KeepsPin(const std::string& origin) {
-  // Ours and the org's origins (a relay not ours is never pinned, MR007).
-  std::lock_guard lock(kept_pins_mu_);
-  return std::any_of(kept_pins_.begin(), kept_pins_.end(),
-                     [&origin](const std::string& kept) { return SameRelay(kept, origin); });
-}
-
-void ConversationsHub::NoteOrgRelayWithoutId(const HubSettings& settings, const std::string& origin,
-                                             const std::string& relay_id, const char* setting) {
-  if (origin.empty() || RelayId::Parse(relay_id)) {
-    return;
-  }
-  if (settings.org_relay_pending) {
-    // The build's placeholder: that environment's operator set is not made yet. Fails closed.
-    log().error << "the backend's relay at " << origin << " is named by a placeholder relay ID (pending its operator "
-                << "set): it is not used";
-    return;
-  }
-  if (!relay_id.empty()) {
-    log().error << "the backend's relay at " << origin << ": " << setting << " is not a relay ID: it is not used";
-    return;
-  }
-  if (settings.org_first_use) {
-    return;
-  }
-  // MR008 item 4: a release build takes no relay on its first answer, the org's neither (Me → Network says so).
-  log().error << "the backend's relay at " << origin << " names no relay ID: it is not used (set " << setting
-              << " to the relay:… after # in the relay's link)";
-}
-
-bool ConversationsHub::FirstUseAllowed(const std::string& origin) {
-  // MR008 item 4: a developer build may take a bare origin of ours on its first answer; the org's origins too in a
-  // build that names no PeerId for its compiled backend — a dogfood build, logged as a warning when it happens. A
-  // release build's custom backend (or PP_BROWSER_ORIGIN) without one: never.
-  if (IsOrgOrigin(origin) && config_.org_relay_pending) {
-    return false; // the build's placeholder relay id fails closed, in every build
-  }
-  if (config_.developer_relays) {
-    return KeepsPin(origin);
-  }
-  return config_.org_first_use && IsOrgOrigin(origin);
-}
-
-bool ConversationsHub::IsOrgOrigin(const std::string& origin) {
-  std::lock_guard lock(kept_pins_mu_);
-  return std::any_of(org_origins_.begin(), org_origins_.end(),
-                     [&origin](const std::string& org) { return SameRelay(org, origin); });
-}
-
-void ConversationsHub::OnRelayPinsChanged() {
-  AppRuntime::PostUI([this]() {
-    if (shutdown_requested_.load(std::memory_order_acquire) || !IsMessagingReady()) {
-      return;
-    }
-    // While a pass checks our relays, the card waits for its end: one card with every relay that answers to its
-    // address, not one per check, which a linked device would follow and then follow back.
-    if (checking_passes_.load(std::memory_order_acquire) == 0 && SetCardRelays() && IsMainDevice()) {
-      // A relay pinned now (an Add) or one that does not match its address: our card lists it, or leaves it off.
-      AppRuntime::PostWorkerNormal([this]() { ReissueAndAnnounceCard(); });
-    }
-    NotifyOurRelaysChanged();
-  });
-}
-
-void ConversationsHub::CheckRelayIdentitiesSoon() {
-  std::vector<std::string> origins = OurRelayOrigins();
-  std::vector<std::string> org;
-  for (const std::string& origin : {clients_.OrgRelay(), clients_.LockerHome()}) {
-    if (!origin.empty()) {
-      origins.push_back(origin); // the org's origins are checked whether or not they are ours (lockers, the LLM token)
-      org.push_back(origin);
-    }
-  }
-  {
-    std::lock_guard lock(kept_pins_mu_);
-    kept_pins_ = origins;
-    org_origins_ = std::move(org);
-  }
-  const std::shared_ptr<RelayPins> pins = RelayIdentityPins();
-  if (!pins) {
-    return;
-  }
-  checking_passes_.fetch_add(1, std::memory_order_acq_rel);
-  AppRuntime::PostWorkerNormal([this, pins, origins = std::move(origins)]() {
-    if (!shutdown_requested_.load(std::memory_order_acquire)) {
-      pins->CheckIdentities(origins); // each change reaches OnRelayPinsChanged (the page; the card waits)
-    }
-    if (checking_passes_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-      OnRelayPinsChanged(); // the pass is over: the card takes what it found, once
-    }
-  });
-}
-
-void ConversationsHub::RecheckRelayIdentitiesSoon() {
-  AppRuntime::PostUI([this]() {
-    if (!shutdown_requested_.load(std::memory_order_acquire) && IsMessagingReady()) {
-      CheckRelayIdentitiesSoon(); // on the hub's thread: it reads the clients
-    }
-  });
-}
-
-void ConversationsHub::HealRegistrationSoon(const std::string& origin) {
-  AppRuntime::PostWorkerNormal([this, origin]() {
-    if (shutdown_requested_.load(std::memory_order_acquire) || !IsMessagingReady()) {
-      return;
-    }
-    const std::vector<std::string> ours = OurRelayOrigins();
-    if (!ours.empty() && SameRelay(origin, ours.front())) {
-      HealPreferredRegistration(util::NowUnixMs());
-      return;
-    }
-    // Another relay of ours (a relay not ours, the org's origin alone, is not healed: nothing of ours is there).
-    if (const auto registrations = OtherRelayRegistrations();
-        registrations && registrations->Lost(origin, util::NowUnixMs())) {
-      RegisterOnOtherRelaysSoon();
-    }
-  });
-}
-
-void ConversationsHub::OnRelayRequiresUpgrade(const std::string& origin) {
-  if (shutdown_requested_.load(std::memory_order_acquire)) {
-    return;
-  }
-  if (IsOrgOrigin(origin)) {
-    std::function<void()> callback;
-    {
-      std::lock_guard lock(org_upgrade_mu_);
-      callback = on_org_upgrade_required_;
-    }
-    if (callback) {
-      callback(); // the relay refusing us is the authority: the update screen, whatever client-compat says
-    }
-  }
-  // A relay of ours (the org's too when it is one) says why on its row; nothing else is blocked.
-  MarkRelayRowFailed(origin, kRegistrationUpgrade, "needs a newer version of this app (426 client_upgrade_required)");
-}
-
-void ConversationsHub::OnRelayOutdated(const std::string& origin) {
-  if (shutdown_requested_.load(std::memory_order_acquire)) {
-    return;
-  }
-  // The relay is the one to update (U11): its row says so, not "update the app"; nothing else is blocked.
-  MarkRelayRowFailed(origin, kRegistrationRelayUpgrade,
-                     "is older than this app and needs an update "
-                     "(400 relay_upgrade_required)");
-}
-
-void ConversationsHub::MarkRelayRowFailed(const std::string& origin, const std::string& reason, const char* why) {
-  if (!our_relays_) {
-    return;
-  }
-  for (const OurRelayEntry& entry : our_relays_->List().relays) {
-    if (!SameRelay(entry.origin, origin)) {
-      continue;
-    }
-    if (entry.registration.state == RelayRegistrationRecord::State::Failed && entry.registration.reason == reason) {
-      return; // said so already
-    }
-    log().warning << "relay " << origin << " " << why;
-    RelayRegistrationRecord record = entry.registration; // its registration id stays (a revoke names it)
-    record.state = RelayRegistrationRecord::State::Failed;
-    record.reason = reason;
-    record.at_ms = util::NowUnixMs();
-    our_relays_->Record(entry.origin, record);
-    NotifyOurRelaysChanged();
-    return;
-  }
-}
-
 void ConversationsHub::HealPreferredRegistration(const int64_t now_ms) {
   auto identity = Identity().Get();
   const std::shared_ptr<IRegistrationClient> registration = Registration();
@@ -566,15 +307,8 @@ void ConversationsHub::HealPreferredRegistration(const int64_t now_ms) {
   if (status != RegistrationStatus::Active && status != RegistrationStatus::ExpiringSoon) {
     return;
   }
-  {
-    std::lock_guard lock(preferred_loss_mu_);
-    if (preferred_heal_due_ms_ == 0) {
-      preferred_heal_due_ms_ = preferred_loss_.Lost(now_ms);
-    }
-    if (now_ms < preferred_heal_due_ms_) {
-      return; // lost again soon after the last heal: after its backoff
-    }
-    preferred_heal_due_ms_ = 0;
+  if (!relays_.PreferredHealDue(now_ms)) {
+    return; // lost again soon after the last heal: after its backoff
   }
   log().warning << "the preferred relay no longer holds our registration; registering again";
   // Whatever the auto-renew preference: the person registered there already (MR007 self-heal).
@@ -584,7 +318,7 @@ void ConversationsHub::HealPreferredRegistration(const int64_t now_ms) {
     log().warning << "registering again on the preferred relay failed: " << renewed.error().message;
     return;
   }
-  (void)PushDeviceCoordinator::Register(*this); // push binds again; polling resumes on its own
+  (void)PushDeviceCoordinator::Register(relays_); // push binds again; polling resumes on its own
 }
 
 void ConversationsHub::ReissueAndAnnounceCard() {
@@ -606,24 +340,8 @@ void ConversationsHub::ReissueAndAnnounceCard() {
 }
 
 void ConversationsHub::WireOurRelays() {
-  std::vector<RelayInbox> inboxes;
-  std::vector<RelayRegistrationsWorkflow::Relay> others;
-  const OurRelaysList kept = our_relays_ ? our_relays_->List() : OurRelaysList{};
-  for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
-    inboxes.push_back(RelayInbox{.origin = relay.origin, .client = relay.relay});
-    if (relay.registration) {
-      RelayRegistrationRecord last;
-      for (const OurRelayEntry& entry : kept.relays) {
-        if (SameRelay(entry.origin, relay.origin)) {
-          last = entry.registration; // what it answered before this start
-        }
-      }
-      others.push_back({.origin = relay.origin, .client = relay.registration, .last = std::move(last)});
-    }
-  }
-  if (const auto registrations = OtherRelayRegistrations()) {
-    registrations->SetRelays(std::move(others));
-  }
+  // Our other relays' registrations follow the list first; their inboxes are messaging's to poll.
+  std::vector<RelayInbox> inboxes = relays_.WireRegistrations();
   if (contact_refresh_) {
     contact_refresh_->SetOurRelays(CardDirectories()); // the Refresh asks them after the contact's own relays
   }
@@ -631,9 +349,9 @@ void ConversationsHub::WireOurRelays() {
     return;
   }
   mesh_messaging_->SetCardDirectories(CardDirectories());
-  mesh_messaging_->SetRelayClients({.preferred = relay_,
-                                    .history = clients_.HistoryRelay(),
-                                    .sender = &clients_.Sender(),
+  mesh_messaging_->SetRelayClients({.preferred = relays_.Relay(),
+                                    .history = relays_.Clients().HistoryRelay(),
+                                    .sender = &relays_.Clients().Sender(),
                                     .inboxes = std::move(inboxes)});
 }
 
@@ -653,67 +371,35 @@ std::vector<std::string> ConversationsHub::CardDirectories() const {
 }
 
 void ConversationsHub::SetOnOurRelaysChanged(std::function<void()> callback) {
-  std::lock_guard lock(our_relays_changed_mu_);
-  on_our_relays_changed_ = std::move(callback);
+  relays_.SetOnOurRelaysChanged(std::move(callback));
 }
 
 void ConversationsHub::SetOnOrgRelayRequiresUpgrade(std::function<void()> callback) {
-  std::lock_guard lock(org_upgrade_mu_);
-  on_org_upgrade_required_ = std::move(callback);
+  relays_.SetOnOrgRelayRequiresUpgrade(std::move(callback));
 }
 
-void ConversationsHub::NotifyOurRelaysChanged() {
-  std::function<void()> callback;
-  {
-    std::lock_guard lock(our_relays_changed_mu_);
-    callback = on_our_relays_changed_;
-  }
-  if (callback) {
-    callback();
-  }
+void ConversationsHub::OfferOrgRelayCertificate(const std::string& certificate_b64) {
+  relays_.OfferOrgRelayCertificate(certificate_b64);
 }
 
 void ConversationsHub::RegisterOnOtherRelaysSoon() {
-  AppRuntime::PostWorkerNormal([this]() {
-    // A copy: Shutdown may take the workflow meanwhile; once it is closed this run does nothing.
-    const auto registrations = OtherRelayRegistrations();
-    if (!registrations || !IsMessagingReady() || shutdown_requested_.load(std::memory_order_acquire)) {
-      return;
-    }
-    registrations->RunDue(util::NowUnixMs());
-  });
+  relays_.RegisterOnOtherRelaysSoon();
 }
 
 std::vector<std::string> ConversationsHub::OurRelayOrigins() const {
-  std::vector<std::string> origins;
-  for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
-    origins.push_back(relay.origin);
-  }
-  return origins;
+  return relays_.OurRelayOrigins();
 }
 
 std::shared_ptr<IRelayClient> ConversationsHub::OurRelayClient(const std::string& origin) const {
-  for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
-    if (SameRelay(relay.origin, origin)) {
-      return relay.relay;
-    }
-  }
-  return nullptr;
+  return relays_.OurRelayClient(origin);
 }
 
 std::vector<std::pair<std::string, std::shared_ptr<IPushDeviceClient>>> ConversationsHub::OtherRelayPushDevices() {
-  std::vector<std::pair<std::string, std::shared_ptr<IPushDeviceClient>>> out;
-  const auto registrations = OtherRelayRegistrations();
-  for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
-    if (relay.registration && relay.push_devices && registrations && registrations->Registered(relay.origin)) {
-      out.emplace_back(relay.origin, relay.push_devices); // shared: a binding in flight keeps it
-    }
-  }
-  return out;
+  return relays_.OtherRelayPushDevices();
 }
 
 void ConversationsHub::InstallOrgBackendClients(const HubSettings& settings) {
-  clients_.SetLocalRelaysAllowed(settings.developer_relays); // a relay the person added: public addresses otherwise
+  relays_.AllowLocalRelays(settings.developer_relays); // a relay the person added: public addresses otherwise
   UpdateOrgBackendClients(settings);
 }
 
@@ -853,8 +539,8 @@ void ConversationsHub::OnLocalNetworkChanged(const NetworkChange& change) {
     if (network_online_.exchange(online) != online) {
       OnLinkNetwork(linked);
       if (linked) {
-        RecheckRelayIdentitiesSoon(); // a relay not checked while offline is asked now, not after its backoff
-        RetryOwnCardRecoverySoon();   // and a card of ours still to get back
+        relays_.RecheckRelayIdentitiesSoon(); // a relay not checked while offline is asked now, not after its backoff
+        RetryOwnCardRecoverySoon();           // and a card of ours still to get back
       }
     }
   }
@@ -1061,7 +747,68 @@ void ConversationsHub::SyncStayReachable() {
   }
 }
 
+void ConversationsHub::StartMeshLinkState() {
+  if (!mesh_ || !mesh_->Amp() || mesh_link_state_listener_.load(std::memory_order_acquire) != 0) {
+    return;
+  }
+  auto& runtime = mesh_->Amp()->Runtime();
+  // The lane publishes link state at its walks; the UI reads that (the chat header, the status bar), never the links
+  // under the io lock (#816). The count follows each change, with no tick of its own to wake an idle pump.
+  const uint64_t id = runtime.AddLinkStateListener(
+      [count = mesh_link_count_](const std::shared_ptr<const pp::amp::LinkStateView>& view) {
+        count->store(view->link_count, std::memory_order_relaxed);
+      });
+  mesh_link_state_listener_.store(id, std::memory_order_release);
+  runtime.PublishLinkState();
+}
+
+void ConversationsHub::WatchMeshLaneTurns() {
+  if (!mesh_ || !mesh_->Amp()) {
+    return;
+  }
+  // The lane must stay short: what blocks belongs on a worker (#816: a download in a lane callback held the io lock for
+  // its whole length, which with a wait on that lock from inside SDL's event watch hung the app). Named so it is fixed.
+  constexpr std::chrono::milliseconds kSlowMeshTurn{50};
+  struct Rate {
+    std::mutex mu;
+    std::chrono::steady_clock::time_point last{};
+    int unreported = 0;
+  };
+  auto rate = std::make_shared<Rate>();
+  auto& runtime = mesh_->Amp()->Runtime();
+  // A burst of lane work (a reconnect storm, a large sync) yields to the socket, the link walk and keepalives once a turn
+  // has run this long; the rest runs in the next turn, at once (pp-cpp-amp's SetTurnBudget). One task is never cut.
+  constexpr std::chrono::milliseconds kMeshTurnBudget{10};
+  runtime.SetTurnBudget(kMeshTurnBudget);
+  runtime.SetSlowTurnReporter(kSlowMeshTurn, [rate](const pp::amp::MeshRuntime::SlowTurn& turn) {
+    const auto now = std::chrono::steady_clock::now();
+    int more = 0;
+    {
+      std::lock_guard lock(rate->mu);
+      if (rate->last != std::chrono::steady_clock::time_point{} && now - rate->last < std::chrono::seconds(10)) {
+        ++rate->unreported;
+        return;
+      }
+      rate->last = now;
+      more = std::exchange(rate->unreported, 0);
+    }
+    logging::getLogger("Mesh.Lane").warning << "slow mesh turn " << turn.total.count() << " ms: " << turn.slowest_part
+                                            << " " << turn.slowest.count() << " ms"
+                                            << (turn.slowest_what.empty() ? "" : " in ") << turn.slowest_what
+                                            << (more > 0 ? " (+" + std::to_string(more) + " more since the last)" : "");
+  });
+}
+
+void ConversationsHub::StopMeshLinkState() {
+  const uint64_t id = mesh_link_state_listener_.exchange(0, std::memory_order_acq_rel);
+  if (id != 0 && mesh_ && mesh_->Amp()) {
+    mesh_->Amp()->Runtime().RemoveLinkStateListener(id);
+  }
+  mesh_link_count_->store(0, std::memory_order_relaxed);
+}
+
 void ConversationsHub::StopMesh() {
+  StopMeshLinkState(); // before the runtime goes with the mesh
   if (mesh_owner_) {
     mesh_owner_->StayReachable(false);
   }
@@ -1173,8 +920,8 @@ void ConversationsHub::DiscardMessagingBringUp() {
   system_controls_.Unbind(kCardAskFamily);
   system_controls_.Unbind(kGroupLinkJoinFamily);
   system_controls_.Unbind(relay_grant::kFamily);
-  clients_.SetRelaySendHooks({});
-  clients_.Sender().SetRoutes({});
+  relays_.Clients().SetRelaySendHooks({});
+  relays_.Clients().Sender().SetRoutes({});
   if (peer_cards_) {
     peer_cards_->SetOnDevicesAdded(nullptr);
   }
@@ -1293,7 +1040,7 @@ bool ConversationsHub::IsContactReachable(const Contact& contact) const {
           account_keys_->KeptSigning().Resolve(ContactIdKindToString(mesh::ContactIdKind::Account), *account));
     }
   }
-  return IsContactReachableForMessaging(contact, relay_ != nullptr, keys_known);
+  return IsContactReachableForMessaging(contact, relays_.Relay() != nullptr, keys_known);
 }
 
 void ConversationsHub::PrefetchPeerReachability(const std::string& identity) {
@@ -1336,43 +1083,36 @@ void ConversationsHub::PrefetchPeerReachability(const std::string& identity) {
 }
 
 void ConversationsHub::OpenOurRelays(const HubSettings& settings) {
-  // Before My relays (its ports read them) and the clients (each signs for its relay's pin, MR007).
-  checking_passes_.store(0, std::memory_order_release); // a reset: a pass dropped at Shutdown holds no card back
-  OpenRelayPins();
-  // My relays (multi-relay R3, MR006): the profile's list, seeded once from the deployment's relay and config.
-  CloseMyRelays(); // a profile reset: the old workflow (closed at Shutdown) goes before the store it changes
-  our_relays_ = std::make_unique<OurRelaysStore>(data_dir_);
-  our_relays_->LoadOrSeed(clients_.OrgRelayOf({.relay = settings.relay}),
-                          RelayId::Parse(settings.relay.relay_id).value_or(RelayId{}), settings.relay_extra_base_urls,
-                          settings.developer_relays);
-  CloseRelayRegistrations(); // a reset: closed at Shutdown already
-  auto registrations = std::make_shared<RelayRegistrationsWorkflow>(*identity_);
-  registrations->SetCard([this]() { return RegistrationCard(); });
-  registrations->SetOnResult([this](const std::string& origin, const RelayRegistrationRecord& record) {
-    if (our_relays_) {
-      our_relays_->Record(origin, record);
+  // The pins, My relays (its list, seeded once from the deployment's relay and config) and our other relays'
+  // registrations, before the clients are built (each signs for its relay's pin, MR007).
+  relays_.Open(RelayAccessSettings(settings), data_dir_, *identity_, MyRelaysPorts());
+}
+
+RelayAccess::Ports ConversationsHub::RelayAccessPorts() {
+  RelayAccess::Ports ports;
+  ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
+  ports.messaging_ready = [this]() { return IsMessagingReady(); };
+  ports.registration_card = [this]() { return RegistrationCard(); };
+  ports.pins_settled = [this]() {
+    if (SetCardRelays() && IsMainDevice()) {
+      // A relay pinned now (an Add) or one that does not match its address: our card lists it, or leaves it off.
+      AppRuntime::PostWorkerNormal([this]() { ReissueAndAnnounceCard(); });
     }
-    NotifyOurRelaysChanged();
-  });
-  {
-    std::lock_guard lock(my_relays_mu_);
-    my_relays_ = std::make_shared<MyRelaysWorkflow>(*our_relays_, MyRelaysPorts());
-  }
-  // A relay that took our registration takes our push token too (any relay holding mail can wake the phone).
-  registrations->SetOnRegistered(
-      [this](const std::string& origin) { (void)PushDeviceCoordinator::RegisterOn(*this, origin); });
-  {
-    std::lock_guard lock(relay_registrations_mu_);
-    relay_registrations_ = std::move(registrations);
-  }
+  };
+  ports.heal_preferred = [this](const int64_t now_ms) { HealPreferredRegistration(now_ms); };
+  ports.registered_account_id = [this]() -> std::string {
+    auto identity = Identity().Get();
+    return identity && identity->registered ? identity->account_id : std::string();
+  };
+  return ports;
 }
 
 void ConversationsHub::OpenContactCards() {
   contact_cards_ = std::make_unique<ContactCardExchange>(*contacts_, *account_keys_);
   contact_cards_->SetLocalRelaysAllowed(config_.developer_relays); // a QR code's relay not on a public host: the lab's
-  contact_profile_refresh_ = std::make_unique<ContactProfileRefresh>(*contacts_, directory_);
+  contact_profile_refresh_ = std::make_unique<ContactProfileRefresh>(*contacts_, relays_.Directory());
   own_icon_sync_ = std::make_unique<OwnProfileIconSync>(
-      data_dir_, directory_,
+      data_dir_, relays_.Directory(),
       [this]() -> std::string {
         auto identity = Identity().Get();
         return identity && identity->registered ? identity->account_id : std::string();
@@ -1397,7 +1137,7 @@ void ConversationsHub::OpenContactCards() {
       [this](const std::string& account_id, const std::string& origin, const RelayId& relay_id) {
         const auto pins = RelayIdentityPins();
         return (pins && pins->CheckCardRelay(origin, relay_id) == CardRelayCheck::Mismatch) ||
-               clients_.Sender().AudienceMismatch(account_id, origin);
+               relays_.Clients().Sender().AudienceMismatch(account_id, origin);
       });
   contact_cards_->SetCardFetcher(
       [this](const std::string& peer_id, const std::string& account_id, std::function<void(Roe<PeerCardRecord>)> done) {
@@ -1510,7 +1250,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
   }
   group_invite_gate_ = std::make_unique<GroupInviteGate>(InviterStandingFromContacts(*contacts_), *group_roster_);
   group_invite_gate_->SetInLiveCall(in_live_call_);
-  directory_shadows_ = std::make_unique<DirectoryShadowCache>(directory_);
+  directory_shadows_ = std::make_unique<DirectoryShadowCache>(relays_.Directory());
   peer_labels_ = std::make_unique<PeerDisplayResolver>(
       *contacts_, PeerDisplaySourcesFrom(*directory_shadows_, group_roster_.get()));
   inbox_ = std::make_unique<InboxController>(*store_, *contacts_, *peer_labels_, directory_shadows_.get());
@@ -1543,14 +1283,14 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     }
   });
 
-  if (directory_.Configured() && mesh_owner_) {
+  if (relays_.HasDirectory() && mesh_owner_) {
     // The directory's mesh nodes, kept by the mesh's owner. An update lands where the refresh ran (a worker):
     // the hub's work is ours — hop to UI.
     // Its source is the primary directory's address: a list another directory gave is not loaded for this one.
     const std::vector<ServiceEndpointConfig> providers = EffectiveDirectoryProviders(settings.directory);
     const std::string source =
         providers.empty() ? std::string() : NormalizeRegistrationBackend(providers.front().base_url);
-    mesh_owner_->StartDirectoryCache(directory_, data_dir_, source, [this]() {
+    mesh_owner_->StartDirectoryCache(relays_.Directory(), data_dir_, source, [this]() {
       AppRuntime::PostUI([this]() {
         if (shutdown_requested_.load(std::memory_order_acquire)) {
           return;
@@ -1581,7 +1321,8 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
   peer_cards_ = std::make_unique<PeerCards>(*peer_card_rows_);
   // The account locker keeps how new each account's newest card is (a restored device refuses older ones).
   peer_cards_->SetOnNewerCard([this]() { PublishAccountLockerSoon(); });
-  account_keys_ = std::make_unique<AccountKeyResolver>(signing_key_store_, kem_key_store_, *peer_cards_, directory_);
+  account_keys_ =
+      std::make_unique<AccountKeyResolver>(signing_key_store_, kem_key_store_, *peer_cards_, relays_.Directory());
   account_keys_->SetOwnAccount([this]() { return OwnAccountId(); }); // our own card is our devices' only
   kept_cards_loaded_ = false; // read at the first EnsureMessagingReady (the cards are in the chat store)
   WireCardReaders();
@@ -1602,7 +1343,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
 void ConversationsHub::WireCardReaders() {
   // A directory lookup's card is the account's word on its relays and price (multi-relay R2): kept once it verifies.
   // Not ours: our own card is OwnCards'.
-  clients_.DirectoryCards().Set([this](const std::string& account_id, const Object& card) {
+  relays_.Clients().DirectoryCards().Set([this](const std::string& account_id, const Object& card) {
     auto identity = identity_ ? identity_->Get() : Roe<LocalIdentity>(Error("no identity"));
     if (!account_keys_ || (identity && identity->account_id == account_id)) {
       return;
@@ -1629,7 +1370,7 @@ void ConversationsHub::WireCardReaders() {
 }
 
 void ConversationsHub::UnwireCardReaders() {
-  clients_.DirectoryCards().Set(nullptr);
+  relays_.Clients().DirectoryCards().Set(nullptr);
   if (initiation_billing_) {
     initiation_billing_->SetCardFloors(nullptr);
   }
@@ -1752,7 +1493,7 @@ AccountLockerWorkflow::Sources ConversationsHub::LockerSources() {
 void ConversationsHub::WireMyRelaysHooks() {
   // My relays: each poll says whether the relay answered; a linked device follows the main device's list.
   mesh_messaging_->SetOnInboxPolled([this](const std::string& origin, const bool ok) {
-    if (const auto relays = MyRelays()) {
+    if (const auto relays = relays_.MyRelays()) {
       relays->NotePolled(origin, ok, util::NowUnixMs());
     }
   });
@@ -1767,7 +1508,7 @@ void ConversationsHub::WireMyRelaysHooks() {
       if (const auto relay_pins = RelayIdentityPins()) {
         relay_pins->TakeOwnCard(relays);
       }
-      if (const auto workflow = MyRelays()) {
+      if (const auto workflow = relays_.MyRelays()) {
         workflow->FollowCard(relays);
       }
     });
@@ -1776,8 +1517,8 @@ void ConversationsHub::WireMyRelaysHooks() {
 
 void ConversationsHub::BuildMessagingObjects() {
   mesh_messaging_ =
-      std::make_unique<MeshDeliveryOrchestrator>(*store_, *contacts_, *identity_, relay_, *inbox_, *account_keys_,
-                                                 *psk_store_, *group_roster_, group_invite_gate_.get());
+      std::make_unique<MeshDeliveryOrchestrator>(*store_, *contacts_, *identity_, relays_.Relay(), *inbox_,
+                                                 *account_keys_, *psk_store_, *group_roster_, group_invite_gate_.get());
   SetCardRelays(); // before the first card is asked for
   // Another relay of ours is polled once it holds our registration.
   mesh_messaging_->SetInboxReady([this](const std::string& origin) {
@@ -1803,10 +1544,9 @@ void ConversationsHub::BuildMessagingObjects() {
   mesh_messaging_->SetOnBriefRelayHealthChanged(
       [this](const MeshDeliveryOrchestrator::BriefRelayHealthState health) { OnBriefRelayHealthChanged(health); });
   // The relay does not know this account (B216): the UI decides whether to register again or to ask.
-  relay_not_registered_posted_->store(false); // a post a teardown dropped must not hold the next session's back
-  InvalidateRelayRegistrationSignals();
+  relays_.NewRelayRegistrationSession(); // a post a teardown dropped must not hold the next session's back
   mesh_messaging_->SetOnRelayNotRegistered(
-      [this]() { PostRelayRegistrationSignal(RelayRegistrationSignal::NotRegistered); });
+      [this]() { relays_.PostRelayRegistrationSignal(RelayRegistrationSignal::NotRegistered); });
   {
     std::unique_lock lock(link_mu_);
     ResetLinkHealthLocked();
@@ -1856,7 +1596,7 @@ void ConversationsHub::BuildMessagingObjects() {
                                                            *mesh_messaging_, *identity_);
   BindGroupLinkJoinFamily();
   account_locker_ = std::make_unique<AccountLockerWorkflow>(*identity_, *contacts_, LockerSources());
-  account_locker_->SetClient(clients_.Locker());
+  account_locker_->SetClient(relays_.Clients().Locker());
   account_locker_->SetDataDir(backend_data_dir_);
   // The account's devices keep one address book: a write here nudges the others; a nudge from one syncs here.
   account_locker_->SetOnWritten([this]() {
@@ -1876,7 +1616,7 @@ void ConversationsHub::BuildMessagingObjects() {
   NotifyMessagingBuilt();
   actions_ =
       std::make_unique<ContactActionDispatcher>(*inbox_, *contacts_, *identity_, *store_, group_membership_.get(),
-                                                Registration(), mesh_messaging_.get(), &directory_);
+                                                Registration(), mesh_messaging_.get(), &relays_.Directory());
   group_invite_gate_->SetInboundPolicy(policy_.group_invite_policy);
   group_membership_->SetInboundPolicy(policy_.group_invite_policy);
   NotifyPolicyPrefs(policy_);
@@ -1975,6 +1715,8 @@ void ConversationsHub::ScheduleMeshBringUp() {
       log().warning << "async mesh host start failed: " << mesh_start.error().message
                     << " (direct P2P unavailable; relay messaging may still work)";
     }
+    StartMeshLinkState();
+    WatchMeshLaneTurns();
     if (shutdown_requested_.load(std::memory_order_acquire)) {
       return;
     }
@@ -2267,7 +2009,7 @@ void ConversationsHub::OnLinkNetwork(const bool linked) {
 
 void ConversationsHub::OnBriefRelayHealthChanged(const MeshDeliveryOrchestrator::BriefRelayHealthState health) {
   if (health == MeshDeliveryOrchestrator::BriefRelayHealthState::Ok) {
-    PostRelayRegistrationSignal(RelayRegistrationSignal::PollOk); // the relay knows us (again)
+    relays_.PostRelayRegistrationSignal(RelayRegistrationSignal::PollOk); // the relay knows us (again)
   }
   std::unique_lock lock(link_mu_);
   link_health_ = health;
@@ -2689,7 +2431,7 @@ Roe<void> ConversationsHub::RestoreFromRecoveryPhrase(const SecretText& phrase, 
       return Error("Account restore failed: " + upserted.error().message);
     }
   }
-  RestoreOurRelays(state.extras.relays); // before the first card: it lists them, not the deployment's default
+  relays_.Restore(state.extras.relays); // before the first card: it lists them, not the deployment's default
   log().info << "Account restored from its recovery phrase: locker version " << (*fetched)->version << ", "
              << state.contacts.size() << " contact(s); " << state.extras.groups.size() << " group(s) and "
              << state.extras.card_floors.size() << " card floor(s) once messaging is up";
@@ -2698,15 +2440,7 @@ Roe<void> ConversationsHub::RestoreFromRecoveryPhrase(const SecretText& phrase, 
 }
 
 AccountStateRelays ConversationsHub::LockerRelays() const {
-  AccountStateRelays relays;
-  if (our_relays_) {
-    // The locker names each relay by its relay id (SIGNED_FORMATS § 2.6); one whose id is not known yet is left out.
-    for (const OurRelayEntry& entry : our_relays_->List().relays) {
-      if (!entry.relay_id.empty()) {
-        relays.list.push_back(AccountStateRelay{.origin = entry.origin, .relay_id = entry.relay_id.ToString()});
-      }
-    }
-  }
+  AccountStateRelays relays = relays_.LockerRelays(); // by their relay ids; the card that lists them is ours
   const std::string own = OwnAccountId();
   if (account_keys_ && !own.empty()) {
     if (auto kept = account_keys_->Kept(own); kept && *kept) {
@@ -2714,22 +2448,6 @@ AccountStateRelays ConversationsHub::LockerRelays() const {
     }
   }
   return relays;
-}
-
-void ConversationsHub::RestoreOurRelays(const AccountStateRelays& relays) {
-  // The locker's relays are `{origin, relay_id}` (SIGNED_FORMATS § 2.6; the codec checked each id's form).
-  std::vector<RelayAddress> addresses;
-  for (const AccountStateRelay& relay : relays.list) {
-    if (auto relay_id = RelayId::Parse(relay.relay_id)) {
-      addresses.push_back(RelayAddress{.origin = relay.origin, .relay_id = *relay_id});
-    }
-  }
-  if (addresses.empty()) {
-    return; // a locker from before My relays: the deployment's default stays
-  }
-  if (const auto workflow = MyRelays()) {
-    workflow->Restore(addresses);
-  }
 }
 
 void ConversationsHub::QueueRestoredState(AccountStateExtras extras) {
@@ -3161,7 +2879,7 @@ void ConversationsHub::DeleteUploadedCopy(const ThreadMessage& message) {
   if (!identity || identity->account_id.empty()) {
     return;
   }
-  if (auto removed = DeleteUploadedAttachmentCopy(*blob, identity->account_id, fields->url); !removed) {
+  if (auto removed = DeleteRelayFileCopy(*blob, identity->account_id, fields->url); !removed) {
     // The copy expires on its own (7 days); the detail names the blob id, never the link.
     log().warning << "uploaded copy not deleted: " << AppError::Log(removed.error());
   }
@@ -3198,45 +2916,11 @@ void ConversationsHub::SetOnBlobSpaceWarning(std::function<void(int percent)> ca
 }
 
 void ConversationsHub::SetOnRelayRegistrationSignal(std::function<void(RelayRegistrationSignal)> callback) {
-  std::lock_guard lock(relay_registration_mu_);
-  on_relay_registration_signal_ = std::move(callback);
+  relays_.SetOnRelayRegistrationSignal(std::move(callback));
 }
 
 void ConversationsHub::InvalidateRelayRegistrationSignals() {
-  relay_registration_session_->fetch_add(1);
-}
-
-void ConversationsHub::PostRelayRegistrationSignal(const RelayRegistrationSignal signal) {
-  std::function<void(RelayRegistrationSignal)> callback;
-  {
-    std::lock_guard lock(relay_registration_mu_); // the poll worker vs. the UI binding it
-    callback = on_relay_registration_signal_;
-  }
-  if (!callback) {
-    return;
-  }
-  const uint64_t session = relay_registration_session_->load();
-  if (signal == RelayRegistrationSignal::PollOk) {
-    AppRuntime::PostUI([callback = std::move(callback), session, current = relay_registration_session_]() {
-      if (current->load() != session) {
-        return; // a poll of a session that is gone
-      }
-      callback(RelayRegistrationSignal::PollOk);
-    });
-    return;
-  }
-  // Every poll (~2 s) says it again: one waiting on the UI thread is enough. PostUI keeps the order of the two.
-  if (relay_not_registered_posted_->exchange(true)) {
-    return;
-  }
-  AppRuntime::PostUI([callback = std::move(callback), posted = relay_not_registered_posted_, session,
-                      current = relay_registration_session_]() {
-    posted->store(false); // cleared when the task starts, stale or not
-    if (current->load() != session) {
-      return; // a poll of a session that is gone: the new session decides for itself
-    }
-    callback(RelayRegistrationSignal::NotRegistered);
-  });
+  relays_.InvalidateRelayRegistrationSignals();
 }
 
 void ConversationsHub::CheckBlobSpace(const bool after_quota_error) {
@@ -3358,7 +3042,7 @@ void ConversationsHub::SendAttachmentAsync(const std::string& thread_id, Outgoin
   auto run = [this, job, finish, blob = BlobClient(), name = attachment.filename, mime = attachment.mime,
               upload_opts = std::move(upload_opts)]() mutable {
     UploadChatAttachmentAsync(std::move(blob), Identity(), *job->plaintext, name, mime, std::move(upload_opts),
-                              [this, job, finish](Roe<ChatAttachmentFields> fields) mutable {
+                              [this, job, finish](Roe<ContentRef> fields) mutable {
                                 auto continue_send = [this, job, finish = std::move(finish),
                                                       fields = std::move(fields)]() mutable {
                                   FinishAttachmentSend(job, std::move(fields), finish);
@@ -3463,7 +3147,7 @@ void ConversationsHub::ResumeAttachmentNow(const std::string& thread_id, const s
   auto run = [this, job, finish, blob = BlobClient(), record = std::move(*record),
               upload_opts = std::move(upload_opts)]() mutable {
     ResumeChatAttachmentAsync(std::move(blob), Identity(), record, std::move(upload_opts),
-                              [this, job, finish](Roe<ChatAttachmentFields> fields) mutable {
+                              [this, job, finish](Roe<ContentRef> fields) mutable {
                                 auto continue_send = [this, job, finish = std::move(finish),
                                                       fields = std::move(fields)]() mutable {
                                   FinishAttachmentSend(job, std::move(fields), finish);
@@ -3501,6 +3185,20 @@ std::vector<OutgoingAttachmentRecord> ConversationsHub::PendingOutgoingAttachmen
   return OutgoingAttachmentStore(data_dir_, profile_id_).ListForThread(thread_id, dek);
 }
 
+std::optional<std::vector<OutgoingAttachmentRecord>> ConversationsHub::PendingOutgoingAttachmentsChecked(
+    const std::string& thread_id) {
+  const ByteVector dek = Attachments().CopyDek();
+  if (dek.empty() || profile_id_.empty() || data_dir_.empty()) {
+    return std::nullopt;
+  }
+  bool complete = true;
+  auto found = OutgoingAttachmentStore(data_dir_, profile_id_).ListForThread(thread_id, dek, &complete);
+  if (!complete) {
+    return std::nullopt;
+  }
+  return found;
+}
+
 void ConversationsHub::DiscardOutgoingAttachment(const std::string& record_id) {
   OutgoingAttachmentStore(data_dir_, profile_id_).Remove(record_id);
 }
@@ -3516,8 +3214,7 @@ void ConversationsHub::CleanStaleAttachmentFiles() {
   (void)WipeAllAttachmentViewCaches(data_dir_); // plaintext views live for a session only: none from the last one
 }
 
-void ConversationsHub::FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job,
-                                            Roe<ChatAttachmentFields> fields,
+void ConversationsHub::FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                                             const std::function<void(Roe<ThreadMessage>)>& finish) {
   const auto elapsed = [&]() { return util::NowUnixMs() - job->started_ms; };
   if (!fields) {
@@ -3807,9 +3504,9 @@ void ConversationsHub::WireRelayGrants() {
   mesh_messaging_->SetRelayGrantStore(relay_grants_.get());
   grants.SetGrantedPeer([peers = grant_peers_.get()](const std::string& account) { return peers->Granted(account); });
   grants.SetBlockedPeer([peers = grant_peers_.get()](const std::string& account) { return peers->IsBlocked(account); });
-  clients_.SetRelaySendHooks(grants.SendHooks());
+  relays_.Clients().SetRelaySendHooks(grants.SendHooks());
   // Sends go into the recipient's relays, as its kept card lists them (multi-relay R2).
-  clients_.Sender().SetRoutes(mesh_messaging_->RecipientRelayRoutes());
+  relays_.Clients().Sender().SetRoutes(mesh_messaging_->RecipientRelayRoutes());
   system_controls_.Bind(grants.Family());
   // A grantee's card names a new device (a linked or restored one): our grant goes to it too (MR005).
   if (peer_cards_) {
@@ -4125,7 +3822,7 @@ std::shared_ptr<IRegistrationClient> ConversationsHub::BriefLlmTokenRegistry() c
   if (std::shared_ptr<IRegistrationClient> preferred = Registration(); preferred->TakesBriefLlmKey()) {
     return preferred;
   }
-  for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
+  for (const BackendClientSet::OurRelay& relay : relays_.Clients().OurRelays()) {
     if (relay.registration && relay.registration->TakesBriefLlmKey()) {
       return relay.registration;
     }
@@ -4280,7 +3977,7 @@ void ConversationsHub::Apply(const NotificationPrefs& prefs) {
     return;
   }
   // Banners only: the push registration does not follow the setting (P005).
-  (void)PushDeviceCoordinator::Register(*this);
+  (void)PushDeviceCoordinator::Register(relays_);
 }
 
 void ConversationsHub::SuspendMeshColdPeers() {
@@ -4302,7 +3999,7 @@ void ConversationsHub::OnAppForeground() {
   if (!messaging_ready_ || !mesh_messaging_ || !inbox_) {
     return;
   }
-  RecheckRelayIdentitiesSoon(); // a relay not checked yet is asked now (it may have failed while suspended)
+  relays_.RecheckRelayIdentitiesSoon(); // a relay not checked yet is asked now (it may have failed while suspended)
   RetryOwnCardRecoverySoon();
   if (const std::string active = inbox_->ActiveThreadId(); !active.empty()) {
     mesh_messaging_->WarmPeerForThread(active);
@@ -4374,8 +4071,7 @@ void ConversationsHub::Shutdown() {
   shutdown_requested_.store(true, std::memory_order_release);
   // My relays first: a change in progress ends (its ports stop here) before anything it touches goes; then the
   // other relays' registrations (a queued run, a revoke), before the identity they sign with.
-  CloseMyRelays();
-  CloseRelayRegistrations();
+  relays_.CloseWorkflows();
   // The unknown-network timer (and its UI post) of this run never reach the hub again; a later run arms its own.
   attachment_network_lifetime_.InvalidateAndWait();
   attachment_network_timer_armed_.store(false);
@@ -4432,8 +4128,8 @@ void ConversationsHub::Shutdown() {
   }
   // The relay client and the lane let go of the grants before they go with the orchestrator (and the sender, of the
   // cards it reads relays from).
-  clients_.SetRelaySendHooks({});
-  clients_.Sender().SetRoutes({});
+  relays_.Clients().SetRelaySendHooks({});
+  relays_.Clients().Sender().SetRoutes({});
   system_controls_.Unbind(relay_grant::kFamily);
   if (peer_cards_) {
     peer_cards_->SetOnDevicesAdded(nullptr);
@@ -4487,17 +4183,7 @@ void ConversationsHub::Shutdown() {
   if (mesh_owner_) {
     mesh_owner_->StopDirectoryCache();
   }
-  clients_.Clear();
-  CloseRelayPins();
-  relay_.reset();
-  directory_.SetBackend(nullptr);
-  {
-    std::lock_guard lock(clients_mu_);
-    push_devices_.reset();
-    client_compat_.reset();
-    registration_.reset();
-    blob_.reset();
-  }
+  relays_.CloseClients(); // the pins' hooks too (a client in flight may hold them longer)
   identity_.reset();
   if (contacts_) {
     contacts_->SetOnChanged({});
@@ -4776,35 +4462,7 @@ bool ConversationsHub::RunOnHubThread(std::function<void()> task) {
 }
 
 std::shared_ptr<RelayRegistrationsWorkflow> ConversationsHub::OtherRelayRegistrations() const {
-  std::lock_guard lock(relay_registrations_mu_);
-  return relay_registrations_;
-}
-
-void ConversationsHub::CloseRelayRegistrations() {
-  std::shared_ptr<RelayRegistrationsWorkflow> closing;
-  {
-    std::lock_guard lock(relay_registrations_mu_);
-    closing = std::move(relay_registrations_);
-  }
-  if (closing) {
-    closing->Close();
-  }
-}
-
-std::shared_ptr<MyRelaysWorkflow> ConversationsHub::MyRelays() const {
-  std::lock_guard lock(my_relays_mu_);
-  return my_relays_;
-}
-
-void ConversationsHub::CloseMyRelays() {
-  std::shared_ptr<MyRelaysWorkflow> closing;
-  {
-    std::lock_guard lock(my_relays_mu_);
-    closing = std::move(my_relays_);
-  }
-  if (closing) {
-    closing->Close();
-  }
+  return relays_.OtherRelayRegistrations();
 }
 
 std::optional<RelayRegistrationRecord> ConversationsHub::PreferredRegistrationRecord() {
@@ -4832,16 +4490,8 @@ std::optional<RelayRegistrationRecord> ConversationsHub::PreferredRegistrationRe
 }
 
 MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
+  // The account's side of a change; the relays' (the probe, leave, the identity ports, changed) are RelayAccess' own.
   MyRelaysWorkflow::Ports ports;
-  ports.probe = [this](const std::string& base_url) -> Roe<void> {
-    // The cheapest unauthenticated GET every relay answers (SERVICE_ENDPOINTS § Client compatibility discovery); a
-    // public address only outside developer builds (a name that resolves inside is refused at connect time).
-    auto answered = HttpClientCompatClient(base_url, !config_.developer_relays).Fetch();
-    if (!answered) {
-      return answered.error();
-    }
-    return {};
-  };
   ports.main_device = [this]() { return IsMainDevice(); };
   ports.apply = [this]() {
     auto applied = std::make_shared<bool>(false);
@@ -4857,19 +4507,6 @@ MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
     });
     return ran && *applied;
   };
-  ports.leave = [this](const std::string& origin) -> Roe<void> {
-    if (shutdown_requested_.load(std::memory_order_acquire)) {
-      return Error(MyRelaysWorkflow::kClosed);
-    }
-    if (auto unbound = PushDeviceCoordinator::UnregisterOn(*this, origin); !unbound) {
-      log().info << "push binding on " << origin << " not removed: " << unbound.error().message;
-    }
-    const auto registrations = OtherRelayRegistrations();
-    if (!registrations) {
-      return {};
-    }
-    return registrations->Revoke(origin); // with the account's push devices there
-  };
   ports.register_preferred = [this]() -> Roe<void> {
     if (shutdown_requested_.load(std::memory_order_acquire)) {
       return Error(MyRelaysWorkflow::kClosed);
@@ -4881,7 +4518,7 @@ MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
     if (!renewed) {
       return renewed.error();
     }
-    (void)PushDeviceCoordinator::Register(*this); // the new preferred relay wakes the phone too
+    (void)PushDeviceCoordinator::Register(relays_); // the new preferred relay wakes the phone too
     return {};
   };
   ports.preferred_registration = [this]() -> std::optional<RelayRegistrationRecord> {
@@ -4890,90 +4527,24 @@ MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
     }
     return PreferredRegistrationRecord();
   };
-  ports.register_others = [this]() { RegisterOnOtherRelaysSoon(); };
   ports.announce = [this]() { ReissueAndAnnounceCard(); };
-  ports.changed = [this]() { NotifyOurRelaysChanged(); };
-  WireMyRelaysIdentityPorts(ports);
   return ports;
 }
 
-void ConversationsHub::WireMyRelaysIdentityPorts(MyRelaysWorkflow::Ports& ports) {
-  // Each takes the profile's pins as they are when it runs (none once the profile closes).
-  ports.check_identity = [this](const std::string& base_url, const RelayId& relay_id) {
-    const auto pins = RelayIdentityPins();
-    return pins ? pins->CheckForAdd(base_url, relay_id, !config_.developer_relays)
-                : AddIdentityCheck{.result = AddIdentityCheck::Result::Unavailable};
-  };
-  ports.drop_pin = [this](const std::string& origin) {
-    // After the services left it (CheckRelayIdentitiesSoon named what stays): the org's origin keeps its pin, the
-    // build's or the config's anchor.
-    if (const auto pins = RelayIdentityPins(); pins && !KeepsPin(origin)) {
-      pins->Drop(origin);
-    }
-  };
-  ports.rejoin = [this](const std::string& origin) {
-    if (const auto registrations = OtherRelayRegistrations()) {
-      registrations->Rejoin(origin);
-    }
-    RegisterOnOtherRelaysSoon();
-  };
-  ports.identity_mismatch = [this](const std::string& origin) {
-    const auto pins = RelayIdentityPins();
-    return pins && pins->IdentityMismatch(origin);
-  };
-  ports.relay_id_of = [this](const std::string& origin) -> RelayId {
-    const auto pins = RelayIdentityPins();
-    return pins ? pins->PinnedRelayId(origin).value_or(RelayId{}) : RelayId{};
-  };
-  ports.org_identity_mismatch = [this]() -> std::string {
-    const auto pins = RelayIdentityPins();
-    std::vector<std::string> org;
-    {
-      std::lock_guard lock(kept_pins_mu_);
-      org = org_origins_;
-    }
-    const std::vector<std::string> ours = OurRelayOrigins();
-    for (const std::string& origin : org) {
-      const bool is_ours = std::any_of(ours.begin(), ours.end(),
-                                       [&origin](const std::string& relay) { return SameRelay(relay, origin); });
-      if (pins && !is_ours && pins->IdentityMismatch(origin)) {
-        return origin;
-      }
-    }
-    return {};
-  };
-}
-
 Roe<OurRelaysStatus> ConversationsHub::OurRelays() {
-  const auto relays = MyRelays();
-  if (!relays) {
-    return Error(MyRelaysWorkflow::kClosed);
-  }
-  return relays->Status();
+  return relays_.Status();
 }
 
 Roe<void> ConversationsHub::AddOurRelay(const std::string& typed) {
-  const auto relays = MyRelays();
-  if (!relays || !IsMessagingReady()) {
-    return Error(MyRelaysWorkflow::kClosed);
-  }
-  return relays->Add(typed, config_.developer_relays);
+  return relays_.Add(typed);
 }
 
 Roe<void> ConversationsHub::RemoveOurRelay(const std::string& origin) {
-  const auto relays = MyRelays();
-  if (!relays || !IsMessagingReady()) {
-    return Error(MyRelaysWorkflow::kClosed);
-  }
-  return relays->Remove(origin);
+  return relays_.Remove(origin);
 }
 
 Roe<void> ConversationsHub::MakeOurRelayPreferred(const std::string& origin) {
-  const auto relays = MyRelays();
-  if (!relays || !IsMessagingReady()) {
-    return Error(MyRelaysWorkflow::kClosed);
-  }
-  return relays->MakePreferred(origin);
+  return relays_.MakePreferred(origin);
 }
 
 void ConversationsHub::SyncLockerThenAnnounceOwnDevices() {
@@ -5065,15 +4636,16 @@ Roe<ByteVector> ConversationsHub::SealLinkReply(const std::string& scanned_or_pa
 }
 
 std::optional<RelayAddress> ConversationsHub::LinkRelayHint() const {
-  if (!our_relays_) {
+  const OurRelaysStore* our_relays = relays_.Store();
+  if (our_relays == nullptr) {
     return std::nullopt;
   }
-  const OurRelaysList list = our_relays_->List();
+  const OurRelaysList list = our_relays->List();
   if (list.relays.empty()) {
     return std::nullopt;
   }
   const OurRelayEntry& preferred = list.relays.front();
-  if (preferred.relay_id.empty() || SameRelay(preferred.origin, clients_.OrgRelay()) ||
+  if (preferred.relay_id.empty() || SameRelay(preferred.origin, relays_.Clients().OrgRelay()) ||
       !IsCardRelayOrigin(preferred.origin)) {
     return std::nullopt; // the deployment's relay (the new device has it), or one a card could not carry either
   }
@@ -5099,7 +4671,7 @@ Roe<void> ConversationsHub::ImportLinkReply(const std::string& scanned_or_pasted
   }
   link_offer_.Forget(); // the account is here: the one-time key has done its job
   if (bundle->relay && IsCardRelayOrigin(bundle->relay->origin)) {
-    if (const auto workflow = MyRelays()) {
+    if (const auto workflow = relays_.MyRelays()) {
       workflow->Restore({*bundle->relay}); // the account's preferred relay: asked first for our card, registered on
     }
   }
@@ -5198,7 +4770,7 @@ Roe<ThreadMessage> ConversationsHub::ShareContact(const std::string& thread_id, 
 }
 
 mesh::IDirectoryClient& ConversationsHub::Directory() {
-  return directory_;
+  return relays_.Directory();
 }
 
 DirectoryShadowCache& ConversationsHub::DirectoryShadows() {
@@ -5209,41 +4781,8 @@ PeerDisplayResolver& ConversationsHub::PeerLabels() {
   return *peer_labels_;
 }
 
-namespace {
-
-// Registration() never hands out null, but a build with no backend address creates no client (the UI demo app, or a
-// custom backend left blank). This stands in so a call reports an error instead of dereferencing null.
-class UnconfiguredRegistrationClient final : public IRegistrationClient {
-public:
-  IRelayAudience* Audience() const override { return nullptr; }
-  Roe<RegistrationStartResult> StartRegistration(const std::string&, const std::string&, const std::string&,
-                                                 const std::string&, const std::vector<std::string>&,
-                                                 const RegistrationPublishOpts&) override {
-    return Unavailable();
-  }
-  Roe<RegistrationResult> FinishRegistration(const std::string&, const std::string&, const std::string&,
-                                             const SignedRelayCommand&, const std::string&, const std::string&,
-                                             const std::string&, const std::vector<std::string>&,
-                                             const RegistrationPublishOpts&) override {
-    return Unavailable();
-  }
-  Roe<RegistrationResult> UpdateNickname(const std::string&, const SignedRelayCommand&, const std::string&) override {
-    return Unavailable();
-  }
-  Roe<void> RevokeRegistration(const std::string&, const std::string&, const SignedRelayCommand&) override {
-    return Unavailable();
-  }
-
-private:
-  static Error Unavailable() { return Error("registration not configured"); }
-};
-
-} // namespace
-
 std::shared_ptr<IRegistrationClient> ConversationsHub::Registration() const {
-  static const auto unconfigured = std::make_shared<UnconfiguredRegistrationClient>();
-  std::lock_guard lock(clients_mu_);
-  return registration_ ? registration_ : unconfigured;
+  return relays_.Registration();
 }
 
 std::string ConversationsHub::OwnAccountId() const {
@@ -5263,18 +4802,15 @@ RegistrationPublishOpts ConversationsHub::RegistrationCard() {
 }
 
 std::shared_ptr<IBlobClient> ConversationsHub::BlobClient() const {
-  std::lock_guard lock(clients_mu_);
-  return blob_;
+  return relays_.BlobClient();
 }
 
 std::shared_ptr<IPushDeviceClient> ConversationsHub::PushDevices() const {
-  std::lock_guard lock(clients_mu_);
-  return push_devices_;
+  return relays_.PushDevices();
 }
 
 std::shared_ptr<IClientCompatClient> ConversationsHub::ClientCompat() const {
-  std::lock_guard lock(clients_mu_);
-  return client_compat_;
+  return relays_.ClientCompat();
 }
 
 } // namespace pbr

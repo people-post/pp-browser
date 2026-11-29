@@ -224,6 +224,8 @@ public:
   void SetCaptureClosesBeforeRouteChangeForTest(bool closes);
   /** Test-only: codecs for the local encoder / remote decoders (default: platform HW). Before Start. */
   void SetVideoCodecFactoryForTest(std::function<std::unique_ptr<IVideoCodec>()> make);
+  /** Until every remote video access unit received so far is decoded (they decode on the engine's decode thread). */
+  void WaitForVideoDecodeForTest();
   /** Test-only: called on the capture thread with each outgoing audio frame's PCM, just before encode. Before Start. */
   void SetEncodeInputObserverForTest(std::function<void(const int16_t* pcm, size_t samples)> observe);
   /** Drain stream ids that need an IDR (decode fail / first gap). */

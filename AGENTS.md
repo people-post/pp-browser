@@ -48,7 +48,7 @@ We **own and modify** the engine in sibling [`pp-cpp-ui`](https://github.com/peo
 
 PeerId derivation lives in pp-cpp-crypto (`pp::PeerIdFromMlDsaPublicKey`) — spec and golden vectors in [docs/architecture/MESH_IDENTITY.md](docs/architecture/MESH_IDENTITY.md). Dial / mux / links live in [**pp-cpp-amp**](https://github.com/people-post/pp-cpp-amp) (FetchContent; `#include "amp/..."`); the mesh on top — host, reachability, DHT, directory, relays — in [**pp-cpp-mesh**](https://github.com/people-post/pp-cpp-mesh) (FetchContent; `#include "mesh/..."`, spelled `mesh::X` in app code; lower layers may include only `mesh/types/`) — [docs/architecture/MESH.md](docs/architecture/MESH.md). There is no libp2p fork in the tree.
 
-- Shared vendored deps (zlib, googletest) come from `cmake/libp2p_dependencies.cmake`; BoringSSL (curl's TLS and the link AEAD) is pp-cpp-crypto's; import or bump them with `./scripts/vendor/libp2p_vendor_import.sh` (both named after the retired fork).
+- curl, zlib and googletest are pp-cpp-core's, vendored there with base, people, net and node (CR027) and built from its pin (`cmake/PpCore.cmake`); BoringSSL (curl's TLS and the link AEAD) is pp-cpp-crypto's. A change to those five capabilities, their cmake helpers or that vendored code is a pp-cpp-core PR, a release and a pin bump here; `-DPP_CPP_CORE_SOURCE_DIR=<checkout>` (or `-DPP_SIBLINGS_DIR=..`) builds a local core with this tree first.
 
 ## UI generation constraints
 
@@ -103,7 +103,7 @@ Paths and stable docs only. For in-flight feature status, open the project’s *
 | Build | [docs/ops/BUILD.md](docs/ops/BUILD.md) |
 | Testing doctrine / tiers | [docs/architecture/TESTING.md](docs/architecture/TESTING.md) — **design as oracle**, cheapest tier, push-down seams, **promote failures downward**, skip taxonomy, doc homes |
 | Writing unit tests | [docs/ops/TEST_STRATEGY.md](docs/ops/TEST_STRATEGY.md#unit-test-conventions) — temp SQLite dirs, Windows file locks, gtest fixtures; purposes/inventory in same file |
-| Hard lab (forced hop / NAT) | [packaging/pp-node/HARD_LAB.md](packaging/pp-node/HARD_LAB.md) — design; delivery [projects/hard-lab/](projects/hard-lab/); driver `./scripts/test/pp_local_test.sh run --suite hard` |
+| Hard lab (forced hop / NAT) | [packaging/pp-node/HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md) — design; delivery [projects/hard-lab/](projects/hard-lab/); driver `./scripts/test/pp_local_test.sh run --suite hard` |
 | Scripts (layout map) | [`scripts/README.md`](scripts/README.md) — `check/` `platform/` `vendor/` `test/` `dev/` |
 | macOS signing / notarization | [docs/ops/MACOS_SIGNING.md](docs/ops/MACOS_SIGNING.md) |
 | Source layers | [docs/architecture/SRC_LAYOUT.md](docs/architecture/SRC_LAYOUT.md), [projects/feature-layer-reorg/](projects/feature-layer-reorg/) |

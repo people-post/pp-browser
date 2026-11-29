@@ -61,7 +61,7 @@ protected:
   /** A received picture whose view file (`blobs_view/<hash>.png`) holds `bytes`. */
   TranscriptAttachmentView ViewOf(const uint8_t seed, const std::vector<uint8_t>& bytes, const uint64_t declared = 0,
                                   const bool write_view = true) {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.url = "https://cdn.example/pic";
     fields.mime = "image/png";
     fields.filename = "pic.png";
@@ -210,7 +210,7 @@ TEST_F(InboxAttachmentViewTest, AStoredLargePictureWithoutItsThumbnailGetsItMade
   auto hash = AttachmentContentHash(plain);
   ASSERT_TRUE(hash);
   ASSERT_TRUE(SaveAttachmentPlaintext(*content, *hash, "image/png", plain, "pic.png", TestDek()));
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = "https://cdn.example/pic";
   fields.mime = "image/png";
   fields.filename = "pic.png";
@@ -305,7 +305,7 @@ protected:
     auto hash = AttachmentContentHash(bytes);
     EXPECT_TRUE(hash);
     EXPECT_TRUE(SaveAttachmentPlaintext(*content_, *hash, mime, bytes, "pic", TestDek()));
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.url = "https://cdn.example/pic";
     fields.mime = mime;
     fields.filename = mime == "image/gif" ? "pic.gif" : "pic.png";

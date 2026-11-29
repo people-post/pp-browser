@@ -1,5 +1,6 @@
 #include "gui/scan/QrScanController.h"
 #include "gui/UserFeedback.h"
+#include "common/runtime/AppRuntime.h"
 #include "gui/contacts/ContactsController.h"
 #include "lib/messaging/ContactLocator.h"
 #include "foundation/i18n/LocalizationService.h"
@@ -66,7 +67,10 @@ protected:
   /** The OS prompt is up: iOS resigns the app active (SDL's WILL_ENTER_BACKGROUND). */
   static void PromptShows() { AppLifecycle::OnWillEnterBackground(); }
   /** The prompt has gone: the app is active again. */
-  static void PromptGoes() { AppLifecycle::OnDidEnterForeground(); }
+  static void PromptGoes() {
+    AppLifecycle::OnDidEnterForeground();
+    AppRuntime::RunUITasks(); // the foreground listeners run on the next UI turn (#816)
+  }
 
   FakeCamera camera;
   MediaDeviceArbiter devices{CreateNullMediaDeviceBackend()};
@@ -76,6 +80,14 @@ protected:
   int delivered = 0;
   std::vector<std::string> pills;
 };
+
+// A phone lists no camera until the camera is allowed: Scan stays offered there, or the permission is never asked.
+TEST(QrScanOfferedTest, APhoneAlwaysOffersScanAndADesktopFollowsTheCameraList) {
+  EXPECT_TRUE(QrScanController::ScanOffered(/*desktop=*/false, /*camera_listed=*/false));
+  EXPECT_TRUE(QrScanController::ScanOffered(false, true));
+  EXPECT_TRUE(QrScanController::ScanOffered(/*desktop=*/true, /*camera_listed=*/true));
+  EXPECT_FALSE(QrScanController::ScanOffered(true, false)) << "a computer with no camera listed";
+}
 
 TEST_F(QrScanPermissionTest, NotAskedYetAsksFirstThenAllowOpensThePageExactlyOnce) {
   Open();

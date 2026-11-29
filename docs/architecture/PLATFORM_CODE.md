@@ -25,7 +25,7 @@ Hard rules:
 1. **OS `#ifdef`s belong in dedicated backend files** (naming below) or in `foundation/platform/` (including `platform/ui/`). Portable TUs (`MediaEngine.cpp`, `LanMdnsDiscovery.cpp`, `Reachability.cpp`, feature/app logic) call portable APIs only.
 2. **Other layers call portable APIs** — `Platform::`, `IPathProvider`, `IVideoCodec`, `AudioSession`, etc. No Win32, POSIX, or JNI headers outside backend files and `foundation/platform/` (including `platform/ui/` GL integration).
 3. **Runtime dispatch preferred over `#ifdef` in business logic** — use `Platform::Detect()` / `Platform::IsMobile()` when behavior differs by mobile vs desktop, not by OS family.
-4. **Process runtime** lives in pp-cpp-common (`common/runtime/`: threads, coordinator, owners); lifecycle, the product's owners, branding and version in [`capabilities/base/src/foundation/runtime/`](../../capabilities/base/src/foundation/runtime/) — not here.
+4. **Process runtime** lives in pp-cpp-common (`common/runtime/`: threads, coordinator, owners); lifecycle, the product's owners, branding and version in [`capabilities/base/src/foundation/runtime/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/base/src/foundation/runtime/) — not here.
 5. **Public headers must not expose OS types** (`SOCKET`, `HANDLE`, `NativeSocket`). Hide them in the `.cpp` or a private impl header.
 6. **`common/` CRT shims** — thread naming (`WorkerPool`) and civil-time (`CivilTime`) may use CRT/pthread `#ifdef`s. New OS behavior does not belong in `common/` beyond that.
 
@@ -47,6 +47,7 @@ Hard rules:
 | `foundation/platform/PlatformLogDefaults.*` | Startup root log level + emit floor defaults per platform |
 | `foundation/platform/PlatformStartupHints.*` | User-facing init failure hints (legacy English string_view) |
 | `foundation/platform/PlatformUserHints.*` | Catalog keys for OS tips (Local Network, firewall, mic); UI resolves with `Tr()`. Capabilities name the shared key (`common/Localized.h` `kPlatformNetworkHintKey`), which the app aliases to its platform's (`LocalizationService::SetKeyAlias`) |
+| `foundation/platform/desktop/WindowCorners.h` + `WindowCorners_{Win32,Default}` | Windows 11's own rounded window corners for the borderless window (`DWMWA_WINDOW_CORNER_PREFERENCE`, dwmapi loaded at run time); elsewhere no-op (macOS shapes its window in `WindowChrome_Darwin.mm`) |
 | `foundation/platform/NetworkMonitor.*` + `NetworkMonitor_{Linux,Darwin,Win32,Android}` | OS network-change events (portable core de-duplicates; `NetworkMonitorBackend.h` private); Android side `PpNetworkMonitor.java` |
 | `lib/media/VideoCodec_*.cpp` | Platform HW H264 (`IVideoCodec` / `CreateOsVideoCodec`) |
 | `lib/media/AudioSession_*.{cpp,mm}` | VoIP audio session + capture-open policy |

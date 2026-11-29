@@ -47,7 +47,7 @@ When a case you are already touching (or that blocks the change under review) as
 4. **Higher tiers verify wiring and environment** — they do not re-prove codec, SM, or store rules already covered below.
 5. **Extract only for real product boundaries** — do not invent test-only “libs.” Push into foundation/lib (or FetchContent stacks) when the logic is a coherent engine two features could share; leave genuine composition, lifetimes, and packaging at feature/app/smoke.
 6. **Promote failures downward** — when a higher tier (integration / smoke / hard lab) finds a bug, ask whether a cheaper gtest can lock the invariant before relying on Docker. See [When a higher tier finds a bug](#when-a-higher-tier-finds-a-bug).
-7. **One hard-lab scenario per major purpose** — a hard-lab scenario exists for what only a real network topology can prove. When two share a purpose, keep the harder one and pin the difference in gtests ([HARD_LAB § Retired scenarios](../../packaging/pp-node/HARD_LAB.md#retired-scenarios)).
+7. **One hard-lab scenario per major purpose** — a hard-lab scenario exists for what only a real network topology can prove. When two share a purpose, keep the harder one and pin the difference in gtests ([HARD_LAB § Retired scenarios](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md#retired-scenarios)).
 
 ---
 
@@ -128,7 +128,7 @@ Every high-risk behavior should have a **named home tier and evidence**, or an *
 |---------|------|
 | Doctrine (this file): design-as-oracle, tiers, push-down, skips, layer map | [`docs/architecture/TESTING.md`](TESTING.md) |
 | CI ladder, purpose IDs (`N-*` / `B-*` / `N-HARD-*`), compose PR set, scripts, soak/chaos | [`docs/ops/TEST_STRATEGY.md`](../ops/TEST_STRATEGY.md) |
-| Hard lab topology / scenario ladder (Tier C deploy simulation) | [`packaging/pp-node/HARD_LAB.md`](../../packaging/pp-node/HARD_LAB.md) — delivery [projects/hard-lab/](../../projects/hard-lab/) |
+| Hard lab topology / scenario ladder (Tier C deploy simulation) | [`packaging/pp-node/HARD_LAB.md`](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md) — delivery [projects/hard-lab/](../../projects/hard-lab/) |
 | In-flight matrices while a project ships | `projects/<name>/TEST_MATRIX.md` (adp's left with the library: [pp-cpp-amp docs/testing/](https://github.com/people-post/pp-cpp-amp/blob/main/docs/testing/TEST_MATRIX.md)) |
 | Suite coverage ledger (behaviors ↔ gtests ↔ skips) | `src/<layer>/<module>/tests/README.md` when non-obvious |
 | Layer orientation | Optional short “Testing” blurb in `src/<layer>/README.md` linking here |
@@ -202,7 +202,7 @@ Cross-cutting product journeys (calls, hop, messaging across processes) keep **p
 | Doc | Role |
 |-----|------|
 | [TEST_STRATEGY.md](../ops/TEST_STRATEGY.md) | Purposes, inventory, CI, unit SQLite conventions |
-| [HARD_LAB.md](../../packaging/pp-node/HARD_LAB.md) | Forced-hop / NAT / impairment scenario ladder (design) |
+| [HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md) | Forced-hop / NAT / impairment scenario ladder (design) |
 | [SRC_LAYOUT.md](SRC_LAYOUT.md) | Product layers and independence |
 | [OWNERSHIP.md](OWNERSHIP.md) | Parent-only destroy (also applies to test fixtures) |
 | [BUILD.md](../ops/BUILD.md) | `PP_BROWSER_BUILD_TESTS`, ctest |

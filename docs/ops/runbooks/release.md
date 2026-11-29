@@ -59,7 +59,7 @@ gh run watch <run id> --exit-status
 that the commit is on `release/app-1.1`; then macOS DMG, Windows installer, Android APK, and the TestFlight upload
 ([`ios-testflight.yml`](../../../.github/workflows/ios-testflight.yml)), all built once with version 1.1.0; when all
 pass, the GitHub prerelease `pp-browser v1.1.0-rc.1`. pp-node
-([`release-pp-node.yml`](../../../.github/workflows/release-pp-node.yml)): the image
+([`release-pp-node.yml`](https://github.com/people-post/pp-node/blob/main/.github/workflows/release.yml)): the image
 `ghcr.io/people-post/pp-node:10.0.0-rc.1`, the L0 smoke on it, then the prerelease with the tarball.
 
 **Check it:**

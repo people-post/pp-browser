@@ -191,7 +191,7 @@ protected:
   }
 
   /** A small picture from alice in t1, served by the loopback server at `/name`; its ciphertext in `cipher_out`. */
-  ThreadMessage Message(const std::string& name, ChatAttachmentFields* fields_out, Bytes* cipher_out = nullptr) {
+  ThreadMessage Message(const std::string& name, ContentRef* fields_out, Bytes* cipher_out = nullptr) {
     Bytes plain(2'000, static_cast<uint8_t>(name.size()));
     plain[0] = static_cast<uint8_t>(name.front());
     auto prepared = PrepareChatAttachmentFromBytes(plain, name + ".bin", "", 200'000'000);
@@ -203,7 +203,7 @@ protected:
     if (cipher_out != nullptr) {
       *cipher_out = prepared->ciphertext;
     }
-    ChatAttachmentFields fields = prepared->fields;
+    ContentRef fields = prepared->fields;
     fields.url = server_.Origin() + "/" + name;
     ThreadMessage message;
     message.id = name;
@@ -227,8 +227,8 @@ protected:
     }
     return count;
   }
-  State StateOf(const ChatAttachmentFields& fields) const { return workflow_.StateFor("t1", fields); }
-  bool Becomes(const ChatAttachmentFields& fields, const State state) {
+  State StateOf(const ContentRef& fields) const { return workflow_.StateFor("t1", fields); }
+  bool Becomes(const ContentRef& fields, const State state) {
     return WaitFor([&] {
       AppRuntime::RunUITasks();
       return StateOf(fields) == state;
@@ -280,7 +280,7 @@ protected:
 // The peer cannot be reached: the server download runs on a worker. The answer's thread returns while the server
 // still holds its answer, and posts nothing to the UI.
 TEST_F(FetchThreadsTest, APeerFailureReturnsAtOnceAndTheServerDownloadRunsOnAWorker) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("pic", &fields);
   std::promise<void> server_answer = HoldAnswer("pic");
   workflow_.EnqueueFromMessage("t1", message);
@@ -307,7 +307,7 @@ TEST_F(FetchThreadsTest, APeerFailureReturnsAtOnceAndTheServerDownloadRunsOnAWor
 // The peer sends the bytes: the size check, the decrypt and the file work run on a worker, not on the answer's
 // thread. A pending copy of the same bytes is dropped by that work, so while the workers are paused it is still there.
 TEST_F(FetchThreadsTest, APeerSuccessIsDecryptedOnAWorkerNotOnTheAnswersThread) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   Bytes cipher;
   const ThreadMessage message = Message("pic", &fields, &cipher);
   workflow_.EnqueueFromMessage("t1", message);
@@ -336,7 +336,7 @@ TEST_F(FetchThreadsTest, APeerSuccessIsDecryptedOnAWorkerNotOnTheAnswersThread) 
 // The runtime stopped before the peer answered (quit): nothing is downloaded, the job fails as "not ready", and it is
 // not counted as a spent server download, so a later look queues it again.
 TEST_F(FetchThreadsTest, APeerAnswerAfterTheRuntimeStoppedFailsAsNotReadyAndSpendsNothing) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("pic", &fields);
   workflow_.EnqueueFromMessage("t1", message);
   PeerAnswer answer = peer_.TakeAnswer();
@@ -360,7 +360,7 @@ TEST_F(FetchThreadsTest, APeerAnswerAfterTheRuntimeStoppedFailsAsNotReadyAndSpen
 // The fetch itself, without a workflow: with no runtime the answer is "not ready", which reached no server; with the
 // tests' inline switch the old continuation runs on the answer's thread.
 TEST_F(FetchThreadsTest, WithoutARuntimeAFetchEndsNotReadyUnlessTheTestSwitchRunsItInline) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   (void)Message("pic", &fields);
   AttachmentFetchContext context;
   context.thread_id = "t1";

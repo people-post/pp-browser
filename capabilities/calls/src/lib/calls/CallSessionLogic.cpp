@@ -194,6 +194,16 @@ int64_t CallSessionLogic::LocalJoinStampFallback(const CallSession& session) {
   return session.created_at > 0 ? session.created_at : 1;
 }
 
+int64_t CallSessionLogic::NextJoinStamp(const int64_t now_ms, const std::vector<std::optional<int64_t>>& stamps_held) {
+  int64_t stamp = now_ms;
+  for (const std::optional<int64_t>& held : stamps_held) {
+    if (held && *held >= stamp) {
+      stamp = *held + 1;
+    }
+  }
+  return stamp;
+}
+
 size_t CallSessionLogic::CountDistinctInvitees(const std::vector<std::string>& invitees,
                                                const std::string& local_identity) {
   std::vector<std::string> seen;

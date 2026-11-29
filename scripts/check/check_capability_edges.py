@@ -10,8 +10,9 @@ Links count too (CR016): every pp-browser target a src/ CMakeLists.txt names (PU
 target_link_libraries) is a link from that folder's capability to the target's, held to the same order;
 the allowlist names those as "link from -> to count".
 
-The standalone build's table (cmake/PpCapabilitiesRoot.cmake, CR023 step 4: what each capability builds on) must match
-the order here.
+The standalone build's table for this tree's capability folders (cmake/PpBrowserCapabilities.cmake, CR023 step 4: what
+each builds on) must match the order here. pp-cpp-core's five (base, product, people, net, node; CR027) are not in this
+tree: its own gate holds them, and includes of their paths from here are classified by GROUPS as before.
 
 Usage: scripts/check/check_capability_edges.py [--list | --lib-edges]
   --list       prints every cross-capability edge (includes, then links)
@@ -62,11 +63,15 @@ GROUPS: dict[str, list[str]] = {
     "people": ["lib/people", "domain/peers", "common/directory"],
     # The Brief backend client (CR008): registration, directory, blobs, push. Deployment-specific.
     "net": ["lib/net", "domain/registration"],
-    # Public posts and the content store they share with attachments (CR009). Never above messaging.
-    "social": ["lib/posts", "lib/content"],
+    # The records plane's content (CR029): the file reference messages and posts carry, the content store, the
+    # attachment cipher and the relay-file transfer. Below delivery, messaging and posts alike.
+    "content": ["lib/content", "common/content", "domain/content"],
+    # Public posts (CR009, amended by CR029). Never above messaging.
+    "social": ["lib/posts"],
     # Secure delivery (CR020): sessions, envelopes and their codecs, the control lane, the outbox, the relay's
-    # message client, and the records they carry (threads, messages, channels) with the store ports.
-    "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery"],
+    # message client, and the records they carry (threads, messages, channels) with the store ports; its feature
+    # level (CR029 move 2b): the records plane's runtime messaging's hub composed (our relays).
+    "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery", "feature/delivery"],
     # Initiation pricing and payment promises: what contacting someone costs, for messages and calls alike.
     "pricing": ["lib/pricing"],
     # Devices, hardware codecs and the media engine every realtime feature runs on (CR023 step 2, L016).
@@ -92,14 +97,15 @@ ALLOWED: dict[str, set[str]] = {
     "base": set(),
     "people": {"base"},
     "net": {"base", "people"},
+    "content": {"base", "people", "net"},
     "social": {"base", "people"},
-    "delivery": {"base", "people", "net"},
-    "pricing": {"base", "people", "net", "delivery"},
+    "delivery": {"base", "people", "net", "content"},
+    "pricing": {"base", "people", "net", "content", "delivery"},
     "media": {"base"},
-    "messaging": {"base", "people", "net", "social", "delivery", "pricing", "media"},
+    "messaging": {"base", "people", "net", "content", "delivery", "pricing", "media"},
     # Realtime rides delivery, not chat (CR020): call history reaches the records through delivery's store port.
-    "calls": {"base", "people", "net", "delivery", "pricing", "media"},
-    "broadcast": {"base", "people", "net", "delivery", "pricing", "media", "calls"},
+    "calls": {"base", "people", "net", "content", "delivery", "pricing", "media"},
+    "broadcast": {"base", "people", "net", "content", "delivery", "pricing", "media", "calls"},
     "node": {"base", "people", "net"},
     "relay": {"base", "people", "net"},
     "ledger": {"base"},
@@ -278,10 +284,14 @@ def check_against(kind: str, edges: Counter, sites: dict, allowlist: Counter) ->
     return failed
 
 
+# pp-cpp-core's lib peers (CR027): not in this tree, but this tree's lib peers include them.
+CORE_LIB_MODULES = {"people", "net"}
+
+
 def allowed_lib_edges() -> list[str]:
     """lib/<a> may include lib/<b> when they are different capabilities and the order allows it (CR013)."""
-    modules = sorted({child.name for base, _folder in source_roots() if (base / "lib").is_dir()
-                      for child in (base / "lib").iterdir() if child.is_dir()})
+    modules = sorted(CORE_LIB_MODULES | {child.name for base, _folder in source_roots() if (base / "lib").is_dir()
+                                         for child in (base / "lib").iterdir() if child.is_dir()})
     pairs = []
     for source in modules:
         for target in modules:
@@ -291,7 +301,7 @@ def allowed_lib_edges() -> list[str]:
     return pairs
 
 
-STANDALONE = ROOT / "cmake" / "PpCapabilitiesRoot.cmake"  # what capabilities/CMakeLists.txt and apps/node include
+STANDALONE = ROOT / "cmake" / "PpBrowserCapabilities.cmake"  # this tree's capabilities, for capabilities/ and apps/node
 STANDALONE_BELOW = re.compile(r"^set\(PP_CAPABILITY_BELOW_(\w+)([^)]*)\)", re.M)
 
 

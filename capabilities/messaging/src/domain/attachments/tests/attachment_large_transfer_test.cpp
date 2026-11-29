@@ -1,6 +1,6 @@
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
-#include "domain/attachments/LargeTransferLane.h"
+#include "domain/content/LargeTransferLane.h"
 
 #include "common/chat/MessagingLimits.h"
 #include "foundation/sockets/testing/LocalHttpServer.h"
@@ -143,7 +143,7 @@ protected:
   }
 
   ThreadMessage Message(const PreparedChatAttachment& prepared, const std::string& url) {
-    ChatAttachmentFields fields = prepared.fields;
+    ContentRef fields = prepared.fields;
     fields.url = url;
     ThreadMessage message;
     message.id = "m1";

@@ -41,9 +41,9 @@ curl uses **BoringSSL** from [`pp-cpp-crypto`](https://github.com/people-post/pp
 
 ## Dependencies
 
-**Vendored source** under [`third_party/`](../../third_party/), its one home ([third_party/README.md](../../third_party/README.md), manifest [`UPSTREAM.json`](../../third_party/UPSTREAM.json): name, version, licence, upstream for each): curl, SQLite (amalgamation), Opus, qrcodegen, quirc, zlib, googletest. Never fetched at configure time.
+**Vendored source** under [`third_party/`](../../third_party/) ([third_party/README.md](../../third_party/README.md), manifest [`UPSTREAM.json`](../../third_party/UPSTREAM.json): name, version, licence, upstream for each): SQLite (amalgamation), Opus, qrcodegen, quirc. curl, zlib and googletest are [pp-cpp-core](https://github.com/people-post/pp-cpp-core)'s, vendored there with the capabilities that use them. Never fetched at configure time (pp-cpp-core's come with its pin).
 
-**People-post libraries**, each at a release tag of the **pin list** [`cmake/PpPins.cmake`](../../cmake/PpPins.cmake) ([below](#pins-and-sibling-builds)): JSON (`Value`/`Object`) and the runtime from [`pp-cpp-common`](https://github.com/people-post/pp-cpp-common); libsodium + ML-KEM/ML-DSA + BoringSSL from [`pp-cpp-crypto`](https://github.com/people-post/pp-cpp-crypto); Amp links from [`pp-cpp-amp`](https://github.com/people-post/pp-cpp-amp); the mesh (host, reachability, DHT, directory, relays) from [`pp-cpp-mesh`](https://github.com/people-post/pp-cpp-mesh); RmlUi + FreeType/HarfBuzz/LunaSVG + SDL3/SDL3_image from [`pp-cpp-ui`](https://github.com/people-post/pp-cpp-ui); pp-node's ledger role from [`pp-ledger`](https://github.com/people-post/pp-ledger).
+**People-post libraries**, each at a release tag of the **pin list** [`cmake/PpPins.cmake`](../../cmake/PpPins.cmake) ([below](#pins-and-sibling-builds)): the capabilities base, product, people, net and node, with the cmake helpers they build with, from [`pp-cpp-core`](https://github.com/people-post/pp-cpp-core) (capability-repos CR027; `cmake/PpCore.cmake`); JSON (`Value`/`Object`) and the runtime from [`pp-cpp-common`](https://github.com/people-post/pp-cpp-common); libsodium + ML-KEM/ML-DSA + BoringSSL from [`pp-cpp-crypto`](https://github.com/people-post/pp-cpp-crypto); Amp links from [`pp-cpp-amp`](https://github.com/people-post/pp-cpp-amp); the mesh (host, reachability, DHT, directory, relays) from [`pp-cpp-mesh`](https://github.com/people-post/pp-cpp-mesh); RmlUi + FreeType/HarfBuzz/LunaSVG + SDL3/SDL3_image from [`pp-cpp-ui`](https://github.com/people-post/pp-cpp-ui); pp-node's ledger role from [`pp-ledger`](https://github.com/people-post/pp-ledger).
 
 **System packages:** Linux GUI (X11/GL) + voice (`libpulse-dev` + `libasound2-dev`) + optional video (`libva-dev`). Windows/macOS/mobile use OS audio/video stacks — see Prerequisites table above and [PLATFORMS.md § A/V media](../architecture/PLATFORMS.md#av-media-sdl--calls).
 
@@ -57,8 +57,6 @@ Chat/CJK fonts (**Noto Sans CJK Regular OTC** `NotoSansCJK-Regular.ttc` — shar
 ./scripts/vendor/fonts_import_noto.sh
 ```
 
-If libp2p dependency trees are missing, run `./scripts/vendor/libp2p_vendor_import.sh`.
-
 SDL3 + image codecs are vendored in pp-cpp-ui (`third_party/sdl3`, `third_party/sdl3_image`). Bump the pp-cpp-ui pin when updating them (and, for a new SDL version, SDL's Java glue under `android/`: third_party/README.md § Elsewhere in this repo).
 
 ### Pins and sibling builds
@@ -69,13 +67,25 @@ Each pin `<repo>` has cache variables named after it (`pp-cpp-mesh` → `PP_CPP_
 
 | Source | How | When |
 |--------|-----|------|
-| A local checkout of one library | `-DPP_CPP_MESH_SOURCE_DIR=<path>` (any pin: `PP_CPP_COMMON_`, `PP_CPP_CRYPTO_`, `PP_CPP_AMP_`, `PP_CPP_MESH_`, `PP_CPP_UI_`, `PP_LEDGER_SOURCE_DIR`) | Working on that library with the app |
+| A local checkout of one library | `-DPP_CPP_MESH_SOURCE_DIR=<path>` (any pin: `PP_CPP_CORE_`, `PP_CPP_COMMON_`, `PP_CPP_CRYPTO_`, `PP_CPP_AMP_`, `PP_CPP_MESH_`, `PP_CPP_UI_`, `PP_LEDGER_SOURCE_DIR`) | Working on that library with the app |
 | **Sibling mode**: every library from a checkout beside the repo | `-DPP_SIBLINGS_DIR=..` (relative to the repo root, or absolute): `<dir>/pp-cpp-common`, `<dir>/pp-cpp-mesh`, …; a pin with no checkout there is fetched at its tag (warned) | A change across libraries and the app, built together before any release |
 | The pinned tag (FetchContent) | default; `-DPP_CPP_MESH_GIT_TAG=<tag>` tries another tag for one build | CI, releases, everyday builds |
 
 ```bash
 cmake -B build -S . -DCMAKE_BUILD_TYPE=Debug -DPP_SIBLINGS_DIR=..   # ../pp-cpp-common, ../pp-cpp-mesh, …
 ```
+
+**pp-cpp-core** is pinned the same way and fetched before anything else (`cmake/PpCore.cmake`): nothing of it is added as
+a project; the app adds its five capability folders itself (`src/CMakeLists.txt`) and its `cmake/` joins the module
+path. A change to those capabilities is made there (its own CI holds them to the same gates), released, and pinned
+here; `-DPP_CPP_CORE_SOURCE_DIR=<checkout>` builds a local core with this tree before that.
+
+**pp-node** ([people-post/pp-node](https://github.com/people-post/pp-node), CR027, CR028) is pinned the same way
+(`cmake/PpNode.cmake`): its `apps/node`, `capabilities/relay` and `capabilities/ledger` are added here from the pin,
+with its cmake helpers (`PpNodeServices`, `PpLedger`, the UI-free and link checks), so `pp-node`, `pp-node-plus` and
+the node's tools still build in this tree, under `build/src/app/node`, for the labs and the app's probes. A change to
+pp-node is made there and pinned here; `-DPP_NODE_SOURCE_DIR=<checkout>` builds a local one with this tree. Its
+packaging, release and node labs are moving there too; until then the labs here use this tree's `packaging/pp-node`.
 
 **pp-specs** is pinned the same way but only fetched when tests are built, and nothing in it is compiled: it holds the
 shared contracts' frozen vectors, which the tests read from `PP_SPECS_VECTORS_DIR` (`cmake/PpSpecs.cmake`;
@@ -173,80 +183,10 @@ From the repository root (assets path is compile-time `PP_BROWSER_ASSETS_DIR`):
 
 ### Headless mesh node (`pp-node`)
 
-**Production / packaging** uses a dedicated headless configure (no X11, SDL, or RmlUi):
-
-```bash
-cmake -B build-pp-node -S . -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DPP_BROWSER_HEADLESS=ON \
-  -DPP_BROWSER_BUILD_TESTS=OFF
-cmake --build build-pp-node -j --target pp-node
-```
-
-**UDP buffers (host):** a node asks for 8 MiB socket buffers so bursts wait in the kernel instead of being dropped; Linux grants at most `net.core.rmem_max` / `wmem_max` (default 208 KiB). Install [`packaging/pp-node/99-pp-node-udp.conf`](../../packaging/pp-node/99-pp-node-udp.conf) in `/etc/sysctl.d/` (for Docker, on the host); `pp_udp_receive_buffer_bytes` on `/metrics` shows what the node got. Measurements: [STRESS_LAB.md](STRESS_LAB.md).
-
-Or: `scripts/platform/pp_node_package_linux.sh configure` (same flags). Linux build host needs only toolchain + `pkg-config` — **not** `libx11-dev` / `libdbus-1-dev` / OpenGL.
-
-**Desktop GUI trees** also produce **`pp-node`** as an extra target (same node runtime). It must stay **UI-free** even when SDL/RmlUi are configured for `pp-browser`: it links the product base both apps use (`pp_product_platform`, `pp_product_data`, `pp_foundation_product`: capabilities/product, capability-repos CR028) and other `*_core` targets, never the desktop's `pp_foundation_platform(_core)` / `pp_foundation_data` / `pp_gui` / `pp_lib_media`. CMake enforces this via `pp_browser_assert_no_ui_dependencies` + a post-link symbol check in [`apps/node/CMakeLists.txt`](../../apps/node/CMakeLists.txt). Beyond UI-free, its first-party closure is an **allowlist** (`pp_browser_assert_node_link_allowlist`, `PP_BROWSER_NODE_LINK_ALLOWLIST` in [`cmake/PpBrowserNoUiDeps.cmake`](../../cmake/PpBrowserNoUiDeps.cmake)): foundation `*_core`-style libs, `pp_product_{platform,data}`, `pp_pbr_common`, `pp_lib_{people,net}`, headless `pp_domain_{registration,node}`, the node app's own `pp_app_node`, the libraries of the binary's services ([`cmake/PpNodeServices.cmake`](../../cmake/PpNodeServices.cmake); `pp_domain_ledger` for the ledger), the Amp / common / crypto / mesh siblings (not `pp_mesh_testing`), and pp-ledger. Any other `pp_*` target fails configure — widening the node is a deliberate edit to that list.
-
-**pp-node on its own** (capability-repos CR028): its folder, [`apps/node/`](../../apps/node/), is a root of its own too. It builds pp-node, pp-node-plus and their tests without `src/`, the capabilities it links from `capabilities/` (headless, the same pins), and CI's `node-editions` job keeps it so:
-
-```bash
-cmake -S apps/node -B build-node -DCMAKE_BUILD_TYPE=Release
-cmake --build build-node -j
-ctest --test-dir build-node -j
-```
-
-The app's configure adds the same folder, its binaries under `build/src/app/node/` as before.
-
-**Two tiers** (projects/node-relay NR001). **`pp-node`** is the core every node runs: it helps the mesh (circuit and media relay, DHT, directory) and holds nothing for anyone. The ledger role is part of the core, and it runs only when asked (`--ledger-role`); `PP_BROWSER_WITH_LEDGER=OFF` builds without it. **`pp-node-plus`** is pp-node plus the **add-on services**: services that keep data or act for accounts and that an owner offers. The first is the message relay (the `relay` capability, `capabilities/relay/`: its settings and store so far, off until `node.relay.enabled` ([CONFIGURATION § pp-node services](CONFIGURATION.md#pp-node-services-node)); NR3 adds the protocol); file storage comes later (NR010). Each service has one folder of its own: `capabilities/<service>/` in the tree, `node.<service>` in the config, `<profile dir>/<service>/` on disk. **Services are chosen at compile time** ([`cmake/PpNodeServices.cmake`](../../cmake/PpNodeServices.cmake)): `-DPP_NODE_SERVICES=…` for pp-node (default the `node` preset, `ledger`) and `-DPP_NODE_PLUS_SERVICES=…` for pp-node-plus (default `plus`, `ledger;relay`). Any set builds; a service that needs another fails configure without it. Nothing on the wire, on disk or in the config names a set, so a service can move between the presets (NR001). Both binaries are built from the same sources, commit and version, each with its own image. Configure once and build both (`--target pp-node-plus`; a desktop tree builds it only when asked). `/status` says which set answers (`edition`: `node`, `plus` or `custom`; `services`; `dormant`, the services this build lacks whose data is in the profile, kept and not served), and so does the `pp-node.build` log line. Builds may share a data folder one at a time, never at once (NR001's four rules). The default node stays small, and CI's `node-editions` job checks it on every PR that touches what it is built from:
-
-- **Each binary links exactly its set.** Each service is a capability with its own library, code in its own namespace (`pbr::<service>`) and `PP_NODE_HAS_<SERVICE>` on its library, which starts it in the binary that links it. A binary's link allowlist adds only its set's libraries (`EXTRA`). A post-link symbol check (`pp_browser_add_symbol_check`, [`cmake/CheckSymbols.cmake`](../../cmake/CheckSymbols.cmake)) fails a binary that has a service outside its set, or lacks one in it. CI also builds the default node with no service and with each alone. It runs on the unstripped binary and needs `nm` (not MSVC).
-- **Its size.** [`scripts/check/check_node_size.sh`](../../scripts/check/check_node_size.sh) holds the stripped binary (14 MiB) and what the image adds to `ubuntu:24.04` (18 MiB) to budgets. Raise one only in the PR that needs it, and say why there.
-- Both images are built (not pushed) and pass the L0 smoke (`pp_node_image_smoke.sh --expect-edition node|plus --expect-services …`). A `pp-node-plus` release is NR5's.
-
-```bash
-scripts/platform/pp_node_package_linux.sh all                                   # pp-node → dist/pp-node/
-PP_NODE_BINARY=pp-node-plus scripts/platform/pp_node_package_linux.sh build     # same tree
-PP_NODE_BINARY=pp-node-plus scripts/platform/pp_node_package_linux.sh package   # → dist/pp-node-plus/
-PP_NODE_SERVICES="ledger;relay" scripts/platform/pp_node_package_linux.sh all    # a custom pp-node
-scripts/check/check_node_size.sh dist/pp-node/docker/pp-node [<pp-node image>]
-```
-
-```bash
-cmake --build build -j --target pp-node
-PP_NODE_AMP_UDP_PORT=18517 ./build/src/app/node/pp-node --pin "$PP_BROWSER_PIN"
-```
-
-- Config: `--config` / `PP_BROWSER_CONFIG` only (packaging passes `/etc/pp-node/config.json`); without one the node runs on defaults and env — it never reads the desktop app's config of the same user. Logs at `info` (`--log-level` / `PP_NODE_LOG_LEVEL`; `--debug`).
-- PIN via `--pin` or `PP_BROWSER_PIN` (required). Deploy overlays (`PP_NODE_AMP_UDP_PORT`, `PP_NODE_DATA_DIR`, caps, …) follow **CLI → env → config file**; see [CONFIGURATION.md](CONFIGURATION.md#pp-node-deploy-overlays).
-- Amp UDP listen is controlled by `mesh.amp_udp_port` / `PP_NODE_AMP_UDP_PORT` (0 = ephemeral; org seed should pin **443**).
-- Dial-back protocol `/pp-mesh/reach/1.0.0` is enabled for reachability probes (feeds phase **nr**).
-- **Status HTTP** (long-running mode): default `127.0.0.1:18518` with `GET /healthz` and `GET /status` (JSON), and `GET /metrics` (Prometheus text for operator scraping — [NODE_METRICS.md](../contracts/NODE_METRICS.md)). Separate from the Amp UDP listen port. For console / probes, set `PP_NODE_STATUS_ADDR=0.0.0.0:18518` (ADDR alone is enough) and publish host port **18518**:
-  ```bash
-  curl -sS http://127.0.0.1:18518/healthz
-  curl -sS http://127.0.0.1:18518/status
-  curl -sS http://127.0.0.1:18518/metrics
-  ```
-  - `--status-addr host:port` or `PP_NODE_STATUS_ADDR` (empty disables; default loopback)
-  - `--status-token` / `PP_NODE_STATUS_TOKEN` optional Bearer auth (gates both endpoints)
-  - One-shot `pp-node --status` still prints reachability JSON and exits. It boots the node's own identity, so while a node runs on the same data dir it refuses (next point); ask the running node with `curl …/status` instead
-- **One node per data folder at a time** (projects/node-relay NR001): a node holds `<data dir>/pp-node.lock` (POSIX `flock`, Windows `LockFileEx`) for its life, and a second process on the same folder — another node, or `--status` — exits at once with `another pp-node is running on <data dir>`. Two would run one identity twice on the mesh and write the same sealed files. The OS drops the lock when the process ends, a crash or `kill -9` included, so there is never a stale lock to clear. Different builds may use the same folder in turn, one at a time
-- **Ledger role** (pp-ledger platform-integration pi4): `--ledger-role relay|miner` (or `PP_NODE_LEDGER_ROLE`) runs one pp-ledger role on the node's mesh runtime, with the node's identity and address, from `--ledger-dir` (default `<profile data dir>/ledger`: pp-ledger's own `config.json`, keys and data). A first run with no `config.json` writes pp-ledger's template and exits with what to fill in; the role advertises the ledger's protocols while it serves them, and stops before the mesh. Built when `PP_BROWSER_WITH_LEDGER` is on (the default, but not on mobile): pp-ledger comes from [`cmake/PpLedger.cmake`](../../cmake/PpLedger.cmake) (pinned in `cmake/PpPins.cmake`; `-DPP_LEDGER_SOURCE_DIR=…` for a local checkout), linked only by `pp_domain_ledger` (`capabilities/ledger`, a node service in both pp-node presets). Smoke: `pp_local_test.sh run --suite ledger` (N-LEDGER).
-- Sketches / release packaging: [`packaging/pp-node/`](../../packaging/pp-node/), [`scripts/platform/pp_node_package_linux.sh`](../../scripts/platform/pp_node_package_linux.sh).
-- **Image smoke (L0/L1/L2 N-FANOUT):** [`packaging/pp-node/IMAGE_SMOKE.md`](../../packaging/pp-node/IMAGE_SMOKE.md). Local lifecycle: [`scripts/test/pp_local_test.sh`](../../scripts/test/pp_local_test.sh) (`run --suite node|cap|soak|chaos|call-hop|msg-call-hop|mix` / `stop` / `clear`). Loopback thin client (no Docker): `--suite call|conflict|msg-call`. Thin smokes: `pp_node_image_smoke.sh`, `pp_node_relay_smoke.sh`, `pp_node_fanout_smoke.sh`, `pp-node-probe`. Strategy / purpose IDs: [`TEST_STRATEGY.md`](TEST_STRATEGY.md). Doctrine (tiers / layers): [`TESTING.md`](../architecture/TESTING.md).
-- **Release trains:** app (`v*` / [`release.yml`](../../.github/workflows/release.yml)) and node (`pp-node/v*` / [`release-pp-node.yml`](../../.github/workflows/release-pp-node.yml)) are independent; their tags go on release branches cut from **`main`** (`release/app-X.Y`, `release/node-X.Y`). See [RELEASE.md](RELEASE.md).
-- **Node release CI** builds on Ubuntu 24.04 (same family as `ubuntu:24.04` image), attaches a Linux tarball to the **pp-node** GitHub Release, pushes GHCR, and runs L0 smoke.
-- Local tarball + image smoke (on Ubuntu 24.04):
-
-```bash
-sudo apt-get install -y cmake ninja-build ccache pkg-config
-PP_BROWSER_RELEASE_VERSION=0.0.0-local bash scripts/platform/pp_node_package_linux.sh all
-./scripts/test/pp_local_test.sh run --suite node   # hop + L0/L1/N-FANOUT/N-CAP N=4
-# or manual compose + ./scripts/test/pp_node_relay_smoke.sh
-```
-
-  Keep build host and image on the same Ubuntu 24.04 family so glibc matches.
+pp-node is its own repository, [pp-node](https://github.com/people-post/pp-node) (capability-repos CR027, CR028):
+how it builds, its two editions, its services and packaging are its [BUILD.md](https://github.com/people-post/pp-node/blob/main/docs/BUILD.md). This repo pins it
+(`cmake/PpPins.cmake`) and its desktop configure builds `pp-node` from the pin, under `build/src/app/node/`, for the app
+lab (`scripts/test/pp_local_test.sh`; `-DPP_NODE_SOURCE_DIR=<checkout>` or `PP_NODE_ROOT` for a local one).
 
 ### Simulated touch (optional dev)
 

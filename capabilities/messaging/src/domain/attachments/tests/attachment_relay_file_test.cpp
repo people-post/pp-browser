@@ -2,9 +2,10 @@
 // of a blob whose send failed after start, the server copy's delete, the log redaction of the link's token, and
 // the one-GET-per-failure rule of the download budget.
 #include "domain/attachments/AttachmentClient.h"
+#include "domain/content/RelayFileTransfer.h"
 #include "domain/attachments/AttachmentFetch.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
-#include "domain/attachments/RelayFileUrl.h"
+#include "domain/content/RelayFileUrl.h"
 
 #include "common/Logger.h"
 #include "common/Utilities.h"
@@ -13,7 +14,7 @@
 #include "foundation/sockets/testing/ScriptedHttpServer.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/error/AppError.h"
-#include "lib/delivery/AttachmentContentCipher.h"
+#include "lib/content/AttachmentContentCipher.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/testing/InMemoryDeliveryStore.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"
@@ -100,10 +101,10 @@ protected:
     }
     return options;
   }
-  Roe<ChatAttachmentFields> Upload(const size_t size, const bool staged) {
-    Roe<ChatAttachmentFields> result = Error("not called");
+  Roe<ContentRef> Upload(const size_t size, const bool staged) {
+    Roe<ContentRef> result = Error("not called");
     UploadChatAttachmentAsync(blob_, *identity_, std::vector<uint8_t>(size, 0x42), "photo.jpg", "", Options(staged),
-                              [&result](Roe<ChatAttachmentFields> value) { result = std::move(value); });
+                              [&result](Roe<ContentRef> value) { result = std::move(value); });
     return result;
   }
 
@@ -168,60 +169,6 @@ TEST_F(AttachmentRelayUploadTest, AStoreWriteFailureAfterCompleteDeletesTheFileA
   EXPECT_EQ(blob_->DeletedFileIds(), blob_->CompletedFileIds());
 }
 
-TEST(AttachmentUploadedCopyTest, DeletingTheServerCopyUsesTheLinksBlobId) {
-  MockBlobClient blob;
-  EXPECT_TRUE(DeleteUploadedAttachmentCopy(blob, "account:u1", "")) << "sent peer-direct: nothing to delete";
-  EXPECT_TRUE(blob.DeletedFileIds().empty());
-
-  ASSERT_TRUE(DeleteUploadedAttachmentCopy(blob, "account:u1",
-                                           "https://www.brief.global/api/relay/v1/blob/abc-123/download?t=tok"));
-  EXPECT_EQ(blob.DeletedFileIds(), (std::vector<std::string>{"abc-123"}));
-}
-
-TEST(AttachmentUploadedCopyTest, ALinkSentBeforeTheBlobRoutesIsStillDeletedByItsId) {
-  // A message sent before the app moved to the `blob/` routes carries a `files/` link; the relay serves both until relay 1.0.
-  MockBlobClient blob;
-  ASSERT_TRUE(DeleteUploadedAttachmentCopy(blob, "account:u1",
-                                           "https://www.brief.global/api/relay/v1/files/abc-123/download?t=tok"));
-  EXPECT_EQ(blob.DeletedFileIds(), (std::vector<std::string>{"abc-123"}));
-}
-
-TEST(AttachmentUploadedCopyTest, AnOldCdnLinkHasNothingToDeleteAndIsSkipped) {
-  MockBlobClient blob;
-  EXPECT_TRUE(DeleteUploadedAttachmentCopy(blob, "account:u1", "https://cdn.example/pp/files/abc-123?sig=1"));
-  EXPECT_TRUE(blob.DeletedFileIds().empty());
-  EXPECT_TRUE(blob.DeletedBlobIds().empty());
-}
-
-/** A blob client whose file delete fails with a given error. */
-class FailingDeleteBlob : public MockBlobClient {
-public:
-  explicit FailingDeleteBlob(Error error) : error_(std::move(error)) {}
-  Roe<void> FileDelete(const std::string&, const std::string&) override { return error_; }
-
-private:
-  Error error_;
-};
-
-TEST(AttachmentUploadedCopyTest, AFailedDeleteKeepsItsOwnErrorAndNamesTheBlob) {
-  FailingDeleteBlob limited(AppError::Blob(Err::Blob::RateLimited, "HTTP 429: Rate limit exceeded"));
-  auto deleted =
-      DeleteUploadedAttachmentCopy(limited, "account:u1", "https://h/api/relay/v1/blob/abc-1/download?t=tok");
-  ASSERT_FALSE(deleted);
-  EXPECT_EQ(deleted.error().code, static_cast<int32_t>(Err::Blob::RateLimited));
-  EXPECT_NE(deleted.error().message.find("blob=abc-1"), std::string::npos);
-  EXPECT_EQ(deleted.error().message.find("t=tok"), std::string::npos);
-
-  FailingDeleteBlob offline(AppError::Network(Err::Network::ConnectFailed, "HTTP request failed: no route"));
-  auto down = DeleteUploadedAttachmentCopy(offline, "account:u1", "https://h/api/relay/v1/blob/abc-1/download?t=tok");
-  ASSERT_FALSE(down);
-  EXPECT_EQ(down.error().code, static_cast<int32_t>(Err::Network::ConnectFailed));
-
-  FailingDeleteBlob gone(AppError::Blob(Err::Blob::Expired, "HTTP 404 BLOB_NOT_FOUND: Blob not found"));
-  EXPECT_TRUE(DeleteUploadedAttachmentCopy(gone, "account:u1", "https://h/api/relay/v1/blob/abc-1/download?t=tok"))
-      << "already gone is what was wanted";
-}
-
 TEST(AttachmentQuotaNeededTest, TheRefusedSizeOrElseTheLargestAttachment) {
   EXPECT_EQ(AttachmentQuotaNeededBytes(AppError::Blob(
                 Err::Blob::QuotaExceeded, "HTTP 429 QUOTA_FILE_BYTES: File storage quota exceeded byte_length=1234")),
@@ -229,17 +176,6 @@ TEST(AttachmentQuotaNeededTest, TheRefusedSizeOrElseTheLargestAttachment) {
   EXPECT_EQ(AttachmentQuotaNeededBytes(
                 AppError::Blob(Err::Blob::QuotaExceeded, "HTTP 429 QUOTA_FILE_BYTES: File storage quota exceeded")),
             kDefaultAttachmentSendMaxBytes + kAttachmentCipherOverheadBytes);
-}
-
-TEST(AttachmentFetchReachTest, OnlyAFailureBeforeAnyAnswerSpentNothing) {
-  EXPECT_FALSE(FetchFailureReachedTheServer(AppError::Network(Err::Network::DnsFailed, "")));
-  EXPECT_FALSE(FetchFailureReachedTheServer(AppError::Network(Err::Network::ConnectFailed, "")));
-  EXPECT_FALSE(FetchFailureReachedTheServer(AppError::Network(Err::Network::Unreachable, "")));
-  EXPECT_FALSE(FetchFailureReachedTheServer(AppError::Network(Err::Network::Timeout, "")));
-  EXPECT_FALSE(FetchFailureReachedTheServer(AppError::Network(Err::Network::TlsFailed, "")));
-  EXPECT_TRUE(FetchFailureReachedTheServer(AppError::Network(Err::Network::HttpError, "after a redirect")));
-  EXPECT_TRUE(FetchFailureReachedTheServer(AppError::Blob(Err::Blob::Expired, "status 404")));
-  EXPECT_TRUE(FetchFailureReachedTheServer(Error("Attachment size does not match what the message declared")));
 }
 
 /** Every line any logger emits while `on`. */
@@ -341,7 +277,7 @@ TEST_F(AttachmentLogRedactionTest, NoLogLineCarriesTheShareTokenOrTheStorageUrl)
     }
     return ScriptedHttpServer::Reply{.status = 404, .headers = {}, .body = R"({"error":"Not found"})"};
   });
-  ChatAttachmentFields fields = prepared->fields;
+  ContentRef fields = prepared->fields;
   fields.url = link;
   AttachmentFetchContext context;
   context.allow_local_cdn_for_test = true;
@@ -390,7 +326,7 @@ TEST_F(AttachmentLogRedactionTest, ALinkSentBeforeTheBlobRoutesStillOpens) {
     }
     return ScriptedHttpServer::Reply{.status = 404, .headers = {}, .body = R"({"error":"Not found"})"};
   });
-  ChatAttachmentFields fields = prepared->fields;
+  ContentRef fields = prepared->fields;
   fields.url = server_.Origin() + "/api/relay/v1/files/" + blob_id + "/download?t=Old_Token-abcdefghijklmnopqrstu";
   AttachmentFetchContext context;
   context.allow_local_cdn_for_test = true;
@@ -435,12 +371,12 @@ protected:
   }
   size_t Gets() const { return server_.Requests().size(); }
   /** A small attachment message from alice whose link points at `origin`. */
-  ThreadMessage Message(const std::string& origin, const std::string& id, ChatAttachmentFields* fields_out) {
+  ThreadMessage Message(const std::string& origin, const std::string& id, ContentRef* fields_out) {
     auto prepared = PrepareChatAttachmentFromBytes(std::vector<uint8_t>(2000, static_cast<uint8_t>(id.back())), "p.jpg",
                                                    "", 1'000'000);
     EXPECT_TRUE(prepared);
     cipher_ = std::string(prepared->ciphertext.begin(), prepared->ciphertext.end());
-    ChatAttachmentFields fields = prepared->fields;
+    ContentRef fields = prepared->fields;
     fields.url = origin + "/api/relay/v1/blob/f-" + id + "/download?t=Some_Token-abcdefghijk";
     ThreadMessage message;
     message.id = id;
@@ -453,7 +389,7 @@ protected:
     *fields_out = fields;
     return message;
   }
-  AttachmentFetchWorkflow::DownloadState State(const ChatAttachmentFields& fields) const {
+  AttachmentFetchWorkflow::DownloadState State(const ContentRef& fields) const {
     return workflow_.StateFor("t1", fields);
   }
 
@@ -474,7 +410,7 @@ TEST_F(AttachmentDownloadSuppressionTest, AFailureBeforeAnyAnswerIsNotHeldBack) 
     ScriptedHttpServer gone; // a port where nothing listens once it is gone
     port = gone.Port();
   }
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message("http://127.0.0.1:" + std::to_string(port), "m-offline", &fields);
   workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
   ASSERT_TRUE(WaitFor([&] { return State(fields) == AttachmentFetchWorkflow::DownloadState::Failed; }));
@@ -492,7 +428,7 @@ TEST_F(AttachmentDownloadSuppressionTest, AFailureBeforeAnyAnswerIsNotHeldBack) 
 
 // The bytes came (the download was spent) but could not be stored: held back like a 404.
 TEST_F(AttachmentDownloadSuppressionTest, AStoreFailureAfterTheDownloadIsHeldBack) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = Message(server_.Origin(), "m-store", &fields);
   const std::string cipher = cipher_;
   server_.SetHandler([cipher](const ScriptedHttpServer::Request&) {
@@ -511,7 +447,7 @@ TEST_F(AttachmentDownloadSuppressionTest, AStoreFailureAfterTheDownloadIsHeldBac
 TEST_F(AttachmentDownloadSuppressionTest, AFailedDownloadIsNotFetchedAgainUntilTheRetryTap) {
   auto prepared = PrepareChatAttachmentFromBytes(std::vector<uint8_t>(2000, 0x21), "p.jpg", "", 1'000'000);
   ASSERT_TRUE(prepared);
-  ChatAttachmentFields fields = prepared->fields;
+  ContentRef fields = prepared->fields;
   fields.url = server_.Origin() + "/api/relay/v1/blob/f-1/download?t=Expired_Token-abcdefghijk";
   ThreadMessage message;
   message.id = "m1";

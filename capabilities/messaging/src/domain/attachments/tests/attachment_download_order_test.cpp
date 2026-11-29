@@ -82,7 +82,7 @@ protected:
     }
     auto prepared = PrepareChatAttachmentFromBytes(plain, name + ".bin", "", 200'000'000);
     EXPECT_TRUE(prepared);
-    ChatAttachmentFields fields = prepared->fields;
+    ContentRef fields = prepared->fields;
     fields.url = server_.Origin() + "/" + name;
     {
       std::lock_guard lock(mutex_);
@@ -98,7 +98,7 @@ protected:
     return message;
   }
   State StateOf(const std::string& name) {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     {
       std::lock_guard lock(mutex_);
       fields = fields_[name];
@@ -142,7 +142,7 @@ protected:
 
   std::mutex mutex_;
   std::map<std::string, std::string> bodies_;
-  std::map<std::string, ChatAttachmentFields> fields_;
+  std::map<std::string, ContentRef> fields_;
   std::vector<std::pair<int64_t, std::function<void()>>> wakes_;
   ScriptedHttpServer server_; // after what its handler reads: stopped before those go
   std::filesystem::path dir_;

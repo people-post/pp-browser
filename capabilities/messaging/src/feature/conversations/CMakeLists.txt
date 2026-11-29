@@ -22,15 +22,14 @@ pp_browser_add_feature_library(pp_feature_conversations
     MeshDeliveryOrchestrator.cpp
     QueuedResend.cpp
     StrangerHold.cpp
-    MyRelaysWorkflow.cpp
     PeerTransports.cpp
     PeerWarmMarks.cpp
     AmpChatHistoryTransport.cpp
     MeshConnectivityWiring.cpp
-    PushDeviceCoordinator.cpp
     MeshNetworkReaction.cpp
     RelayGrantPeers.cpp
   PUBLIC_LIBS
+    pp_feature_delivery
     pp_domain_registration
     pp_domain_peers
     pp_domain_attachments

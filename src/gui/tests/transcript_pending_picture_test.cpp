@@ -220,7 +220,7 @@ protected:
 
 TEST_F(PendingPictureLayoutTest, TheBubbleHasTheSentPicturesSizeWithOrWithoutItsThumbnail) {
   // The sent picture's card as TranscriptRml draws it, for the same 4032 x 3024 photo.
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = "image/jpeg";
   fields.filename = "photo.jpg";
   fields.byte_length = 50000;
@@ -314,7 +314,7 @@ TEST_F(PendingPictureLayoutTest, LockingTakesTheThumbnailOutOfTheMountedBubble) 
 
 TranscriptRow SentAttachment(const std::string& id, const std::string& name, const std::string& mime,
                              const uint64_t bytes) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.mime = mime;
   fields.filename = name;
   fields.byte_length = bytes;
@@ -353,6 +353,27 @@ PendingUpload FileItem(const PendingUploadState state, const std::string& title,
   item.size_text = size_text;
   item.percent = percent;
   return item;
+}
+
+// The send preview paints its type badges by these families (the label is what FileTypeTileLabel gives).
+TEST(TranscriptPendingFileTest, TheTypeBadgeColourFamilyFollowsTheLabel) {
+  for (const char* label : {"TXT", "MD", "LOG", "RTF"}) {
+    EXPECT_EQ(FileTypeTileKind(label), "txt") << label;
+  }
+  EXPECT_EQ(FileTypeTileKind("PDF"), "pdf");
+  for (const char* label : {"ZIP", "RAR", "7Z", "TAR", "GZ", "TGZ", "BZ2", "XZ"}) {
+    EXPECT_EQ(FileTypeTileKind(label), "zip") << label;
+  }
+  for (const char* label : {"DOC", "DOCX", "ODT"}) {
+    EXPECT_EQ(FileTypeTileKind(label), "doc") << label;
+  }
+  for (const char* label : {"XLS", "XLSX", "CSV", "ODS"}) {
+    EXPECT_EQ(FileTypeTileKind(label), "xls") << label;
+  }
+  EXPECT_EQ(FileTypeTileKind("PPTX"), "other");
+  EXPECT_EQ(FileTypeTileKind("MP3"), "other");
+  EXPECT_EQ(FileTypeTileKind(""), "other") << "no label: the generic icon on a neutral badge";
+  EXPECT_EQ(FileTypeTileKind(FileTypeTileLabel("Report.PDF")), "pdf");
 }
 
 TEST(TranscriptPendingFileTest, TheTypeTileShowsTheExtensionInCapitalsUpToFourLetters) {

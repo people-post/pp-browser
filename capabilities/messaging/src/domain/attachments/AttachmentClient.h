@@ -71,13 +71,6 @@ inline constexpr std::chrono::milliseconds kDirectHeadStart{1000};
 bool AttachmentTriesPeerDirect(const std::optional<Thread>& thread, uint64_t plaintext_bytes);
 
 /**
- * Delete our server copy of a sent attachment (`fields.url`, a relay file share link). An empty url (sent
- * peer-direct), a link that is not a relay file link (an old CDN link: nothing to delete, logged) and a copy
- * already gone are fine; a failed delete returns the delete's own error, its detail naming the blob id.
- */
-Roe<void> DeleteUploadedAttachmentCopy(IBlobClient& blob, const std::string& account_id, const std::string& url);
-
-/**
  * The bytes a quota recovery must free for the upload the files relay refused: the size the refused start asked
  * for, or (not in the error) the largest attachment this client sends, ciphertext included.
  */
@@ -92,12 +85,12 @@ uint64_t AttachmentQuotaNeededBytes(const Error& quota_error);
  */
 void ResumeChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,
                                const OutgoingAttachmentRecord& record, ChatAttachmentUploadOptions options,
-                               std::function<void(Roe<ChatAttachmentFields>)> on_done);
+                               std::function<void(Roe<ContentRef>)> on_done);
 
 /** The same for bytes already in memory (a shrunk picture, a file read by the caller); it holds `blob` as above. */
 void UploadChatAttachmentAsync(std::shared_ptr<IBlobClient> blob, IdentityStore& identity,
                                const std::vector<uint8_t>& plaintext, const std::string& filename,
                                const std::string& mime, ChatAttachmentUploadOptions options,
-                               std::function<void(Roe<ChatAttachmentFields>)> on_done);
+                               std::function<void(Roe<ContentRef>)> on_done);
 
 } // namespace pbr

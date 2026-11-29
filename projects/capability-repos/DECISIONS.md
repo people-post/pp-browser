@@ -115,7 +115,9 @@ part of messaging.
 ## CR009 — Posts and content are one capability, below messaging
 
 **Date:** 2026-10-30  
-**Status:** accepted
+**Status:** accepted; amended by [CR029](#cr029--two-axes-audience-layers-and-planes-below-thin-products) (2026-11-28):
+content is the records plane's, a capability of its own (`capabilities/content`) below messaging and posts; social is
+posts
 
 **Context:** `lib/posts` depends only on crypto; `lib/content` (the content store) is used by posts and by
 messaging's attachments. Neither had a place in the plan.
@@ -730,3 +732,103 @@ nothing and can go now.
 
 **Consequences:** The split becomes a `git subtree split` of folders that already build alone. pp-browser keeps
 building pp-node until the move (its desktop tree builds `pp-node` as an extra target today).
+
+## CR029 — Two axes: audience layers and planes below thin products
+
+**Date:** 2026-11-28  
+**Status:** accepted (Hongwei, 2026-11-28: "I like your explanation, and agree with your suggestions"); a model, not
+yet mapped onto the code; amends how CR003 (realtime) and CR020 (delivery) are read
+
+**Context:** The next split after pp-node looked like calls, but it was not clear how calls relates to messaging,
+broadcast and social posts. The answer is taken from what the products are, not from today's code.
+
+**Decision:** Each product is one cell of two independent axes:
+
+| | **Known members** (conversation) | **Open audience** (publication) |
+|---|---|---|
+| **Records** (stored and forwarded: durable, reliable, ordered, synced) | messaging | social posts |
+| **Live** (a realtime media session: latency-bound, lossy, ends) | calls | broadcast |
+
+Calls shares the *conversation* with messaging and the *live plane* with broadcast, and nothing with posts; broadcast
+shares the *publication* with posts. So the axes are layers and the products are thin:
+
+```
+                       app — composition and UI only
+  messaging     calls         posts         broadcast       products: never depend on each other
+  └── conversation ──┘        └── publication ──┘           audience layers
+  records plane (delivery, outbox, sync, content)   live plane (devices and codecs, sessions, relays)
+                 identity · reachability · network
+```
+
+1. **A product depends on one audience layer and one plane** (and identity), never on another product. A product may
+   *use* the other plane for its own needs without becoming part of it: a call's invite and ringing are records
+   (offline devices, push); "live now" is a record; a voice message captures with the live plane's devices and travels
+   as a record.
+2. **Cross-product features live in a shared layer or the app:**
+   - **The conversation owns the timeline** (Hongwei agreed): typed entries from several writers — messages, call
+     summaries, membership changes. Messaging is its main writer, not its owner; calls writes there, never into
+     messaging.
+   - **Every call belongs to a conversation** (agreed; worded 2026-11-29 to the call decisions): the pair, a group,
+     or — a 1:1 call grown by mid-call invites — the call's own roster while it lasts. A call is never a thread
+     ([p2p-av-calls V005](../p2p-av-calls/DECISIONS.md#v005--call-session-separate-from-chat-thread-invite-only-join));
+     its own handle is its `call_id` and roster, a group's call names its `origin_group_id`, a grown call lasts while
+     anyone is in it (V053), and "Make a group…" makes a new, separate group (group-chat G022). Each device resolves
+     where its call lands from that, as [CALLS.md § The call's thread](../../docs/architecture/CALLS.md) says: the
+     group's thread, else its direct chat with the caller — the private one when there is one (chat tiers D089 /
+     E021).
+   - **One live-session type with roles** (agreed): a group call is everyone publishing, a broadcast one publisher and
+     many viewers; calls does not own fan-out, and broadcast does not depend on calls.
+   - **Audience replies are the publication's** (agreed): comments on a post and live chat on a broadcast are one idea,
+     gated by the author; "new from me" announcements are the publication's too, for posts and broadcast alike.
+   - Chat during a call is messaging in the same conversation, shown beside the call by the app.
+
+**Consequences:** No product leaves before the layers it needs are below it: calls needs the conversation layer and
+both planes; broadcast the publication layer and both planes. After that the cut can follow either axis — a realtime
+repo (live plane, calls, broadcast; the audience layers lower) or conversations and publications repos (both planes
+lower) — and by CR027 the second app that needs one of these products decides which, and when.
+
+**Audience replies, settled (Hongwei, 2026-11-28):** *replier-authored, author-curated.* A reply is always signed by
+whoever wrote it; what shows in the author's space is the author's choice — an endorsement (live chat's publisher-signed
+tips today) or a hide list (a post's thread). Posts' replies (a post in the replier's own lane) and broadcast's live chat
+are the two uses of it.
+
+**Today's code against the model (2026-11-28; accepted, with the order below):**
+
+| Layer | In place | Out of place |
+|---|---|---|
+| Identity / network | people, net, node (pp-cpp-core) | messaging's hub refreshes contacts, exchanges cards, searches people |
+| Records plane | delivery: envelopes, relay clients, outbox, control lane, transports | the content store (social `lib/content`); attachment transfer (messaging `domain/attachments`); push, mesh delivery, relay registration and grants (messaging's hub) |
+| Live plane | media: devices, codecs, engine | the session machinery broadcast shares, in calls: hop and path planning, migration, bundles, SFU keys, media key wrap and exchange, frame crypto, the media legs (`lib/calls`, `domain/call_media`, `feature/calls`); broadcast links `pp_lib_calls` for it |
+| Conversation | the thread store and transcript sit below messaging (delivery `common/thread`); calls writes its summaries through a port | no home: threads and pairwise keys in delivery; groups (roster, membership, invites, permissions, standing), key epochs and stranger hold in messaging; pricing (admission) its own capability |
+| Publication | — | two feeds: broadcast's per-PeerId announce plane and posts' per-account lanes and heads |
+| Products | chat; calls' invites, lifecycle, guests, summaries, billing, ring; broadcast's programs and viewer ladder; post bodies | — |
+
+The moves, in this order (each in pp-browser, CR004):
+
+1. **Content on the records plane:** social's content store, messaging's attachment transfer and delivery's attachment
+   cipher become a `content` capability; messaging stops depending on social, posts' media uses it.
+2. **The hub:** messaging's `ConversationsHub` hosts calls and broadcast as its participants and owns the stores, the
+   mesh wiring, push and relays. Its non-chat parts go to the records plane or people, the participants' lifecycle to
+   the app.
+3. **A `conversation` capability:** threads and the timeline (typed entries), membership (1:1 and groups), conversation
+   keys, admission. Messaging keeps mentions, AI, quotes, edits and the chat bodies; calls reads members and standing
+   from it, not through ports the app fills from messaging.
+4. **A live-sessions layer:** one session type with publishers and subscribers by role, out of calls; broadcast stops
+   linking calls.
+5. **Calls resolve their conversation through the conversation layer** (today `resolve_call_thread`, a port the app
+   fills). No wire change (amended 2026-11-29): the wire already names it — the pair in the inviter and invitee, a
+   group's call its `origin_group_id`, a grown call its `call_id` and roster — and invites carry no thread id on
+   purpose, a thread being local to each device (CALLS.md).
+6. **A `publication` capability:** the author feed (signed chain, heads), announcements scoped to the account, audience
+   replies; posts and broadcast on it. When posts need announcements.
+
+Calls can leave once 2–5 are done.
+
+**Move 2, as agreed (Hongwei, 2026-11-29):** the profile's session host is the app's (feature/product's
+`ProductStack`), so messaging becomes a participant like calls and broadcast rather than their host; the identity and
+account workflows (contact refresh, card exchange, the account locker, device linking, people search) become a
+pp-browser `account` capability above people, net and delivery (only pp-browser uses them; CR027's rule); and delivery
+gets a feature level for its runtime (`feature/delivery`). In the order 2b (delivery's runtime: `RelayAccess`,
+`DeliveryHost`, then the peer transports and the system controls) → 2c (account) → 2a (the session) → 2d (what is
+left), so the session composes separate objects instead of moving the hub's lifecycle twice.
+

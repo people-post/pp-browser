@@ -71,7 +71,7 @@ protected:
   }
 
   /** A small file from alice whose ciphertext already waits on this device (a direct push): no network needed. */
-  ThreadMessage PushedFile(const std::string& name, ChatAttachmentFields* fields_out) {
+  ThreadMessage PushedFile(const std::string& name, ContentRef* fields_out) {
     std::vector<uint8_t> plain(2'000, 0x33);
     plain[0] = static_cast<uint8_t>(name.front());
     auto prepared = PrepareChatAttachmentFromBytes(plain, name + ".bin", "", 1'000'000);
@@ -85,8 +85,8 @@ protected:
   static ThreadMessage DownloadRowPicture(const std::string& name, const uint8_t seed) {
     return MessageWith(name, RowFields(name, seed));
   }
-  static ChatAttachmentFields RowFields(const std::string& name, const uint8_t seed) {
-    ChatAttachmentFields fields;
+  static ContentRef RowFields(const std::string& name, const uint8_t seed) {
+    ContentRef fields;
     fields.url = "https://cdn.example/blob/" + name;
     fields.mime = "image/jpeg";
     fields.filename = name + ".jpg";
@@ -96,7 +96,7 @@ protected:
     fields.blob_nonce.assign(kAeadNonceSize, 2);
     return fields;
   }
-  static ThreadMessage MessageWith(const std::string& name, const ChatAttachmentFields& fields) {
+  static ThreadMessage MessageWith(const std::string& name, const ContentRef& fields) {
     ThreadMessage message;
     message.id = name;
     message.thread_id = "t1";
@@ -122,7 +122,7 @@ protected:
 //    not the plan's "start + done + 4" = 6).
 // Before: one per 5 points (20) plus the end = 21.
 TEST_F(ChangeNotifyTest, AHundredProgressStepsInOneSecondAreFourNotificationsPlusTheEnd) {
-  ChatAttachmentFields fields;
+  ContentRef fields;
   const ThreadMessage message = PushedFile("doc", &fields);
   AppRuntime::PauseWorkers(); // queued; it runs after the steps
   workflow_.EnqueueFromMessage("t1", message);

@@ -85,7 +85,7 @@ jobs:
       # Outside the workspace: checkout cleans the workspace.
       PP_LOCAL_BUILD_DIR: ${{ github.workspace }}/../pp-lab/build
       CCACHE_DIR: ${{ github.workspace }}/../pp-lab/ccache
-      # The lab's relays build from it (packaging/pp-node/docker-compose.app-lab.yml).
+      # The lab's relays build from it (packaging/app-lab/docker-compose.app-lab.yml).
       PP_RELAY_APIS_ROOT: ${{ github.workspace }}/pp-relay-apis
     steps:
       - uses: actions/checkout@v7

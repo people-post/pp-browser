@@ -117,14 +117,14 @@ protected:
   enum class Where { Pushed, Server, Gone };
   /** A 2000-byte file in t1 from `sender`: already pushed to this device, served at `/name`, or gone (404). */
   ThreadMessage File(const std::string& name, const std::string& sender, const Where where,
-                     ChatAttachmentFields* fields_out) {
+                     ContentRef* fields_out) {
     std::vector<uint8_t> plain(2'000, 0x21);
     for (size_t i = 0; i < name.size(); ++i) {
       plain[i] = static_cast<uint8_t>(name[i]);
     }
     auto prepared = PrepareChatAttachmentFromBytes(plain, name + ".pdf", "", 1'000'000);
     EXPECT_TRUE(prepared);
-    ChatAttachmentFields fields = prepared->fields;
+    ContentRef fields = prepared->fields;
     if (where == Where::Pushed) {
       EXPECT_TRUE(SavePendingAttachmentCiphertext(dir_.string(), "t1", fields.content_hash, prepared->ciphertext, {}));
     } else {
@@ -144,7 +144,7 @@ protected:
     return message;
   }
   /** Nothing that names the file, the chat, the sender or where it lives. */
-  static void ExpectNothingIdentifying(const std::string& line, const ChatAttachmentFields& fields,
+  static void ExpectNothingIdentifying(const std::string& line, const ContentRef& fields,
                                        const std::string& sender) {
     EXPECT_EQ(line.find(fields.filename), std::string::npos) << line;
     EXPECT_EQ(line.find(AttachmentHashHex(fields.content_hash).substr(0, 8)), std::string::npos) << line;
@@ -162,9 +162,9 @@ protected:
 };
 
 TEST_F(FetchMetricTest, OneLinePerDownloadWithHowManyWaitedBehindIt) {
-  ChatAttachmentFields a;
-  ChatAttachmentFields b;
-  ChatAttachmentFields c;
+  ContentRef a;
+  ContentRef b;
+  ContentRef c;
   AppRuntime::PauseWorkers(); // all three queued before the first starts
   workflow_.EnqueueFromMessage("t1", File("a", kLocalSelfContactId, Where::Pushed, &a));
   workflow_.EnqueueFromMessage("t1", File("b", kLocalSelfContactId, Where::Pushed, &b));
@@ -187,7 +187,7 @@ TEST_F(FetchMetricTest, OneLinePerDownloadWithHowManyWaitedBehindIt) {
 }
 
 TEST_F(FetchMetricTest, AServerDownloadFromSomeoneElseAndOneThatFailed) {
-  ChatAttachmentFields served;
+  ContentRef served;
   workflow_.EnqueueFromMessage("t1", File("served", "alice", Where::Server, &served));
   ASSERT_TRUE(WaitFor([&] { return FetchMetrics().Count() == 1u; }));
   std::string line = FetchMetrics().Take().at(0);
@@ -197,7 +197,7 @@ TEST_F(FetchMetricTest, AServerDownloadFromSomeoneElseAndOneThatFailed) {
   EXPECT_EQ(Field(line, "queued"), "0") << line;
   ExpectNothingIdentifying(line, served, "alice");
 
-  ChatAttachmentFields gone;
+  ContentRef gone;
   workflow_.EnqueueFromMessage("t1", File("gone", "alice", Where::Gone, &gone));
   ASSERT_TRUE(WaitFor([&] { return FetchMetrics().Count() == 1u; }));
   line = FetchMetrics().Take().at(0);

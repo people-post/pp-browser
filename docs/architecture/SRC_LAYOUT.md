@@ -13,7 +13,7 @@
 | Layer | Target path | Role |
 |-------|-------------|------|
 | Common (external) | FetchContent [`pp-cpp-common`](https://github.com/people-post/pp-cpp-common) | App-independent utilities (logger, `ResultOrError`, `Module`, `WorkerPool`, serialize) — namespace `pp` |
-| **Common (in-tree)** | [`capabilities/base/src/common/`](../../capabilities/base/src/common/) | pp-browser **helpers + contracts**: tiny utilities and shared vocabulary/seams any peer may use without linking another peer (`pp_pbr_common`) |
+| **Common (in-tree)** | [`capabilities/base/src/common/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/base/src/common/) | pp-browser **helpers + contracts**: tiny utilities and shared vocabulary/seams any peer may use without linking another peer (`pp_pbr_common`) |
 | Crypto (external) | FetchContent [`pp-cpp-crypto`](https://github.com/people-post/pp-cpp-crypto) | libsodium + ML-KEM-768 / ML-DSA-65 natives + thin `pp::` wrappers; product wire helpers stay in foundation/lib crypto |
 | UI (external) | FetchContent / sibling [`pp-cpp-ui`](https://github.com/people-post/pp-cpp-ui) | Hard-forked RmlUi + FreeType / HarfBuzz / LunaSVG + SDL3/GL3; product host/overlays stay in browser |
 | **Foundation** | [`src/foundation/`](../../src/foundation/) | Shared **kernel implementations** every lib peer may use (runtime, platform, data, error/i18n, crypto, identity/PeerId) |
@@ -93,8 +93,9 @@ product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node
 |------------|-------|
 | people | `lib/people`, `domain/peers`, `common/directory` |
 | net | `lib/net`, `domain/registration` |
-| social | `lib/posts`, `lib/content` |
-| delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020) |
+| content | `lib/content`, `common/content` — the file reference (`ContentRef`), the content store, the attachment cipher and the relay-file transfer, on the records plane below delivery (CR029) |
+| social | `lib/posts` |
+| delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery`, `feature/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020); our relays, the sends and our relay inboxes (CR029 move 2b) |
 | pricing | `lib/pricing` |
 | media | `lib/media`, `common/media_engine` — devices (`MediaDeviceArbiter`), hardware codecs, the media engine (`MediaEngine`) every realtime feature runs on (CR023 step 2) |
 | messaging | `lib/messaging`, `lib/voice`, `domain/attachments`, `feature/conversations` — chat: stores, inbox, groups, attachments, history, the hub; voice messages |
@@ -177,7 +178,7 @@ Guardrails:
 2. Prefer pure headers for contracts (virtual iface + POD/DTO). No orchestration `.cpp`.
 3. Promote a type to common only when a **second lib peer** must compile against it without linking the owner. Otherwise keep it in the owning foundation/lib module.
 
-See [`capabilities/base/src/common/README.md`](../../capabilities/base/src/common/README.md).
+See [`capabilities/base/src/common/README.md`](https://github.com/people-post/pp-cpp-core/blob/main/capabilities/base/src/common/README.md).
 
 ## Foundation vs lib
 
@@ -268,6 +269,7 @@ Module map, dependency rules, and test placement: [`src/feature/README.md`](../.
 | Path | Contents |
 |------|----------|
 | `feature/settings/` | Settings apply logic (no conversations/gui deps) |
+| `feature/delivery/` | Delivery's feature level (`pp_feature_delivery`, CR029 move 2b): `RelayAccess` — the backend's clients, My relays (`MyRelaysWorkflow`), the relays' identity pins, our registrations on the other relays, the push bindings (`PushDeviceCoordinator`); the conversations hub owns it and fills its ports. `DeliveryHost` — the outbox, the control lane, relay grants, recipients' relays, our relay inboxes' polls and the preferred relay's health; messaging's `MeshDeliveryOrchestrator` owns it and fills its ports (the transports, the receive pipeline, a send's outcome on its row) |
 | `feature/conversations/` | Conversations hub, chat on delivery (the transport bundle `PeerTransports`, chat history over the mesh); never includes calls / broadcast / call_media — they ride the hub as `HubParticipant`s |
 | `feature/presenters/` | The app's headless presenters (`pp_feature_presenters`, CR019): `ChatPresenter`, `CallPresenter` and their text (`SessionListText`, `SessionMenu`, `GroupEventText`); only app/ and gui/ include them |
 | `feature/product/` | `ProductStack` (`pp_feature_product`): owns the mesh (`ProductMesh`, built for the profile's role over `domain/node`, lent to the hub as its `HubMeshOwner`) and the hub, and registers calls (`CallsParticipant`) and broadcast (`BroadcastParticipant`) on it; where messaging meets AI (`MessagingTools`) and the people picker (`MessagingPeoplePickerPorts`); only app/ and gui/ include it |
@@ -321,7 +323,7 @@ Cross-controller wiring (tool registration, tab ticks) lives in `src/app/`. Sett
 
 Foundation/lib module tests compile to one executable per folder (e.g. `pp_browser_people_test`). Feature module tests use a `pp_browser_feature_<module>_test` prefix.
 
-Fork product profiles: pp-cpp-ui `PpCppUi.cmake`. Shared `third_party` wiring: `cmake/dependencies.cmake`, `cmake/libp2p_dependencies.cmake`.
+Fork product profiles: pp-cpp-ui `PpCppUi.cmake`. Shared `third_party` wiring: `cmake/dependencies.cmake` (this tree's), after pp-cpp-core's `cmake/PpCoreDependencies.cmake` (curl, zlib).
 
 ## Test placement
 
@@ -386,4 +388,4 @@ Remaining moves and their history: [`projects/feature-layer-reorg/`](../../proje
 
 - [TESTING.md](TESTING.md) — tiers mapped to these layers; push-down seams; where suite ledgers live
 - [TEST_STRATEGY.md](../ops/TEST_STRATEGY.md) — purpose IDs, CI ladder, inventory
-- [HARD_LAB.md](../../packaging/pp-node/HARD_LAB.md) — Tier C forced-hop / impairment ladder (design)
+- [HARD_LAB.md](https://github.com/people-post/pp-node/blob/main/packaging/pp-node/HARD_LAB.md) — Tier C forced-hop / impairment ladder (design)

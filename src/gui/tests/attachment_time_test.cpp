@@ -113,7 +113,7 @@ protected:
     return message;
   }
   static std::string Attachment(const std::string& name, const std::string& mime, const uint64_t bytes) {
-    ChatAttachmentFields fields;
+    ContentRef fields;
     fields.filename = name;
     fields.mime = mime;
     fields.byte_length = bytes;

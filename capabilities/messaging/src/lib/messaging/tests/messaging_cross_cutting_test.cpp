@@ -1235,7 +1235,7 @@ TEST(MessagingCrossCuttingTest, AWaitingEditOfAPictureIsNotApplied) {
                   .ProcessEnvelope(harness.MakeEdit("edit-1", 2, "pic-1", "caption words", kSent + kMin),
                                    harness.local_account_id)
                   .persisted);
-  ChatAttachmentFields fields;
+  ContentRef fields;
   fields.url = "https://cdn.example/blobs/abc";
   fields.mime = "image/png";
   fields.filename = "diagram.png";

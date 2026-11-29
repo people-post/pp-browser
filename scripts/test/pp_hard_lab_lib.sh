@@ -4,7 +4,14 @@
 
 : "${ROOT:?ROOT must be set before sourcing pp_hard_lab_lib.sh}"
 
-PP_HARD_COMPOSE_FILE="${PP_HARD_COMPOSE_FILE:-${ROOT}/packaging/pp-node/docker-compose.hard-lab.yml}"
+# The hard lab's compose files and the node image smoke are pp-node's: from the checkout this tree builds pp-node
+# from. The node image is built from this tree's staged context (pp_local_test.sh up stages it).
+# shellcheck source=pp_node_root.sh
+source "${ROOT}/scripts/test/pp_node_root.sh"
+NODE_ROOT="${NODE_ROOT:-$(pp_node_root "${ROOT}" "${PP_LOCAL_BUILD_DIR:-${ROOT}/build}")}"
+export PP_NODE_DOCKER_CONTEXT="${PP_NODE_DOCKER_CONTEXT:-${ROOT}/dist/pp-node/docker}"
+
+PP_HARD_COMPOSE_FILE="${PP_HARD_COMPOSE_FILE:-${NODE_ROOT}/packaging/pp-node/docker-compose.hard-lab.yml}"
 PP_HARD_COMPOSE_PROJECT="${PP_HARD_COMPOSE_PROJECT:-pp-hard-lab}"
 PP_HARD_STATUS_URL="${PP_HARD_STATUS_URL:-http://127.0.0.1:18618}"
 PP_HARD_PROBE_DIR="${PP_HARD_PROBE_DIR:-${ROOT}/build/src/app/node}"
@@ -74,7 +81,7 @@ pp_hard_exec() {
 
 pp_hard_wait_healthz() {
   export PP_NODE_STATUS_URL="${PP_HARD_STATUS_URL}"
-  bash "${ROOT}/scripts/test/pp_node_image_smoke.sh" --status-url "${PP_HARD_STATUS_URL}"
+  bash "${NODE_ROOT}/scripts/test/pp_node_image_smoke.sh" --status-url "${PP_HARD_STATUS_URL}"
 }
 
 # First non-lo iface in a peer/hop container (usually eth0 on compose bridge).
@@ -178,8 +185,8 @@ pp_hard_ensure_up() {
   mkdir -p "${PP_HARD_SHARE_DIR}"
   if [[ "${skip_up}" -eq 0 ]]; then
     echo "=== hard-lab compose up project=${PP_HARD_COMPOSE_PROJECT} ==="
-    if [[ ! -f "${ROOT}/dist/pp-node/docker/Dockerfile" ]]; then
-      pp_hard_die "missing dist/pp-node/docker; package with scripts/platform/pp_node_package_linux.sh all"
+    if [[ ! -f "${PP_NODE_DOCKER_CONTEXT}/Dockerfile" ]]; then
+      pp_hard_die "missing ${PP_NODE_DOCKER_CONTEXT}/Dockerfile; stage it: scripts/test/pp_local_test.sh up"
     fi
     pp_hard_compose up -d --build --force-recreate
   fi
@@ -203,7 +210,7 @@ pp_hard_ensure_up() {
 }
 
 # --- Wave 5 CGNAT-ish (dual SNAT) ---------------------------------------------
-# Separate compose family: packaging/pp-node/docker-compose.hard-lab-cgnat.yml
+# Separate compose family: pp-node's packaging/pp-node/docker-compose.hard-lab-cgnat.yml
 # Fixed addressing (see compose):
 #   public 198.18.117.0/24  hop=.2  gw-a=.10  gw-b=.11  gw-c=.12  (RFC 2544, not RFC1918: product
 #          treats RFC1918 as LAN — a hop there is "private" to the peers)
@@ -211,7 +218,7 @@ pp_hard_ensure_up() {
 #   priv-b 10.117.2.0/24  gw=.1   peer-b=.10
 #   priv-c 10.117.3.0/24  gw=.1   peer-c=.10  (group-call phase; idle otherwise)
 
-PP_HARD_CGNAT_COMPOSE_FILE="${PP_HARD_CGNAT_COMPOSE_FILE:-${ROOT}/packaging/pp-node/docker-compose.hard-lab-cgnat.yml}"
+PP_HARD_CGNAT_COMPOSE_FILE="${PP_HARD_CGNAT_COMPOSE_FILE:-${NODE_ROOT}/packaging/pp-node/docker-compose.hard-lab-cgnat.yml}"
 PP_HARD_CGNAT_COMPOSE_PROJECT="${PP_HARD_CGNAT_COMPOSE_PROJECT:-pp-hard-lab-cgnat}"
 PP_HARD_CGNAT_STATUS_URL="${PP_HARD_CGNAT_STATUS_URL:-http://127.0.0.1:18628}"
 PP_HARD_CGNAT_SHARE_DIR="${PP_HARD_CGNAT_SHARE_DIR:-/tmp/pp-hard-lab-cgnat-share}"
@@ -431,8 +438,8 @@ pp_hard_cgnat_ensure_up() {
   mkdir -p "${PP_HARD_CGNAT_SHARE_DIR}"
   if [[ "${skip_up}" -eq 0 ]]; then
     echo "=== hard-lab CGNAT compose up project=${PP_HARD_CGNAT_COMPOSE_PROJECT} ==="
-    if [[ ! -f "${ROOT}/dist/pp-node/docker/Dockerfile" ]]; then
-      pp_hard_die "missing dist/pp-node/docker; package with scripts/platform/pp_node_package_linux.sh all"
+    if [[ ! -f "${PP_NODE_DOCKER_CONTEXT}/Dockerfile" ]]; then
+      pp_hard_die "missing ${PP_NODE_DOCKER_CONTEXT}/Dockerfile; stage it: scripts/test/pp_local_test.sh up"
     fi
     pp_hard_cgnat_compose up -d --build --force-recreate
   fi

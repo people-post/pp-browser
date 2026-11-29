@@ -296,7 +296,7 @@ ordered chat stream:
   The plaintext is the same in every copy. Its own relay stream (`v1:control:…`), so it never shows up as a gap
   in the chat stream or in history sync. Our account's own siblings get lane notices differently: one account
   copy to our own mailbox, sealed to the account KEM (`ControlLane::NotifySiblings`, M022).
-  Built by `BuildControlLaneEnvelope`; sent by `MeshDeliveryOrchestrator::SendControl` on the
+  Built by `BuildControlLaneEnvelope`; sent by `DeliveryHost::SendControl` (delivery) on the
   critical worker lane — relay when a route is known, plus a copy over a live link at once
   (`ControlAlsoGoesDirect`), else Amp. Signaling is live: a failed relay send goes again on a short
   backoff (1 s, doubling to 16 s — `ControlRetryAfter`) while it is fresh (two minutes), not on the
