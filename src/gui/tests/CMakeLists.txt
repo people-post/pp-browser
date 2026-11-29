@@ -15,3 +15,5 @@ target_include_directories(pp_browser_gui_test PRIVATE ${PP_LIB_UI_ROOT}/src ${P
 
 # settings_run_logs_test.cpp gunzips the "Send run logs" archive with zlib directly: the vendored one, not a system header.
 target_link_libraries(pp_browser_gui_test PRIVATE ZLIB::ZLIB)
+
+add_subdirectory(view)
