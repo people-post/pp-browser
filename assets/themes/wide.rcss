@@ -2587,6 +2587,9 @@
 }
 
 .shell-body--wide .contacts-wide-scroll {
+  /* Block, as on the phone: the page scrolls as one, so the inner .contacts-list (flex, overflow-y: auto in
+     components.rcss) is as tall as its rows and this is the one scroller the A-Z index drives. */
+  display: block;
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
