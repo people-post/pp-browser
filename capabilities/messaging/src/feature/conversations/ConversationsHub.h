@@ -1140,7 +1140,10 @@ private:
   /** Turns on the lane's link-state publishing (the UI's link reads) and follows it for MeshLinkCount. */
   void StartMeshLinkState();
   void StopMeshLinkState();
-  /** The mesh's slow-turn report (#816): a lane turn past kSlowMeshTurn is logged, at most once per 10 s. */
+  /**
+   * The mesh lane's guards (#816): a turn past kSlowMeshTurn is logged, at most once per 10 s, and each turn's posted
+   * tasks and timers stop at kMeshTurnBudget (the rest run in the next turn).
+   */
   void WatchMeshLaneTurns();
   std::atomic<bool> shutdown_requested_{false};
   /** What a restore brought back, until messaging is up to apply it. */

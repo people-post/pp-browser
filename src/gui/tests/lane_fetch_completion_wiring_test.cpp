@@ -2,7 +2,7 @@
 // failed) and must hand the caller to a worker there (#816): the attachment fetch may then download from the relay's
 // CDN and decrypt the whole file, the card fetch writes the card store and contacts.json, the history fetch parses a
 // page of messages. The card and history transports have behaviour tests of this; the chat-blob transport is read
-// from source, as the other wiring tests do.
+// from source, as the other wiring tests do. And the hub bounds each lane turn (pp-cpp-amp's SetTurnBudget).
 #include <gtest/gtest.h>
 
 #include <fstream>
@@ -43,6 +43,16 @@ TEST(LaneFetchCompletionWiringTest, TheChatBlobFetchHandsItsCallerToTheWorker) {
   const size_t hop = body.find("RunWorker(post_worker,", finish);
   ASSERT_NE(hop, std::string::npos) << "and hands the caller to it";
   EXPECT_LT(hop, body.find("(*finish_once)(std::move(*value));", finish)) << "the caller runs inside the worker task";
+}
+
+TEST(LaneFetchCompletionWiringTest, TheHubBoundsEachLaneTurn) {
+  const std::string body = Body(
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp"),
+      "void ConversationsHub::WatchMeshLaneTurns()");
+  ASSERT_FALSE(body.empty()) << "WatchMeshLaneTurns not found";
+  EXPECT_NE(body.find("runtime.SetTurnBudget(kMeshTurnBudget);"), std::string::npos)
+      << "a burst of lane work yields to the socket and keepalives";
+  EXPECT_NE(body.find("runtime.SetSlowTurnReporter(kSlowMeshTurn,"), std::string::npos);
 }
 
 } // namespace
