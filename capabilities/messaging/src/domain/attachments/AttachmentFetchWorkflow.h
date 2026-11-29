@@ -360,6 +360,17 @@ private:
   bool EndTransfer(const Job& job, TransferEnd end);
   /** A cancelled transfer has ended (what it wrote taken back): a new download of its key may start. */
   void CancelledTransferEnded(const Job& job);
+  /**
+   * Right before a transfer stores its bytes: true when it is the one creating the stored object (none there yet and no
+   * other transfer writing it). Otherwise someone else's write is marked as relied on (see fetch_writes_).
+   */
+  bool ClaimFetchWrite(const std::vector<uint8_t>& content_hash, const CasStore& content);
+  /**
+   * The transfer's write is over (`owns`: ClaimFetchWrite's answer). `take_back` (cancelled while it wrote): this
+   * chat's view files go, and the stored object too, but only when this transfer created it and nothing came to rely
+   * on it meanwhile (another transfer of the same bytes, a send or an AI image storing them).
+   */
+  void EndFetchWrite(const Job& job, CasStore& content, bool owns, bool take_back);
   /** Records `percent` for `key`; true when a progress notification is due. */
   bool SetProgressLocked(const std::string& key, int percent);
   /** Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. */
@@ -514,6 +525,12 @@ private:
   std::vector<DeferredRequest> deferred_requests_;
   /** Under mutex_: hex → sends in flight using those bytes (AcquireBytesForSend). */
   std::unordered_map<std::string, int> bytes_in_use_;
+  /**
+   * Under mutex_: hex → a transfer is storing bytes it created (ClaimFetchWrite to EndFetchWrite). True once something
+   * else relies on them meanwhile (another transfer of the same bytes, a send or an AI image storing them): a cancel of
+   * the creating transfer then leaves the object.
+   */
+  std::unordered_map<std::string, bool> fetch_writes_;
   /** Under mutex_: (chat, hash) sent or stored while that hash was being deleted: the delete keeps them. */
   std::vector<StoredAttachmentRef> sent_during_delete_;
   /** Under mutex_: job key (chat + bytes) → a sound file's tags read this session; the keys asked for (read or being

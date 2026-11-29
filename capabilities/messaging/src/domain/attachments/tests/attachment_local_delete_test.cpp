@@ -3,6 +3,7 @@
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 
 #include "common/Utilities.h"
+#include "common/chat/MessagingLimits.h"
 #include "common/runtime/AppRuntime.h"
 #include "foundation/sockets/testing/ScriptedHttpServer.h"
 #include "common/tests/TeardownLikeTheApp.h"
@@ -481,6 +482,92 @@ TEST_F(AttachmentLocalDeleteTest, AThumbnailBeingMadeWhenTheDeleteStartsLeavesNo
   workflow_->RequestGridThumbnail("A", photo.fields.content_hash, photo.fields.mime, 2);
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   EXPECT_EQ(calls.load(), 1) << "nothing is made for a deleted item";
+}
+
+// --- A download cancelled while it writes (review of the cancel path, item 1) ---------------------------------------
+
+/**
+ * A picture above the direct size (its preview is made in the download's finish, after the bytes are stored) is tapped
+ * in `threads` in that order; the platform's preview hook holds the finish of download number `hold` (0-based). Returns
+ * once that finish is held, after its bytes were stored.
+ */
+class CancelledWriteTest : public AttachmentLocalDeleteTest {
+protected:
+  void TearDown() override {
+    if (!released_) {
+      release_.set_value();
+    }
+    AttachmentLocalDeleteTest::TearDown();
+  }
+  void TapAndHold(const File& file, const std::vector<std::string>& threads, const int hold) {
+    auto released = release_.get_future().share();
+    SetAttachmentPlatform(
+        {.image_thumbnail_jpeg = [this, hold, released](const std::vector<uint8_t>&, int) -> Roe<std::vector<uint8_t>> {
+          if (calls_.fetch_add(1) == hold) {
+            entered_.set_value();
+            released.wait();
+          }
+          return std::vector<uint8_t>(64, 0xd8);
+        }});
+    AppRuntime::PauseWorkers(); // all tapped before the first starts
+    for (const std::string& thread_id : threads) {
+      Post(thread_id, thread_id + "1", file.fields);
+      workflow_->RequestDownload(thread_id, thread_id + "1", threads_);
+    }
+    AppRuntime::ResumeWorkers();
+    ASSERT_EQ(entered_.get_future().wait_for(std::chrono::seconds(20)), std::future_status::ready);
+  }
+  void Release() {
+    released_ = true;
+    release_.set_value();
+    ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(10)));
+  }
+  std::atomic<int> calls_{0};
+  std::promise<void> entered_;
+  std::promise<void> release_;
+  bool released_ = false;
+};
+
+constexpr size_t kLargePicture = static_cast<size_t>(kMaxDirectAttachmentBytes) + 1'000;
+
+// The same picture in B (downloaded, Ready) and in A (downloaded again after it): A's download is cancelled while it
+// writes. The bytes were there before A stored them, so A's take-back leaves them: B still shows and opens them.
+TEST_F(CancelledWriteTest, ACancelledDownloadLeavesBytesAnotherChatAlreadyHad) {
+  const File photo = MakeFile("twice", kLargePicture);
+  TapAndHold(photo, {"B", "A"}, /*hold=*/1);
+  ASSERT_EQ(StateIn("B", photo.fields), State::Ready) << "B's download ended first";
+  workflow_->CancelDownload(workflow_->JobKeyFor("A", photo.fields.content_hash));
+  Release();
+  EXPECT_TRUE(Stored(photo.fields)) << "B's bytes were taken back by A's cancelled download";
+  EXPECT_EQ(StateIn("B", photo.fields), State::Ready);
+  const auto plain = LoadAttachmentPlaintext(*content_, photo.fields.content_hash, Dek());
+  ASSERT_TRUE(plain);
+  EXPECT_EQ(*plain, ByteVector(photo.plain.begin(), photo.plain.end()));
+  EXPECT_EQ(Gets("twice"), 2u);
+}
+
+// Only this chat has it: the cancelled download takes back what it stored, and the card is a Download row.
+TEST_F(CancelledWriteTest, ACancelledDownloadOfBytesNoOneElseHasTakesThemBack) {
+  const File photo = MakeFile("once", kLargePicture);
+  TapAndHold(photo, {"A"}, /*hold=*/0);
+  workflow_->CancelDownload(workflow_->JobKeyFor("A", photo.fields.content_hash));
+  Release();
+  EXPECT_FALSE(Stored(photo.fields));
+  EXPECT_EQ(StateIn("A", photo.fields), State::Pending);
+}
+
+// A send of the same bytes (stored and held by the send) while the cancelled download writes: the send keeps them.
+TEST_F(CancelledWriteTest, ASendOfTheSameBytesDuringTheCancelledWriteKeepsThem) {
+  const File photo = MakeFile("sent", kLargePicture);
+  TapAndHold(photo, {"A"}, /*hold=*/0);
+  workflow_->CancelDownload(workflow_->JobKeyFor("A", photo.fields.content_hash));
+  workflow_->AcquireBytesForSend("C", photo.fields.content_hash);
+  Keep(photo);
+  Post("C", "c1", photo.fields);
+  workflow_->ReleaseBytesForSend(photo.fields.content_hash);
+  Release();
+  EXPECT_TRUE(Stored(photo.fields)) << "the sent message's bytes were taken back";
+  EXPECT_EQ(StateIn("C", photo.fields), State::Ready);
 }
 
 // --- The storage grid's thumbnails --------------------------------------------------------------------------------

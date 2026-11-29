@@ -102,9 +102,10 @@ bool KeyIs(const std::string& key, const std::string& thread_id, const std::vect
 
 /** Content hashes a message refers to (attachment, AI image). */
 std::vector<std::vector<uint8_t>> MessageContentHashes(const ThreadMessage& message);
-/** Bytes a cancelled download wrote: CAS object, view, poster, RAM copy. */
-void DeleteFetchedBytes(const std::string& profile_dir, CasStore& content, const std::string& thread_id,
-                        const ContentRef& fields);
+/** This thread's files of one object: its view, poster or thumbnail, and named link (not the stored object). */
+void DeleteThreadViewFiles(const std::string& profile_dir, const std::string& thread_id,
+                           const std::vector<uint8_t>& content_hash, const std::string& mime,
+                           const std::string& filename);
 
 } // namespace
 } // namespace pbr
@@ -1082,9 +1083,13 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
             end_failed(/*spent=*/true, "not_stored"); // the bytes came, so the download was spent
             return;
           }
+          // Content-addressed: the same bytes may be stored for another chat already. A cancel takes back only an
+          // object this transfer creates (claimed under the lock, before the write).
+          const bool owns = ClaimFetchWrite(job.fields.content_hash, *content);
           if (auto saved = SaveAttachmentPlaintext(*content, job.fields.content_hash, job.fields.mime, bytes,
                                                    job.fields.filename, dek_copy);
               !saved) {
+            EndFetchWrite(job, *content, owns, /*take_back=*/false);
             end_failed(/*spent=*/true, "not_stored");
             return;
           }
@@ -1100,8 +1105,9 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
           MaybeBuildPoster(job.thread_id, job.fields);
           MaybeBuildImageThumbnail(job.thread_id, job.fields, bytes); // from the bytes in hand, no second decrypt
           // Cancelled while writing: take back what was just written (before a new download of it may start).
-          if (!EndTransfer(job, TransferEnd::Ready)) {
-            DeleteFetchedBytes(profile_dir_, *content, job.thread_id, job.fields);
+          const bool ended_ready = EndTransfer(job, TransferEnd::Ready);
+          EndFetchWrite(job, *content, owns, /*take_back=*/!ended_ready);
+          if (!ended_ready) {
             end_cancelled();
             return;
           }
@@ -1221,6 +1227,41 @@ void AttachmentFetchWorkflow::CancelledTransferEnded(const Job& job) {
   }
   if (ended) {
     KickDrain(); // a new download of the file may have waited for this end
+  }
+}
+
+bool AttachmentFetchWorkflow::ClaimFetchWrite(const std::vector<uint8_t>& content_hash, const CasStore& content) {
+  const std::string hex = AttachmentHashHex(content_hash);
+  std::lock_guard lock(mutex_);
+  if (const auto found = fetch_writes_.find(hex); found != fetch_writes_.end()) {
+    found->second = true; // another transfer is creating them: this one relies on them too
+    return false;
+  }
+  if (AttachmentBlobExists(content, content_hash)) {
+    return false; // stored before (another chat's download, a send, an AI image): never this transfer's to take back
+  }
+  fetch_writes_.emplace(hex, false);
+  return true;
+}
+
+void AttachmentFetchWorkflow::EndFetchWrite(const Job& job, CasStore& content, const bool owns, const bool take_back) {
+  const std::string hex = AttachmentHashHex(job.fields.content_hash);
+  {
+    std::lock_guard lock(mutex_);
+    const auto found = owns ? fetch_writes_.find(hex) : fetch_writes_.end();
+    const bool relied_on = found != fetch_writes_.end() && found->second;
+    if (found != fetch_writes_.end()) {
+      fetch_writes_.erase(found);
+    }
+    // Under the lock, as the local delete does: a send storing the same bytes (AcquireBytesForSend) came first and
+    // keeps them, or comes after and writes them again.
+    if (take_back && owns && !relied_on && !bytes_in_use_.contains(hex)) {
+      (void)content.Delete(CasRealm::Private, job.fields.content_hash); // the object id is the content hash (R016)
+      AttachmentPlaintextMemoryCache::Instance().Erase(hex);
+    }
+  }
+  if (take_back) {
+    DeleteThreadViewFiles(profile_dir_, job.thread_id, job.fields.content_hash, job.fields.mime, job.fields.filename);
   }
 }
 
@@ -1421,6 +1462,12 @@ void DeleteLocalBytes(const std::string& profile_dir, CasStore& content, const s
   }
   (void)content.Delete(CasRealm::Private, content_hash); // the object id is the content hash (R016)
   AttachmentPlaintextMemoryCache::Instance().Erase(AttachmentHashHex(content_hash));
+  DeleteThreadViewFiles(profile_dir, thread_id, content_hash, mime, filename);
+}
+
+void DeleteThreadViewFiles(const std::string& profile_dir, const std::string& thread_id,
+                           const std::vector<uint8_t>& content_hash, const std::string& mime,
+                           const std::string& filename) {
   std::error_code ec;
   if (const auto view = AttachmentLocalPath(profile_dir, thread_id, content_hash, mime, filename); !view.empty()) {
     std::filesystem::remove(view, ec);
@@ -1505,11 +1552,6 @@ void RemoveThreadViewsOf(const std::string& profile_dir, const std::string& thre
   for (const auto& path : doomed) {
     std::filesystem::remove(path, ec);
   }
-}
-
-void DeleteFetchedBytes(const std::string& profile_dir, CasStore& content, const std::string& thread_id,
-                        const ContentRef& fields) {
-  DeleteLocalBytes(profile_dir, content, thread_id, fields.content_hash, fields.mime, fields.filename);
 }
 
 /** The bytes a message refers to (a chat attachment, or the image of an AI question), unless still used. */
@@ -2210,6 +2252,9 @@ void AttachmentFetchWorkflow::AcquireBytesForSend(const std::string& thread_id,
     // this under the same lock and keeps them, also after the release.
     std::lock_guard lock(mutex_);
     ++bytes_in_use_[hex];
+    if (const auto writing = fetch_writes_.find(hex); writing != fetch_writes_.end()) {
+      writing->second = true; // a download creating these bytes and cancelled meanwhile leaves them for this send
+    }
     if (deleting_.contains(hex)) {
       sent_during_delete_.emplace_back(thread_id, content_hash);
     }
