@@ -1239,12 +1239,13 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
       (void)secrets_->RedistributeUnlockedDek();
     }
   }
+  // The key resolver is the session's (its runtimes' profile part, on the kept cards): borrowed until Shutdown. Before
+  // the pricing families: the payment-promise family checks a counterparty's signature with it.
+  account_keys_ = runtimes_.account_keys.get();
+  account_keys_->SetOwnAccount([this]() { return OwnAccountId(); }); // our own card is our devices' only
   BindPricingFamilies();
   // The account locker keeps how new each account's newest card is (a restored device refuses older ones).
   peer_cards_->SetOnNewerCard([this]() { own_account_.PublishAccountLockerSoon(); });
-  // The key resolver is the session's (its runtimes' profile part, on the kept cards): borrowed until Shutdown.
-  account_keys_ = runtimes_.account_keys.get();
-  account_keys_->SetOwnAccount([this]() { return OwnAccountId(); }); // our own card is our devices' only
   kept_cards_loaded_ = false; // read at the first EnsureMessagingReady (the cards are in the chat store)
   WireCardReaders();
   OpenContactCards();

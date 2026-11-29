@@ -3,7 +3,14 @@
 #include "feature/conversations/SessionRuntimes.h"
 #include "feature/conversations/tests/InMemoryProfileStorage.h"
 
+#include "common/directory/DirectoryJson.h"
 #include "common/tests/TeardownLikeTheApp.h"
+#include "foundation/crypto/CryptoConstants.h"
+#include "foundation/crypto/MlDsa.h"
+#include "foundation/crypto/TypedBlob.h"
+#include "lib/pricing/PaymentPromiseCodec.h"
+#include "lib/pricing/PaymentPromiseWireCodec.h"
+#include "lib/pricing/PricingControlFamilies.h"
 #include "common/Utilities.h"
 
 #include <gtest/gtest.h>
@@ -316,6 +323,48 @@ TEST_F(HubProfileLifetimeTest, TheHubsPortsComeOffTheRuntimesWhenItGoes) {
   EXPECT_EQ(runtimes_.registrations.RegisteredAccountId(), "");
   runtimes_.link_status.NewSession(); // its health port is the hub's: gone, nothing reset
   runtimes_.link_status.Stop();
+}
+
+TEST_F(HubProfileLifetimeTest, ThePaymentPromiseFamilyChecksSignaturesWithTheSessionsKeyResolver) {
+  ASSERT_TRUE(Open());
+  // We are the profile's account (its identity, unlocked); Bob's account key is known, as from his kept card.
+  ASSERT_TRUE(profile_->identity->SetDek(ByteVector(kDataEncryptionKeySize, 7)));
+  auto us = profile_->identity->LoadOrCreate();
+  ASSERT_TRUE(us);
+  const MlDsaKeyPair bob = *MlDsa::GenerateKeyPair();
+  const std::string bob_id = "account:bob";
+  auto bob_key = WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, bob.public_key);
+  ASSERT_TRUE(bob_key);
+  runtimes_.signing_keys.PutUncheckedForTest(ContactIdKindToString(mesh::ContactIdKind::Account), bob_id,
+                                             {.signing_public_key_b64 = *bob_key, .source = "test"});
+
+  // Bob's signed offer to us, as it arrives in the chat stream.
+  PaymentPromise promise;
+  promise.promise_id = "promise:" + util::GenerateUuid();
+  promise.payer_account_id = us->account_id;
+  promise.payee_account_id = bob_id;
+  promise.amount_minor = 100;
+  promise.created_at_ms = 1700000000000;
+  auto signature = PaymentPromiseCodec::SignPromise(bob.secret_key, promise);
+  ASSERT_TRUE(signature);
+  promise.payee_signature_b64 = *signature;
+  auto message =
+      PaymentPromiseWireCodec::BuildSystemMessage("t-1", PaymentPromiseControlType::PromiseOffer, promise, "x");
+  ASSERT_TRUE(message);
+  auto family = runtimes_.system_controls.Find(*message);
+  ASSERT_TRUE(family);
+  EXPECT_EQ(family->name, kPaymentPromiseFamily);
+
+  // The family checks the signature with the session's key resolver (it was bound before the resolver existed and
+  // refused every promise: "account signing keys unavailable").
+  SystemControlContext from_bob;
+  from_bob.sender_identity = bob_id;
+  auto applied = family->apply(*message, from_bob);
+  ASSERT_TRUE(applied) << applied.error().message;
+  auto pending = hub_->ListPendingInboundPaymentPromises();
+  ASSERT_TRUE(pending);
+  EXPECT_EQ(pending->size(), 1u);
+  Close();
 }
 
 TEST(HubAloneTest, AHubBuiltAloneOwnsItsRuntimesAndOpensTheirProfilePartItself) {
