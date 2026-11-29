@@ -32,7 +32,6 @@
 #include "feature/conversations/GroupMembershipWorkflow.h"
 #include "domain/peers/AccountKeyResolver.h"
 #include "feature/account/ContactCardExchange.h"
-#include "feature/account/ContactProfileRefresh.h"
 #include "feature/account/ContactRefreshWorkflow.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "lib/delivery/RelayGrantSigner.h"
@@ -55,10 +54,8 @@
 #include "lib/net/HttpClient.h"
 #include "lib/net/OrgBackendClientsImpl.h"
 #include "lib/net/ProfileIconClient.h"
-#include "lib/net/ProfileIconFetch.h"
 #include "domain/registration/RegistrationClient.h"
 #include "lib/net/certificate/RelayOrigins.h"
-#include "lib/people/ProfileIconCache.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/ContactTypes.h"
 #include "foundation/runtime/AppLifecycle.h"
@@ -123,6 +120,7 @@ ConversationsHub::ConversationsHub() {
   relays_.SetPorts(RelayAccessPorts());
   registrations_.SetPorts(ProviderRegistrationsPorts());
   own_account_.SetPorts(OwnAccountPorts());
+  known_people_.SetPorts(KnownPeoplePorts());
   // The status line's relay health and the orchestrator's go back to Unknown together (no callback).
   link_status_.SetPorts(LinkStatus::Ports{.reset_relay_health = [this]() {
     if (mesh_messaging_) {
@@ -265,32 +263,15 @@ void ConversationsHub::WireOurRelays() {
   // Our other relays' registrations follow the list first; their inboxes are messaging's to poll.
   registrations_.WireOtherRelays();
   std::vector<RelayInbox> inboxes = relays_.Inboxes();
-  if (contact_refresh_) {
-    contact_refresh_->SetOurRelays(CardDirectories()); // the Refresh asks them after the contact's own relays
-  }
+  known_people_.UseOurRelays(); // the contact page's Refresh asks them after the contact's own relays
   if (!mesh_messaging_) {
     return;
   }
-  mesh_messaging_->SetCardDirectories(CardDirectories());
+  mesh_messaging_->SetCardDirectories(known_people_.CardDirectories());
   mesh_messaging_->SetRelayClients({.preferred = relays_.Relay(),
                                     .history = relays_.Clients().HistoryRelay(),
                                     .sender = &relays_.Clients().Sender(),
                                     .inboxes = std::move(inboxes)});
-}
-
-std::vector<std::string> ConversationsHub::CardDirectories() const {
-  // Our relays' directories, then the other directories we search (http ones: the mesh's are its own).
-  std::vector<std::string> directories = OurRelayOrigins();
-  for (const ServiceEndpointConfig& provider : EffectiveDirectoryProviders(config_.directory)) {
-    const bool http = provider.transport.empty() || provider.transport == "http";
-    const bool listed = std::any_of(directories.begin(), directories.end(), [&provider](const std::string& known) {
-      return SameRelay(known, provider.base_url);
-    });
-    if (http && !provider.base_url.empty() && !listed) {
-      directories.push_back(provider.base_url);
-    }
-  }
-  return directories;
 }
 
 void ConversationsHub::SetOnOurRelaysChanged(std::function<void()> callback) {
@@ -1038,7 +1019,7 @@ OwnAccount::Ports ConversationsHub::OwnAccountPorts() {
   // Our own card is people's OwnCards, held by the orchestrator (messaging's): none before it is built.
   ports.own_cards = [this]() -> OwnCards* { return mesh_messaging_ ? &mesh_messaging_->OwnAccountCards() : nullptr; };
   ports.account_keys = [this]() { return account_keys_.get(); };
-  ports.card_directories = [this]() { return CardDirectories(); };
+  ports.card_directories = [this]() { return known_people_.CardDirectories(); }; // contacts' cards are asked there too
   ports.notify_contacts_of_devices = [this](const std::vector<std::string>& accounts) {
     if (mesh_messaging_) {
       mesh_messaging_->NotifyContactsOfDevices(accounts);
@@ -1060,34 +1041,38 @@ OwnAccount::Ports ConversationsHub::OwnAccountPorts() {
   return ports;
 }
 
+KnownPeople::Ports ConversationsHub::KnownPeoplePorts() {
+  KnownPeople::Ports ports;
+  ports.stopping = [this]() { return shutdown_requested_.load(std::memory_order_acquire); };
+  ports.identity = [this]() { return identity_.get(); };
+  ports.contacts = [this]() { return contacts_.get(); };
+  ports.account_keys = [this]() { return account_keys_.get(); };
+  ports.directories = [this]() { return config_.directory; };
+  ports.fetch_card = [this](const std::string& peer_id, const std::string& account_id,
+                            std::function<void(Roe<PeerCardRecord>)> done) {
+    // On the hub's thread, with the address book as it is now: a contact just added (a scanned QR code) is
+    // one we may dial — the republish its add posted may not have run yet (#409).
+    AppRuntime::PostUI([this, peer_id, account_id, done = std::move(done)]() mutable {
+      if (!mesh_messaging_ || shutdown_requested_.load(std::memory_order_acquire)) {
+        done(Error("Messaging not ready"));
+        return;
+      }
+      PublishAddressDisclosure();
+      mesh_messaging_->AccountCards().Fetch(peer_id, account_id, std::move(done));
+    });
+  };
+  ports.contact_routes_changed = [this](const Contact& contact) {
+    if (mesh_messaging_) {
+      mesh_messaging_->RegisterContactDirectEndpoints(contact);
+    }
+  };
+  ports.peer_icons_changed = [this]() { NotifyPeerIconsChanged(); };
+  return ports;
+}
+
 void ConversationsHub::OpenContactCards() {
-  contact_cards_ = std::make_unique<ContactCardExchange>(*contacts_, *account_keys_);
-  contact_cards_->SetLocalRelaysAllowed(config_.developer_relays); // a QR code's relay not on a public host: the lab's
-  contact_profile_refresh_ = std::make_unique<ContactProfileRefresh>(*contacts_, relays_.Directory());
+  known_people_.Open(*contacts_, *account_keys_, data_dir_, config_.developer_relays);
   own_account_.Open(data_dir_); // our own photo, when it was set on another device of the account
-  contact_refresh_ = std::make_unique<ContactRefreshWorkflow>(*contacts_, *account_keys_, *contact_cards_);
-  contact_refresh_->SetOurRelays(CardDirectories());
-  // The page's *identity doesn't match* (MR007, MR008): our pins disagree with the card's relay id, or a send found
-  // the audience refused.
-  contact_refresh_->SetIdentityMismatch(
-      [this](const std::string& account_id, const std::string& origin, const RelayId& relay_id) {
-        const auto pins = RelayIdentityPins();
-        return (pins && pins->CheckCardRelay(origin, relay_id) == CardRelayCheck::Mismatch) ||
-               relays_.Clients().Sender().AudienceMismatch(account_id, origin);
-      });
-  contact_cards_->SetCardFetcher(
-      [this](const std::string& peer_id, const std::string& account_id, std::function<void(Roe<PeerCardRecord>)> done) {
-        // On the hub's thread, with the address book as it is now: a contact just added (a scanned QR code) is
-        // one we may dial — the republish its add posted may not have run yet (#409).
-        AppRuntime::PostUI([this, peer_id, account_id, done = std::move(done)]() mutable {
-          if (!mesh_messaging_ || shutdown_requested_.load(std::memory_order_acquire)) {
-            done(Error("Messaging not ready"));
-            return;
-          }
-          PublishAddressDisclosure();
-          mesh_messaging_->AccountCards().Fetch(peer_id, account_id, std::move(done));
-        });
-      });
 }
 
 Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::string& profile_data_dir) {
@@ -1198,17 +1183,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
     }
   });
   directory_shadows_->SetOnHitCached([this](const mesh::DirectoryHit& hit) {
-    EnsureDirectoryHitIconCached(hit);
-    // A contact added from a bare id (a stranger who wrote first) gets the directory's nickname as soon as
-    // it is known, so the list shows a name instead of the id. The user's own remark is never touched.
-    if (contacts_ && !hit.nickname.empty()) {
-      if (auto account = PrimaryAccountIdFromHit(hit)) {
-        if (auto contact = contacts_->FindByIdentity(*account, mesh::ContactIdKind::Account);
-            contact && *contact && (*contact)->remote.nickname.empty()) {
-          (void)contacts_->ApplyRemoteSnapshot((*contact)->id, hit, 0);
-        }
-      }
-    }
+    known_people_.OnDirectoryHitCached(hit); // its photo, and the nickname of a contact added from a bare id
     if (!initiation_billing_) {
       return;
     }
@@ -1277,17 +1252,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, const std::s
 }
 
 void ConversationsHub::WireCardReaders() {
-  // A directory lookup's card is the account's word on its relays and price (multi-relay R2): kept once it verifies.
-  // Not ours: our own card is OwnCards'.
-  relays_.Clients().DirectoryCards().Set([this](const std::string& account_id, const Object& card) {
-    auto identity = identity_ ? identity_->Get() : Roe<LocalIdentity>(Error("no identity"));
-    if (!account_keys_ || (identity && identity->account_id == account_id)) {
-      return;
-    }
-    if (auto kept = account_keys_->AddCarriedCard(card, util::NowUnixMs(), "directory", account_id); !kept) {
-      log().debug << "a directory's card for " << account_id << " not kept: " << kept.error().message;
-    }
-  });
+  known_people_.WireCardReaders(); // a directory lookup's card, kept once it verifies
   // A stranger's price is its newest kept card's (MR005), read when the chat or a call decides it.
   initiation_billing_->SetCardFloors([this](const std::string& peer) -> std::optional<InitiationCardFloor> {
     if (!account_keys_ || !IsAccountIdentityValue(peer)) {
@@ -1306,7 +1271,7 @@ void ConversationsHub::WireCardReaders() {
 }
 
 void ConversationsHub::UnwireCardReaders() {
-  relays_.Clients().DirectoryCards().Set(nullptr);
+  known_people_.UnwireCardReaders();
   if (initiation_billing_) {
     initiation_billing_->SetCardFloors(nullptr);
   }
@@ -1750,11 +1715,7 @@ std::vector<GroupInviteGate::InviteInCall> ConversationsHub::GroupInvitesInCall(
 }
 
 std::string ConversationsHub::KeptCardNickname(const std::string& account_id) {
-  if (!account_keys_) {
-    return {};
-  }
-  auto kept = account_keys_->Kept(account_id);
-  return kept && *kept ? (*kept)->nickname : std::string();
+  return known_people_.KeptCardNickname(account_id);
 }
 
 PeerSigningKeyStore& ConversationsHub::SigningKeys() {
@@ -1898,168 +1859,43 @@ void ConversationsHub::NotifyPeerIconsChanged() {
 }
 
 std::string ConversationsHub::ContactIconLocalPath(const Contact& contact) {
-  const std::string key = ProfileIconCacheKeyForContact(contact);
-  if (key.empty()) {
-    return {};
-  }
-  return ProfileIconLocalPath(data_dir_, key);
+  return known_people_.ContactIconLocalPath(contact);
 }
 
 std::string ConversationsHub::IdentityIconLocalPath(const std::string& identity) {
   if (identity.empty() || !contacts_) {
     return {};
   }
-  // Ours: our own photo (OwnAccount's); anyone else's: the contact's, from the address book.
+  // Ours: our own photo (OwnAccount's); anyone else's: the contact's, from the address book (KnownPeople's).
   if (std::string own = own_account_.OwnIconLocalPath(identity); !own.empty()) {
     return own;
   }
-  return ProfileIconLocalPathForIdentity(data_dir_, *contacts_, identity);
+  return known_people_.IdentityIconLocalPath(identity);
 }
 
 void ConversationsHub::EnsureDirectoryHitIconCached(const mesh::DirectoryHit& hit) {
-  ScheduleDirectoryHitIconFetch(hit);
+  known_people_.EnsureDirectoryHitIconCached(hit);
 }
 
 void ConversationsHub::EnsureContactIconCached(const Contact& contact) {
-  ScheduleContactIconFetch(contact);
-}
-
-bool ConversationsHub::RefreshContactProfileNow(const std::string& contact_id, const bool force) {
-  if (!contact_profile_refresh_ || !AppRuntime::IsRunning() || shutdown_requested_.load(std::memory_order_acquire)) {
-    return false;
-  }
-  auto refreshed = contact_profile_refresh_->RefreshIfStale(contact_id, util::NowUnixMs(), force);
-  if (refreshed.updated) {
-    EnsureContactIconCached(*refreshed.updated); // fetches the new photo and tells the screens when it is there
-    // A changed name or relay id shows on an open page even when no photo is fetched.
-    AppRuntime::PostUI([this]() { NotifyPeerIconsChanged(); });
-  }
-  return refreshed.looked_up;
+  known_people_.EnsureContactIconCached(contact);
 }
 
 void ConversationsHub::RefreshContactProfileIfStale(const std::string& contact_id, const bool force) {
-  if (!contact_profile_refresh_ || !HasDirectory() || !AppRuntime::IsRunning() ||
-      !contact_profile_refresh_->NeedsRefresh(contact_id, util::NowUnixMs(), force)) {
-    return;
-  }
-  AppRuntime::PostWorkerBackground([this, contact_id, force]() { RefreshContactProfileNow(contact_id, force); });
+  known_people_.RefreshContactProfileIfStale(contact_id, force);
 }
 
 ContactRelayView ConversationsHub::ContactRelay(const Contact& contact) {
-  return contact_refresh_ ? contact_refresh_->PreferredRelay(contact) : ContactRelayView{};
+  return known_people_.ContactRelay(contact);
 }
 
 bool ConversationsHub::RefreshContact(const std::string& contact_id,
                                       std::function<void(const ContactRefreshResult&)> done) {
-  if (!contact_refresh_ || !AppRuntime::IsRunning() || shutdown_requested_.load(std::memory_order_acquire)) {
-    return false;
-  }
-  return contact_refresh_->Start(contact_id, [this, done = std::move(done)](ContactRefreshResult result) {
-    if (shutdown_requested_.load(std::memory_order_acquire)) {
-      return;
-    }
-    if (result.contact && result.Changed()) {
-      if (mesh_messaging_) {
-        mesh_messaging_->RegisterContactDirectEndpoints(*result.contact);
-      }
-      EnsureContactIconCached(*result.contact);
-    }
-    done(result);
-  });
+  return known_people_.RefreshContact(contact_id, std::move(done));
 }
 
 void ConversationsHub::RefreshStaleContactProfiles() {
-  if (!contacts_ || !contact_profile_refresh_ || !HasDirectory() || !AppRuntime::IsRunning()) {
-    return;
-  }
-  auto listed = contacts_->List();
-  if (!listed || listed->empty()) {
-    return;
-  }
-  auto ids = std::make_shared<std::vector<std::string>>();
-  for (const Contact& contact : *listed) {
-    ids->push_back(contact.id);
-  }
-  AppRuntime::PostWorkerBackground([this, ids]() { ContinueContactProfileSweep(ids, 0); });
-}
-
-void ConversationsHub::ContinueContactProfileSweep(std::shared_ptr<const std::vector<std::string>> contact_ids,
-                                                   size_t index) {
-  constexpr auto kSweepGap = std::chrono::milliseconds(500);
-  bool looked_up = false;
-  while (index < contact_ids->size() && !looked_up) {
-    looked_up = RefreshContactProfileNow((*contact_ids)[index++]); // a fresh contact costs no lookup: next at once
-  }
-  // Quitting stops the sweep: no new lookup is queued behind the teardown.
-  if (index >= contact_ids->size() || !AppRuntime::IsRunning() || shutdown_requested_.load(std::memory_order_acquire)) {
-    return;
-  }
-  AppRuntime::ScheduleCoordinatorOneShot(kSweepGap, [this, contact_ids, index]() {
-    AppRuntime::PostWorkerBackground([this, contact_ids, index]() { ContinueContactProfileSweep(contact_ids, index); });
-  });
-}
-
-void ConversationsHub::ScheduleDirectoryHitIconFetch(const mesh::DirectoryHit& hit) {
-  if (!hit.icon || hit.icon->url.empty()) {
-    return;
-  }
-  const std::string key = ProfileIconCacheKeyForHit(hit);
-  if (key.empty()) {
-    return;
-  }
-  const mesh::ProfileIconRef icon = *hit.icon;
-  AppRuntime::PostWorkerBackground([this, icon, key]() {
-    if (!ProfileIconNeedsFetch(data_dir_, key, icon)) {
-      return;
-    }
-    if (FetchProfileIcon(data_dir_, key, icon)) {
-      AppRuntime::PostUI([this]() { NotifyPeerIconsChanged(); });
-    }
-  });
-}
-
-void ConversationsHub::ScheduleContactIconFetch(const Contact& contact) {
-  if (!contact.remote.icon || contact.remote.icon->url.empty()) {
-    return;
-  }
-  const std::string key = ProfileIconCacheKeyForContact(contact);
-  if (key.empty()) {
-    return;
-  }
-  constexpr auto kIconFetchRetryAfter = std::chrono::minutes(5);
-  {
-    std::lock_guard<std::mutex> lock(icon_fetch_mu_);
-    if (icon_fetch_inflight_.count(key) > 0) {
-      return;
-    }
-    const auto failed = icon_fetch_failed_at_.find(key);
-    if (failed != icon_fetch_failed_at_.end() &&
-        std::chrono::steady_clock::now() - failed->second < kIconFetchRetryAfter) {
-      return;
-    }
-    icon_fetch_inflight_.insert(key);
-  }
-  const mesh::ProfileIconRef icon = *contact.remote.icon;
-  AppRuntime::PostWorkerBackground([this, icon, key]() {
-    bool fetched = false;
-    bool failed = false;
-    if (ProfileIconNeedsFetch(data_dir_, key, icon)) {
-      fetched = static_cast<bool>(FetchProfileIcon(data_dir_, key, icon));
-      failed = !fetched;
-    }
-    {
-      std::lock_guard<std::mutex> lock(icon_fetch_mu_);
-      icon_fetch_inflight_.erase(key);
-      if (failed) {
-        icon_fetch_failed_at_[key] = std::chrono::steady_clock::now();
-      } else {
-        icon_fetch_failed_at_.erase(key);
-      }
-    }
-    if (fetched) {
-      AppRuntime::PostUI([this]() { NotifyPeerIconsChanged(); });
-    }
-  });
+  known_people_.RefreshStaleContactProfiles();
 }
 
 void ConversationsHub::RunReachabilityProbe(bool try_upnp) {
@@ -3653,10 +3489,8 @@ void ConversationsHub::Shutdown() {
     inbox_->SetThreadMentions(nullptr);
   }
   thread_mentions_.reset();
-  contact_refresh_.reset();
-  contact_cards_.reset();
-  contact_profile_refresh_.reset();
-  own_account_.Close(); // our own photo's sync
+  known_people_.Close(); // the contact page's Refresh, the contact cards, the profiles' refresh
+  own_account_.Close();  // our own photo's sync
   UnwireCardReaders();
   account_keys_.reset();
   peer_cards_.reset();
@@ -3745,7 +3579,7 @@ ProfileSecretsEngine* ConversationsHub::Secrets() {
 }
 
 ContactCardExchange& ConversationsHub::ContactCards() {
-  return *contact_cards_;
+  return *known_people_.Cards();
 }
 
 Roe<OwnDeviceList> ConversationsHub::OwnDevices() {
@@ -3912,10 +3746,11 @@ Roe<std::string> ConversationsHub::OwnContactLocator() {
 }
 
 Roe<ThreadMessage> ConversationsHub::ShareContact(const std::string& thread_id, const std::string& contact_id) {
-  if (!IsInitialized() || !contact_cards_ || !mesh_messaging_) {
+  ContactCardExchange* const cards = known_people_.Cards();
+  if (!IsInitialized() || cards == nullptr || !mesh_messaging_) {
     return Error("Messaging not ready");
   }
-  auto card = contact_cards_->CardFor(contact_id);
+  auto card = cards->CardFor(contact_id);
   if (!card) {
     return card.error();
   }

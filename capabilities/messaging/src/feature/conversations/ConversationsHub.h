@@ -11,6 +11,7 @@
 #include "lib/people/AccountStateCodec.h"
 #include "lib/net/HttpLockerClient.h"
 #include "feature/account/AccountLockerWorkflow.h"
+#include "feature/account/KnownPeople.h"
 #include "feature/account/OwnAccount.h"
 #include "feature/account/ProviderRegistrations.h"
 #include "lib/people/ContactsStore.h"
@@ -102,7 +103,6 @@ namespace pbr {
 
 class IPeerSessionStore;
 class ProfileSecretsEngine;
-class ContactProfileRefresh;
 
 /**
  * App-only messaging composition root (also known as ConversationsCore).
@@ -122,6 +122,11 @@ class ContactProfileRefresh;
  *   account locker and a restore from the recovery phrase (M023), our profile. The hub owns it, answers its ports (the
  *   stores, the orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle)
  *   and forwards the calls it had.
+ * - **The people we know (`known_people_`):** account's `KnownPeople` (CR029 2c; it does not reach OwnAccount) — our
+ *   contacts and the peers whose cards we hold, kept fresh: the profiles' refresh and the contact page's Refresh, their
+ *   photos, contact cards, the directory's lookup cards, where cards are asked. The hub owns it and the people's data
+ *   it reads (the address book, the kept cards), answers its ports (the stores, the settings' directories, the
+ *   orchestrator's card fetch and routes, the pages' redraw) and forwards the calls it had.
  * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
  *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
  * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
@@ -308,7 +313,7 @@ public:
   /** False when no HTTP directory provider is configured (Directory() must not be called then). */
   bool HasDirectory() const { return relays_.HasDirectory(); }
   /** What the people search reads (PeopleSearch): the directory when one is configured, our identities. */
-  PeopleSearchSources PeopleSearch() { return {HasDirectory() ? &Directory() : nullptr, &Identity()}; }
+  PeopleSearchSources PeopleSearch() { return known_people_.PeopleSearch(); }
   DirectoryShadowCache& DirectoryShadows();
   PeerDisplayResolver& PeerLabels();
   /**
@@ -721,13 +726,14 @@ private:
   AccountSigningKeyLookup AccountSigningKeys() const;
   void InstallOrgBackendClients(const HubSettings& settings);
   void UpdateOrgBackendClients(const HubSettings& settings);
-  /** The kept cards' readers: the directory's lookup cards kept, a stranger's price read from its card. */
+  /**
+   * The kept cards' readers: the directory's lookup cards kept (KnownPeople's), a stranger's price read from its card
+   * (pricing's: messaging's).
+   */
   void WireCardReaders();
   void UnwireCardReaders();
   /** Our relays to messaging: the inboxes it polls, the sender, the origins (multi-relay R2), and registration. */
   void WireOurRelays();
-  /** Where an account's stored card is asked: our relays, preferred first, then our other http directories. */
-  std::vector<std::string> CardDirectories() const;
   void WireRelayAuthSigner();
   Roe<void> StartMesh(const HubSettings& settings);
   void StopMesh();
@@ -771,12 +777,7 @@ private:
   void NotifyMessagingReady();
   void NotifyMeshReady();
 
-  void ScheduleDirectoryHitIconFetch(const mesh::DirectoryHit& hit);
-  void ScheduleContactIconFetch(const Contact& contact);
   void NotifyPeerIconsChanged();
-  /** Blocking (a worker): refreshes one contact; true when a directory lookup was made. */
-  bool RefreshContactProfileNow(const std::string& contact_id, bool force = false);
-  void ContinueContactProfileSweep(std::shared_ptr<const std::vector<std::string>> contact_ids, size_t index);
 
   void SyncLanMdnsAdvertisement();
   void OnLanMdnsPeerDiscovered(const mesh::LanMdnsDiscoveredPeer& peer);
@@ -832,7 +833,10 @@ private:
   RelayAccess::Ports RelayAccessPorts();
   /** ProviderRegistrations' ports: what of the hub (our card, the identity, messaging up, the locker) it reads. */
   ProviderRegistrations::Ports ProviderRegistrationsPorts();
-  /** Initialize's step: the contact cards, the profile refresh and the contact page's Refresh, and their hooks. */
+  /**
+   * Initialize's step: the people we know open (the contact cards, the profile refresh and the contact page's Refresh,
+   * and their hooks), and our own photo's sync.
+   */
   void OpenContactCards();
   /**
    * BuildMessagingObjects' steps: what the account locker reads and takes of the hub's layers (groups, card floors,
@@ -845,6 +849,8 @@ private:
   void UnregisterDekConsumers();
   /** OwnAccount's ports: what of the hub (the stores, our own card and its sends, the locker, the lifecycle) it reads. */
   OwnAccount::Ports OwnAccountPorts();
+  /** KnownPeople's ports: what of the hub (the stores, the directories, the card fetch and routes, the redraw) it reads. */
+  KnownPeople::Ports KnownPeoplePorts();
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
@@ -893,10 +899,6 @@ private:
   std::shared_ptr<CasStore> content_;
   /** Peers' signing and KEM keys: kept cards, else the directory when one is configured. */
   std::unique_ptr<AccountKeyResolver> account_keys_;
-  /** Contacts passed hand to hand (contact cards). */
-  std::unique_ptr<ContactCardExchange> contact_cards_;
-  std::unique_ptr<ContactProfileRefresh> contact_profile_refresh_;
-  std::unique_ptr<ContactRefreshWorkflow> contact_refresh_;
   std::unique_ptr<InboxController> inbox_;
   std::unique_ptr<AttachmentSuppressionStore> attachment_suppressions_;
   std::unique_ptr<AttachmentFetchWorkflow> attachment_downloads_;
@@ -910,14 +912,6 @@ private:
   /** Server-space warnings: once per level and run, and at most one list call a day. */
   BlobSpaceMonitor blob_space_monitor_;
   std::mutex blob_space_mutex_;
-  /**
-   * Contact photo fetches (ScheduleContactIconFetch): one at a time per cache key, and a failed key waits
-   * kIconFetchRetryAfter before the next try. The chats list asks on every refresh; without this every refresh
-   * started a GET per row and duplicates wrote the same cache files at once (2026-11-05 review; Android crash).
-   */
-  std::mutex icon_fetch_mu_;
-  std::unordered_set<std::string> icon_fetch_inflight_;
-  std::unordered_map<std::string, std::chrono::steady_clock::time_point> icon_fetch_failed_at_;
   std::function<void(int percent)> on_blob_space_warning_;
   void CheckBlobSpace(bool after_quota_error);
   struct AttachmentSendJob {
@@ -959,6 +953,14 @@ private:
    * after both, so it (and the locker) goes before them; the hub answers its ports and forwards to it.
    */
   OwnAccount own_account_{relays_, registrations_};
+  /**
+   * The people we know (account's KnownPeople, CR029 2c): contacts and the peers whose cards we hold, kept fresh. It
+   * reads our relays (their directory, origins, pins and directory card hook): declared after them, so it goes before
+   * them; their directory's card hook holds it from WireCardReaders to Shutdown's UnwireCardReaders. Nothing declared
+   * after it holds a reference into it; the people's data it reads (the address book, the kept cards) are declared
+   * before it and reset at Shutdown after its Close.
+   */
+  KnownPeople known_people_{relays_};
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */
   std::mutex tap_resends_mu_;
   std::set<std::string> tap_resends_;
