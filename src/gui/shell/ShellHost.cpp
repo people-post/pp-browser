@@ -3751,20 +3751,38 @@ void ShellHost::Update(ui::Context* context) {
   SyncSecureScreen();
 }
 
-void ShellHost::SyncSecureScreen() {
+SecureScreenDecision ShellHost::SecureScreenWanted() const {
   // A host nobody gave the switch protects, as before.
-  const SecureScreenDecision decision =
-      DecideSecureScreen(state_.pin_gate.active, secret_page_ && secret_page_(), secret_legible_ && secret_legible_(),
-                         !screen_protection_on_ || screen_protection_on_());
-  const bool secret = decision.secret;
-  if (secret != secret_on_screen_) {
-    secret_on_screen_ = secret;
-    SecureScreen::SetSecretOnScreen(secret);
+  return DecideSecureScreen(state_.pin_gate.active, secret_page_ && secret_page_(),
+                            secret_legible_ && secret_legible_(), !screen_protection_on_ || screen_protection_on_());
+}
+
+void ShellHost::SyncSecureScreen() {
+  // Raised at once; lowered only by NotifyFramePresented, after a frame without the secret is on screen.
+  const SecureScreenDecision decision = SecureScreenWanted();
+  if (decision.secret && !secret_on_screen_) {
+    secret_on_screen_ = true;
+    SecureScreen::SetSecretOnScreen(true);
   }
-  const bool legible = decision.legible;
-  if (legible != secret_legible_on_) {
-    secret_legible_on_ = legible;
-    SecureScreen::SetSecretLegible(legible);
+  if (decision.legible && !secret_legible_on_) {
+    secret_legible_on_ = true;
+    SecureScreen::SetSecretLegible(true);
+  }
+}
+
+void ShellHost::NotifyFramePresented(bool app_in_front) {
+  if (!app_in_front) {
+    return; // the window may still show the last drawn frame: keep the cover until a frame is drawn in front
+  }
+  const SecureScreenDecision decision =
+      SecureScreenWanted(); // it may have gone back to true since the release was wanted
+  if (!decision.legible && secret_legible_on_) {
+    secret_legible_on_ = false;
+    SecureScreen::SetSecretLegible(false);
+  }
+  if (!decision.secret && secret_on_screen_) {
+    secret_on_screen_ = false;
+    SecureScreen::SetSecretOnScreen(false);
   }
 }
 

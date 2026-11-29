@@ -1024,6 +1024,12 @@ struct ShellHostTestAccess {
   static void SyncSecureScreen(ShellHost& host) { host.SyncSecureScreen(); }
   static bool SecretOnScreen(const ShellHost& host) { return host.secret_on_screen_; }
   static bool SecretLegibleOn(const ShellHost& host) { return host.secret_legible_on_; }
+  static void ResetSecureScreen(ShellHost& host) {
+    host.secret_on_screen_ = false;
+    host.secret_legible_on_ = false;
+    host.state_.pin_gate.active = false;
+  }
+  static void FramePresented(ShellHost& host, bool in_front) { host.NotifyFramePresented(in_front); }
   static bool ChatSlidesIn(const ShellHost& host) { return host.page_enter_pending_id_ == "shell-chat-overlay"; }
 };
 
@@ -1460,18 +1466,27 @@ TEST(LinkPagePasteTest, AnEmptyOrCodelessPasteShowsTheMessageAndAReplyIsKept) {
 
 // P012 — Screen protection: raw = PIN gate or the Account & security page; the recovery phrase on screen ignores the switch.
 TEST(SecureScreenPolicyTest, EveryCombinationOfTheFourInputs) {
-  for (int bits = 0; bits < 16; ++bits) {
-    const bool pin_gate = (bits & 1) != 0;
-    const bool page = (bits & 2) != 0;
-    const bool phrase = (bits & 4) != 0;
-    const bool on = (bits & 8) != 0;
-    const bool raw = pin_gate || page;
-    const bool legible = raw && phrase;
-    const SecureScreenDecision decision = DecideSecureScreen(pin_gate, page, phrase, on);
-    EXPECT_EQ(decision.legible, legible) << "pin=" << pin_gate << " page=" << page << " phrase=" << phrase
-                                         << " on=" << on;
-    EXPECT_EQ(decision.secret, raw && (on || legible))
-        << "pin=" << pin_gate << " page=" << page << " phrase=" << phrase << " on=" << on;
+  struct Row {
+    bool pin_gate, page, phrase, on;
+    bool secret, legible;
+  };
+  // Written out by hand, not computed: pin_gate, page, phrase, on -> secret, legible.
+  constexpr Row kRows[] = {
+      {false, false, false, false, false, false}, {false, false, false, true, false, false},
+      {false, false, true, false, false, false},  {false, false, true, true, false, false},
+      {false, true, false, false, false, false},  {false, true, false, true, true, false},
+      {false, true, true, false, true, true},     {false, true, true, true, true, true},
+      {true, false, false, false, false, false},  {true, false, false, true, true, false},
+      {true, false, true, false, true, true},     {true, false, true, true, true, true},
+      {true, true, false, false, false, false},   {true, true, false, true, true, false},
+      {true, true, true, false, true, true},      {true, true, true, true, true, true},
+  };
+  for (const Row& row : kRows) {
+    const SecureScreenDecision decision = DecideSecureScreen(row.pin_gate, row.page, row.phrase, row.on);
+    EXPECT_EQ(decision.secret, row.secret)
+        << "pin=" << row.pin_gate << " page=" << row.page << " phrase=" << row.phrase << " on=" << row.on;
+    EXPECT_EQ(decision.legible, row.legible)
+        << "pin=" << row.pin_gate << " page=" << row.page << " phrase=" << row.phrase << " on=" << row.on;
   }
 }
 
@@ -1484,11 +1499,14 @@ struct SecureScreenRig {
   bool page = false;
   bool phrase = false;
   SecureScreenRig() {
+    ShellHostTestAccess::ResetSecureScreen(host);
     host.SetSecretPage([this]() { return page; });
     host.SetSecretLegible([this]() { return phrase; });
     host.SetScreenProtectionOn([this]() { return on; });
   }
   void Frame() { ShellHostTestAccess::SyncSecureScreen(host); }
+  /** A frame was drawn and presented (the app in front unless said otherwise). */
+  void Presented(bool in_front = true) { ShellHostTestAccess::FramePresented(host, in_front); }
   bool Secret() const { return ShellHostTestAccess::SecretOnScreen(host); }
   bool Legible() const { return ShellHostTestAccess::SecretLegibleOn(host); }
 };
@@ -1514,6 +1532,7 @@ TEST(SecureScreenHostTest, SwitchOnProtectsThePinGateAndTheAccountPage) {
   EXPECT_TRUE(rig.Secret());
   rig.host.State().pin_gate.active = false;
   rig.Frame();
+  rig.Presented();
   EXPECT_FALSE(rig.Secret());
   rig.page = true;
   rig.Frame();
@@ -1527,6 +1546,7 @@ TEST(SecureScreenHostTest, FlippingTheSwitchWhileStayingOnThePageTakesEffectAtTh
   ASSERT_TRUE(rig.Secret());
   rig.on = false;
   rig.Frame();
+  rig.Presented();
   EXPECT_FALSE(rig.Secret());
   rig.on = true;
   rig.Frame();
@@ -1535,6 +1555,7 @@ TEST(SecureScreenHostTest, FlippingTheSwitchWhileStayingOnThePageTakesEffectAtTh
   rig.page = false;
   rig.on = false;
   rig.Frame();
+  rig.Presented();
   EXPECT_FALSE(rig.Secret());
   rig.on = true;
   rig.Frame();
@@ -1553,8 +1574,87 @@ TEST(SecureScreenHostTest, TheRecoveryPhraseIsProtectedWhateverTheSwitchSaysAndO
   EXPECT_TRUE(rig.Legible());
   rig.phrase = false;
   rig.Frame();
+  rig.Presented();
   EXPECT_FALSE(rig.Secret()) << "back to the switch once the phrase is hidden";
   EXPECT_FALSE(rig.Legible());
+}
+
+// Protection is raised at once but lowered only after a frame without the secret is presented, with the app in front.
+// The platform calls are not observable here: "protected" / "released" read the cached values handed to SecureScreen.
+TEST(SecureScreenHostTest, ProtectionIsNotLoweredWhileTheAppIsAwayEvenIfTheSecretIsGone) {
+  SecureScreenRig rig;
+  rig.on = false;
+  rig.page = true;
+  rig.phrase = true;
+  rig.Frame();
+  ASSERT_TRUE(rig.Secret());
+  ASSERT_TRUE(rig.Legible());
+  rig.phrase = false; // the app switcher opened: the phrase is hidden, but nothing is drawn
+  for (int i = 0; i < 5; ++i) {
+    rig.Frame();
+  }
+  EXPECT_TRUE(rig.Secret());
+  EXPECT_TRUE(rig.Legible());
+  rig.Presented(false);
+  EXPECT_TRUE(rig.Secret()) << "a frame while the app is not in front does not count";
+  EXPECT_TRUE(rig.Legible());
+  rig.Presented(true);
+  EXPECT_FALSE(rig.Secret());
+  EXPECT_FALSE(rig.Legible());
+}
+
+TEST(SecureScreenHostTest, TurningTheSwitchOffOnThePageReleasesAtTheNextPresentedFrame) {
+  SecureScreenRig rig;
+  rig.page = true;
+  rig.Frame();
+  ASSERT_TRUE(rig.Secret());
+  rig.on = false;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+  rig.Presented();
+  EXPECT_FALSE(rig.Secret());
+}
+
+TEST(SecureScreenHostTest, LeavingThePinGateReleasesOnlyAfterAPresentedFrame) {
+  SecureScreenRig rig;
+  rig.host.State().pin_gate.active = true;
+  rig.Frame();
+  ASSERT_TRUE(rig.Secret());
+  rig.host.State().pin_gate.active = false;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+  rig.Presented();
+  EXPECT_FALSE(rig.Secret());
+}
+
+TEST(SecureScreenHostTest, ADecisionThatGoesFalseAndTrueAgainBeforeAFrameNeverReleases) {
+  SecureScreenRig rig;
+  rig.page = true;
+  rig.Frame();
+  ASSERT_TRUE(rig.Secret());
+  rig.page = false;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret()) << "not lowered between the two";
+  rig.page = true;
+  rig.Frame();
+  rig.Presented();
+  EXPECT_TRUE(rig.Secret()) << "the page is up again in the frame that was presented";
+  rig.page = false;
+  rig.Frame();
+  rig.Presented();
+  EXPECT_FALSE(rig.Secret());
+}
+
+TEST(SecureScreenHostTest, ProtectionIsRaisedAtOnceWithoutAFrame) {
+  SecureScreenRig rig;
+  rig.Frame();
+  EXPECT_FALSE(rig.Secret());
+  rig.page = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Secret());
+  rig.phrase = true;
+  rig.Frame();
+  EXPECT_TRUE(rig.Legible());
 }
 
 TEST(SecureScreenHostTest, WithoutASwitchCallbackProtectionStaysOnAsBefore) {
@@ -1590,6 +1690,7 @@ TEST(SecureScreenHostTest, TheStoresPreferenceDrivesTheHostBothWaysThroughTheRea
   prefs.screen_protection = false;
   ASSERT_TRUE(static_cast<bool>(store.SaveProfilePrefs(prefs)));
   ShellHostTestAccess::SyncSecureScreen(host);
+  ShellHostTestAccess::FramePresented(host, true);
   EXPECT_FALSE(ShellHostTestAccess::SecretOnScreen(host));
 
   prefs.screen_protection = true;

@@ -8,6 +8,7 @@
 #include "gui/shell/ShellAiDot.h"
 #include "gui/shell/ShellHomeMascot.h"
 #include "gui/shell/NotificationTapCover.h"
+#include "gui/shell/SecureScreenPolicy.h"
 #include "gui/shell/SafeAreaSettle.h"
 #include "gui/shell/ShellLayoutRml.h"
 #include "gui/shell/ShellStatusbar.h"
@@ -132,6 +133,12 @@ public:
   void Update(ui::Context* context);
   /** Call after ui::Context::Update so RequestNextUpdate is not cleared by it. Arms power-save. */
   void NotifyFrameEnd(ui::Context* context);
+  /**
+   * Call right after a frame was drawn and presented (never for a frame that was skipped). SecureScreen protection is
+   * raised by Update at once but lowered only here, and only with the app in front: until then the window may still
+   * show the secret (app-switcher card, last frame) even though the page state no longer does.
+   */
+  void NotifyFramePresented(bool app_in_front);
 
   ShellState& State() { return state_; }
   const ShellState& State() const { return state_; }
@@ -478,6 +485,7 @@ private:
   AiDotScene AiDotSceneNow() const;
   /** Tells SecureScreen when a secret comes on screen or goes (the PIN gate, the secret page). */
   void SyncSecureScreen();
+  SecureScreenDecision SecureScreenWanted() const;
   /** The AI dot's bound keys (ai_dot_*). */
   void DirtyAiDot();
   /** state_.ai_dot_look from the pref and today; true when it changed. */

@@ -3109,6 +3109,7 @@ void Application::Run() {
     Backend::BeginFrame();
     ctx->Render();
     Backend::PresentFrame();
+    shell_->NotifyFramePresented(true); // desktop only: it draws regardless of focus
   });
 #endif
   while (true) {
@@ -3173,6 +3174,7 @@ void Application::Run() {
       // Our own work ends here. Present can block on vsync or an occluded window, which is not jank.
       const auto draw_done = std::chrono::steady_clock::now();
       Backend::PresentFrame();
+      shell_->NotifyFramePresented(draw_frame); // lowers the secret-screen cover now that a frame without it is out
       if (ui_perf_ && ui_perf_->IsOpen()) {
         ui_perf_->OnFrame(std::chrono::steady_clock::now()); // engine test page: frame-to-frame timing
       }
