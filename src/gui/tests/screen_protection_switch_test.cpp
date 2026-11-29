@@ -5,6 +5,8 @@
 #include "foundation/data/SessionStore.h"
 #include "foundation/data/UserPreferences.h"
 #include "foundation/i18n/LocalizationService.h"
+#include "foundation/platform/Platform.h"
+#include "gui/ProfileSettingsSection.h"
 #include "gui/SettingsController.h"
 #include "gui/SettingsHost.h"
 #include "gui/shell/DataModelHost.h"
@@ -120,6 +122,24 @@ protected:
   bool initialized = false;
   std::filesystem::path dir;
 };
+
+// iOS can only cover the app switcher (SecureScreen_Ios.mm), so its caption must not promise screenshot blocking.
+TEST(ScreenProtectionHintTest, OnlyIosGetsTheAppSwitcherCaption) {
+  EXPECT_TRUE(ScreenProtectionHintIsIos(PlatformKind::IOS));
+  EXPECT_FALSE(ScreenProtectionHintIsIos(PlatformKind::Android));
+  EXPECT_FALSE(ScreenProtectionHintIsIos(PlatformKind::Desktop));
+}
+
+TEST(ScreenProtectionHintTest, BothCaptionsExistInBothLanguages) {
+  for (const char* lang : {"en", "zh-Hans"}) {
+    ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
+    LocalizationService::Instance().SetPreferredLanguage(lang);
+    EXPECT_NE(Tr("settings.security.screen_protection_hint_ios"), "settings.security.screen_protection_hint_ios")
+        << lang;
+    EXPECT_NE(Tr("settings.security.screen_protection_hint_ios"), Tr("settings.security.screen_protection_hint"))
+        << lang;
+  }
+}
 
 TEST_F(ScreenProtectionSwitchTest, ATapFlipsTheValueAndItIsSavedAtOnceWithoutWaitingForTheDebounce) {
   ASSERT_TRUE(store.Snapshot().profile_prefs.screen_protection);

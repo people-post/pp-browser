@@ -41,7 +41,8 @@
             </span>
           </div>
         </div>
-        <p class="text muted settings-help group-foot">{{i18n:settings.security.screen_protection_hint}}</p>
+        <p class="text muted settings-help group-foot" data-if="!screen_protection_hint_ios">{{i18n:settings.security.screen_protection_hint}}</p>
+        <p class="text muted settings-help group-foot" data-if="screen_protection_hint_ios">{{i18n:settings.security.screen_protection_hint_ios}}</p>
         <div class="group-card group-card--pad settings-desktop-only">
           <p class="text muted group-note">{{i18n:settings.security.protection}} <span>{{pin_protection_status}}</span></p>
         </div>

@@ -277,6 +277,8 @@ private:
     ui::String auto_renew_registration = "auto";
     ui::String show_notifications = "on";
     ui::String screen_protection = "on";
+    /** The Screen protection caption is the iPhone / iPad one (app switcher only). */
+    bool screen_protection_hint_ios = false;
     ui::String show_notification_preview = "on";
     ui::String stay_connected = "off";
     /** The "Stay connected" row shows (Android: phones without a push service). */

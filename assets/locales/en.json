@@ -398,6 +398,7 @@
     "settings.security.biometric.enabled": "Turned on",
     "settings.security.screen_protection": "Screen protection",
     "settings.security.screen_protection_hint": "When on, the PIN screen and this page stay out of screenshots, recordings, and screen sharing.",
+    "settings.security.screen_protection_hint_ios": "When on, the PIN screen and this page are hidden in the app switcher. Screenshots on iPhone and iPad still work.",
     "settings.security.tool_permissions": "Assistant tool permissions",
     "settings.security.tool_permissions.none": "None saved",
     "settings.security.tool_permissions.count": "Saved decisions",

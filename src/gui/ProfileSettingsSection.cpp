@@ -14,6 +14,10 @@ void RefreshProfileAvatarGlyph(SettingsUiState& state) {
   state.profile_avatar_tone = glyph.tone;
 }
 
+bool ScreenProtectionHintIsIos(const PlatformKind platform) {
+  return platform == PlatformKind::IOS;
+}
+
 bool ProfileRegisterIsPrimary(bool show_register, const std::string& status_label) {
   return show_register && status_label != "active";
 }

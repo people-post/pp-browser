@@ -3,6 +3,7 @@
 #include "feature/settings/SettingsCommands.h"
 #include "feature/settings/SettingsSectionHandler.h"
 #include "common/PbrCompat.h"
+#include "foundation/platform/Platform.h"
 
 #include <string>
 
@@ -23,6 +24,9 @@ bool ProfileRegisterIsPrimary(bool show_register, const std::string& status_labe
  * except for a card that is not registered (an old date explains nothing there). `status_label` is the raw label.
  */
 std::string ProfileExpiryToShow(const std::string& status_label, const std::string& expires);
+
+/** The Screen protection caption: iOS can only cover the app switcher, so it gets its own, narrower wording. */
+bool ScreenProtectionHintIsIos(PlatformKind platform);
 
 /** Me → Profile section. Identity I/O via SettingsCommands ports — no ConversationsHub. */
 class ProfileSettingsSection : public SettingsSectionHandler {

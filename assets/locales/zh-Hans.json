@@ -395,6 +395,7 @@
     "settings.security.biometric.enabled": "已开启",
     "settings.security.screen_protection": "屏幕保护",
     "settings.security.screen_protection_hint": "打开后，输入 PIN 码和这一页的内容不会出现在截图、录屏和屏幕共享里。",
+    "settings.security.screen_protection_hint_ios": "打开后，切换 App 时会盖住输入 PIN 码的页面和这一页。iPhone 和 iPad 的系统截图不受影响。",
     "settings.security.tool_permissions": "助手工具权限",
     "settings.security.tool_permissions.none": "尚未保存",
     "settings.security.tool_permissions.count": "已保存的决定",
