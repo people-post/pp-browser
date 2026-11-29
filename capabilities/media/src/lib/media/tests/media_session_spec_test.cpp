@@ -522,6 +522,7 @@ TEST_F(MediaSessionSpecTest, StopDoesNotWaitForADecoderTeardown) {
   video.channel_id = mesh::VideoChannel(mesh::kDefaultVideoLevel);
   video.payload = {0, 0, 0, 1, 0x65, 0x88};
   engine_.OnInboundPacket(video);
+  engine_.WaitForVideoDecodeForTest(); // the decoder is made, and decodes, on the engine's decode thread
 
   const auto started = std::chrono::steady_clock::now();
   engine_.Stop();

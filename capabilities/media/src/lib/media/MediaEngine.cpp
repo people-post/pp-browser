@@ -2365,6 +2365,12 @@ struct MediaEngine::Impl {
                          size_t size) {
     std::lock_guard decode(decoder->decode_mu);
     if (!decoder->codec) {
+      {
+        std::lock_guard lock(mutex);
+        if (!active || !StillTheDecoderLocked(stream_id, decoder)) {
+          return; // stopped (or dropped) since the drain looked: no codec to make for it
+        }
+      }
       decoder->codec = make_video_codec(VideoCodecRole::Decoder);
       if (!decoder->codec) {
         ForgetUnmadeDecoder(stream_id, decoder); // the next packet tries again
