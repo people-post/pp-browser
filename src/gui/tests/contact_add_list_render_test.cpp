@@ -6,7 +6,7 @@
 #include "gui/contacts/ContactsController.h"
 #include "gui/contacts/ContactsTickGate.h"
 #include "gui/shell/DataModelHost.h"
-#include "lib/messaging/ContactLocator.h"
+#include "lib/account/ContactLocator.h"
 
 #include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>

@@ -8,7 +8,7 @@ import android.net.Uri;
  * Native methods live in libmain.so.
  */
 public final class PpLinkBridge {
-    /** The scheme of a contact invite (lib/messaging/ContactLocator.h kContactLocatorPrefix). */
+    /** The scheme of a contact invite (lib/account/ContactLocator.h kContactLocatorPrefix). */
     static final String CONTACT_INVITE_SCHEME = "pp-browser-contact-v1";
     /** A group's invite link, pp://join/… (lib/messaging/GroupInviteLink.h kGroupJoinLinkPrefix). */
     static final String GROUP_JOIN_SCHEME = "pp";

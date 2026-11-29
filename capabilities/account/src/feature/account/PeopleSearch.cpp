@@ -1,4 +1,4 @@
-#include "feature/conversations/PeopleSearch.h"
+#include "feature/account/PeopleSearch.h"
 
 #include "common/Utilities.h"
 #include "common/directory/PeopleDiscoveryBlocks.h"

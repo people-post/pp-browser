@@ -1,0 +1,26 @@
+# The account and contact workflows (CR029 move 2c): our account's locker (AccountLockerWorkflow) and profile icon
+# (OwnProfileIconSync); other people's cards and profiles (ContactRefreshWorkflow, ContactCardExchange,
+# ContactProfileRefresh) and the directory search (PeopleSearch). The conversations hub owns them and fills their ports.
+pp_browser_add_feature_library(pp_feature_account
+  SOURCES
+    AccountLockerWorkflow.cpp
+    ContactCardExchange.cpp
+    ContactProfileRefresh.cpp
+    ContactRefreshWorkflow.cpp
+    OwnProfileIconSync.cpp
+    PeopleSearch.cpp
+  PUBLIC_LIBS
+    pp_lib_account
+    pp_delivery_common
+    pp_domain_peers
+    pp_lib_net
+    pp_lib_people
+    pp_foundation_crypto
+    pp_foundation_error
+    pp_foundation_runtime_core
+    pp_foundation_runtime
+    CURL::libcurl)
+
+if(PP_BROWSER_BUILD_TESTS)
+  add_subdirectory(tests)
+endif()

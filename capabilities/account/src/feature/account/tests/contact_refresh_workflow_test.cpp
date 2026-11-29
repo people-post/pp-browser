@@ -1,8 +1,8 @@
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactRefreshWorkflow.h"
 
 #include "common/directory/DirectoryJson.h"
 
-#include "lib/messaging/tests/TestAccount.h"
+#include "lib/people/tests/TestAccount.h"
 #include "lib/people/AccountCard.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/testing/InMemoryPeerCards.h"

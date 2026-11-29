@@ -5,7 +5,7 @@
 #include "foundation/product/DevTools.h"
 #include "common/ContactLimits.h"
 
-#include "lib/messaging/ContactLocator.h"
+#include "lib/account/ContactLocator.h"
 
 #include "gui/BadgeAggregator.h"
 #include "foundation/crypto/CryptoUtil.h"

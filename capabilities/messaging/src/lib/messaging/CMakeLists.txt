@@ -41,7 +41,6 @@ pp_browser_add_lib_library(pp_lib_messaging
     CardAsk.cpp
     CardAskGate.cpp
     PeerUpdateMarks.cpp
-    ContactLocator.cpp
     TranscriptBodyCodec.cpp
     TranscriptAssembly.cpp
     TranscriptCipher.cpp
