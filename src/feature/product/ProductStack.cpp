@@ -14,7 +14,8 @@
 
 namespace pbr {
 
-ProductStack::ProductStack() : hub_(std::make_unique<ConversationsHub>()), calls_(mesh_), broadcast_(*hub_, mesh_) {
+ProductStack::ProductStack()
+    : hub_(std::make_unique<ConversationsHub>()), calls_(mesh_, *this), broadcast_(*hub_, mesh_, *this) {
   // What the attachment cache asks of the OS: the platform's (quarantine mark, video posters).
   SetAttachmentPlatform({
       .mark_downloaded = [](const std::string& path) { return os::MarkFileAsDownloaded(path); },
@@ -31,8 +32,6 @@ ProductStack::ProductStack() : hub_(std::make_unique<ConversationsHub>()), calls
   hub_->SetMeshOwner(&mesh_);
   hub_->SetHost({.mobile = Platform::IsMobile(), .desktop = Platform::IsDesktop()});
   // The hub's backend defaults are set by Bootstrap::Run, after the backend is latched (a constructor runs before it).
-  hub_->SetStorage(&OpenSqliteProfileStores);
-  hub_->SetContentStorage(&OpenSqliteObjectIndex);
   // G022: a group invite made during a call reaches us from someone we are in that call with (calls' to say).
   hub_->SetInLiveCallQuery([this](const std::string& call_id, const std::string& inviter) {
     return calls_.InLiveCallWith(call_id, inviter);
@@ -43,8 +42,32 @@ ProductStack::ProductStack() : hub_(std::make_unique<ConversationsHub>()), calls
 }
 
 ProductStack::~ProductStack() {
-  hub_->Shutdown();
+  CloseProfile();
   hub_->ClearParticipants();
+}
+
+Roe<void> ProductStack::OpenProfile(const HubSettings& settings, const std::string& profile_data_dir) {
+  if (hub_->IsInitialized()) {
+    return {};
+  }
+  // The app's storage (CR024): the profile database and its stores, the content index beside it.
+  auto opened =
+      ProfileData::Open({.open_stores = &OpenSqliteProfileStores, .open_content_index = &OpenSqliteObjectIndex},
+                        profile_data_dir, settings.backend_id);
+  if (!opened) {
+    return opened.error();
+  }
+  // One a failed Initialize left open goes now, the new one opened first (the hub's order when it opened them).
+  profile_ = std::move(*opened);
+  return hub_->Initialize(settings, *profile_);
+}
+
+void ProductStack::CloseProfile() {
+  if (!hub_->IsInitialized()) {
+    return;
+  }
+  hub_->Shutdown(); // lets go of the profile's stores (and the participants of theirs)
+  profile_.reset(); // closes them, in the order the hub let go of them
 }
 
 void ProductStack::BindFacade(ConversationsFacade& facade) {

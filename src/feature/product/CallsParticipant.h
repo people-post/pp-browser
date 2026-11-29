@@ -11,15 +11,21 @@
 
 namespace pbr {
 
+class ProductStack;
+
 /**
  * Calls riding the hub: owns the call stack and drives it from the hub's lifecycle. The call
  * stack is built when a messaging stack is (never on Amp attach: that would abandon a call
- * already ringing over the relay) and borrows the hub's stores, delivery and mesh objects.
+ * already ringing over the relay) and borrows the profile's stores (the session's), the hub's delivery and the mesh
+ * objects.
  */
 class CallsParticipant : public HubParticipant {
 public:
-  /** `mesh` lends the neutral mesh objects (reach, the media relay client); it outlives the participant. */
-  explicit CallsParticipant(ProductMesh& mesh) : mesh_(mesh) {}
+  /**
+   * `mesh` lends the neutral mesh objects (reach, the media relay client); `session` the profile's stores and data
+   * objects (ProductStack::Profile). Both outlive the participant.
+   */
+  CallsParticipant(ProductMesh& mesh, ProductStack& session) : mesh_(mesh), session_(session) {}
   CallStack& Stack() { return stack_; }
   /** Whether the active local call is this thread's (origin / peer / group). UI thread. */
   bool ThreadInActiveCall(const Thread& thread);
@@ -49,6 +55,7 @@ public:
 
 private:
   ProductMesh& mesh_;
+  ProductStack& session_;
   CallStack stack_;
 };
 

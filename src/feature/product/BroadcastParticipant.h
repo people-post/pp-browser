@@ -16,6 +16,8 @@
 
 namespace pbr {
 
+class ProductStack;
+
 /**
  * Live broadcast riding the hub (sibling of calls, media-client-layers L013). Owns:
  * - the broadcast services (announce feed, publisher, notifications, ticket server) for as long as
@@ -26,8 +28,12 @@ namespace pbr {
  */
 class BroadcastParticipant : public HubParticipant {
 public:
-  /** `mesh` lends the neutral mesh objects (the media relay client, the reach lane); it outlives the participant. */
-  BroadcastParticipant(ConversationsHub& hub, ProductMesh& mesh);
+  /**
+   * `mesh` lends the neutral mesh objects (the media relay client, the reach lane); `session` the profile's stores and
+   * data objects (ProductStack::Profile: the identity, the address book, the thread store). Both outlive the
+   * participant.
+   */
+  BroadcastParticipant(ConversationsHub& hub, ProductMesh& mesh, ProductStack& session);
   ~BroadcastParticipant() override;
 
   /** Null while the mesh is down or media_relay is not wired. */
@@ -70,6 +76,7 @@ private:
 
   ConversationsHub& hub_;
   ProductMesh& mesh_;
+  ProductStack& session_;
   std::unique_ptr<BroadcastServices> services_;
   // Borrows the services: declared after them, goes first.
   std::unique_ptr<BroadcastHub> broadcast_;

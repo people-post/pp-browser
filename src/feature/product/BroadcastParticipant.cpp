@@ -10,6 +10,7 @@
 #include "lib/people/PeerDisplayLabel.h"
 #include "feature/broadcast/AmpBroadcastTransport.h"
 #include "feature/conversations/ConversationsHub.h"
+#include "feature/product/ProductStack.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Logger.h"
 
@@ -32,7 +33,8 @@ Roe<void> Unavailable() {
 
 } // namespace
 
-BroadcastParticipant::BroadcastParticipant(ConversationsHub& hub, ProductMesh& mesh) : hub_(hub), mesh_(mesh) {}
+BroadcastParticipant::BroadcastParticipant(ConversationsHub& hub, ProductMesh& mesh, ProductStack& session)
+    : hub_(hub), mesh_(mesh), session_(session) {}
 
 BroadcastParticipant::~BroadcastParticipant() {
   Reset();
@@ -42,14 +44,15 @@ void BroadcastParticipant::SetOnChanged(std::function<void()> callback) {
   on_changed_ = std::move(callback);
 }
 
-/** A publisher's device key: ours, or the one pinned / learned for its peer id. */
-static std::optional<std::vector<uint8_t>> PublisherKey(ConversationsHub& hub, const std::string& peer_id) {
+/** A publisher's device key: ours (the profile's identity), or the one pinned / learned for its peer id (the hub's). */
+static std::optional<std::vector<uint8_t>> PublisherKey(IdentityStore& identity, ConversationsHub& hub,
+                                                        const std::string& peer_id) {
   std::string local_peer_id;
   std::vector<uint8_t> local_pk;
-  if (auto local = hub.Identity().Get()) {
+  if (auto local = identity.Get()) {
     local_peer_id = local->peer_id;
   }
-  if (auto pk = hub.Identity().GetDeviceMlDsaPublicKey()) {
+  if (auto pk = identity.GetDeviceMlDsaPublicKey()) {
     local_pk = *pk;
   }
   return ResolvePeerAnnouncePublisherKey(
@@ -74,12 +77,17 @@ void BroadcastParticipant::OnMeshServicesStarted(ConversationsHub& hub) {
       if (!deps.io.post_worker) {
         deps.io.post_worker = [](std::function<void()> task) { AppRuntime::PostWorkerNormal(std::move(task)); };
       }
-      deps.publisher_key = [&hub](const std::string& peer_id) { return PublisherKey(hub, peer_id); };
-      if (auto local = hub.Identity().Get()) {
+      // The profile's identity (the session's): open while the services are (they go when the mesh stops, before the
+      // profile closes).
+      IdentityStore& identity = *session_.Profile()->identity;
+      deps.publisher_key = [&identity, &hub](const std::string& peer_id) {
+        return PublisherKey(identity, hub, peer_id);
+      };
+      if (auto local = identity.Get()) {
         deps.local_peer_id = local->peer_id;
       }
-      deps.device_secret = [&hub]() -> std::optional<std::vector<uint8_t>> {
-        if (auto sk = hub.Identity().GetDeviceMlDsaPrivateKey()) {
+      deps.device_secret = [&identity]() -> std::optional<std::vector<uint8_t>> {
+        if (auto sk = identity.GetDeviceMlDsaPrivateKey()) {
           return *sk;
         }
         return std::nullopt;
@@ -122,7 +130,9 @@ void BroadcastParticipant::Rebuild(ConversationsHub& hub) {
   deps.io = chat->io;
   deps.relay = mesh_.MediaRelay().RelayAttachPorts();
   deps.lane = mesh_.Connectivity().Lane();
-  deps.publisher_key = [&hub](const std::string& peer_id) { return PublisherKey(hub, peer_id); };
+  // The profile's identity (the session's): open while the broadcast hub is (it goes when the mesh stops or detaches).
+  IdentityStore& identity = *session_.Profile()->identity;
+  deps.publisher_key = [&identity, &hub](const std::string& peer_id) { return PublisherKey(identity, hub, peer_id); };
   deps.put_program_key = [services](const std::string& program_id, const std::string& join_handle,
                                     BroadcastProgramKey key) {
     AmpBroadcastTransport::LiveProgramKey live;
@@ -173,9 +183,13 @@ struct ReplyPeer {
   std::string title;
 };
 
-ReplyPeer FindReplyPeer(ConversationsHub& hub, const std::string& tip_peer_id) {
+/** `contacts`: the profile's address book; none (no profile open): no contact is found. */
+ReplyPeer FindReplyPeer(ContactsStore* contacts, ConversationsHub& hub, const std::string& tip_peer_id) {
   ReplyPeer peer{{}, {}, tip_peer_id};
-  if (auto found = hub.Contacts().FindByIdentity(tip_peer_id, mesh::ContactIdKind::PeerId); found && *found) {
+  if (!contacts) {
+    return peer;
+  }
+  if (auto found = contacts->FindByIdentity(tip_peer_id, mesh::ContactIdKind::PeerId); found && *found) {
     const Contact& contact = **found;
     peer.contact_id = contact.id;
     peer.account_id = PrimaryIdOfKind(contact, mesh::ContactIdKind::Account);
@@ -190,13 +204,14 @@ ReplyPeer FindReplyPeer(ConversationsHub& hub, const std::string& tip_peer_id) {
   return peer;
 }
 
-Roe<ThreadMessage> SendReplyDm(ConversationsHub& hub, const DirectChatTarget& target, const std::string& contact_id,
-                               const std::string& title, const std::string& text) {
+/** `threads`: the profile's thread store; none (no profile open): messaging is not up either. */
+Roe<ThreadMessage> SendReplyDm(IThreadStore* threads, ConversationsHub& hub, const DirectChatTarget& target,
+                               const std::string& contact_id, const std::string& title, const std::string& text) {
   auto* messaging = hub.MeshMessagingOrNull();
-  if (!messaging) {
+  if (!messaging || !threads) {
     return Error("Messaging not ready");
   }
-  auto thread = hub.Store().FindOrCreateDirectThread(target, contact_id, title);
+  auto thread = threads->FindOrCreateDirectThread(target, contact_id, title);
   if (!thread) {
     return thread.error();
   }
@@ -214,12 +229,14 @@ Roe<ThreadMessage> BroadcastParticipant::ReplyToAnnouncePublisher(const std::str
   if (text.empty()) {
     return Error("Empty announce reply");
   }
-  const ReplyPeer peer = FindReplyPeer(hub_, tip_peer_id);
+  ProfileData* profile = session_.Profile();
+  const ReplyPeer peer = FindReplyPeer(profile ? profile->contacts.get() : nullptr, hub_, tip_peer_id);
   auto plan = PlanAnnounceDmReply(tip_peer_id, peer.contact_id, peer.account_id, peer.title);
   if (!plan) {
     return plan.error();
   }
-  return SendReplyDm(hub_, plan->target, plan->contact_id, plan->thread_title, text);
+  return SendReplyDm(profile ? profile->threads.get() : nullptr, hub_, plan->target, plan->contact_id,
+                     plan->thread_title, text);
 }
 
 Roe<ThreadMessage> BroadcastParticipant::ReplyToAnnounceOverlay(const std::string& tip_peer_id,
@@ -231,13 +248,15 @@ Roe<ThreadMessage> BroadcastParticipant::ReplyToAnnounceOverlay(const std::strin
   if (join_handle.empty() || viewer_msg_id.empty() || text.empty()) {
     return Error("Overlay reply requires join_handle, viewer_msg_id, and text");
   }
-  const ReplyPeer peer = FindReplyPeer(hub_, tip_peer_id);
+  ProfileData* profile = session_.Profile();
+  const ReplyPeer peer = FindReplyPeer(profile ? profile->contacts.get() : nullptr, hub_, tip_peer_id);
   auto plan = PlanAnnounceOverlayReply(tip_peer_id, peer.contact_id, peer.account_id, peer.title, join_handle, text,
                                        viewer_msg_id);
   if (!plan) {
     return plan.error();
   }
-  return SendReplyDm(hub_, plan->dm.target, plan->dm.contact_id, plan->dm.thread_title, plan->message_body);
+  return SendReplyDm(profile ? profile->threads.get() : nullptr, hub_, plan->dm.target, plan->dm.contact_id,
+                     plan->dm.thread_title, plan->message_body);
 }
 
 void BroadcastParticipant::WatchLive(const PeerAnnounceTip& tip, std::function<void(Roe<void>)> on_done) {
