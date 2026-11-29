@@ -212,7 +212,8 @@ public:
   /**
    * Core inbox/AI on the profile's stores — profile vault unlock is separate (ProfileSecretsEngine). `profile`: opened
    * by the app's profile session (ProfileData::Open, then its runtimes' profile part: SessionRuntimes::OpenProfile),
-   * borrowed until Shutdown; both must outlive Shutdown.
+   * borrowed until Shutdown; both must outlive Shutdown. When it fails (the listener refused the stores) the profile's
+   * stores stay borrowed, but what it opened of the runtimes is closed again and the identity let go of.
    */
   Roe<void> Initialize(const HubSettings& settings, ProfileData& profile);
   /** Lets go of the profile's stores and the runtimes' profile part (the session closes them after this). */
@@ -888,6 +889,11 @@ private:
   static constexpr int64_t kRelayGrantSweepIntervalMs = 6LL * 60 * 60 * 1000;
   /** Initialize's step: our relays (relays_.Open: the pins, My relays), then our other relays' registrations. */
   void OpenOurRelays(const HubSettings& settings);
+  /**
+   * Initialize failed (a listener refused the stores): what it opened of the runtimes closes, in Shutdown's order, and
+   * the identity is let go of, so nothing of the runtimes holds the profile's identity until the next Initialize.
+   */
+  void CloseRuntimesOfAFailedInitialize();
   /** RelayAccess' ports: what of the hub (the pins settled, messaging up) it reads, and the account's registrations. */
   RelayAccess::Ports RelayAccessPorts();
   /** ProviderRegistrations' ports: what of the hub (our card, the identity, messaging up, the locker) it reads. */
