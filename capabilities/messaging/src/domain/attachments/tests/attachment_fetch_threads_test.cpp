@@ -161,7 +161,7 @@ protected:
     workflow_.SetSuppressionStore(suppression_.get());
     ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
     workflow_.SetDiskUsageProvider([] { return uint64_t{0}; });
-    workflow_.SetOnChanged([this]() { ++changed_; });
+    workflow_.SetOnChanged([this](const AttachmentFetchWorkflow::Change&) { ++changed_; });
     AppRuntime::SetUIWakeCallback([this]() { ++ui_posts_; }); // called by every PostUI that is not dropped
 
     server_.SetHandler([this](const ScriptedHttpServer::Request& request) {

@@ -5,6 +5,7 @@
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/chat/DownloadRings.h"
 #include "gui/chat/TranscriptRml.h"
+#include "lib/ai/StructuredTextParser.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/messaging/TranscriptAssembly.h"
 
@@ -72,7 +73,7 @@ TEST(DownloadRingMarkup, ADownloadingPictureShowsTheRingAtItsPercentAndTapCancel
   EXPECT_TRUE(Has(rml, "decorator: conic-gradient(white 0%, white 37%, transparent 37%)"));
   EXPECT_TRUE(Has(rml, ">37%</p>")) << "a picture's percent sits under the disc";
   EXPECT_TRUE(Has(rml, "data-event-click=\"cancel_attachment_download('m1')\""));
-  EXPECT_TRUE(Has(rml, "title=\"chat.attachment.cancel_download\""));
+  EXPECT_TRUE(Has(rml, "title=\"" + StructuredTextParser::EscapeText(Tr("chat.attachment.cancel_download")) + "\""));
   EXPECT_TRUE(Has(rml, "id=\"m1-t|0101-dl-ring\"")) << "both the message and the attachment in the id";
   EXPECT_TRUE(Has(rml, "id=\"m1-t|0101-dl-percent\""));
   EXPECT_FALSE(Has(rml, "chat.attachment.downloading")) << "the text line is gone";
@@ -101,18 +102,16 @@ TEST(DownloadRingMarkup, TheDownloadFailedAndTooLargeCardsAreUnchanged) {
       "class=\"heading-3\">photo.jpg</h3><p class=\"text muted\">48 KB</p>";
   const TranscriptRow row = Att("m1", "photo.jpg", "image/jpeg", 50000);
   const std::string clock = "</div>"; // no time on the message: no clock line
-  EXPECT_EQ(Render(row, State::Pending),
-            head +
-                "<button class=\"chat-suggestion\" type=\"button\" "
-                "data-event-click=\"download_attachment('m1')\">chat.attachment.download</button>" +
-                clock);
-  EXPECT_EQ(Render(row, State::Failed),
-            head +
-                "<p class=\"text muted\">chat.attachment.download_failed</p><button class=\"chat-suggestion\" "
-                "type=\"button\" data-event-click=\"retry_attachment('m1')\">chat.attachment.retry</button>" +
-                clock);
+  EXPECT_EQ(Render(row, State::Pending), head +
+                                             "<button class=\"chat-suggestion\" type=\"button\" "
+                                             "data-event-click=\"download_attachment('m1')\">" +
+                                             Tr("chat.attachment.download") + "</button>" + clock);
+  EXPECT_EQ(Render(row, State::Failed), head + "<p class=\"text muted\">" + Tr("chat.attachment.download_failed") +
+                                            "</p><button class=\"chat-suggestion\" "
+                                            "type=\"button\" data-event-click=\"retry_attachment('m1')\">" +
+                                            Tr("chat.attachment.retry") + "</button>" + clock);
   EXPECT_EQ(Render(row, State::TooLarge),
-            head + "<p class=\"text muted\">chat.attachment.too_large_receive</p>" + clock);
+            head + "<p class=\"text muted\">" + Tr("chat.attachment.too_large_receive") + "</p>" + clock);
 }
 
 // --- The ring in a real document -------------------------------------------------------------------------------------

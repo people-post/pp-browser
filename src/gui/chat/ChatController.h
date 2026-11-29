@@ -20,6 +20,7 @@
 #include "foundation/runtime/BackgroundActivity.h"
 #include "gui/chat/AttachmentPreparing.h"
 #include "gui/chat/CameraCaptureFlow.h"
+#include "gui/chat/DownloadRings.h"
 #include "gui/chat/OutgoingAttachmentPrep.h"
 #include "gui/chat/PendingUploadRows.h"
 #include "gui/chat/PictureSendController.h"
@@ -1134,9 +1135,13 @@ private:
   bool vault_locked_seen_ = false;
   /** B203: previews arriving are drawn into their rows at most every 250 ms, only the picture clips replaced. */
   PreviewRedrawBatcher preview_batcher_;
+  /** The download rings of the open chat: progress redraws them in place; after a full sync the drawn ones are redrawn. */
+  DownloadRings download_rings_;
   std::unordered_set<std::string> previews_failed_;
   void OnChatPreviewDone(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made);
   void RedrawPreviews();
+  /** Download percents moved (JobKeyFor key -> percent): the rings of those keys in the open chat are redrawn. */
+  void DrawDownloadProgress(const std::map<std::string, int>& percents);
   /** chat.previews: the open's placeholders until their previews are drawn (or the chat is left). */
   ChatPreviewsProbe previews_probe_;
   void FinishPreviewsProbe();

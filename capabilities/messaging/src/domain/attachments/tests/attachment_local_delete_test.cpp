@@ -653,7 +653,7 @@ TEST_F(AttachmentLocalDeleteTest, LockedDuringAGridThumbnailTheUnlockMakesIt) {
   }});
   int changes = 0;
   std::vector<std::string> ready;
-  workflow_->SetOnChanged([&] { ++changes; });
+  workflow_->SetOnChanged([&](const AttachmentFetchWorkflow::Change&) { ++changes; });
   workflow_->SetOnGridThumbnailReady([&](const std::string& thread_id, const std::vector<uint8_t>& hash) {
     ready.push_back(thread_id + "|" + AttachmentHashHex(hash));
   });

@@ -23,6 +23,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -39,7 +40,17 @@ public:
   /** TooLarge: the declared size is above AttachmentLimits::max_receive_bytes; it is never downloaded. */
   enum class DownloadState { Ready, Pending, Downloading, Failed, TooLarge };
 
-  using ChangedCallback = std::function<void()>;
+  /**
+   * What a change notification tells. `progress_only`: nothing but download percents moved since the last one
+   * (`progress` has them: JobKeyFor key -> latest percent, -1 waiting). Otherwise a download began, ended, failed,
+   * moved or was cancelled (a state change; `progress` is then not to be used).
+   */
+  struct Change {
+    bool progress_only = false;
+    std::map<std::string, int> progress;
+  };
+  /** Called on the UI thread; notifications that wait are merged (union of keys, latest percent, any state change wins). */
+  using ChangedCallback = std::function<void(const Change&)>;
   using GridThumbnailCallback =
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)>;
   /** A chat picture's preview (RequestChatPreview) is done: `made` true when it exists, false when it cannot be made. */
@@ -258,6 +269,8 @@ public:
   DownloadState StateFor(const std::string& thread_id, const ContentRef& fields) const;
   /** Percent (0..100) of a download in progress; -1 when none is running or its size is not yet known. */
   int ProgressPercent(const std::string& thread_id, const std::vector<uint8_t>& content_hash) const;
+  /** The same by JobKeyFor's key. */
+  int ProgressPercentForKey(const std::string& key) const;
   /** Test hook / UI: record a download's percent (notifies the transcript when it changes). */
   void SetProgress(const std::string& key, int percent);
   std::string JobKeyFor(const std::string& thread_id, const std::vector<uint8_t>& content_hash) const {
@@ -319,7 +332,12 @@ private:
   /** Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. */
   void CancelJobsLocked(const std::function<bool(const std::string& key)>& matches);
   void MarkPending(const std::string& key);
+  /** A state change (a download began, ended, failed, moved or was cancelled; a card to draw again). */
   void NotifyChanged();
+  /** Only `key`'s percent moved. */
+  void NotifyProgress(const std::string& key, int percent);
+  /** Records what is to be told (`state`, or `key` at `percent`) and posts the one task that tells it. */
+  void PostChange(bool state, const std::string& key, int percent);
   void NotifyGridThumbnailReady(const std::string& thread_id, const std::vector<uint8_t>& content_hash);
   void NotifyChatPreviewDone(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made);
   /**
@@ -409,6 +427,10 @@ private:
   struct ChangePost {
     std::atomic<bool> posted{false};
     int64_t at_ms = 0;
+    /** What the waiting task is to tell (under `mu`, a leaf lock): a state change seen, and the percents that moved. */
+    std::mutex mu;
+    bool state = false;
+    std::map<std::string, int> progress;
   };
   std::shared_ptr<ChangePost> change_post_ = std::make_shared<ChangePost>();
   LargeTransferLane* lane_ = nullptr;

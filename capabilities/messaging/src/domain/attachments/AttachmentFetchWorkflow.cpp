@@ -1062,13 +1062,17 @@ void AttachmentFetchWorkflow::SetProgress(const std::string& key, const int perc
     last_progress_notify_ms_ = now_ms;
     progress.told = percent;
   }
-  NotifyChanged();
+  NotifyProgress(key, percent);
 }
 
 int AttachmentFetchWorkflow::ProgressPercent(const std::string& thread_id,
                                              const std::vector<uint8_t>& content_hash) const {
+  return ProgressPercentForKey(JobKey(thread_id, content_hash));
+}
+
+int AttachmentFetchWorkflow::ProgressPercentForKey(const std::string& key) const {
   std::lock_guard lock(mutex_);
-  const auto found = progress_.find(JobKey(thread_id, content_hash));
+  const auto found = progress_.find(key);
   return found == progress_.end() ? -1 : found->second.latest;
 }
 
@@ -1116,10 +1120,26 @@ void AttachmentFetchWorkflow::MarkPending(const std::string& key) {
 }
 
 void AttachmentFetchWorkflow::NotifyChanged() {
+  PostChange(/*state=*/true, {}, 0);
+}
+
+void AttachmentFetchWorkflow::NotifyProgress(const std::string& key, const int percent) {
+  PostChange(/*state=*/false, key, percent);
+}
+
+void AttachmentFetchWorkflow::PostChange(const bool state, const std::string& key, const int percent) {
   // No runtime (start-up, quit): no post. The caller may be the mesh pump with the mesh's io lock (a peer answer's
   // "not ready" end), and a post wakes the UI event loop (B248's lock class). The flag is left alone.
   if (!on_changed_ || !AppRuntime::IsRunning()) {
     return;
+  }
+  {
+    std::lock_guard lock(change_post_->mu);
+    if (state) {
+      change_post_->state = true;
+    } else {
+      change_post_->progress[key] = percent; // the latest percent of each key
+    }
   }
   {
     std::lock_guard lock(mutex_);
@@ -1134,8 +1154,20 @@ void AttachmentFetchWorkflow::NotifyChanged() {
   }
   AppRuntime::PostUI([cb = on_changed_, post = change_post_]() {
     post->posted.store(false); // first: a change while the callback reads the state posts one more
+    AttachmentFetchWorkflow::Change change;
+    bool state = false;
+    {
+      std::lock_guard lock(post->mu);
+      state = post->state;
+      change.progress.swap(post->progress);
+      post->state = false;
+    }
+    if (!state && change.progress.empty()) {
+      return; // an earlier task told it already (the change came while it ran)
+    }
+    change.progress_only = !state;
     if (cb) {
-      cb();
+      cb(change);
     }
   });
 }

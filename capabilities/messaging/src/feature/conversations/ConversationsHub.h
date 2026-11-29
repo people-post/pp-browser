@@ -86,6 +86,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -476,6 +477,13 @@ public:
   /** Me → Storage: the thumbnail of a grid cell (RequestGridThumbnail) was made. Called on the UI thread. */
   void SetOnGridThumbnailReady(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)> callback);
+  /**
+   * The chat: download percents moved and nothing else did (JobKeyFor key -> percent, -1 waiting). Called on the UI
+   * thread instead of the messages-changed callback.
+   */
+  void SetOnAttachmentProgress(std::function<void(const std::map<std::string, int>& percents)> callback);
+  /** The percent of the download with JobKeyFor's `key` now (-1: waiting or none). */
+  int AttachmentProgressForKey(const std::string& key) const;
   /** The chat: a picture's preview was made (`made`) or cannot be made. Called on the UI thread. */
   void SetOnChatPreviewDone(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback);
@@ -1032,6 +1040,7 @@ private:
   std::mutex storage_callbacks_mu_;
   std::function<void()> on_stored_attachments_changed_;
   std::atomic<bool> attachment_change_pending_{false};
+  std::function<void(const std::map<std::string, int>& percents)> on_attachment_progress_;
   std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)> on_grid_thumbnail_ready_;
   std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)>
       on_chat_preview_done_;

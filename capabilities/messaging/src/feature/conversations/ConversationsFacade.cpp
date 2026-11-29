@@ -1275,6 +1275,15 @@ void ConversationsFacade::SetOnChatPreviewDone(
   hub_.SetOnChatPreviewDone(std::move(callback));
 }
 
+void ConversationsFacade::SetOnAttachmentProgress(
+    std::function<void(const std::map<std::string, int>& percents)> callback) {
+  hub_.SetOnAttachmentProgress(std::move(callback));
+}
+
+int ConversationsFacade::AttachmentProgressForKey(const std::string& key) const {
+  return hub_.AttachmentProgressForKey(key);
+}
+
 bool ConversationsFacade::TakeAttachmentChange() {
   return hub_.TakeAttachmentChange();
 }

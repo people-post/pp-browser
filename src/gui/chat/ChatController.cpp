@@ -1093,6 +1093,13 @@ void ChatController::BindConversationsFacade(ConversationsFacade* facade) {
     facade_->SetOnRelayRegistrationSignal(
         [this](const RelayRegistrationSignal signal) { OnRelayRegistrationSignal(signal); });
     // A picture's preview came (or cannot come): only the rows showing its placeholder are redrawn (B203).
+    // Download percents moved: only the rings of those downloads are redrawn (no rows built, no store read).
+    facade_->SetOnAttachmentProgress(
+        [this, alive = std::weak_ptr<int>(chat_window_alive_)](const std::map<std::string, int>& percents) {
+          if (alive.lock()) {
+            DrawDownloadProgress(percents);
+          }
+        });
     facade_->SetOnChatPreviewDone([this, alive = std::weak_ptr<int>(chat_window_alive_)](
                                       const std::string& thread_id, const std::vector<uint8_t>& hash, const bool made) {
       if (alive.lock()) {
@@ -5577,7 +5584,8 @@ void ChatController::SyncDisplayFromThread() {
     // chat.previews: from the open (the sync started then) until the placeholders drawn now have their previews.
     previews_probe_.Start(PicturePlaceholderHashes(chat_.messages), sync_started, UiFrameStats::SlowFrames());
   }
-  SyncPictureTextures(); // rows gone (deleted, another chat, trimmed): their pictures' textures go
+  SyncPictureTextures();          // rows gone (deleted, another chat, trimmed): their pictures' textures go
+  download_rings_.FullSyncDone(); // rings drawn directly since the last sync are drawn again after the layout
   if (sync_ms >= kSlowDisplaySyncMs) {
     ChatSyncSlowLine({.ms = static_cast<int64_t>(sync_ms),
                       .backfill_ms = backfill_ms,
@@ -8350,6 +8358,13 @@ void ChatController::RedrawPreviews() {
   }
 }
 
+void ChatController::DrawDownloadProgress(const std::map<std::string, int>& percents) {
+  if (!messaging_ready_ || !ChatShowing() || !context_ || context_->GetNumDocuments() == 0) {
+    return; // not showing: the rows are drawn from the true state when the chat is shown
+  }
+  (void)download_rings_.Apply(context_->GetDocument(0), percents);
+}
+
 void ChatController::FinishPreviewsProbe() {
   if (!previews_probe_.Active()) {
     return;
@@ -8441,6 +8456,11 @@ void ChatController::AfterLayout() {
     if (ui::Element* el = context_->GetDocument(0)->GetElementById(id)) {
       el->Focus();
     }
+  }
+  if (download_rings_.RedrawDue() && facade_ && context_ && context_->GetNumDocuments() > 0) {
+    // The rows of the sync before this layout are on the screen: the rings drawn directly show the true value again.
+    download_rings_.Redraw(context_->GetDocument(0),
+                           [this](const std::string& key) { return facade_->AttachmentProgressForKey(key); });
   }
   SyncComposerOverlay();
   scroller_.ApplyPolicy();

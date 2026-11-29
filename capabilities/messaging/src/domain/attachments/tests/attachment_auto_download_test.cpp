@@ -493,7 +493,7 @@ TEST_F(AutoDownloadByNetworkTest, ASoundFilesTagsAreReadOnceOnAWorkerAndForgotte
     out << "not really a sound file";
   }
   std::atomic<int> changed{0};
-  workflow_.SetOnChanged([&changed]() { ++changed; });
+  workflow_.SetOnChanged([&changed](const AttachmentFetchWorkflow::Change&) { ++changed; });
   EXPECT_FALSE(workflow_.AudioTags("t1", hash).has_value()) << "nothing read yet";
   workflow_.RequestAudioTags("t1", hash, view.string());
   workflow_.RequestAudioTags("t1", hash, view.string()); // a re-render while it is being read

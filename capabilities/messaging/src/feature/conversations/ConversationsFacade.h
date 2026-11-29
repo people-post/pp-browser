@@ -459,6 +459,10 @@ public:
    */
   void SetOnChatPreviewDone(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback);
+  /** Download percents moved and nothing else (see ConversationsHub::SetOnAttachmentProgress). UI thread. */
+  void SetOnAttachmentProgress(std::function<void(const std::map<std::string, int>& percents)> callback);
+  /** The percent of the download with the key (AttachmentFetchWorkflow::JobKeyFor) now; -1 when waiting or none. */
+  int AttachmentProgressForKey(const std::string& key) const;
   /** True once after an attachment download changed state since the last call (chat.sync_slow's `cause`). */
   bool TakeAttachmentChange();
   /** The chat page was left: its preview requests not started yet are dropped. */

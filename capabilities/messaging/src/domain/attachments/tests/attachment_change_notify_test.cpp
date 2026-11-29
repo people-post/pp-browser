@@ -45,8 +45,9 @@ protected:
     ASSERT_TRUE(workflow_.SetDek(ByteVector(kDataEncryptionKeySize, 0x41)));
     workflow_.SetDiskUsageProvider([] { return uint64_t{0}; });
     workflow_.SetClockForTest([this]() { return now_ms_.load(); });
-    workflow_.SetOnChanged([this]() {
+    workflow_.SetOnChanged([this](const AttachmentFetchWorkflow::Change& change) {
       ++changed_;
+      told_.push_back(change);
       if (on_changed_) {
         on_changed_();
       }
@@ -109,6 +110,8 @@ protected:
   std::filesystem::path dir_;
   std::atomic<int64_t> now_ms_{10'000};
   std::atomic<int> changed_{0};
+  /** What each notification told (UI thread only). */
+  std::vector<AttachmentFetchWorkflow::Change> told_;
   std::function<void()> on_changed_;
   AttachmentFetchWorkflow workflow_;
 };
@@ -136,6 +139,13 @@ TEST_F(ChangeNotifyTest, AHundredProgressStepsInOneSecondAreFourNotificationsPlu
     RunUI();
   }
   EXPECT_EQ(changed_.load(), 4);
+  // What they tell: only progress, the key and the percent of each (5 %, 30 %, 55 %, 80 %).
+  ASSERT_EQ(told_.size(), 4u);
+  const int expected_percent[] = {5, 30, 55, 80};
+  for (size_t i = 0; i < told_.size(); ++i) {
+    EXPECT_TRUE(told_[i].progress_only) << i;
+    EXPECT_EQ(told_[i].progress, (std::map<std::string, int>{{key, expected_percent[i]}})) << i;
+  }
   EXPECT_EQ(workflow_.ProgressPercent("t1", fields.content_hash), 100) << "a refresh shows the latest percent";
 
   AppRuntime::ResumeWorkers();
@@ -148,6 +158,45 @@ TEST_F(ChangeNotifyTest, AHundredProgressStepsInOneSecondAreFourNotificationsPlu
   AppRuntime::Shutdown(); // nothing else can post
   RunUI();
   EXPECT_EQ(changed_.load(), 5);
+  EXPECT_FALSE(told_.back().progress_only) << "the end is a state change";
+}
+
+// Progress told while the UI has not run is merged: the union of the keys at the latest percent of each.
+TEST_F(ChangeNotifyTest, WaitingProgressIsMergedIntoTheKeysAndTheirLatestPercent) {
+  const std::string a = workflow_.JobKeyFor("t1", std::vector<uint8_t>(32, 1));
+  const std::string b = workflow_.JobKeyFor("t1", std::vector<uint8_t>(32, 2));
+  workflow_.SetProgress(a, 10); // the first one is told at once (it posts the task)
+  workflow_.SetProgress(b, 20); // 0 ms after: held back by the 250 ms gap
+  now_ms_ += 300;
+  workflow_.SetProgress(b, 40);
+  workflow_.SetProgress(a, 30);
+  now_ms_ += 300;
+  workflow_.SetProgress(a, 50);
+  RunUI();
+  ASSERT_EQ(changed_.load(), 1) << "one task waited on the UI thread";
+  EXPECT_TRUE(told_[0].progress_only);
+  EXPECT_EQ(told_[0].progress.at(a), 50) << "the latest percent";
+  EXPECT_EQ(told_[0].progress.at(b), 40);
+}
+
+// A state change between two progress reports makes the whole merged notification a state change.
+TEST_F(ChangeNotifyTest, AStateChangeBetweenProgressStepsMakesTheWholeBatchAStateChange) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::OnDemand);
+  const std::string key = workflow_.JobKeyFor("t1", std::vector<uint8_t>(32, 9));
+  workflow_.SetProgress(key, 10);
+  workflow_.EnqueueFromMessage("t1", DownloadRowPicture("p", 40)); // a state change before the UI ran
+  now_ms_ += 300;
+  workflow_.SetProgress(key, 30);
+  RunUI();
+  ASSERT_EQ(changed_.load(), 1);
+  EXPECT_FALSE(told_[0].progress_only);
+  // The next report is progress alone again.
+  now_ms_ += 300;
+  workflow_.SetProgress(key, 60);
+  RunUI();
+  ASSERT_EQ(changed_.load(), 2);
+  EXPECT_TRUE(told_[1].progress_only);
+  EXPECT_EQ(told_[1].progress.at(key), 60);
 }
 
 // A step held back by the 250 ms is not lost: the next step after the gap tells it, though it is not 5 points on from
@@ -217,7 +266,7 @@ TEST_F(ChangeNotifyTest, ARewireClearsAStuckChangeFlag) {
   ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(2)));
   workflow_.EnqueueFromMessage("t1", DownloadRowPicture("during", 32));
   AppRuntime::ReopenAfterTeardown();
-  workflow_.SetOnChanged([this]() { ++changed_; }); // the rewire; the clock has not moved
+  workflow_.SetOnChanged([this](const AttachmentFetchWorkflow::Change&) { ++changed_; }); // the rewire; no time passed
   workflow_.EnqueueFromMessage("t1", DownloadRowPicture("after", 33));
   RunUI();
   EXPECT_EQ(changed_.load(), 1);
