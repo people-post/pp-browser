@@ -1091,8 +1091,8 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
 
   config_ = settings;
   policy_ = settings.policy;
-  PublishMeshConfig();
-  // The profile's stores and data objects, opened by the session (CR029 move 2a): borrowed until Shutdown.
+  // The profile's stores and data objects, opened by the session (CR029 move 2a): borrowed until Shutdown. Taken before
+  // anything reads them: after a failed Initialize the hub still held the profile the session has freed since.
   data_dir_ = profile.data_dir;
   profile_id_ = profile.profile_id;
   store_ = profile.threads.get();
@@ -1113,6 +1113,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   payment_promises_ = profile.payment_promises.get();
   peer_cards_ = profile.peer_cards.get();
   backend_data_dir_ = profile.backend_data_dir;
+  PublishMeshConfig(); // who may learn our address too: it reads the address book
   // Contacts decide who may learn our address: republish on every change (any thread → UI).
   contacts_->SetOnChanged([this]() {
     AppRuntime::PostUI([this]() {

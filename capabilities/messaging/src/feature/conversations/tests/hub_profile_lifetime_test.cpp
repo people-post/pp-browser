@@ -205,6 +205,25 @@ TEST_F(HubProfileLifetimeTest, AFailedInitializeLeavesNothingOfTheRuntimesOpenOn
   hub_->SetLifecycleListener(nullptr);
 }
 
+// The session opens the profile again after a failed Initialize, freeing the one the hub still borrows first: the next
+// Initialize reads none of the freed profile's stores (its address disclosure read the old address book).
+TEST_F(HubProfileLifetimeTest, AnInitializeAfterAFailedOneReadsNothingOfTheFreedProfile) {
+  SeeingListener session(*hub_);
+  session.refuse = true;
+  hub_->SetLifecycleListener(&session);
+  ASSERT_FALSE(Open());
+  Contact contact;
+  contact.id = "c1";
+  contact.display_name = "Ann";
+  ASSERT_TRUE(profile_->contacts->Upsert(contact)); // an address book with someone in it, freed with the profile
+  session.refuse = false;
+  ASSERT_TRUE(Open()); // frees the old profile, then initializes on the new one
+  EXPECT_TRUE(hub_->IsInitialized());
+  EXPECT_EQ(&hub_->Contacts(), profile_->contacts.get());
+  hub_->Shutdown();
+  hub_->SetLifecycleListener(nullptr);
+}
+
 TEST_F(HubProfileLifetimeTest, AResetReinitializesTheSameHubOnAProfileOpenedAgain) {
   ASSERT_TRUE(Open());
   Close(); // the session closes the profile after the hub's Shutdown

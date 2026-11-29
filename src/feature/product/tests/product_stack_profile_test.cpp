@@ -149,6 +149,25 @@ TEST_F(ProductStackProfileTest, AParticipantRegisteredLaterRunsFromTheNextPointO
   EXPECT_EQ(log_.back(), "a:shutdown");
 }
 
+TEST_F(ProductStackProfileTest, AParticipantThatRefusesFailsTheOpeningAndTheNextOpeningRunsItAgain) {
+  stack_->AddParticipant(first_);
+  stack_->AddParticipant(second_);
+  first_.refuse = true;
+  auto opened = Open(dir_);
+  ASSERT_FALSE(opened);
+  EXPECT_EQ(opened.error().message, "refused");
+  EXPECT_EQ(log_, (std::vector<std::string>{"a:stores"})) << "the first refusal stops the opening";
+  EXPECT_FALSE(stack_->Hub().IsInitialized());
+  EXPECT_NE(stack_->Profile(), nullptr) << "the profile stays open, as the hub kept it";
+
+  log_.clear();
+  first_.refuse = false;
+  ASSERT_TRUE(Open(dir_));
+  EXPECT_EQ(log_.front(), "a:stores");
+  EXPECT_EQ(first_.profile_seen, stack_->Profile());
+  stack_->CloseProfile();
+}
+
 // The app's quit and reset go through the session (THREADING.md § Shutdown order, § Teardown quiesce).
 TEST_F(ProductStackProfileTest, AQuitAsksTheSessionToStopAndItsParticipantsUnblockInReverse) {
   stack_->AddParticipant(first_);
