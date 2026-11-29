@@ -373,8 +373,13 @@ private:
   void EndFetchWrite(const Job& job, CasStore& content, bool owns, bool take_back);
   /** Records `percent` for `key`; true when a progress notification is due. */
   bool SetProgressLocked(const std::string& key, int percent);
-  /** Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. */
-  void CancelJobsLocked(const std::function<bool(const std::string& key)>& matches);
+  /**
+   * Drop queued / in-flight jobs whose key matches; a finishing fetch for them then stores nothing. Returns the queued
+   * jobs dropped: the caller gives back their automatic limits (RefundBudget) once the lock is released.
+   */
+  [[nodiscard]] std::vector<Job> CancelJobsLocked(const std::function<bool(const std::string& key)>& matches);
+  /** After CancelJobsLocked: the dropped jobs' limits given back; a job waiting for them may start. */
+  void RefundCancelled(const std::vector<Job>& dropped);
   void MarkPending(const std::string& key);
   /** A state change (a download began, ended, failed, moved or was cancelled; a card to draw again). */
   void NotifyChanged();

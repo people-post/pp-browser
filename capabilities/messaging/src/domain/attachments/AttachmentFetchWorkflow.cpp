@@ -1610,8 +1610,12 @@ void AttachmentFetchWorkflow::DeleteMessagesMedia(const std::string& thread_id,
     }
   }
   if (!keys.empty()) {
-    std::lock_guard lock(mutex_);
-    CancelJobsLocked([&keys](const std::string& key) { return keys.contains(key); });
+    std::vector<Job> dropped;
+    {
+      std::lock_guard lock(mutex_);
+      dropped = CancelJobsLocked([&keys](const std::string& key) { return keys.contains(key); });
+    }
+    RefundCancelled(dropped);
   }
   for (const ThreadMessage& message : messages) {
     DeleteMessageBytes(profile_dir_, *content, thread_id, message, still_used);
@@ -1619,22 +1623,27 @@ void AttachmentFetchWorkflow::DeleteMessagesMedia(const std::string& thread_id,
 }
 
 void AttachmentFetchWorkflow::ForgetThread(const std::string& thread_id) {
+  std::vector<Job> dropped;
   {
     std::lock_guard lock(mutex_);
     const std::string prefix = thread_id + "|";
-    CancelJobsLocked([&prefix](const std::string& key) { return key.rfind(prefix, 0) == 0; });
+    dropped = CancelJobsLocked([&prefix](const std::string& key) { return key.rfind(prefix, 0) == 0; });
   }
+  RefundCancelled(dropped);
   if (suppression_) {
     (void)suppression_->ClearThread(thread_id);
   }
 }
 
-void AttachmentFetchWorkflow::CancelJobsLocked(const std::function<bool(const std::string& key)>& matches) {
+std::vector<AttachmentFetchWorkflow::Job> AttachmentFetchWorkflow::CancelJobsLocked(
+    const std::function<bool(const std::string& key)>& matches) {
+  std::vector<Job> dropped;
   std::erase_if(queue_, [&](const Job& job) {
     if (!matches(JobKey(job))) {
       return false;
     }
     UnindexQueuedLocked(job);
+    dropped.push_back(job);
     return true;
   });
   for (auto it = active_.begin(); it != active_.end();) {
@@ -1661,6 +1670,18 @@ void AttachmentFetchWorkflow::CancelJobsLocked(const std::function<bool(const st
     return true;
   });
   std::erase_if(chat_preview_failed_, [&](const std::string& key) { return matches(key); });
+  return dropped;
+}
+
+void AttachmentFetchWorkflow::RefundCancelled(const std::vector<Job>& dropped) {
+  bool refunded = false;
+  for (const Job& job : dropped) {
+    RefundBudget(job);
+    refunded = refunded || job.charged;
+  }
+  if (refunded) {
+    KickDrain(); // the minute given back may start a waiting one
+  }
 }
 
 void AttachmentFetchWorkflow::MaybeBuildPoster(const std::string& thread_id, const ContentRef& fields,
@@ -1985,11 +2006,13 @@ Roe<void> AttachmentFetchWorkflow::PrepareThreadHistoryClear(const std::string& 
     }
   }
 
+  std::vector<Job> dropped;
   {
     std::lock_guard lock(mutex_);
     const std::string prefix = thread_id + "|";
-    CancelJobsLocked([&prefix](const std::string& key) { return key.rfind(prefix, 0) == 0; });
+    dropped = CancelJobsLocked([&prefix](const std::string& key) { return key.rfind(prefix, 0) == 0; });
   }
+  RefundCancelled(dropped);
   // Views only: the CAS bytes stay (messages keep them through "clear downloaded media"; clear history
   // deletes them itself once its rows are gone).
   return WipeThreadAttachmentBlobs(profile_dir_, thread_id);
@@ -2144,10 +2167,11 @@ void AttachmentFetchWorkflow::DeleteLocalAttachments(IThreadStore& store, std::v
 
   // 1. Mark: downloads and sends of these bytes wait from here; their downloads and not-started thumbnails go, and a
   //    thumbnail being made is waited for (it sees the mark and takes its file back).
+  std::vector<Job> dropped;
   {
     std::unique_lock lock(mutex_);
     deleting_.insert(target_hex.begin(), target_hex.end());
-    CancelJobsLocked([&keys](const std::string& key) { return keys.contains(key); });
+    dropped = CancelJobsLocked([&keys](const std::string& key) { return keys.contains(key); });
     std::erase_if(grid_queue_, [&](const GridThumbnailJob& job) {
       return target_hex.contains(AttachmentHashHex(job.content_hash));
     });
@@ -2166,6 +2190,7 @@ void AttachmentFetchWorkflow::DeleteLocalAttachments(IThreadStore& store, std::v
                           [&](const std::string& hex) { return thumbnails_in_progress_.contains(hex); });
     });
   }
+  RefundCancelled(dropped);
 
   // 2. Who else uses them: every chat's messages (AI images too) and the sends in flight; the items themselves not.
   //    A message with the same bytes arriving in another chat after this scan is not seen (accepted: rare; it is

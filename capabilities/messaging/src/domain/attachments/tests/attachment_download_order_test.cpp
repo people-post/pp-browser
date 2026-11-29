@@ -517,6 +517,29 @@ TEST_F(DownloadOrderTest, ForgettingTheChatDropsItsWaitingFiles) {
   EXPECT_EQ(server_.Requests().size(), 10u);
 }
 
+// Waiting files dropped by deleting their messages (or the chat, or its history) give their minute back, as a tap on
+// their ring does: files that come next in the same minute start at once, not a minute later.
+TEST_F(DownloadOrderTest, DeletingWaitingFilesGivesTheirMinuteBack) {
+  AppRuntime::PauseWorkers(); // nothing starts: all ten stay queued, charged
+  const std::vector<std::string> first = Burst("a", "alice", 10);
+  ASSERT_EQ(workflow_.AwaitingBudgetForTest("alice"), 0u) << "the minute's ten are charged";
+  std::vector<ThreadMessage> deleted;
+  {
+    std::lock_guard lock(mutex_);
+    for (const std::string& name : first) {
+      deleted.push_back(messages_[name]);
+    }
+  }
+  workflow_.DeleteMessagesMedia("t1", deleted, {});
+  const std::vector<std::string> second = Burst("b", "alice", 10);
+  EXPECT_EQ(workflow_.AwaitingBudgetForTest("alice"), 0u) << "the next ten wait for the minute the deleted ones held";
+  AppRuntime::ResumeWorkers();
+  ASSERT_TRUE(AllReady(second));
+  ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_EQ(Wakes(), 0u) << "nothing waited";
+  EXPECT_EQ(server_.Requests().size(), 10u) << "none of the deleted ones was fetched";
+}
+
 // A lock drops the waiting files (not marked: they still show the empty ring) and its wake sends nothing; after the
 // unlock the chat's look queues them again.
 TEST_F(DownloadOrderTest, ALockDropsTheWaitingFilesAndItsWakeSendsNothing) {
