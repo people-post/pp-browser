@@ -213,7 +213,8 @@ IngestClassifierResult E2eIngestClassifier::Classify(const IngestClassifierInput
       }
       if (replay_window.LastContiguous() > result.sync_state.contiguous_peer_seq) {
         ApplyContiguousAdvance(result.sync_state, replay_window.LastContiguous());
-        if (result.sync_state.contiguous_peer_seq == replay_window.LastContiguous()) {
+        // The tail moved up to what the window holds in order; the gap is over only if nothing above it is missing.
+        if (result.sync_state.contiguous_peer_seq >= result.sync_state.loaded_max_seq) {
           result.sync_state.phase = PeerSyncPhase::Ok;
         }
       }
