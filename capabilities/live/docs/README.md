@@ -54,7 +54,9 @@ hop path and broadcast's two workflows build their attach that way; a 1:1 call a
 planning's quote probes ask only a quote.
 
 Move 4 is done: no step changed the wire or stored data. Calls' hop and direct data paths (`CallHopPath`,
-`CallDirectPath`) stay calls' until their split, a follow-up with its own design (PHASES § P5).
+`CallDirectPath`) stay calls' until their split, a follow-up with its own design (PHASES § P5):
+[live-sessions](../../../projects/live-sessions/README.md) proposes one live-session engine here, which calls and
+broadcast compose (awaiting Hongwei's review).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
@@ -72,7 +74,7 @@ Above it: calls and broadcast.
 - Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream and seat), [MESH](../../../docs/architecture/MESH.md) (call media: a client of the mesh), [THREADING](../../../docs/architecture/THREADING.md) (the io lane, the leg's timers)
 - Contracts: [AMP-CHANNEL § Call-media bundle](../../../docs/contracts/AMP-CHANNEL.md#call-media-bundle) (the leg's channels: path migration, failover, `bye`)
 - Contracts: [MEDIA_CHANNELS](../../../docs/contracts/MEDIA_CHANNELS.md), [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (§ Media frames), [MESSAGE_ENCRYPTION](../../../docs/contracts/MESSAGE_ENCRYPTION.md) (`MediaKeyWrap`)
-- Projects: [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
+- Projects: [live-sessions](../../../projects/live-sessions/) (the engine, proposed), [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
 - Decisions: [CR003](../../../projects/capability-repos/DECISIONS.md#cr003--calls-and-broadcast-are-one-repo-realtime), [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 4, as agreed)
 
 This folder holds the capability's own docs and leaves with its code when the capability leaves pp-browser ([CR025](../../../projects/capability-repos/DECISIONS.md#cr025--documentation-lives-with-what-it-describes-pp-specs-public-holds-shared-contracts-vectors-and-cross-repo-programs), [CR005](../../../projects/capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)). The contracts and projects above stay where they are until then; shared ones go to pp-specs after release 1.
