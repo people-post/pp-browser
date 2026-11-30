@@ -147,7 +147,11 @@ public:
   void RunReachabilityProbe(bool try_upnp) override;
   void TryUpnpPortMapping() override;
   void SetOnReachabilityUpdated(std::function<void()> callback) override;
-  /** A probe finished (UI): the app hears it. */
+  /**
+   * A probe finished (UI), or the Node's banner is due (the coordinator's tick): the app hears it, on that thread. The
+   * callback runs under a lock SetOnReachabilityUpdated takes too, so once a clear returns it never runs again; it
+   * must be quick (the app's posts to UI) and must not set the callback itself.
+   */
   void ReachabilityUpdated();
   /**
    * k6: a probe finished (UI). True when our seed-observed public address moved since the last one seen (a NAT rebind,
@@ -318,8 +322,12 @@ private:
   bool upnp_auto_tried_ = false;
   /** Last seed-observed public address (k6 churn), kept across mesh restarts. UI thread. */
   std::string last_observed_addr_;
-  /** The app's reachability callback (SetOnReachabilityUpdated). */
-  std::function<void()> on_reachability_updated_;
+  /**
+   * The app's reachability callback (SetOnReachabilityUpdated): set and cleared on UI, run on UI and on the
+   * coordinator's tick (TickReachabilityUx), always under its lock.
+   */
+  std::mutex reachability_updated_mu_;
+  std::function<void()> on_reachability_updated_; // reachability_updated_mu_
   /** The Node's outbound-only banner: shown once; since when the state held (steady ms; 0: not now). */
   bool reachability_banner_shown_ = false;
   uint64_t reachability_outbound_since_ms_ = 0;

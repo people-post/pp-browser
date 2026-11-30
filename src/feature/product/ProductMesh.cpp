@@ -266,12 +266,14 @@ void ProductMesh::TryUpnpPortMapping() {
 }
 
 void ProductMesh::SetOnReachabilityUpdated(std::function<void()> callback) {
+  std::lock_guard lock(reachability_updated_mu_);
   on_reachability_updated_ = std::move(callback);
 }
 
 void ProductMesh::ReachabilityUpdated() {
+  std::lock_guard lock(reachability_updated_mu_);
   if (on_reachability_updated_) {
-    on_reachability_updated_();
+    on_reachability_updated_(); // under the lock: a callback replaced or cleared never runs after (the app's posts)
   }
 }
 

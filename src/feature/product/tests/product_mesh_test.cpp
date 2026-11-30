@@ -9,10 +9,16 @@
 #include "lib/people/MeshHopPolicy.h"
 #include "mesh/types/RelayScope.h"
 
+#include <atomic>
+#include <condition_variable>
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
 #include <unordered_set>
+#include <vector>
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 
@@ -181,6 +187,67 @@ TEST(ProductMeshPathTest, LastGoodRelaysFileIsPerProfile) {
   const std::filesystem::path a = MeshLastGoodRelaysPath("data/profiles/prod");
   EXPECT_EQ(a.filename(), "mesh_last_good_relays.json");
   EXPECT_EQ(a.parent_path(), std::filesystem::path("data/profiles/prod"));
+}
+
+// The app's reachability callback is set and cleared on UI (the hub's Shutdown clears it) while the coordinator's tick
+// may run it (a Node's banner, TickReachabilityUx): a callback cleared never runs after the clear returns.
+TEST_F(ProductMeshTest, AReachabilityCallbackClearedNeverRunsAfterTheClearReturns) {
+  std::mutex mu;
+  std::condition_variable cv;
+  bool entered = false;
+  bool release = false;
+  std::vector<std::string> order; // mu
+  std::atomic<int> calls{0};
+  mesh_.SetOnReachabilityUpdated([&] {
+    ++calls;
+    std::unique_lock lock(mu);
+    entered = true;
+    cv.notify_all();
+    cv.wait(lock, [&] { return release; });
+    order.push_back("call_ended");
+  });
+  std::thread tick([&] { mesh_.ReachabilityUpdated(); }); // the coordinator's tick
+  {
+    std::unique_lock lock(mu);
+    cv.wait(lock, [&] { return entered; });
+  }
+  std::thread ui([&] {
+    mesh_.SetOnReachabilityUpdated(nullptr); // the hub's Shutdown
+    std::lock_guard lock(mu);
+    order.push_back("cleared");
+  });
+  {
+    std::lock_guard lock(mu);
+    release = true;
+  }
+  cv.notify_all();
+  tick.join();
+  ui.join();
+  EXPECT_EQ(order, (std::vector<std::string>{"call_ended", "cleared"})) << "the clear waits for the call it races";
+  mesh_.ReachabilityUpdated();
+  EXPECT_EQ(calls.load(), 1);
+}
+
+// The same from two threads many times over: no torn callback (a data race on it before; a sanitizer build says so).
+TEST_F(ProductMeshTest, AReachabilityCallbackSetAndClearedWhileTheTickRunsItIsSafe) {
+  std::atomic<int> calls{0};
+  std::atomic<bool> done{false};
+  std::thread tick([&] {
+    while (!done.load()) {
+      mesh_.ReachabilityUpdated();
+    }
+  });
+  for (int i = 0; i < 20000; ++i) {
+    mesh_.SetOnReachabilityUpdated([&calls, payload = std::make_shared<std::string>(64, 'x')] {
+      calls.fetch_add(static_cast<int>(payload->size() / 64));
+    });
+    mesh_.SetOnReachabilityUpdated(nullptr);
+  }
+  done = true;
+  tick.join();
+  const int seen = calls.load();
+  mesh_.ReachabilityUpdated();
+  EXPECT_EQ(calls.load(), seen) << "cleared: no call after";
 }
 
 TEST_F(ProductMeshTest, OneMeshAtATimeAndAStopFreesItForTheNext) {
