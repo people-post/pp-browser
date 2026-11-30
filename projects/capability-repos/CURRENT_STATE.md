@@ -169,7 +169,11 @@
 - **CR029 move 3 started (2026-11-30):** 3a, the `conversation` capability above delivery and pricing, below messaging
   and calls: the thread model and its ports (`common/thread`) and its store in memory (`InMemoryConversationStore`)
   moved; delivery keeps its carriers in `common/chat` and reaches the threads through `IMessageRows` and `IChatTargets`.
-  Next 3b membership, 3c thread-bound keys and admission, 3d the receive pipeline, 3e calls' resolution.
+  3b, membership: the groups' lib (`lib/conversation`, `pp_lib_conversation`: rosters, statements, changes, the
+  member check, permissions, invites, links, `PeerThreadLogic`) and workflows (`feature/conversation`,
+  `pp_feature_conversation`: `GroupMembershipWorkflow`, `GroupInviteLinkWorkflow`, `GroupInviteBatch`, sending through
+  `IGroupMembershipMessaging`, which the hub fills) moved from messaging. Next 3c thread-bound keys and admission, 3d the
+  receive pipeline, 3e calls' resolution.
 
 ## Defaults taken (owners may revisit)
 

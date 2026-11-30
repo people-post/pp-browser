@@ -883,3 +883,17 @@ the threads through two ports of its own the conversation's extend — `IMessage
 mark, the reaction cap) and `IChatTargets` (a thread's peer and channel, a send's numbering, the session epoch kept
 in step with the key); the app's SQLite store fills them through `IThreadStore` (no schema change). Delivery's tests
 keep sessions and rows in delivery's own stores in memory. No behaviour or wire change.
+
+**Move 3, step 3b done (2026-11-30):** the groups' membership is the conversation's. Its lib (`lib/conversation`,
+`pp_lib_conversation`, from messaging's `lib/messaging`): the group's model and store ports (`GroupTypes`,
+`IGroupRosterStore`, `IGroupInviteLinkStore`; the app's SQLite stores implement them), the owner-signed roster and the
+signed changes on it (`GroupRosterStatement`, `GroupChange`, `GroupRosterRules`), the member check (`GroupRosterSync`,
+its codec and family), `GroupPermissions`, `GroupInviteGate`, `GroupInviteStanding`, invite links and joins
+(`GroupInviteLink`, `GroupLinkJoin`, its family), `GroupMembershipCodec`, `GroupMembershipApply`, `GroupChangeLines`,
+`LiveGroups`, `PeerThreadLogic`, and the group stores in memory; `GroupCopyState` (what a group copy says of its
+sender's roster) left messaging's copy codec, which stays messaging's. Its workflows (`feature/conversation`,
+`pp_feature_conversation`, from `feature/conversations`): `GroupMembershipWorkflow`, `GroupInviteLinkWorkflow`,
+`GroupInviteBatch`; they send through the conversation's `IGroupMembershipMessaging` (direct messages, control-lane
+sends, our cards, the inbox's notice of a group ended elsewhere), which the hub fills over the delivery orchestrator.
+Messaging keeps a group's chat — its copies (`GroupE2ePayloadCodec`), mentions, the receive pipeline's membership step
+(3d) — and the hub. No behaviour, wire or stored-data change.

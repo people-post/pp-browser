@@ -1,7 +1,7 @@
 # conversation — capability docs
 
 The audience layer messaging and calls share ([CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
-move 3): the conversation a message or a call belongs to, its timeline and, in later steps, its members, its keys and
+move 3): the conversation a message or a call belongs to, its timeline, its members and, in later steps, its keys and
 who may enter it. Step 3a brought the thread model and its store ports: the thread (`Thread`, `ThreadKind`), the
 catalog (`IThreadCatalog`: a direct thread per communicating identity and channel, a group's thread), the transcript
 (`IThreadTranscript`: the rows, their pages and context, removed ids), the thread's memory (`IThreadMemory`,
@@ -11,6 +11,26 @@ outbox) and the full seam (`IThreadStore`); Thread's JSON (`ThreadJson`) and the
 ([CR024](../../../projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database));
 the conversation keeps a store in memory for tests (`InMemoryConversationStore`: the threads and the peer sessions over
 shared rows, as SQLite's `chat_targets` keeps a direct thread and its account-level session on one row).
+
+Step 3b brought the groups' membership, from messaging. Its lib (`lib/conversation`, `pp_lib_conversation`): the
+group's model and its store ports (`GroupTypes`; `IGroupRosterStore`, `IGroupInviteLinkStore`, which the app's SQLite
+stores implement), the owner-signed roster ([G006](../../../projects/group-chat/DECISIONS.md#g006--membership-authority-vs-message-sync), G012:
+`GroupRosterStatement`) and the changes members sign on it (G018: `GroupChange`, the roster they make,
+`GroupRosterRules`), the member check and catch-up (G013: `GroupRosterSync`, `GroupRosterSyncCodec`,
+`GroupRosterSyncFamily` on the control lane; `GroupCopyState`, what a group copy says of its sender's roster), roles
+and presets (G017: `GroupPermissions`), invites (G007, G019: `GroupInviteGate`, the inviter's standing from people's
+contacts by `GroupInviteStanding`), invite links and joins by link (G021: `GroupInviteLink`, `GroupLinkJoin`,
+`GroupLinkJoinFamily`), the membership controls (`GroupMembershipCodec`, `GroupMembershipApply`) and the lines a
+group's chat stores for them (`GroupChangeLines`; how a transcript words them is the app's), the groups we are in
+(`LiveGroups`), the roster's version the composer's `@` list follows (`GroupRosterVersion`); and a peer's direct thread
+(`PeerThreadLogic`). Its workflows (`feature/conversation`, `pp_feature_conversation`): a group's membership
+(`GroupMembershipWorkflow`: making a group, during a call too (G022), invites and their answers, removals (G020) and
+leaves, the statement, roles and the preset, dissolving, the member check, the locker's groups), invite links
+(`GroupInviteLinkWorkflow`) and a batch of invites (`GroupInviteBatch`). What they send goes to messaging through
+`IGroupMembershipMessaging` — a direct message, the control lane, our own devices, our cards, the inbox's notice of a
+group ended elsewhere — which the conversations hub fills over its delivery orchestrator; the hub owns them. Its group
+stores in memory (`InMemoryGroupStores`: rosters and invite links) are for tests. Messaging keeps a group's chat: the
+pairwise copies (`GroupE2ePayloadCodec`, G008, G011), mentions, and the receive pipeline's membership step (3d).
 
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
@@ -22,8 +42,9 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 ([D017](../../../projects/chat-storage-and-memory/DECISIONS.md#d017--durable-outbox-from-thread-store)).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
-(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (its store in memory,
-`pp_lib_conversation_testing`, tests only). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
+(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, `pp_lib_conversation`;
+its stores in memory, `pp_lib_conversation_testing`, tests only), [`src/feature/conversation/`](../src/feature/conversation/)
+(the membership workflows, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
 **Below it:** delivery, pricing, content, net, people and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
@@ -38,15 +59,16 @@ numbering, the session epoch kept in step with the key; `IThreadSync` extends it
 channel from its catalog). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
 account.
 
-**Not here yet** (CR029 move 3's next steps): membership — groups' rosters, invites, permissions, standing — (3b,
-messaging's); thread-bound key state — `PskSessionCoordinator`, `PublicPskLockCoordinator`, key epochs, stranger hold —
+**Not here yet** (CR029 move 3's next steps): thread-bound key state — `PskSessionCoordinator`, `PublicPskLockCoordinator`, key epochs, stranger hold —
 and admission (3c, delivery's and messaging's, pricing's); the receive pipeline's conversation steps (3d, messaging's
 `RelayReceivePipeline`, delivery's `E2eIngestClassifier`); calls' thread resolution and peer-direct blob
 authorization (3e). History sync (D058, D060) stays messaging's for now.
 
 ## Docs about it
 
-- Projects: [chat-storage-and-memory](../../../projects/chat-storage-and-memory/), [capability-repos](../../../projects/capability-repos/)
+- Contracts: [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (the membership controls, the owner-signed roster, the member check, invites and links)
+- Vectors: pp-specs `vectors/group_roster_vectors.json` (at the tag `cmake/PpPins.cmake` pins; [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md))
+- Projects: [chat-storage-and-memory](../../../projects/chat-storage-and-memory/), [group-chat](../../../projects/group-chat/) (its decisions G004–G023), [capability-repos](../../../projects/capability-repos/)
 - Decisions: [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 3: its own capability),
   [CR020](../../../projects/capability-repos/DECISIONS.md#cr020--secure-delivery-below-messaging-and-realtime) (delivery below it, amended by move 3),
   [CR024](../../../projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database) (ports here, SQL in the app; peer sessions and threads share rows);
