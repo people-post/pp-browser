@@ -238,8 +238,11 @@ public:
   /** A verified notice from another device of our own account arrived (M023: time to sync the locker). */
   /** G016: a group ended by an answer or another device of ours: its chat gets the one unread count, preview and notice. */
   void SurfaceGroupDissolved(const std::string& thread_id);
-  /** A group call rang here and ended with the user neither answering nor declining: the chat's one unread count, preview and notice. */
-  void SurfaceMissedGroupCall(const std::string& thread_id, bool video);
+  /**
+   * A participant's event in a chat, worded by it (`text`, in the user's language): the chat's one unread count,
+   * preview and notice (a group call that rang here and ended with the user neither answering nor declining).
+   */
+  void SurfaceParticipantEvent(const std::string& thread_id, const std::string& text);
   void SetOnSiblingNotice(std::function<void()> callback) { on_sibling_notice_ = std::move(callback); }
   /**
    * Our other devices hear that something of the account changed here (the account locker was written, M023): the
@@ -407,7 +410,8 @@ public:
   }
   RelayGrantCoordinator& RelayGrants() { return delivery_.RelayGrants(); }
   void SetRelayGrantStore(IRelayGrantStore* store) { delivery_.SetRelayGrantStore(store); }
-  void GrantCallPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
+  /** Relay grants for the peers of a participant's live session (delivery's GrantCallPeers). */
+  void GrantSessionPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
   void OnGrantReceived(const std::string& grantor) { delivery_.OnGrantReceived(grantor); }
   Roe<void> SendControl(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,
                         bool with_card = false) {

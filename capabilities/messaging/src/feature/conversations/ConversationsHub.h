@@ -680,13 +680,16 @@ public:
   /** The endpoints an empty config entry falls back to (the app's platform defaults); set before Initialize. */
   void SetBackendDefaults(BackendClientSet::Endpoints defaults) { relays_.SetDefaults(std::move(defaults)); }
   /**
-   * G022: whether this device is in the live call `call_id` right now with `inviter` in it (the app's to say: calls
-   * ride the hub, messaging never names them). A stranger's group invite made there may reach us. Set before
-   * Initialize; any thread.
+   * G022: whether this device is in the live session `session_id` right now with `inviter` in it (the app's to say:
+   * the session's participants ride the hub, messaging never names them). A stranger's group invite made there may
+   * reach us. Set before Initialize; any thread.
    */
-  void SetInLiveCallQuery(GroupInviteGate::InLiveCallFn query) { in_live_call_ = std::move(query); }
-  /** G022: the group invites made during the call `call_id` still waiting here, oldest first (none before unlock). */
-  std::vector<GroupInviteGate::InviteInCall> GroupInvitesInCall(const std::string& call_id) const;
+  void SetInLiveSessionQuery(GroupInviteGate::InLiveSessionFn query) { in_live_session_ = std::move(query); }
+  /**
+   * G022: the group invites made during the live session `session_id` still waiting here, oldest first (none before
+   * unlock).
+   */
+  std::vector<GroupInviteGate::InviteInSession> GroupInvitesInSession(const std::string& session_id) const;
 
   void SetOnReachabilityUpdated(std::function<void()> callback);
   /**
@@ -726,8 +729,11 @@ public:
   void SetOnMessagingReady(std::function<void()> callback);
   /** Fired on UI thread when async mesh bring-up finishes (success or soft-fail). */
   void SetOnMeshReady(std::function<void()> callback);
-  /** FCM/opaque call_wake — hop to UI (CallController::OnCallWake). Set from Application. */
-  void SetOnCallWake(std::function<void()> callback);
+  /**
+   * An urgent wake (an opaque push, BackgroundSyncScheduler::ConsumeUrgentWake) for a participant riding the hub: told
+   * on the UI thread, before the inbox syncs. Set by the app (its calls' screen); nullptr clears it.
+   */
+  void SetOnParticipantWake(std::function<void()> callback);
 
   /** L4: PeerId-only OK when Amp address book has a dial path (or relay / pasted ma). */
   bool IsContactReachable(const Contact& contact) const;
@@ -924,7 +930,7 @@ private:
   /** Unread mentions of this account (G015 marker). */
   IThreadMentionsStore* thread_mentions_ = nullptr;
   std::unique_ptr<GroupInviteGate> group_invite_gate_;
-  GroupInviteGate::InLiveCallFn in_live_call_;
+  GroupInviteGate::InLiveSessionFn in_live_session_;
   /** The directory nicknames of strangers (the session's runtimes' profile part), from Initialize to Shutdown. */
   DirectoryShadowCache* directory_shadows_ = nullptr;
   std::unique_ptr<PeerDisplayResolver> peer_labels_;
@@ -1004,7 +1010,7 @@ private:
   pp::Lifetime storage_callbacks_lifetime_;
   std::function<void()> on_messaging_ready_;
   std::function<void()> on_mesh_ready_;
-  std::function<void()> on_call_wake_;
+  std::function<void()> on_participant_wake_;
   bool initialized_ = false;
   /** The kept account cards are read once, after unlock (they live in the chat store). */
   bool kept_cards_loaded_ = false;

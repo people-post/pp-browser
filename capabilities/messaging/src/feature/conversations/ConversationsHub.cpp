@@ -581,7 +581,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
     }
   }
   group_invite_gate_ = std::make_unique<GroupInviteGate>(InviterStandingFromContacts(*contacts_), *group_roster_);
-  group_invite_gate_->SetInLiveCall(in_live_call_);
+  group_invite_gate_->SetInLiveSession(in_live_session_);
   // The directory nicknames are the session's (its runtimes' profile part, opened before this): borrowed until Shutdown.
   directory_shadows_ = runtimes_.directory_shadows.get();
   peer_labels_ =
@@ -688,8 +688,8 @@ void ConversationsHub::SetOnMeshReady(std::function<void()> callback) {
   on_mesh_ready_ = std::move(callback);
 }
 
-void ConversationsHub::SetOnCallWake(std::function<void()> callback) {
-  on_call_wake_ = std::move(callback);
+void ConversationsHub::SetOnParticipantWake(std::function<void()> callback) {
+  on_participant_wake_ = std::move(callback);
 }
 
 void ConversationsHub::NotifyMessagingReady() {
@@ -1093,11 +1093,12 @@ void ConversationsHub::BindSecrets(ProfileSecretsEngine& secrets) {
   secrets_ = &secrets;
 }
 
-std::vector<GroupInviteGate::InviteInCall> ConversationsHub::GroupInvitesInCall(const std::string& call_id) const {
+std::vector<GroupInviteGate::InviteInSession> ConversationsHub::GroupInvitesInSession(
+    const std::string& session_id) const {
   if (!group_invite_gate_) {
     return {};
   }
-  return group_invite_gate_->InvitesInCall(call_id, util::NowUnixMs());
+  return group_invite_gate_->InvitesInSession(session_id, util::NowUnixMs());
 }
 
 std::string ConversationsHub::KeptCardNickname(const std::string& account_id) {
@@ -1155,11 +1156,11 @@ void ConversationsHub::StartCoordinatorTimers() {
   // Relay poll must not depend on ChatController::WireMessagingBindings (can skip if UI
   // wiring races unlock). Own the sync handler here as soon as messaging is ready.
   BackgroundSyncScheduler::Instance().SetSyncHandler([this](bool force) {
-    const bool call_wake = BackgroundSyncScheduler::Instance().ConsumeUrgentWake();
-    if (call_wake && on_call_wake_) {
+    const bool urgent_wake = BackgroundSyncScheduler::Instance().ConsumeUrgentWake();
+    if (urgent_wake && on_participant_wake_) {
       AppRuntime::PostUI([this]() {
-        if (on_call_wake_) {
-          on_call_wake_();
+        if (on_participant_wake_) {
+          on_participant_wake_();
         }
       });
     }
@@ -2707,7 +2708,7 @@ void ConversationsHub::Shutdown() {
   store_->Flush();
   contacts_->Flush();
   StopCoordinatorTimers();
-  on_call_wake_ = nullptr;
+  on_participant_wake_ = nullptr;
   on_messaging_ready_ = nullptr;
   if (messaging_ready_) {
     identity_->Flush();

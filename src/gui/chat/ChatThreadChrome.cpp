@@ -162,7 +162,7 @@ void ChatThreadChrome::UpdatePeerLink() {
   if (!thread || (thread->kind != ThreadKind::Direct && thread->kind != ThreadKind::Group)) {
     return;
   }
-  const bool in_call = facade_->ThreadHasActiveCall(thread->id);
+  const bool in_call = facade_->ThreadHasLiveSession(thread->id);
   if (thread->kind == ThreadKind::Group) {
     if (!in_call) {
       return;

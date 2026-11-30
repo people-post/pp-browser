@@ -46,7 +46,7 @@ ProductStack::ProductStack()
   hub_->SetHost({.mobile = Platform::IsMobile(), .desktop = Platform::IsDesktop()});
   // The hub's backend defaults are set by Bootstrap::Run, after the backend is latched (a constructor runs before it).
   // G022: a group invite made during a call reaches us from someone we are in that call with (calls' to say).
-  hub_->SetInLiveCallQuery([this](const std::string& call_id, const std::string& inviter) {
+  hub_->SetInLiveSessionQuery([this](const std::string& call_id, const std::string& inviter) {
     return calls_.InLiveCallWith(call_id, inviter);
   });
   // The session runs the lifecycle (CR029 move 2a step 2a-3): messaging reports its points here, the session runs the
@@ -266,8 +266,8 @@ void ProductStack::RepublishAddressDisclosure() {
 }
 
 void ProductStack::BindFacade(ConversationsFacade& facade) {
-  facade.SetActiveCallQuery([this](const Thread& thread) { return calls_.ThreadInActiveCall(thread); });
-  facade.SetAnyCallQuery([this]() { return calls_.AnyCallLive(); });
+  facade.SetLiveSessionQuery([this](const Thread& thread) { return calls_.ThreadInActiveCall(thread); });
+  facade.SetAnySessionLiveQuery([this]() { return calls_.AnyCallLive(); });
 }
 
 MessagingPeoplePickerPorts ProductStack::PeoplePickerPorts() {

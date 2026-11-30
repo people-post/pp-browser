@@ -2877,7 +2877,7 @@ void Application::WireHubCallbacks() {
       badges_->Refresh();
     }
   });
-  messaging.SetOnCallWake([this]() {
+  messaging.SetOnParticipantWake([this]() {
     if (call_) {
       call_->OnCallWake();
     }
@@ -3433,7 +3433,7 @@ void Application::Shutdown() {
     messaging_->SetOnPeerIconsChanged(nullptr);
     messaging_->SetOnContactsChanged(nullptr);
     messaging_->SetOnAccountSyncResult(nullptr);
-    messaging_->SetOnCallWake(nullptr);
+    messaging_->SetOnParticipantWake(nullptr);
   }
 
   // Join notification watcher first so it cannot PostTask during teardown, and

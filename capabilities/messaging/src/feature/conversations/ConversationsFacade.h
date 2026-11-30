@@ -147,13 +147,16 @@ public:
   void IncrementUnread(const std::string& thread_id);
   Roe<std::vector<Thread>> ListThreads();
   void KeepThreadListed(const std::string& thread_id);
-  /** True when an active local call is for this thread (origin / peer / group). */
-  bool ThreadHasActiveCall(const std::string& thread_id);
-  /** Calls answer ThreadHasActiveCall (feature-level wiring sets it; none: never). */
-  void SetActiveCallQuery(std::function<bool(const Thread& thread)> query);
-  /** A call is ringing here or this device is in one (any thread). False when no calls are wired. */
-  bool AnyCallLive();
-  void SetAnyCallQuery(std::function<bool()> query);
+  /** True when this device's live session is for this thread (a participant's: a call's origin, peer or group). */
+  bool ThreadHasLiveSession(const std::string& thread_id);
+  /** The session's participants answer ThreadHasLiveSession (feature-level wiring sets it; none: never). */
+  void SetLiveSessionQuery(std::function<bool(const Thread& thread)> query);
+  /**
+   * A live session is starting here or this device is in one (a call ringing or in progress; any thread). False when
+   * no participant is wired.
+   */
+  bool AnySessionLive();
+  void SetAnySessionLiveQuery(std::function<bool()> query);
   Roe<Thread> OpenThread(const std::string& thread_id);
   Roe<void> CloseThread(const std::string& thread_id);
   void ClearActiveThread();
@@ -550,8 +553,8 @@ public:
 
 private:
   ConversationsHub& hub_;
-  std::function<bool(const Thread& thread)> active_call_query_;
-  std::function<bool()> any_call_query_;
+  std::function<bool(const Thread& thread)> live_session_query_;
+  std::function<bool()> any_session_live_query_;
 };
 
 } // namespace pbr

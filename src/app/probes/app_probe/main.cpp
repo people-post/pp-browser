@@ -329,7 +329,7 @@ public:
     });
     // The GUI refreshes the call surface on these (ChatController's messages-changed,
     // Application's call wake → CallController::OnCallWake): so does the probe.
-    Hub().SetOnCallWake([this]() { presenter_.OnCallWake(); });
+    Hub().SetOnParticipantWake([this]() { presenter_.OnCallWake(); });
   }
 
   void SendMentions(const int64_t id, const Object& request) {
@@ -1383,7 +1383,7 @@ public:
     calls_.reset();
     Hub().SetOnMessagingReady(nullptr);
     Hub().SetOnMeshReady(nullptr);
-    Hub().SetOnCallWake(nullptr);
+    Hub().SetOnParticipantWake(nullptr);
     product_->RequestShutdown(); // through the session, as the app: messaging, its participants, then the mesh
     if (AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(3000))) {
       product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
@@ -1981,7 +1981,7 @@ private:
     }
     AppRuntime::PostWorkerAndReplyOnUI<Roe<Thread>>(
         WorkerLane::Normal,
-        [this, title, call_id, picked]() { return Hub().Groups().CreateGroupFromCall(title, call_id, picked); },
+        [this, title, call_id, picked]() { return Hub().Groups().CreateGroupFromSession(title, call_id, picked); },
         [id, title, picked](Roe<Thread> thread) {
           if (!thread) {
             ReplyError(id, thread.error().message);
@@ -2009,7 +2009,7 @@ private:
     }
     const std::string group_id = [this]() {
       const std::string nonce = presenter_.Screen().group_invite->invite_id;
-      for (const GroupInviteGate::InviteInCall& invite : Hub().GroupInvitesInCall(presenter_.Screen().call_id)) {
+      for (const GroupInviteGate::InviteInSession& invite : Hub().GroupInvitesInSession(presenter_.Screen().call_id)) {
         if (invite.invite_nonce == nonce) {
           return invite.group_id;
         }

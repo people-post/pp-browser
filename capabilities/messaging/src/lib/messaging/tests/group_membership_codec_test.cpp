@@ -256,7 +256,7 @@ TEST(GroupMembershipCodecTest, InviteMadeInACallRoundTrips) {
   payload.invitee_identity = "account:cy";
   payload.invite_nonce = "nonce-call";
   payload.roster_epoch = 1;
-  payload.context = kGroupInviteContextCall;
+  payload.context = kGroupInviteContextLiveSession;
   payload.call_id = "call:abc";
 
   auto encoded = GroupMembershipCodec::EncodeInvite(payload);
@@ -267,9 +267,9 @@ TEST(GroupMembershipCodecTest, InviteMadeInACallRoundTrips) {
   EXPECT_EQ(json->getString("call_id").value_or(""), "call:abc");
   auto decoded = GroupMembershipCodec::DecodeInvite(*encoded);
   ASSERT_TRUE(decoded);
-  EXPECT_EQ(decoded->context, kGroupInviteContextCall);
+  EXPECT_EQ(decoded->context, kGroupInviteContextLiveSession);
   EXPECT_EQ(decoded->call_id, "call:abc");
-  EXPECT_TRUE(decoded->MadeInCall());
+  EXPECT_TRUE(decoded->MadeInLiveSession());
 
   GroupInvitePayload plain = payload;
   plain.context.clear();
@@ -282,7 +282,7 @@ TEST(GroupMembershipCodecTest, InviteMadeInACallRoundTrips) {
   EXPECT_FALSE(plain_json->getString("call_id"));
   auto plain_decoded = GroupMembershipCodec::DecodeInvite(*plain_encoded);
   ASSERT_TRUE(plain_decoded);
-  EXPECT_FALSE(plain_decoded->MadeInCall());
+  EXPECT_FALSE(plain_decoded->MadeInLiveSession());
 }
 
 // G022: the first line of a group made in a call says so (`context` on the local member_joined).
@@ -292,12 +292,12 @@ TEST(GroupMembershipCodecTest, MemberJoinedKeepsTheCallContext) {
   joined.member_identity = "account:ann";
   joined.role = MemberRole::Owner;
   joined.roster_epoch = 1;
-  joined.context = kGroupInviteContextCall;
+  joined.context = kGroupInviteContextLiveSession;
   auto encoded = GroupMembershipCodec::EncodeMemberJoined(joined);
   ASSERT_TRUE(encoded);
   auto decoded = GroupMembershipCodec::DecodeMemberJoined(*encoded);
   ASSERT_TRUE(decoded);
-  EXPECT_EQ(decoded->context, kGroupInviteContextCall);
+  EXPECT_EQ(decoded->context, kGroupInviteContextLiveSession);
   auto ordinary = GroupMembershipCodec::DecodeMemberJoined(
       *GroupMembershipCodec::EncodeMemberJoined("group:x", "account:ann", MemberRole::Owner, 1));
   ASSERT_TRUE(ordinary);

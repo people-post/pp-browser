@@ -241,27 +241,27 @@ void ConversationsFacade::KeepThreadListed(const std::string& thread_id) {
   hub_.Inbox().KeepListed(thread_id);
 }
 
-bool ConversationsFacade::ThreadHasActiveCall(const std::string& thread_id) {
-  if (thread_id.empty() || !active_call_query_) {
+bool ConversationsFacade::ThreadHasLiveSession(const std::string& thread_id) {
+  if (thread_id.empty() || !live_session_query_) {
     return false;
   }
   auto thread = GetThread(thread_id);
   if (!thread || !*thread) {
     return false;
   }
-  return active_call_query_(**thread);
+  return live_session_query_(**thread);
 }
 
-bool ConversationsFacade::AnyCallLive() {
-  return any_call_query_ && any_call_query_();
+bool ConversationsFacade::AnySessionLive() {
+  return any_session_live_query_ && any_session_live_query_();
 }
 
-void ConversationsFacade::SetAnyCallQuery(std::function<bool()> query) {
-  any_call_query_ = std::move(query);
+void ConversationsFacade::SetAnySessionLiveQuery(std::function<bool()> query) {
+  any_session_live_query_ = std::move(query);
 }
 
-void ConversationsFacade::SetActiveCallQuery(std::function<bool(const Thread& thread)> query) {
-  active_call_query_ = std::move(query);
+void ConversationsFacade::SetLiveSessionQuery(std::function<bool(const Thread& thread)> query) {
+  live_session_query_ = std::move(query);
 }
 
 Roe<Thread> ConversationsFacade::OpenThread(const std::string& thread_id) {
