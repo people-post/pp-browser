@@ -3,7 +3,7 @@
 #include "foundation/product/AppVersion.h"
 
 #include "domain/node/NodeMeshServices.h"
-#include "feature/conversations/MeshNetworkReaction.h"
+#include "feature/product/MeshNetworkReaction.h"
 #include "foundation/data/MeshRole.h"
 #include "foundation/runtime/AppRuntimeMeshExecutors.h"
 #include "common/Logger.h"
@@ -266,12 +266,14 @@ void ProductMesh::TryUpnpPortMapping() {
 }
 
 void ProductMesh::SetOnReachabilityUpdated(std::function<void()> callback) {
+  std::lock_guard lock(reachability_updated_mu_);
   on_reachability_updated_ = std::move(callback);
 }
 
 void ProductMesh::ReachabilityUpdated() {
+  std::lock_guard lock(reachability_updated_mu_);
   if (on_reachability_updated_) {
-    on_reachability_updated_();
+    on_reachability_updated_(); // under the lock: a callback replaced or cleared never runs after (the app's posts)
   }
 }
 

@@ -188,7 +188,7 @@ namespace pbr {
 namespace {
 
 /** The Brief key store over the facade: every write is one modify under the identity store's lock. */
-BriefLlmKeyStore MakeBriefLlmKeyStore(ConversationsFacade& facade) {
+BriefLlmKeyStore MakeBriefLlmKeyStore(ConversationsFacade& facade, BriefLlmTokenRenewal& token) {
   return BriefLlmKeyStore{
       .get = [&facade]() { return facade.GetIdentity(); },
       .modify = [&facade](const std::function<bool(LocalIdentity&)>& change) -> Roe<void> {
@@ -198,8 +198,8 @@ BriefLlmKeyStore MakeBriefLlmKeyStore(ConversationsFacade& facade) {
         return {};
       },
       .mint = [](const std::string& llm_base_url) { return MintBriefGuestLlmKey(llm_base_url); },
-      .renew_token = [&facade]() -> Roe<std::string> {
-        if (auto renewed = facade.RenewBriefLlmToken(); !renewed) {
+      .renew_token = [&facade, &token]() -> Roe<std::string> {
+        if (auto renewed = token.Renew(); !renewed) {
           return renewed.error();
         }
         const std::optional<LocalIdentity> identity = facade.GetIdentity();
@@ -492,7 +492,7 @@ Application::Application() {
   });
   product_ = std::make_unique<ProductStack>();
   messaging_ = &product_->Hub();
-  messaging_->BindSecrets(*secrets_);
+  product_->BindSecrets(*secrets_);
   messaging_facade_ = std::make_unique<ConversationsFacade>(*messaging_);
   product_->BindFacade(*messaging_facade_);
   config_apply_ = std::make_unique<ConfigApplyBridge>();
@@ -1209,8 +1209,8 @@ SettingsToolPorts Application::WireSettings(ui::Context* context) {
     };
     AppRuntime::PostWorkerAndReplyOnUI<Roe<RegistrationResult>>(WorkerLane::Normal, std::move(work), std::move(reply));
   };
-  settings_commands.rotate_brief_llm_key = [&facade]() {
-    return facade.RenewBriefLlmToken(); // the assistant takes the new token (SetOnBriefLlmTokenRenewed)
+  settings_commands.rotate_brief_llm_key = [&token = product_->BriefLlmToken()]() {
+    return token.Renew(); // the assistant takes the new token (BriefLlmTokenRenewal::SetOnRenewed)
   };
   settings_commands.clear_undelivered_older_than = [&facade](int days) -> Roe<void> {
     if (!facade.IsInitialized() || !facade.IsMessagingReady()) {
@@ -2303,7 +2303,8 @@ void Application::WireAgentAndConfig() {
     // thread: the identity store locks itself (the diagnostics Bearer does the same off the UI); the sessions take the
     // new key once no turn runs.
     ConversationsFacade& facade = *messaging_facade_;
-    const BriefLlmKeyStore key_store = MakeBriefLlmKeyStore(facade);
+    BriefLlmTokenRenewal& token = product_->BriefLlmToken();
+    const BriefLlmKeyStore key_store = MakeBriefLlmKeyStore(facade, token);
     // The renewal shares the Brief key run with the unlock's guest-key mint (ChatController::BriefKeyRun): while that
     // mint is in flight the turn waits for its key (stored, then reused) rather than minting a second one.
     agent_sessions_->SetBriefKeyPorts(BriefKeyPorts{
@@ -2338,7 +2339,7 @@ void Application::WireAgentAndConfig() {
         .stored_key = [key_store]() { return StoredBriefLlmKey(key_store); },
     });
     // The org's relay renewed the Brief LLM token (before it expired, or Me asked): the sessions take the new one.
-    facade.SetOnBriefLlmTokenRenewed([this]() { AppRuntime::PostUI([this] { chat_->ReloadAgentConfigWhenIdle(); }); });
+    token.SetOnRenewed([this]() { AppRuntime::PostUI([this] { chat_->ReloadAgentConfigWhenIdle(); }); });
   }
   if (messaging_facade_) {
     // MessageRouter checks is_busy before it routes, so these start; anything else would be a send that slipped past.
@@ -2876,7 +2877,7 @@ void Application::WireHubCallbacks() {
       badges_->Refresh();
     }
   });
-  messaging.SetOnCallWake([this]() {
+  messaging.SetOnParticipantWake([this]() {
     if (call_) {
       call_->OnCallWake();
     }
@@ -3432,7 +3433,7 @@ void Application::Shutdown() {
     messaging_->SetOnPeerIconsChanged(nullptr);
     messaging_->SetOnContactsChanged(nullptr);
     messaging_->SetOnAccountSyncResult(nullptr);
-    messaging_->SetOnCallWake(nullptr);
+    messaging_->SetOnParticipantWake(nullptr);
   }
 
   // Join notification watcher first so it cannot PostTask during teardown, and

@@ -109,7 +109,7 @@ CallFunctionalPorts MakeCallFunctionalPorts(CallUiBackend& backend, Conversation
   };
   ports.group_invites_in_call = [&hub](const std::string& call_id) {
     std::vector<CallGroupInvite> invites;
-    for (const GroupInviteGate::InviteInCall& invite : hub.GroupInvitesInCall(call_id)) {
+    for (const GroupInviteGate::InviteInSession& invite : hub.GroupInvitesInSession(call_id)) {
       invites.push_back({.invite_id = invite.invite_nonce,
                          .group_title = invite.group_title,
                          .maker_identity = invite.inviter_identity});
@@ -136,7 +136,7 @@ CallFunctionalPorts MakeCallFunctionalPorts(CallUiBackend& backend, Conversation
           if (AppRuntime::IsShuttingDown() || !hub.IsInitialized()) {
             return Error("Messaging not ready");
           }
-          return hub.Groups().InviteFromCall(group_id, identity, call_id);
+          return hub.Groups().InviteFromSession(group_id, identity, call_id);
         },
         [done = std::move(done)](Roe<void> invited) {
           if (done) {

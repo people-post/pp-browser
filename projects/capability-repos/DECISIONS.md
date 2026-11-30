@@ -358,6 +358,10 @@ address and which LAN peers are contacts: the session's profile; whether to anno
 and the participants). The hub says where messaging is (`HubLifecycleListener`), attaches and detaches its transports,
 and reads the mesh through `HubMeshOwner`. With this the hub's shell holds no mesh glue.
 
+**Step 7 (2026-11-30, CR029 move 2d):** what step 6 left: the foreground's UDP socket check (the session's mesh part, at
+the hub's foreground point) and the reach and network-change helpers (`MeshConnectivityWiring`, `MeshNetworkReaction`,
+now `feature/product`'s; the hub's include of the first was unused since step 6).
+
 ## CR019 — Presenters are the app's
 
 **Date:** 2026-11-01  
@@ -850,3 +854,10 @@ registered with a relay's provider; the backend's services that are not relays l
 card service stays delivery's (multi-device M025: a lane record waits for its sender's card); account gives it our card.
 Contact actions, sharing a contact into a chat and peer labels stay messaging's.
 
+**Move 2 done (2026-11-30):** 2b (#845, #847, #849), 2c (#852, #857, #861, #863), 2a (#864, #867, #870, #871) and 2d
+(what was left, one PR): the Brief LLM token's renewal is the session's (`BriefLlmTokenRenewal`: the app's AI
+credential, CR007, on the session's relays and the profile's identity); the mesh helpers only the app uses
+(`MeshConnectivityWiring`, `MeshNetworkReaction`) and the foreground's UDP socket check are `feature/product`'s; the
+session binds the profile's secrets (the DEK registrations stay at messaging's points: their order is load-bearing);
+messaging's API names no calls (a participant's *live session*, a *wake for a participant*; wire names, stored data and
+texts unchanged); a dead endpoint call and an unused link gone; the reachability callback's race fixed.

@@ -47,6 +47,16 @@ public:
   virtual void OnMessagingBuilt() {}
   /** The policy prefs: after a messaging stack is built (its thread, as above) and on every change (Apply: UI). */
   virtual void OnPolicyPrefs(const HubPolicyPrefs& prefs) {}
+  /**
+   * Messaging is up and starts its coordinator timers (EnsureMessagingReady's thread: UI, or the PIN unlock's worker):
+   * the session starts its own among them (the app's: the Brief LLM token's renewal, CR029 move 2d).
+   */
+  virtual void StartSessionTimers() {}
+  /**
+   * Messaging stops its coordinator timers (Shutdown: UI; a discarded bring-up: its thread): the session stops its own.
+   * Also when none was started.
+   */
+  virtual void StopSessionTimers() {}
   /** Shutdown starts: drop callbacks into UI-bound objects (UI). */
   virtual void OnTeardownStarting() {}
   /**
@@ -85,6 +95,11 @@ public:
   virtual void RefreshMeshCapabilities() {}
   /** Drop cold peer connections (the app went to the background, or the facade asked): a phone's listen follows. */
   virtual void SuspendMeshColdPeers() {}
+  /**
+   * The app came back to the foreground (AppLifecycle, UI; from Initialize to Shutdown): the mesh's side, before
+   * messaging's own (its relays' identity checks, our card's recovery, the open chat's peer warmed).
+   */
+  virtual void OnAppForeground() {}
 
   // --- Changes -----------------------------------------------------------------------------------------------
   /**

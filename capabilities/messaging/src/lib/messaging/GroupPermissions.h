@@ -9,7 +9,7 @@ enum class GroupAction : uint8_t {
   Send,
   Invite,
   MakeInviteLink,
-  BringCallGuest,
+  BringSessionGuest,
   Rename,
   /** Remove someone from the group; who depends on their role (`target`). */
   Remove,
@@ -19,7 +19,7 @@ enum class GroupAction : uint8_t {
   RevokeInviteLink,
   /** Leave the group (G018): anyone but the owner, who transfers or dissolves instead (G009, G016). */
   Leave,
-  RemoveCallGuest,
+  RemoveSessionGuest,
   MentionEveryone,
   SetRole,
   SetPreset,

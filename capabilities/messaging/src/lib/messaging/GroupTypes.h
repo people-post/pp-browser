@@ -128,10 +128,16 @@ inline constexpr int64_t kGroupInviteAcceptGraceMs = 24LL * 60 * 60 * 1000;
 /** Accepting an invite past its expiry; also the localization key of what the user sees. */
 inline constexpr const char kGroupInviteExpiredError[] = "chat.group.invite_expired";
 
-/** G022: an invite's `context` when it was made during a call (its `call_id` names the call). */
-inline constexpr const char kGroupInviteContextCall[] = "call";
-/** G022: the stored text of such a group's first line (the transcript says it in the user's language). */
-inline constexpr const char kGroupMadeInCallLine[] = "Group made during a call";
+/**
+ * G022: an invite's `context` when it was made during a live session (its `call_id` names the session). The value
+ * ("call") is the wire's.
+ */
+inline constexpr const char kGroupInviteContextLiveSession[] = "call";
+/**
+ * G022: the stored text of such a group's first line (the transcript says it in the user's language). The text is the
+ * stored one.
+ */
+inline constexpr const char kGroupMadeInLiveSessionLine[] = "Group made during a call";
 
 struct GroupInvitePayload {
   std::string group_id;
@@ -149,12 +155,15 @@ struct GroupInvitePayload {
   std::string owner_identity;
   /** G019 3: how many are in the group now — the invite shows the count, never the members. Additive; 0: not said. */
   uint64_t member_count = 0;
-  /** G022: `kGroupInviteContextCall` for a group made during the call `call_id`; empty for any other invite. */
+  /**
+   * G022: `kGroupInviteContextLiveSession` for a group made during the live session `call_id`; empty for any other
+   * invite. Both named as on the wire.
+   */
   std::string context;
   std::string call_id;
 
-  /** Made during a call, and names it. */
-  bool MadeInCall() const { return context == kGroupInviteContextCall && !call_id.empty(); }
+  /** Made during a live session, and names it. */
+  bool MadeInLiveSession() const { return context == kGroupInviteContextLiveSession && !call_id.empty(); }
   /** The owner as the invite names it: the inviter when it says none. */
   const std::string& Owner() const { return owner_identity.empty() ? inviter_identity : owner_identity; }
 };

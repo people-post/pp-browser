@@ -2721,9 +2721,8 @@ void MeshDeliveryOrchestrator::SurfaceGroupDissolved(const std::string& thread_i
   }
 }
 
-void MeshDeliveryOrchestrator::SurfaceMissedGroupCall(const std::string& thread_id, const bool video) {
-  auto notice = NoticeLocalEvent(
-      thread_id, Localized(video ? "call.summary.group_missed_video" : "call.summary.group_missed_voice"));
+void MeshDeliveryOrchestrator::SurfaceParticipantEvent(const std::string& thread_id, const std::string& text) {
+  auto notice = NoticeLocalEvent(thread_id, text);
   if (on_messages_changed_) {
     AppRuntime::PostUI([this]() {
       if (on_messages_changed_) {

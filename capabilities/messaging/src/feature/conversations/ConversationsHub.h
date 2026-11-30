@@ -26,7 +26,6 @@
 #include "feature/account/PeopleSearch.h"
 #include "domain/peers/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
 #include "feature/conversations/PeerDisplaySources.h"
 #include "lib/people/PeerKemKeyStore.h"
 #include "lib/messaging/IGroupRosterStore.h"
@@ -240,7 +239,11 @@ public:
   /** Undo RequestShutdown when the teardown was abandoned (profile reset quiesce timed out). */
   void CancelShutdownRequest();
 
-  /** App-owned profile vault/DEK service. Bind before EnsureMessagingReady. */
+  /**
+   * App-owned profile vault/DEK service, bound by the session (ProductStack::BindSecrets). Bind before
+   * EnsureMessagingReady. The DEK consumers are registered at Initialize and unregistered at Shutdown, at points whose
+   * order matters (the peer blob service goes when the mesh stops).
+   */
   void BindSecrets(ProfileSecretsEngine& secrets);
 
   /**
@@ -612,15 +615,6 @@ public:
   /** The contact page's relay line: its preferred relay and what it answered at the last refresh (multi-relay R3). */
   ContactRelayView ContactRelay(const Contact& contact);
   void SetOnPeerIconsChanged(std::function<void()> callback);
-  /**
-   * Renews the account's Brief LLM token at the org's relay (`token/renew`, RC018 item 2:
-   * RenewBriefLlmTokenWithIdentity) and tells SetOnBriefLlmTokenRenewed. Blocks (HTTP). Me's "Regenerate AI access
-   * credential" asks it; the timer does before the token expires (RenewBriefLlmTokenSoon).
-   */
-  Roe<void> RenewBriefLlmToken();
-  /** The registered Brief LLM token was renewed: the assistant takes the new one. Any thread; nullptr: none. */
-  void SetOnBriefLlmTokenRenewed(std::function<void()> callback);
-
   /** P001: send `charge_required` and re-lock peer initiation billing. */
   Roe<void> SendChargeRequired(const std::string& peer_identity, std::optional<int64_t> floor_minor = std::nullopt);
   InitiationBillingStore* InitiationBilling() const { return initiation_billing_; }
@@ -686,13 +680,16 @@ public:
   /** The endpoints an empty config entry falls back to (the app's platform defaults); set before Initialize. */
   void SetBackendDefaults(BackendClientSet::Endpoints defaults) { relays_.SetDefaults(std::move(defaults)); }
   /**
-   * G022: whether this device is in the live call `call_id` right now with `inviter` in it (the app's to say: calls
-   * ride the hub, messaging never names them). A stranger's group invite made there may reach us. Set before
-   * Initialize; any thread.
+   * G022: whether this device is in the live session `session_id` right now with `inviter` in it (the app's to say:
+   * the session's participants ride the hub, messaging never names them). A stranger's group invite made there may
+   * reach us. Set before Initialize; any thread.
    */
-  void SetInLiveCallQuery(GroupInviteGate::InLiveCallFn query) { in_live_call_ = std::move(query); }
-  /** G022: the group invites made during the call `call_id` still waiting here, oldest first (none before unlock). */
-  std::vector<GroupInviteGate::InviteInCall> GroupInvitesInCall(const std::string& call_id) const;
+  void SetInLiveSessionQuery(GroupInviteGate::InLiveSessionFn query) { in_live_session_ = std::move(query); }
+  /**
+   * G022: the group invites made during the live session `session_id` still waiting here, oldest first (none before
+   * unlock).
+   */
+  std::vector<GroupInviteGate::InviteInSession> GroupInvitesInSession(const std::string& session_id) const;
 
   void SetOnReachabilityUpdated(std::function<void()> callback);
   /**
@@ -732,8 +729,11 @@ public:
   void SetOnMessagingReady(std::function<void()> callback);
   /** Fired on UI thread when async mesh bring-up finishes (success or soft-fail). */
   void SetOnMeshReady(std::function<void()> callback);
-  /** FCM/opaque call_wake — hop to UI (CallController::OnCallWake). Set from Application. */
-  void SetOnCallWake(std::function<void()> callback);
+  /**
+   * An urgent wake (an opaque push, BackgroundSyncScheduler::ConsumeUrgentWake) for a participant riding the hub: told
+   * on the UI thread, before the inbox syncs. Set by the app (its calls' screen); nullptr clears it.
+   */
+  void SetOnParticipantWake(std::function<void()> callback);
 
   /** L4: PeerId-only OK when Amp address book has a dial path (or relay / pasted ma). */
   bool IsContactReachable(const Contact& contact) const;
@@ -920,19 +920,6 @@ private:
   /** Checks which other relays are due a registration while messaging runs. */
   uint64_t relay_registration_timer_id_ = 0;
   static constexpr int64_t kRelayRegistrationCheckIntervalMs = 60 * 1000;
-  /** The registry that issued the account's Brief LLM token (the org's relay, MR006); none: not one of ours. */
-  std::shared_ptr<IRegistrationClient> BriefLlmTokenRegistry() const;
-  /** Renews the Brief LLM token off the caller's thread when it is due (BriefLlmTokenRenewDue); one at a time. */
-  void RenewBriefLlmTokenSoon();
-  /** Checks whether the Brief LLM token is due a renewal while messaging runs (it lasts 7 days). */
-  uint64_t llm_token_timer_id_ = 0;
-  static constexpr int64_t kLlmTokenCheckIntervalMs = 10 * 60 * 1000;
-  /** After a failed renewal the next is not asked before this long (the token still holds until it expires). */
-  static constexpr int64_t kLlmTokenRetryMs = 30 * 60 * 1000;
-  std::atomic<bool> llm_token_renewing_{false};
-  std::atomic<int64_t> llm_token_next_try_ms_{0};
-  std::mutex llm_token_renewed_mu_;
-  std::function<void()> on_llm_token_renewed_;
   /** The stores encrypted at rest (the profile's data key goes to them). */
   std::vector<IDekConsumer*> at_rest_;
   /** The profile's (copies: they stay after Shutdown, as they always did). */
@@ -943,7 +930,7 @@ private:
   /** Unread mentions of this account (G015 marker). */
   IThreadMentionsStore* thread_mentions_ = nullptr;
   std::unique_ptr<GroupInviteGate> group_invite_gate_;
-  GroupInviteGate::InLiveCallFn in_live_call_;
+  GroupInviteGate::InLiveSessionFn in_live_session_;
   /** The directory nicknames of strangers (the session's runtimes' profile part), from Initialize to Shutdown. */
   DirectoryShadowCache* directory_shadows_ = nullptr;
   std::unique_ptr<PeerDisplayResolver> peer_labels_;
@@ -1023,7 +1010,7 @@ private:
   pp::Lifetime storage_callbacks_lifetime_;
   std::function<void()> on_messaging_ready_;
   std::function<void()> on_mesh_ready_;
-  std::function<void()> on_call_wake_;
+  std::function<void()> on_participant_wake_;
   bool initialized_ = false;
   /** The kept account cards are read once, after unlock (they live in the chat store). */
   bool kept_cards_loaded_ = false;

@@ -107,7 +107,8 @@ Composition root: `AppRuntime::Initialize()` / `Shutdown()` (from `Application` 
 Drives periodic **policy** (not Amp UDP drain):
 
 - Relay poll: foreground ~2s; background none — push only, a wake resumes the paused work for 20 s (`BackgroundSyncScheduler.h`, P010); ~2s during a call in the background, 30 s when staying connected — `BackgroundSyncScheduler`, armed from `ConversationsHub::StartCoordinatorTimers`. Several relays (multi-relay R2): the preferred relay at that pace, the others at every 4th sync and on every forced one, each inbox one poll at a time on the Background lane, its batch taken in on Critical and acked on Normal (`RelayInboxCoordinator`); registration on the others is checked every minute on Normal (`RelayRegistrationsWorkflow`); a send tries the recipient's relays in turn on the worker that sends it (`RelaySendCoordinator`), and a stale list's card fetch waits there for at most 8 s
-- Hub policy: peer sweep (`ConversationsHub`), then the session's mesh tick — the directory, a phone's listen, mDNS, reachability UX (`SessionMesh::OnMeshTick`, reported by the hub) (~1s)
+- Hub policy: peer sweep (`ConversationsHub`), then the session's mesh tick — the directory, a phone's listen, mDNS, reachability UX (`SessionMesh::OnMeshTick`, reported by the hub) (~1s). The reachability UX may run the app's reachability callback there while the UI clears it: `ProductMesh` sets, clears and runs it under one lock, so a cleared callback never runs again (the app's only posts to UI)
+- The Brief LLM token (the session's, `BriefLlmTokenRenewal`, CR029 move 2d): checked every 10 min while messaging runs, started and stopped where the hub's timers are (`HubLifecycleListener::StartSessionTimers` / `StopSessionTimers`); a renewal due runs on a Normal worker, one at a time, not again for 30 min after a failure
 - Peer idle sweep: ~15s internal where applicable
 
 Amp UDP drain is **MeshHost MeshPump**, not a coordinator timer.
@@ -142,7 +143,7 @@ Produce (coordinator / worker)
 | Drain | Idle wait must return within ≤50ms when forced / woken; cap idle ≤2s always |
 | Observe | Call ring visibility = `RemountCallChrome` into mounts; SyncLayout / toasts are also mailbox citizens — same SLA. Logs that prove state (`call_ring.active`) do **not** prove paint |
 
-Do **not** couple relay poll cadence back to `ChatController::Update` for liveness. Poll stays on the coordinator (`ConversationsHub::StartCoordinatorTimers`); UI liveness is the frame loop’s job. Call-wake UI refresh is `ConversationsHub::SetOnCallWake` → `CallController::OnCallWake` (hopped to UI).
+Do **not** couple relay poll cadence back to `ChatController::Update` for liveness. Poll stays on the coordinator (`ConversationsHub::StartCoordinatorTimers`); UI liveness is the frame loop’s job. Call-wake UI refresh is `ConversationsHub::SetOnParticipantWake` → `CallController::OnCallWake` (hopped to UI).
 
 ### Thread affinity
 

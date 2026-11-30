@@ -1,4 +1,4 @@
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 
 #include "amp/L1/Types.h"
 
@@ -99,7 +99,8 @@ mesh::MeshConnectivityDeps MakeMeshConnectivityDeps(const MeshConnectivityWiring
 }
 
 mesh::MeshHopPolicy ComputeMeshHopPolicy(const MeshConnectivityWiringInputs& in) {
-  // The hub's snapshot: normalized by the app (its seeds, else the deployment's) and effective on this device.
+  // The mesh owner's published snapshot (ProductMesh): normalized by the app (its seeds, else the deployment's) and
+  // effective on this device.
   const MeshConfig mesh_cfg = MeshConfigOf(in);
   const std::vector<Contact> contacts = ListContacts(in.contacts);
   const auto directory_nodes =
