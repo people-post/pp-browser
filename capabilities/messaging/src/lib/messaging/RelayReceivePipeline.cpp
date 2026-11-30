@@ -26,6 +26,7 @@
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
+#include "lib/delivery/InboundCopy.h"
 #include "lib/delivery/OutboundMessage.h"
 #include "lib/conversation/GroupMembershipApply.h"
 #include "lib/conversation/GroupMembershipCodec.h"
@@ -82,50 +83,6 @@ bool IsEnvelopeFromPeer(const Thread& thread, const RelayEnvelope& envelope) {
     return envelope.sender_contact_id == thread.peer_identity_value;
   }
   return false;
-}
-
-DirectChatTarget InboundTargetFromEnvelope(const RelayEnvelope& envelope) {
-  DirectChatTarget target;
-  target.peer_identity_kind = ContactIdKindToString(mesh::ContactIdKind::Account);
-  target.peer_identity_value = envelope.sender_contact_id;
-  target.channel = envelope.route.channel;
-  return target;
-}
-
-/**
- * The session a copy is read under (M021): the pair with the sending device for a copy to this device,
- * the account-level session for an account copy.
- */
-PeerSessionKey CopyTargetKey(const RelayEnvelope& envelope, const DirectChatTarget& sender,
-                             const CryptoChannel channel) {
-  PeerSessionKey key;
-  key.peer_identity_kind = sender.peer_identity_kind;
-  key.peer_identity_value = sender.peer_identity_value;
-  key.channel = channel;
-  if (!envelope.recipient_device.empty()) {
-    key.peer_device = envelope.sender_device;
-  }
-  return key;
-}
-
-/**
- * Whose numbering a copy is in (M021): the sending device's in its pair with us; for an account copy that
- * device's account copies (two linked devices both write to a contact that knows neither yet — each numbers
- * its own). A private chat is one device's (M014): the account's numbering, which its integrity checks read.
- */
-std::string CopyNumbering(const RelayEnvelope& envelope) {
-  if (!envelope.recipient_device.empty()) {
-    return envelope.sender_device;
-  }
-  if (envelope.route.kind == kRelayRouteDirect && envelope.route.channel == ThreadChannel::E2e) {
-    return {};
-  }
-  return envelope.sender_device + "@account";
-}
-
-/** A row's sending device: the device pair's, none for an account copy. */
-std::optional<std::string> RowDevice(const std::string& numbering) {
-  return numbering.empty() ? std::nullopt : std::optional<std::string>(numbering);
 }
 
 void MarkReceiveFailure(RelayReceiveOutcome& outcome, const std::string& sender, const ReceiveFailure reason,
@@ -200,7 +157,7 @@ RelayReceivePipeline::RelayReceivePipeline(IThreadStore& store, AccountCardLooku
                                            IPeerSessionStore& psk_store, LocalKeys local_keys,
                                            IGroupRosterStore& group_roster, GroupInviteGate* invite_gate)
     : store_(store),
-      account_cards_(std::move(account_cards)),
+      sender_(std::move(account_cards)),
       psk_store_(psk_store),
       local_keys_(std::move(local_keys)),
       group_roster_(group_roster),
@@ -249,8 +206,8 @@ void RelayReceivePipeline::KeepCarriedStatement(const ThreadMessage& message, co
     return; // an event from an app before G012
   }
   group_roster_sync::GroupViewApplied applied;
-  if (auto kept =
-          group_roster_sync::KeepAndCatchUp(group_roster_, *statement, account_cards_, util::NowUnixMs(), &applied);
+  if (auto kept = group_roster_sync::KeepAndCatchUp(group_roster_, *statement, sender_.AccountCards(),
+                                                    util::NowUnixMs(), &applied);
       !kept) {
     log().warning << "Roster statement not kept group_id=" << statement->group_id << ": " << kept.error().message;
     return;
@@ -346,19 +303,19 @@ Roe<void> RelayReceivePipeline::ApplyGroupChange(ThreadMessage& message, const s
     }
   }
   const int64_t now_ms = util::NowUnixMs();
-  auto received = group_roster_sync::ReceiveChange(group_roster_, *change, account_cards_, now_ms);
+  auto received = group_roster_sync::ReceiveChange(group_roster_, *change, sender_.AccountCards(), now_ms);
   if (!received) {
     return received.error();
   }
   if (received->held == group_roster_sync::ChangeHeld::Refused) {
     return Error("group_change: it does not prove itself (forged, damaged, or the group holds too many)");
   }
-  if (received->held == group_roster_sync::ChangeHeld::NoCard && on_unknown_sender_device_) {
-    on_unknown_sender_device_(change->signer, change->signer_device, now_ms); // verified once its card is here
+  if (received->held == group_roster_sync::ChangeHeld::NoCard) {
+    sender_.AskForCard(change->signer, change->signer_device, now_ms); // verified once its card is here
   }
-  if (received->held == group_roster_sync::ChangeHeld::Proved && change->signer_card && on_sender_card_ &&
+  if (received->held == group_roster_sync::ChangeHeld::Proved && change->signer_card &&
       change->signer_card->keys.account_id == change->signer && VerifyAccountCard(*change->signer_card, now_ms)) {
-    on_sender_card_(*change->signer_card); // newer than ours, it is kept
+    sender_.KeepCard(*change->signer_card); // newer than ours, it is kept
   }
   log().info << "group change " << group_change::KindToString(change->kind) << " group_id=" << change->group_id
              << " by=" << change->signer
@@ -408,8 +365,8 @@ Roe<void> RelayReceivePipeline::ApplyJoinBundle(ThreadMessage& message,
   const group_roster_sync_codec::CarriedChanges carried = group_roster_sync_codec::ChangesIn(*detail, joined.group_id);
   // The owner's statement, checked for the owner the invite named, and the changes, each proving itself, must give a
   // roster with us in it (G018 item 6) — before anything is kept: the inviter can make up neither.
-  if (auto proves = group_roster_sync::CheckJoin(group_roster_, *statement, carried.changes, account_cards_, now_ms,
-                                                 local_account);
+  if (auto proves = group_roster_sync::CheckJoin(group_roster_, *statement, carried.changes, sender_.AccountCards(),
+                                                 now_ms, local_account);
       !proves) {
     return Error("join bundle: " + proves.error().message);
   }
@@ -417,10 +374,11 @@ Roe<void> RelayReceivePipeline::ApplyJoinBundle(ThreadMessage& message,
     return Error("join bundle: " + kept.error().message);
   }
   // What happened before we joined gets no line here.
-  if (auto held = group_roster_sync::HoldCarried(group_roster_, carried.changes, account_cards_, now_ms, true); !held) {
+  if (auto held = group_roster_sync::HoldCarried(group_roster_, carried.changes, sender_.AccountCards(), now_ms, true);
+      !held) {
     return held.error();
   }
-  auto applied = group_roster_sync::ApplyView(group_roster_, joined.group_id, account_cards_, now_ms);
+  auto applied = group_roster_sync::ApplyView(group_roster_, joined.group_id, sender_.AccountCards(), now_ms);
   if (!applied) {
     return applied.error();
   }
@@ -527,7 +485,8 @@ Roe<void> RelayReceivePipeline::ApplyGroupSettingChanged(const ThreadMessage& me
     return Error("group setting: the event does not match the roster it carries");
   }
   group_roster_sync::GroupViewApplied applied;
-  auto kept = group_roster_sync::KeepAndCatchUp(group_roster_, *statement, account_cards_, util::NowUnixMs(), &applied);
+  auto kept =
+      group_roster_sync::KeepAndCatchUp(group_roster_, *statement, sender_.AccountCards(), util::NowUnixMs(), &applied);
   if (!kept) {
     return kept.error();
   }
@@ -564,8 +523,8 @@ Roe<void> RelayReceivePipeline::ApplyRosterStatement(const ThreadMessage& messag
     return {}; // not our group, or not sent by the owner it names
   }
   group_roster_sync::GroupViewApplied applied;
-  if (auto kept =
-          group_roster_sync::KeepAndCatchUp(group_roster_, *statement, account_cards_, util::NowUnixMs(), &applied);
+  if (auto kept = group_roster_sync::KeepAndCatchUp(group_roster_, *statement, sender_.AccountCards(),
+                                                    util::NowUnixMs(), &applied);
       !kept) {
     log().warning << "Roster statement not kept group_id=" << statement->group_id << ": " << kept.error().message;
     return {};
@@ -1057,106 +1016,6 @@ ReplayWindow& RelayReceivePipeline::ReplayWindowFor(const std::string& thread_id
   return replay_windows_[key];
 }
 
-Roe<bool> RelayReceivePipeline::VerifySignature(const RelayEnvelope& envelope, const DirectChatTarget& target) const {
-  const SenderSignatureCheck check = CheckSignature(envelope, target);
-  switch (check.result) {
-    case SenderSignatureCheck::Result::Verified:
-      return true;
-    case SenderSignatureCheck::Result::Mismatch:
-      return false;
-    case SenderSignatureCheck::Result::NoCard:
-      return Error("No account card for the sender");
-    case SenderSignatureCheck::Result::DeviceNotOnCard:
-      return Error("The sending device is not on the sender's account card");
-    case SenderSignatureCheck::Result::NeedsUpdate:
-      return AppError::NewerFormat(check.error);
-    case SenderSignatureCheck::Result::Invalid:
-      break;
-  }
-  return Error(check.error);
-}
-
-SenderSignatureCheck RelayReceivePipeline::CheckSignature(const RelayEnvelope& envelope,
-                                                          const DirectChatTarget& target) const {
-  SenderSignatureCheck check;
-  if (target.peer_identity_kind != ContactIdKindToString(mesh::ContactIdKind::Account) ||
-      envelope.sender_device.empty()) {
-    check.error = "Envelope names no sending device of an account";
-    return check;
-  }
-  std::optional<AccountCard> kept = account_cards_ ? account_cards_(target.peer_identity_value) : std::nullopt;
-  // The opening message of a session carries the sender's card: one that proves itself for this sender and
-  // is newer than the kept one (a new device, a newer list) speaks for the sender, and is kept once the
-  // envelope it came with has verified. An older one does not undo a newer list (a device taken out) — nor
-  // one older than the newest this device knew before a restore (its floor).
-  std::optional<AccountCard> carried;
-  if (const auto& card_json = envelope.body.e2e.sender_card) {
-    const int64_t floor = account_card_floor_ ? account_card_floor_(target.peer_identity_value) : 0;
-    if (auto card = AccountCardFromJson(*card_json);
-        card && card->keys.account_id == target.peer_identity_value && VerifyAccountCard(*card, util::NowUnixMs()) &&
-        card->issued_at >= floor && (!kept || card->issued_at > kept->issued_at)) {
-      carried = std::move(card.value());
-    }
-    check.carried_refused = !carried;
-    // A newer app's card (U2): it cannot be read, so asking the device for its card only brings this one back.
-    if (!carried && on_unreadable_sender_card_ && IsNewerAccountCard(*card_json) &&
-        card_json->getString("account_id").value_or(target.peer_identity_value) == target.peer_identity_value) {
-      on_unreadable_sender_card_(target.peer_identity_value);
-    }
-  }
-  const AccountCard* card = carried ? &*carried : (kept ? &*kept : nullptr);
-  if (card) {
-    check.card_at = card->issued_at;
-    check.card_carried = carried.has_value();
-  }
-  const AccountCardDevice* device = card ? FindCardDevice(*card, envelope.sender_device) : nullptr;
-  if (!device) {
-    // Nothing to check it with: ask the sending device for its card, which a later envelope then verifies with.
-    if (on_unknown_sender_device_ && envelope.body.e2e.sender_card_at &&
-        (!card || *envelope.body.e2e.sender_card_at > card->issued_at)) {
-      on_unknown_sender_device_(target.peer_identity_value, envelope.sender_device, *envelope.body.e2e.sender_card_at);
-    }
-    check.result = card ? SenderSignatureCheck::Result::DeviceNotOnCard : SenderSignatureCheck::Result::NoCard;
-    return check;
-  }
-  const SignedReceipt receipt = EnvelopeSigner::Receive(envelope, device->signing_public_key_b64);
-  if (!receipt.accepted()) {
-    check.error = receipt.detail;
-    check.result = receipt.verdict == SignedVerdict::Forged        ? SenderSignatureCheck::Result::Mismatch
-                   : receipt.verdict == SignedVerdict::NeedsUpdate ? SenderSignatureCheck::Result::NeedsUpdate
-                                                                   : SenderSignatureCheck::Result::Invalid;
-    return check; // nothing in it is acted on: not even a card that rode it
-  }
-  check.result = SenderSignatureCheck::Result::Verified;
-  if (carried && on_sender_card_) {
-    on_sender_card_(*carried);
-  }
-  // M021 d6: the sender says its list is newer than the one we checked with — fetch it from the sending device.
-  if (on_sender_card_version_ && envelope.body.e2e.sender_card_at &&
-      *envelope.body.e2e.sender_card_at > card->issued_at) {
-    on_sender_card_version_(target.peer_identity_value, envelope.sender_device, *envelope.body.e2e.sender_card_at);
-  }
-  return check;
-}
-
-RelayReceivePipeline::CopyTo RelayReceivePipeline::WhoseCopy(const RelayEnvelope& envelope) const {
-  if (envelope.recipient_device.empty()) {
-    return CopyTo::Account;
-  }
-  auto self = local_keys_.device_peer_id ? local_keys_.device_peer_id() : Roe<std::string>(Error("no device"));
-  return self && *self == envelope.recipient_device ? CopyTo::ThisDevice : CopyTo::Sibling;
-}
-
-Roe<ByteVector> RelayReceivePipeline::CopyKemPrivateKey(const RelayEnvelope& envelope) const {
-  if (envelope.recipient_device.empty()) {
-    return local_keys_.kem_private_key();
-  }
-  if (!local_keys_.device_kem_private_key) {
-    return Error("No device KEM key");
-  }
-  return local_keys_.device_kem_private_key();
-}
-
 Roe<void> RelayReceivePipeline::ValidateInboundPskRotate(const RelayEnvelope& envelope,
                                                          const ThreadMessage& message) const {
   if (!PskRotateCodec::IsPskRotateMessage(message)) {
@@ -1247,7 +1106,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessEnvelope(const RelayEnvelope& r
   if (received.ext.HasUnknownCritical({})) {
     // A critical extension this build does not understand (SIGNED_FORMATS § 2.1): a newer app's like a newer
     // version — but only once the signature verified (step 5: an unsigned envelope must not raise "update needed").
-    const SenderSignatureCheck check = CheckSignature(received, InboundTargetFromEnvelope(received));
+    const SenderSignatureCheck check = sender_.Check(received, InboundTargetFromEnvelope(received));
     if (check.result != SenderSignatureCheck::Result::NeedsUpdate) {
       RelayReceiveOutcome refused;
       refused.decision = IngestDecision::HardReject;
@@ -1363,7 +1222,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessControlEnvelope(const RelayEnve
     outcome.decision = IngestDecision::SilentDiscard;
     return outcome;
   }
-  if (WhoseCopy(envelope) == CopyTo::Sibling) {
+  if (WhoseCopy(envelope, local_keys_) == CopyTo::Sibling) {
     outcome.decision = IngestDecision::SilentDiscard; // another device's copy, in the shared mailbox (M013)
     return outcome;
   }
@@ -1386,7 +1245,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessControlEnvelope(const RelayEnve
   if (local_account_id.empty()) {
     return outcome;
   }
-  auto kem_private = CopyKemPrivateKey(envelope);
+  auto kem_private = CopyKemPrivateKey(envelope, local_keys_);
   if (!kem_private) {
     return outcome;
   }
@@ -1457,7 +1316,7 @@ constexpr ShareWord kCopyDevice = "device";
 bool RelayReceivePipeline::CheckControlSender(const RelayEnvelope& envelope, const DirectChatTarget& target,
                                               const std::optional<int64_t> held_since_ms,
                                               RelayReceiveOutcome& outcome) {
-  const SenderSignatureCheck check = CheckSignature(envelope, target);
+  const SenderSignatureCheck check = sender_.Check(envelope, target);
   if (check.result == SenderSignatureCheck::Result::Verified) {
     return true;
   }
@@ -1566,7 +1425,7 @@ void RelayReceivePipeline::NoteMissingControlCopy(const RelayEnvelope& received,
     return; // our own account's notices are account copies; a blocked sender learns nothing of us
   }
   // Only a sender that proves itself is told our card: it lists our devices.
-  auto verified = VerifySignature(received, InboundTargetFromEnvelope(received));
+  auto verified = sender_.Verify(received, InboundTargetFromEnvelope(received));
   if (!verified || !*verified) {
     return;
   }
@@ -1623,7 +1482,7 @@ void RelayReceivePipeline::ApplySiblingNotice(const RelayEnvelope& envelope, con
       return; // our own notice, back from the shared mailbox
     }
   }
-  auto kem_private = CopyKemPrivateKey(envelope);
+  auto kem_private = CopyKemPrivateKey(envelope, local_keys_);
   if (!kem_private) {
     return;
   }
@@ -1766,7 +1625,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
   }
   // The shared mailbox (M013) holds every device's copies: another device's is not ours to read; our own
   // account's siblings do not write to us yet (M021 d3).
-  if (WhoseCopy(envelope) == CopyTo::Sibling || envelope.sender_contact_id == local_account_id) {
+  if (WhoseCopy(envelope, local_keys_) == CopyTo::Sibling || envelope.sender_contact_id == local_account_id) {
     outcome.decision = IngestDecision::SilentDiscard;
     return outcome;
   }
@@ -1808,14 +1667,14 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
       outcome.decision = IngestDecision::BenignDuplicate;
       // Message body may never have run call-control (history sync / prior drop). Decrypt and
       // apply idempotent CallMediaKey/Accept side effects before returning.
-      auto verified_dup = VerifySignature(envelope, inbound_target);
+      auto verified_dup = sender_.Verify(envelope, inbound_target);
       outcome.sender_verified = verified_dup && *verified_dup;
       if (verified_dup && *verified_dup && E2eRelayPayloadCodec::RequiresEncryption(envelope.route.channel)) {
         const PeerSessionKey target_key =
             CopyTargetKey(envelope, inbound_target, E2eRelayPayloadCodec::ChannelFromThread(envelope.route.channel));
         std::optional<ByteVector> local_kem_private_key;
         if (envelope.route.channel == ThreadChannel::E2ePublic) {
-          if (auto kem_private = CopyKemPrivateKey(envelope)) {
+          if (auto kem_private = CopyKemPrivateKey(envelope, local_keys_)) {
             local_kem_private_key = std::move(*kem_private);
           }
         }
@@ -1841,7 +1700,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
     }
   }
 
-  auto verified = VerifySignature(envelope, inbound_target);
+  auto verified = sender_.Verify(envelope, inbound_target);
   if (!verified) {
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::SignatureCheckFailed,
@@ -1890,7 +1749,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
 
     std::optional<ByteVector> local_kem_private_key;
     if (envelope.route.channel == ThreadChannel::E2ePublic) {
-      auto kem_private = CopyKemPrivateKey(envelope);
+      auto kem_private = CopyKemPrivateKey(envelope, local_keys_);
       if (!kem_private) {
         outcome.decision = IngestDecision::HardReject;
         MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::MissingKey, kem_private.error().message,
@@ -2414,7 +2273,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
     return outcome;
   }
   // Another device's copy in the shared mailbox (M013); our own account's siblings do not write yet (M021 d3).
-  if (WhoseCopy(envelope) == CopyTo::Sibling || envelope.sender_contact_id == local_account_id) {
+  if (WhoseCopy(envelope, local_keys_) == CopyTo::Sibling || envelope.sender_contact_id == local_account_id) {
     outcome.decision = IngestDecision::SilentDiscard;
     return outcome;
   }
@@ -2425,7 +2284,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
   inbound_target.peer_identity_value = envelope.sender_contact_id;
   inbound_target.channel = ThreadChannel::E2ePublic;
 
-  auto verified = VerifySignature(envelope, inbound_target);
+  auto verified = sender_.Verify(envelope, inbound_target);
   if (!verified) {
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::SignatureCheckFailed,
@@ -2440,7 +2299,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
   }
   outcome.sender_verified = true;
 
-  auto kem_private = CopyKemPrivateKey(envelope);
+  auto kem_private = CopyKemPrivateKey(envelope, local_keys_);
   if (!kem_private) {
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::MissingKey, kem_private.error().message);
