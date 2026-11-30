@@ -50,6 +50,12 @@ stay messaging's with their users. Messaging's delivery orchestrator keeps the k
 (sending is messaging's), and its receive pipeline applies an inbound rotate through `PublicPskLockCoordinator` (3d).
 Initiation pricing and payment promises are pricing's, below the conversation.
 
+Step 3d splits the receive pipeline. Its first part brought the ingest classifier (`E2eIngestClassifier`, from
+delivery; D013, D020, D046): a received message's place in its thread's numbering — duplicate, bootstrap, contiguous,
+gap, late fill, backfill, a new epoch, or a compromise in a private chat — and the thread's sync state after it, over
+pp-cpp-crypto's `ReplayWindow`. Messaging's `RelayReceivePipeline` calls it, and the app's storage tests run it over
+SQLite.
+
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
 [D079](../../../projects/chat-storage-and-memory/DECISIONS.md#d079--local-contact-vs-communicating-identity-identity-keyed-chattargetkey)),
@@ -60,8 +66,8 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 ([D017](../../../projects/chat-storage-and-memory/DECISIONS.md#d017--durable-outbox-from-thread-store)).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
-(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership and the thread-bound
-keys, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
+(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, the thread-bound
+keys and the ingest classifier, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
 [`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
@@ -76,9 +82,8 @@ mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a se
 the session epoch; `IThreadKeyState` extends it). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
 account.
 
-**Not here yet** (CR029 move 3's next steps): the receive pipeline's conversation steps (3d, messaging's
-`RelayReceivePipeline`, delivery's `E2eIngestClassifier`); calls' thread resolution and peer-direct blob
-authorization (3e). History sync (D058, D060) stays messaging's for now.
+**Not here yet** (CR029 move 3's next steps): the rest of the receive pipeline's conversation steps (3d, messaging's
+`RelayReceivePipeline`); calls' thread resolution and peer-direct blob authorization (3e). History sync (D058, D060) stays messaging's for now.
 
 ## Docs about it
 

@@ -116,7 +116,7 @@ Historical Bucket B ([D092](DECISIONS.md#d092--release-scope-bucket-b)) plus pub
 
 | Area | Location | Notes |
 |------|----------|-------|
-| v6 pipeline + classifier + integrity | `src/base/messaging/tests/` | `v6_pipeline_test`, `e2e_ingest_classifier_test`, `v6_integrity_test` |
+| v6 pipeline + classifier + integrity | `src/lib/storage/tests/`, `capabilities/conversation/src/lib/conversation/tests/` | `v6_pipeline_test`, `v6_integrity_test`; `e2e_ingest_classifier_test` |
 | Relay encrypt/decrypt + pipeline | `capabilities/messaging/src/feature/conversations/tests/` | `e2e_relay_crypto_test` |
 | Sync + gap + scroll + compromised | `capabilities/messaging/src/feature/conversations/tests/` (`chat_sync_test`) | **13 tests** |
 | Cross-cutting ingest/dedup/routing | `capabilities/messaging/src/feature/conversations/tests/` (`messaging_cross_cutting_test`) | dedup, oversize, find-only, tier paths |

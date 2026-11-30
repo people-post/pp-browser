@@ -157,8 +157,8 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
   - [x] 3b, membership: the groups' lib (`lib/conversation`) and workflows (`feature/conversation`), sending through
         `IGroupMembershipMessaging`, which the hub fills (#881).
   - [x] 3c, thread-bound keys on `IThreadKeyState` and admission (`RelayGrantPeers`, `StrangerHold`) (#885, in review).
-  - [ ] 3d, the receive pipeline's split: its conversation steps (messaging's `RelayReceivePipeline`, delivery's
-        `E2eIngestClassifier`, the membership step).
+  - [ ] 3d, the receive pipeline's split: its conversation steps (messaging's `RelayReceivePipeline`, the ingest
+        classifier, the membership step). 3d-1: the ingest classifier (`E2eIngestClassifier`) moved from delivery.
   - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it.
   - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876).
 - [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;

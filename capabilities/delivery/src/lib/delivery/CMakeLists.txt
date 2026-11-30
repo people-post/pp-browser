@@ -15,7 +15,6 @@ pp_browser_add_lib_library(pp_lib_delivery
     ControlLaneEnvelope.cpp
     DeliveryNotice.cpp
     DirectChatTargetFromContact.cpp
-    E2eIngestClassifier.cpp
     E2ePublicSessionLogic.cpp
     E2eRelayPayloadCodec.cpp
     EnvelopeSigner.cpp
