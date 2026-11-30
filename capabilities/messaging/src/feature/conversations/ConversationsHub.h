@@ -111,8 +111,8 @@ class ProfileSecretsEngine;
  * App-only messaging composition root (also known as ConversationsCore).
  *
  * Ownership planes:
- * - **ConversationsCore (this class):** inbox/P2P/groups/router, LAN mDNS, policy timers, N025 ephemeral-listen
- *   *execution* glue.
+ * - **ConversationsCore (this class):** inbox/P2P/groups/router, policy timers, messaging's part of the mesh (its
+ *   transports, attached and detached when the session says: AttachToMesh / DetachFromMesh).
  * - **The profile's stores and data objects (`ProfileData`):** the app's profile session's (feature/product's
  *   ProductStack, CR029 move 2a) — the thread store, peer sessions, rosters, prefs, mentions, invite links, relay
  *   grants, kept cards, the content store, the address book, the identity, the pricing stores. The session opens them
@@ -145,14 +145,17 @@ class ProfileSecretsEngine;
  *     session hands the same registry to calls.
  *   - **People's key stores and resolver, the directory nicknames** (`signing_key_store_`, `account_keys_`,
  *     `directory_shadows_`; the KEM keys reach the hub through the resolver).
- * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
- *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
+ * - **The mesh (MeshHost):** its owner's (feature/product's ProductMesh, which builds it for the profile's role and
+ *   holds its mechanics, CR018); the profile session brings it up and stops it (SessionMesh, CR029 move 2a step 2a-4)
+ *   at the points the hub reports, and decides on it (who may learn our address, the LAN, the ephemeral listen). The
+ *   hub reads it through `HubMeshOwner` (the running host, connectivity, reachability) and keeps the settings it
+ *   publishes from (MeshSettings).
  * - **Its one listener (`HubLifecycleListener`, CR029 move 2a step 2a-3):** the profile session (ProductStack), which
  *   runs the features riding the profile as its participants, messaging being one of them. The
  *   hub reports the points of its lifecycle (stores opened, messaging built, the mesh's points, teardown) to it, at the
  *   points, threads and order it always drove its participants, and lends messaging (the orchestrator, the router, the
- *   groups, the inbox) and, until the mesh glue moves to the mesh's owner, its mesh glue; the profile's stores and
- *   runtimes are the session's, the neutral mesh objects the mesh owner's (ProductMesh, CR018). It never names them.
+ *   groups, the inbox); the profile's stores and runtimes are the session's, the mesh and its neutral objects the mesh
+ *   owner's (ProductMesh, CR018). It never names them.
  *
  * UI/tools talk through ConversationsFacade / ports — not Hub accessors.
  * Profile secrets + identity DEK registration remain injected (`BindSecrets`).

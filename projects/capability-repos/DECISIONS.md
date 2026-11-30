@@ -349,6 +349,15 @@ relay's message and push-device clients, client compat, the directory, registrat
 from the config's endpoints, kept while an endpoint is unchanged, signing with the profile's identity. The
 platform's default endpoints are the app's: `ProductStack` hands them to the hub (`SetBackendDefaults`).
 
+**Step 6 (2026-11-30, CR029 move 2a step 2a-4):** the rest of the mesh's glue left the hub. Its mechanics are
+`ProductMesh`'s (the published config and the address-disclosure gate, the relays' admission, reachability with its probe
+and banner, the LAN announcement, the io lane's link count and turn guards, the mesh's side of a network change); the
+sequencing is the profile session's (`SessionMesh`: the bring-up, the stop — the calls + mesh stop order — the capability
+refresh, the participants' mesh hooks), in the hub's old order; the decisions sit with their data (who may learn our
+address and which LAN peers are contacts: the session's profile; whether to announce or keep a phone's listen: the role
+and the participants). The hub says where messaging is (`HubLifecycleListener`), attaches and detaches its transports,
+and reads the mesh through `HubMeshOwner`. With this the hub's shell holds no mesh glue.
+
 ## CR019 — Presenters are the app's
 
 **Date:** 2026-11-01  

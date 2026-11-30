@@ -27,7 +27,8 @@ class ConversationsFacade;
  * data objects (ProfileData, opened on the app's storage), the runtimes that run on each profile (SessionRuntimes:
  * delivery's relays and status line, the account's registrations, our own account, the people we know, the
  * system-control registry, people's key stores and, per profile, the key resolver and the directory nicknames), the
- * mesh (ProductMesh, built for the profile's role), and the session's participants: messaging (the conversations hub
+ * mesh (ProductMesh, built for the profile's role) and the session's mesh part (SessionMesh, step 2a-4: it brings the
+ * mesh up and down where messaging says, and decides on it), and the session's participants: messaging (the conversations hub
  * on them), then the features riding the profile — calls and live broadcast (SessionParticipant). Conversations never
  * names calls, broadcast or the node role; this is where they meet.
  *
@@ -36,7 +37,8 @@ class ConversationsFacade;
  * FlushForExit). The session runs the lifecycle (step 2a-3): it opens the profile and its runtimes' profile part, then
  * messaging on them; messaging reports the points of its lifecycle to the session (the hub's one HubLifecycleListener)
  * — the stores opened, messaging built, the policy prefs, the mesh's points, the changes, the teardown — and the session
- * runs its participants at each, in registration order (calls, then broadcast), and in reverse on the way down; then it
+ * runs its participants at each, in registration order (calls, then broadcast), and in reverse on the way down (the
+ * mesh's points through its mesh part, which runs the mesh's sequence and the participants' mesh hooks); then it
  * closes the runtimes' profile part and the profile after messaging's Shutdown. Messaging and the participants borrow
  * them in between. The runtimes themselves are the session's for its whole life: the hub borrows them from its
  * construction to its end, sets their ports and opens and closes them with each profile inside its Initialize and
