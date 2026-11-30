@@ -2,6 +2,7 @@
 
 #include "domain/call_media/CallMediaFrameCrypto.h"
 #include "mesh/l4/shared/MediaFrame.h"
+#include "mesh/types/MediaChannel.h"
 #include "common/MeshAlias.h"
 #include "common/Utilities.h"
 
@@ -62,6 +63,85 @@ TEST_F(CallHopMediaChannelTest, ARotationReachesOnlyALiveRing) {
   ASSERT_TRUE(channel_->HasLiveKeys());
   channel_->InstallKey(2, ByteVector(32, 0x22));
   EXPECT_EQ(keys->Current(util::NowUnixMs()).epoch, 2u) << "the committed attach's ring takes the rotation";
+}
+
+// --- B003: no cleartext media path ----------------------------------------------------------------------
+
+/** A relay client that keeps what is sent on it. */
+class SentFramesRelay final : public mesh::IMediaRelayClient {
+public:
+  Roe<std::string> LocalPeerIdBase58() const override { return std::string("12D3KooWLocal"); }
+  bool IsStarted() const override { return true; }
+  mesh::MediaRelayRoe<mesh::MediaRelayQuote> RequestQuote(const std::string& /*hop*/,
+                                                          const mesh::MediaRelayQuoteRequest& /*request*/,
+                                                          int /*timeout_ms*/) override {
+    return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, "unused");
+  }
+  mesh::MediaRelayRoe<mesh::MediaRelayAttachResult> AcceptAndAttach(
+      const std::string& /*hop*/, const std::string& /*quote_id*/, const std::string& /*session_id*/,
+      const std::string& /*auth*/, std::function<void(mesh::MediaDataFrame)> /*on*/, int /*timeout_ms*/) override {
+    return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, "unused");
+  }
+  void StartClientFrameReader() override {}
+  mesh::MediaRelayRoe<mesh::MediaRelayAttachResult> AttachAsLocalHop(
+      const std::string& /*session_id*/, std::function<void(mesh::MediaDataFrame)> /*on_frame*/) override {
+    return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, "unused");
+  }
+  mesh::MediaRelayRoe<void> Subscribe(uint32_t /*stream_id*/, uint16_t /*channel_id*/) override { return {}; }
+  mesh::MediaRelayRoe<void> Unsubscribe(uint32_t /*stream_id*/, uint16_t /*channel_id*/) override { return {}; }
+  mesh::MediaRelayRoe<void> SendFrame(const mesh::MediaDataFrame& frame) override {
+    sent.push_back(frame);
+    return {};
+  }
+  void Detach() override {}
+  bool IsAttached() const override { return true; }
+  bool IsLocalHopAttached() const override { return false; }
+
+  std::vector<mesh::MediaDataFrame> sent;
+};
+
+MediaEngine::MediaPacket AudioPacket(const uint32_t seq) {
+  MediaEngine::MediaPacket pkt;
+  pkt.channel_id = mesh::kMediaChannelAudio;
+  pkt.seq = seq;
+  pkt.instance = 0xBB;
+  pkt.capture_ts = seq * 20;
+  pkt.payload = {0xF8}; // one Opus TOC byte
+  return pkt;
+}
+
+TEST_F(CallHopMediaChannelTest, NoKeyNothingIsSent) {
+  SentFramesRelay relay;
+  relay_->Set(&relay);
+  channel_->SetLocalStreamId(7);
+  auto keys = std::make_shared<SfuKeyRing>(); // a ring that holds no key yet
+  channel_->MakeLive(keys);
+  const MediaEngine::PacketSendFn send = channel_->MakeSendFn();
+  send(AudioPacket(1));
+  EXPECT_TRUE(relay.sent.empty()) << "a packet with no key to seal it is dropped, never sent in clear";
+
+  keys->Install(1, ByteVector(32, 0x11), util::NowUnixMs());
+  send(AudioPacket(2));
+  ASSERT_EQ(relay.sent.size(), 1u);
+  EXPECT_TRUE(mesh::OpenMediaFrame(ByteVector(32, 0x11), CallMediaSfuContext("call:hop"), 1, relay.sent[0]))
+      << "sealed once the key is there";
+  relay_->Set(nullptr);
+}
+
+TEST_F(CallHopMediaChannelTest, NoKeyNoFrameIsTaken) {
+  // The engine runs the call: a frame it takes shows as a remote stream.
+  ASSERT_TRUE(engine_.StartDuplex("call:hop", [](const MediaEngine::MediaPacket& /*pkt*/) {}));
+  channel_->AddRemoteStream(11);
+  auto sink = channel_->MakeFrameSink(std::make_shared<SfuKeyRing>(), std::make_shared<std::atomic<bool>>(true));
+  mesh::MediaDataFrame frame;
+  frame.stream_id = 11;
+  frame.channel_id = mesh::kMediaChannelAudio;
+  frame.seq = 1;
+  frame.instance = 0xAA;
+  frame.payload = {0xF8}; // in clear
+  sink(frame);
+  EXPECT_TRUE(engine_.HealthSnapshot().streams.empty()) << "a frame no key opens never reaches the engine";
+  EXPECT_EQ(channel_->UnopenedFrames(), 1u) << "it is noted as a frame no key of the ring opened";
 }
 
 // --- V067: which frames say a publisher is alive ------------------------------------------------------
