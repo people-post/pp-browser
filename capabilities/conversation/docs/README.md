@@ -47,7 +47,8 @@ themselves are delivery's `RelayGrantCoordinator`, which the hub feeds from it) 
 recipient has not added us (`StrangerHold`, B236). The invite policy's gate came in 3b (`GroupInviteGate`); the
 preferences the hub projects (`HubPolicyPrefs`: attachment downloads, live-session invites, the group invite policy)
 stay messaging's with their users. Messaging's delivery orchestrator keeps the key actions as forwards onto these
-(sending is messaging's), and its receive pipeline applies an inbound rotate through `PublicPskLockCoordinator` (3d).
+(sending is messaging's), and the receive's thread steps apply an inbound rotate through `PublicPskLockCoordinator`
+(3d).
 Initiation pricing and payment promises are pricing's, below the conversation.
 
 Step 3d splits the receive pipeline. Its first part brought the ingest classifier (`E2eIngestClassifier`, from
@@ -68,8 +69,17 @@ state of its sender's numbering loaded (a direct copy's by the pair's epoch, M02
 copy's from scratch when none is held), the classifier run over the replay window it keeps per thread, pair epoch and
 sending device, and one commit: the message stored with the state it leaves (the thread adopting a new epoch), a
 refused message's seq consumed (INVENTORY T5), a private chat latched compromised (D038), a newer app's seq closed
-(T2); with the tail's rule (`thread_timeline::AdvanceContiguous`, from messaging's chat sync, which calls it). The
-pipeline owns one.
+(T2); with the tail's rule (`thread_timeline::AdvanceContiguous`, from messaging's chat sync, which calls it). Last,
+the direct and group bodies (`ThreadReceivePipeline`, from messaging's receive pipeline, which now routes copies to it
+and keeps the control lane, a sibling's sent copies and a newer app's envelopes): a chat copy taken into its thread —
+the thread found (a public 1:1 chat opened for it), a blocked sender dropped, its signature checked (delivery's
+`InboundSender`), the copy read under the pair's session, an inbound rotate checked and applied
+(`PublicPskLockCoordinator`), the timeline step in the copy's turn, the membership step and a bound family's apply, a
+membership control applied out of order when the stream drops it — and the row stored with what the app does on each
+side of its append (`IInboundRowSteps`, `common/thread`: messaging's withdrawals, edits and reaction cap, run inside
+the turn); a group copy is opened through `IGroupCopyReader` (messaging's group codec). What it sets is
+`ThreadReceiveOutcome` (over `MembershipOutcome`; the pipeline's outcome extends it). It owns the membership and
+timeline steps; messaging's pipeline owns one, with the ports' implementations.
 
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
@@ -82,7 +92,7 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
 (`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, the thread-bound
-keys, the ingest classifier, the membership step and the timeline step, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
+keys, the receive's thread steps (the ingest classifier, the membership step, the timeline step, the direct and group bodies), `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
 [`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows, their follow-up after a received control, and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
@@ -97,8 +107,9 @@ mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a se
 the session epoch; `IThreadKeyState` extends it). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
 account.
 
-**Not here yet** (CR029 move 3's next steps): the rest of the receive pipeline's conversation steps (3d, messaging's
-`RelayReceivePipeline`: the direct and group bodies); calls' thread resolution and peer-direct blob authorization (3e). History sync (D058, D060) stays messaging's for now.
+**Not here yet** (CR029 move 3's next step): calls' thread resolution and peer-direct blob authorization (3e). History
+sync (D058, D060) stays messaging's for now, and so do the receive's routing, its control lane and a newer app's
+envelopes (messaging's `RelayReceivePipeline`).
 
 ## Docs about it
 

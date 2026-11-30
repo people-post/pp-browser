@@ -2,8 +2,8 @@
 # — the thread model and its store ports first (step 3a: Thread, the catalog, transcript, memory and sync ports, the
 # full store seam), then the groups' membership (step 3b: lib/conversation, feature/conversation), the thread-bound
 # keys and admission (step 3c: the key coordinators and IThreadKeyState; relay grant peers, the stranger hold), the
-# receive pipeline's conversation steps (step 3d: the ingest classifier, the membership step, the timeline step), next
-# calls' thread resolution. Its src/ mirrors the tree it came from ("common/thread/…", "lib/conversation/…",
+# receive pipeline's conversation steps (step 3d: the ingest classifier, the membership step, the timeline step, the
+# direct and group bodies), next calls' thread resolution. Its src/ mirrors the tree it came from ("common/thread/…", "lib/conversation/…",
 # "feature/conversation/…"). It uses delivery (the records it carries: messages, channels, the session targets; the
 # pairwise sessions its keys ride) and what is below it; messaging and calls build on it.
 pp_browser_capability(conversation)

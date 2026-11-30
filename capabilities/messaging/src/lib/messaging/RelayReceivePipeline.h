@@ -1,25 +1,21 @@
 #pragma once
 
 #include "lib/messaging/ControlLaneHold.h"
+#include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/MessageRowSteps.h"
 #include "lib/messaging/SentCopy.h"
 
+#include "common/chat/SystemControl.h"
 #include "common/directory/IContactTrustAccess.h"
-#include "lib/conversation/E2eIngestClassifier.h"
+#include "common/thread/IThreadStore.h"
+#include "common/thread/ThreadTypes.h"
+#include "lib/conversation/IGroupRosterStore.h"
+#include "lib/conversation/ThreadReceivePipeline.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/InboundSender.h"
-#include "lib/people/AccountCard.h"
-#include "lib/conversation/InboundMembership.h"
-#include "lib/conversation/ThreadTimelineIngest.h"
-#include "lib/delivery/DeliveryNotice.h"
 #include "lib/delivery/LocalKeys.h"
-#include "lib/conversation/PublicPskLockCoordinator.h"
-#include "lib/messaging/GroupE2ePayloadCodec.h"
-#include "lib/conversation/IGroupRosterStore.h"
-#include "common/thread/IThreadStore.h"
+#include "lib/people/AccountCard.h"
 #include "lib/people/PeerSigningKeyStore.h"
-#include "common/thread/ThreadTypes.h"
-#include "common/chat/SystemControl.h"
 #include "common/Module.h"
 
 #include <functional>
@@ -37,19 +33,10 @@ class IControlLaneSeenStore;
 class GroupInviteGate;
 
 /**
- * How an envelope went: the membership step's part (MembershipOutcome: what it leaves to show and to send), then the
- * pipeline's own.
+ * How an envelope went: the thread steps' part (ThreadReceiveOutcome, with the membership step's MembershipOutcome:
+ * what they leave to show and to send), then the routing's and the control lane's.
  */
-struct RelayReceiveOutcome : public MembershipOutcome {
-  bool persisted = false;
-  bool thread_changed = false;
-  /** The sender's signature verified (only then may its signed claims be acted on: its card, its grants). */
-  bool sender_verified = false;
-  IngestDecision decision = IngestDecision::HardReject;
-  /** Set when `persisted` is true. */
-  std::string thread_id;
-  /** The stored (decrypted) message when `persisted` — previews and attachment downloads read this. */
-  std::optional<ThreadMessage> persisted_message;
+struct RelayReceiveOutcome : public ThreadReceiveOutcome {
   /** A message another of our devices sent, filed here (M021 d3): no inbox chrome, but its attachment is fetched. */
   bool sibling_copy = false;
   /**
@@ -85,21 +72,6 @@ struct RelayReceiveOutcome : public MembershipOutcome {
    * changed there — the locker is worth a sync (M023 §7).
    */
   bool from_sibling = false;
-  /**
-   * When an envelope from a known peer could not be read / applied: why (the GUI words it), with an
-   * optional thread to attach a local system line. `receive_failure_detail` is for logs.
-   */
-  std::optional<ReceiveFailure> receive_failure;
-  /** ApplyFailed: the system-control family whose update failed. */
-  std::string receive_failure_family;
-  /**
-   * A "delete for everyone" from the sender: either the retract itself, or a message that arrived after its
-   * retract and was stored as a tombstone. No preview / unread bump, no attachment download.
-   */
-  bool deleted_by_sender = false;
-  std::optional<std::string> receive_failure_thread_id;
-  std::optional<std::string> receive_failure_sender;
-  std::string receive_failure_detail;
 };
 
 /**
@@ -114,21 +86,25 @@ inline constexpr int64_t kControlLaneSignedSkewMs = 60 * 60 * 1000;
  */
 bool ControlLaneFresh(const RelayEnvelope& envelope, int64_t max_age_ms, int64_t now_ms);
 
-/** v6 receive pipeline steps 0–12: an inbound envelope verified, decrypted, applied and stored. */
+/**
+ * v6 receive pipeline steps 0–12: an inbound envelope verified, decrypted, applied and stored. The router: the copy this
+ * device reads, a direct or group copy to the conversation's thread steps (ThreadReceivePipeline, with messaging's row
+ * steps and group copy reader); the control lane, a sibling's sent copies and a newer app's envelopes are its own.
+ */
 class RelayReceivePipeline : public Module {
 public:
   RelayReceivePipeline(IThreadStore& store, AccountCardLookup account_cards, IPeerSessionStore& psk_store,
                        LocalKeys local_keys, IGroupRosterStore& group_roster, GroupInviteGate* invite_gate = nullptr);
 
   /** The system-control families features bind (call control, …). Not owned; null: none. */
-  void SetSystemControls(const SystemControlRegistry* controls) { controls_ = controls; }
+  void SetSystemControls(const SystemControlRegistry* controls) { threads_.SetSystemControls(controls); }
   /** Where control-lane ids are remembered (at most once per message); none: no dedupe. */
   void SetControlLaneSeen(IControlLaneSeenStore* seen) { control_lane_seen_ = seen; }
   /**
    * projects/privacy T3: direct messages (chat and call control) from a Blocked sender are dropped
    * on receipt. Not owned; null = no blocking.
    */
-  void SetContactTrust(IContactTrustAccess* trust) { contact_trust_ = trust; }
+  void SetContactTrust(IContactTrustAccess* trust) { threads_.SetContactTrust(trust); }
   /** The sender check's hooks (InboundSender): a carried card to keep, a newer card to fetch, a card to ask for. */
   void SetOnSenderCard(std::function<void(const AccountCard&)> callback) {
     sender_.SetOnSenderCard(std::move(callback));
@@ -153,7 +129,7 @@ public:
    * proves itself (docs/contracts/ACCOUNT_CARD.md).
    */
   void SetOnRosterMember(std::function<void(const GroupMembershipCodec::MemberJoinedEntry&)> callback) {
-    membership_.SetOnRosterMember(std::move(callback));
+    threads_.Membership().SetOnRosterMember(std::move(callback));
   }
   /** Called after a sender's retract wiped one of their messages here (`original` = the row before). */
   void SetOnMessageRetracted(
@@ -196,8 +172,6 @@ public:
   bool HoldsControlFrom(const std::string& sender) const;
 
 private:
-  RelayReceiveOutcome ProcessDirectEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
-                                            bool authorized_older_backfill, MessageTransport transport);
   /**
    * The control lane: verified, decrypted under the pair's e2e_public session, handed to the family
    * that sends it on the lane while fresh and not seen before. Never stored.
@@ -237,8 +211,6 @@ private:
                           const DirectChatTarget& inbound_target, RelayReceiveOutcome& outcome);
   /** File a sibling's sent message in its chat (public direct, or group), once per message id. */
   void FileSentCopy(const SentCopy& copy, const RelayEnvelope& envelope, RelayReceiveOutcome& outcome);
-  RelayReceiveOutcome ProcessGroupEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
-                                           bool authorized_older_backfill, MessageTransport transport);
   /**
    * A higher `envelope_version` (INVENTORY T2), read loosely (ParseRelayEnvelope): unverifiable, so nothing in it is
    * applied. Its seq in our copy's numbering is closed as empty (never a stored row at it: a genuine message there
@@ -255,21 +227,6 @@ private:
     std::optional<uint32_t> epoch;
   };
   std::optional<NewerTarget> NewerEnvelopeTarget(const RelayEnvelope& envelope, const std::string& local_account_id);
-  /** A bound family's side effects for `message` (none when no family owns it). */
-  Roe<void> ApplyInboundControl(ThreadMessage& message, const RelayEnvelope& envelope,
-                                RelayReceiveOutcome* outcome_on_failure = nullptr,
-                                const std::string& thread_id = {}) const;
-  /** Membership updates apply out of order: they run even when the ordered stream drops the message
-   *  (authenticated, not in order). */
-  bool AppliesOutOfOrder(const ThreadMessage& message) const;
-  /** Apply what applies out of order; failures are logged, the message is not stored. */
-  void ApplyOutOfOrderControls(ThreadMessage& message, const RelayEnvelope& envelope, IngestDecision decision,
-                               RelayReceiveOutcome& outcome) const;
-  /** A quiet control message bumps no unread count, preview or notice. */
-  void MaybeSuppressInboxChrome(RelayReceiveOutcome& outcome, const ThreadMessage& message) const;
-  Roe<void> ValidateInboundPskRotate(const RelayEnvelope& envelope, const ThreadMessage& message) const;
-  Roe<void> ApplyInboundPskRotate(const std::string& thread_id, const RelayEnvelope& envelope,
-                                  const ThreadMessage& message);
 
   IThreadStore& store_;
   /** The sender check (its kept cards and card hooks): the control lane's and the chat steps'. */
@@ -281,19 +238,13 @@ private:
   MessageRowSteps row_steps_;
   /** Group copies opened (GroupE2ePayloadCodec). */
   GroupE2eCopyReader group_copies_;
-  const SystemControlRegistry* controls_ = nullptr;
-  IControlLaneSeenStore* control_lane_seen_ = nullptr;
-
-  IContactTrustAccess* contact_trust_ = nullptr;
-  bool SenderBlocked(const std::string& sender) const;
-  PublicPskLockCoordinator public_lock_;
-  /** The membership step (its own logger): over the stores, the sender check and the local keys above. */
-  InboundMembership membership_;
   /**
-   * The timeline step (its own logger): the replay windows, the sync state and the rows a chat copy commits. A chat
-   * copy takes its turn in it (ThreadTimelineIngest::Turn) from its sync state to its commit, whichever worker runs it.
+   * The thread steps (the conversation's, their own logger): a direct or group copy taken into its thread, with the
+   * membership step, the timeline step (a chat copy's turn) and the family registry and contact trust set above.
    */
-  ThreadTimelineIngest timeline_;
+  ThreadReceivePipeline threads_;
+  IControlLaneSeenStore* control_lane_seen_ = nullptr;
+  bool SenderBlocked(const std::string& sender) const { return threads_.SenderBlocked(sender); }
   /** Lane messages waiting for their sender's card; ingest runs on more than one thread (relay poll, links). */
   mutable std::mutex control_hold_mutex_;
   ControlLaneHold control_hold_;
