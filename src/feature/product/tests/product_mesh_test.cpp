@@ -6,10 +6,13 @@
 #include "feature/product/ProductOwners.h"
 #include "mesh/l4/circuit/serve/CircuitRelayServer.h"
 #include "mesh/l4/media_relay/serve/MediaRelayServer.h"
+#include "lib/people/MeshHopPolicy.h"
+#include "mesh/types/RelayScope.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
+#include <unordered_set>
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 
@@ -123,6 +126,54 @@ TEST_F(ProductMeshTest, TheLastRunsGoodRelaysReachTheParkFromTheStart) {
   EXPECT_EQ(mesh_.Connectivity().HopPolicy()->last_good_relays, std::vector<std::string>{kSeed});
   mesh_.BeginMeshStop();
   mesh_.ClearMeshObjects();
+}
+
+TEST_F(ProductMeshTest, AFailedStartIsKeptAsTheLastErrorAndTheNextStartClearsIt) {
+  ProductMesh::StartRequest none; // no identity
+  EXPECT_FALSE(mesh_.Start(std::move(none)));
+  EXPECT_EQ(mesh_.LastError(), "no identity for the mesh") << "for Network settings (the hub forwards it)";
+  ASSERT_NE(Start(false), nullptr);
+  EXPECT_EQ(mesh_.LastError(), "");
+}
+
+// nf / N014: what the relays admit, from the role, the reachability and our contacts.
+TEST(ProductMeshAdmissionTest, AClientServesItsScopeOnlyAndAPhoneInACallRelaysForItsContactsOnTheLink) {
+  const std::unordered_set<std::string> contacts{"QmFriend"};
+  const MeshAdmission client = ComputeMeshAdmission(mesh::ReachabilityStatus::Reachable, false, true, false, contacts);
+  EXPECT_EQ(client.circuit.serve_scope_mask, ProviderServeScopeMask(mesh::MeshReachabilityClass::Reachable, false));
+  EXPECT_FALSE(client.media_relay.prefer_contacts_only);
+  EXPECT_EQ(client.media_relay.contact_peer_ids, contacts);
+
+  const MeshAdmission phone = ComputeMeshAdmission(mesh::ReachabilityStatus::Unknown, false, true, true, contacts);
+  EXPECT_TRUE(phone.media_relay.prefer_contacts_only) << "a call on a phone: its contacts only";
+  EXPECT_EQ(phone.media_relay.serve_scope_mask, mesh::kRelayScopeLinkSiteSocial);
+  EXPECT_EQ(phone.circuit.contact_peer_ids, contacts);
+}
+
+TEST(ProductMeshAdmissionTest, ANodeServesThePublicUnlessItPrefersItsContactsOrCannotBeReached) {
+  const auto public_bit = static_cast<mesh::RelayScopeMask>(mesh::RelayScope::Public);
+  const MeshAdmission open = ComputeMeshAdmission(mesh::ReachabilityStatus::Reachable, true, true, false, {});
+  EXPECT_NE(open.circuit.serve_scope_mask & public_bit, 0u) << "no contacts to prefer: strangers too";
+  EXPECT_FALSE(open.media_relay.prefer_contacts_only);
+
+  const MeshAdmission prefers =
+      ComputeMeshAdmission(mesh::ReachabilityStatus::Reachable, true, true, false, {"QmFriend"});
+  EXPECT_EQ(prefers.circuit.serve_scope_mask & public_bit, 0u);
+  EXPECT_TRUE(prefers.media_relay.prefer_contacts_only);
+
+  const MeshAdmission outbound = ComputeMeshAdmission(mesh::ReachabilityStatus::OutboundOnly, true, false, false, {});
+  EXPECT_EQ(outbound.circuit.serve_scope_mask & public_bit, 0u) << "an outbound-only Node limits strangers";
+  EXPECT_TRUE(outbound.media_relay.prefer_contacts_only);
+}
+
+TEST(ProductMeshAdmissionTest, ANodeIsReachableByEveryoneAndAPhoneNeverIsANode) {
+  MeshConfig mesh;
+  mesh.node_enabled = true;
+  mesh.direct_connections = mesh::DirectAudience::Friendly;
+  EXPECT_EQ(EffectiveDirectAudience(mesh, false), mesh::DirectAudience::Everyone) << "P004";
+  EXPECT_EQ(EffectiveDirectAudience(mesh, true), mesh::DirectAudience::Friendly) << "N001: a phone is a client";
+  mesh.node_enabled = false;
+  EXPECT_EQ(EffectiveDirectAudience(mesh, false), mesh::DirectAudience::Friendly);
 }
 
 // The relay memory lives in the profile, like the directory nodes: one backend's relays never lead another's park.
