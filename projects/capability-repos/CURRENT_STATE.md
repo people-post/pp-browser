@@ -1,6 +1,6 @@
 # Capability repos — current state
 
-**Updated:** 2026-11-28  
+**Updated:** 2026-11-30  
 **Phase:** P0, P1 and P2 done; P3: every capability in its folder (CR022); calls repo-ready (CR023) done; storage in the app (CR024) done; the docs split (CR025) step 1 done; CR012's prerequisites for P4 done in pp-browser (pins, sibling mode, vendored-deps manifest); P4's shape is layered repos (CR027), pp-cpp-core and the pp-node repo done (2026-11-28; pp-node's first release waits on its release settings)
 
 ## Done
@@ -160,6 +160,12 @@
   link above calls fails that configure; the gate holds the standalone table to the order. The host contract is
   [capabilities/calls/README.md](../../capabilities/calls/README.md); the Android hooks media called on the app's
   activity by name are a port (`MediaHost`) the app fills (`src/app/MediaHost_Android.cpp`).
+
+- **CR029 move 2 done (2026-11-30):** the profile's session host is the app's: 2b delivery's runtime (#845, #847, #849),
+  2c the `account` capability (#852, #857, #861, #863), 2a the session (`ProductStack`: the profile, its runtimes, the
+  lifecycle, the mesh; #864, #867, #870, #871), 2d what was left (the Brief LLM token's renewal and the mesh helpers only
+  the app uses to `feature/product`, the session binds the secrets, messaging's API names no calls, the reachability
+  callback's race fixed).
 
 ## Defaults taken (owners may revisit)
 

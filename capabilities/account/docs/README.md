@@ -39,8 +39,9 @@ folders' (`pp_lib_account`, `pp_feature_account`); its tests carry the CTest lab
 they read (the address book, the kept cards and their rows, the key resolver, the directory's cached hits); the
 conversations hub borrows them, fills their ports and opens and closes them with each profile. A stranger's price read from its kept card stays pricing's (the
 hub's card readers), as does what the directory's hits say of it. What the locker keeps of groups and relay grants, and a restore's groups and
-grants once messaging is up, stay messaging's (through `OwnAccount`'s ports). The Brief LLM token's renewal stays the
-hub's until the provider's receipt replaces it (PM014's transition).
+grants once messaging is up, stay messaging's (through `OwnAccount`'s ports). The Brief LLM token's renewal is the
+app's (the session's `BriefLlmTokenRenewal`, CR029 move 2d: the app's AI credential, CR007), on our relays'
+registrations until the provider's receipt replaces them (PM014's transition).
 The account card service stays delivery's (multi-device [M025](../../../projects/multi-device-account/DECISIONS.md#m025--lane-cards-told-per-device-a-lane-record-waits-for-its-senders-card));
 contact actions, sharing a contact into a chat and peer labels stay messaging's.
 
