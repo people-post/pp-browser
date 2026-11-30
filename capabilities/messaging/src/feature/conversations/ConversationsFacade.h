@@ -39,7 +39,7 @@
 #include "feature/conversations/MessagingUiPorts.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "feature/conversations/PeerDisplaySources.h"
-#include "lib/delivery/PskSessionCoordinator.h"
+#include "lib/conversation/PskSessionCoordinator.h"
 #include "mesh/reachability/Reachability.h"
 
 #include <cstdint>

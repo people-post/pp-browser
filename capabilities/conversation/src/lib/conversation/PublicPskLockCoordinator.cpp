@@ -1,4 +1,4 @@
-#include "lib/delivery/PublicPskLockCoordinator.h"
+#include "lib/conversation/PublicPskLockCoordinator.h"
 
 #include "lib/delivery/AutoKeyEstablishment.h"
 #include "foundation/crypto/CryptoConstants.h"

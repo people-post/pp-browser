@@ -25,8 +25,6 @@ pp_browser_add_lib_library(pp_lib_delivery
     PairwiseFanoutLogic.cpp
     PeerRequestAuth.cpp
     PskRotateCodec.cpp
-    PskSessionCoordinator.cpp
-    PublicPskLockCoordinator.cpp
     RecentPeerWarmth.cpp
     RelayGrantNotice.cpp
     RelayHealth.cpp

@@ -7,7 +7,7 @@
 #include "common/chat/RelayEnvelope.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadTypes.h"
-#include "lib/delivery/PublicPskLockCoordinator.h"
+#include "lib/conversation/PublicPskLockCoordinator.h"
 
 #include "common/Utilities.h"
 

@@ -9,7 +9,7 @@
 
 namespace pbr {
 
-/** D014/D068/D085 — local epoch bump and compromised resolution (domain messaging). */
+/** D014/D068/D085 — local epoch bump and compromised resolution (the conversation's thread-bound key state). */
 class EpochBumpCoordinator {
 public:
   explicit EpochBumpCoordinator(IThreadStore& store);

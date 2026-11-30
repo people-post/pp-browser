@@ -3,7 +3,7 @@
 #include "lib/delivery/PskBundleCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/delivery/PskSessionCoordinator.h"
+#include "lib/conversation/PskSessionCoordinator.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>

@@ -5,9 +5,13 @@
 # presets (G017: GroupPermissions), invites (G007, G019: GroupInviteGate, GroupInviteStanding), invite links and joins
 # by link (G021: GroupInviteLink, GroupLinkJoin, its family), the membership controls (GroupMembershipCodec,
 # GroupMembershipApply), their lines in the group's chat (GroupChangeLines), the groups we are in (LiveGroups); and a
-# peer's direct thread (PeerThreadLogic).
+# peer's direct thread (PeerThreadLogic). Step 3c: the thread-bound key state, on delivery's pairwise sessions — a
+# private chat's PSK generated, imported, verified and rotated (E011, E020: PskSessionCoordinator, from delivery), a
+# public 1:1 chat's device lock and auto-rekey (E027: PublicPskLockCoordinator, from delivery), the local epoch bump and
+# the compromised chat's pause (D014, D038: EpochBumpCoordinator, from messaging).
 pp_browser_add_lib_library(pp_lib_conversation
   SOURCES
+    EpochBumpCoordinator.cpp
     GroupChange.cpp
     GroupChangeLines.cpp
     GroupInviteGate.cpp
@@ -26,6 +30,8 @@ pp_browser_add_lib_library(pp_lib_conversation
     IGroupRosterStore.cpp
     LiveGroups.cpp
     PeerThreadLogic.cpp
+    PskSessionCoordinator.cpp
+    PublicPskLockCoordinator.cpp
   PUBLIC_LIBS
     pp_conversation_common
     pp_lib_delivery
