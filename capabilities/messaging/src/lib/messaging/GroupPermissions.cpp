@@ -10,7 +10,7 @@ bool GroupAllows(const GroupAction action, const MemberRole actor, const GroupPr
       return true;
     case GroupAction::Invite:
     case GroupAction::MakeInviteLink:
-    case GroupAction::BringCallGuest:
+    case GroupAction::BringSessionGuest:
     case GroupAction::Rename:
       // Open: any member brings people in and renames; Managed: the owner and admins.
       return preset == GroupPreset::Open || keeps_order;
@@ -19,7 +19,7 @@ bool GroupAllows(const GroupAction action, const MemberRole actor, const GroupPr
       return target != MemberRole::Owner && (owner || (actor == MemberRole::Admin && target == MemberRole::Member));
     case GroupAction::Readmit:
     case GroupAction::RevokeInviteLink:
-    case GroupAction::RemoveCallGuest:
+    case GroupAction::RemoveSessionGuest:
     case GroupAction::MentionEveryone:
       return keeps_order;
     case GroupAction::Leave:

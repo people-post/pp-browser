@@ -74,6 +74,9 @@ GROUPS: dict[str, list[str]] = {
     "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery", "feature/delivery"],
     # Initiation pricing and payment promises: what contacting someone costs, for messages and calls alike.
     "pricing": ["lib/pricing"],
+    # The identity and account workflows over people's data that need net and delivery (CR029 move 2c): the account
+    # locker, contact refresh, card exchange, profile icons, people search, the account-card locator. Below messaging.
+    "account": ["lib/account", "feature/account"],
     # Devices, hardware codecs and the media engine every realtime feature runs on (CR023 step 2, L016).
     "media": ["lib/media", "common/media_engine"],
     # Chat on top of delivery (CR008, CR020): the stores, inbox, groups, attachments, history, the hub; voice messages.
@@ -101,8 +104,9 @@ ALLOWED: dict[str, set[str]] = {
     "social": {"base", "people"},
     "delivery": {"base", "people", "net", "content"},
     "pricing": {"base", "people", "net", "content", "delivery"},
+    "account": {"base", "people", "net", "content", "delivery"},
     "media": {"base"},
-    "messaging": {"base", "people", "net", "content", "delivery", "pricing", "media"},
+    "messaging": {"base", "people", "net", "content", "delivery", "pricing", "account", "media"},
     # Realtime rides delivery, not chat (CR020): call history reaches the records through delivery's store port.
     "calls": {"base", "people", "net", "content", "delivery", "pricing", "media"},
     "broadcast": {"base", "people", "net", "content", "delivery", "pricing", "media", "calls"},

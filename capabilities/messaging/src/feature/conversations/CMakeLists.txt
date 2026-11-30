@@ -3,32 +3,26 @@ pp_browser_add_feature_library(pp_feature_conversations
     GroupMentions.cpp
     ChatSyncWorkflow.cpp
     ContactActionDispatcher.cpp
-    ContactCardExchange.cpp
-    ContactProfileRefresh.cpp
-    OwnProfileIconSync.cpp
-    ContactRefreshWorkflow.cpp
     GroupInviteBatch.cpp
     GroupMembershipWorkflow.cpp
     GroupInviteLinkWorkflow.cpp
-    AccountLockerWorkflow.cpp
     InboxController.cpp
     MessageRouter.cpp
     ConversationsHub.cpp
     MessagingContactsPorts.cpp
     ConversationsFacade.cpp
-    PeopleSearch.cpp
     MessagingShellPorts.cpp
     MessagingCompatPorts.cpp
     MeshDeliveryOrchestrator.cpp
     QueuedResend.cpp
     StrangerHold.cpp
     PeerTransports.cpp
-    PeerWarmMarks.cpp
     AmpChatHistoryTransport.cpp
-    MeshConnectivityWiring.cpp
-    MeshNetworkReaction.cpp
     RelayGrantPeers.cpp
+    ProfileData.cpp
+    SessionRuntimes.cpp
   PUBLIC_LIBS
+    pp_feature_account
     pp_feature_delivery
     pp_domain_registration
     pp_domain_peers

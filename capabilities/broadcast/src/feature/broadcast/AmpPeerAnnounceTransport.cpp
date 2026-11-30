@@ -212,8 +212,10 @@ void AmpPeerAnnounceTransport::SetOnTipIngested(OnTipIngested cb) {
 }
 
 bool AmpPeerAnnounceTransport::IsPeerReachable(const std::string& peer_identity_value) const {
-  return links_.IsReachable(peer_identity_value) || links_.GetLinkSnapshot(peer_identity_value).has_endpoint ||
-         links_.IsConnected(peer_identity_value);
+  // What the io lane published (the live state on the lane): the send path never waits for its turn (#816).
+  return links_.PublishedIsReachable(peer_identity_value) ||
+         links_.PublishedLinkSnapshot(peer_identity_value).has_endpoint ||
+         links_.PublishedIsConnected(peer_identity_value);
 }
 
 void AmpPeerAnnounceTransport::PushTipAsync(const std::string& peer_key, const PeerAnnounceTip& tip,

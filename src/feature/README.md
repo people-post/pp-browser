@@ -41,8 +41,8 @@ src/feature/
 │   └── bindings/
 ├── calls/            (in capabilities/calls/src/feature/, CR022) Call session (`pp_feature_calls`)
 ├── broadcast/        (in capabilities/broadcast/src/feature/, CR022) Live broadcast viewer (`pp_feature_broadcast`) — sibling of calls, shared layers only
-├── conversations/    (in capabilities/messaging/src/feature/, CR022) Conversations hub, chat on delivery; ConversationsFacade; `HubParticipant` (what rides the hub)
-├── product/          `ProductStack` (`pp_feature_product`): the mesh and the hub with calls and broadcast as its participants — the one module that sees all three; only app/ and gui/ include it
+├── conversations/    (in capabilities/messaging/src/feature/, CR022) Conversations hub, chat on delivery; ConversationsFacade; `HubLifecycleListener` (the hub's one listener: the profile session)
+├── product/          `ProductStack` (`pp_feature_product`): the profile session — the mesh, the hub (its messaging part) and calls and broadcast as its participants (`SessionParticipant`) — the one module that sees all three; only app/ and gui/ include it
 └── presenters/       The app's presenters (`pp_feature_presenters`, CR019): `ChatPresenter` (the chats list) and `CallPresenter` (the call screen) — decisions + buttons, headless; the GUI renders them, pp-app-probe drives them; only app/ and gui/ include it
 ```
 

@@ -290,6 +290,9 @@ Same capability may later carry other real-time opaque fan-out (e.g. in-call dat
 **Date:** 2026-07-31  
 **Decision:** Networking north star is **HTTP + libp2p** ([NETWORKING.md](../../docs/architecture/NETWORKING.md)). Continue **investing in the vendored libp2p fork** so it can serve peer discovery, dial/routing, transmission QoS, and price incentives under real network conditions. **HTTP backend** is preferred for org services and **pricing/settle UX** when reachable. **Direct blockchain settle** is a **backup** when HTTP is unavailable (or policy requires trust-minimized pay). Call media consumes this fabric ([V026](../p2p-av-calls/DECISIONS.md#v026--libp2p-only-call-media-http--libp2p-networking)); WebRTC is not a mesh substitute.
 
+
+**Amended 2026-11-29 (Hongwei):** settlement is **bank first, ledger final**: services bill bank accounts, and banks settle on the ledger ([pp-specs node-services NS008](https://github.com/people-post/pp-specs/blob/main/programs/node-services/DECISIONS.md#ns008--banks-are-the-fast-value-tier-custodial-first)). The networking north star is unchanged.
+
 | Track | Direction |
 |-------|-----------|
 | Reachability | Listen, UPnP, dial-back, strengthen circuit (toward PeerId-friendly paths); **Amp Coordinated Punch** planned ([HOLE_PUNCH.md](https://github.com/people-post/pp-cpp-mesh/blob/main/docs/projects/media-hop-reachability/HOLE_PUNCH.md), H009) — program: [media-hop-reachability](https://github.com/people-post/pp-cpp-mesh/tree/main/docs/projects/media-hop-reachability) (**in-stack**, not app gather) |

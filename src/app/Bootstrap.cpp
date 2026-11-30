@@ -79,8 +79,9 @@ Roe<void> UnlockProfileForBootstrap(ConversationsHub& messaging, ProfileSecretsE
 
 } // namespace
 
-Roe<BootstrapResult> Bootstrap::Run(const BootstrapOptions& options, ConversationsHub& messaging,
+Roe<BootstrapResult> Bootstrap::Run(const BootstrapOptions& options, ProductStack& product,
                                     ProfileSecretsEngine& secrets) {
+  ConversationsHub& messaging = product.Hub();
   PlatformHooks::Register();
   InstallPlatformLogSink();
   (void)StartupSystemDeviceName(); // read once, here on the main thread; every later use is the kept value
@@ -163,7 +164,7 @@ Roe<BootstrapResult> Bootstrap::Run(const BootstrapOptions& options, Conversatio
         StartupPhase phase("Bootstrap::ConversationsHub::Initialize");
         HubSettings settings = HubSettingsFrom(*config, *profile_prefs);
         ApplyProfileServices(settings, LoadProfileServices(profile_data_dir));
-        return messaging.Initialize(settings, profile_data_dir);
+        return product.OpenProfile(settings, profile_data_dir);
       }();
       !hub) {
     return hub.error();

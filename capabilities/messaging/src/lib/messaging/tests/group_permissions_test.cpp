@@ -14,7 +14,7 @@ constexpr GroupPreset kManaged = GroupPreset::Managed;
 
 TEST(GroupPermissionsTest, AnOpenGroupLetsAnyMemberBringPeopleInAndRename) {
   for (const GroupAction action :
-       {GroupAction::Invite, GroupAction::MakeInviteLink, GroupAction::BringCallGuest, GroupAction::Rename}) {
+       {GroupAction::Invite, GroupAction::MakeInviteLink, GroupAction::BringSessionGuest, GroupAction::Rename}) {
     for (const MemberRole role : {kOwner, kAdmin, kMember}) {
       EXPECT_TRUE(GroupAllows(action, role, kOpen));
     }
@@ -23,7 +23,7 @@ TEST(GroupPermissionsTest, AnOpenGroupLetsAnyMemberBringPeopleInAndRename) {
 
 TEST(GroupPermissionsTest, AManagedGroupLeavesThatToTheOwnerAndAdmins) {
   for (const GroupAction action :
-       {GroupAction::Invite, GroupAction::MakeInviteLink, GroupAction::BringCallGuest, GroupAction::Rename}) {
+       {GroupAction::Invite, GroupAction::MakeInviteLink, GroupAction::BringSessionGuest, GroupAction::Rename}) {
     EXPECT_TRUE(GroupAllows(action, kOwner, kManaged));
     EXPECT_TRUE(GroupAllows(action, kAdmin, kManaged));
     EXPECT_FALSE(GroupAllows(action, kMember, kManaged));
@@ -43,7 +43,7 @@ TEST(GroupPermissionsTest, TheOwnerRemovesAnyoneButItselfAnAdminOnlyMembers) {
 }
 
 TEST(GroupPermissionsTest, KeepingOrderIsTheOwnersAndAdminsInEveryGroup) {
-  for (const GroupAction action : {GroupAction::Readmit, GroupAction::RevokeInviteLink, GroupAction::RemoveCallGuest,
+  for (const GroupAction action : {GroupAction::Readmit, GroupAction::RevokeInviteLink, GroupAction::RemoveSessionGuest,
                                    GroupAction::MentionEveryone}) {
     for (const GroupPreset preset : {kOpen, kManaged}) {
       EXPECT_TRUE(GroupAllows(action, kOwner, preset));

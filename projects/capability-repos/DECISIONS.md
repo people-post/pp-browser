@@ -349,6 +349,19 @@ relay's message and push-device clients, client compat, the directory, registrat
 from the config's endpoints, kept while an endpoint is unchanged, signing with the profile's identity. The
 platform's default endpoints are the app's: `ProductStack` hands them to the hub (`SetBackendDefaults`).
 
+**Step 6 (2026-11-30, CR029 move 2a step 2a-4):** the rest of the mesh's glue left the hub. Its mechanics are
+`ProductMesh`'s (the published config and the address-disclosure gate, the relays' admission, reachability with its probe
+and banner, the LAN announcement, the io lane's link count and turn guards, the mesh's side of a network change); the
+sequencing is the profile session's (`SessionMesh`: the bring-up, the stop — the calls + mesh stop order — the capability
+refresh, the participants' mesh hooks), in the hub's old order; the decisions sit with their data (who may learn our
+address and which LAN peers are contacts: the session's profile; whether to announce or keep a phone's listen: the role
+and the participants). The hub says where messaging is (`HubLifecycleListener`), attaches and detaches its transports,
+and reads the mesh through `HubMeshOwner`. With this the hub's shell holds no mesh glue.
+
+**Step 7 (2026-11-30, CR029 move 2d):** what step 6 left: the foreground's UDP socket check (the session's mesh part, at
+the hub's foreground point) and the reach and network-change helpers (`MeshConnectivityWiring`, `MeshNetworkReaction`,
+now `feature/product`'s; the hub's include of the first was unused since step 6).
+
 ## CR019 — Presenters are the app's
 
 **Date:** 2026-11-01  
@@ -768,8 +781,14 @@ shares the *publication* with posts. So the axes are layers and the products are
    - **The conversation owns the timeline** (Hongwei agreed): typed entries from several writers — messages, call
      summaries, membership changes. Messaging is its main writer, not its owner; calls writes there, never into
      messaging.
-   - **Every call belongs to a conversation** (agreed); an ad-hoc call makes an implicit one, so members and keys
-     have one source.
+   - **Every call belongs to a conversation** (agreed; worded 2026-11-29 to the call decisions): the pair, a group,
+     or — a 1:1 call grown by mid-call invites — the call's own roster while it lasts. A call is never a thread
+     ([p2p-av-calls V005](../p2p-av-calls/DECISIONS.md#v005--call-session-separate-from-chat-thread-invite-only-join));
+     its own handle is its `call_id` and roster, a group's call names its `origin_group_id`, a grown call lasts while
+     anyone is in it (V053), and "Make a group…" makes a new, separate group (group-chat G022). Each device resolves
+     where its call lands from that, as [CALLS.md § The call's thread](../../docs/architecture/CALLS.md) says: the
+     group's thread, else its direct chat with the caller — the private one when there is one (chat tiers D089 /
+     E021).
    - **One live-session type with roles** (agreed): a group call is everyone publishing, a broadcast one publisher and
      many viewers; calls does not own fan-out, and broadcast does not depend on calls.
    - **Audience replies are the publication's** (agreed): comments on a post and live chat on a broadcast are one idea,
@@ -809,10 +828,36 @@ The moves, in this order (each in pp-browser, CR004):
    from it, not through ports the app fills from messaging.
 4. **A live-sessions layer:** one session type with publishers and subscribers by role, out of calls; broadcast stops
    linking calls.
-5. **Calls name their conversation on the wire** (today `origin_thread_id` is optional and local, an invite carries
-   only `origin_group_id`); an ad-hoc call makes an implicit one. A wire change: pp-specs, release-compatibility.
+5. **Calls resolve their conversation through the conversation layer** (today `resolve_call_thread`, a port the app
+   fills). No wire change (amended 2026-11-29): the wire already names it — the pair in the inviter and invitee, a
+   group's call its `origin_group_id`, a grown call its `call_id` and roster — and invites carry no thread id on
+   purpose, a thread being local to each device (CALLS.md).
 6. **A `publication` capability:** the author feed (signed chain, heads), announcements scoped to the account, audience
    replies; posts and broadcast on it. When posts need announcements.
 
 Calls can leave once 2–5 are done.
 
+**Move 2, as agreed (Hongwei, 2026-11-29):** the profile's session host is the app's (feature/product's
+`ProductStack`), so messaging becomes a participant like calls and broadcast rather than their host; the identity and
+account workflows (contact refresh, card exchange, the account locker, device linking, people search) become a
+pp-browser `account` capability above people, net and delivery (only pp-browser uses them; CR027's rule); and delivery
+gets a feature level for its runtime (`feature/delivery`). In the order 2b (delivery's runtime: `RelayAccess`,
+`DeliveryHost`, then the peer transports and the system controls) → 2c (account) → 2a (the session) → 2d (what is
+left), so the session composes separate objects instead of moving the hub's lifecycle twice.
+
+**2c, as agreed (Hongwei, 2026-11-29):** `account` holds two feature objects that do not reach each other — our own
+account (our card, devices and linking, the locker and restore, our profile) and other people (contact refresh, card
+exchange, icons, people search, card readers) — and **the account's registrations with providers**
+([profile-model PM014](../profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider):
+one per provider, shared by its services). `RelayAccess` becomes relays only and asks the account whether it is
+registered with a relay's provider; the backend's services that are not relays leave its client set. The account
+card service stays delivery's (multi-device M025: a lane record waits for its sender's card); account gives it our card.
+Contact actions, sharing a contact into a chat and peer labels stay messaging's.
+
+**Move 2 done (2026-11-30):** 2b (#845, #847, #849), 2c (#852, #857, #861, #863), 2a (#864, #867, #870, #871) and 2d
+(what was left, one PR): the Brief LLM token's renewal is the session's (`BriefLlmTokenRenewal`: the app's AI
+credential, CR007, on the session's relays and the profile's identity); the mesh helpers only the app uses
+(`MeshConnectivityWiring`, `MeshNetworkReaction`) and the foreground's UDP socket check are `feature/product`'s; the
+session binds the profile's secrets (the DEK registrations stay at messaging's points: their order is load-bearing);
+messaging's API names no calls (a participant's *live session*, a *wake for a participant*; wire names, stored data and
+texts unchanged); a dead endpoint call and an unused link gone; the reachability callback's race fixed.

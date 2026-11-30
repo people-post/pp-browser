@@ -129,8 +129,8 @@
 #include "lib/messaging/MentionAlert.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "lib/net/RelayIdentity.h"
-#include "feature/conversations/ContactCardExchange.h"
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactCardExchange.h"
+#include "feature/account/ContactRefreshWorkflow.h"
 #include "common/chat/MessagingJson.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/media/IMediaView.h"
@@ -152,7 +152,7 @@
 #include "lib/people/PeerDisplayLabel.h"
 #include "lib/ui/PeoplePickerLogic.h"
 #include "foundation/crypto/ProfileSecretsEngine.h"
-#include "feature/conversations/AccountLockerWorkflow.h"
+#include "feature/account/AccountLockerWorkflow.h"
 #include "lib/people/ContactClock.h"
 #include "foundation/crypto/RecoveryPhrase.h"
 #include "foundation/crypto/LinkHandshake.h"
@@ -263,7 +263,7 @@ class Probe {
 public:
   Probe() {
     product_ = std::make_unique<ProductStack>();
-    product_->Hub().BindSecrets(secrets_);
+    product_->BindSecrets(secrets_);
     facade_ = std::make_unique<ConversationsFacade>(product_->Hub());
     product_->BindFacade(*facade_);
     calls_ = std::make_unique<CallUiBackend>(product_->Calls().Stack());
@@ -294,6 +294,7 @@ public:
   }
 
   ConversationsHub& Hub() { return product_->Hub(); }
+  ProductStack& Product() { return *product_; }
   ProfileSecretsEngine& Secrets() { return secrets_; }
   SessionStore& Store() { return store_; }
 
@@ -328,7 +329,7 @@ public:
     });
     // The GUI refreshes the call surface on these (ChatController's messages-changed,
     // Application's call wake → CallController::OnCallWake): so does the probe.
-    Hub().SetOnCallWake([this]() { presenter_.OnCallWake(); });
+    Hub().SetOnParticipantWake([this]() { presenter_.OnCallWake(); });
   }
 
   void SendMentions(const int64_t id, const Object& request) {
@@ -1382,12 +1383,10 @@ public:
     calls_.reset();
     Hub().SetOnMessagingReady(nullptr);
     Hub().SetOnMeshReady(nullptr);
-    Hub().SetOnCallWake(nullptr);
-    Hub().RequestShutdown();
+    Hub().SetOnParticipantWake(nullptr);
+    product_->RequestShutdown(); // through the session, as the app: messaging, its participants, then the mesh
     if (AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(3000))) {
-      if (Hub().IsInitialized()) {
-        Hub().Shutdown();
-      }
+      product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
       if (secrets_.IsInitialized()) {
         secrets_.Shutdown();
       }
@@ -1982,7 +1981,7 @@ private:
     }
     AppRuntime::PostWorkerAndReplyOnUI<Roe<Thread>>(
         WorkerLane::Normal,
-        [this, title, call_id, picked]() { return Hub().Groups().CreateGroupFromCall(title, call_id, picked); },
+        [this, title, call_id, picked]() { return Hub().Groups().CreateGroupFromSession(title, call_id, picked); },
         [id, title, picked](Roe<Thread> thread) {
           if (!thread) {
             ReplyError(id, thread.error().message);
@@ -2010,7 +2009,7 @@ private:
     }
     const std::string group_id = [this]() {
       const std::string nonce = presenter_.Screen().group_invite->invite_id;
-      for (const GroupInviteGate::InviteInCall& invite : Hub().GroupInvitesInCall(presenter_.Screen().call_id)) {
+      for (const GroupInviteGate::InviteInSession& invite : Hub().GroupInvitesInSession(presenter_.Screen().call_id)) {
         if (invite.invite_nonce == nonce) {
           return invite.group_id;
         }
@@ -2188,7 +2187,7 @@ int main(int argc, char** argv) {
     options.restore_saved_copies.emplace_back(std::istreambuf_iterator<char>(copy_in),
                                               std::istreambuf_iterator<char>());
   }
-  auto booted = pbr::Bootstrap::Run(options, probe->Hub(), probe->Secrets());
+  auto booted = pbr::Bootstrap::Run(options, probe->Product(), probe->Secrets());
   if (!booted) {
     pbr::Object out;
     out.set("event", "boot_failed");

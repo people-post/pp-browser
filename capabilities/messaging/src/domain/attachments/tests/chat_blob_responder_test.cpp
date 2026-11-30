@@ -220,6 +220,53 @@ TEST(ChatBlobResponderTest, ServePushAcceptsHashBeforeAttachmentMessageArrives) 
   harness.SeedAttachmentMessage(fields);
 }
 
+// A thread id is local to each device (chat-storage D056): the requester names its own chat, never ours. The
+// responder finds its chat with the requester from who signed the request (both devices mint their ids apart).
+TEST(ChatBlobResponderTest, AFetchNamingTheRequestersOwnThreadIdIsServedFromOurs) {
+  ChatBlobResponderHarness harness("fetch-own-thread-id");
+  const auto fields = harness.MakeAttachmentFields();
+  harness.SeedAttachmentMessage(fields);
+  const ByteVector dek = TestDek();
+  ASSERT_TRUE(static_cast<bool>(SaveAttachmentPlaintext(*harness.content, fields.content_hash, fields.mime,
+                                                        harness.plain, fields.filename, dek)));
+  ChatBlobContentSource content;
+  content.private_plaintext = [&](const std::vector<uint8_t>& content_hash) {
+    return LoadAttachmentPlaintext(*harness.content, content_hash, dek);
+  };
+  ChatBlobRequest request = harness.MakeFetchRequest(fields);
+  request.thread_id = "the-requesters-own-thread-id";
+  ASSERT_NE(request.thread_id, harness.thread.id);
+  request = harness.Signed(request);
+
+  auto response = ChatBlobResponder::ServeFetch(harness.store, request, harness.local_relay_id,
+                                                harness.profile_data_dir, content, harness.OnItsLink());
+  ASSERT_TRUE(static_cast<bool>(response)) << response.error().message;
+  const ByteVector cipher_bytes(response->begin(), response->end());
+  auto decrypted =
+      AttachmentContentCipher::Decrypt(fields.content_key, fields.blob_nonce, cipher_bytes, fields.content_hash);
+  ASSERT_TRUE(static_cast<bool>(decrypted));
+  EXPECT_EQ(*decrypted, harness.plain);
+}
+
+TEST(ChatBlobResponderTest, APushNamingTheSendersOwnThreadIdIsKeptUnderOurs) {
+  ChatBlobResponderHarness harness("push-own-thread-id");
+  const auto fields = harness.MakeAttachmentFields();
+  const ByteVector ciphertext{'c', 'i', 'p', 'h', 'e', 'r'};
+  ChatBlobRequest request = harness.MakePushRequest(fields);
+  request.thread_id = "the-senders-own-thread-id";
+  request = harness.Signed(request);
+
+  auto result = ChatBlobResponder::ServePush(harness.store, request, harness.local_relay_id, harness.profile_data_dir,
+                                             ciphertext, harness.OnItsLink());
+  ASSERT_TRUE(static_cast<bool>(result)) << result.error().message;
+  auto ours = LoadPendingAttachmentCiphertext(harness.profile_data_dir, harness.thread.id, fields.content_hash);
+  ASSERT_TRUE(static_cast<bool>(ours)) << "our chat with the sender finds the pushed copy when the message arrives";
+  EXPECT_EQ(*ours, ciphertext);
+  EXPECT_FALSE(static_cast<bool>(
+      LoadPendingAttachmentCiphertext(harness.profile_data_dir, request.thread_id, fields.content_hash)))
+      << "nothing is kept under an id that names no chat of ours";
+}
+
 TEST(ChatBlobResponderTest, ServePushAsksTheGateAndAKeptPushIsOnlyWhatTheGateAdmits) {
   ChatBlobResponderHarness harness("push-gate");
   const auto fields = harness.MakeAttachmentFields();

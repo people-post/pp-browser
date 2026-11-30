@@ -37,6 +37,7 @@
 #include "lib/delivery/IControlLaneSeenStore.h"
 #include "domain/delivery/E2ePublicSessionKeys.h"
 #include "feature/delivery/DeliveryHost.h"
+#include "feature/delivery/PeerAccess.h"
 #include "feature/conversations/PeerTransports.h"
 #include "feature/conversations/QueuedResend.h"
 #include "lib/messaging/RelayReceivePipeline.h"
@@ -219,7 +220,7 @@ public:
    * a link that is already up, else the Brief relay). Set before AttachAmpTransports. Not owned.
    */
   void SetAddressDisclosure(const mesh::AddressDisclosureGate* gate) {
-    transports_.SetAddressDisclosure(gate);
+    peers_.SetAddressDisclosure(gate);
     card_service_.SetAudienceEveryone(
         [gate]() { return gate && gate->Snapshot()->audience == mesh::DirectAudience::Everyone; });
   }
@@ -237,8 +238,11 @@ public:
   /** A verified notice from another device of our own account arrived (M023: time to sync the locker). */
   /** G016: a group ended by an answer or another device of ours: its chat gets the one unread count, preview and notice. */
   void SurfaceGroupDissolved(const std::string& thread_id);
-  /** A group call rang here and ended with the user neither answering nor declining: the chat's one unread count, preview and notice. */
-  void SurfaceMissedGroupCall(const std::string& thread_id, bool video);
+  /**
+   * A participant's event in a chat, worded by it (`text`, in the user's language): the chat's one unread count,
+   * preview and notice (a group call that rang here and ended with the user neither answering nor declining).
+   */
+  void SurfaceParticipantEvent(const std::string& thread_id, const std::string& text);
   void SetOnSiblingNotice(std::function<void()> callback) { on_sibling_notice_ = std::move(callback); }
   /**
    * Our other devices hear that something of the account changed here (the account locker was written, M023): the
@@ -269,13 +273,17 @@ public:
   void AnswerCopyAsk(const CopyAsk& ask, const std::string& asker_account);
   /** M021 d6: another account asks for our newer card (`card_ask`): the device named sends it (`device_list`). */
   void AnswerCardAsk(const std::string& to_device, const std::string& asker_account);
+  /**
+   * The mesh's transports on `amp_links`: delivery's (PeerAccess: direct chat, the account cards), then messaging's
+   * (chat history, chat blobs) on its gated links; the chat sync and the card exchange take them.
+   */
   void AttachAmpTransports(mesh::IChatPeerLinks* amp_links, std::function<void()> amp_io_pump = {},
                            std::function<void(std::function<void()>)> amp_worker_post = {},
                            std::function<void(std::function<void()>)> amp_post_io = {},
                            std::function<void(std::chrono::milliseconds, std::function<void()>)> amp_post_after = {});
   /**
-   * Stop Amp protocol handlers and drop transport objects while MeshHost/Amp is still alive.
-   * Required before MeshHost::Stop — otherwise ~Amp*Transport::Stop UAFs PeerLinks.
+   * Stop Amp protocol handlers and drop transport objects while MeshHost/Amp is still alive (messaging's, then
+   * PeerAccess's). Required before MeshHost::Stop — otherwise ~Amp*Transport::Stop UAFs PeerLinks.
    */
   void DetachAmpTransports();
   /** R019 peer-direct attachment blobs (null when mesh unavailable). */
@@ -333,22 +341,24 @@ public:
   Roe<void> ImportPskRawBase64(const std::string& thread_id, const std::string& raw_b64);
   Roe<void> ImportPskBundleJson(const std::string& thread_id, const std::string& bundle_json);
   Roe<void> MarkPskVerified(const std::string& thread_id);
+  /** PeerAccess::RegisterEndpoint. */
   void RegisterPeerDirectEndpoint(const std::string& peer_account_id, const std::string& multiaddr);
-  /** B28: best-first candidate list (RankAmpDialMultiaddrs order) via Amp RegisterEndpoints. */
+  /** B28: best-first candidate list (RankAmpDialMultiaddrs order) via Amp RegisterEndpoints (PeerAccess). */
   void RegisterPeerDirectEndpoints(const std::string& peer_account_id, const std::vector<std::string>& multiaddrs);
-  /** Register all multiaddrs from a contact (keyed by its Account ID). */
+  /** Register all multiaddrs from a contact (keyed by its Account ID; PeerAccess::RegisterContactEndpoints). */
   void RegisterContactDirectEndpoints(const Contact& contact);
   /** D052 — fetch one older-history page when scrolled to top. */
   void ScrollBackfill(const std::string& thread_id, std::function<void(Roe<ChatSyncResult>)> on_complete = {});
   void TailSyncActiveE2eThread();
+  /** The hub's 1 s tick: the warm marks whose spell ran out come off (PeerAccess::TickWarmth). */
   void TickMesh();
-  /** Warm connection for an open direct thread (background). */
+  /** Warm connection for an open direct thread (background): its peer's key, warmed by PeerAccess. */
   void WarmPeerForThread(const std::string& thread_id);
-  /** Warm Amp association by PeerId / dial key (call prefetch shares this with chat). */
+  /** Warm Amp association by PeerId / dial key (call prefetch shares this with chat; PeerAccess::WarmByKey). */
   void WarmPeerByKey(const std::string& peer_key);
   /** How a peer's warm mark comes off once it lapses (Amp ClearWarm). Set before AttachAmpTransports. */
   void SetClearPeerWarm(std::function<void(const std::string& peer_key)> clear) {
-    transports_.SetClearWarm(std::move(clear));
+    peers_.SetClearWarm(std::move(clear));
   }
   /**
    * Our card to each of `accounts` on the control lane (the `device_list` notice, as to our siblings): a device
@@ -359,6 +369,12 @@ public:
   ThreadPeerLinkView GetThreadPeerLink(const std::string& thread_id) const;
   /** Clear dial backoff and dial again for the thread's peer. */
   void RetryPeerDial(const std::string& thread_id);
+
+  /**
+   * Delivery's peer reach (capability-repos CR029 move 2b): the peer links and the direct-chat transport, the dial
+   * book, the warm marks. Owned here (its transports' ports reach this orchestrator), from construction to its end.
+   */
+  PeerAccess& Peers() { return peers_; }
 
   // --- Delivery's (DeliveryHost, capability-repos CR029 move 2b): forwards until the callers reach it ---------
   /** The outbox, the control lane, relay grants, recipients' relays and our relay inboxes this orchestrator rides. */
@@ -394,7 +410,8 @@ public:
   }
   RelayGrantCoordinator& RelayGrants() { return delivery_.RelayGrants(); }
   void SetRelayGrantStore(IRelayGrantStore* store) { delivery_.SetRelayGrantStore(store); }
-  void GrantCallPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
+  /** Relay grants for the peers of a participant's live session (delivery's GrantCallPeers). */
+  void GrantSessionPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
   void OnGrantReceived(const std::string& grantor) { delivery_.OnGrantReceived(grantor); }
   Roe<void> SendControl(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,
                         bool with_card = false) {
@@ -419,8 +436,8 @@ private:
   /** A message to or from a peer over its link: its warm mark lasts (PeerWarmMarks::Touch). */
   void NoteMessageActivity(const std::string& thread_id, const std::string& device_peer_id);
   TrustLevel ResolveThreadTrust(const Thread& thread) const;
-  /** The direct-chat transport is attached and reaches `peer_key` now. */
-  bool AmpReaches(const std::string& peer_key) const;
+  /** The direct-chat transport is attached and reaches `peer_key` now (PeerAccess::Reaches). */
+  bool AmpReaches(const std::string& peer_key) const { return peers_.Reaches(peer_key); }
   /** The peer's account KEM public key (directory, M015). */
   Roe<ByteVector> PeerKemPublicKey(const PeerSessionKey& key) const;
   void NotifyDeliveryIssue(const Thread& thread, const std::string& message_id, SendFailure failure,
@@ -510,8 +527,13 @@ private:
   /** Control-lane ids applied (profile.db); declared before the pipeline that reads it. */
   IControlLaneSeenStore* control_lane_seen_ = nullptr;
   std::unique_ptr<RelayReceivePipeline> receive_pipeline_;
-  /** The mesh transports (direct chat, history, blobs) and the peers' dial endpoints; after the
-   *  pipeline their inbound handler feeds, so they go first. */
+  /**
+   * Delivery's peer reach (CR029 move 2b): the peer links, direct chat and the account cards over them, the peers' dial
+   * endpoints, the warm marks. After the pipeline its inbound port feeds, so it goes first; before transports_, which
+   * rides its gated links, so it outlives them.
+   */
+  PeerAccess peers_;
+  /** Messaging's mesh transports (chat history, chat blobs) on peers_'s gated links. */
   PeerTransports transports_;
   std::unique_ptr<ChatSyncWorkflow> chat_sync_;
   EpochBumpCoordinator epoch_coordinator_;
@@ -626,8 +648,8 @@ private:
   void NotifySiblings();
   /** The issue time of the own card our siblings were last told (a mesh bring-up does not repeat it). */
   std::atomic<int64_t> siblings_told_card_at_{0};
-  /** A link to device `peer_id` is up (its copy goes over it, M022). */
-  bool LinkedTo(const std::string& peer_id) const;
+  /** A link to device `peer_id` is up (its copy goes over it, M022; PeerAccess::LinkedTo). */
+  bool LinkedTo(const std::string& peer_id) const { return peers_.LinkedTo(peer_id); }
   /** The pair's e2e_public sessions (the control lane, call media-key wraps); delivery_'s lane seals in them. */
   E2ePublicSessionKeys session_keys_;
   /** Our cards: the key card carried with every key_init, the account card served to who asks. */

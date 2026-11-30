@@ -30,8 +30,10 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <cstdlib>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/crypto/ProfileUnlockGate.h"
@@ -186,7 +188,7 @@ namespace pbr {
 namespace {
 
 /** The Brief key store over the facade: every write is one modify under the identity store's lock. */
-BriefLlmKeyStore MakeBriefLlmKeyStore(ConversationsFacade& facade) {
+BriefLlmKeyStore MakeBriefLlmKeyStore(ConversationsFacade& facade, BriefLlmTokenRenewal& token) {
   return BriefLlmKeyStore{
       .get = [&facade]() { return facade.GetIdentity(); },
       .modify = [&facade](const std::function<bool(LocalIdentity&)>& change) -> Roe<void> {
@@ -196,8 +198,8 @@ BriefLlmKeyStore MakeBriefLlmKeyStore(ConversationsFacade& facade) {
         return {};
       },
       .mint = [](const std::string& llm_base_url) { return MintBriefGuestLlmKey(llm_base_url); },
-      .renew_token = [&facade]() -> Roe<std::string> {
-        if (auto renewed = facade.RenewBriefLlmToken(); !renewed) {
+      .renew_token = [&facade, &token]() -> Roe<std::string> {
+        if (auto renewed = token.Renew(); !renewed) {
           return renewed.error();
         }
         const std::optional<LocalIdentity> identity = facade.GetIdentity();
@@ -439,6 +441,29 @@ void ReportIoLockInSdlWatch() {
 #endif
 }
 
+#if !defined(NDEBUG)
+/**
+ * Debug builds: each place a thread off the mesh's io lane still waits for its turn (#816, step 5), logged the first
+ * time and then at each power of two, with its count. Setup and teardown calls are marked and not told; this lists
+ * what is left. Runs before the lock is taken, on any thread: it takes no lock but its own.
+ */
+void ReportOffLaneLock(const pp::amp::IoLaneMutex::CallSite where) {
+  static std::mutex mu;
+  static std::unordered_map<std::string, uint64_t> seen;
+  const std::string site =
+      where.file != nullptr ? std::string(where.file) + ":" + std::to_string(where.line) : "a call inside Amp";
+  uint64_t count = 0;
+  {
+    std::lock_guard lock(mu);
+    count = ++seen[site];
+  }
+  if ((count & (count - 1)) == 0) {
+    logging::getLogger("Mesh.Lane").warning << "off-lane io lock (" << count << "x): " << site
+                                            << " waits for the lane's turn (#816)";
+  }
+}
+#endif
+
 } // namespace
 
 Application::Application() {
@@ -448,6 +473,9 @@ Application::Application() {
   AppRuntime::Initialize(runtime);
   // #816: nothing inside SDL's event watches may wait for the mesh's io lane.
   pp::amp::IoLaneMutex::SetLockProbe(&SdlEventWatchScope::Inside, &ReportIoLockInSdlWatch);
+#if !defined(NDEBUG)
+  pp::amp::IoLaneMutex::SetOffLaneReporter(&ReportOffLaneLock); // what still waits for the lane (#816 step 5)
+#endif
   secrets_ = std::make_unique<ProfileSecretsEngine>();
   // Registered before Bootstrap so a PIN-from-environment unlock reaches it too; main() applies the
   // secrets once the SessionStore exists, and the callback covers every later unlock.
@@ -464,7 +492,7 @@ Application::Application() {
   });
   product_ = std::make_unique<ProductStack>();
   messaging_ = &product_->Hub();
-  messaging_->BindSecrets(*secrets_);
+  product_->BindSecrets(*secrets_);
   messaging_facade_ = std::make_unique<ConversationsFacade>(*messaging_);
   product_->BindFacade(*messaging_facade_);
   config_apply_ = std::make_unique<ConfigApplyBridge>();
@@ -526,6 +554,7 @@ Application::Application() {
 
 Application::~Application() {
   pp::amp::IoLaneMutex::SetLockProbe(nullptr, nullptr);
+  pp::amp::IoLaneMutex::SetOffLaneReporter(nullptr);
   PendingNotificationTap::Instance().SetRecordedHandler(nullptr);
   EmojiPickerController::ClearInstance();
   PeoplePickerController::ClearInstance();
@@ -554,7 +583,12 @@ void Application::ShutdownMessaging() {
   }
   {
     StartupPhase phase("Shutdown::ConversationsHub");
-    messaging_->Shutdown();
+    if (!product_) {
+      // The stack was leaked at a quit whose quiesce timed out: work still running may touch it, so it is left as it is
+      // until exit — the hub, the profile's stores and the secrets alike (Shutdown runs once, shutdown_run_).
+      return;
+    }
+    product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
   }
   // Torn down for good: a registration reply the teardown dropped never comes, so what waited for it lets go now (the
   // update button, the renewal slot), whether or not the re-initialization below succeeds.
@@ -629,7 +663,7 @@ Roe<void> Application::ResetActiveProfile() {
   AttachBiometric();
   secrets_->RegisterDekConsumer(config_secrets_.get()); // Shutdown above dropped every consumer
 
-  if (auto hub = messaging_->Initialize(HubSettingsFor(config, new_profile_dir), new_profile_dir); !hub) {
+  if (auto hub = product_->OpenProfile(HubSettingsFor(config, new_profile_dir), new_profile_dir); !hub) {
     return hub.error();
   }
   WireHubCallbacks();
@@ -717,7 +751,7 @@ Roe<void> Application::ResetChatData() {
     return AppError::Storage(Err::Storage::Failed, "Failed to delete chat data: " + ec.message());
   }
 
-  if (auto hub = messaging_->Initialize(HubSettingsFor(config, profile_dir), profile_dir); !hub) {
+  if (auto hub = product_->OpenProfile(HubSettingsFor(config, profile_dir), profile_dir); !hub) {
     return hub.error();
   }
   WireHubCallbacks();
@@ -769,14 +803,14 @@ Roe<void> Application::StopMessagingForReset(const bool with_secrets) {
   qr_scan_->Close();
   avatar_crop_->Close();
   avatar_view_->Close();
-  if (messaging_) {
-    messaging_->RequestShutdown();
+  if (product_) {
+    product_->RequestShutdown(); // the session: messaging's flag, its participants unblocked, the mesh stopping
   }
   // Same teardown quiesce as quit, but the process lives on: reopen before re-initializing.
   if (!AppRuntime::QuiesceForTeardown(kProfileResetQuiesceBudget)) {
     AppRuntime::ReopenAfterTeardown();
-    if (messaging_) {
-      messaging_->CancelShutdownRequest();
+    if (product_) {
+      product_->CancelShutdownRequest(); // nothing was freed
     }
     return AppError::Storage(Err::Storage::Unavailable, "Background work is still running — try again");
   }
@@ -784,7 +818,7 @@ Roe<void> Application::StopMessagingForReset(const bool with_secrets) {
     ShutdownMessaging();
   } else if (messaging_ && messaging_->IsInitialized()) {
     StartupPhase phase("Shutdown::ConversationsHub");
-    messaging_->Shutdown();
+    product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close (before the chats' files go)
   }
   // Torn down for good: a registration reply the teardown dropped never comes, so what waited for it lets go now (the
   // update button, the renewal slot), whether or not the re-initialization below succeeds.
@@ -1175,8 +1209,8 @@ SettingsToolPorts Application::WireSettings(ui::Context* context) {
     };
     AppRuntime::PostWorkerAndReplyOnUI<Roe<RegistrationResult>>(WorkerLane::Normal, std::move(work), std::move(reply));
   };
-  settings_commands.rotate_brief_llm_key = [&facade]() {
-    return facade.RenewBriefLlmToken(); // the assistant takes the new token (SetOnBriefLlmTokenRenewed)
+  settings_commands.rotate_brief_llm_key = [&token = product_->BriefLlmToken()]() {
+    return token.Renew(); // the assistant takes the new token (BriefLlmTokenRenewal::SetOnRenewed)
   };
   settings_commands.clear_undelivered_older_than = [&facade](int days) -> Roe<void> {
     if (!facade.IsInitialized() || !facade.IsMessagingReady()) {
@@ -2269,7 +2303,8 @@ void Application::WireAgentAndConfig() {
     // thread: the identity store locks itself (the diagnostics Bearer does the same off the UI); the sessions take the
     // new key once no turn runs.
     ConversationsFacade& facade = *messaging_facade_;
-    const BriefLlmKeyStore key_store = MakeBriefLlmKeyStore(facade);
+    BriefLlmTokenRenewal& token = product_->BriefLlmToken();
+    const BriefLlmKeyStore key_store = MakeBriefLlmKeyStore(facade, token);
     // The renewal shares the Brief key run with the unlock's guest-key mint (ChatController::BriefKeyRun): while that
     // mint is in flight the turn waits for its key (stored, then reused) rather than minting a second one.
     agent_sessions_->SetBriefKeyPorts(BriefKeyPorts{
@@ -2304,7 +2339,7 @@ void Application::WireAgentAndConfig() {
         .stored_key = [key_store]() { return StoredBriefLlmKey(key_store); },
     });
     // The org's relay renewed the Brief LLM token (before it expired, or Me asked): the sessions take the new one.
-    facade.SetOnBriefLlmTokenRenewed([this]() { AppRuntime::PostUI([this] { chat_->ReloadAgentConfigWhenIdle(); }); });
+    token.SetOnRenewed([this]() { AppRuntime::PostUI([this] { chat_->ReloadAgentConfigWhenIdle(); }); });
   }
   if (messaging_facade_) {
     // MessageRouter checks is_busy before it routes, so these start; anything else would be a send that slipped past.
@@ -2842,7 +2877,7 @@ void Application::WireHubCallbacks() {
       badges_->Refresh();
     }
   });
-  messaging.SetOnCallWake([this]() {
+  messaging.SetOnParticipantWake([this]() {
     if (call_) {
       call_->OnCallWake();
     }
@@ -3238,6 +3273,10 @@ void Application::Run() {
 }
 
 void Application::Shutdown() {
+  if (shutdown_run_) {
+    return; // main's call, then the destructor's: once (a leaked stack stays untouched, shutdown_run_)
+  }
+  shutdown_run_ = true;
   StartupMark("shutdown_begin");
   StartupPhase shutdown_total("Application::Shutdown");
   StopGraceTimer();
@@ -3394,7 +3433,7 @@ void Application::Shutdown() {
     messaging_->SetOnPeerIconsChanged(nullptr);
     messaging_->SetOnContactsChanged(nullptr);
     messaging_->SetOnAccountSyncResult(nullptr);
-    messaging_->SetOnCallWake(nullptr);
+    messaging_->SetOnParticipantWake(nullptr);
   }
 
   // Join notification watcher first so it cannot PostTask during teardown, and
@@ -3424,9 +3463,9 @@ void Application::Shutdown() {
     // RequestShutdown first so an in-flight EnsureMessagingReady does not finish StartMesh during
     // join. It already AbortCallMediaForShutdown (PrepareForTeardown is non-blocking). Then
     // StopMesh via ShutdownMessaging joins MeshPump while AppRuntime is up.
-    if (messaging_) {
+    if (product_) {
       StartupPhase phase("Shutdown::RequestShutdown");
-      messaging_->RequestShutdown();
+      product_->RequestShutdown(); // through the session: messaging, then its participants unblocked
       StartupMark("shutdown_abort_call_media_done");
     }
     // Owners post raw `this` to workers / coordinator / UI; let queued work (e.g. call_leave)
@@ -3438,10 +3477,10 @@ void Application::Shutdown() {
     if (quiesced) {
       StartupPhase phase("Shutdown::MessagingAndMesh");
       ShutdownMessaging();
-    } else if (messaging_) {
-      // Work still running may touch messaging: persist, then keep it alive until exit.
+    } else if (product_) {
+      // Work still running may touch messaging: persist, then keep the whole session alive until exit.
       log().warning << "Shutdown: runtime work still running — skipping messaging teardown";
-      messaging_->FlushForExit();
+      product_->FlushForExit();
       (void)product_.release();
     }
     StartupMark("shutdown_stop_mesh_done");
@@ -3484,9 +3523,9 @@ void Application::Shutdown() {
     if (call_) {
       call_->PrepareForShutdown();
     }
-    if (messaging_) {
-      messaging_->RequestShutdown();
-      messaging_->AbortParticipantsForShutdown();
+    if (product_) {
+      product_->RequestShutdown();
+      product_->AbortParticipantsForShutdown();
     }
     ShutdownMessaging();
     if (AppRuntime::IsRunning()) {
