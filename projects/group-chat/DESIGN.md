@@ -422,7 +422,7 @@ Accepted 2026-11-05, not built. Sketches to settle in each phase ([PHASES § O](
 
 ### The owner's statement (G012, extended by G018)
 
-The statement as built, with these fields added inside what the owner signs. **Built and wired** (o2: `lib/messaging/GroupRosterStatement.*`; the owner's device signs them through `group_roster_sync::OwnerDraft`). Normative wire: [WIRE_SCHEMAS § Owner-signed roster](../../docs/contracts/WIRE_SCHEMAS.md).
+The statement as built, with these fields added inside what the owner signs. **Built and wired** (o2: `lib/conversation/GroupRosterStatement.*`; the owner's device signs them through `group_roster_sync::OwnerDraft`). Normative wire: [WIRE_SCHEMAS § Owner-signed roster](../../docs/contracts/WIRE_SCHEMAS.md).
 
 | Field | Meaning |
 |---|---|
@@ -458,7 +458,7 @@ Verify also refuses a removed account that is also a member, a repeated removed 
 
 ### Change (G018)
 
-`GroupChange` (`lib/messaging/GroupChange.*`; named apart from the store's `GroupRosterChange` notification):
+`GroupChange` (`lib/conversation/GroupChange.*`; named apart from the store's `GroupRosterChange` notification):
 
 ```json
 {
@@ -505,7 +505,7 @@ then the ext area
 
 `adds` and `keeps` hold at most 256 distinct ids. Ids in `adds` that are not adds of the leaver (the removed member) change nothing; when there are more than fit, a producer keeps its held adds of that account first, then the folded ids of the newest folds.
 
-- **Roster** (`ComputeRoster`, `lib/messaging/GroupRosterRules.*`): the latest statement, then every unfolded change by R1–R6. A function of the set: every step walks changes in change-id order, so no order between changes is needed. Changes for another group, already in `folded`, malformed or with a failing signature are dropped; a dissolved statement has no roster. How each rule reads:
+- **Roster** (`ComputeRoster`, `lib/conversation/GroupRosterRules.*`): the latest statement, then every unfolded change by R1–R6. A function of the set: every step walks changes in change-id order, so no order between changes is needed. Changes for another group, already in `folded`, malformed or with a failing signature are dropped; a dissolved statement has no roster. How each rule reads:
   - **R6 / cards:** a change is checked against every card that proves itself for its signer — the one the device holds and any `signer_card` the changes carry; the newest (`issued_at`) is the signer's card. A device on none of them: void, held until a card arrives. A device on an older card but not the newest counts only if folded or kept; a device that keeps only an account's newest card proves such a change only when it carries the older card (`signer_card`), so a relayed change carries the card that lists its device.
   - **R3:** the signer's role is the latest statement's (`member` for anyone an add brought in); the signer must be in the group (left or removed: out) — unless a valid `remove` of the signer lists the change in `keeps` (counts outright), or the signer's own valid `leave` lists it (counts as if the signer were still in, at the role it had; not for a signer someone removed — the remover decides).
   - **R1 / R2:** a remove of X takes X off the statement and undoes the adds of X it names; it voids every add of X signed by a *member* (named or not), while an owner's or admin's add it did not name stands. An add of an account on the statement's `removed` list counts only as an owner's or admin's re-admit whose `readmits` is that entry's `removal`; a `readmits` must otherwise name a valid remove of X. A leave takes its signer off the statement and undoes the adds of itself it names (an add it did not see stands). The owner cannot leave or be removed; an admin removes members only.
@@ -543,7 +543,7 @@ pp://join/<base64url(link_id[16] || secret[16] || expires_at u64 BE ms || maker 
 
 - **Making** (`GroupInviteLinkWorkflow::MakeLink`): random id and secret (`group_invite_link::Mint`), a signed `link_add` (`DraftLinkAdd`: `GroupAllows(MakeInviteLink…)`, `secret_hash` = BLAKE2b-256 over `pp-browser:group-link-secret-v1`, the id, the secret) through `GroupMembershipWorkflow::CommitOwnChange`; the secret kept encrypted (`group_invite_links`). **Revoking:** `DraftLinkRevoke` (its maker, an admin, the owner).
 - **The roster** (`ComputeRoster`): live links with their `uses` (the statement's plus the held adds carrying the id that took someone in); `ended_links` with why (revoked, maker out — also a `link_add` void only because its signer left —, expired). The fold signs `uses` into the statement's links.
-- **Joining** (control lane, family `group join`, `lib/messaging/GroupLinkJoin*`): `group_join_request {request_id, link_id, secret}` → the maker's account; `JudgeJoin` (the secret first — no link here or no match: dropped, no reply —, then rate, revoked / maker out, expired, our standing, used up, removed, full) → `group_join_preview {request_id, group_id, owner, group_title, member_count, device}` or `group_join_refused {request_id, reason}`; the joiner's `group_join_confirm {request_id, device}` → `AdmitByLink` (the `add` with `link_id`, the members' `group_change`, the join bundle under the request id). The joiner's record (`JoinRecord`) is an accepted invite from the answerer, so `ApplyJoinBundle` takes the bundle as for an invite. Normative: [WIRE_SCHEMAS § Owner-signed roster](../../docs/contracts/WIRE_SCHEMAS.md).
+- **Joining** (control lane, family `group join`, `lib/conversation/GroupLinkJoin*`): `group_join_request {request_id, link_id, secret}` → the maker's account; `JudgeJoin` (the secret first — no link here or no match: dropped, no reply —, then rate, revoked / maker out, expired, our standing, used up, removed, full) → `group_join_preview {request_id, group_id, owner, group_title, member_count, device}` or `group_join_refused {request_id, reason}`; the joiner's `group_join_confirm {request_id, device}` → `AdmitByLink` (the `add` with `link_id`, the members' `group_change`, the join bundle under the request id). The joiner's record (`JoinRecord`) is an accepted invite from the answerer, so `ApplyJoinBundle` takes the bundle as for an invite. Normative: [WIRE_SCHEMAS § Owner-signed roster](../../docs/contracts/WIRE_SCHEMAS.md).
 - **UI:** group info's "Invite link…" (`GroupLinkSheet`: text, QR, expiry, Revoke link…) and, for the owner and admins, the live links with Revoke; a link scanned, pasted or opened goes to `GroupJoinPrompt` (the preview sheet, or the refusal in plain words) — [SCANNING](../../docs/ui/SCANNING.md).
 
 ### Removal (G020)
