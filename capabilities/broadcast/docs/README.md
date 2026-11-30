@@ -1,6 +1,6 @@
 # broadcast — capability docs
 
-Live broadcast: join tickets, viewer ladders, relay media, the RPC codec, the signed peer-announce feed and the viewer workflow. A sibling of calls on the same neutral layers — the live session they share ([live](../../live/docs/README.md): the relay stream a publisher sends on, the media sessions' owner, the media key wrap) — never on calls; calls never names it.
+Live broadcast: join tickets, viewer ladders, relay media, the RPC codec, the signed peer-announce feed and the viewer workflow. A sibling of calls on the same neutral layers — the live session they share ([live](../../live/docs/README.md): the relay stream a publisher sends on, the media sessions' owner, the media key wrap, the roles and the seat they ask a media relay for: a broadcaster attaches as a publisher, a viewer as a subscriber) — never on calls; calls never names it.
 
 **Paths** (under this folder; includes read as before, e.g. `"lib/broadcast/…"`): [`src/lib/broadcast/`](../src/lib/broadcast/), [`src/feature/broadcast/`](../src/feature/broadcast/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:broadcast`.
 

@@ -5,8 +5,9 @@
 # sessions' owner (common/media), and the media key wrapped for one peer (lib/live: MediaKeyWrap). Step 4b, the media
 # legs: the direct leg's vocabulary, decisions and control codec (lib/live: CallMediaSession*, CallMediaBundleLogic,
 # CallMediaControlCodec) and the legs on the mesh (domain/call_media). Step 4c, the pure session logic (lib/live: the
-# seat, mobility and the path policy, adaptation, the planners' decisions, the leg's errors, the hop's key ring). Its
-# src/ mirrors the tree it came from ("common/media/…", "lib/live/…", "domain/call_media/…"). Its targets link only
+# seat, mobility and the path policy, adaptation, the planners' decisions, the leg's errors, the hop's key ring). Step
+# 4d, the roles and the seat they ask a media relay for (lib/live: LiveSession; on the mesh, domain/call_media:
+# LiveRelayAttach). Its src/ mirrors the tree it came from ("common/media/…", "lib/live/…", "domain/call_media/…"). Its targets link only
 # what they name. All of it builds headless too: it needs only the base, the mesh and Amp.
 pp_browser_capability(live)
 

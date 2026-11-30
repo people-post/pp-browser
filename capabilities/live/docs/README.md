@@ -39,8 +39,22 @@ The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as
 names and keep every include path but `lib/live/`'s. Its tests pin the values it puts on the wire byte for byte (the
 stream ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
 
-Next (PHASES § P5): 4d the session's roles (`LiveSession`) and its attach helper. No step changes the wire or stored
-data.
+Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveSession`). The roles
+(`LiveRole`): a **publisher** sends the session's media and receives none of it (a broadcaster), a **subscriber**
+receives and sends none (a broadcast's viewer), a **publisher and subscriber** does both (everyone in a group call).
+The seat a role asks for (`LiveRelaySeatRequest`, from `MakeLiveRelaySeatRequest`): the relay's session id (a call's
+id, a show's join handle), the auth the relay admits it by (the session id), the seats the quote is for, and the up
+and down rates. The rates are the product's policy and pass through unchanged; live only zeroes the direction the role
+does not use (a publisher's down, a subscriber's up). A group call asks up the call's quote want
+(`CallMediaAdaptation::QuoteWantUpBps`: audio, and low video when the call allows it) and down that times the others;
+a broadcaster audio and its top video level, a viewer audio and its level. `domain/call_media`'s
+`ToMediaRelayAttachRequest` makes the mesh's attach request of it at one hop (lib/ may not include the mesh); the
+quote's video offer keeps the mesh's default, which a broadcaster replaces with its levels and a viewer clears. Calls'
+hop path and broadcast's two workflows build their attach that way; a 1:1 call attaches to no relay, and the hop
+planning's quote probes ask only a quote.
+
+Move 4 is done: no step changed the wire or stored data. Calls' hop and direct data paths (`CallHopPath`,
+`CallDirectPath`) stay calls' until their split, a follow-up with its own design (PHASES § P5).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
@@ -55,7 +69,7 @@ Above it: calls and broadcast.
 
 ## Docs about it
 
-- Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream), [MESH](../../../docs/architecture/MESH.md) (call media: a client of the mesh), [THREADING](../../../docs/architecture/THREADING.md) (the io lane, the leg's timers)
+- Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream and seat), [MESH](../../../docs/architecture/MESH.md) (call media: a client of the mesh), [THREADING](../../../docs/architecture/THREADING.md) (the io lane, the leg's timers)
 - Contracts: [AMP-CHANNEL § Call-media bundle](../../../docs/contracts/AMP-CHANNEL.md#call-media-bundle) (the leg's channels: path migration, failover, `bye`)
 - Contracts: [MEDIA_CHANNELS](../../../docs/contracts/MEDIA_CHANNELS.md), [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (§ Media frames), [MESSAGE_ENCRYPTION](../../../docs/contracts/MESSAGE_ENCRYPTION.md) (`MediaKeyWrap`)
 - Projects: [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
