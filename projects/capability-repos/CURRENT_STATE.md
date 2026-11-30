@@ -12,8 +12,8 @@ PHASES and in git.
 1. **CR029 move 3, the `conversation` capability** ([PHASES § P5](PHASES.md#p5--layers-cr029)): 3a (#878) and 3b
    (#881) merged. **3c in review (#885):** the thread-bound keys (`PskSessionCoordinator`, `PublicPskLockCoordinator`,
    `EpochBumpCoordinator`, on `IThreadKeyState`) and admission (`RelayGrantPeers`, `StrangerHold`).
-2. **Next, 3d:** the receive pipeline's split — its conversation steps (messaging's `RelayReceivePipeline`, delivery's
-   `E2eIngestClassifier`, the membership step) to the conversation. Then **3e**, calls' thread resolution and
+2. **Next, 3d:** the receive pipeline's split — its conversation steps (messaging's `RelayReceivePipeline`, the
+   ingest classifier, the membership step) to the conversation; 3d-1 moved the classifier (`E2eIngestClassifier`). Then **3e**, calls' thread resolution and
    peer-direct blob authorization, which move 5 joins. Then move 4 (live sessions).
 3. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
    variables and secrets, its access to the `pp-node` image package). `release/node-10.0` stays here for a 10.0.x fix.

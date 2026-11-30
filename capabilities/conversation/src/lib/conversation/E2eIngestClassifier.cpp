@@ -1,4 +1,4 @@
-#include "lib/delivery/E2eIngestClassifier.h"
+#include "lib/conversation/E2eIngestClassifier.h"
 
 #include "foundation/crypto/CryptoConstants.h"
 

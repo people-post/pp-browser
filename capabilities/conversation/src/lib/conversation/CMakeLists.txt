@@ -8,9 +8,11 @@
 # peer's direct thread (PeerThreadLogic). Step 3c: the thread-bound key state, on delivery's pairwise sessions — a
 # private chat's PSK generated, imported, verified and rotated (E011, E020: PskSessionCoordinator, from delivery), a
 # public 1:1 chat's device lock and auto-rekey (E027: PublicPskLockCoordinator, from delivery), the local epoch bump and
-# the compromised chat's pause (D014, D038: EpochBumpCoordinator, from messaging).
+# the compromised chat's pause (D014, D038: EpochBumpCoordinator, from messaging). Step 3d: the ingest classifier, a
+# received message's place in its thread's numbering (D013, D020, D046: E2eIngestClassifier, from delivery).
 pp_browser_add_lib_library(pp_lib_conversation
   SOURCES
+    E2eIngestClassifier.cpp
     EpochBumpCoordinator.cpp
     GroupChange.cpp
     GroupChangeLines.cpp

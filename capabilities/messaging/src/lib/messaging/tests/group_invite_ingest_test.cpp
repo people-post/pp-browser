@@ -3,7 +3,7 @@
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/testing/TypedBlobFakes.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/delivery/E2eIngestClassifier.h"
+#include "lib/conversation/E2eIngestClassifier.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"

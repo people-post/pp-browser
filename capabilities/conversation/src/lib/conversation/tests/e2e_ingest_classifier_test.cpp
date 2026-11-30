@@ -1,5 +1,4 @@
-#include "lib/delivery/E2eIngestClassifier.h"
-#include "lib/delivery/E2eIngestClassifier.h"
+#include "lib/conversation/E2eIngestClassifier.h"
 
 #include <gtest/gtest.h>
 
