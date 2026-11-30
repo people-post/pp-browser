@@ -81,6 +81,11 @@ std::vector<SessionParticipant*> ProductStack::ParticipantsDown() const {
   return participants;
 }
 
+void ProductStack::BindSecrets(ProfileSecretsEngine& secrets) {
+  // The registrations stay at messaging's points (its Initialize and Shutdown): their order there is load-bearing.
+  hub_->BindSecrets(secrets);
+}
+
 Roe<void> ProductStack::OpenProfile(const HubSettings& settings, const std::string& profile_data_dir) {
   if (hub_->IsInitialized()) {
     return {};

@@ -57,6 +57,12 @@ public:
   ProductStack& operator=(const ProductStack&) = delete;
 
   /**
+   * The profile's secrets engine (the app's; its vault and data key), for every profile the session opens: messaging
+   * registers the profile's encrypted stores and the participants' (DekConsumers) with it at its points, and waits for
+   * its unlock. Before the first OpenProfile; `secrets` outlives the session. UI thread.
+   */
+  void BindSecrets(ProfileSecretsEngine& secrets);
+  /**
    * Opens the profile at `profile_data_dir` on the app's storage and initializes the hub on it (the participants run
    * at the points it reports: OnStoresOpened, the DEK consumers, OnMessagingBuilt, OnPolicyPrefs). A no-op while the
    * hub is initialized. When the hub's Initialize fails the profile stays open (and borrowed) until the next

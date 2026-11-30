@@ -492,7 +492,7 @@ Application::Application() {
   });
   product_ = std::make_unique<ProductStack>();
   messaging_ = &product_->Hub();
-  messaging_->BindSecrets(*secrets_);
+  product_->BindSecrets(*secrets_);
   messaging_facade_ = std::make_unique<ConversationsFacade>(*messaging_);
   product_->BindFacade(*messaging_facade_);
   config_apply_ = std::make_unique<ConfigApplyBridge>();

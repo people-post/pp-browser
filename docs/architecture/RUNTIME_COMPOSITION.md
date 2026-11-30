@@ -322,7 +322,7 @@ Full model: [THREADING.md](THREADING.md).
 | **CallController** | `gui/` | Call ring / in-call chrome; app-owned; Shell binds for Rml chrome; chat starts/wakes |
 | **PinGateController** | `gui/` | PIN overlay presentation; UI ports for ProfileUnlockGate; shell via `PinGateActionPorts` |
 | **PinGateActionPorts** | `gui/` | PIN overlay submit/cancel/chooser; app-filled from `PinGateController` |
-| **ProfileSecretsEngine** | `foundation/crypto/` | Profile PIN vault + DEK fan-out; **app-owned** (`unique_ptr` on `Application`; node owns its own in `NodeBootstrap`) — not a singleton; injected into `ConversationsHub::BindSecrets`, `ProfileUnlockGate::BindSecrets`, `Bootstrap::Run` |
+| **ProfileSecretsEngine** | `foundation/crypto/` | Profile PIN vault + DEK fan-out; **app-owned** (`unique_ptr` on `Application`; node owns its own in `NodeBootstrap`) — not a singleton; injected into `ProductStack::BindSecrets` (the session binds its messaging part, `ConversationsHub::BindSecrets`), `ProfileUnlockGate::BindSecrets`, `Bootstrap::Run` |
 | **ProfileUnlockGate** | `foundation/crypto/` | Vault unlock policy + caller queue; messaging/UI via ports; presenters via `UnlockEnsurePorts`; secrets via `BindSecrets` |
 | **UnlockEnsurePorts** | `gui/` | Ensure unlocked / unlock-in-progress; app-filled from `ProfileUnlockGate` |
 | **ShellHost** | `gui/` | Window shell panes/nav; nested `ChromePrefs` |

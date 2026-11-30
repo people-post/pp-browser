@@ -141,7 +141,7 @@ protected:
   void OpenUnlocked(const HubSettings& settings = Settings()) {
     if (!secrets_.IsInitialized()) {
       ASSERT_TRUE(secrets_.Initialize(dir_.string()));
-      stack_->Hub().BindSecrets(secrets_);
+      stack_->BindSecrets(secrets_);
     }
     ASSERT_TRUE(stack_->OpenProfile(settings, dir_.string()));
     if (!secrets_.IsUnlocked()) {

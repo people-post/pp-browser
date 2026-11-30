@@ -239,7 +239,11 @@ public:
   /** Undo RequestShutdown when the teardown was abandoned (profile reset quiesce timed out). */
   void CancelShutdownRequest();
 
-  /** App-owned profile vault/DEK service. Bind before EnsureMessagingReady. */
+  /**
+   * App-owned profile vault/DEK service, bound by the session (ProductStack::BindSecrets). Bind before
+   * EnsureMessagingReady. The DEK consumers are registered at Initialize and unregistered at Shutdown, at points whose
+   * order matters (the peer blob service goes when the mesh stops).
+   */
   void BindSecrets(ProfileSecretsEngine& secrets);
 
   /**
