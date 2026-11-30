@@ -16,7 +16,8 @@
 # thread (ThreadReceivePipeline, from messaging's receive pipeline; the app's row steps and group copy reader through
 # IInboundRowSteps and IGroupCopyReader). Step 3e: a live session's conversation reads — the thread it lands in, a
 # group's members now and an account's standing in the group's session, and the implementation of the port calls take
-# them through, ILiveSessionConversation (LiveSessionConversation).
+# them through, ILiveSessionConversation (LiveSessionConversation); a peer-direct request's chat — the signer's direct
+# thread with us and the attachments we sent in it, from messaging's blob serving (PeerDirectRequestChat).
 pp_browser_add_lib_library(pp_lib_conversation
   SOURCES
     E2eIngestClassifier.cpp
@@ -40,6 +41,7 @@ pp_browser_add_lib_library(pp_lib_conversation
     InboundMembership.cpp
     LiveGroups.cpp
     LiveSessionConversation.cpp
+    PeerDirectRequestChat.cpp
     PeerThreadLogic.cpp
     PskSessionCoordinator.cpp
     PublicPskLockCoordinator.cpp

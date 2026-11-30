@@ -1,9 +1,7 @@
 #include "lib/messaging/ChatBlobResponder.h"
 
-#include "lib/delivery/PeerRequestAuth.h"
-#include "common/directory/DirectoryJson.h"
-
 #include "lib/content/AttachmentContentCipher.h"
+#include "lib/conversation/PeerDirectRequestChat.h"
 #include "foundation/crypto/AttachmentContentHash.h"
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/messaging/AttachmentCache.h"
@@ -15,75 +13,6 @@
 namespace pbr {
 
 namespace {
-
-/**
- * An authorized request's chat on this device. The thread is resolved here, from who signed the request and the
- * channel: a thread id is local to each device (chat-storage D056), so the one the requester names is its own and never
- * matches ours.
- */
-struct AuthorizedBlobRequest {
-  DirectChatTarget target;
-  std::string thread_id;
-};
-
-Roe<AuthorizedBlobRequest> AuthorizeRequest(IThreadStore& store, const ChatBlobRequest& request,
-                                            const std::string& local_account_id, const ChatBlobRequester& requester) {
-  if (local_account_id.empty()) {
-    return Error("Local account identity missing");
-  }
-  if (request.peer_identity_value != local_account_id) {
-    return Error("Chat-blob request targets a different peer stream");
-  }
-  if (request.requester_identity_value.empty()) {
-    return Error("Chat-blob request missing auth fields");
-  }
-  // The requester is who signed the request, on the link it signed for — not who the body names.
-  if (!requester.signing_keys) {
-    return Error("Request not authorized");
-  }
-  if (auto authorized =
-          PeerRequestAuth::Verify(request, requester.remote_peer_id, requester.now_ms, *requester.signing_keys);
-      !authorized) {
-    return authorized.error();
-  }
-
-  DirectChatTarget target;
-  target.peer_identity_kind = ContactIdKindToString(mesh::ContactIdKind::Account);
-  target.peer_identity_value = request.requester_account_id;
-  target.channel = request.channel;
-
-  auto thread = store.FindDirectThread(target);
-  if (!thread || !*thread) {
-    return Error("Requester is not a chat participant");
-  }
-  if (!ThreadChannelIsE2e((*thread)->channel)) {
-    return Error("Chat-blob requires E2E direct thread");
-  }
-  return AuthorizedBlobRequest{.target = std::move(target), .thread_id = (*thread)->id};
-}
-
-Roe<ContentRef> FindAttachmentFields(IThreadStore& store, const std::string& thread_id,
-                                     const std::vector<uint8_t>& content_hash) {
-  auto page = store.GetMessagesPage(thread_id, std::nullopt, 10000);
-  if (!page) {
-    return page.error();
-  }
-  for (const ThreadMessage& message : *page) {
-    // Only what this device sent in the thread: the requester is the one it was sent to. A row the
-    // peer sent us names a key of the peer's choosing, so it never authorizes serving our content.
-    if (message.content_type != ChatContentType::Attachment || message.sender_contact_id != kLocalSelfContactId) {
-      continue;
-    }
-    auto fields = ChatPayloadCodec::DecodeAttachmentJson(message.payload_json);
-    if (!fields || fields->content_hash.size() != kAttachmentContentHashSize) {
-      continue;
-    }
-    if (fields->content_hash == content_hash) {
-      return *fields;
-    }
-  }
-  return Error("Attachment not found in thread history");
-}
 
 /** Hex content hashes of every attachment message in the thread (pending blobs they name are kept). */
 std::unordered_set<std::string> ReferencedAttachmentHashes(IThreadStore& store, const std::string& thread_id) {
@@ -141,9 +70,11 @@ Roe<std::vector<uint8_t>> ChatBlobResponder::ServeFetch(IThreadStore& store, con
   if (request.op != ChatBlobOp::Fetch) {
     return Error("Expected fetch chat-blob request");
   }
-  auto auth = AuthorizeRequest(store, request, local_account_id, requester);
-  if (!auth) {
-    return auth.error();
+  // The chat is the signer's with us (the conversation's); serving its content is ours.
+  auto chat = PeerDirectRequestChat::AuthorizeBlobRequest(store, request, local_account_id, requester.remote_peer_id,
+                                                          requester.signing_keys, requester.now_ms);
+  if (!chat) {
+    return chat.error();
   }
 
   auto hash = HexToBytes(request.content_hash_hex);
@@ -151,12 +82,12 @@ Roe<std::vector<uint8_t>> ChatBlobResponder::ServeFetch(IThreadStore& store, con
     return Error("Invalid attachment content hash");
   }
 
-  auto fields = FindAttachmentFields(store, auth->thread_id, *hash);
+  auto fields = PeerDirectRequestChat::SentAttachmentInThread(store, chat->id, *hash);
   if (!fields) {
     return fields.error();
   }
 
-  auto pending = LoadPendingAttachmentCiphertext(profile_data_dir, auth->thread_id, *hash);
+  auto pending = LoadPendingAttachmentCiphertext(profile_data_dir, chat->id, *hash);
   if (pending) {
     return std::vector<uint8_t>(pending->begin(), pending->end());
   }
@@ -183,9 +114,10 @@ Roe<void> ChatBlobResponder::ServePush(IThreadStore& store, const ChatBlobReques
   if (request.op != ChatBlobOp::Push) {
     return Error("Expected push chat-blob request");
   }
-  auto auth = AuthorizeRequest(store, request, local_account_id, requester);
-  if (!auth) {
-    return auth.error();
+  auto chat = PeerDirectRequestChat::AuthorizeBlobRequest(store, request, local_account_id, requester.remote_peer_id,
+                                                          requester.signing_keys, requester.now_ms);
+  if (!chat) {
+    return chat.error();
   }
   if (ciphertext.empty()) {
     return Error("Empty chat-blob push body");
@@ -207,8 +139,8 @@ Roe<void> ChatBlobResponder::ServePush(IThreadStore& store, const ChatBlobReques
   // to already be in thread history. SavePendingAttachmentCiphertext bounds orphan pushes (count
   // + TTL) per thread instead; blobs the thread's messages already name are exempt (they may sit
   // unopened for longer when auto-download deferred them).
-  return SavePendingAttachmentCiphertext(profile_data_dir, auth->thread_id, *hash, ciphertext,
-                                         ReferencedAttachmentHashes(store, auth->thread_id));
+  return SavePendingAttachmentCiphertext(profile_data_dir, chat->id, *hash, ciphertext,
+                                         ReferencedAttachmentHashes(store, chat->id));
 }
 
 } // namespace pbr

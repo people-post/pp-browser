@@ -42,8 +42,9 @@ struct ChatBlobRequester {
 };
 
 /**
- * Authz + local blob serve for `/pp/blob/1.0.0`. Fetch serves only attachments this device
- * sent in the signing requester's thread; Push stores into that thread.
+ * Local blob serve for `/pp/blob/1.0.0`. The request's chat and what may be served in it are the conversation's
+ * (PeerDirectRequestChat: the signing requester's thread, the attachments this device sent there): Fetch serves only
+ * those; Push stores into that thread's pending cache, through the receiver's gate.
  */
 class ChatBlobResponder {
 public:
