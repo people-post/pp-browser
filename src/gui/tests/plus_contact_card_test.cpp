@@ -86,6 +86,27 @@ TEST(PlusContactCardPageTest, BothContactPagesCarryTheTwoReminderLines) {
   }
 }
 
+// ChatController cannot be built in a unit test, so the phone card and the iPad / small menus (which need a tap's
+// element) are pinned in its source: each ends with the same Contact card entry, before the Cancel row where there is one.
+TEST(PlusContactCardMenusTest, ThePhoneAndTabletMenusEndWithTheContactCardEntry) {
+  std::ifstream in(std::string(PP_SOURCE_DIR) + "/src/gui/chat/ChatController.cpp");
+  std::stringstream buffer;
+  buffer << in.rdbuf();
+  const std::string source = buffer.str();
+  const size_t begin = source.find("void ChatController::OnAttachFile(");
+  ASSERT_NE(begin, std::string::npos);
+  const std::string attach = source.substr(begin, source.find("void ChatController::ShowPictureSendChoice(") - begin);
+  EXPECT_NE(attach.find("phone_actions.push_back(ContactCardAttachAction(open_card));"), std::string::npos)
+      << "the compact phone card";
+  EXPECT_NE(attach.find("wide_actions.push_back(ContactCardAttachAction(open_card));"), std::string::npos)
+      << "the iPad / expanded menu";
+  EXPECT_NE(
+      attach.find("actions.push_back(ContactCardAttachAction(open_card));\n  actions.push_back(AttachCancelAction());"),
+      std::string::npos)
+      << "the small menu, before Cancel";
+  EXPECT_NE(attach.find("ComputerAttachActions(pick_file(), open_card)"), std::string::npos) << "the computer's menu";
+}
+
 class CardPageTest : public PlusContactCardTest {
 protected:
   void SetUp() override {

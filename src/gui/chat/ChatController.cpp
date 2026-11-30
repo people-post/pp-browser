@@ -14,6 +14,7 @@
 #include "gui/UpdateCard.h"
 #include "gui/chat/ApprovalCard.h"
 #include "gui/chat/AttachCardMenu.h"
+#include "gui/chat/ContactCardFlow.h"
 #include "gui/chat/AttachMenuRules.h"
 
 #include "gui/chat/ActionNoticeText.h"
@@ -46,7 +47,6 @@
 #include "gui/shell/ShellSetupPorts.h"
 #include "gui/shell/FavoritesRowModel.h"
 #include "gui/shell/NotificationTapCover.h"
-#include "lib/ui/NameIndex.h"
 #include "lib/ui/ShellLayout.h"
 #include "lib/ui/EmojiCatalog.h"
 #include "gui/chat/ChatDataModel.h"
@@ -660,6 +660,37 @@ ChatController::ChatController()
     }
   };
   forward_flow_ = std::make_unique<ForwardFlow>(presenter_, std::move(forward_ports));
+
+  ContactCardFlowPorts card_ports;
+  card_ports.open_picker = [this](PeoplePickerChooseOptions options, PeoplePickerChooseDone done,
+                                  std::function<void()> cancel) {
+    if (people_picker_notify_.open_choose_targets) {
+      people_picker_notify_.open_choose_targets(std::move(options), std::move(done), std::move(cancel));
+    } else if (cancel) {
+      cancel();
+    }
+  };
+  card_ports.close_picker = [this]() {
+    if (people_picker_notify_.close_choose_targets) {
+      people_picker_notify_.close_choose_targets();
+    }
+  };
+  card_ports.pill = [this](const std::string& message) { ShowToast(message); };
+  card_ports.problem = [](const std::string& message) { UserFeedback::Fail(message); };
+  card_ports.chat_title = [this]() { return std::string(chat_.thread_title.c_str()); };
+  card_ports.show_contact = [this](const std::string& contact_id) {
+    // Over the chat as a page sheet on phones, the desktop's pane (as a tap on a group member).
+    if (contacts_notify_.select_contact_sheet) {
+      contacts_notify_.select_contact_sheet(contact_id);
+    }
+  };
+  card_ports.show_card_page = [this](const std::string& account_id, const ChatContactCardFields& card,
+                                     const std::string& same_name_contact) {
+    if (contacts_notify_.show_card_sheet) {
+      contacts_notify_.show_card_sheet(account_id, card, same_name_contact);
+    }
+  };
+  card_flow_ = std::make_unique<ContactCardFlow>(presenter_, std::move(card_ports));
   presenter_.SetForwardAttachmentBusy([this]() { return AttachmentBusy(); });
   // A call's controls sit under a full-screen layer: no forward with uploads starts during a call.
   presenter_.SetForwardCallActive([this]() { return ChromeSnapshot().call_in_progress; });
@@ -904,6 +935,7 @@ void ChatController::RunWhenRegistrationIdle(std::function<void(std::function<vo
 
 void ChatController::OnMessagingTornDownForRegistration() {
   forward_flow_->Stop(); // a forward still sending must not call into the messaging that was just torn down
+  card_flow_->Stop();    // nor a contact-card send, nor its picker
   if (ready_tasks_) {
     ready_tasks_->OnMessagingTornDown();
   }
@@ -5245,79 +5277,17 @@ void ChatController::OpenGroupSender(const std::string& message_id) {
 }
 
 void ChatController::OpenContactCardPicker(const std::string& thread_id) {
-  if (!messaging_ready_ || !facade_ || thread_id.empty() || !people_picker_notify_.open_choose_targets) {
+  if (!messaging_ready_ || !facade_) {
     return;
   }
-  if (presenter_.ContactCardCandidates(thread_id).empty()) {
-    ShowToast(Tr("chat.attach.contact_card.none")); // no empty picker
-    return;
-  }
-  PeoplePickerChooseOptions options;
-  options.title = Tr("chat.attach.contact_card.title", {{"name", std::string(chat_.thread_title.c_str())}});
-  options.send_label = Tr("chat.attach.contact_card.send");
-  options.limit_message = Tr("chat.attach.contact_card.limit");
-  options.max_targets = kMaxContactCardsAtOnce;
-  options.list = [this, thread_id]() {
-    // The contacts page's own order (Latin names A-Z, Chinese names by pinyin, the rest last).
-    std::vector<ForwardTarget> people = presenter_.ContactCardCandidates(thread_id);
-    std::stable_sort(people.begin(), people.end(),
-                     [](const ForwardTarget& a, const ForwardTarget& b) { return NameIndexLess(a.title, b.title); });
-    return people;
-  };
-  // Picking and pressing Send is the confirmation: the cards go at once, and a wrong one can be deleted for everyone.
-  people_picker_notify_.open_choose_targets(
-      std::move(options),
-      [this, thread_id](std::vector<ForwardTarget> chosen) {
-        std::vector<std::string> ids;
-        for (const ForwardTarget& person : chosen) {
-          ids.push_back(person.contact_id);
-        }
-        if (ids.empty()) {
-          return;
-        }
-        const std::string only_name = chosen.size() == 1 ? chosen.front().title : std::string();
-        presenter_.SendContactCards(thread_id, std::move(ids), [this, only_name](const ContactCardSendResult& result) {
-          if (result.held) {
-            ShowToast(Tr("chat.send.held")); // B236: the chat sends nothing until they add us
-          } else if (result.failed == 0) {
-            ShowToast(only_name.empty()
-                          ? Tr("chat.attach.contact_card.sent_n", {{"count", std::to_string(result.sent)}})
-                          : Tr("contacts.share.sent", {{"name", only_name}}));
-          } else if (result.sent == 0 && result.failed == 1) {
-            UserFeedback::Fail(Tr("contacts.share.not_yet"));
-          } else {
-            UserFeedback::Fail(Tr("chat.attach.contact_card.failed_n", {{"count", std::to_string(result.failed)}}));
-          }
-        });
-      },
-      /*cancel=*/{});
+  card_flow_->OpenPicker(thread_id);
 }
 
 void ChatController::OpenContactCard(const std::string& message_id) {
-  if (!messaging_ready_ || !facade_ || message_id.empty()) {
+  if (!messaging_ready_ || !facade_) {
     return;
   }
-  const ContactCardOpen card = presenter_.OpenContactCard(message_id);
-  switch (card.kind) {
-    case ContactCardOpen::Kind::Invalid:
-      ShowToast(Tr("chat.card.invalid"));
-      break;
-    case ContactCardOpen::Kind::Mine:
-      ShowToast(Tr("chat.card.is_me"));
-      break;
-    case ContactCardOpen::Kind::Contact:
-      // Saved (blocked or not): their own page, over the chat on a phone (as a tap on a group member).
-      if (contacts_notify_.select_contact_sheet) {
-        contacts_notify_.select_contact_sheet(card.contact_id);
-      }
-      break;
-    case ContactCardOpen::Kind::Stranger:
-      // Not saved: the member page with the card; they are added there, if the user decides to.
-      if (contacts_notify_.show_card_sheet) {
-        contacts_notify_.show_card_sheet(card.account_id, card.card, card.same_name_contact);
-      }
-      break;
-  }
+  card_flow_->OpenCard(message_id);
 }
 
 void ChatController::OpenPicture(const std::string& message_id) {

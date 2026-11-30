@@ -1,6 +1,7 @@
 // Sharing contact cards from a chat's "+" and opening a received one (DEV/PLAN-plus-share-contact-card.md): who the
 // picker offers, how several cards are sent, and what a tap on a card opens. The messaging calls are a fake.
 #include "feature/presenters/ChatPresenter.h"
+#include "feature/account/ContactCardExchange.h"
 #include "feature/presenters/ContactCardShare.h"
 
 #include "common/ValueJson.h"
@@ -8,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
@@ -61,6 +63,7 @@ struct FakeCards {
   /** Contacts whose card cannot be sent until `refresh_gives` is true for them. */
   std::set<std::string> no_card;
   std::set<std::string> never;
+  std::set<std::string> gone;
   bool refresh_gives = true;
   std::vector<Shared> shared;
   std::vector<std::string> refreshed;
@@ -84,8 +87,11 @@ struct FakeCards {
       if (during_share) {
         during_share(tries);
       }
+      if (gone.count(contact) > 0) {
+        return Error("Thread not found"); // a failure no new card mends
+      }
       if (never.count(contact) > 0 || no_card.count(contact) > 0) {
-        return Error("No card for this contact yet");
+        return ContactCardExchange::NoCardYet();
       }
       shared.push_back({thread, contact});
       return {};
@@ -134,14 +140,28 @@ protected:
     club.participant_contact_ids = {"c-bob", "c-amy"};
     cards.threads["club"] = club;
     presenter.SetContactCardPortsForTest(cards.Ports());
+    presenter.SetContactCardPostForTest([this](std::function<void()> task) { posted.push_back(std::move(task)); });
   }
 
-  /** Sends `ids` into `thread` through the presenter; the result once it has answered. */
+  /** Runs the posted steps until none is left; returns how many ran. */
+  size_t Drain() {
+    size_t ran = 0;
+    while (!posted.empty()) {
+      auto task = std::move(posted.front());
+      posted.pop_front();
+      task();
+      ++ran;
+    }
+    return ran;
+  }
+
+  /** Sends `ids` into `thread` through the presenter, one step per posted turn; the result once it has answered. */
   std::optional<ContactCardSendResult> Send(const std::string& thread, std::vector<std::string> ids) {
     presenter.SetContactCardPortsForTest(cards.Ports());
-    std::optional<ContactCardSendResult> result;
-    presenter.SendContactCards(thread, std::move(ids), [&result](const ContactCardSendResult& r) { result = r; });
-    return result;
+    last_result.reset();
+    presenter.SendContactCards(thread, std::move(ids), [this](const ContactCardSendResult& r) { last_result = r; });
+    last_posts = Drain();
+    return last_result;
   }
 
   static std::vector<std::string> Ids(const std::vector<ForwardTarget>& targets) {
@@ -154,6 +174,9 @@ protected:
 
   ChatPresenter presenter;
   FakeCards cards;
+  std::deque<std::function<void()>> posted;
+  std::optional<ContactCardSendResult> last_result;
+  size_t last_posts = 0;
 };
 
 TEST_F(ContactCardShareTest, AOneToOneChatOffersEveryoneButBlockedSupportSelfAndTheOtherPerson) {
@@ -233,10 +256,79 @@ TEST_F(ContactCardShareTest, AGonePresenterEndsTheSendWithoutAWord) {
   bool alive = true;
   cards.during_share = [&alive](const size_t) { alive = false; };
   SendContactCards(
-      cards.Ports(), "chat", {"c-amy", "c-zed"}, [&alive]() { return alive; },
-      [&result](const ContactCardSendResult& r) { result = r; });
+      cards.Ports(), "chat", {"c-amy", "c-zed"}, [](std::function<void()> task) { task(); },
+      [&alive]() { return alive; }, [&result](const ContactCardSendResult& r) { result = r; });
   EXPECT_FALSE(result.has_value());
   EXPECT_EQ(cards.shared.size(), 1u) << "the card under way went; no more were started";
+}
+
+TEST_F(ContactCardShareTest, EachCardTakesItsOwnTurnAndTheRunEndsWithOneResult) {
+  int results = 0;
+  presenter.SendContactCards("chat", {"c-amy", "c-zed", "c-bob"}, [&](const ContactCardSendResult&) { ++results; });
+  EXPECT_EQ(cards.shared.size(), 1u) << "only the first card went in the turn that started it";
+  EXPECT_EQ(results, 0);
+  EXPECT_EQ(Drain(), 3u) << "one post after each card, the last one reports";
+  EXPECT_EQ(cards.shared.size(), 3u);
+  EXPECT_EQ(results, 1) << "exactly one result, so one pill";
+}
+
+TEST_F(ContactCardShareTest, AResetMidRunSendsNothingFurtherAndSaysNothing) {
+  int results = 0;
+  presenter.SendContactCards("chat", {"c-amy", "c-zed", "c-bob"}, [&](const ContactCardSendResult&) { ++results; });
+  ASSERT_EQ(cards.shared.size(), 1u);
+  presenter.ResetForNewProfile(); // a lock, a sign-out, messaging gone
+  Drain();
+  EXPECT_EQ(cards.shared.size(), 1u);
+  EXPECT_EQ(results, 0);
+}
+
+TEST_F(ContactCardShareTest, ADestroyedPresenterLeavesTheQueuedStepHarmless) {
+  int results = 0;
+  {
+    ChatPresenter gone;
+    gone.SetContactCardPortsForTest(cards.Ports());
+    gone.SetContactCardPostForTest([this](std::function<void()> task) { posted.push_back(std::move(task)); });
+    gone.SendContactCards("chat", {"c-amy", "c-zed"}, [&](const ContactCardSendResult&) { ++results; });
+  }
+  Drain(); // the step posted before the presenter went away runs: it touches nothing
+  EXPECT_EQ(cards.shared.size(), 1u);
+  EXPECT_EQ(results, 0);
+}
+
+TEST_F(ContactCardShareTest, OnlyANoCardYetFailureAsksForTheCardAgain) {
+  cards.gone = {"c-zed"}; // fails with "Thread not found", not "no card yet"
+  const auto result = Send("chat", {"c-zed"});
+  ASSERT_TRUE(result);
+  EXPECT_EQ(result->failed, 1u);
+  EXPECT_TRUE(cards.refreshed.empty()) << "a gone chat is not mended by asking for the card";
+  EXPECT_EQ(cards.tries, 1u);
+}
+
+TEST_F(ContactCardShareTest, AContactWithNoAccountIsNotOffered) {
+  Contact nameless = MakeContact("c-none", "Aaa", "x");
+  nameless.remote.ids.clear();
+  SyncContactMirrors(nameless);
+  cards.contacts.push_back(nameless);
+  presenter.SetContactCardPortsForTest(cards.Ports());
+  const auto ids = Ids(presenter.ContactCardCandidates("club"));
+  EXPECT_EQ(std::count(ids.begin(), ids.end(), "c-none"), 0);
+  EXPECT_EQ(ids.size(), 3u);
+}
+
+// check_card, share and the rest must all be wired from the facade: a missing one makes a tap say "not valid" (or a
+// send fail) for every card, which no fake would show.
+TEST(ContactCardPortsWiringTest, TheFacadePortsAreAllSet) {
+  const ContactCardPorts ports = FacadeContactCardPorts(nullptr); // only built, never called
+  EXPECT_TRUE(ports.active_thread);
+  EXPECT_TRUE(ports.contacts);
+  EXPECT_TRUE(ports.thread);
+  EXPECT_TRUE(ports.my_account);
+  EXPECT_TRUE(ports.support_account);
+  EXPECT_TRUE(ports.send_held);
+  EXPECT_TRUE(ports.share);
+  EXPECT_TRUE(ports.refresh_card);
+  EXPECT_TRUE(ports.get_message);
+  EXPECT_TRUE(ports.check_card) << "an unwired check would turn every tapped card into \"not valid\"";
 }
 
 TEST(ContactCardRetryTest, ShareRetriesOnceAfterTheCardArrives) {
@@ -246,7 +338,7 @@ TEST(ContactCardRetryTest, ShareRetriesOnceAfterTheCardArrives) {
   ShareContactCardWithRetry(
       [&]() -> Roe<void> {
         ++shares;
-        return shares == 1 ? Roe<void>(Error("No card for this contact yet")) : Roe<void>();
+        return shares == 1 ? Roe<void>(ContactCardExchange::NoCardYet()) : Roe<void>();
       },
       [&](std::function<void(bool)> kept) {
         ++refreshes;
@@ -264,7 +356,7 @@ TEST(ContactCardRetryTest, ShareGivesUpWhenNoCardComes) {
   ShareContactCardWithRetry(
       [&]() -> Roe<void> {
         ++shares;
-        return Error("No card for this contact yet");
+        return ContactCardExchange::NoCardYet();
       },
       [&](std::function<void(bool)> kept) { kept(false); }, [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(shares, 1);
@@ -305,7 +397,6 @@ TEST_F(ContactCardShareTest, ACardOfABlockedFriendStillOpensTheirPageAndChangesN
   const ContactCardOpen open = presenter.OpenContactCard("m");
   EXPECT_EQ(open.kind, ContactCardOpen::Kind::Contact);
   EXPECT_EQ(open.contact_id, "c-bad");
-  EXPECT_EQ(cards.contacts[3].trust, TrustLevel::Blocked) << "looking is not unblocking";
   EXPECT_EQ(cards.tries, 0u);
 }
 

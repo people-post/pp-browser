@@ -2413,7 +2413,10 @@ void ContactsController::OnAddMemberFromCard() {
   const ChatContactCardFields card{.display_name = selected_.member_card_name, .card_json = selected_.member_card_json};
   auto created = contacts_ports_.add_contact_from_card(card);
   if (!created) {
-    UserFeedback::Fail(Tr("contacts.err.add"));
+    // The card may be older than one this device holds for the person (the store refuses it), or messaging is down:
+    // the usual add by Account ID (what a group member's page does) takes over, and it says so itself if it fails too.
+    log().info << "add from a contact card failed: " << created.error().message;
+    AddContactByQuery(selected_.member_account.c_str());
     return;
   }
   if (contacts_ports_.register_contact_direct_endpoints) {

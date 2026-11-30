@@ -1719,40 +1719,6 @@ std::vector<ForwardCandidate> ForwardCandidatesOf(ConversationsFacade* facade) {
   return out;
 }
 
-ContactCardPorts FacadeContactCardPorts(ConversationsFacade* facade) {
-  ContactCardPorts ports;
-  ports.active_thread = [facade]() { return facade->ActiveThreadId(); };
-  ports.contacts = [facade]() {
-    auto contacts = facade->SearchLocalContacts("");
-    return contacts ? *contacts : std::vector<Contact>();
-  };
-  ports.thread = [facade](const std::string& thread_id) -> std::optional<Thread> {
-    auto found = facade->GetThread(thread_id);
-    return found && *found ? std::optional<Thread>(**found) : std::nullopt;
-  };
-  ports.my_account = [facade]() { return MyAccountOf(facade); };
-  ports.support_account = [facade]() { return facade->SupportAccountId(); };
-  ports.send_held = [facade](const std::string& thread_id) { return facade->ChatSendHeld(thread_id); };
-  ports.share = [facade](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {
-    if (auto sent = facade->ShareContact(thread_id, contact_id); !sent) {
-      return sent.error();
-    }
-    return {};
-  };
-  ports.refresh_card = [facade](const std::string& contact_id, std::function<void(bool)> done) {
-    // The answer comes on a worker or I/O thread; the retry belongs on the UI thread.
-    facade->RefreshContactCard(
-        contact_id, [done = std::move(done)](const bool kept) { AppRuntime::PostUI([done, kept]() { done(kept); }); });
-  };
-  ports.get_message = [facade](const std::string& thread_id,
-                               const std::string& message_id) -> std::optional<ThreadMessage> {
-    auto found = facade->GetMessage(thread_id, message_id);
-    return found && found->has_value() ? std::optional<ThreadMessage>(**found) : std::nullopt;
-  };
-  ports.check_card = [facade](const ChatContactCardFields& card) { return facade->CheckContactCard(card); };
-  return ports;
-}
-
 ForwardPorts FacadeForwardPorts(ConversationsFacade* facade) {
   ForwardPorts ports;
   ports.active_thread = [facade]() { return facade->ActiveThreadId(); };
@@ -1829,6 +1795,40 @@ constexpr size_t kForwardSendsPerBatch = 10;
 
 } // namespace
 
+ContactCardPorts FacadeContactCardPorts(ConversationsFacade* facade) {
+  ContactCardPorts ports;
+  ports.active_thread = [facade]() { return facade->ActiveThreadId(); };
+  ports.contacts = [facade]() {
+    auto contacts = facade->SearchLocalContacts("");
+    return contacts ? *contacts : std::vector<Contact>();
+  };
+  ports.thread = [facade](const std::string& thread_id) -> std::optional<Thread> {
+    auto found = facade->GetThread(thread_id);
+    return found && *found ? std::optional<Thread>(**found) : std::nullopt;
+  };
+  ports.my_account = [facade]() { return MyAccountOf(facade); };
+  ports.support_account = [facade]() { return facade->SupportAccountId(); };
+  ports.send_held = [facade](const std::string& thread_id) { return facade->ChatSendHeld(thread_id); };
+  ports.share = [facade](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {
+    if (auto sent = facade->ShareContact(thread_id, contact_id); !sent) {
+      return sent.error();
+    }
+    return {};
+  };
+  ports.refresh_card = [facade](const std::string& contact_id, std::function<void(bool)> done) {
+    // The answer comes on a worker or I/O thread; the retry belongs on the UI thread.
+    facade->RefreshContactCard(
+        contact_id, [done = std::move(done)](const bool kept) { AppRuntime::PostUI([done, kept]() { done(kept); }); });
+  };
+  ports.get_message = [facade](const std::string& thread_id,
+                               const std::string& message_id) -> std::optional<ThreadMessage> {
+    auto found = facade->GetMessage(thread_id, message_id);
+    return found && found->has_value() ? std::optional<ThreadMessage>(**found) : std::nullopt;
+  };
+  ports.check_card = [facade](const ChatContactCardFields& card) { return facade->CheckContactCard(card); };
+  return ports;
+}
+
 const ForwardPorts& ChatPresenter::ForwardPortsNow() {
   static const ForwardPorts kNone;
   if (forward_ports_) {
@@ -1850,6 +1850,11 @@ ContactCardPorts ChatPresenter::ContactCardPortsNow() {
   return facade_ ? FacadeContactCardPorts(facade_) : ContactCardPorts();
 }
 
+bool ChatPresenter::ContactCardSendHeld(const std::string& thread_id) {
+  const ContactCardPorts ports = ContactCardPortsNow();
+  return ports.send_held && ports.send_held(thread_id);
+}
+
 std::vector<ForwardTarget> ChatPresenter::ContactCardCandidates(const std::string& thread_id) {
   return pbr::ContactCardCandidates(ContactCardPortsNow(), thread_id);
 }
@@ -1858,7 +1863,11 @@ void ChatPresenter::SendContactCards(const std::string& thread_id, std::vector<s
                                      std::function<void(const ContactCardSendResult&)> done) {
   pbr::SendContactCards(
       ContactCardPortsNow(), thread_id, std::move(contact_ids),
-      [alive = std::weak_ptr<int>(alive_)]() { return !alive.expired(); }, std::move(done));
+      card_post_ ? card_post_ : [](std::function<void()> task) { AppRuntime::PostUI(std::move(task)); },
+      [alive = std::weak_ptr<int>(alive_), token = std::weak_ptr<int>(card_run_token_)]() {
+        return !alive.expired() && !token.expired();
+      },
+      std::move(done));
 }
 
 ContactCardOpen ChatPresenter::OpenContactCard(const std::string& message_id) {
@@ -2208,6 +2217,7 @@ void ChatPresenter::NoteForwardSourceGone(const std::string& thread_id) {
 }
 
 void ChatPresenter::AbortForward() {
+  AbortContactCardSend();     // a contact-card send under way sends no more cards
   forward_selection_.Clear(); // a lock, a sign-out, messaging gone: the choosing goes too
   StopForwardRun(ForwardStop::Interrupted);
 }

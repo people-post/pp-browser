@@ -700,7 +700,7 @@ TEST(AttachIntakeSourcePinTest, TheComputersPickersGoOnlyThroughOpenAttachPrevie
 
 // Kenneth 2026-11-27: on a computer the one dialog already picks pictures and files together; the menu with separate
 // "picture" and "file" entries is built for phones and tablets only. Kenneth 2026-11-29: "+" is now a small menu of
-// File (which opens that dialog) and Contact card (ComputerAttachActions, run-time tests in attach_card_menu_test.cpp).
+// File (which opens that dialog) and Contact card (ComputerAttachActions, run-time tests in plus_contact_card_test.cpp).
 TEST(AttachIntakeSourcePinTest, OnAComputerPlusOpensTheFileAndCardMenuAndNeverBuildsThePictureFileMenu) {
   const std::string attach = Body(Controller(), "void ChatController::OnAttachFile(");
   ASSERT_FALSE(attach.empty());

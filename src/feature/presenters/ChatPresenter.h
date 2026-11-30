@@ -32,6 +32,9 @@
 namespace pbr {
 
 class ConversationsFacade;
+
+/** The messaging calls the card flows make, from the facade (every one of them set). */
+ContactCardPorts FacadeContactCardPorts(ConversationsFacade* facade);
 struct Thread;
 
 /** One row of the chats list, as the user sees it (no RmlUi types). */
@@ -547,11 +550,16 @@ public:
   /** The "+" Contact card picker's list for chat `thread_id` (ContactCardCandidates). */
   std::vector<ForwardTarget> ContactCardCandidates(const std::string& thread_id);
   /**
-   * Sends the cards of `contact_ids` into chat `thread_id` (SendContactCards): one after the other, whatever chat is
-   * open meanwhile; `done` once with the count, on the UI thread unless the presenter is gone.
+   * Sends the cards of `contact_ids` into chat `thread_id` (SendContactCards): one per UI turn, whatever chat is
+   * open meanwhile; `done` once with the count, on the UI thread. A lock, a sign-out or the presenter going ends the
+   * send with no more cards and no `done`.
    */
   void SendContactCards(const std::string& thread_id, std::vector<std::string> contact_ids,
                         std::function<void(const ContactCardSendResult&)> done);
+  /** The chat `thread_id` sends nothing for now (the other side has not added us), so no card can go either. */
+  bool ContactCardSendHeld(const std::string& thread_id);
+  /** Stops every contact-card send under way: nothing more goes, `done` is not called (AbortForward does it too). */
+  void AbortContactCardSend() { card_run_token_ = std::make_shared<int>(0); }
   /** What a tap on the card `message_id` of the open chat opens (InspectContactCard). Changes nothing. */
   ContactCardOpen OpenContactCard(const std::string& message_id);
   /** React with `emoji` on a message of the open chat, or take this device's reaction back. */
@@ -781,6 +789,8 @@ public:
   void SetForwardPortsForTest(ForwardPorts ports) { forward_ports_ = std::move(ports); }
   /** Tests: the messaging calls sharing and opening contact cards make (default: the facade). */
   void SetContactCardPortsForTest(ContactCardPorts ports) { card_ports_ = std::move(ports); }
+  /** Tests: where the next step of a card send is posted (default: the UI queue). */
+  void SetContactCardPostForTest(std::function<void(std::function<void()>)> post) { card_post_ = std::move(post); }
 
 private:
   /** A group's list preview: its latest membership line in the transcript's words, else the stored preview. */
@@ -846,6 +856,9 @@ private:
   std::string forward_interrupted_account_;
   std::optional<ForwardPorts> forward_ports_;
   std::optional<ContactCardPorts> card_ports_;
+  std::function<void(std::function<void()>)> card_post_;
+  /** A card send holds a weak copy; AbortForward (lock, sign-out, messaging gone) replaces it, which stops every send. */
+  std::shared_ptr<int> card_run_token_ = std::make_shared<int>(0);
   ContactCardPorts ContactCardPortsNow();
   std::function<void(std::function<void()>)> forward_post_;
   /** The facade's ports, built once (every row and every redraw asks); a test's own ports win. */

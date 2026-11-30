@@ -37,6 +37,7 @@
 #include "gui/chat/VoicePlayback.h"
 #include "gui/chat/ChatMentionPicker.h"
 #include "gui/chat/ChatMenus.h"
+#include "gui/chat/ContactCardFlow.h"
 #include "gui/chat/ForwardFlow.h"
 #include "gui/chat/ForwardProgressController.h"
 #include "gui/chat/ChatPeerSheet.h"
@@ -1158,6 +1159,7 @@ private:
   AgentTurnController agent_{*this, chat_, chat_links_, widgets_, working_set_, shell_feedback_};
   /** Forwarding text and contact cards, from the menu's Forward to the pill; made in the constructor (it needs `this`). */
   std::unique_ptr<ForwardFlow> forward_flow_;
+  std::unique_ptr<ContactCardFlow> card_flow_;
   /** The "Forwarding 2/7" page of a forward with attachments; the flow opens, draws and closes it. */
   ForwardProgressController forward_progress_;
   /** The phone really went to the background (PlatformLifecycleEvents; focus loss is not it): a forward stops. */

@@ -1,5 +1,6 @@
 #include "feature/presenters/ContactCardShare.h"
 
+#include "feature/account/ContactCardExchange.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/people/PeerDisplayLabel.h"
 
@@ -71,13 +72,13 @@ std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, 
       continue;
     }
     const std::string account = AccountOfContact(contact);
-    if (!account.empty() && (account == me || account == support)) {
-      continue; // ourselves, or the PP support account
+    if (account.empty() || account == me || account == support) {
+      continue; // no account to share, ourselves, or the PP support account
     }
     if (direct) {
       const auto& members = chat->participant_contact_ids;
       const bool their_chat = std::find(members.begin(), members.end(), contact.id) != members.end() ||
-                              (!account.empty() && account == chat->peer_identity_value);
+                              account == chat->peer_identity_value;
       if (their_chat) {
         continue; // their own card is not sent to them
       }
@@ -93,11 +94,12 @@ std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, 
 void ShareContactCardWithRetry(const std::function<Roe<void>()>& share,
                                const std::function<void(std::function<void(bool kept)>)>& refresh_card,
                                std::function<void(bool shared)> done) {
-  if (share()) {
+  const Roe<void> first = share();
+  if (first) {
     done(true);
     return;
   }
-  if (!refresh_card) {
+  if (!refresh_card || !ContactCardExchange::IsNoCardYet(first.error())) {
     done(false);
     return;
   }
@@ -119,11 +121,14 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
   std::vector<std::string> ids;
   size_t next = 0;
   ContactCardSendResult result;
+  std::function<void(std::function<void()>)> post;
   std::function<bool()> alive;
   std::function<void(const ContactCardSendResult&)> done;
 
+  bool Live() const { return !alive || alive(); }
+
   void Step() {
-    if (alive && !alive()) {
+    if (!Live()) {
       return;
     }
     if (next >= ids.size()) {
@@ -131,7 +136,13 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
       return;
     }
     const std::string contact_id = ids[next++];
-    const auto share = [ports = ports, thread = thread_id, contact_id]() { return ports.share(thread, contact_id); };
+    // Stopped meanwhile (a lock, a sign-out): even the second try after a refresh sends nothing.
+    const auto share = [self = shared_from_this(), contact_id]() -> Roe<void> {
+      if (!self->Live()) {
+        return Error("stopped");
+      }
+      return self->ports.share(self->thread_id, contact_id);
+    };
     std::function<void(std::function<void(bool)>)> refresh;
     if (ports.refresh_card) {
       refresh = [refresh_card = ports.refresh_card, contact_id](std::function<void(bool)> kept) {
@@ -140,7 +151,8 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
     }
     ShareContactCardWithRetry(share, refresh, [self = shared_from_this()](const bool shared) {
       ++(shared ? self->result.sent : self->result.failed);
-      self->Step();
+      // The next card on a later turn of the UI queue.
+      self->post([self]() { self->Step(); });
     });
   }
 };
@@ -148,7 +160,8 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
 } // namespace
 
 void SendContactCards(const ContactCardPorts& ports, const std::string& thread_id, std::vector<std::string> contact_ids,
-                      std::function<bool()> alive, std::function<void(const ContactCardSendResult&)> done) {
+                      std::function<void(std::function<void()>)> post, std::function<bool()> alive,
+                      std::function<void(const ContactCardSendResult&)> done) {
   ContactCardSendResult none;
   if (!ports.share || thread_id.empty() || contact_ids.empty()) {
     none.failed = contact_ids.size();
@@ -164,6 +177,7 @@ void SendContactCards(const ContactCardPorts& ports, const std::string& thread_i
   run->ports = ports;
   run->thread_id = thread_id;
   run->ids = std::move(contact_ids);
+  run->post = post ? std::move(post) : [](std::function<void()> task) { task(); };
   run->alive = std::move(alive);
   run->done = std::move(done);
   run->Step();

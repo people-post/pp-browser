@@ -50,14 +50,15 @@ std::string AccountOfContact(const Contact& contact);
 /**
  * Whom the "+" Contact card picker offers in chat `thread_id`: the saved contacts, without the blocked ones, the PP
  * support account, ourselves and (in a one-to-one chat) the person on the other side; in a group nobody is left out
- * for being a member. In the order of the contacts' own names (the host may sort again). `contact_id` is filled,
+ * for being a member. Contacts with no Account ID are left out (they can never be shared). In the order of the contacts' own names (the host may sort again). `contact_id` is filled,
  * `thread_id` left empty.
  */
 std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, const std::string& thread_id);
 
 /**
- * Sends a contact's card once; when that fails and `refresh_card` is set, asks for the card again and, if one arrives,
- * sends once more. `done(shared)` exactly once. (The contact page's share and the "+" picker use the same one.)
+ * Sends a contact's card once; when that fails because no card for the contact is known yet (ContactCardExchange::
+ * IsNoCardYet) and `refresh_card` is set, asks for the card again and, if one arrives, sends once more. Any other
+ * failure (the chat is gone, we were removed from the group) fails at once, with no asking. `done(shared)` exactly once. (The contact page's share and the "+" picker use the same one.)
  */
 void ShareContactCardWithRetry(const std::function<Roe<void>()>& share,
                                const std::function<void(std::function<void(bool kept)>)>& refresh_card,
@@ -72,12 +73,14 @@ struct ContactCardSendResult {
 };
 
 /**
- * Sends the cards of `contact_ids` into `thread_id`, one after the other, each as ShareContactCardWithRetry does; a
- * card that fails is not queued again. The cards go to `thread_id` whatever chat is open meanwhile. `done` once with
- * the count, after the last. `alive` false (the presenter went away) ends the run without a word.
+ * Sends the cards of `contact_ids` into `thread_id`, one card per turn: after each, the next step goes through `post`
+ * (the UI queue), so ten lookups and encryptions never hold up one frame. A card that fails is not queued again. The
+ * cards go to `thread_id` whatever chat is open meanwhile. `done` once with the count, after the last. `alive` false
+ * (the presenter went away, a lock or sign-out) ends the run with no more sends and no word.
  */
 void SendContactCards(const ContactCardPorts& ports, const std::string& thread_id, std::vector<std::string> contact_ids,
-                      std::function<bool()> alive, std::function<void(const ContactCardSendResult&)> done);
+                      std::function<void(std::function<void()>)> post, std::function<bool()> alive,
+                      std::function<void(const ContactCardSendResult&)> done);
 
 /** What a tap on a card in a chat opens. */
 struct ContactCardOpen {
