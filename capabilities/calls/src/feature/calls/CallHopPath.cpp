@@ -2506,10 +2506,6 @@ bool CallHopPath::OwnsHopAttachFlight(const HopAttach& at) const {
          (attach_wait_.waiting && at.call_id == call_id_);
 }
 
-MediaEngine::PacketSendFn CallHopPath::MakeHopSendFn(const HopAttach& at) {
-  return channel_->MakeSendFn(at.keys);
-}
-
 Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
   const std::string& call_id = at.call_id;
   if (!at.self_hop) {
@@ -2523,7 +2519,7 @@ Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
     return Error("no live call for media " + call_id);
   }
   // Takes the seat's hold for this call, starts (or send-swaps) the engine, marks the seat on Hop.
-  if (auto started = call_media->StartEngine(CallMediaPath::Hop, MakeHopSendFn(at)); !started) {
+  if (auto started = call_media->StartEngine(CallMediaPath::Hop, channel_->MakeSendFn()); !started) {
     log().info << "AttachLocalToSfu aborted at StartDuplex (" << started.error().message << ") call_id=" << call_id;
     relay_deps_.relay->Detach();
     sfu_.SetAttached(false);
