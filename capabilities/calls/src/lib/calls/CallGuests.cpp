@@ -12,13 +12,27 @@ std::optional<CallGroupStanding> CallStandingOf(const std::optional<SessionGroup
                            .may_invite_to_group = standing->may_invite_to_group};
 }
 
+bool AddsPeopleToCall(const bool group_call, const std::optional<CallGroupStanding>& self,
+                      const bool self_labelled_guest) {
+  if (!group_call) {
+    return true;
+  }
+  if (self) {
+    return self->member; // out of the group: adds nobody
+  }
+  return !self_labelled_guest; // no roster here: a guest's device adds nobody; a member's without it yet does
+}
+
 CallAddVerdict DecideCallAdd(const bool group_call, const std::optional<CallGroupStanding>& self,
-                             const std::optional<CallGroupStanding>& invitee) {
+                             const bool self_labelled_guest, const std::optional<CallGroupStanding>& invitee) {
   if (!group_call) {
     return CallAddVerdict::Plain;
   }
-  if (!self || !self->member) {
-    return CallAddVerdict::Refused; // a guest's device: guests do not bring guests
+  if (!AddsPeopleToCall(group_call, self, self_labelled_guest)) {
+    return CallAddVerdict::Refused; // guests do not bring guests; nor does one out of the group
+  }
+  if (!self) {
+    return CallAddVerdict::Plain; // a member's device without the roster yet: it cannot tell a member from a stranger
   }
   if (invitee && invitee->member) {
     return CallAddVerdict::Plain;
@@ -42,12 +56,12 @@ CallRemoveVerdict DecideCallRemove(const CallRemoveCheck& check) {
     return CallRemoveVerdict::Refused; // members are not removed from a call
   }
   if (!check.target) {
-    // No roster here (a guest's device): nothing to check the sender by. About itself it leaves; about someone
-    // labelled a guest it follows the members.
-    if (check.names_local) {
-      return CallRemoveVerdict::Leave;
+    // No roster here: nothing to check the sender by. About someone labelled a guest it follows the members — about
+    // itself only when it came as a guest (it leaves); a member's device without the roster yet stays.
+    if (!check.target_labelled_guest) {
+      return CallRemoveVerdict::Refused;
     }
-    return check.target_labelled_guest ? CallRemoveVerdict::Remove : CallRemoveVerdict::Refused;
+    return check.names_local ? CallRemoveVerdict::Leave : CallRemoveVerdict::Remove;
   }
   const bool sender_may = check.sender && check.sender->member && check.sender->may_remove_guest;
   if (!sender_may) {

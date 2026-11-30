@@ -19,11 +19,7 @@ std::optional<std::set<std::string>> FakeLiveSessionConversation::GroupMembers(c
 
 std::optional<SessionGroupStanding> FakeLiveSessionConversation::StandingIn(const std::string& group_id,
                                                                             const std::string& account) const {
-  if (standing) {
-    return standing(group_id, account);
-  }
-  return SessionGroupStanding{
-      .member = true, .may_bring_guest = true, .may_remove_guest = true, .may_invite_to_group = true};
+  return standing ? standing(group_id, account) : std::nullopt;
 }
 
 } // namespace pbr

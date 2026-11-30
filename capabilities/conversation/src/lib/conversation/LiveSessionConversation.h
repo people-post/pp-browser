@@ -26,8 +26,8 @@ std::optional<std::set<std::string>> GroupMembersNow(const IGroupRosterStore& ro
 
 /**
  * V062: `account`'s standing in `group_id` as this device's roster store says: none when it holds no roster for the
- * group (a guest's device: not in it), a non-member when the roster does not list them (a dissolved group lists
- * nobody).
+ * group (a guest's device, or a member's that does not hold it yet: unknown), a non-member when the roster does not
+ * list them (a dissolved group lists nobody).
  */
 std::optional<SessionGroupStanding> GroupStandingOf(const IGroupRosterStore& rosters, const std::string& group_id,
                                                     const std::string& account);

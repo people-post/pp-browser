@@ -2346,7 +2346,10 @@ CallAddVerdict CallSessionWorkflow::DecideAdd(const CallSession& session, const 
   if (!ChecksGuests(session)) {
     return CallAddVerdict::Plain; // no group, or nothing to check by (tools, tests)
   }
-  return DecideCallAdd(true, StandingIn(session, local_identity), StandingIn(session, invitee));
+  // This device came as a guest when its own row names who brought it (the guest invite left it so, V062 1).
+  auto self_row = sessions_.FindParticipant(session.call_id, local_identity);
+  const bool came_as_guest = self_row && self_row->has_value() && !(*self_row)->brought_by.empty();
+  return DecideCallAdd(true, StandingIn(session, local_identity), came_as_guest, StandingIn(session, invitee));
 }
 
 void CallSessionWorkflow::DropRefusedGuests(const CallSession& session, std::vector<CallRosterEntry>& entries,

@@ -2038,6 +2038,10 @@ TEST_F(CallSessionInboundComposeTest, AGroupCallRingsWhoeverCanBeInvited) {
   thread.updated_at = util::NowUnixMs();
   ASSERT_TRUE(store_->UpsertThread(thread));
   unreachable_peer_ = "account:away";
+  // We and the three we ring are the group's members (V062: no guest among them).
+  conversation_.standing = [](const std::string&, const std::string&) -> std::optional<SessionGroupStanding> {
+    return SessionGroupStanding{.member = true, .may_bring_guest = true};
+  };
 
   auto started = OnCallsOwner(
       [&] { return csm_->StartCall(thread.id, false, {"account:away", "account:peer1", "account:peer2"}); });
@@ -2058,6 +2062,10 @@ TEST_F(CallSessionInboundComposeTest, AGroupCallNobodyCanBeInvitedToDoesNotStart
   thread.updated_at = util::NowUnixMs();
   ASSERT_TRUE(store_->UpsertThread(thread));
   fail_sends_ = true;
+  // We and the two we ring are the group's members: nobody can be invited because every send fails.
+  conversation_.standing = [](const std::string&, const std::string&) -> std::optional<SessionGroupStanding> {
+    return SessionGroupStanding{.member = true, .may_bring_guest = true};
+  };
 
   auto started = OnCallsOwner([&] { return csm_->StartCall(thread.id, false, {"account:peer1", "account:peer2"}); });
   EXPECT_FALSE(started);
@@ -2274,6 +2282,15 @@ protected:
     standings_[local_identity_] = MemberStanding(true);
   }
 
+  /** This device came into `call_id` as `bringer`'s guest: its own row names who brought it, as the invite left it. */
+  void CameAsGuestOf(const std::string& call_id, const std::string& bringer) {
+    auto row = sessions_->FindParticipant(call_id, local_identity_);
+    ASSERT_TRUE(row && row->has_value());
+    CallParticipant self = **row;
+    self.brought_by = bringer;
+    ASSERT_TRUE(sessions_->UpsertParticipant(self));
+  }
+
   Roe<void> ReceiveRemove(const std::string& call_id, const std::string& who, const std::string& from) {
     auto detail = CallControlCodec::EncodeRemove({call_id, who});
     if (!detail) {
@@ -2315,14 +2332,46 @@ TEST_F(CallGuestComposeTest, CallRemoveNamingAMemberIsRefused) {
   EXPECT_EQ(StateOf(call_id, local_identity_), CallParticipantState::Joined) << "we are a member: we stay";
 }
 
-// V062 3: the guest's own device holds no roster: removed, it leaves the call.
+// V062 3: the guest's own device holds no roster, and its own row names who brought it: removed, it leaves the call.
 TEST_F(CallGuestComposeTest, ARemovedGuestsDeviceLeaves) {
   const std::string call_id = "call:guest-leaves";
   SeedGroupCallWithGuest(call_id);
   holds_roster_ = false;
+  CameAsGuestOf(call_id, "account:bob");
 
   ASSERT_TRUE(ReceiveRemove(call_id, local_identity_, "account:peer"));
   EXPECT_EQ(StateOf(call_id, local_identity_), CallParticipantState::Left);
+}
+
+// 51b358328 and V062 3: a member's device that does not hold the roster yet (its own row names nobody who brought it)
+// is not removed: members are never removed from a call, and an unknown roster is no guest's.
+TEST_F(CallGuestComposeTest, AMembersDeviceWithoutTheRosterYetIsNotRemoved) {
+  const std::string call_id = "call:member-no-roster";
+  SeedGroupCallWithGuest(call_id);
+  holds_roster_ = false;
+
+  ASSERT_TRUE(ReceiveRemove(call_id, local_identity_, "account:erin"));
+  EXPECT_EQ(StateOf(call_id, local_identity_), CallParticipantState::Joined) << "a member: it stays";
+}
+
+// 51b358328 (B123) and V062 2: a member's device that does not hold the roster yet adds people to the group's call as
+// ordinary invites (it cannot tell a member from a stranger); a guest's device (its own row names who brought it)
+// adds nobody.
+TEST_F(CallGuestComposeTest, AMembersDeviceWithoutTheRosterYetAddsPeopleAGuestsDoesNot) {
+  const std::string call_id = "call:add-no-roster";
+  SeedGroupCallWithGuest(call_id);
+  holds_roster_ = false;
+
+  ASSERT_TRUE(OnCallsOwner([&] { return csm_->InviteParticipant(call_id, "account:hal"); }))
+      << "a member's device without the roster yet";
+  auto invite = CallControlCodec::DecodeInvite(TryParseObject(last_sent_payload_)->getString("detail").value_or(""));
+  ASSERT_TRUE(invite);
+  EXPECT_FALSE(invite->guest) << "an ordinary invite: nothing to check a guest by";
+
+  CameAsGuestOf(call_id, "account:bob");
+  auto refused = OnCallsOwner([&] { return csm_->InviteParticipant(call_id, "account:ivy"); });
+  ASSERT_FALSE(refused) << "guests do not bring guests";
+  EXPECT_EQ(refused.error().message, "Guests can't add people to this call");
 }
 
 // V062 2: a roster naming a guest is taken only from a bringer the group's preset lets bring one.

@@ -1238,12 +1238,13 @@ void CallPresenter::FillGuests(CallScreen& s, CallUiBackend& backend, const std:
     return; // V062 6: a call with no group has no guests
   }
   const std::optional<CallGroupStanding> self = backend.GroupStanding(group_id, local);
-  // V062 2: a guest's device (no roster) adds nobody; members add people (guests only if the preset lets them).
-  s.show_invite = s.show_invite && self && self->member;
   std::map<std::string, std::string> brought_by_of;
   for (const CallParticipant& row : backend.ListParticipants(s.call_id).valueOr(std::vector<CallParticipant>{})) {
     brought_by_of[row.identity] = row.brought_by;
   }
+  // V062 2: a guest's device adds nobody, nor does one out of the group; members add people (guests only if the
+  // preset lets them), and so does a member's device without the roster yet (51b358328).
+  s.show_invite = s.show_invite && AddsPeopleToCall(true, self, !brought_by_of[local].empty());
   for (CallScreen::Member& member : s.members) {
     const std::string& brought_by = brought_by_of[member.identity];
     const std::optional<CallGroupStanding> standing = backend.GroupStanding(group_id, member.identity);
@@ -1311,7 +1312,12 @@ bool CallPresenter::MayAddToActiveCall(const std::string& identity) const {
   }
   const std::string local =
       ports_.local_account_identity ? ports_.local_account_identity().value_or(std::string{}) : std::string{};
-  return DecideCallAdd(true, backend->GroupStanding(active_group_id_, local),
+  bool came_as_guest = false;
+  for (const CallParticipant& row :
+       backend->ListParticipants(active_call_id_).valueOr(std::vector<CallParticipant>{})) {
+    came_as_guest = came_as_guest || (row.identity == local && !row.brought_by.empty());
+  }
+  return DecideCallAdd(true, backend->GroupStanding(active_group_id_, local), came_as_guest,
                        backend->GroupStanding(active_group_id_, identity)) != CallAddVerdict::Refused;
 }
 

@@ -47,7 +47,8 @@ public:
   virtual std::optional<std::set<std::string>> GroupMembers(const std::string& group_id) const = 0;
   /**
    * V062: where `account` stands in `group_id`'s live session: none when this device holds no roster for the group
-   * (a guest's device); a non-member when the roster does not list them (a dissolved group lists nobody).
+   * (a guest's device, or a member's that does not hold it yet: unknown, not out); a non-member when the roster does
+   * not list them (a dissolved group lists nobody).
    */
   virtual std::optional<SessionGroupStanding> StandingIn(const std::string& group_id,
                                                          const std::string& account) const = 0;

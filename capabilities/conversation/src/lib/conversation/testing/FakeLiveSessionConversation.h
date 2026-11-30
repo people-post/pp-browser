@@ -21,8 +21,8 @@ public:
   /** Who is in a group now; unset: no roster held. */
   std::function<std::optional<std::set<std::string>>(const std::string& group_id)> group_members;
   /**
-   * Where an account stands in a group's session; unset: anyone stands as a member who may do everything (an owner's
-   * standing), so nobody is a guest — for tests about something else.
+   * Where an account stands in a group's session; unset or none: unknown, as on a device that holds no roster for the
+   * group (a member's that does not hold it yet, or a guest's).
    */
   std::function<std::optional<SessionGroupStanding>(const std::string& group_id, const std::string& account)> standing;
 
