@@ -17,7 +17,7 @@ public:
   ~IThreadStore() override = default;
   virtual void Flush() = 0;
 
-  /** IChatTargets: the thread's peer and channel, from its catalog row. */
+  /** IThreadKeyState: the thread's peer and channel, from its catalog row. */
   Roe<std::optional<ThreadChatTarget>> GetThreadChatTarget(const std::string& thread_id) const override {
     auto thread = GetThread(thread_id);
     if (!thread) {

@@ -12,7 +12,7 @@
 
 namespace pbr {
 
-PublicPskLockCoordinator::PublicPskLockCoordinator(IChatTargets& targets, IPeerSessionStore& psk_store)
+PublicPskLockCoordinator::PublicPskLockCoordinator(IThreadKeyState& targets, IPeerSessionStore& psk_store)
     : targets_(targets), psk_store_(psk_store) {}
 
 Roe<PeerSessionKey> PublicPskLockCoordinator::TargetKeyForPublicThread(const std::string& thread_id) const {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/delivery/IPeerSessionStore.h"
-#include "common/chat/IChatTargets.h"
+#include "common/thread/IThreadKeyState.h"
 #include "lib/delivery/PskRotateCodec.h"
 #include "common/chat/RelayEnvelope.h"
 
@@ -30,7 +30,7 @@ struct PublicPskRotatePlan {
 /** E027 — in-band public 1:1 device-lock / D2D auto-rekey. Not private OOB rotate. */
 class PublicPskLockCoordinator {
 public:
-  PublicPskLockCoordinator(IChatTargets& targets, IPeerSessionStore& psk_store);
+  PublicPskLockCoordinator(IThreadKeyState& targets, IPeerSessionStore& psk_store);
 
   Roe<PublicKeyScope> GetKeyScope(const std::string& thread_id) const;
   Roe<bool> CanLockToThisDevice(const std::string& thread_id) const;
@@ -54,7 +54,7 @@ private:
   Roe<PublicPskRotatePlan> PrepareRotate(const std::string& thread_id, PublicPskRotateKind kind,
                                          const ByteVector& peer_account_kem_pk, int64_t now_ms);
 
-  IChatTargets& targets_;
+  IThreadKeyState& targets_;
   IPeerSessionStore& psk_store_;
 };
 

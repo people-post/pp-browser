@@ -8,7 +8,7 @@
 
 namespace pbr {
 
-PskSessionCoordinator::PskSessionCoordinator(IChatTargets& targets, IPeerSessionStore& psk_store)
+PskSessionCoordinator::PskSessionCoordinator(IThreadKeyState& targets, IPeerSessionStore& psk_store)
     : targets_(targets), psk_store_(psk_store) {}
 
 Roe<PeerSessionKey> PskSessionCoordinator::TargetKeyForThread(const std::string& thread_id) const {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/delivery/IPeerSessionStore.h"
-#include "common/chat/IChatTargets.h"
+#include "common/thread/IThreadKeyState.h"
 
 #include "common/Error.h"
 
@@ -25,7 +25,7 @@ struct PskSessionStatus {
 /** E011/E020 — PSK generate, import, verify, and rotate orchestration. */
 class PskSessionCoordinator {
 public:
-  PskSessionCoordinator(IChatTargets& targets, IPeerSessionStore& psk_store);
+  PskSessionCoordinator(IThreadKeyState& targets, IPeerSessionStore& psk_store);
 
   Roe<PskSessionStatus> GetStatus(const std::string& thread_id) const;
   Roe<PskExportView> EnsureGenerated(const std::string& thread_id);
@@ -40,7 +40,7 @@ private:
   Roe<PeerSessionKey> TargetKeyForThread(const std::string& thread_id) const;
   Roe<void> ApplyBundleToThread(const std::string& thread_id, const PeerSessionKey& key, const PskBundleV1& bundle);
 
-  IChatTargets& targets_;
+  IThreadKeyState& targets_;
   IPeerSessionStore& psk_store_;
 };
 
