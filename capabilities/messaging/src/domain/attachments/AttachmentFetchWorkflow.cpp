@@ -68,15 +68,13 @@ void EmitAttachmentFetchMetric(const AttachmentFetchSource source, const int64_t
 constexpr size_t kMaxGridThumbnailJobs = 2;
 /** Progress notifications (each redraws the chat) at least this far apart; state changes are not held back. */
 constexpr int64_t kProgressNotifyGapMs = 250;
-/** A change notification not run on the UI thread this long after it was posted is taken as dropped by the gate. */
-constexpr int64_t kChangePostStaleMs = 2000;
 /** Of the others' files started, at most this many in a row while one from the account's other devices waits. */
 constexpr int kOthersBeforeOwnFloor = 3;
 /** AutoDownloadBudget's window (AttachmentLimits.cpp): a start counts against its sender for this long. */
 constexpr int64_t kAutoDownloadBudgetWindowMs = 60 * 1000;
 /**
- * How long a new download of a file waits for the end of its cancelled transfer when that end does not come (a post
- * the runtime's gate dropped, a peer or mesh that never answers). By then the old transfer cannot reach the relay any
+ * How long a new download of a file waits for the end of its cancelled transfer when that end does not come (a peer or
+ * mesh that never answers; a post the runtime's gate dropped in a reset is caught up by the epoch instead). By then the old transfer cannot reach the relay any
  * more: its progress callback refuses a cancelled transfer at its first step (curl calls it before the request goes
  * out: ACancelledTransferDoesNotAskTheRelayWhenThePeerFails), and an aborted relay download ends within its own limits
  * (connect 15 s, a stall of 30 s); the peer's request times out 15 s after its channel is bound. What the old one may still write is safe (only bytes it created are taken back, and its end cannot touch
@@ -84,8 +82,6 @@ constexpr int64_t kAutoDownloadBudgetWindowMs = 60 * 1000;
  */
 constexpr int64_t kCancelledTransferBoundMs = 60 * 1000;
 static_assert(kCancelledTransferBoundMs <= kAutoDownloadBudgetWindowMs);
-/** How late past its deadline a budget wake may still come before it is taken as lost. */
-constexpr int64_t kBudgetWakeLatenessMs = 1000;
 /**
  * Jobs waiting queued for the automatic limits: at most this many from one sender, and this many in all (the queue,
  * scanned at every drain step, stays bounded). One more is not recorded at all: its row still shows the download coming,
@@ -362,7 +358,10 @@ void AttachmentFetchWorkflow::RefundBudget(const Job& job) {
 }
 
 void AttachmentFetchWorkflow::SetOnChanged(ChangedCallback callback) {
-  on_changed_ = std::move(callback);
+  {
+    std::lock_guard lock(on_changed_mu_);
+    on_changed_ = std::move(callback);
+  }
   change_post_->posted.store(false); // a rewire (after a reset): a post dropped before it is not waited for
 }
 
@@ -552,16 +551,61 @@ void AttachmentFetchWorkflow::HoldBackLocked(Job job, const AutoVerdict verdict)
 
 void AttachmentFetchWorkflow::KickDrain() {
   bool start = false;
+  bool continue_drain = false;
   {
     std::lock_guard lock(mutex_);
-    if (!queue_.empty() && !draining_) {
+    continue_drain = CatchUpEpochLocked().continue_drain;
+    if (!continue_drain && !queue_.empty() && !draining_) {
       draining_ = true;
       start = true;
     }
   }
-  if (start) {
-    AppRuntime::PostWorkerNormal([this]() { DrainQueue(); });
+  if (continue_drain) {
+    ContinueDrainOnWorker();
+  } else if (start) {
+    PostDrain();
   }
+}
+
+void AttachmentFetchWorkflow::PostDrain() {
+  {
+    std::lock_guard lock(mutex_);
+    // Read before the post: a reset in between errs towards a new step, never towards waiting on a dead one.
+    drain_posted_epoch_ = AppRuntime::TeardownEpoch();
+  }
+  if (!AppRuntime::PostWorkerNormal([this]() { DrainQueue(); })) {
+    std::lock_guard lock(mutex_);
+    drain_posted_epoch_.reset();
+    draining_ = false; // refused (no runtime, or a teardown under way): the next enqueue or kick drains again
+  }
+}
+
+AttachmentFetchWorkflow::CaughtUp AttachmentFetchWorkflow::CatchUpEpochLocked() {
+  CaughtUp caught;
+  const uint64_t now = AppRuntime::TeardownEpoch();
+  if (now == epoch_) {
+    return caught;
+  }
+  epoch_ = now;
+  // A profile reset ran since: the transfers of the run before (their posts may have been dropped with it, and their
+  // bytes are not this run's to store) wind down as cancelled ones do. A new download of the same bytes waits for their
+  // end, or for kCancelledTransferBoundMs; ActiveIsLocked already refuses them.
+  const int64_t now_ms = NowMsLocked();
+  for (const auto& [key, token] : active_) {
+    winding_down_.insert_or_assign(key, WindingDown{.token = token, .since_ms = now_ms});
+    progress_.erase(key);
+    forced_.erase(key);
+  }
+  active_.clear();
+  if (drain_holder_continued_) {
+    caught.continue_drain = ReleaseDrainLocked(drain_holder_token_);
+  }
+  if (draining_ && drain_posted_epoch_ && *drain_posted_epoch_ != now) {
+    // The drain step posted before the reset never runs: the drain is free again.
+    draining_ = false;
+    drain_posted_epoch_.reset();
+  }
+  return caught;
 }
 
 void AttachmentFetchWorkflow::EnqueueFromMessage(const std::string& thread_id, const ThreadMessage& message,
@@ -669,8 +713,10 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
 
   bool should_start = false;
   bool duplicate = false;
+  bool continue_drain = false;
   {
     std::lock_guard lock(mutex_);
+    continue_drain = CatchUpEpochLocked().continue_drain;
     if (job.awaits_budget && !active_.contains(key) && !JobQueuedLocked(key) && !RoomToAwaitBudgetLocked(job.sender)) {
       return; // no room to wait: not recorded (nothing was charged); a later look queues it
     }
@@ -703,8 +749,10 @@ void AttachmentFetchWorkflow::EnqueueJob(Job job, const bool force) {
     // minute at most): without this the chat redraws at its next unrelated sync (B248).
     NotifyChanged();
   }
-  if (should_start) {
-    AppRuntime::PostWorkerNormal([this]() { DrainQueue(); });
+  if (continue_drain) {
+    ContinueDrainOnWorker(); // the drain held by a transfer of the run before a reset goes on, this job included
+  } else if (should_start) {
+    PostDrain();
   }
 }
 
@@ -726,6 +774,9 @@ void AttachmentFetchWorkflow::DrainQueue() {
     std::vector<Job> held_back;
     {
       std::lock_guard lock(mutex_);
+      drain_posted_epoch_.reset(); // this step runs
+      // A transfer of the run before a reset holds nothing: this is the drain now.
+      (void)CatchUpEpochLocked();
       if (dek_.size() != kDataEncryptionKeySize) {
         draining_ = false; // locked: nothing starts (its bytes could not be stored); SetDek kicks the drain again
         return;
@@ -977,14 +1028,9 @@ void AttachmentFetchWorkflow::DrainQueue() {
 }
 
 void AttachmentFetchWorkflow::ContinueDrainOnWorker() {
-  if (AppRuntime::IsRunning()) {
-    AppRuntime::PostWorkerNormal([this]() { DrainQueue(); });
-    return;
-  }
-  // No runtime (quit): the next job is not started here. This may be the thread a peer answered on (the mesh pump),
-  // and the next job's server download would run on it. The queue starts again with the next enqueue or kick.
-  std::lock_guard lock(mutex_);
-  draining_ = false;
+  // Never run here: this may be the thread a peer answered on (the mesh pump), and the next job's server download would
+  // run on it. Refused (no runtime, a teardown under way): the queue starts again with the next enqueue or kick.
+  PostDrain();
 }
 
 bool AttachmentFetchWorkflow::IsForced(const std::string& key) const {
@@ -998,21 +1044,20 @@ void AttachmentFetchWorkflow::ScheduleBudgetWake() {
   uint64_t generation = 0;
   {
     std::lock_guard lock(mutex_);
-    const int64_t now_ms = NowMsLocked();
-    // A wake is set and its time has not passed (by more than the timer's own lateness): it will come. One past it was
-    // dropped by the runtime's gate (a reset or quit during its minute: the timer runs only on an open gate and in the
-    // epoch it was set in), so another is set.
-    if (budget_wake_pending_ && now_ms < budget_wake_deadline_ms_ + kBudgetWakeLatenessMs) {
+    // A wake set in this teardown epoch will come (late, at worst, while the app is in the background). One set before a
+    // reset never does (the timer runs only on an open gate and in the epoch it was set in), so another is set.
+    const uint64_t epoch = AppRuntime::TeardownEpoch();
+    if (budget_wake_pending_ && budget_wake_epoch_ == epoch) {
       return;
     }
     budget_wake_pending_ = true;
-    budget_wake_deadline_ms_ = now_ms + kAutoDownloadBudgetWindowMs;
+    budget_wake_epoch_ = epoch;
     lost_timer = std::exchange(budget_wake_timer_, 0);
     schedule = budget_wake_for_test_;
-    generation = budget_wake_generation_;
+    generation = ++budget_wake_generation_; // the old one, should it come after all, does nothing
   }
   if (lost_timer != 0) {
-    AppRuntime::CancelCoordinatorTimer(lost_timer); // should it be only late, not lost, it does not wake twice
+    AppRuntime::CancelCoordinatorTimer(lost_timer); // of the run before: nothing to cancel, unless the reset kept it
   }
   // The automatic limits count one minute back from now: a minute on, at least the oldest start has left the window.
   auto wake = [this, generation]() {
@@ -1247,7 +1292,9 @@ int AttachmentFetchWorkflow::ProgressPercentForKey(const std::string& key) const
 
 bool AttachmentFetchWorkflow::ActiveIsLocked(const std::string& key, const uint64_t token) const {
   const auto found = active_.find(key);
-  return found != active_.end() && found->second == token;
+  // Every entry of active_ was started in epoch_ (CatchUpEpochLocked runs before one starts): once the epoch has moved,
+  // none is of this run, also before the next look catches up.
+  return found != active_.end() && found->second == token && epoch_ == AppRuntime::TeardownEpoch();
 }
 
 bool AttachmentFetchWorkflow::StopActiveLocked(const std::string& key) {
@@ -1302,6 +1349,10 @@ void AttachmentFetchWorkflow::CancelledTransferEnded(const Job& job) {
     std::lock_guard lock(mutex_);
     if (const auto found = winding_down_.find(key); found != winding_down_.end() && found->second.token == job.token) {
       winding_down_.erase(found);
+      ended = true;
+    } else if (const auto stale = active_.find(key); stale != active_.end() && stale->second == job.token) {
+      // Of the run before a reset, ended before a look caught up: nothing waits for it any more.
+      active_.erase(stale);
       ended = true;
     }
     if (!active_.contains(key)) {
@@ -1399,7 +1450,12 @@ void AttachmentFetchWorkflow::NotifyProgress(const std::string& key, const int p
 void AttachmentFetchWorkflow::PostChange(const bool state, const std::string& key, const int percent) {
   // No runtime (start-up, quit): no post. The caller may be the mesh pump with the mesh's io lock (a peer answer's
   // "not ready" end), and a post wakes the UI event loop (B248's lock class). The flag is left alone.
-  if (!on_changed_ || !AppRuntime::IsRunning()) {
+  ChangedCallback callback;
+  {
+    std::lock_guard lock(on_changed_mu_);
+    callback = on_changed_;
+  }
+  if (!callback || !AppRuntime::IsRunning()) {
     return;
   }
   {
@@ -1412,16 +1468,16 @@ void AttachmentFetchWorkflow::PostChange(const bool state, const std::string& ke
   }
   {
     std::lock_guard lock(mutex_);
-    const int64_t now_ms = NowMsLocked();
-    // One waits on the UI thread already: it reads the state when it runs, this change included. Unless it has waited
-    // longer than any UI task does: then the gate dropped it, and this change posts again.
-    if (change_post_->posted.load() && now_ms - change_post_->at_ms < kChangePostStaleMs) {
+    // One waits on the UI thread already: it reads the state when it runs, this change included. Unless it was posted
+    // before a reset: the gate skips it, so this change posts again.
+    const uint64_t epoch = AppRuntime::TeardownEpoch();
+    if (change_post_->posted.load() && change_post_->epoch == epoch) {
       return;
     }
     change_post_->posted.store(true);
-    change_post_->at_ms = now_ms;
+    change_post_->epoch = epoch;
   }
-  AppRuntime::PostUI([cb = on_changed_, post = change_post_]() {
+  const bool posted = AppRuntime::PostUI([cb = std::move(callback), post = change_post_]() {
     post->posted.store(false); // first: a change while the callback reads the state posts one more
     AttachmentFetchWorkflow::Change change;
     bool state = false;
@@ -1439,6 +1495,11 @@ void AttachmentFetchWorkflow::PostChange(const bool state, const std::string& ke
       cb(change);
     }
   });
+  if (!posted) {
+    // Refused (a teardown under way): nothing waits on the UI thread. What it was to tell stays recorded for the next.
+    std::lock_guard lock(mutex_);
+    change_post_->posted.store(false);
+  }
 }
 
 void AttachmentFetchWorkflow::NotifyGridThumbnailReady(const std::string& thread_id,
