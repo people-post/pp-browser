@@ -1,7 +1,7 @@
 #pragma once
 
-#include "common/thread/ChatHistoryTypes.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/ChatHistoryTypes.h"
+#include "common/chat/SyncStateTypes.h"
 #include "common/thread/ThreadTypes.h"
 
 #include <cstddef>

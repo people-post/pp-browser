@@ -5,7 +5,7 @@
 #include "lib/delivery/DirectChatTargetFromContact.h"
 #include "lib/delivery/PskRotateCodec.h"
 #include "common/chat/RelayEnvelope.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadTypes.h"
 #include "lib/delivery/PublicPskLockCoordinator.h"
 
@@ -37,7 +37,7 @@ ByteVector TestMasterPsk() {
 
 struct LockFixture {
   std::filesystem::path dir;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<InMemoryPeerSessions> psk_store;
   std::unique_ptr<PublicPskLockCoordinator> lock;
   std::string thread_id;
@@ -46,7 +46,7 @@ struct LockFixture {
   explicit LockFixture(const std::string& suffix)
       : dir(std::filesystem::temp_directory_path() / ("pp_public_lock_" + suffix + "_" + util::GenerateUuid())) {
     std::filesystem::remove_all(dir);
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     psk_store = std::make_unique<InMemoryPeerSessions>(*store);
     lock = std::make_unique<PublicPskLockCoordinator>(*store, *psk_store);
     EXPECT_TRUE(static_cast<bool>(psk_store->SetDek(TestDek())));

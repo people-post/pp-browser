@@ -5,6 +5,7 @@
 #include "feature/conversations/HubSettings.h"
 #include "feature/conversations/ProfileData.h"
 #include "feature/conversations/SessionRuntimes.h"
+#include "feature/product/BriefLlmTokenRenewal.h"
 #include "feature/product/MessagingPeoplePickerPorts.h"
 #include "feature/product/BroadcastParticipant.h"
 #include "feature/product/CallsParticipant.h"
@@ -56,6 +57,12 @@ public:
   ProductStack& operator=(const ProductStack&) = delete;
 
   /**
+   * The profile's secrets engine (the app's; its vault and data key), for every profile the session opens: messaging
+   * registers the profile's encrypted stores and the participants' (DekConsumers) with it at its points, and waits for
+   * its unlock. Before the first OpenProfile; `secrets` outlives the session. UI thread.
+   */
+  void BindSecrets(ProfileSecretsEngine& secrets);
+  /**
    * Opens the profile at `profile_data_dir` on the app's storage and initializes the hub on it (the participants run
    * at the points it reports: OnStoresOpened, the DEK consumers, OnMessagingBuilt, OnPolicyPrefs). A no-op while the
    * hub is initialized. When the hub's Initialize fails the profile stays open (and borrowed) until the next
@@ -106,6 +113,12 @@ public:
   /** The system-control registry the hub, pricing and calls bind their families in (the session's). */
   SystemControlRegistry& SystemControls() { return runtimes_.system_controls; }
 
+  /**
+   * The Brief LLM token's renewal (the app's AI credential, CR007; CR029 move 2d): its timer runs while messaging does,
+   * on the session's relays' registrations and the profile's identity. Me's "Regenerate AI access credential" and the
+   * assistant (which takes a renewed token) use it.
+   */
+  BriefLlmTokenRenewal& BriefLlmToken() { return brief_llm_token_; }
   /** The session's messaging part: the conversations hub (its orchestrator, router, groups and inbox). */
   ConversationsHub& Hub() { return *hub_; }
   CallsParticipant& Calls() { return calls_; }
@@ -135,6 +148,8 @@ private:
   void UnregisterDekConsumers(ProfileSecretsEngine& secrets) override;
   void OnMessagingBuilt() override;
   void OnPolicyPrefs(const HubPolicyPrefs& prefs) override;
+  void StartSessionTimers() override;
+  void StopSessionTimers() override;
   void OnTeardownStarting() override;
   void OnMessagingDropped() override;
   void OnShutdown() override;
@@ -149,6 +164,7 @@ private:
   void OnMeshSettingsChanged() override;
   void RefreshMeshCapabilities() override;
   void SuspendMeshColdPeers() override;
+  void OnAppForeground() override;
   void OnLocalNetworkChanged(const NetworkChange& change) override;
   void OnContactsChanged() override;
   void RepublishAddressDisclosure() override;
@@ -160,6 +176,8 @@ private:
   // The participants' list is emptied (and the hub's listener cleared) in the destructor's body, before any of them goes.
   std::unique_ptr<ProfileData> profile_;
   SessionRuntimes runtimes_;
+  /** Reads the runtimes' relays; its ports read the hub and the profile (the hub stops its timer at Shutdown). */
+  BriefLlmTokenRenewal brief_llm_token_{runtimes_.relays};
   ProductMesh mesh_;
   SessionMesh session_mesh_;
   /** The registered participants (non-owning), in registration order: calls, broadcast, then any added later. */

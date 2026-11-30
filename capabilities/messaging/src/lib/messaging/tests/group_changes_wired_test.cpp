@@ -5,7 +5,7 @@
 #include "lib/messaging/GroupChangeLines.h"
 #include "lib/messaging/GroupMembershipCodec.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/GroupChangeTestKit.h"
 
 #include "common/ValueJson.h"
@@ -34,7 +34,7 @@ protected:
     for (Person* p : {&alice, &bob, &carol, &dave, &erin}) {
       book.Hold(p->Card());
     }
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     roster_ = std::make_unique<InMemoryGroupRosterStore>(*store_);
   }
@@ -105,7 +105,7 @@ protected:
   Person& dave = Named("dave");
   Person& erin = Named("erin");
   test::CardBook book;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
 };
 
@@ -275,7 +275,7 @@ TEST_F(GroupChangesWiredTest, ARemovalIsDraftedOnlyWhereTheRosterAllowsIt) {
 
 TEST_F(GroupChangesWiredTest, TheOwnerFoldsWhatItHoldsAndMembersDropWhatWasFolded) {
   Seed(*roster_, Statement()); // the owner's device
-  InMemoryDeliveryStore member_threads;
+  InMemoryConversationStore member_threads;
   InMemoryGroupRosterStore member(member_threads); // Dave's device
   Seed(member, Statement());
   const GroupChange removal = bob.Remove(carol.Id());
@@ -372,7 +372,7 @@ TEST_F(GroupChangesWiredTest, ABurstOfCopiesAsksOnce) {
 
 TEST_F(GroupChangesWiredTest, TheMemberCheckReplyCarriesTheChangesTheAskerLacks) {
   Seed(*roster_, Statement()); // the replier: Carol's device
-  InMemoryDeliveryStore asker_threads;
+  InMemoryConversationStore asker_threads;
   InMemoryGroupRosterStore asker(asker_threads); // Dave's device, which missed them
   Seed(asker, Statement());
   const GroupChange removal = bob.Remove(carol.Id());
@@ -409,7 +409,7 @@ TEST_F(GroupChangesWiredTest, TheMemberCheckReplyCarriesTheChangesTheAskerLacks)
 
 TEST_F(GroupChangesWiredTest, AReplyCarriesABoundedPartAndTheAskerAsksForMore) {
   Seed(*roster_, Statement());
-  InMemoryDeliveryStore asker_threads;
+  InMemoryConversationStore asker_threads;
   InMemoryGroupRosterStore asker(asker_threads);
   Seed(asker, Statement());
   for (int i = 0; i < 30; ++i) {

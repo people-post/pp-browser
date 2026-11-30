@@ -1,6 +1,6 @@
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/messaging/GroupTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/GroupInviteGate.h"
 
 #include "common/Utilities.h"
@@ -32,7 +32,7 @@ protected:
     data_dir_ = std::filesystem::temp_directory_path() / ("pp_invite_gate_" + util::GenerateUuid());
     std::filesystem::remove_all(data_dir_);
     std::filesystem::create_directories(data_dir_);
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     roster_ = std::make_unique<InMemoryGroupRosterStore>(*store_);
     gate_ = std::make_unique<GroupInviteGate>(
@@ -57,7 +57,7 @@ protected:
   }
 
   std::filesystem::path data_dir_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
   std::map<std::string, GroupInviteGate::InviterStanding> standings_;
   std::unique_ptr<GroupInviteGate> gate_;
@@ -148,18 +148,18 @@ TEST_F(GroupInviteGateTest, OurOwnOutgoingInvitesDoNotFillTheInboundCap) {
 /** G022: an invite Alice made during the call `call_id`. */
 GroupInvitePayload MakeCallInvite(const std::string& call_id, const std::string& inviter = "account:alice") {
   GroupInvitePayload invite = MakeInvite(inviter);
-  invite.context = kGroupInviteContextCall;
+  invite.context = kGroupInviteContextLiveSession;
   invite.call_id = call_id;
   return invite;
 }
 
-class GroupInviteGateInCallTest : public GroupInviteGateTest {
+class GroupInviteGateInSessionTest : public GroupInviteGateTest {
 protected:
   void SetUp() override {
     GroupInviteGateTest::SetUp();
     gate_->SetInboundPolicy(GroupInvitePolicy::ContactsOnly);
     // The calls say: this device is in call:live, with Alice in it (and nobody else is in a call with us).
-    gate_->SetInLiveCall([this](const std::string& call_id, const std::string& inviter) {
+    gate_->SetInLiveSession([this](const std::string& call_id, const std::string& inviter) {
       ++asked_;
       return call_id == "call:live" && inviter == "account:alice";
     });
@@ -174,11 +174,11 @@ protected:
   int asked_ = 0;
 };
 
-TEST_F(GroupInviteGateInCallTest, AStrangerInTheLiveCallWithUsMayInviteUsFromIt) {
+TEST_F(GroupInviteGateInSessionTest, AStrangerInTheLiveCallWithUsMayInviteUsFromIt) {
   EXPECT_TRUE(Allows(MakeCallInvite("call:live"))) << "met in the call: not a stranger for this invite";
 }
 
-TEST_F(GroupInviteGateInCallTest, AnotherCallOrNoneIsNoReason) {
+TEST_F(GroupInviteGateInSessionTest, AnotherCallOrNoneIsNoReason) {
   EXPECT_FALSE(Allows(MakeCallInvite("call:other"))) << "a call we are not in with them";
   EXPECT_FALSE(Allows(MakeCallInvite("call:live", "account:mallory"))) << "the inviter is not in our call";
   GroupInvitePayload no_call_id = MakeCallInvite("");
@@ -189,53 +189,53 @@ TEST_F(GroupInviteGateInCallTest, AnotherCallOrNoneIsNoReason) {
   EXPECT_FALSE(Allows(MakeInvite())) << "an ordinary invite from a stranger";
 }
 
-TEST_F(GroupInviteGateInCallTest, ABlockedInviterStaysRefusedInACall) {
+TEST_F(GroupInviteGateInSessionTest, ABlockedInviterStaysRefusedInACall) {
   AddContact("account:alice", /*blocked=*/true);
   EXPECT_FALSE(Allows(MakeCallInvite("call:live")));
   EXPECT_EQ(asked_, 0) << "blocked is decided before the call is asked about";
 }
 
-TEST_F(GroupInviteGateInCallTest, NobodyStaysNobody) {
+TEST_F(GroupInviteGateInSessionTest, NobodyStaysNobody) {
   gate_->SetInboundPolicy(GroupInvitePolicy::Nobody);
   EXPECT_FALSE(Allows(MakeCallInvite("call:live")));
 }
 
-TEST_F(GroupInviteGateInCallTest, AContactNeedsNoCall) {
+TEST_F(GroupInviteGateInSessionTest, AContactNeedsNoCall) {
   AddContact("account:carol");
   EXPECT_TRUE(Allows(MakeCallInvite("call:other", "account:carol")));
 }
 
-TEST_F(GroupInviteGateInCallTest, WithoutTheCallsPortACallIsNoReason) {
-  gate_->SetInLiveCall({});
+TEST_F(GroupInviteGateInSessionTest, WithoutTheCallsPortACallIsNoReason) {
+  gate_->SetInLiveSession({});
   EXPECT_FALSE(Allows(MakeCallInvite("call:live")));
 }
 
-TEST_F(GroupInviteGateInCallTest, TheCallShowsItsInvitesUntilAnswered) {
+TEST_F(GroupInviteGateInSessionTest, TheCallShowsItsInvitesUntilAnswered) {
   const GroupInvitePayload first = MakeCallInvite("call:live");
   GroupInvitePayload second = MakeCallInvite("call:live", "account:carol");
   GroupInvitePayload elsewhere = MakeCallInvite("call:other");
   GroupInvitePayload expired = MakeCallInvite("call:live");
   expired.expires_at = util::NowUnixMs() - 1;
-  gate_->NoteInviteInCall(first);
-  gate_->NoteInviteInCall(second);
-  gate_->NoteInviteInCall(elsewhere);
-  gate_->NoteInviteInCall(expired);
-  gate_->NoteInviteInCall(MakeInvite()); // not made in a call: not noted
+  gate_->NoteInviteInSession(first);
+  gate_->NoteInviteInSession(second);
+  gate_->NoteInviteInSession(elsewhere);
+  gate_->NoteInviteInSession(expired);
+  gate_->NoteInviteInSession(MakeInvite()); // not made in a call: not noted
 
-  auto live = gate_->InvitesInCall("call:live", util::NowUnixMs());
+  auto live = gate_->InvitesInSession("call:live", util::NowUnixMs());
   ASSERT_EQ(live.size(), 2u) << "this call's, not expired";
   EXPECT_EQ(live[0].invite_nonce, first.invite_nonce) << "oldest first";
   EXPECT_EQ(live[0].group_title, "Test");
   EXPECT_EQ(live[0].inviter_identity, "account:alice");
   EXPECT_EQ(live[1].invite_nonce, second.invite_nonce);
-  EXPECT_EQ(gate_->CallOfInvite(first.invite_nonce), "call:live");
+  EXPECT_EQ(gate_->SessionOfInvite(first.invite_nonce), "call:live");
 
-  gate_->ForgetInviteInCall(first.invite_nonce);
-  live = gate_->InvitesInCall("call:live", util::NowUnixMs());
+  gate_->ForgetInviteInSession(first.invite_nonce);
+  live = gate_->InvitesInSession("call:live", util::NowUnixMs());
   ASSERT_EQ(live.size(), 1u);
   EXPECT_EQ(live[0].invite_nonce, second.invite_nonce);
-  EXPECT_EQ(gate_->CallOfInvite(first.invite_nonce), "");
-  EXPECT_TRUE(gate_->InvitesInCall("", util::NowUnixMs()).empty());
+  EXPECT_EQ(gate_->SessionOfInvite(first.invite_nonce), "");
+  EXPECT_TRUE(gate_->InvitesInSession("", util::NowUnixMs()).empty());
 }
 
 } // namespace

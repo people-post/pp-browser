@@ -48,7 +48,8 @@ public:
   virtual size_t LinkCount() const = 0;
   /**
    * The app's callback when reachability was measured again, or a Node's outbound-only state lasted (the banner).
-   * Set and cleared on the UI thread; nullptr clears it.
+   * Set and cleared on the UI thread; nullptr clears it. Run on the UI thread or the coordinator's tick; once a clear
+   * returns it never runs again.
    */
   virtual void SetOnReachabilityUpdated(std::function<void()> callback) = 0;
 };

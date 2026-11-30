@@ -6,7 +6,7 @@
 #include "lib/people/PeerSigningKeyStore.h"
 #include "common/chat/RelayStreamKey.h"
 #include "lib/delivery/RelayWirePayload.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/SyncStateCodec.h"
 #include "lib/net/testing/MockOrgBackendClients.h"
 #include "lib/people/ContactsStore.h"
@@ -97,7 +97,7 @@ public:
     local_account_id = identity.Get()->account_id;
 
     PeerSessionRecord psk;
-    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
     psk.session_epoch = 1;
     const auto master = HexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
     if (!master) {
@@ -171,7 +171,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   IdentityStore identity;
   InMemoryPeerSessions psk_store;
   std::shared_ptr<MockRelayClient> relay = std::make_shared<MockRelayClient>();

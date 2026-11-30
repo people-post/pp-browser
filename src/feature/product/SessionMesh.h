@@ -4,7 +4,7 @@
 #include "common/MeshConfig.h"
 #include "common/Module.h"
 #include "common/NetworkChange.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 #include "feature/product/ProductMesh.h"
 #include "feature/product/SessionParticipant.h"
 #include "mesh/dht/DhtTypes.h"
@@ -102,6 +102,8 @@ public:
   void OnLocalNetworkChanged(const NetworkChange& change);
   /** Re-evaluate the mobile ephemeral listen (a participant's want changed, the app went to the background). */
   void SyncMobileEphemeralListen();
+  /** The app came back to the foreground (UI): the mesh's UDP socket is checked while the mesh is ready (#416). */
+  void OnAppForeground();
 
   // --- What calls borrow ---------------------------------------------------------------------------------------
   /** What the mesh's reach reads (the mesh, directory / DHT nodes, the seed probe, LAN notes, where endpoints go). */

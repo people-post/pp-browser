@@ -5,7 +5,7 @@
 #include "lib/messaging/GroupLinkJoin.h"
 #include "lib/messaging/GroupRosterSync.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/GroupChangeTestKit.h"
 
 #include "foundation/crypto/CryptoUtil.h"
@@ -381,7 +381,7 @@ class GroupLinkDraftTest : public GroupLinkJudgeTest {
 protected:
   void SetUp() override {
     GroupLinkJudgeTest::SetUp();
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     roster_ = std::make_unique<InMemoryGroupRosterStore>(*store_);
   }
@@ -420,7 +420,7 @@ protected:
 
   std::optional<GroupRosterView> View() { return grs::CurrentView(*roster_, kGroupId, book.Lookup(), kNowMs); }
 
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
 };
 

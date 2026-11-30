@@ -6,7 +6,7 @@
 #include "lib/messaging/GroupRosterSync.h"
 #include "lib/messaging/GroupRosterSyncCodec.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/GroupChangeTestKit.h"
 
 #include <gtest/gtest.h>
@@ -33,7 +33,7 @@ protected:
     for (Person* p : {&alice, &bob, &carol, &dave, &erin, &frank}) {
       book.Hold(p->Card());
     }
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     roster_ = std::make_unique<InMemoryGroupRosterStore>(*store_);
   }
@@ -121,7 +121,7 @@ protected:
   Person& erin = Named("erin");
   Person& frank = Named("frank");
   test::CardBook book;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
 };
 

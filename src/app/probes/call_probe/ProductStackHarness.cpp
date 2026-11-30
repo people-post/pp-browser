@@ -3,8 +3,8 @@
 #include "foundation/runtime/AppRuntimeMeshExecutors.h"
 #include "lib/people/ContactAddressDisclosure.h"
 #include "feature/calls/LocalNetworkReaction.h"
-#include "feature/conversations/MeshNetworkReaction.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshNetworkReaction.h"
+#include "feature/product/MeshConnectivityWiring.h"
 #include "common/ProtocolIds.h"
 
 #include "common/Utilities.h"

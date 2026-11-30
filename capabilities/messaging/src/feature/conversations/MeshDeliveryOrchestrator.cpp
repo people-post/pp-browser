@@ -51,7 +51,7 @@
 #include "common/EmojiKey.h"
 #include "common/chat/RelayStreamKey.h"
 #include "lib/delivery/RelayWirePayload.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 #include "mesh/host/MeshPorts.h"
 #include "lib/people/ContactIdentity.h"
 #include "foundation/runtime/AppLifecycle.h"
@@ -1241,7 +1241,7 @@ Roe<ThreadMessage> MeshDeliveryOrchestrator::SendPublicPskRotate(const std::stri
     if (!*thread) {
       return Error("Thread not found");
     }
-    auto decoded = PeerKemPublicKey(E2eRelayPayloadCodec::ChatTargetFromThread(**thread));
+    auto decoded = PeerKemPublicKey(E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(**thread)));
     if (!decoded) {
       return decoded.error();
     }
@@ -1580,7 +1580,7 @@ void MeshDeliveryOrchestrator::ApplySendOutcome(const DeliveryOutcome& outcome) 
 }
 
 Roe<void> MeshDeliveryOrchestrator::StartNextEpochIfRestored(const Thread& thread) {
-  return StartNextPairEpochIfRestored(E2eRelayPayloadCodec::ChatTargetFromThread(thread));
+  return StartNextPairEpochIfRestored(E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread)));
 }
 
 Roe<void> MeshDeliveryOrchestrator::StartNextPairEpochIfRestored(const PeerSessionKey& key) {
@@ -1683,7 +1683,7 @@ Roe<ThreadMessage> MeshDeliveryOrchestrator::SendUserMessage(const std::string& 
   if (options.stored_payload_json) {
     outbound.payload_json = *options.stored_payload_json;
   }
-  auto appended = AppendOutboundMessage(store_, std::move(outbound));
+  auto appended = AppendOutboundMessage(store_, store_, std::move(outbound));
   if (!appended) {
     return appended.error();
   }
@@ -1800,7 +1800,7 @@ Roe<void> MeshDeliveryOrchestrator::DispatchDirect(const Thread& thread, const T
       return failure.value_or(Error("No copy could be sealed"));
     }
   } else {
-    auto sealed = SealDirectPayload(wire, thread, identity->account_id, options, psk_store_,
+    auto sealed = SealDirectPayload(wire, DirectChatTargetOf(thread), identity->account_id, options, psk_store_,
                                     [this](const PeerSessionKey& key) { return PeerKemPublicKey(key); });
     if (!sealed) {
       return sealed.error();
@@ -1919,7 +1919,7 @@ Roe<ThreadMessage> MeshDeliveryOrchestrator::SendGroupMessage(const std::string&
   }
 
   auto appended = AppendOutboundMessage(
-      store_, NewOutboundMessage(thread_id, text, options, util::GenerateUuid(), util::NowUnixMs()));
+      store_, store_, NewOutboundMessage(thread_id, text, options, util::GenerateUuid(), util::NowUnixMs()));
   if (!appended) {
     return appended.error();
   }
@@ -2721,9 +2721,8 @@ void MeshDeliveryOrchestrator::SurfaceGroupDissolved(const std::string& thread_i
   }
 }
 
-void MeshDeliveryOrchestrator::SurfaceMissedGroupCall(const std::string& thread_id, const bool video) {
-  auto notice = NoticeLocalEvent(
-      thread_id, Localized(video ? "call.summary.group_missed_video" : "call.summary.group_missed_voice"));
+void MeshDeliveryOrchestrator::SurfaceParticipantEvent(const std::string& thread_id, const std::string& text) {
+  auto notice = NoticeLocalEvent(thread_id, text);
   if (on_messages_changed_) {
     AppRuntime::PostUI([this]() {
       if (on_messages_changed_) {

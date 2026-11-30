@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/people/ContactTypes.h"
-#include "common/thread/ThreadRecordTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 namespace pbr {
 

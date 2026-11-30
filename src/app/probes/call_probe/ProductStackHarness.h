@@ -18,7 +18,7 @@
 #include "feature/broadcast/BroadcastHub.h"
 #include "feature/broadcast/AmpBroadcastTransport.h"
 #include "domain/delivery/AmpDirectChatTransport.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 #include "foundation/data/Config.h"
 #include "common/MeshAlias.h"
 

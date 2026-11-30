@@ -7,10 +7,6 @@
 
 namespace pbr {
 
-PeerSyncState DefaultPeerSyncState() {
-  return PeerSyncState{};
-}
-
 std::string PeerSyncPhaseToString(const PeerSyncPhase phase) {
   switch (phase) {
     case PeerSyncPhase::Gap:

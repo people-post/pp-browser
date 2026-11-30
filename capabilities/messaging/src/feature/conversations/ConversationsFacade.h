@@ -17,7 +17,7 @@
 #include "lib/delivery/SendRelayOptions.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
 #include "lib/messaging/IThreadMentionsStore.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "lib/net/OrgBackendClients.h"
 #include "domain/registration/RegistrationClient.h"
@@ -147,13 +147,16 @@ public:
   void IncrementUnread(const std::string& thread_id);
   Roe<std::vector<Thread>> ListThreads();
   void KeepThreadListed(const std::string& thread_id);
-  /** True when an active local call is for this thread (origin / peer / group). */
-  bool ThreadHasActiveCall(const std::string& thread_id);
-  /** Calls answer ThreadHasActiveCall (feature-level wiring sets it; none: never). */
-  void SetActiveCallQuery(std::function<bool(const Thread& thread)> query);
-  /** A call is ringing here or this device is in one (any thread). False when no calls are wired. */
-  bool AnyCallLive();
-  void SetAnyCallQuery(std::function<bool()> query);
+  /** True when this device's live session is for this thread (a participant's: a call's origin, peer or group). */
+  bool ThreadHasLiveSession(const std::string& thread_id);
+  /** The session's participants answer ThreadHasLiveSession (feature-level wiring sets it; none: never). */
+  void SetLiveSessionQuery(std::function<bool(const Thread& thread)> query);
+  /**
+   * A live session is starting here or this device is in one (a call ringing or in progress; any thread). False when
+   * no participant is wired.
+   */
+  bool AnySessionLive();
+  void SetAnySessionLiveQuery(std::function<bool()> query);
   Roe<Thread> OpenThread(const std::string& thread_id);
   Roe<void> CloseThread(const std::string& thread_id);
   void ClearActiveThread();
@@ -521,10 +524,6 @@ public:
   /** View file of a stored AI image, materialized from the CAS when missing; nullopt while locked or gone. */
   std::optional<std::string> AiImageViewPath(const std::string& thread_id, const std::vector<uint8_t>& content_hash,
                                              const std::string& mime);
-  /** The Brief LLM token renewed at the org's relay (ConversationsHub::RenewBriefLlmToken). Blocks. */
-  Roe<void> RenewBriefLlmToken();
-  /** ConversationsHub::SetOnBriefLlmTokenRenewed. */
-  void SetOnBriefLlmTokenRenewed(std::function<void()> callback);
   mesh::ReachabilitySnapshot Reachability();
   void RunReachabilityProbe(bool try_upnp);
   void TryUpnpPortMapping();
@@ -561,8 +560,8 @@ public:
 
 private:
   ConversationsHub& hub_;
-  std::function<bool(const Thread& thread)> active_call_query_;
-  std::function<bool()> any_call_query_;
+  std::function<bool(const Thread& thread)> live_session_query_;
+  std::function<bool()> any_session_live_query_;
 };
 
 } // namespace pbr

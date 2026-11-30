@@ -15,7 +15,6 @@ pp_browser_add_feature_library(pp_feature_delivery
     RelayAccess.cpp
     PushDeviceCoordinator.cpp
   PUBLIC_LIBS
-    pp_domain_registration
     pp_domain_delivery
     pp_lib_delivery
     pp_lib_net

@@ -5,7 +5,7 @@
 #include "foundation/crypto/SignedBytes.h"
 #include "foundation/crypto/SignedReceive.h"
 #include "foundation/crypto/TypedBlob.h"
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 #include "common/directory/DirectoryJson.h"
 
 #include <cstdlib>

@@ -11,7 +11,7 @@
 #include "lib/messaging/GroupMembershipCodec.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/people/PeerSigningKeyStore.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/directory/IContactTrustAccess.h"
 #include "foundation/crypto/MlDsa.h"
 #include "lib/messaging/GroupInviteGate.h"
@@ -74,7 +74,7 @@ struct FakeContacts : IContactTrustAccess {
   }
 };
 
-// Temp-dir cleanup (Windows CI): do not call remove_all while InMemoryDeliveryStore /
+// Temp-dir cleanup (Windows CI): do not call remove_all while InMemoryConversationStore /
 // InMemoryGroupRosterStore / InMemoryPeerSessions still hold open DB handles. Member
 // destructors close SQLite first; a harness destructor that remove_all's first
 // throws on Windows ("being used by another process") and aborts the test process.
@@ -124,7 +124,7 @@ struct PartyHarness {
     dm_thread = *created;
 
     PeerSessionRecord psk;
-    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(dm_thread);
+    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(dm_thread));
     psk.session_epoch = 1;
     psk.master_psk_b64 = Base64Encode(TestMasterPsk());
     psk.psk_verified_at = 1;
@@ -186,7 +186,7 @@ struct PartyHarness {
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   test::TestAccount keys;
   FakeContacts contacts;
   InMemoryGroupRosterStore roster;
@@ -316,7 +316,7 @@ TEST(GroupInviteIngestTest, AStrangersInviteFromOurLiveCallIsKeptAndShownInTheCa
   PartyHarness invitee("call_invitee", "account:bob", "account:alice");
   invitee.contacts.known.clear(); // Alice was brought into the call by someone else
   std::string live_call = "call:live";
-  invitee.gate.SetInLiveCall([&live_call](const std::string& call_id, const std::string& inviter) {
+  invitee.gate.SetInLiveSession([&live_call](const std::string& call_id, const std::string& inviter) {
     return call_id == live_call && inviter == "account:alice";
   });
 
@@ -329,7 +329,7 @@ TEST(GroupInviteIngestTest, AStrangersInviteFromOurLiveCallIsKeptAndShownInTheCa
     invite.invite_nonce = nonce;
     invite.roster_epoch = 1;
     invite.expires_at = util::NowUnixMs() + 86400000;
-    invite.context = kGroupInviteContextCall;
+    invite.context = kGroupInviteContextLiveSession;
     invite.call_id = call_id;
     auto detail = GroupMembershipCodec::EncodeInvite(invite);
     EXPECT_TRUE(detail);
@@ -341,7 +341,7 @@ TEST(GroupInviteIngestTest, AStrangersInviteFromOurLiveCallIsKeptAndShownInTheCa
   auto pending = invitee.roster.LoadPendingInvite("nonce-in-call");
   ASSERT_TRUE(pending && pending->has_value()) << "met in the call: the invite reaches us";
   EXPECT_EQ((*pending)->status, InviteStatus::Pending) << "nobody is added without Join";
-  const auto in_call = invitee.gate.InvitesInCall("call:live", util::NowUnixMs());
+  const auto in_call = invitee.gate.InvitesInSession("call:live", util::NowUnixMs());
   ASSERT_EQ(in_call.size(), 1u);
   EXPECT_EQ(in_call[0].invite_nonce, "nonce-in-call");
   EXPECT_EQ(in_call[0].inviter_identity, "account:alice");

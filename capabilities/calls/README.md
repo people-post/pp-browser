@@ -11,7 +11,7 @@ Docs: [docs/README.md](docs/README.md) (architecture, contracts, projects, decis
 ## What it builds on
 
 The capability order ([DESIGN § Target](../../projects/capability-repos/DESIGN.md#target)): **base, people, net,
-content, delivery, pricing, media**, and the pinned libraries (pp-cpp-common, -crypto, -amp, -mesh; SDL3 from pp-cpp-ui for
+content, delivery, pricing, conversation, media**, and the pinned libraries (pp-cpp-common, -crypto, -amp, -mesh; SDL3 from pp-cpp-ui for
 media's devices; [`cmake/PpPins.cmake`](../../cmake/PpPins.cmake)) and `third_party/` (Opus, curl, zlib, googletest).
 Not messaging, social, broadcast, node, nor anything of the app's (`src/`): no include root, no link. The gate
 (`scripts/check/check_capability_edges.py`) checks the includes and links, the compiler the include roots (CR022), and
@@ -20,7 +20,7 @@ the standalone build the link closure.
 | Target | What | Links (besides the base) |
 |--------|------|--------------------------|
 | `pp_calls_common` | the media leg's health and wire names, shared with broadcast and the app | `pp_media_common` |
-| `pp_lib_calls` | the call vocabulary, control codec, store ports, pure path / hop / migration logic | delivery's records, pricing, sodium |
+| `pp_lib_calls` | the call vocabulary, control codec, store ports, pure path / hop / migration logic | delivery's records, the conversation's thread ports, pricing, sodium |
 | `pp_lib_calls_testing` | calls' stores in memory (tests only) | `pp_lib_calls` |
 | `pp_lib_call_audio` | the ringtone and ringback | media (`pp_lib_media`) |
 | `pp_domain_call_media` | the media legs on the mesh's links (bundles, failover, frame crypto) | `pp_lib_calls`, `pp_mesh_shared`, `pp_amp_link` |
@@ -95,5 +95,5 @@ composition is `feature/product/CallsParticipant` (with `ProductMesh`, `ProductS
 ## Tests
 
 784 tests, label `capability:calls`: units in each folder's `tests/`, and the call stack composed over loopback Amp
-stacks with delivery's and calls' in-memory stores (`feature/calls/tests`). Tests that check the app's wording of call
+stacks with the conversation's and calls' in-memory stores (`feature/calls/tests`). Tests that check the app's wording of call
 lines stay with the app.

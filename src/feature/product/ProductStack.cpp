@@ -35,11 +35,18 @@ ProductStack::ProductStack()
   // A sound or video shown in the app plays like a voice message: on the loudspeaker, also with the silent switch on
   // (never while a call holds the session).
   SetPlatformOpenFileSoundHooks([] { AudioSession::ActivateForVoicePlayback(); }, [] { AudioSession::ReleaseVoice(); });
+  // The Brief LLM token is renewed while messaging runs, with the profile's identity (the app's AI credential).
+  brief_llm_token_.SetPorts({
+      .stopping = [this]() { return hub_->ShutdownRequested(); },
+      .initialized = [this]() { return hub_->IsInitialized(); },
+      .messaging_ready = [this]() { return hub_->IsMessagingReady(); },
+      .identity = [this]() -> IdentityStore* { return profile_ ? profile_->identity.get() : nullptr; },
+  });
   hub_->SetMeshOwner(&mesh_);
   hub_->SetHost({.mobile = Platform::IsMobile(), .desktop = Platform::IsDesktop()});
   // The hub's backend defaults are set by Bootstrap::Run, after the backend is latched (a constructor runs before it).
   // G022: a group invite made during a call reaches us from someone we are in that call with (calls' to say).
-  hub_->SetInLiveCallQuery([this](const std::string& call_id, const std::string& inviter) {
+  hub_->SetInLiveSessionQuery([this](const std::string& call_id, const std::string& inviter) {
     return calls_.InLiveCallWith(call_id, inviter);
   });
   // The session runs the lifecycle (CR029 move 2a step 2a-3): messaging reports its points here, the session runs the
@@ -72,6 +79,11 @@ std::vector<SessionParticipant*> ProductStack::ParticipantsDown() const {
   std::vector<SessionParticipant*> participants = Participants();
   std::reverse(participants.begin(), participants.end());
   return participants;
+}
+
+void ProductStack::BindSecrets(ProfileSecretsEngine& secrets) {
+  // The registrations stay at messaging's points (its Initialize and Shutdown): their order there is load-bearing.
+  hub_->BindSecrets(secrets);
 }
 
 Roe<void> ProductStack::OpenProfile(const HubSettings& settings, const std::string& profile_data_dir) {
@@ -163,6 +175,14 @@ void ProductStack::OnPolicyPrefs(const HubPolicyPrefs& prefs) {
   }
 }
 
+void ProductStack::StartSessionTimers() {
+  brief_llm_token_.Start();
+}
+
+void ProductStack::StopSessionTimers() {
+  brief_llm_token_.Stop();
+}
+
 void ProductStack::OnTeardownStarting() {
   for (SessionParticipant* participant : ParticipantsDown()) {
     participant->OnTeardownStarting();
@@ -229,6 +249,10 @@ void ProductStack::SuspendMeshColdPeers() {
   session_mesh_.SyncMobileEphemeralListen();
 }
 
+void ProductStack::OnAppForeground() {
+  session_mesh_.OnAppForeground();
+}
+
 void ProductStack::OnLocalNetworkChanged(const NetworkChange& change) {
   session_mesh_.OnLocalNetworkChanged(change);
 }
@@ -242,8 +266,8 @@ void ProductStack::RepublishAddressDisclosure() {
 }
 
 void ProductStack::BindFacade(ConversationsFacade& facade) {
-  facade.SetActiveCallQuery([this](const Thread& thread) { return calls_.ThreadInActiveCall(thread); });
-  facade.SetAnyCallQuery([this]() { return calls_.AnyCallLive(); });
+  facade.SetLiveSessionQuery([this](const Thread& thread) { return calls_.ThreadInActiveCall(thread); });
+  facade.SetAnySessionLiveQuery([this]() { return calls_.AnyCallLive(); });
 }
 
 MessagingPeoplePickerPorts ProductStack::PeoplePickerPorts() {

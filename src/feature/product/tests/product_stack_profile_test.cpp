@@ -109,7 +109,7 @@ protected:
 TEST_F(ProductStackProfileTest, TheSessionRunsItsParticipantsInOrderUpAndInReverseDown) {
   std::filesystem::create_directories(dir_);
   ASSERT_TRUE(secrets_.Initialize(dir_.string()));
-  stack_->Hub().BindSecrets(secrets_); // the DEK consumers are registered at the hub's point (none without secrets)
+  stack_->BindSecrets(secrets_); // the DEK consumers are registered at the hub's point (none without secrets)
   stack_->AddParticipant(first_);
   stack_->AddParticipant(second_);
   ASSERT_TRUE(Open(dir_));
@@ -249,6 +249,13 @@ TEST_F(ProductStackProfileTest, AResetWhoseQuiesceTimedOutCancelsThroughTheSessi
   ASSERT_FALSE(ensured);
   EXPECT_NE(ensured.error().message, "shutdown in progress");
   stack_->CloseProfile();
+}
+
+// The session binds the profile's secrets engine (the app's) for every profile it opens; messaging registers with it.
+TEST_F(ProductStackProfileTest, TheSessionBindsTheProfilesSecretsForItsMessaging) {
+  EXPECT_EQ(stack_->Hub().Secrets(), nullptr);
+  stack_->BindSecrets(secrets_);
+  EXPECT_EQ(stack_->Hub().Secrets(), &secrets_);
 }
 
 TEST_F(ProductStackProfileTest, TheSessionOpensTheProfileAndTheHubBorrowsIt) {

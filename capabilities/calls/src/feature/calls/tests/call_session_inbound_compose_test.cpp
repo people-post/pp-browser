@@ -19,7 +19,7 @@
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "common/ValueJson.h"
 #include "domain/call_media/ICallMediaTransport.h"
@@ -179,7 +179,7 @@ protected:
     std::filesystem::remove_all(data_dir_);
     std::filesystem::create_directories(data_dir_);
 
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     sessions_ = std::make_unique<FailingCallSessionStore>();
     keys_ = std::make_unique<InMemoryCallMediaKeyStore>();
@@ -471,7 +471,7 @@ protected:
   }
 
   std::filesystem::path data_dir_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   /** The in-memory rows; their reads can be made to fail (DEV/PLAN-call-ui-never-detached.md). */
   std::unique_ptr<FailingCallSessionStore> sessions_;
   std::unique_ptr<InMemoryCallMediaKeyStore> keys_;

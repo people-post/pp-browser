@@ -1,5 +1,6 @@
 #include "feature/product/CallsParticipant.h"
 
+#include "common/Localized.h"
 #include "feature/product/CallGroupStandings.h"
 
 #include "lib/storage/ProfileStorage.h"
@@ -136,7 +137,7 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
     };
     deps.delivery.grant_call_peers = [&hub](std::vector<std::string> accounts) {
       if (auto* messaging = hub.MeshMessagingOrNull()) {
-        messaging->GrantCallPeers(std::move(accounts));
+        messaging->GrantSessionPeers(std::move(accounts));
       }
     };
     deps.delivery.sync_inbox_from_wake = [&hub](bool force) {
@@ -146,7 +147,9 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
     };
     deps.delivery.note_missed_group_call = [&hub](const std::string& thread_id, bool video) {
       if (auto* messaging = hub.MeshMessagingOrNull()) {
-        messaging->SurfaceMissedGroupCall(thread_id, video);
+        // The calls' words for it; messaging surfaces it in the chat.
+        messaging->SurfaceParticipantEvent(
+            thread_id, Localized(video ? "call.summary.group_missed_video" : "call.summary.group_missed_voice"));
       }
     };
     deps.delivery.catch_up_after_call = [&hub]() {
@@ -252,7 +255,7 @@ void CallsParticipant::OnMessagingBuilt() {
 }
 
 void CallsParticipant::OnPolicyPrefs(const HubPolicyPrefs& prefs) {
-  stack_.SetInboundCallAudience(prefs.call_invite_policy);
+  stack_.SetInboundCallAudience(prefs.live_session_invite_policy);
 }
 
 void CallsParticipant::OnTeardownStarting() {

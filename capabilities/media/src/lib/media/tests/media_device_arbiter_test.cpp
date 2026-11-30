@@ -643,7 +643,9 @@ TEST_F(EngineDeviceLeaseTest, SecondDuplexSessionIsRefusedTheMicButKeepsTheSpeak
   auto second_owned = MakeEngine();
   MediaEngine& second = *second_owned;
   ASSERT_TRUE(first.StartDuplex("call:1", NoopSend()));
-  ASSERT_TRUE(WaitHolders(MediaDeviceKind::Mic, 1));
+  // Wait for the mic the first session keeps: without voice processing its voice-pair attempt holds the mic and lets
+  // it go before the plain mic lease is taken, so a mic holder alone may be that attempt.
+  ASSERT_TRUE(WaitUntil([&] { return first.HasLocalCapture(); }));
   ASSERT_TRUE(second.StartDuplex("call:2", NoopSend()));
   ASSERT_TRUE(WaitHolders(MediaDeviceKind::Speaker, 2));
   EXPECT_EQ(arbiter_->Holders(MediaDeviceKind::Mic), std::vector<std::string>{"call:1"});

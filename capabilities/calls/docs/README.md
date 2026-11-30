@@ -4,7 +4,7 @@ Audio / video calls: the call vocabulary and its store ports, the call sounds (`
 
 **Paths** (under this folder; includes read as before, e.g. `"lib/calls/…"`): [`src/lib/calls/`](../src/lib/calls/), [`src/lib/call_audio/`](../src/lib/call_audio/), [`src/common/media/`](../src/common/media/), [`src/domain/call_media/`](../src/domain/call_media/), [`src/feature/calls/`](../src/feature/calls/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:calls`.
 
-**Below it:** people, net, content, delivery, pricing, media and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target), [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
+**Below it:** people, net, content, delivery, pricing, the conversation (the threads a call starts from and writes its summary to, CR029 move 3), media and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target), [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
 
 ## Docs about it
 

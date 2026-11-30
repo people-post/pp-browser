@@ -23,7 +23,7 @@ namespace pbr {
 struct MeshConnectivityWiringInputs {
   std::function<mesh::MeshHost*()> mesh;
   ContactsStore* contacts = nullptr;
-  /** Published snapshot: the policy is computed off the hub's thread (MeshHopPolicyFeed). */
+  /** Published snapshot: the policy is computed off the UI thread (MeshHopPolicyFeed). */
   std::function<std::shared_ptr<const MeshConfig>()> mesh_config;
   std::function<std::vector<mesh::MeshDirectoryNode>()> list_directory_nodes;
   std::function<std::vector<mesh::MeshDirectoryNode>()> list_dht_nodes;
@@ -59,7 +59,7 @@ mesh::MeshHopPolicy ComputeMeshHopPolicy(const MeshConnectivityWiringInputs& in)
  * `PushSoon` when an input changed, and every few seconds for the inputs that change without notice
  * (directory, DHT, seed reachability). Computed on a worker, never on the mesh's threads.
  *
- * Start / Stop / PushNow on the hub's thread. Between Stop and the next Start nothing is computed —
+ * Start / Stop / PushNow on the mesh owner's thread (UI). Between Stop and the next Start nothing is computed —
  * the inputs read the session's mesh, which may be going away — so Stop comes before the mesh stops.
  */
 class MeshHopPolicyFeed {
@@ -77,7 +77,7 @@ public:
   void Stop();
   /** Any thread: an input changed — push from a worker (dropped while stopped). */
   void PushSoon();
-  /** Where the inputs come from (the hub rebuilds them); the next push reads these. */
+  /** Where the inputs come from (the session rebuilds them); the next push reads these. */
   void SetInputs(MeshConnectivityWiringInputs inputs);
 
 private:
@@ -90,7 +90,7 @@ private:
   MeshConnectivityWiringInputs inputs_; // push_mu_
   /** Read inside the bound push: one that saw it set is still running when Stop waits. */
   std::atomic<bool> started_{false};
-  uint64_t refresh_timer_ = 0; // hub's thread
+  uint64_t refresh_timer_ = 0; // the owner's thread (UI)
   pp::Lifetime lifetime_;
 };
 

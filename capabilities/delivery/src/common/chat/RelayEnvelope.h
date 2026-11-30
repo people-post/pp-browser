@@ -3,7 +3,7 @@
 #include "common/ExtArea.h"
 #include "common/Value.h"
 #include "common/chat/RelayGrant.h"
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 
 #include <cstdint>
 #include <map>

@@ -69,11 +69,15 @@ GROUPS: dict[str, list[str]] = {
     # Public posts (CR009, amended by CR029). Never above messaging.
     "social": ["lib/posts"],
     # Secure delivery (CR020): sessions, envelopes and their codecs, the control lane, the outbox, the relay's
-    # message client, and the records they carry (threads, messages, channels) with the store ports; its feature
-    # level (CR029 move 2b): the records plane's runtime messaging's hub composed (our relays).
-    "delivery": ["lib/delivery", "common/chat", "common/thread", "domain/delivery", "feature/delivery"],
+    # message client, and the records they carry (messages, channels, a direct chat's target) with the narrow ports
+    # it keeps them through; its feature level (CR029 move 2b): the records plane's runtime messaging's hub composed
+    # (our relays).
+    "delivery": ["lib/delivery", "common/chat", "domain/delivery", "feature/delivery"],
     # Initiation pricing and payment promises: what contacting someone costs, for messages and calls alike.
     "pricing": ["lib/pricing"],
+    # The conversation messaging and calls share (CR029 move 3): the thread model and its store ports (step 3a), and
+    # its store in memory. Above delivery and pricing, below messaging and calls.
+    "conversation": ["common/thread", "lib/conversation"],
     # The identity and account workflows over people's data that need net and delivery (CR029 move 2c): the account
     # locker, contact refresh, card exchange, profile icons, people search, the account-card locator. Below messaging.
     "account": ["lib/account", "feature/account"],
@@ -104,12 +108,13 @@ ALLOWED: dict[str, set[str]] = {
     "social": {"base", "people"},
     "delivery": {"base", "people", "net", "content"},
     "pricing": {"base", "people", "net", "content", "delivery"},
+    "conversation": {"base", "people", "net", "content", "delivery", "pricing"},
     "account": {"base", "people", "net", "content", "delivery"},
     "media": {"base"},
-    "messaging": {"base", "people", "net", "content", "delivery", "pricing", "account", "media"},
-    # Realtime rides delivery, not chat (CR020): call history reaches the records through delivery's store port.
-    "calls": {"base", "people", "net", "content", "delivery", "pricing", "media"},
-    "broadcast": {"base", "people", "net", "content", "delivery", "pricing", "media", "calls"},
+    "messaging": {"base", "people", "net", "content", "delivery", "pricing", "conversation", "account", "media"},
+    # Realtime rides delivery, not chat (CR020): call history reaches the conversation's thread ports (CR029 move 3).
+    "calls": {"base", "people", "net", "content", "delivery", "pricing", "conversation", "media"},
+    "broadcast": {"base", "people", "net", "content", "delivery", "pricing", "conversation", "media", "calls"},
     "node": {"base", "people", "net"},
     "relay": {"base", "people", "net"},
     "ledger": {"base"},

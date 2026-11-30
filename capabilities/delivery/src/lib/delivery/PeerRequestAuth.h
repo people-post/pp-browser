@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/thread/ChatBlobTypes.h"
-#include "common/thread/ChatHistoryTypes.h"
+#include "common/chat/ChatBlobTypes.h"
+#include "common/chat/ChatHistoryTypes.h"
 #include "foundation/crypto/SignedReceive.h"
 #include "lib/delivery/TypedSigning.h"
 #include "lib/people/AccountCardRequest.h"

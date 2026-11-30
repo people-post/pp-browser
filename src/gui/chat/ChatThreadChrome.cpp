@@ -8,7 +8,7 @@
 #include "foundation/platform/DeploymentProfile.h"
 #include "foundation/product/DevTools.h"
 #include "common/Logger.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "lib/people/AvatarGlyph.h"
 #include "lib/people/PeerDisplayLabel.h"
@@ -162,7 +162,7 @@ void ChatThreadChrome::UpdatePeerLink() {
   if (!thread || (thread->kind != ThreadKind::Direct && thread->kind != ThreadKind::Group)) {
     return;
   }
-  const bool in_call = facade_->ThreadHasActiveCall(thread->id);
+  const bool in_call = facade_->ThreadHasLiveSession(thread->id);
   if (thread->kind == ThreadKind::Group) {
     if (!in_call) {
       return;

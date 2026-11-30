@@ -3,7 +3,7 @@
 #include "common/Error.h"
 #include "common/ShareableLine.h"
 #include "common/chat/IDirectMessageClient.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 #include <optional>
 #include <string>

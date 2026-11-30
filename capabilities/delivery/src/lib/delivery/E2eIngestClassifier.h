@@ -1,7 +1,7 @@
 #pragma once
 
 #include "crypto/ReplayWindow.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 
 #include <cstdint>
 #include <optional>

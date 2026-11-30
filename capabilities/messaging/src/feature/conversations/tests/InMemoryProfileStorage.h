@@ -1,7 +1,8 @@
 #pragma once
 
 #include "lib/content/testing/InMemoryObjectIndex.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/messaging/ProfileStores.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/people/testing/InMemoryPeerCards.h"
@@ -19,7 +20,7 @@ namespace pbr::test {
 inline Roe<ProfileStores> OpenInMemoryProfileStores(const std::string& /*profile_data_dir*/,
                                                     const std::string& /*profile_id*/) {
   ProfileStores stores;
-  auto threads = std::make_unique<InMemoryDeliveryStore>();
+  auto threads = std::make_unique<InMemoryConversationStore>();
   auto peer_sessions = std::make_unique<InMemoryPeerSessions>(*threads);
   stores.rosters = std::make_unique<InMemoryGroupRosterStore>(*threads);
   stores.at_rest = {threads.get(), peer_sessions.get()};

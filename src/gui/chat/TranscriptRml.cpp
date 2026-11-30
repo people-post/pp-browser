@@ -250,9 +250,9 @@ std::string SystemRml(const TranscriptRow& entry, const TranscriptFacts& facts,
                        StructuredTextParser::EscapeText(title) + "</h3>";
     // The stored text is English ("Group invitation: <title>") and the title is already the heading.
     // G022: a group made during a call says so (the people in it may not know the maker otherwise).
-    const std::string body = !invite                ? message.text
-                             : invite->MadeInCall() ? Tr("chat.group_invite.body_call")
-                                                    : Tr("chat.group_invite.body");
+    const std::string body = !invite                       ? message.text
+                             : invite->MadeInLiveSession() ? Tr("chat.group_invite.body_call")
+                                                           : Tr("chat.group_invite.body");
     html += "<p class=\"text muted\">" + StructuredTextParser::EscapeText(body) + "</p>";
     if (invite && invite->member_count > 0) {
       // G019 3 / 4: how many are in it (never who), and what joining shares.

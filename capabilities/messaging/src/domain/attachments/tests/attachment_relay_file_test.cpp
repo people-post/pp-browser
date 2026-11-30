@@ -16,7 +16,7 @@
 #include "foundation/error/AppError.h"
 #include "lib/content/AttachmentContentCipher.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
 #include "lib/messaging/AttachmentLimits.h"
@@ -397,7 +397,7 @@ protected:
 
   std::filesystem::path dir_;
   std::unique_ptr<AttachmentSuppressionStore> suppression_;
-  InMemoryDeliveryStore threads_;
+  InMemoryConversationStore threads_;
   AttachmentFetchWorkflow workflow_;
   ScriptedHttpServer server_;
 };

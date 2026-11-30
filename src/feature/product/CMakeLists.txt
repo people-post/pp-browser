@@ -4,11 +4,14 @@
 # where messaging meets AI (CR007) and the node role.
 pp_browser_add_feature_library(pp_feature_product
   SOURCES
+    BriefLlmTokenRenewal.cpp
     BroadcastParticipant.cpp
     CallGroupStandings.cpp
     CallsParticipant.cpp
     DemoDataSeeder.cpp
     MakeCallFunctionalPorts.cpp
+    MeshConnectivityWiring.cpp
+    MeshNetworkReaction.cpp
     MessagingPeoplePickerPorts.cpp
     MessagingTools.cpp
     HubSettingsProjection.cpp

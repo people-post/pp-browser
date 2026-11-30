@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "lib/people/AccountCard.h"

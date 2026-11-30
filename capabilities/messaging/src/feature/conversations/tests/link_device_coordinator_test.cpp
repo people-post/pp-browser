@@ -1,7 +1,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/CryptoUtil.h"
 #include "foundation/crypto/DataKeyVault.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/LinkDeviceCoordinator.h"
 #include "lib/people/LinkOffer.h"
@@ -46,13 +46,13 @@ protected:
 
   std::filesystem::path old_dir_;
   std::filesystem::path new_dir_;
-  std::unique_ptr<InMemoryDeliveryStore> old_threads_;
+  std::unique_ptr<InMemoryConversationStore> old_threads_;
   std::unique_ptr<InMemoryPeerSessions> old_psks_;
 };
 
 TEST_F(LinkDeviceCoordinatorTest, TheReplySealsTheSeedAloneNoSessionsAndTheNewDeviceKeepsItsOwnDek) {
   const ByteVector main_dek = MakeDek();
-  old_threads_ = std::make_unique<InMemoryDeliveryStore>();
+  old_threads_ = std::make_unique<InMemoryConversationStore>();
   ASSERT_TRUE(old_threads_->ListThreads());
   old_psks_ = std::make_unique<InMemoryPeerSessions>(*old_threads_);
   ASSERT_TRUE(old_psks_->SetDek(main_dek));

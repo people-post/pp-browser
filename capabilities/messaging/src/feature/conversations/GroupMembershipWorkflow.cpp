@@ -215,7 +215,7 @@ Roe<Thread> GroupMembershipWorkflow::StartGroup(const std::string& title, const 
   if (!joined_detail) {
     return joined_detail.error();
   }
-  const char* line = first_line_context.empty() ? "Owner created the group" : kGroupMadeInCallLine;
+  const char* line = first_line_context.empty() ? "Owner created the group" : kGroupMadeInLiveSessionLine;
   if (auto event = AppendMembershipSystemEvent(thread->id, GroupMembershipControlType::MemberJoined, line,
                                                *joined_detail, *local_identity);
       !event) {
@@ -238,9 +238,9 @@ Roe<Thread> GroupMembershipWorkflow::CreateGroup(const std::string& title,
   return *thread;
 }
 
-Roe<Thread> GroupMembershipWorkflow::CreateGroupFromCall(const std::string& title, const std::string& call_id,
-                                                         const std::vector<std::string>& member_identities) {
-  if (call_id.empty()) {
+Roe<Thread> GroupMembershipWorkflow::CreateGroupFromSession(const std::string& title, const std::string& session_id,
+                                                            const std::vector<std::string>& member_identities) {
+  if (session_id.empty()) {
     return Error("call_id required");
   }
   auto local = LocalAccountIdentity();
@@ -264,14 +264,14 @@ Roe<Thread> GroupMembershipWorkflow::CreateGroupFromCall(const std::string& titl
       participants.push_back((*contact)->id);
     }
   }
-  auto thread = StartGroup(title, participants, invitees.size(), kGroupInviteContextCall);
+  auto thread = StartGroup(title, participants, invitees.size(), kGroupInviteContextLiveSession);
   if (!thread) {
     return thread.error();
   }
   // Each invite best-effort: one participant out of reach does not keep the others out.
   const std::string group_id = thread->group_id.value_or("");
   for (const std::string& identity : invitees) {
-    if (auto invited = InviteIdentity(group_id, identity, {}, call_id); !invited) {
+    if (auto invited = InviteIdentity(group_id, identity, {}, session_id); !invited) {
       log().warning << "call group invite not sent group=" << group_id << ": " << invited.error().message;
     }
   }
@@ -286,12 +286,12 @@ Roe<void> GroupMembershipWorkflow::InviteMember(const std::string& group_id, con
   return InviteIdentity(group_id, *invitee_identity, invitee_contact_id, {});
 }
 
-Roe<void> GroupMembershipWorkflow::InviteFromCall(const std::string& group_id, const std::string& invitee_identity,
-                                                  const std::string& call_id) {
-  if (invitee_identity.empty() || call_id.empty()) {
+Roe<void> GroupMembershipWorkflow::InviteFromSession(const std::string& group_id, const std::string& invitee_identity,
+                                                     const std::string& session_id) {
+  if (invitee_identity.empty() || session_id.empty()) {
     return Error("An invite made in a call names the person and the call");
   }
-  return InviteIdentity(group_id, invitee_identity, {}, call_id);
+  return InviteIdentity(group_id, invitee_identity, {}, session_id);
 }
 
 Roe<void> GroupMembershipWorkflow::InviteByIdentity(const std::string& group_id, const std::string& invitee_identity) {
@@ -306,7 +306,8 @@ Roe<void> GroupMembershipWorkflow::InviteByIdentity(const std::string& group_id,
 }
 
 Roe<void> GroupMembershipWorkflow::InviteIdentity(const std::string& group_id, const std::string& invitee_identity,
-                                                  const std::string& invitee_contact_id, const std::string& call_id) {
+                                                  const std::string& invitee_contact_id,
+                                                  const std::string& session_id) {
   auto metadata = LoadMetadataOrError(group_id);
   if (!metadata) {
     return metadata.error();
@@ -349,9 +350,9 @@ Roe<void> GroupMembershipWorkflow::InviteIdentity(const std::string& group_id, c
   invite.actor_role = *role;
   invite.owner_identity = metadata->owner_identity;
   invite.member_count = members ? members->size() : 0; // G019 3: the count, never the members
-  if (!call_id.empty()) {
-    invite.context = kGroupInviteContextCall; // G022: the invitee's device shows it in that call
-    invite.call_id = call_id;
+  if (!session_id.empty()) {
+    invite.context = kGroupInviteContextLiveSession; // G022: the invitee's device shows it in that call
+    invite.call_id = session_id;
   }
 
   PendingGroupInvite pending;
@@ -479,14 +480,14 @@ Roe<Thread> GroupMembershipWorkflow::EnterAcceptedGroup(const PendingGroupInvite
   (void)roster_.UpsertGroupTarget(pending.group_id, thread->id, 1, 1);
 
   // G022: a group made during a call this device was in says so on its first line.
-  const bool made_in_call = !invite_gate_.CallOfInvite(pending.invite_nonce).empty();
-  invite_gate_.ForgetInviteInCall(pending.invite_nonce);
+  const bool made_in_session = !invite_gate_.SessionOfInvite(pending.invite_nonce).empty();
+  invite_gate_.ForgetInviteInSession(pending.invite_nonce);
   GroupMembershipCodec::MemberJoinedPayload joined;
   joined.group_id = pending.group_id;
   joined.member_identity = local;
   joined.role = MemberRole::Member;
   joined.roster_epoch = roster_epoch;
-  joined.context = made_in_call ? kGroupInviteContextCall : "";
+  joined.context = made_in_session ? kGroupInviteContextLiveSession : "";
   if (by_link) { // G021: "You joined by Alice's link"
     joined.added_by = pending.inviter_identity;
     joined.by_link = true;
@@ -495,9 +496,9 @@ Roe<Thread> GroupMembershipWorkflow::EnterAcceptedGroup(const PendingGroupInvite
   if (!detail) {
     return detail.error();
   }
-  if (auto event =
-          AppendMembershipSystemEvent(thread->id, GroupMembershipControlType::MemberJoined,
-                                      made_in_call ? kGroupMadeInCallLine : "You joined the group", *detail, local);
+  if (auto event = AppendMembershipSystemEvent(thread->id, GroupMembershipControlType::MemberJoined,
+                                               made_in_session ? kGroupMadeInLiveSessionLine : "You joined the group",
+                                               *detail, local);
       !event) {
     return event.error();
   }
@@ -583,7 +584,7 @@ Roe<void> GroupMembershipWorkflow::DeclineInvite(const std::string& invite_nonce
   if (auto status = roster_.UpdateInviteStatus(invite_nonce, InviteStatus::Declined); !status) {
     return status.error();
   }
-  invite_gate_.ForgetInviteInCall(invite_nonce);
+  invite_gate_.ForgetInviteInSession(invite_nonce);
   // Best-effort notify inviter; local decline already recorded.
   (void)SendInviteResponseDirectMessage((*pending)->inviter_identity, invite_nonce, (*pending)->group_id,
                                         GroupMembershipControlType::GroupInviteDecline);

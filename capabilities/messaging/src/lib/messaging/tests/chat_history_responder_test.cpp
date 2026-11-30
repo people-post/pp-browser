@@ -7,7 +7,7 @@
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "lib/people/PeerSigningKeyStore.h"
@@ -59,7 +59,7 @@ public:
     thread = *created;
 
     PeerSessionRecord psk;
-    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
     psk.session_epoch = 1;
     const auto master = HexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
     if (!master) {
@@ -117,7 +117,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   test::TestAccount local;
   InMemoryPeerSessions psk_store;
   test::TestAccount requester;
@@ -255,7 +255,7 @@ struct Requester {
     target.channel = ThreadChannel::E2e;
     thread = *store.FindOrCreateDirectThread(target, "", "Responder");
     PeerSessionRecord record;
-    record.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+    record.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
     record.session_epoch = 1;
     record.master_psk_b64 =
         Base64Encode(*HexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"));
@@ -298,7 +298,7 @@ struct Requester {
     return n;
   }
 
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   InMemoryGroupRosterStore roster;
   InMemoryPeerSessions psk;
   std::unique_ptr<RelayReceivePipeline> pipeline;

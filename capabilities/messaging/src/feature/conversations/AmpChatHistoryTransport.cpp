@@ -179,10 +179,6 @@ void AmpChatHistoryTransport::Stop() {
   impl_->deferred.Invalidate();
 }
 
-void AmpChatHistoryTransport::RegisterPeerEndpoint(const std::string& peer_account_id, const std::string& multiaddr) {
-  (void)links_.RegisterEndpoint(peer_account_id, multiaddr);
-}
-
 bool AmpChatHistoryTransport::IsPeerReachable(const std::string& peer_identity_value) const {
   // What the io lane published (the live state on the lane): the send path never waits for its turn (#816).
   return links_.PublishedIsReachable(peer_identity_value) ||
