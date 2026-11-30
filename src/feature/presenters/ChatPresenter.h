@@ -6,6 +6,7 @@
 #include "common/Module.h"
 #include "feature/conversations/GroupMentions.h"
 #include "feature/presenters/MessageEdit.h"
+#include "feature/presenters/ContactCardShare.h"
 #include "feature/presenters/MessageForward.h"
 #include "feature/presenters/MessageResend.h"
 #include "feature/presenters/SendMark.h"
@@ -543,6 +544,16 @@ public:
   Roe<std::string> AddContactFromCard(const std::string& message_id);
   /** *Share contact*: contact `contact_id` as a card into chat `thread_id`. */
   Roe<void> ShareContact(const std::string& thread_id, const std::string& contact_id);
+  /** The "+" Contact card picker's list for chat `thread_id` (ContactCardCandidates). */
+  std::vector<ForwardTarget> ContactCardCandidates(const std::string& thread_id);
+  /**
+   * Sends the cards of `contact_ids` into chat `thread_id` (SendContactCards): one after the other, whatever chat is
+   * open meanwhile; `done` once with the count, on the UI thread unless the presenter is gone.
+   */
+  void SendContactCards(const std::string& thread_id, std::vector<std::string> contact_ids,
+                        std::function<void(const ContactCardSendResult&)> done);
+  /** What a tap on the card `message_id` of the open chat opens (InspectContactCard). Changes nothing. */
+  ContactCardOpen OpenContactCard(const std::string& message_id);
   /** React with `emoji` on a message of the open chat, or take this device's reaction back. */
   Roe<void> ToggleReaction(const std::string& message_id, const std::string& emoji);
   /** Who reacted to a message of the open chat (BuildReactorRows); empty when the message is gone. */
@@ -768,6 +779,8 @@ public:
   /** Tests: the posting of each batch, and the messaging calls a forward makes (default: the UI queue; the facade). */
   void SetForwardPostForTest(std::function<void(std::function<void()>)> post) { forward_post_ = std::move(post); }
   void SetForwardPortsForTest(ForwardPorts ports) { forward_ports_ = std::move(ports); }
+  /** Tests: the messaging calls sharing and opening contact cards make (default: the facade). */
+  void SetContactCardPortsForTest(ContactCardPorts ports) { card_ports_ = std::move(ports); }
 
 private:
   /** A group's list preview: its latest membership line in the transcript's words, else the stored preview. */
@@ -832,6 +845,8 @@ private:
   std::string forward_run_account_;
   std::string forward_interrupted_account_;
   std::optional<ForwardPorts> forward_ports_;
+  std::optional<ContactCardPorts> card_ports_;
+  ContactCardPorts ContactCardPortsNow();
   std::function<void(std::function<void()>)> forward_post_;
   /** The facade's ports, built once (every row and every redraw asks); a test's own ports win. */
   const ForwardPorts& ForwardPortsNow();

@@ -202,6 +202,15 @@ public:
      * the sheet says "Contact info", and they can be messaged (the chat is open).
      */
     bool member_from_dm = false;
+    /**
+     * The page was opened from a contact card in a chat: the name is the card's, and Add uses that card (kept here, so
+     * the chat or the message may be gone by the time it is pressed). `member_same_name` is the reminder line when a
+     * saved contact has the same name, empty otherwise.
+     */
+    bool member_from_card = false;
+    ui::String member_same_name;
+    std::string member_card_json;
+    std::string member_card_name;
     /** Starred as a favourite (the phone page's star button reads "Favorite" and is filled). */
     bool starred = false;
     /** Its Refresh runs (the button reads "Refreshing…" and a press does nothing). */
@@ -249,6 +258,8 @@ public:
   const ContactDetail& Selected() const { return selected_; }
   /** Add on a member page opened from a 1:1 chat: the chat menu's own add (local directory copy, the chat is adopted). */
   void OnAddMemberFromChat();
+  /** Add on a page opened from a contact card: the contact is made from the card it carries. */
+  void OnAddMemberFromCard();
   /**
    * A button of a swiped contact row on the phone New chat page (`action`: info, voice, video, more): that contact's page,
    * a voice or video call, or the More sheet (block / unblock, remove). Every one works on `contact_id`, not on the
@@ -280,6 +291,13 @@ public:
   /** The same for a group member who is not a contact (its member state); elsewhere OnShowMember. */
   void OnShowMemberSheet(const std::string& account_id, const std::string& name, const std::string& icon_src,
                          bool from_dm = false);
+  /**
+   * A tap on a contact card of someone who is not a contact: their page in its member state (as OnShowMemberSheet),
+   * carrying the card; Add makes the contact from it, with no directory involved. `same_name_contact` (a saved
+   * contact's name, or empty) turns on the "you already have someone with this name" line.
+   */
+  void OnShowCardSheet(const std::string& account_id, const ChatContactCardFields& card,
+                       const std::string& same_name_contact);
   /** A peer's photo arrived: an open member state shows the new one (`icon_for(account id)` is its photo path). */
   void RefreshMemberIcon(const std::function<std::string(const std::string&)>& icon_for);
   /** The contact page is open as a page sheet. */
@@ -406,14 +424,6 @@ public:
   void OnSaveQrImage();
   /** What a finished save says (UI thread): a pill for saved / not allowed / failed, nothing for a cancel. */
   void OnQrImageSaved(ImageSaveResult result);
-  /**
-   * Share a contact into a chat: `share` sends the card. When it fails and `refresh_card` is set, the contact's
-   * card is asked for once (its devices, then the directory — the path opening the contact uses) and, if one
-   * arrives, `share` runs once more. `done(shared)` exactly once. Exposed for tests.
-   */
-  static void ShareContactCard(const std::function<Roe<void>()>& share,
-                               const std::function<void(std::function<void(bool kept)>)>& refresh_card,
-                               std::function<void(bool shared)> done);
   /** The desktop "+" menu: add contact, then find someone (the phone opens the Add contact sheet). Exposed for tests. */
   static std::vector<ContextMenuAction> AddContactMenuActions();
   /** "Add contact" (New chat's card, the Contacts "+") opens the Add contact page on a phone; the old paste-an-ID prompt
