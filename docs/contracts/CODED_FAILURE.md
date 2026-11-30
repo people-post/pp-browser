@@ -141,7 +141,7 @@ bookkeeping), and the media error it reports carries a `CallMediaErrorKind` (`li
 `Dropped`, `ConnectTimeout`, `Other`). The notice layer reads the kind (`CallMediaErrorShownOnCallScreen`);
 only an `Other`'s words — the hop path's and the 1:1 connect sequence's, which carry no kind — are mapped to
 copy by text (`CallMediaErrorUserKey`).
-Group-membership controls dispatch on their control type (`RelayReceivePipeline`), not text.
+Group-membership controls dispatch on their control type (`InboundMembership`, the receive pipeline's membership step), not text.
 
 **Not coded:** codecs, SQLite, HTTP clients beyond the relay send, and peer transports whose callers
 treat every failure the same (`AmpChatHistoryTransport`, `AmpChatBlobTransport`: their callers fall

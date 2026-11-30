@@ -14,7 +14,9 @@ PHASES and in git.
    `EpochBumpCoordinator`, on `IThreadKeyState`) and admission (`RelayGrantPeers`, `StrangerHold`).
 2. **Next, 3d:** the receive pipeline's split — its conversation steps (messaging's `RelayReceivePipeline`, the
    ingest classifier, the membership step) to the conversation; 3d-1 moved the classifier (`E2eIngestClassifier`); 3d-2 moved the sender check and the copy helpers the
-   control lane shares down to delivery (`InboundSender`, `InboundCopy`). Then **3e**, calls' thread resolution and
+   control lane shares down to delivery (`InboundSender`, `InboundCopy`); 3d-3 moved the membership step
+   (`InboundMembership`, its outcome `MembershipOutcome`) and what the hub does after it
+   (`FollowUpMembershipAfterIngest`) to the conversation. Then **3e**, calls' thread resolution and
    peer-direct blob authorization, which move 5 joins. Then move 4 (live sessions).
 3. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
    variables and secrets, its access to the `pp-node` image package). `release/node-10.0` stays here for a 10.0.x fix.

@@ -5,12 +5,15 @@
 # What they send goes to messaging through IGroupMembershipMessaging; the conversations hub owns them and fills it.
 # Step 3c, admission, from messaging's feature/conversations: who gets a relay grant (RelayGrantPeers, multi-relay
 # MR005: contacts not blocked and the members of our groups; the grants themselves are delivery's
-# RelayGrantCoordinator) and a 1:1 chat held while its recipient has not added us (StrangerHold, B236).
+# RelayGrantCoordinator) and a 1:1 chat held while its recipient has not added us (StrangerHold, B236). Step 3d, from
+# messaging's delivery orchestrator: what the workflow sends after a received membership control
+# (FollowUpMembershipAfterIngest, over the membership step's MembershipOutcome).
 pp_browser_add_feature_library(pp_feature_conversation
   SOURCES
     GroupInviteBatch.cpp
     GroupInviteLinkWorkflow.cpp
     GroupMembershipWorkflow.cpp
+    MembershipFollowUp.cpp
     RelayGrantPeers.cpp
     StrangerHold.cpp
   PUBLIC_LIBS
