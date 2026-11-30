@@ -129,8 +129,8 @@
 #include "lib/messaging/MentionAlert.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "lib/net/RelayIdentity.h"
-#include "feature/conversations/ContactCardExchange.h"
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactCardExchange.h"
+#include "feature/account/ContactRefreshWorkflow.h"
 #include "common/chat/MessagingJson.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/media/IMediaView.h"
@@ -152,7 +152,7 @@
 #include "lib/people/PeerDisplayLabel.h"
 #include "lib/ui/PeoplePickerLogic.h"
 #include "foundation/crypto/ProfileSecretsEngine.h"
-#include "feature/conversations/AccountLockerWorkflow.h"
+#include "feature/account/AccountLockerWorkflow.h"
 #include "lib/people/ContactClock.h"
 #include "foundation/crypto/RecoveryPhrase.h"
 #include "foundation/crypto/LinkHandshake.h"
@@ -294,6 +294,7 @@ public:
   }
 
   ConversationsHub& Hub() { return product_->Hub(); }
+  ProductStack& Product() { return *product_; }
   ProfileSecretsEngine& Secrets() { return secrets_; }
   SessionStore& Store() { return store_; }
 
@@ -1383,11 +1384,9 @@ public:
     Hub().SetOnMessagingReady(nullptr);
     Hub().SetOnMeshReady(nullptr);
     Hub().SetOnCallWake(nullptr);
-    Hub().RequestShutdown();
+    product_->RequestShutdown(); // through the session, as the app: messaging, its participants, then the mesh
     if (AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(3000))) {
-      if (Hub().IsInitialized()) {
-        Hub().Shutdown();
-      }
+      product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
       if (secrets_.IsInitialized()) {
         secrets_.Shutdown();
       }
@@ -2188,7 +2187,7 @@ int main(int argc, char** argv) {
     options.restore_saved_copies.emplace_back(std::istreambuf_iterator<char>(copy_in),
                                               std::istreambuf_iterator<char>());
   }
-  auto booted = pbr::Bootstrap::Run(options, probe->Hub(), probe->Secrets());
+  auto booted = pbr::Bootstrap::Run(options, probe->Product(), probe->Secrets());
   if (!booted) {
     pbr::Object out;
     out.set("event", "boot_failed");

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "domain/peers/AccountKeyResolver.h"
-#include "feature/conversations/ContactCardExchange.h"
+#include "feature/account/ContactCardExchange.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/PeerCards.h"
 #include "lib/net/OrgBackendClientsImpl.h"

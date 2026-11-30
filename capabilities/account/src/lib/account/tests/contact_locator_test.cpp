@@ -1,4 +1,4 @@
-#include "lib/messaging/ContactLocator.h"
+#include "lib/account/ContactLocator.h"
 
 #include "foundation/crypto/CryptoUtil.h"
 

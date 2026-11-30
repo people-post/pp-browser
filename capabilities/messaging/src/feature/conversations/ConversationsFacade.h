@@ -31,7 +31,7 @@
 #include "lib/pricing/PaymentPromiseTypes.h"
 #include "common/Error.h"
 #include "feature/conversations/ActionNotice.h"
-#include "feature/conversations/ContactCardExchange.h"
+#include "feature/account/ContactCardExchange.h"
 #include "feature/conversations/GroupInviteBatch.h"
 #include "feature/conversations/AgentInboundPorts.h"
 #include "feature/conversations/ChatSyncWorkflow.h"

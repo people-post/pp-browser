@@ -9,6 +9,7 @@
 #include "feature/calls/CallSessionManager.h"
 #include "feature/calls/LocalNetworkReaction.h"
 #include "feature/conversations/ConversationsHub.h"
+#include "feature/product/ProductStack.h"
 
 #include <utility>
 #include "common/PbrCompat.h"
@@ -18,15 +19,21 @@ namespace pbr {
 
 namespace {
 
-/** The call stack's view of the hub: its stores, delivery through messaging, the mesh objects. */
-CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
+/**
+ * The call stack's view of the session and its messaging part: the profile's stores (the session's, open while the
+ * sessions built on them are: they are reset before the profile closes), the system-control registry (the session's,
+ * for its whole life), the mesh objects and who may learn our address (the session's mesh), what the mesh's reach
+ * reads, the prefetch and the ephemeral listen (the session's mesh part, CR018 step 2a-4); delivery through messaging
+ * (the orchestrator, `hub`).
+ */
+CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, ProfileData& profile, ProductMesh& mesh) {
   CallStackDeps deps;
-  deps.address_disclosure = &hub.AddressDisclosure();
-  deps.threads = &hub.Store();
-  deps.transcript = &hub.Store();
-  deps.contacts = &hub.Contacts();
-  deps.account = &hub.Identity();
-  deps.initiation_billing = hub.InitiationBilling();
+  deps.address_disclosure = &mesh.AddressDisclosure();
+  deps.threads = profile.threads.get();
+  deps.transcript = profile.threads.get();
+  deps.contacts = profile.contacts.get();
+  deps.account = profile.identity.get();
+  deps.initiation_billing = profile.initiation_billing.get();
   if (hub.MeshMessagingOrNull()) {
     deps.delivery.send_control = [&hub](const std::string& peer_identity, const ThreadMessage& control,
                                         const bool urgent) -> Roe<void> {
@@ -58,13 +65,13 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
       }
       return messaging->NotifyOwnDevices(control);
     };
-    deps.delivery.send_to_thread = [&hub](const std::string& thread_id, const std::string& text,
-                                          const SendRelayOptions& options) -> Roe<ThreadMessage> {
+    deps.delivery.send_to_thread = [&hub, &profile](const std::string& thread_id, const std::string& text,
+                                                    const SendRelayOptions& options) -> Roe<ThreadMessage> {
       auto* messaging = hub.MeshMessagingOrNull();
       if (!messaging) {
         return Error("Messaging not ready");
       }
-      auto thread = hub.Store().GetThread(thread_id);
+      auto thread = profile.threads->GetThread(thread_id);
       if (!thread) {
         return thread.error();
       }
@@ -73,18 +80,18 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
       }
       return messaging->SendUserMessage(thread_id, text, options);
     };
-    deps.delivery.resolve_peer_thread = [&hub](const std::string& peer_identity) -> Roe<std::string> {
+    deps.delivery.resolve_peer_thread = [&profile](const std::string& peer_identity) -> Roe<std::string> {
       std::string contact_id;
       std::string title;
-      if (auto contact = hub.Contacts().FindByIdentity(peer_identity, mesh::ContactIdKind::Account);
+      if (auto contact = profile.contacts->FindByIdentity(peer_identity, mesh::ContactIdKind::Account);
           contact && *contact) {
         contact_id = (*contact)->id;
         title = (*contact)->display_name.empty() ? (*contact)->server_nickname : (*contact)->display_name;
       }
-      return ResolveDirectThreadForPeer(hub.Store(), peer_identity, contact_id, title);
+      return ResolveDirectThreadForPeer(*profile.threads, peer_identity, contact_id, title);
     };
-    deps.delivery.resolve_group_thread = [&hub](const std::string& group_id) -> std::optional<std::string> {
-      auto threads = hub.Store().ListThreads();
+    deps.delivery.resolve_group_thread = [&profile](const std::string& group_id) -> std::optional<std::string> {
+      auto threads = profile.threads->ListThreads();
       if (!threads) {
         return std::nullopt;
       }
@@ -95,9 +102,10 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
       }
       return std::nullopt;
     };
-    deps.delivery.group_members = [&hub](const std::string& group_id) -> std::optional<std::set<std::string>> {
-      // The roster store, not Groups(): the membership workflow goes with the session; the calls may outlive it.
-      IGroupRosterStore* rosters = hub.GroupRosterOrNull();
+    deps.delivery.group_members = [&session](const std::string& group_id) -> std::optional<std::set<std::string>> {
+      // The roster store, not Groups(): the membership workflow goes with the messaging session; the calls may outlive
+      // it. Read where it is now: none once the profile closed.
+      IGroupRosterStore* rosters = session.Profile() ? session.Profile()->rosters.get() : nullptr;
       if (rosters == nullptr) {
         return std::nullopt;
       }
@@ -121,9 +129,9 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
       return members;
     };
     // V062: who may bring and remove guests in a group's call — messaging's roster and preset, in the calls' words.
-    deps.delivery.group_standing = [&hub](const std::string& group_id,
-                                          const std::string& account) -> std::optional<CallGroupStanding> {
-      IGroupRosterStore* rosters = hub.GroupRosterOrNull();
+    deps.delivery.group_standing = [&session](const std::string& group_id,
+                                              const std::string& account) -> std::optional<CallGroupStanding> {
+      IGroupRosterStore* rosters = session.Profile() ? session.Profile()->rosters.get() : nullptr;
       return rosters ? CallStandingFromRoster(*rosters, group_id, account) : std::nullopt;
     };
     deps.delivery.grant_call_peers = [&hub](std::vector<std::string> accounts) {
@@ -147,9 +155,10 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
         messaging->TailSyncActiveE2eThread();
       }
     };
-    deps.system_controls = &hub.SystemControls();
+    deps.system_controls = &session.SystemControls(); // the session's registry, which the hub binds its families in
   }
-  const MeshConnectivityWiringInputs reach = hub.MeshInputs();
+  SessionMesh& mesh_part = session.MeshPart();
+  const MeshConnectivityWiringInputs reach = mesh_part.MeshInputs();
   deps.mesh = reach.mesh;
   deps.mesh_config = reach.mesh_config;
   deps.list_directory_nodes = reach.list_directory_nodes;
@@ -161,8 +170,10 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductMesh& mesh) {
       messaging->AccountCards().NoteDevice(account, peer_id);
     }
   };
-  deps.prefetch_peer_reachability = [&hub](const std::string& identity) { hub.PrefetchPeerReachability(identity); };
-  deps.sync_mobile_ephemeral_listen = [&hub]() { hub.SyncMobileEphemeralListen(); };
+  deps.prefetch_peer_reachability = [&mesh_part](const std::string& identity) {
+    mesh_part.PrefetchPeerReachability(identity);
+  };
+  deps.sync_mobile_ephemeral_listen = [&mesh_part]() { mesh_part.SyncMobileEphemeralListen(); };
   deps.connectivity = &mesh.Connectivity();
   deps.media_relay = &mesh.MediaRelay();
   deps.set_on_relay_chosen = [&mesh](std::function<void(const std::string&)> hook) {
@@ -222,8 +233,9 @@ bool CallsParticipant::InLiveCallWith(const std::string& call_id, const std::str
   return local && call_queries::InLiveCallWith(*sessions, *local, call_id, identity);
 }
 
-Roe<void> CallsParticipant::OnStoresOpened(ConversationsHub& hub) {
-  auto stores = OpenSqliteCallStores(hub.ProfileDbPath(), hub.ProfileId());
+Roe<void> CallsParticipant::OnStoresOpened(ProfileData& profile) {
+  // The session's profile, opened before messaging initialized on it.
+  auto stores = OpenSqliteCallStores(profile.profile_db_path, profile.profile_id);
   if (!stores) {
     return stores.error();
   }
@@ -234,8 +246,9 @@ std::vector<IDekConsumer*> CallsParticipant::DekConsumers() {
   return stack_.AtRestStores();
 }
 
-void CallsParticipant::OnMessagingBuilt(ConversationsHub& hub) {
-  stack_.BuildSessions(MakeCallStackDeps(hub, mesh_));
+void CallsParticipant::OnMessagingBuilt() {
+  // Delivery is messaging's (the session's messaging part); the profile, the registry and the mesh are the session's.
+  stack_.BuildSessions(MakeCallStackDeps(session_.Hub(), session_, *session_.Profile(), mesh_));
 }
 
 void CallsParticipant::OnPolicyPrefs(const HubPolicyPrefs& prefs) {
@@ -258,11 +271,11 @@ void CallsParticipant::OnMeshMediaDetach() {
   stack_.DetachMeshMedia();
 }
 
-void CallsParticipant::OnMeshServicesStarted(ConversationsHub&) {
+void CallsParticipant::OnMeshServicesStarted() {
   stack_.OnMeshServicesStarted();
 }
 
-void CallsParticipant::OnMeshMediaRebound(ConversationsHub&) {
+void CallsParticipant::OnMeshMediaRebound() {
   stack_.RebindMeshMedia();
 }
 

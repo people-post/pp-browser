@@ -33,20 +33,23 @@ TEST(StatusbarIoLockWiringTest, TheStatusbarPortsTakeNoIoLock) {
 }
 
 TEST(StatusbarIoLockWiringTest, TheLinkCountIsPublishedFromTheLane) {
-  const std::string source =
-      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp");
-  ASSERT_FALSE(source.empty()) << "ConversationsHub.cpp not found";
-  const size_t start = source.find("void ConversationsHub::StartMeshLinkState()");
+  // The count is the mesh owner's (ProductMesh, capability-repos CR018); the hub forwards it.
+  const std::string source = ReadFile(std::string(PP_SOURCE_DIR) + "/src/feature/product/ProductMesh.cpp");
+  ASSERT_FALSE(source.empty()) << "ProductMesh.cpp not found";
+  const size_t start = source.find("void ProductMesh::StartLinkState()");
   ASSERT_NE(start, std::string::npos);
   const std::string body = source.substr(start, source.find("\n}\n", start) - start);
   EXPECT_NE(body.find("AddLinkStateListener"), std::string::npos) << "counted from what the lane published";
   EXPECT_NE(body.find("view->link_count"), std::string::npos);
-  EXPECT_NE(body.find("PublishLinkState()"), std::string::npos) << "the hub turns publishing on";
+  EXPECT_NE(body.find("PublishLinkState()"), std::string::npos) << "the mesh's owner turns publishing on";
   EXPECT_EQ(body.find("WithIoLock"), std::string::npos);
-  const size_t stop = source.find("void ConversationsHub::StopMesh()");
+  // The session stops the mesh (SessionMesh, step 2a-4): the listener goes first.
+  const std::string session = ReadFile(std::string(PP_SOURCE_DIR) + "/src/feature/product/SessionMesh.cpp");
+  const size_t stop = session.find("void SessionMesh::StopMesh()");
   ASSERT_NE(stop, std::string::npos);
-  EXPECT_NE(source.find("StopMeshLinkState();", stop), std::string::npos)
-      << "the listener goes before the runtime does";
+  const std::string stop_body = session.substr(stop, session.find("\n}\n", stop) - stop);
+  EXPECT_NE(stop_body.find("mesh_.StopLinkState();"), std::string::npos) << "the listener goes";
+  EXPECT_LT(stop_body.find("mesh_.StopLinkState();"), stop_body.find("mesh_.Release();")) << "before the runtime does";
 }
 
 } // namespace

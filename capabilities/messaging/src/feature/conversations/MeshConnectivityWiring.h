@@ -60,7 +60,7 @@ mesh::MeshHopPolicy ComputeMeshHopPolicy(const MeshConnectivityWiringInputs& in)
  * (directory, DHT, seed reachability). Computed on a worker, never on the mesh's threads.
  *
  * Start / Stop / PushNow on the hub's thread. Between Stop and the next Start nothing is computed —
- * the inputs read the hub's mesh, which may be going away — so Stop comes before the mesh stops.
+ * the inputs read the session's mesh, which may be going away — so Stop comes before the mesh stops.
  */
 class MeshHopPolicyFeed {
 public:

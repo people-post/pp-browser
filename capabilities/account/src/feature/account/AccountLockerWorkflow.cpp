@@ -1,4 +1,4 @@
-#include "feature/conversations/AccountLockerWorkflow.h"
+#include "feature/account/AccountLockerWorkflow.h"
 
 #include <set>
 #include "common/PlatformLimits.h"

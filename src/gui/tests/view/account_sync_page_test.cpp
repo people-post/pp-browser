@@ -102,16 +102,16 @@ std::string FunctionBody(const std::string& source, const std::string& signature
 }
 
 // A sync that can never run (no recovery seed, not registered, signed out) is reported, so the indicator does not wait
-// for it forever; one that only cannot run yet (messaging not up) reports nothing and stays pending.
+// for it forever; one that only cannot run yet (messaging not up) reports nothing and stays pending. The locker's
+// publish is our own account's (OwnAccount, CR029 2c); the hub forwards its result.
 TEST(AccountSyncPageTest, TheHubReportsASyncThatCanNeverRunAndTheAppEndsTheIndicator) {
-  const std::string hub =
-      FunctionBody(ReadSource("capabilities/messaging/src/feature/conversations/ConversationsHub.cpp"),
-                   "void ConversationsHub::PublishAccountLockerSoon() {");
-  ASSERT_FALSE(hub.empty());
-  const size_t impossible = hub.find("LockerSyncImpossible(");
+  const std::string account = FunctionBody(ReadSource("capabilities/account/src/feature/account/OwnAccount.cpp"),
+                                           "void OwnAccount::PublishAccountLockerSoon() {");
+  ASSERT_FALSE(account.empty());
+  const size_t impossible = account.find("LockerSyncImpossible(");
   ASSERT_NE(impossible, std::string::npos);
-  EXPECT_NE(hub.find("report(AccountSyncResult::CannotSync);", impossible), std::string::npos);
-  EXPECT_LT(impossible, hub.find("account_locker_->Publish()"));
+  EXPECT_NE(account.find("report(AccountSyncResult::CannotSync);", impossible), std::string::npos);
+  EXPECT_LT(impossible, account.find("locker_->Publish()"));
 
   const std::string app = ReadSource("src/app/Application.cpp");
   const std::string on_result = FunctionBody(app, "void Application::OnAccountSyncResult(");

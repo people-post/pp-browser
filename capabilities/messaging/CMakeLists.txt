@@ -1,7 +1,7 @@
 # The messaging capability (projects/capability-repos CR008, CR020, CR022): chat on top of delivery — the stores,
 # inbox, groups, attachments, history and the conversations hub. Its src/ mirrors the tree it came from
-# ("lib/messaging/…", "feature/conversations/…"). It uses delivery, pricing, content, media and what is below them; its
-# targets link only what they name (no pp_base / pp_feature bundles).
+# ("lib/messaging/…", "feature/conversations/…"). It uses account, delivery, pricing, content, media and what is below
+# them; its targets link only what they name (no pp_base / pp_feature bundles).
 pp_browser_capability(messaging)
 include(PpBrowserFeature)
 

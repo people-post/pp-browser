@@ -17,13 +17,13 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/pricing/InitiationPricing.h"
 #include "domain/registration/RegistrationClient.h"
-#include "feature/conversations/PeopleSearch.h"
+#include "feature/account/PeopleSearch.h"
 #include "foundation/crypto/RecoveryPhrase.h"
 #include "domain/attachments/AttachmentContent.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "feature/conversations/ConversationsHub.h"
-#include "feature/conversations/ContactCardExchange.h"
-#include "lib/messaging/ContactLocator.h"
+#include "feature/account/ContactCardExchange.h"
+#include "lib/account/ContactLocator.h"
 #include "feature/delivery/PushDeviceCoordinator.h"
 #include "common/Utilities.h"
 #include "common/PbrCompat.h"
@@ -1492,7 +1492,7 @@ bool ConversationsFacade::IsHelpNetworkEnabled() {
 // --- Messaging tools helpers ------------------------------------------------
 
 Roe<std::vector<mesh::DirectoryHit>> ConversationsFacade::SearchPeople(const std::string& query) {
-  return SearchDirectoryPeople(hub_, query);
+  return SearchDirectoryPeople(hub_.PeopleSearch(), query);
 }
 
 Roe<std::vector<Contact>> ConversationsFacade::SearchLocalContacts(const std::string& query) {

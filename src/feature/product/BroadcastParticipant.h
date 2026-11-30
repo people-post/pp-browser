@@ -2,7 +2,7 @@
 
 #include "feature/broadcast/BroadcastHub.h"
 #include "feature/broadcast/BroadcastServices.h"
-#include "feature/conversations/HubParticipant.h"
+#include "feature/product/SessionParticipant.h"
 #include "feature/product/ProductMesh.h"
 #include "lib/broadcast/PeerAnnounceTypes.h"
 #include "common/Lifetime.h"
@@ -16,18 +16,26 @@
 
 namespace pbr {
 
+class ProductStack;
+
 /**
- * Live broadcast riding the hub (sibling of calls, media-client-layers L013). Owns:
+ * Live broadcast riding the profile session (sibling of calls, media-client-layers L013), run at the points messaging
+ * reports (SessionParticipant). Owns:
  * - the broadcast services (announce feed, publisher, notifications, ticket server) for as long as
  *   the mesh runs;
  * - the broadcast hub (viewer, broadcaster), built from the mesh links, the media_relay client and
  *   the services, and dropped — any watch or show stopped — before any of them is rewired or goes.
  * UI thread.
  */
-class BroadcastParticipant : public HubParticipant {
+class BroadcastParticipant : public SessionParticipant {
 public:
-  /** `mesh` lends the neutral mesh objects (the media relay client, the reach lane); it outlives the participant. */
-  BroadcastParticipant(ConversationsHub& hub, ProductMesh& mesh);
+  /**
+   * `mesh` lends the running mesh and its neutral objects (the media relay client, the reach lane); `session` the
+   * profile's stores and data objects (ProductStack::Profile: the identity, the address book, the thread store), the
+   * peers' keys (ProductStack::Runtimes) and messaging's orchestrator, which a reply is sent through (ProductStack::Hub).
+   * Both outlive the participant.
+   */
+  BroadcastParticipant(ProductMesh& mesh, ProductStack& session);
   ~BroadcastParticipant() override;
 
   /** Null while the mesh is down or media_relay is not wired. */
@@ -59,17 +67,17 @@ public:
   std::optional<BroadcasterWorkflow::Status> LiveStatus() const;
 
   void OnMeshMediaDetach() override { Reset(); }
-  void OnMeshServicesStarted(ConversationsHub& hub) override;
-  void OnMeshMediaRebound(ConversationsHub& hub) override { Rebuild(hub); }
+  void OnMeshServicesStarted() override;
+  void OnMeshMediaRebound() override { Rebuild(); }
   void OnMeshStopping(const std::function<void()>&) override;
   void OnShutdown() override;
 
 private:
   void Reset();
-  void Rebuild(ConversationsHub& hub);
+  void Rebuild();
 
-  ConversationsHub& hub_;
   ProductMesh& mesh_;
+  ProductStack& session_;
   std::unique_ptr<BroadcastServices> services_;
   // Borrows the services: declared after them, goes first.
   std::unique_ptr<BroadcastHub> broadcast_;

@@ -42,8 +42,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# The nightly (schedule, or a dispatch with `nightly`) has a group of its own: in main's group it would wait behind a
+# push's build as the one pending run, and the next push to main would replace it — GitHub keeps one pending run per
+# group, cancel-in-progress or not — so a busy day would drop the night's build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -198,12 +201,16 @@ jobs:
             pricing: &pricing
               - *delivery
               - 'capabilities/pricing/**'
+            account: &account
+              - *delivery
+              - 'capabilities/account/**'
             media: &media
               - *capability_base
               - 'capabilities/media/**'
             messaging: &messaging
               - *pricing
               - *content
+              - *account
               - *media
               - 'capabilities/messaging/**'
             calls: &calls
@@ -434,7 +441,7 @@ jobs:
           fi
           skip=()
           if [ "$PP_IS_PR" = true ]; then
-            for capability in base product people net content social delivery pricing media messaging calls broadcast node relay ledger; do
+            for capability in base product people net content social delivery pricing account media messaging calls broadcast node relay ledger; do
               case "$PP_CHANGED_FILTERS" in
                 *"\"$capability\""*) ;;
                 *) skip+=("$capability") ;;

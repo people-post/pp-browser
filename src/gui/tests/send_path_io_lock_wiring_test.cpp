@@ -78,5 +78,50 @@ TEST(SendPathIoLockWiringTest, TheHubTakesNoIoLock) {
   EXPECT_EQ(source.find("WithIoLock"), std::string::npos) << "the warm-mark clear is posted";
 }
 
+TEST(SendPathIoLockWiringTest, NobodyDrivesTheLaneByHand) {
+  // Pump() from a thread that is not the lane's driver takes the io lock, waits for the turn, then is refused.
+  const std::string calls =
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp");
+  ASSERT_FALSE(calls.empty());
+  EXPECT_EQ(calls.find("runtime_.Pump()"), std::string::npos) << "a post wakes the pump";
+  const std::string hub =
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp");
+  EXPECT_EQ(hub.find("AmpDht()->Tick()"), std::string::npos) << "the DHT ticks on the lane (MeshHost's io tick)";
+}
+
+TEST(SendPathIoLockWiringTest, ACallsCountersReadThePublishedStats) {
+  // Read after every task of the calls owner (CallStack's after-task hook): never under the io lock.
+  const std::string body = Body(
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp"),
+      "CallLinkCounters CallMediaLegCoordinator::ActiveLinkCounters() const {");
+  ASSERT_FALSE(body.empty()) << "ActiveLinkCounters not found";
+  EXPECT_NE(body.find("runtime_.PublishedConnectionStats("), std::string::npos);
+  EXPECT_EQ(body.find("Links().LinkConnectionStats("), std::string::npos) << "the live call takes the io lock";
+}
+
+TEST(SendPathIoLockWiringTest, AContactsRegistrationReadsThePublishedAddress) {
+  // RegisterContactEndpoints runs from the UI thread (after a reachability update) and per contact.
+  const std::string body =
+      Body(ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/delivery/src/feature/delivery/PeerAccess.cpp"),
+           "void PeerAccess::RegisterContactEndpoints(");
+  ASSERT_FALSE(body.empty()) << "RegisterContactEndpoints not found";
+  EXPECT_NE(body.find("PublishedPreferredMultiaddr("), std::string::npos);
+  EXPECT_EQ(body.find("->PreferredMultiaddr("), std::string::npos) << "the live read takes the io lock";
+}
+
+TEST(SendPathIoLockWiringTest, DebugBuildsLogWhatStillWaitsForTheLane) {
+  // pp-cpp-amp's off-lane report (#816 step 5): a Debug app logs each place off the lane that still takes the io lock
+  // outside a setup call; the reads kept under the lock on purpose say so with a setup scope.
+  const std::string app = ReadFile(std::string(PP_SOURCE_DIR) + "/src/app/Application.cpp");
+  const size_t installed = app.find("IoLaneMutex::SetOffLaneReporter(&ReportOffLaneLock)");
+  ASSERT_NE(installed, std::string::npos);
+  EXPECT_LT(app.rfind("#if !defined(NDEBUG)", installed), installed) << "Debug builds only";
+  EXPECT_NE(app.find("IoLaneMutex::SetOffLaneReporter(nullptr)"), std::string::npos) << "cleared at teardown";
+  const std::string leg = Body(
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/calls/src/domain/call_media/CallMediaLegCoordinator.cpp"),
+      "CallMediaLegId CallMediaLegCoordinator::StartLeg(");
+  EXPECT_NE(leg.find("IoLaneMutex::SetupScope leg_start;"), std::string::npos);
+}
+
 } // namespace
 } // namespace pbr

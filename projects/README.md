@@ -84,6 +84,14 @@ A stub per file stays here, so old links keep working ([CR025](capability-repos/
 |---------|--------|
 | [media-hop-reachability](https://github.com/people-post/pp-cpp-mesh/tree/main/docs/projects/media-hop-reachability) | pp-cpp-mesh `docs/projects/` — circuit hop dial, punch, rendezvous; SoftMigrate consume |
 
+## Programs in pp-specs
+
+Started in pp-specs `programs/` as cross-repo programs (CR025); the parts in this repository link there.
+
+| Program | Intent |
+|---------|--------|
+| [node-services](https://github.com/people-post/pp-specs/tree/main/programs/node-services) | The services a network of nodes provides, from first principles: the function × who × when grid, four layers (ledger, banks, nodes, devices), groups by kind; design |
+
 ## Done / archived
 
 Delivery ended; use **docs/** for normative refs. Folders are kept in [`_archive/`](_archive/README.md) for their decisions and history (their ids are cited); relay-blob-upload is finished but stays in place, as a cross-repo program it moves to pp-specs after release 1 (CR025 step 2).

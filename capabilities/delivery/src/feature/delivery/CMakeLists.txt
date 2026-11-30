@@ -1,6 +1,7 @@
 # Delivery's feature level (projects/capability-repos CR029 move 2b): the records plane's runtime the products ride,
 # composed here rather than in messaging's hub. First, relay access (RelayAccess): the backend's clients, the relays this
-# account uses and their identity pins, its registrations there, My relays, and the push bindings on them. Then the
+# account uses and their identity pins, My relays, and the push bindings on them (the account's registrations there are
+# account's, asked through AccountRegistrations, CR029 2c). Then the
 # sends and inboxes (DeliveryHost): the outbox, the control lane, relay grants, recipients' relays and our inbox polls.
 # Then reaching peers directly (PeerAccess): the peer links, direct chat and account cards over them, the dial book and
 # the warm marks (PeerWarmMarks); and the status line's state from the network and our relay's polls (LinkStatus).

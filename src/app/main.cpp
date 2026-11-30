@@ -168,12 +168,12 @@ int main(int argc, char** argv) {
   options.profile_override = profile_override;
   options.pin = pin;
 
-  // Construct Application first so ConversationsHub is process-owned before Bootstrap initializes it.
+  // Construct Application first so its ProductStack is process-owned before Bootstrap opens the profile on it.
   pbr::Application app;
 
   auto bootstrap_result = [&] {
     pbr::StartupPhase phase("Bootstrap::Run");
-    return pbr::Bootstrap::Run(options, app.Conversations(), app.Secrets());
+    return pbr::Bootstrap::Run(options, app.Product(), app.Secrets());
   }();
   if (!bootstrap_result) {
     root.error << pbr::kProductName << ": " << bootstrap_result.error().message;

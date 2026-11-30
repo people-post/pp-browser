@@ -6,6 +6,6 @@ See [F004](../../../../projects/feature-layer-reorg/DECISIONS.md#f004--calls-hom
 and [F007](../../../../projects/feature-layer-reorg/DECISIONS.md#f007--vocabulary--end-state-feature-names).
 
 Built as `pp_feature_calls`. Calls and conversations do not include each other: `feature/product`
-(`CallsParticipant`) owns the `CallStack` and wires it to the hub as a `HubParticipant`. Delivery goes
+(`CallsParticipant`) owns the `CallStack` and runs it as a `SessionParticipant` of the profile session (`ProductStack`), at the points the hub reports to it. Delivery goes
 through `CallDeliveryPorts`; inbound control, its display and the live-call hints through the `call`
 system-control family (`CallControlFamily.*`) bound in the hub's `SystemControlRegistry`.
