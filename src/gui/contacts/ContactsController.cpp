@@ -2413,9 +2413,15 @@ void ContactsController::OnAddMemberFromCard() {
   const ChatContactCardFields card{.display_name = selected_.member_card_name, .card_json = selected_.member_card_json};
   auto created = contacts_ports_.add_contact_from_card(card);
   if (!created) {
-    // The card may be older than one this device holds for the person (the store refuses it), or messaging is down:
-    // the usual add by Account ID (what a group member's page does) takes over, and it says so itself if it fails too.
     log().info << "add from a contact card failed: " << created.error().message;
+    // A card that does not check out is refused outright: nothing is added by another way on its word.
+    if (!contacts_ports_.check_contact_card || !contacts_ports_.check_contact_card(card)) {
+      ShowToast(Tr("chat.card.invalid"));
+      return;
+    }
+    // It checks out, so the store refused it for another reason (this device already knows a newer card of theirs, or
+    // messaging is down): the usual add by Account ID (what a group member's page does) takes over, and it says so
+    // itself if it fails too.
     AddContactByQuery(selected_.member_account.c_str());
     return;
   }
@@ -2574,7 +2580,7 @@ void ContactsController::ShareContactTo(const std::string& thread_id, const std:
     ShowToast(Tr("chat.send.held")); // B236: that chat sends nothing until they add us
     return;
   }
-  const auto share = [share = contacts_ports_.share_contact, thread_id, contact_id]() {
+  const auto share = [share = contacts_ports_.share_contact, thread_id, contact_id]() -> ContactShareResult {
     auto sent = share(thread_id, contact_id);
     if (!sent) {
       ContactsController::Instance().log().info << "share contact: " << sent.error().message;

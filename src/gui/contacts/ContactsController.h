@@ -424,6 +424,11 @@ public:
   void OnSaveQrImage();
   /** What a finished save says (UI thread): a pill for saved / not allowed / failed, nothing for a cancel. */
   void OnQrImageSaved(ImageSaveResult result);
+  /**
+   * Share the contact `contact_id` into chat `thread_id` (the page's Share > a chat): the card is asked for once more if
+   * it could not be had, never when the chat refused it; one pill says how it went. Exposed for tests.
+   */
+  void ShareContactTo(const std::string& thread_id, const std::string& contact_id, const std::string& name);
   /** The desktop "+" menu: add contact, then find someone (the phone opens the Add contact sheet). Exposed for tests. */
   static std::vector<ContextMenuAction> AddContactMenuActions();
   /** "Add contact" (New chat's card, the Contacts "+") opens the Add contact page on a phone; the old paste-an-ID prompt
@@ -527,7 +532,6 @@ private:
   void ShowAlreadyContact(const Contact& contact);
   void OnCopyId();
   void OnShareContact(ui::Vector2i position);
-  void ShareContactTo(const std::string& thread_id, const std::string& contact_id, const std::string& name);
   /**
    * The invite's person is asked about, then added. `show_contacts_tab`: the Contacts tab is selected first (an invite
    * the OS opened, a scan on the desktop); a phone's scan stays on the page it came from (New chat under it).

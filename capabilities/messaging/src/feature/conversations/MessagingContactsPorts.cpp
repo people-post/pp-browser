@@ -120,11 +120,11 @@ MessagingContactsPorts MakeMessagingContactsPorts(ConversationsHub& hub) {
     }
     return hub.ContactCards().Add(card, util::NowUnixMs());
   };
-  ports.share_contact = [&hub](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {
-    if (auto sent = hub.ShareContact(thread_id, contact_id); !sent) {
-      return sent.error();
-    }
-    return {};
+  ports.check_contact_card = [](const ChatContactCardFields& card) {
+    return ContactCardExchange::Check(card, util::NowUnixMs());
+  };
+  ports.share_contact = [&hub](const std::string& thread_id, const std::string& contact_id) {
+    return hub.ShareContactStaged(thread_id, contact_id);
   };
   ports.send_held = [&hub](const std::string& thread_id) {
     return hub.IsMessagingReady() && hub.MeshMessaging().ChatSendHeld(thread_id);

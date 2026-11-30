@@ -7,6 +7,7 @@
 #include "lib/people/ContactTypes.h"
 #include "common/Error.h"
 #include "feature/account/ContactRefreshWorkflow.h"
+#include "feature/conversations/ContactShareResult.h"
 #include "feature/conversations/MessagingUiPorts.h"
 
 #include <cstdint>
@@ -78,8 +79,10 @@ struct MessagingContactsPorts {
    * contact made or found. The page a tapped card opened adds through this.
    */
   std::function<Roe<Contact>(const ChatContactCardFields& card)> add_contact_from_card;
+  /** Whose card this is (the Account ID), checked like adding checks it but kept nowhere; why not, if it is not good. */
+  std::function<Roe<std::string>(const ChatContactCardFields& card)> check_contact_card;
   /** Share a contact into a chat as a contact card. */
-  std::function<Roe<void>(const std::string& thread_id, const std::string& contact_id)> share_contact;
+  std::function<ContactShareResult(const std::string& thread_id, const std::string& contact_id)> share_contact;
   /** B236: the chat sends nothing for now (the recipient has not added us; ConversationsFacade::ChatSendHeld). */
   std::function<bool(const std::string& thread_id)> send_held;
   /** The keys a directory entry carries for its account (each kept only when it proves to be the account's). */

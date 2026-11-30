@@ -3,6 +3,7 @@
 #include "common/Error.h"
 #include "common/chat/ChatPayloadTypes.h"
 #include "common/thread/ThreadRecordTypes.h"
+#include "feature/conversations/ContactShareResult.h"
 #include "feature/presenters/MessageForward.h"
 #include "lib/people/ContactTypes.h"
 
@@ -36,7 +37,7 @@ struct ContactCardPorts {
   /** The chat sends nothing for now (the other side has not added us). */
   std::function<bool(const std::string& thread_id)> send_held;
   /** Sends contact `contact_id` as a card into `thread_id`. */
-  std::function<Roe<void>(const std::string& thread_id, const std::string& contact_id)> share;
+  std::function<ContactShareResult(const std::string& thread_id, const std::string& contact_id)> share;
   /** Asks for the contact's account card again; `kept` once, on the UI thread. Unset: no second try. */
   std::function<void(const std::string& contact_id, std::function<void(bool kept)> done)> refresh_card;
   std::function<std::optional<ThreadMessage>(const std::string& thread_id, const std::string& message_id)> get_message;
@@ -50,17 +51,20 @@ std::string AccountOfContact(const Contact& contact);
 /**
  * Whom the "+" Contact card picker offers in chat `thread_id`: the saved contacts, without the blocked ones, the PP
  * support account, ourselves and (in a one-to-one chat) the person on the other side; in a group nobody is left out
- * for being a member. Contacts with no Account ID are left out (they can never be shared). In the order of the contacts' own names (the host may sort again). `contact_id` is filled,
- * `thread_id` left empty.
+ * for being a member. Contacts with no Account ID are left out (they can never be shared). `contact_id` and `title` are
+ * filled, `thread_id` left empty. NOT ordered: the host orders them once, as the contacts page does (NameIndexLess, in
+ * lib/ui, which this layer does not link).
  */
 std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, const std::string& thread_id);
 
 /**
- * Sends a contact's card once; when that fails because no card for the contact is known yet (ContactCardExchange::
- * IsNoCardYet) and `refresh_card` is set, asks for the card again and, if one arrives, sends once more. Any other
- * failure (the chat is gone, we were removed from the group) fails at once, with no asking. `done(shared)` exactly once. (The contact page's share and the "+" picker use the same one.)
+ * Sends a contact's card once. A failure while GETTING the card (ContactShareStage::Card: none kept yet, the lookup
+ * failed) with `refresh_card` set asks for the card again and, if one arrives, sends once more. A failure while
+ * SENDING into the chat (the chat is gone, we were removed from the group, messaging is not ready) fails at once, with
+ * no asking: another card would change nothing. The stage is the share's own report, never read from the error's
+ * words. `done(shared)` exactly once. (The contact page's share and the "+" picker use the same one.)
  */
-void ShareContactCardWithRetry(const std::function<Roe<void>()>& share,
+void ShareContactCardWithRetry(const std::function<ContactShareResult()>& share,
                                const std::function<void(std::function<void(bool kept)>)>& refresh_card,
                                std::function<void(bool shared)> done);
 

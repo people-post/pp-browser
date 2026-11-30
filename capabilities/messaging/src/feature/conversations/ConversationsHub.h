@@ -1,5 +1,7 @@
 #pragma once
 
+#include "feature/conversations/ContactShareResult.h"
+
 #include "lib/content/CasStore.h"
 #include "lib/delivery/HttpRelayClient.h"
 #include "common/Secret.h"
@@ -353,6 +355,8 @@ public:
   Roe<std::string> OwnContactLocator();
   /** Share contact `contact_id` into chat `thread_id` as a contact card (ACCOUNT_CARD.md). */
   Roe<ThreadMessage> ShareContact(const std::string& thread_id, const std::string& contact_id);
+  /** ShareContact, saying where it stopped (the card could not be had, or the send failed). */
+  ContactShareResult ShareContactStaged(const std::string& thread_id, const std::string& contact_id);
   /** False when no HTTP directory provider is configured (Directory() must not be called then). */
   bool HasDirectory() const { return relays_.HasDirectory(); }
   /** What the people search reads (PeopleSearch): the directory when one is configured, our identities. */

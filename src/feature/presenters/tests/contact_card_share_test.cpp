@@ -1,7 +1,6 @@
 // Sharing contact cards from a chat's "+" and opening a received one (DEV/PLAN-plus-share-contact-card.md): who the
 // picker offers, how several cards are sent, and what a tap on a card opens. The messaging calls are a fake.
 #include "feature/presenters/ChatPresenter.h"
-#include "feature/account/ContactCardExchange.h"
 #include "feature/presenters/ContactCardShare.h"
 
 #include "common/ValueJson.h"
@@ -9,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <deque>
 #include <map>
 #include <optional>
@@ -44,6 +44,28 @@ ThreadMessage CardMessage(const std::string& id, const std::string& name, const 
   row.content_type = ChatContentType::ContactCard;
   row.payload_json = CardJson(name, account);
   return row;
+}
+
+ContactShareResult Sent() {
+  ContactShareResult sent;
+  sent.message = ThreadMessage{};
+  return sent;
+}
+
+/** The card could not be had (the stage a refresh can mend), whatever the words say. */
+ContactShareResult CardMissing(const std::string& words) {
+  ContactShareResult result;
+  result.message = Error(words);
+  result.failed_at = ContactShareStage::Card;
+  return result;
+}
+
+/** The send into the chat failed (the stage a refresh cannot mend), whatever the words say. */
+ContactShareResult SendFailed(const std::string& words) {
+  ContactShareResult result;
+  result.message = Error(words);
+  result.failed_at = ContactShareStage::Send;
+  return result;
 }
 
 struct Shared {
@@ -82,19 +104,19 @@ struct FakeCards {
     ports.my_account = [this]() { return me; };
     ports.support_account = [this]() { return support; };
     ports.send_held = [this](const std::string& id) { return held.count(id) > 0; };
-    ports.share = [this](const std::string& thread, const std::string& contact) -> Roe<void> {
+    ports.share = [this](const std::string& thread, const std::string& contact) -> ContactShareResult {
       ++tries;
       if (during_share) {
         during_share(tries);
       }
       if (gone.count(contact) > 0) {
-        return Error("Thread not found"); // a failure no new card mends
+        return SendFailed("Thread not found"); // a failure no new card mends
       }
       if (never.count(contact) > 0 || no_card.count(contact) > 0) {
-        return ContactCardExchange::NoCardYet();
+        return CardMissing("No card for this contact yet");
       }
       shared.push_back({thread, contact});
-      return {};
+      return Sent();
     };
     ports.refresh_card = [this](const std::string& contact, std::function<void(bool)> done) {
       refreshed.push_back(contact);
@@ -164,6 +186,11 @@ protected:
     return last_result;
   }
 
+  static std::vector<std::string> Sorted(std::vector<std::string> ids) {
+    std::sort(ids.begin(), ids.end()); // the host orders the list, not the presenter
+    return ids;
+  }
+
   static std::vector<std::string> Ids(const std::vector<ForwardTarget>& targets) {
     std::vector<std::string> ids;
     for (const ForwardTarget& target : targets) {
@@ -180,15 +207,15 @@ protected:
 };
 
 TEST_F(ContactCardShareTest, AOneToOneChatOffersEveryoneButBlockedSupportSelfAndTheOtherPerson) {
-  EXPECT_EQ(Ids(presenter.ContactCardCandidates("chat")), (std::vector<std::string>{"c-amy", "c-zed"}))
-      << "by name, ignoring case";
+  EXPECT_EQ(Sorted(Ids(presenter.ContactCardCandidates("chat"))), (std::vector<std::string>{"c-amy", "c-zed"}));
   for (const ForwardTarget& target : presenter.ContactCardCandidates("chat")) {
     EXPECT_TRUE(target.thread_id.empty()) << "a person, not a chat";
   }
 }
 
 TEST_F(ContactCardShareTest, AGroupLeavesNobodyOutForBeingAMember) {
-  EXPECT_EQ(Ids(presenter.ContactCardCandidates("club")), (std::vector<std::string>{"c-amy", "c-bob", "c-zed"}));
+  EXPECT_EQ(Sorted(Ids(presenter.ContactCardCandidates("club"))),
+            (std::vector<std::string>{"c-amy", "c-bob", "c-zed"}));
 }
 
 TEST_F(ContactCardShareTest, NobodyToShareMeansAnEmptyList) {
@@ -295,7 +322,7 @@ TEST_F(ContactCardShareTest, ADestroyedPresenterLeavesTheQueuedStepHarmless) {
   EXPECT_EQ(results, 0);
 }
 
-TEST_F(ContactCardShareTest, OnlyANoCardYetFailureAsksForTheCardAgain) {
+TEST_F(ContactCardShareTest, OnlyAFailureToGetTheCardAsksForItAgain) {
   cards.gone = {"c-zed"}; // fails with "Thread not found", not "no card yet"
   const auto result = Send("chat", {"c-zed"});
   ASSERT_TRUE(result);
@@ -336,9 +363,9 @@ TEST(ContactCardRetryTest, ShareRetriesOnceAfterTheCardArrives) {
   int refreshes = 0;
   std::vector<bool> results;
   ShareContactCardWithRetry(
-      [&]() -> Roe<void> {
+      [&]() {
         ++shares;
-        return shares == 1 ? Roe<void>(ContactCardExchange::NoCardYet()) : Roe<void>();
+        return shares == 1 ? CardMissing("No card for this contact yet") : Sent();
       },
       [&](std::function<void(bool)> kept) {
         ++refreshes;
@@ -350,13 +377,45 @@ TEST(ContactCardRetryTest, ShareRetriesOnceAfterTheCardArrives) {
   EXPECT_EQ(results, (std::vector<bool>{true}));
 }
 
+TEST(ContactCardRetryTest, AnyFailureToGetTheCardAsksOnceWhateverItsWords) {
+  int refreshes = 0;
+  std::vector<bool> results;
+  ShareContactCardWithRetry([]() { return CardMissing("lookup timed out"); },
+                            [&](std::function<void(bool)> kept) {
+                              ++refreshes;
+                              kept(false);
+                            },
+                            [&](bool shared) { results.push_back(shared); });
+  EXPECT_EQ(refreshes, 1) << "getting the card failed: asked once, as the contact page always did";
+  EXPECT_EQ(results, (std::vector<bool>{false}));
+}
+
+TEST(ContactCardRetryTest, AFailureToSendNeverAsksEvenIfItsWordsSayNoCard) {
+  int shares = 0;
+  int refreshes = 0;
+  std::vector<bool> results;
+  ShareContactCardWithRetry(
+      [&]() {
+        ++shares;
+        return SendFailed("No card for this contact yet"); // same words, other stage
+      },
+      [&](std::function<void(bool)> kept) {
+        ++refreshes;
+        kept(true);
+      },
+      [&](bool shared) { results.push_back(shared); });
+  EXPECT_EQ(shares, 1);
+  EXPECT_EQ(refreshes, 0) << "decided by where it failed, not by what the error says";
+  EXPECT_EQ(results, (std::vector<bool>{false}));
+}
+
 TEST(ContactCardRetryTest, ShareGivesUpWhenNoCardComes) {
   int shares = 0;
   std::vector<bool> results;
   ShareContactCardWithRetry(
-      [&]() -> Roe<void> {
+      [&]() {
         ++shares;
-        return ContactCardExchange::NoCardYet();
+        return CardMissing("No card for this contact yet");
       },
       [&](std::function<void(bool)> kept) { kept(false); }, [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(shares, 1);
@@ -366,7 +425,7 @@ TEST(ContactCardRetryTest, ShareGivesUpWhenNoCardComes) {
 TEST(ContactCardRetryTest, ShareThatWorksAsksForNothing) {
   int refreshes = 0;
   std::vector<bool> results;
-  ShareContactCardWithRetry([]() -> Roe<void> { return {}; },
+  ShareContactCardWithRetry([]() { return Sent(); },
                             [&](std::function<void(bool)> kept) {
                               ++refreshes;
                               kept(true);
@@ -378,7 +437,7 @@ TEST(ContactCardRetryTest, ShareThatWorksAsksForNothing) {
 
 TEST(ContactCardRetryTest, ShareWithoutARefreshPathFailsOnce) {
   std::vector<bool> results;
-  ShareContactCardWithRetry([]() -> Roe<void> { return Error("Messaging not ready"); }, nullptr,
+  ShareContactCardWithRetry([]() { return CardMissing("Messaging not ready"); }, nullptr,
                             [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(results, (std::vector<bool>{false}));
 }

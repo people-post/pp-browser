@@ -32,6 +32,7 @@
 #include "common/Error.h"
 #include "feature/conversations/ActionNotice.h"
 #include "feature/account/ContactCardExchange.h"
+#include "feature/conversations/ContactShareResult.h"
 #include "feature/conversations/GroupInviteBatch.h"
 #include "feature/conversations/AgentInboundPorts.h"
 #include "feature/conversations/ChatSyncWorkflow.h"
@@ -246,6 +247,8 @@ public:
   std::optional<IThreadMentionsStore::Mention> LatestMention();
   /** Share contact `contact_id` into a chat as a contact card (ACCOUNT_CARD.md): its account's card, its name. */
   Roe<ThreadMessage> ShareContact(const std::string& thread_id, const std::string& contact_id);
+  /** The same, saying where it stopped (see ContactShareResult). */
+  ContactShareResult ShareContactStaged(const std::string& thread_id, const std::string& contact_id);
   /** This account's locator, for a QR code or an invite line. */
   Roe<std::string> OwnContactLocator();
   /**

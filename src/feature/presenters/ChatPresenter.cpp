@@ -1809,11 +1809,8 @@ ContactCardPorts FacadeContactCardPorts(ConversationsFacade* facade) {
   ports.my_account = [facade]() { return MyAccountOf(facade); };
   ports.support_account = [facade]() { return facade->SupportAccountId(); };
   ports.send_held = [facade](const std::string& thread_id) { return facade->ChatSendHeld(thread_id); };
-  ports.share = [facade](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {
-    if (auto sent = facade->ShareContact(thread_id, contact_id); !sent) {
-      return sent.error();
-    }
-    return {};
+  ports.share = [facade](const std::string& thread_id, const std::string& contact_id) {
+    return facade->ShareContactStaged(thread_id, contact_id);
   };
   ports.refresh_card = [facade](const std::string& contact_id, std::function<void(bool)> done) {
     // The answer comes on a worker or I/O thread; the retry belongs on the UI thread.

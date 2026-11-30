@@ -65,12 +65,16 @@ protected:
     ports.my_account = []() { return std::string("acct-me"); };
     ports.support_account = []() { return std::string(); };
     ports.send_held = [this](const std::string&) { return held_; };
-    ports.share = [this](const std::string& thread, const std::string& contact) -> Roe<void> {
+    ports.share = [this](const std::string& thread, const std::string& contact) {
+      ContactShareResult result;
       if (failing_.count(contact) > 0) {
-        return Error("Thread not found");
+        result.message = Error("Thread not found");
+        result.failed_at = ContactShareStage::Send;
+        return result;
       }
       shared_.push_back(thread + ":" + contact);
-      return {};
+      result.message = ThreadMessage{};
+      return result;
     };
     ports.get_message = [this](const std::string&, const std::string& id) -> std::optional<ThreadMessage> {
       const auto it = messages_.find(id);
@@ -94,6 +98,7 @@ protected:
       picker_options_ = std::move(options);
       picker_done_ = std::move(done);
     };
+    flow_ports.close_picker = [this]() { ++closes_; };
     flow_ports.pill = [this](const std::string& message) { pills_.push_back(message); };
     flow_ports.problem = [this](const std::string& message) { problems_.push_back(message); };
     flow_ports.chat_title = []() { return std::string("Bob"); };
@@ -132,6 +137,7 @@ protected:
   std::deque<std::function<void()>> posted_;
   std::unique_ptr<ContactCardFlow> flow_;
   int pickers_ = 0;
+  int closes_ = 0;
   PeoplePickerChooseOptions picker_options_;
   PeoplePickerChooseDone picker_done_;
   std::vector<std::string> pills_;
@@ -167,6 +173,20 @@ TEST_F(ContactCardFlowTest, ThePickerNamesTheChatLimitsToTenAndListsInContactOrd
   EXPECT_EQ(ids, (std::vector<std::string>{"c-amy", "c-eli", "c-zed"})) << "not Bob: it is his own chat";
 }
 
+TEST_F(ContactCardFlowTest, TheListIsInTheContactsPagesNameOrderLatinAndChineseTogether) {
+  contacts_.push_back(MakeContact("c-zhang", "张伟", "acct-zhang"));
+  contacts_.push_back(MakeContact("c-aming", "阿明", "acct-aming"));
+  contacts_.push_back(MakeContact("c-num", "123 Studio", "acct-num"));
+  flow_->OpenPicker("chat");
+  std::vector<std::string> ids;
+  for (const ForwardTarget& person : picker_options_.list()) {
+    ids.push_back(person.contact_id);
+  }
+  // A-Z by Latin name or the pinyin initial of a Chinese one, names that start with anything else last; Bob is the
+  // chat's own person and is not offered.
+  EXPECT_EQ(ids, (std::vector<std::string>{"c-amy", "c-aming", "c-eli", "c-zed", "c-zhang", "c-num"}));
+}
+
 TEST_F(ContactCardFlowTest, OnePickedSendsOneCardAndTheSinglePillNamesTheSharedContact) {
   flow_->OpenPicker("chat");
   PickAndSend({"c-amy"});
@@ -189,7 +209,7 @@ TEST_F(ContactCardFlowTest, SomeFailingIsOneProblemPillWithTheRightCount) {
   PickAndSend({"c-amy", "c-eli", "c-zed"});
   EXPECT_EQ(shared_, (std::vector<std::string>{"chat:c-zed"}));
   EXPECT_TRUE(pills_.empty());
-  EXPECT_EQ(problems_, (std::vector<std::string>{"2 contact cards couldn't be sent. Try again later"}));
+  EXPECT_EQ(problems_, (std::vector<std::string>{"2 contact cards couldn't be sent. Try again later."}));
 }
 
 TEST_F(ContactCardFlowTest, OneFailingUsesTheSingularWords) {
@@ -216,6 +236,44 @@ TEST_F(ContactCardFlowTest, StoppingMidSendSendsNoMoreAndSaysNothing) {
   EXPECT_EQ(shared_.size(), 1u);
   EXPECT_TRUE(pills_.empty());
   EXPECT_TRUE(problems_.empty());
+}
+
+TEST_F(ContactCardFlowTest, StoppingWithThePickerOpenClosesItAndALaterSendDoesNothing) {
+  flow_->OpenPicker("chat");
+  ASSERT_EQ(pickers_, 1);
+  flow_->Stop(); // a lock or a profile reset
+  EXPECT_EQ(closes_, 1);
+  PickAndSend({"c-amy"}); // the old picker's Send arrives late
+  EXPECT_TRUE(shared_.empty());
+  EXPECT_TRUE(pills_.empty());
+  flow_->Stop();
+  EXPECT_EQ(closes_, 1) << "nothing is open to close the second time";
+}
+
+TEST_F(ContactCardFlowTest, APickerOpenedAfterAStopWorksAgain) {
+  flow_->OpenPicker("chat");
+  flow_->Stop();
+  flow_->OpenPicker("chat");
+  PickAndSend({"c-amy"});
+  EXPECT_EQ(shared_, (std::vector<std::string>{"chat:c-amy"}));
+}
+
+TEST_F(ContactCardFlowTest, AFlowWithNoPillPortsStillRuns) {
+  ContactCardFlowPorts bare;
+  bare.open_picker = [this](PeoplePickerChooseOptions options, PeoplePickerChooseDone done, std::function<void()>) {
+    picker_options_ = std::move(options);
+    picker_done_ = std::move(done);
+  };
+  ContactCardFlow flow(presenter_, std::move(bare));
+  held_ = true;
+  flow.OpenPicker("chat"); // would say "held"
+  held_ = false;
+  messages_["bad"] = CardMessage("bad", "Mallory", "forged");
+  flow.OpenCard("bad"); // would say "not valid"
+  flow.OpenPicker("chat");
+  failing_ = {"c-amy"};
+  PickAndSend({"c-amy"}); // would say "couldn't be sent"
+  SUCCEED();
 }
 
 TEST_F(ContactCardFlowTest, ATappedCardOfASavedContactOpensTheirPage) {

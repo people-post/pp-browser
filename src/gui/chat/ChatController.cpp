@@ -2021,6 +2021,7 @@ void ChatController::OnProfileDataReset() {
   mesh_ready_ = false;
   // profile.db is recreated: nothing read from the old one may be written back into the new one.
   forward_flow_->Stop(); // a forward stops, its picker closes, before the presenter forgets the profile
+  card_flow_->Stop();    // and the contact-card picker and send
   presenter_.ResetForNewProfile();
   drafts_ = ThreadDrafts{}; // unsent text of the old profile must not reach the new one
   quotes_.clear();
@@ -8136,6 +8137,7 @@ void ChatController::Update() {
     if (!vault_locked_seen_) {
       vault_locked_seen_ = true;
       forward_flow_->Stop(); // locking clears the keys a send needs: no send after it, and the picker goes
+      card_flow_->Stop();    // so does the contact-card picker
       ChatPictureTextures::Locked locked = picture_textures_.DropAllForLock(chat_.messages);
       if (locked.rows_changed) {
         DirtyChatTurns();

@@ -1,6 +1,5 @@
 #include "feature/presenters/ContactCardShare.h"
 
-#include "feature/account/ContactCardExchange.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/people/PeerDisplayLabel.h"
 
@@ -88,18 +87,18 @@ std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, 
     target.title = FormatContactTitle(contact);
     targets.push_back(std::move(target));
   }
-  return OrderForwardTargets(std::move(targets));
+  return targets; // unordered: the host orders them (the contacts page's name index lives in lib/ui)
 }
 
-void ShareContactCardWithRetry(const std::function<Roe<void>()>& share,
+void ShareContactCardWithRetry(const std::function<ContactShareResult()>& share,
                                const std::function<void(std::function<void(bool kept)>)>& refresh_card,
                                std::function<void(bool shared)> done) {
-  const Roe<void> first = share();
+  const ContactShareResult first = share();
   if (first) {
     done(true);
     return;
   }
-  if (!refresh_card || !ContactCardExchange::IsNoCardYet(first.error())) {
+  if (!refresh_card || first.failed_at != ContactShareStage::Card) {
     done(false);
     return;
   }
@@ -137,9 +136,11 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
     }
     const std::string contact_id = ids[next++];
     // Stopped meanwhile (a lock, a sign-out): even the second try after a refresh sends nothing.
-    const auto share = [self = shared_from_this(), contact_id]() -> Roe<void> {
+    const auto share = [self = shared_from_this(), contact_id]() -> ContactShareResult {
       if (!self->Live()) {
-        return Error("stopped");
+        ContactShareResult stopped;
+        stopped.message = Error("stopped");
+        return stopped;
       }
       return self->ports.share(self->thread_id, contact_id);
     };

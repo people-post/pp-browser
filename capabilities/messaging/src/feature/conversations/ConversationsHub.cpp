@@ -3029,25 +3029,34 @@ Roe<std::string> ConversationsHub::OwnContactLocator() {
 }
 
 Roe<ThreadMessage> ConversationsHub::ShareContact(const std::string& thread_id, const std::string& contact_id) {
+  return ShareContactStaged(thread_id, contact_id).message;
+}
+
+ContactShareResult ConversationsHub::ShareContactStaged(const std::string& thread_id, const std::string& contact_id) {
+  ContactShareResult result;
   ContactCardExchange* const cards = known_people_.Cards();
   if (!IsInitialized() || cards == nullptr || !mesh_messaging_) {
-    return Error("Messaging not ready");
+    result.message = Error("Messaging not ready");
+    return result;
   }
   auto card = cards->CardFor(contact_id);
   if (!card) {
-    return card.error();
+    result.message = card.error();
+    result.failed_at = ContactShareStage::Card;
+    return result;
   }
   auto thread = store_->GetThread(thread_id);
   if (!thread || !*thread) {
-    return Error("Thread not found");
+    result.message = Error("Thread not found");
+    return result;
   }
   SendRelayOptions opts;
   opts.content_type = ChatContentType::ContactCard;
   opts.payload_json = ChatPayloadCodec::ContactCardFieldsToJson(*card);
-  if ((*thread)->kind == ThreadKind::Group) {
-    return mesh_messaging_->SendGroupMessage(thread_id, card->display_name, opts);
-  }
-  return mesh_messaging_->SendUserMessage(thread_id, card->display_name, opts);
+  result.message = (*thread)->kind == ThreadKind::Group
+                       ? mesh_messaging_->SendGroupMessage(thread_id, card->display_name, opts)
+                       : mesh_messaging_->SendUserMessage(thread_id, card->display_name, opts);
+  return result;
 }
 
 mesh::IDirectoryClient& ConversationsHub::Directory() {

@@ -548,6 +548,11 @@ Roe<ThreadMessage> ConversationsFacade::ShareContact(const std::string& thread_i
   return hub_.ShareContact(thread_id, contact_id);
 }
 
+ContactShareResult ConversationsFacade::ShareContactStaged(const std::string& thread_id,
+                                                           const std::string& contact_id) {
+  return hub_.ShareContactStaged(thread_id, contact_id);
+}
+
 Roe<std::string> ConversationsFacade::OwnContactLocator() {
   return hub_.OwnContactLocator();
 }

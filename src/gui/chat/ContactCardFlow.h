@@ -3,6 +3,7 @@
 #include "feature/presenters/ChatPresenter.h"
 #include "gui/contacts/PeoplePickerChoose.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -47,9 +48,14 @@ public:
   void Stop();
 
 private:
+  void Pill(const std::string& message) const;
+  void Problem(const std::string& message) const;
+
   ChatPresenter& presenter_;
   ContactCardFlowPorts ports_;
   bool picker_open_ = false;
+  /** Counts pickers opened and stopped: the choice of a picker that was stopped (a lock) is dropped. */
+  uint64_t picker_turn_ = 0;
 };
 
 } // namespace pbr
