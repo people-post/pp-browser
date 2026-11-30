@@ -1,6 +1,6 @@
 // What the SQLite roster adds to the port's contract (messaging_store_contract_test): ending a group is one
 // transaction, what a dissolve still owes survives a restart (G016), and accepts over many connections all land.
-#include "lib/messaging/GroupMembershipApply.h"
+#include "lib/conversation/GroupMembershipApply.h"
 #include "lib/storage/SqliteGroupRosterStore.h"
 
 #include "common/Utilities.h"

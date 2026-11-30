@@ -1,7 +1,7 @@
 #include "lib/storage/SqliteGroupRosterStore.h"
 #include "lib/storage/SqliteChatStoreGate.h"
 
-#include "lib/messaging/GroupMembershipCodec.h"
+#include "lib/conversation/GroupMembershipCodec.h"
 
 #include "common/Utilities.h"
 

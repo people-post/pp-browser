@@ -1,7 +1,7 @@
 #include "feature/conversations/GroupInviteLinkWorkflow.h"
 
-#include "lib/messaging/GroupPermissions.h"
-#include "lib/messaging/GroupRosterSync.h"
+#include "lib/conversation/GroupPermissions.h"
+#include "lib/conversation/GroupRosterSync.h"
 
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"

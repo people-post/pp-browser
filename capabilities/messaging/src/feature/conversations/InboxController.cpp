@@ -14,7 +14,7 @@
 #include "lib/messaging/EditMessage.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"
-#include "lib/messaging/GroupMembershipCodec.h"
+#include "lib/conversation/GroupMembershipCodec.h"
 #include "lib/voice/AudioFilePlayer.h"
 #include "lib/voice/VoiceFile.h"
 #include "common/chat/MessagingLimits.h"

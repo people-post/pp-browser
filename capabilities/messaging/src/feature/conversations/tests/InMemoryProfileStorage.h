@@ -4,6 +4,7 @@
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/messaging/ProfileStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/people/testing/InMemoryPeerCards.h"
 

@@ -1,6 +1,6 @@
 #include "feature/conversations/ContactActionDispatcher.h"
 
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "common/chat/MessagingJson.h"
 #include "domain/registration/RegistrationClient.h"
 #include "lib/people/ContactIdentity.h"

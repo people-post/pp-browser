@@ -9,8 +9,8 @@
 #include "lib/people/AccountCard.h"
 
 #include "lib/delivery/DeliveryNotice.h"
-#include "lib/messaging/GroupChangeLines.h"
-#include "lib/messaging/GroupRosterSync.h"
+#include "lib/conversation/GroupChangeLines.h"
+#include "lib/conversation/GroupRosterSync.h"
 
 #include <cstdlib>
 #include <sstream>
@@ -27,20 +27,20 @@
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/messaging/GroupMembershipApply.h"
-#include "lib/messaging/GroupMembershipCodec.h"
-#include "lib/messaging/GroupRosterVersion.h"
+#include "lib/conversation/GroupMembershipApply.h"
+#include "lib/conversation/GroupMembershipCodec.h"
+#include "lib/conversation/GroupRosterVersion.h"
 #include "common/chat/MessagingJson.h"
 #include "common/directory/DirectoryJson.h"
 #include "common/directory/ShortPersonId.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/chat/RelayStreamKey.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 #include "lib/delivery/PskRotateCodec.h"
 #include "lib/delivery/RelayWirePayload.h"
 #include "lib/messaging/SyncStateCodec.h"
-#include "lib/messaging/GroupInviteGate.h"
+#include "lib/conversation/GroupInviteGate.h"
 #include "lib/delivery/PublicPskLockCoordinator.h"
 
 #include "common/Diag.h"

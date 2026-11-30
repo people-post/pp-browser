@@ -1,6 +1,6 @@
 #include "feature/conversations/RelayGrantPeers.h"
 
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "common/Utilities.h"
 
 #include <gtest/gtest.h>

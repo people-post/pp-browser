@@ -5,7 +5,7 @@
 #include "common/NetworkChange.h"
 #include "mesh/host/LocalNetworkChange.h"
 #include "common/Error.h"
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 
 #include <functional>
 #include <vector>

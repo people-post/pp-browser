@@ -1,8 +1,8 @@
 #pragma once
 
 #include "lib/calls/CallGuests.h"
-#include "lib/messaging/GroupTypes.h"
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/GroupTypes.h"
+#include "lib/conversation/IGroupRosterStore.h"
 
 #include <optional>
 #include <string>

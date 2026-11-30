@@ -6,7 +6,7 @@
 #include "lib/people/PeerSigningKeyStore.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "foundation/crypto/MlDsa.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/tests/TestAccount.h"
 

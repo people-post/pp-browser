@@ -1,6 +1,6 @@
 #include "lib/people/AvatarGlyph.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "lib/messaging/GroupMembershipCodec.h"
+#include "lib/conversation/GroupMembershipCodec.h"
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/storage/SqliteThreadStore.h"
 #include "lib/net/testing/MockOrgBackendClients.h"

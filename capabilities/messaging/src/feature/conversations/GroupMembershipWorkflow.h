@@ -1,14 +1,14 @@
 #pragma once
 
-#include "lib/messaging/GroupMembershipCodec.h"
-#include "lib/messaging/IGroupRosterStore.h"
-#include "lib/messaging/GroupRosterSync.h"
-#include "lib/messaging/GroupRosterSyncFamily.h"
+#include "lib/conversation/GroupMembershipCodec.h"
+#include "lib/conversation/IGroupRosterStore.h"
+#include "lib/conversation/GroupRosterSync.h"
+#include "lib/conversation/GroupRosterSyncFamily.h"
 #include "lib/people/AccountStateCodec.h"
 #include "common/thread/IThreadStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
-#include "lib/messaging/GroupInviteGate.h"
+#include "lib/conversation/GroupInviteGate.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "domain/peers/AccountKeyResolver.h"
 

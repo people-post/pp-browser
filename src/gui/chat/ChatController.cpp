@@ -109,7 +109,7 @@
 #include "common/Utilities.h"
 #include "common/StartupTiming.h"
 #include "foundation/platform/ui/RmlUi_Backend.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "lib/people/AvatarGlyph.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/ContactTypes.h"

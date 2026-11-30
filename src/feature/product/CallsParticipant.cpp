@@ -6,7 +6,7 @@
 #include "lib/storage/ProfileStorage.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/CallSessionQueries.h"
-#include "lib/messaging/PeerThreadLogic.h"
+#include "lib/conversation/PeerThreadLogic.h"
 #include "feature/calls/CallSessionManager.h"
 #include "feature/calls/LocalNetworkReaction.h"
 #include "feature/conversations/ConversationsHub.h"

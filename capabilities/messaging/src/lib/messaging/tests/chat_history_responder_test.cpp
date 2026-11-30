@@ -4,7 +4,7 @@
 #include "lib/messaging/ChatHistoryResponder.h"
 #include "lib/messaging/EditMessage.h"
 #include "lib/messaging/RelayReceivePipeline.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"

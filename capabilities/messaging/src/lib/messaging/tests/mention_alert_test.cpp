@@ -1,6 +1,6 @@
 // Who a group message's mentions reach (group-chat G015): checked against the local roster on arrival.
 #include "lib/messaging/MentionAlert.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/delivery/TextSpans.h"
 

@@ -3,7 +3,7 @@
 #include "foundation/data/SessionStore.h"
 #include "common/media/CallMediaHealth.h"
 #include "feature/calls/CallUiBackend.h"
-#include "lib/messaging/PeerThreadLogic.h"
+#include "lib/conversation/PeerThreadLogic.h"
 #include "common/Localized.h"
 #include "common/ValueJson.h"
 #include "common/Utilities.h"

@@ -1,7 +1,7 @@
 #include "feature/presenters/ChatPresenter.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "lib/messaging/GroupRosterSync.h"
+#include "lib/conversation/GroupRosterSync.h"
 
 #include <gtest/gtest.h>
 

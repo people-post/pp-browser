@@ -12,7 +12,7 @@
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/SentCopy.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/tests/TestAccount.h"
 
 #include "common/Serialize.hpp"

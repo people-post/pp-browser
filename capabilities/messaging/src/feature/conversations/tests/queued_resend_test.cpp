@@ -12,7 +12,7 @@
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "feature/conversations/PeerDisplaySources.h"
-#include "lib/messaging/GroupRosterSync.h"
+#include "lib/conversation/GroupRosterSync.h"
 #include "lib/net/testing/MockOrgBackendClients.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -33,7 +33,7 @@
 #include "lib/messaging/CopyAsk.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/tests/TestAccount.h"
 
 #include <gtest/gtest.h>

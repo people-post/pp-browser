@@ -2,10 +2,10 @@
 
 #include "feature/conversations/GroupMembershipWorkflow.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
-#include "lib/messaging/GroupInviteLink.h"
-#include "lib/messaging/GroupLinkJoin.h"
-#include "lib/messaging/IGroupInviteLinkStore.h"
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/GroupInviteLink.h"
+#include "lib/conversation/GroupLinkJoin.h"
+#include "lib/conversation/IGroupInviteLinkStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 #include "lib/people/IdentityStore.h"
 
 #include "common/Error.h"
