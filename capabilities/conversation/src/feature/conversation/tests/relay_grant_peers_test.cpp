@@ -1,4 +1,4 @@
-#include "feature/conversations/RelayGrantPeers.h"
+#include "feature/conversation/RelayGrantPeers.h"
 
 #include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "common/Utilities.h"

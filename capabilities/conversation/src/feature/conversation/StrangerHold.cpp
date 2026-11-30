@@ -1,4 +1,4 @@
-#include "feature/conversations/StrangerHold.h"
+#include "feature/conversation/StrangerHold.h"
 
 #include "lib/delivery/DeliveryNotice.h"
 

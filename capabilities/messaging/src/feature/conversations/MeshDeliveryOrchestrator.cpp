@@ -10,7 +10,7 @@
 #include "domain/delivery/DeliveryRowMark.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "feature/conversations/QueuedResend.h"
-#include "feature/conversations/StrangerHold.h"
+#include "feature/conversation/StrangerHold.h"
 #include "lib/messaging/EditMessage.h"
 
 #include "common/Localized.h"

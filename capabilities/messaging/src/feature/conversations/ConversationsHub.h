@@ -36,7 +36,7 @@
 #include "feature/conversations/HubGroupMembershipMessaging.h"
 #include "feature/conversations/HubLifecycleListener.h"
 #include "feature/conversations/HubPolicyPrefs.h"
-#include "feature/conversations/RelayGrantPeers.h"
+#include "feature/conversation/RelayGrantPeers.h"
 #include "feature/conversations/SessionRuntimes.h"
 #include "lib/messaging/ProfileStores.h"
 #include "lib/messaging/IThreadMentionsStore.h"
