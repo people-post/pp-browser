@@ -104,13 +104,14 @@ public:
   void ConsumeRefusedSeq(const TimelineCopy& copy, const IngestClassifierResult& classified);
   /**
    * The message stored as the account pair's first at a new epoch: the thread adopts the epoch with the state, and
-   * the window at `old_epoch` goes. False when it was not stored.
+   * the window at `old_epoch` goes. False when it was not stored: the copy's window goes instead (it took the seq).
    */
   bool CommitEpochAdopt(const TimelineCopy& copy, const ThreadMessage& persisted, uint32_t old_epoch,
                         const IngestClassifierResult& classified);
   /**
    * The message stored, then the sync state it leaves. At an epoch advance, the window at `advanced_from` (when
-   * given) goes. False when it was not stored (the state is left as it was).
+   * given) goes. False when it was not stored: the state is left as it was and the copy's window goes (it took the
+   * seq, which would refuse the copy when it comes again — in a private chat, as a compromise).
    */
   bool Commit(const TimelineCopy& copy, const ThreadMessage& persisted, const IngestClassifierResult& classified,
               std::optional<uint32_t> advanced_from);
@@ -146,6 +147,8 @@ private:
                                                 const std::string& seq_owner_contact_id, uint64_t sender_seq,
                                                 const std::string& sender_device) const;
   ReplayWindow& ReplayWindowFor(const std::string& thread_id, uint32_t session_epoch, const std::string& sender);
+  /** A copy not stored: its window goes (rebuilt from the stored tail on the next copy). */
+  void ForgetWindow(const TimelineCopy& copy);
 
   IThreadStore& store_;
   /** Held by a copy's Turn: the windows below, and each numbering's sync state from read to write. */

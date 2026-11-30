@@ -1,7 +1,8 @@
 // The receive pipeline's timeline step on its own (ThreadTimelineIngest), over the store in memory: a copy stored
 // moves its numbering's tail and another message at its seq is dropped, a refused message's seq is consumed, a newer
-// app's seq is closed, a group copy's numbering starts from scratch; and the tail's rule (AdvanceContiguous). The
-// pipeline's paths through it run in messaging's tests (e2e_relay_crypto, group_invite_ingest and the rest).
+// app's seq is closed, a group copy's numbering starts from scratch, a copy the store failed to keep is taken when it
+// comes again; and the tail's rule (AdvanceContiguous). The pipeline's paths through it run in messaging's tests
+// (e2e_relay_crypto, group_invite_ingest, concurrent_receive and the rest).
 #include "lib/conversation/ThreadTimelineIngest.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 
@@ -15,6 +16,20 @@ namespace pbr {
 namespace {
 
 constexpr char kPeer[] = "account:peer";
+
+/** The store in memory, but the append of `fail_id` fails once (a write the disk refused). */
+class FailingAppendStore : public InMemoryConversationStore {
+public:
+  std::string fail_id;
+
+  Roe<ThreadMessage> AppendMessage(const ThreadMessage& message) override {
+    if (!fail_id.empty() && message.id == fail_id) {
+      fail_id.clear();
+      return Error("append failed");
+    }
+    return InMemoryConversationStore::AppendMessage(message);
+  }
+};
 
 class ThreadTimelineIngestTest : public ::testing::Test {
 protected:
@@ -51,15 +66,23 @@ protected:
     return row;
   }
 
-  IngestClassifierResult Classify(const TimelineCopy& copy) {
+  IngestClassifierResult Classify(const TimelineCopy& copy, const bool strict = false) {
     auto start = timeline_.DirectSyncState(copy, false, false, std::nullopt);
     EXPECT_TRUE(start);
-    return timeline_.Classify(copy, start ? start->sync_state : PeerSyncState{}, 1, /*strict=*/false, false);
+    return timeline_.Classify(copy, start ? start->sync_state : PeerSyncState{}, 1, strict, false);
+  }
+
+  /** A private chat's copy at `seq` classified and committed; whether it was stored. */
+  bool TakePrivate(const uint64_t seq) {
+    const TimelineCopy copy = Copy(seq);
+    const IngestClassifierResult classified = Classify(copy, /*strict=*/true);
+    EXPECT_TRUE(classified.persist_message) << "seq " << seq << ": " << classified.reason;
+    return classified.persist_message && timeline_.Commit(copy, Row(copy), classified, std::nullopt);
   }
 
   PeerSyncState State() const { return store_.GetPeerSyncState(thread_id_, 1).value(); }
 
-  InMemoryConversationStore store_;
+  FailingAppendStore store_;
   ThreadTimelineIngest timeline_{store_};
   std::string thread_id_;
 };
@@ -103,6 +126,30 @@ TEST_F(ThreadTimelineIngestTest, AGroupCopysNumberingStartsFromScratch) {
   const PeerSyncState state = timeline_.GroupSyncState(copy);
   EXPECT_EQ(state.contiguous_peer_seq, 0u);
   EXPECT_EQ(state.loaded_max_seq, 0u);
+}
+
+// A copy the store failed to keep is not in the replay window either: when it comes again (a resend, the relay, a
+// repair) it is taken, not refused as a replay — in a private chat that would mark the chat compromised.
+TEST_F(ThreadTimelineIngestTest, ACopyTheStoreFailedToKeepIsTakenWhenItComesAgain) {
+  ASSERT_TRUE(TakePrivate(1));
+  store_.fail_id = "m3";
+  EXPECT_FALSE(TakePrivate(3)) << "a gap the store did not keep";
+  const IngestClassifierResult again = Classify(Copy(3), /*strict=*/true);
+  EXPECT_EQ(again.decision, IngestDecision::AcceptGap) << again.reason;
+  EXPECT_TRUE(again.persist_message);
+}
+
+// Nor does the tail move over it: the next seq is a gap until the failed one comes again.
+TEST_F(ThreadTimelineIngestTest, TheTailDoesNotMoveOverACopyTheStoreFailedToKeep) {
+  ASSERT_TRUE(TakePrivate(1));
+  store_.fail_id = "m2";
+  EXPECT_FALSE(TakePrivate(2));
+  ASSERT_TRUE(TakePrivate(3));
+  EXPECT_EQ(State().contiguous_peer_seq, 1u) << "seq 2 is not stored";
+  EXPECT_EQ(State().phase, PeerSyncPhase::Gap);
+  ASSERT_TRUE(TakePrivate(2)); // it comes again
+  EXPECT_EQ(State().contiguous_peer_seq, 3u);
+  EXPECT_EQ(State().phase, PeerSyncPhase::Ok);
 }
 
 TEST(ThreadTimelineTest, TheTailMovesThroughStoredSeqsAndStopsAtTheFirstMissing) {
