@@ -13,6 +13,7 @@
 #include "gui/RecoveryReminder.h"
 #include "gui/UpdateCard.h"
 #include "gui/chat/ApprovalCard.h"
+#include "gui/chat/AttachCardMenu.h"
 #include "gui/chat/AttachMenuRules.h"
 
 #include "gui/chat/ActionNoticeText.h"
@@ -45,6 +46,7 @@
 #include "gui/shell/ShellSetupPorts.h"
 #include "gui/shell/FavoritesRowModel.h"
 #include "gui/shell/NotificationTapCover.h"
+#include "lib/ui/NameIndex.h"
 #include "lib/ui/ShellLayout.h"
 #include "lib/ui/EmojiCatalog.h"
 #include "gui/chat/ChatDataModel.h"
@@ -3332,20 +3334,29 @@ void ChatController::OnAttachFile(ui::Event* ev) {
     };
   };
 
+  // "Contact card": the picker of saved contacts; what is picked goes into this chat.
+  const auto open_card = [this, thread_id]() { OpenContactCardPicker(thread_id); };
+
   // A phone's chat (Kenneth 2026-11-07): the bold plus opens the Home composer's floating card over it, Camera / Photos /
   // File, each the chat's own path (the camera capture, the library with the send-smaller choice, the file picker).
   if (ev && Platform::IsMobile() && ChromeSnapshot().layout_mode == LayoutMode::Compact) {
-    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(
-        ev->GetCurrentElement(),
-        AgentTurnController::HomeAttachActions([this]() { OnAttachCapture(nullptr); }, pick_photo_or_video(),
-                                               pick_file()),
-        {}, /*above=*/true);
+    std::vector<ContextMenuAction> phone_actions = AgentTurnController::HomeAttachActions(
+        [this]() { OnAttachCapture(nullptr); }, pick_photo_or_video(), pick_file());
+    phone_actions.push_back(ContactCardAttachAction(open_card));
+    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(ev->GetCurrentElement(), std::move(phone_actions), {},
+                                                              /*above=*/true);
     return;
   }
-  // A computer (Kenneth 2026-11-27): the system dialog already picks pictures and files together, so "+" opens it at
-  // once: several files, up to nine, into the send-preview page. No menu asking "picture or file" first.
+  // A computer (Kenneth 2026-11-27 / 2026-11-29): the system dialog already picks pictures and files together, so
+  // "File" opens it: several files, up to nine, into the send-preview page. No menu asking "picture or file"; "+" is
+  // a small menu of File and Contact card.
   if (!Platform::IsMobile()) {
-    pick_file()();
+    if (!ev) {
+      pick_file()();
+      return;
+    }
+    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(
+        ev->GetCurrentElement(), ComputerAttachActions(pick_file(), open_card), {}, /*above=*/true);
     return;
   }
   // The wide layout (an iPad window): the same "+" and the same choices as the phone's card, those that apply
@@ -3359,6 +3370,7 @@ void ChatController::OnAttachFile(ui::Event* ev) {
     wide_actions.push_back(
         {"home_attach_photo", Tr("home.attach.photo"), nullptr, pick_photo_or_video(), "../icons/v2/photo.svg"});
     wide_actions.push_back({"home_attach_file", Tr("chat.attach.file"), nullptr, pick_file(), "../icons/v2/file.svg"});
+    wide_actions.push_back(ContactCardAttachAction(open_card));
     ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(ev->GetCurrentElement(), std::move(wide_actions), {},
                                                               /*above=*/true);
     return;
@@ -3366,6 +3378,7 @@ void ChatController::OnAttachFile(ui::Event* ev) {
   std::vector<ContextMenuAction> actions;
   actions.push_back({"attach_photo", Tr("chat.attach.photo"), nullptr, pick_photo_or_video(), "../icons/v2/photo.svg"});
   actions.push_back({"attach_file", Tr("chat.attach.file"), nullptr, pick_file(), "../icons/v2/file.svg"});
+  actions.push_back(ContactCardAttachAction(open_card));
   actions.push_back(AttachCancelAction());
   ContextMenuHost::Instance().ShowActionsAbove(ui::Vector2i(attach_menu_x_, attach_menu_y_), std::move(actions), {},
                                                Tr("chat.attach.title"));
@@ -5228,6 +5241,82 @@ void ChatController::OpenGroupSender(const std::string& message_id) {
   // The group's owner finds the "Group admin" card at the bottom, as from the member list.
   if (people_picker_notify_.offer_group_admin) {
     people_picker_notify_.offer_group_admin(facade_->ActiveThreadId(), sender);
+  }
+}
+
+void ChatController::OpenContactCardPicker(const std::string& thread_id) {
+  if (!messaging_ready_ || !facade_ || thread_id.empty() || !people_picker_notify_.open_choose_targets) {
+    return;
+  }
+  if (presenter_.ContactCardCandidates(thread_id).empty()) {
+    ShowToast(Tr("chat.attach.contact_card.none")); // no empty picker
+    return;
+  }
+  PeoplePickerChooseOptions options;
+  options.title = Tr("chat.attach.contact_card.title", {{"name", std::string(chat_.thread_title.c_str())}});
+  options.send_label = Tr("chat.attach.contact_card.send");
+  options.limit_message = Tr("chat.attach.contact_card.limit");
+  options.max_targets = kMaxContactCardsAtOnce;
+  options.list = [this, thread_id]() {
+    // The contacts page's own order (Latin names A-Z, Chinese names by pinyin, the rest last).
+    std::vector<ForwardTarget> people = presenter_.ContactCardCandidates(thread_id);
+    std::stable_sort(people.begin(), people.end(),
+                     [](const ForwardTarget& a, const ForwardTarget& b) { return NameIndexLess(a.title, b.title); });
+    return people;
+  };
+  // Picking and pressing Send is the confirmation: the cards go at once, and a wrong one can be deleted for everyone.
+  people_picker_notify_.open_choose_targets(
+      std::move(options),
+      [this, thread_id](std::vector<ForwardTarget> chosen) {
+        std::vector<std::string> ids;
+        for (const ForwardTarget& person : chosen) {
+          ids.push_back(person.contact_id);
+        }
+        if (ids.empty()) {
+          return;
+        }
+        const std::string only_name = chosen.size() == 1 ? chosen.front().title : std::string();
+        presenter_.SendContactCards(thread_id, std::move(ids), [this, only_name](const ContactCardSendResult& result) {
+          if (result.held) {
+            ShowToast(Tr("chat.send.held")); // B236: the chat sends nothing until they add us
+          } else if (result.failed == 0) {
+            ShowToast(only_name.empty()
+                          ? Tr("chat.attach.contact_card.sent_n", {{"count", std::to_string(result.sent)}})
+                          : Tr("contacts.share.sent", {{"name", only_name}}));
+          } else if (result.sent == 0 && result.failed == 1) {
+            UserFeedback::Fail(Tr("contacts.share.not_yet"));
+          } else {
+            UserFeedback::Fail(Tr("chat.attach.contact_card.failed_n", {{"count", std::to_string(result.failed)}}));
+          }
+        });
+      },
+      /*cancel=*/{});
+}
+
+void ChatController::OpenContactCard(const std::string& message_id) {
+  if (!messaging_ready_ || !facade_ || message_id.empty()) {
+    return;
+  }
+  const ContactCardOpen card = presenter_.OpenContactCard(message_id);
+  switch (card.kind) {
+    case ContactCardOpen::Kind::Invalid:
+      ShowToast(Tr("chat.card.invalid"));
+      break;
+    case ContactCardOpen::Kind::Mine:
+      ShowToast(Tr("chat.card.is_me"));
+      break;
+    case ContactCardOpen::Kind::Contact:
+      // Saved (blocked or not): their own page, over the chat on a phone (as a tap on a group member).
+      if (contacts_notify_.select_contact_sheet) {
+        contacts_notify_.select_contact_sheet(card.contact_id);
+      }
+      break;
+    case ContactCardOpen::Kind::Stranger:
+      // Not saved: the member page with the card; they are added there, if the user decides to.
+      if (contacts_notify_.show_card_sheet) {
+        contacts_notify_.show_card_sheet(card.account_id, card.card, card.same_name_contact);
+      }
+      break;
   }
 }
 
@@ -7753,6 +7842,12 @@ bool ChatController::Setup(ui::Context* context) {
                                    return;
                                  }
                                  OpenGroupSender(message_id);
+                               }));
+        ctor.BindEventCallback("open_contact_card", DataEvent<std::string>([this](const std::string& message_id) {
+                                 if (IsPendingUploadRowId(message_id)) {
+                                   return;
+                                 }
+                                 OpenContactCard(message_id);
                                }));
         ctor.BindEventCallback("open_attachment", DataEvent<std::string>([this](const std::string& message_id) {
                                  if (IsPendingUploadRowId(message_id)) {

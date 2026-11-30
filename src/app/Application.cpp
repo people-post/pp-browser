@@ -2512,6 +2512,10 @@ bool Application::MountPresenters(ui::Context* context) {
                                              const std::string& icon_src, const bool from_dm) {
     contacts_->OnShowMemberSheet(account_id, name, icon_src, from_dm);
   };
+  contacts_notify.show_card_sheet = [this](const std::string& account_id, const ChatContactCardFields& card,
+                                           const std::string& same_name_contact) {
+    contacts_->OnShowCardSheet(account_id, card, same_name_contact);
+  };
   contacts_notify.set_group_admin = [this](GroupAdminCard card) { contacts_->SetGroupAdminCard(std::move(card)); };
   contacts_notify.open_new_chat = [this]() { contacts_->OpenNewChatPage(); };
   contacts_notify.open_add_contact = [this]() { contacts_->OnAddContact(); };

@@ -329,7 +329,10 @@ std::string ContactCardRml(const ThreadMessage& message) {
       account_id = card->getString("account_id").value_or("");
     }
   }
-  std::string html = "<div class=\"chat-card chat-contact-card\">";
+  // A tap opens the person's page (ChatController::OpenContactCard); a card that cannot be read has nothing to open.
+  const std::string tap =
+      fields ? " data-event-click=\"open_contact_card('" + JsArgInAttribute(message.id) + "')\"" : std::string();
+  std::string html = "<div class=\"chat-card chat-contact-card\"" + tap + ">";
   html += "<h3 class=\"heading-3\">" + StructuredTextParser::EscapeText(name) + "</h3>";
   if (!nickname.empty() && nickname != name) {
     html += "<p class=\"text\">" + StructuredTextParser::EscapeText(nickname) + "</p>";

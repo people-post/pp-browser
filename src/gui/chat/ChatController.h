@@ -637,6 +637,13 @@ private:
   void OpenPicture(const std::string& message_id);
   /** Group chats: a tap on a member's avatar or name opens their page over the chat (contact or not). */
   void OpenGroupSender(const std::string& message_id);
+  /**
+   * The "+" menu's Contact card: the picker (several contacts can be ticked) for chat `thread_id`; Send sends each one's
+   * card at once, no second question (DEV/PLAN-plus-share-contact-card.md). One pill says how it went.
+   */
+  void OpenContactCardPicker(const std::string& thread_id);
+  /** A tap on a contact card in the transcript: the person's page, or why there is none (the presenter decides). */
+  void OpenContactCard(const std::string& message_id);
   void DownloadAttachment(const std::string& message_id);
   void RetryAttachmentDownload(const std::string& message_id);
   void SyncComposerInputState() override;
