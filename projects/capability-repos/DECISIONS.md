@@ -240,7 +240,7 @@ it is the app's. A second app writes its own composition; it does not reuse `fea
 ## CR015 — P2 is gated like P1: the product's base is the apps'
 
 **Date:** 2026-11-01  
-**Status:** draft; implementation started
+**Status:** accepted (Hongwei, 2026-11-30); done
 
 **Context:** P1 worked because the gate counted sites and the allowlist only shrank. P2 ("capabilities stop
 reading `Config`, `UserPreferences`, `MeshRole`, platform hooks, `Tr()`") was a checklist with no count.
@@ -290,7 +290,7 @@ redesign of the call error path). With no capability depending on the app's i18n
 ## CR016 — The gate covers links, not only includes
 
 **Date:** 2026-11-01  
-**Status:** draft; implementation started
+**Status:** accepted (Hongwei, 2026-11-30); done
 
 **Context:** The include gate missed stale links: `pp_feature_conversations` linked `pp_lib_calls` and
 `pp_lib_media` with no include left, and `pp_domain_peers` linked `pp_lib_messaging` until PR #443. A repo
@@ -303,7 +303,7 @@ folder's capability, and fails on a link against the order the same way it fails
 ## CR017 — pp-node is an app; the node capability is `domain/node`
 
 **Date:** 2026-11-01  
-**Status:** draft; implementation started
+**Status:** accepted (Hongwei, 2026-11-30); done
 
 **Context:** The map put `app/node` (pp-node's main, bootstrap, status HTTP) in the node capability, so node
 counted the config reads an app is meant to make: 9 of node's files read `Config`, most of them pp-node's.
@@ -314,7 +314,7 @@ capabilities it picks (people, net, node), and nothing above them. The node capa
 ## CR018 — The hub's shell thins before messaging can move
 
 **Date:** 2026-11-01  
-**Status:** draft; implementation started
+**Status:** accepted (Hongwei, 2026-11-30); done
 
 **Context:** With every edge cut, the unit a second app would reuse is still `ConversationsHub`: ~3.5k
 lines tied to `AppConfig`. It builds its own backend clients from URLs and runs mesh glue no messaging needs:
