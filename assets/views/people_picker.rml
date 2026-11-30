@@ -70,7 +70,7 @@
       <button class="btn btn-secondary" type="button" data-if="!show_cta"
               data-event-click="cancel_picker()">{{i18n:common.close}}</button>
       <button class="btn btn-primary" type="button" data-if="show_cta" data-event-click="confirm_picker()"
-              data-attrif-disabled="!cta_enabled">
+              data-class-people-picker-cta--off="choose_mode && !cta_enabled" data-attrif-disabled="!cta_enabled">
         <span>{{cta_label}}</span>
       </button>
       </div>

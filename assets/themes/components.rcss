@@ -13488,6 +13488,50 @@ input.checkbox {
   opacity: 0.8;
 }
 
+/* A contact card in the transcript: the file card's frame (sides, width, clock) with a round 44dp avatar in place of the
+   type tile, the name on one line and "Contact card" under it. The row is at least 56dp tall: the whole card is the tap. */
+.chat-contact-row {
+  min-height: 56dp;
+}
+
+.chat-contact-card,
+.shell-chat-overlay .chat-file-card.chat-contact-card {
+  min-width: 180dp;
+}
+
+.chat-contact-avatar {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44dp;
+  height: 44dp;
+  border-radius: 22dp;
+  overflow: hidden;
+}
+
+.chat-contact-avatar-photo {
+  width: 44dp;
+  height: 44dp;
+}
+
+.chat-contact-avatar-letter {
+  margin: 0;
+  font-size: 19dp;
+  line-height: 24dp;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.chat-contact-name,
+.shell-chat-overlay .chat-file-card .chat-contact-name {
+  max-height: 20dp;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
 .chat-file-percent {
   color: #ffffff;
   font-size: 12dp;
@@ -13566,6 +13610,12 @@ input.checkbox {
 /* Me → Profile's update buttons while the card is updating (profile_registering): in place, greyed. A bound class, not
    :disabled, for the same reason as below. What stops a second tap is the C++ side (SettingsProfileActions). */
 .settings-registering {
+  opacity: 0.4;
+}
+
+/* The "Send" of a choose-and-return picker (forward, contact card) until something is ticked: in place, greyed. A bound
+   class, not :disabled, as below; the tap itself is ignored by PeoplePickerController::OnConfirm. */
+.people-picker-cta--off {
   opacity: 0.4;
 }
 
