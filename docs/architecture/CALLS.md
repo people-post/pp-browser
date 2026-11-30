@@ -612,7 +612,8 @@ not), written when the call ends (`CallSessionWorkflow::SendSummary`), worded fr
 invitee resolves its own (`resolve_call_thread`, through the conversation's `ILiveSessionConversation::ThreadFor`: the group's thread for a group call, else its DM
 with the caller — the private one when there is one, else the public one, made when missing). Invites carry no
 thread id. The resolution is the conversation's (`lib/conversation/LiveSessionConversation`'s
-`ResolveSessionThread`, [CR029](../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
+`ResolveSessionThread`: a group's thread is the one its messages are filed in, the group's target first, as the
+receive's membership step finds it; [CR029](../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
 move 5); a group's call never falls back to the DM, so a guest of a group's call, whose device holds no thread for
 the group, gets none ([V062](../../projects/p2p-av-calls/DECISIONS.md#v062--guests-in-a-groups-call-labelled-brought-by-members-removed-by-owner-and-admins) 4: a guest has no chat history).
 

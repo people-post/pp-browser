@@ -83,8 +83,8 @@ timeline steps; messaging's pipeline owns one, with the ports' implementations.
 
 Step 3e brings calls' thread resolution (with CR029 move 5: a live session resolves its conversation here, no wire
 change). Its first part, a live session's conversation reads (`LiveSessionConversation`, `lib/conversation`): the
-thread it lands in on this device (`ResolveSessionThread`: a group's thread, none when this device has none — never
-the pair's DM; else the pair's DM, the private one when there is one, else the public one, made when missing and titled
+thread it lands in on this device (`ResolveSessionThread`: a group's thread, where its messages are filed — the
+catalog's `FindGroupThread`, the group's target first — none when this device has none, never the pair's DM; else the pair's DM, the private one when there is one, else the public one, made when missing and titled
 by people's contact), who is in a group now (`GroupMembersNow`) and an account's standing in the group's session
 (`GroupStandingOf`, `SessionGroupStanding`: member, may bring a guest, may remove one, may invite to the group, by
 `GroupAllows`), with the dissolved group's rule (G016: nobody is in it) written once. Then the port calls take them

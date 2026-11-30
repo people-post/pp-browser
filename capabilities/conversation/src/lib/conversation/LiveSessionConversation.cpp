@@ -80,16 +80,12 @@ Roe<std::optional<std::string>> ResolveSessionThread(IThreadCatalog& threads, co
                                                      const std::string& peer,
                                                      const std::optional<std::string>& group_id) {
   if (group_id && !group_id->empty()) {
-    auto listed = threads.ListThreads();
-    if (!listed) {
+    // Where the group's messages are filed (its target first, as the receive's membership step finds it).
+    auto found = threads.FindGroupThread(*group_id);
+    if (!found || !*found) {
       return std::optional<std::string>();
     }
-    for (const Thread& thread : *listed) {
-      if (thread.kind == ThreadKind::Group && thread.group_id && *thread.group_id == *group_id) {
-        return std::optional<std::string>(thread.id);
-      }
-    }
-    return std::optional<std::string>();
+    return std::optional<std::string>((*found)->id);
   }
   std::string contact_id;
   std::string title;

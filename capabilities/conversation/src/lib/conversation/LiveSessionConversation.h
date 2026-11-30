@@ -34,7 +34,8 @@ std::optional<SessionGroupStanding> GroupStandingOf(const IGroupRosterStore& ros
 
 /**
  * The thread a live session lands in on this device (CR029: every live session belongs to a conversation). A group's
- * (`group_id`): its thread here, none when this device has none — never the pair's DM. Else the pair's: the DM with
+ * (`group_id`): its thread here, where the group's messages are filed (`FindGroupThread`: the group's target first),
+ * none when this device has none — never the pair's DM. Else the pair's: the DM with
  * `peer`, the private E2E one when there is one, else the public one, made when missing (titled by the contact).
  * An error only when the pair's DM can be neither found nor made.
  */
