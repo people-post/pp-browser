@@ -11,7 +11,7 @@
 #include "lib/messaging/GroupMembershipCodec.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/people/PeerSigningKeyStore.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/directory/IContactTrustAccess.h"
 #include "foundation/crypto/MlDsa.h"
 #include "lib/messaging/GroupInviteGate.h"
@@ -74,7 +74,7 @@ struct FakeContacts : IContactTrustAccess {
   }
 };
 
-// Temp-dir cleanup (Windows CI): do not call remove_all while InMemoryDeliveryStore /
+// Temp-dir cleanup (Windows CI): do not call remove_all while InMemoryConversationStore /
 // InMemoryGroupRosterStore / InMemoryPeerSessions still hold open DB handles. Member
 // destructors close SQLite first; a harness destructor that remove_all's first
 // throws on Windows ("being used by another process") and aborts the test process.
@@ -186,7 +186,7 @@ struct PartyHarness {
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   test::TestAccount keys;
   FakeContacts contacts;
   InMemoryGroupRosterStore roster;

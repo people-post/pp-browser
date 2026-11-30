@@ -2,7 +2,7 @@
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/PskBundleCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/delivery/PskSessionCoordinator.h"
 
 #include <filesystem>
@@ -23,7 +23,7 @@ ByteVector TestDek() {
 TEST(PskSessionCoordinatorTest, GenerateImportVerifyAndRotate) {
   const std::filesystem::path data_dir = std::filesystem::temp_directory_path() / "pp_browser_psk_session_coordinator";
   std::filesystem::remove_all(data_dir);
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   InMemoryPeerSessions psk_store(store);
   ASSERT_TRUE(static_cast<bool>(psk_store.SetDek(TestDek())));
   PskSessionCoordinator coordinator(store, psk_store);

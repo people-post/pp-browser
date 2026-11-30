@@ -10,7 +10,7 @@
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/EditMessage.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/chat/RelayStreamKey.h"
@@ -43,7 +43,7 @@ struct Device {
     root = std::filesystem::temp_directory_path() / ("pp_outbound_" + tag + "_" + util::GenerateUuid());
     std::filesystem::create_directories(root);
     keys = test::TestAccount::Make();
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     EXPECT_TRUE(store->SetDek(TestDek(seed)) && store->ListThreads());
     roster = std::make_unique<InMemoryGroupRosterStore>(*store);
     psk = std::make_unique<InMemoryPeerSessions>(*store);
@@ -101,7 +101,7 @@ struct Device {
   test::TestAccount keys;
   /** The peers' cards this device keeps. */
   std::map<std::string, AccountCard> cards;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<InMemoryGroupRosterStore> roster;
   std::unique_ptr<InMemoryPeerSessions> psk;
   std::unique_ptr<RelayReceivePipeline> pipeline;

@@ -10,7 +10,7 @@
 #include "lib/messaging/ChatBlobResponder.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ChatPayloadValidator.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "lib/people/PeerSigningKeyStore.h"
@@ -149,7 +149,7 @@ public:
   ChatBlobRequester OnItsLink() { return ChatBlobRequester{requester_peer, &keys_resolver, util::NowUnixMs()}; }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   IdentityStore identity;
   IdentityStore requester;
   PeerSigningKeyStore keys;

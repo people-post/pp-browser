@@ -9,7 +9,7 @@
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/PskRotateCodec.h"
 #include "lib/delivery/ReactionTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
@@ -128,7 +128,7 @@ protected:
            state.empty_closed_seqs.end();
   }
 
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   InMemoryPeerSessions psk_store_{store_};
   InMemoryGroupRosterStore roster_store_{store_};
   test::TestAccount local_ = test::TestAccount::Make();

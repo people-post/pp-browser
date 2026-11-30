@@ -12,6 +12,7 @@ two peers of one capability, or an edge against the order, may not — that cros
 | net | [`capabilities/net/src/lib/net/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/net/src/lib/net/) (CR022) | `pp_lib_net` |
 | ui | `lib/ui/` | `pp_lib_ui` (product shell: theme/catalogs/input) |
 | delivery | [`capabilities/delivery/src/lib/delivery/`](../../capabilities/delivery/src/lib/delivery/) (CR020, CR022) | `pp_lib_delivery` |
+| conversation | [`capabilities/conversation/src/lib/conversation/`](../../capabilities/conversation/src/lib/conversation/) (CR029 move 3) | none yet: its store in memory for tests, `pp_lib_conversation_testing` (the thread model and ports are `common/thread`, `pp_conversation_common`) |
 | account | [`capabilities/account/src/lib/account/`](../../capabilities/account/src/lib/account/) (CR022, CR029) | `pp_lib_account` |
 | messaging | [`capabilities/messaging/src/lib/messaging/`](../../capabilities/messaging/src/lib/messaging/) (CR022) | `pp_lib_messaging` |
 | calls | [`capabilities/calls/src/lib/calls/`](../../capabilities/calls/src/lib/calls/) (CR022) | `pp_lib_calls` |

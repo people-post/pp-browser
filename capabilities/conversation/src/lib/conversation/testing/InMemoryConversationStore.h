@@ -1,8 +1,9 @@
 #pragma once
 
-// Delivery's stores in memory — the threads (IThreadStore) and the peer sessions (IPeerSessionStore) over shared
-// rows, and the control lane's seen ids — for tests of capabilities that keep records through delivery's ports
-// (CR024) instead of the app's SQLite storage. Never linked into the app or pp-node.
+// The conversation's store in memory — the threads (IThreadStore, and so delivery's IMessageRows and IChatTargets) and
+// the peer sessions (delivery's IPeerSessionStore) over shared rows — for tests of capabilities that keep records
+// through these ports (CR024) instead of the app's SQLite storage. Never linked into the app or pp-node. Delivery's
+// own stores in memory (the sessions alone, the rows, seen ids, grants) are lib/delivery/testing/InMemoryDeliveryStores.h.
 //
 // It follows the SQLite stores where callers see the difference: a direct thread and the account-level session
 // with its peer are one row, so they share the session epoch (a session saved first gets its thread later); a
@@ -15,7 +16,6 @@
 #include "common/thread/IThreadStore.h"
 #include "foundation/crypto/IDekConsumer.h"
 #include "lib/delivery/IPeerSessionStore.h"
-#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 
 #include <functional>
 #include <map>
@@ -29,7 +29,7 @@
 
 namespace pbr {
 
-class InMemoryDeliveryStore : public IThreadStore, public IPeerSessionStore, public IDekConsumer {
+class InMemoryConversationStore : public IThreadStore, public IPeerSessionStore, public IDekConsumer {
 public:
   /**
    * Which messages do not move a direct thread (its preview, its place, `listed`): messaging's rule — group
@@ -176,12 +176,12 @@ private:
 };
 
 /**
- * The peer sessions of an InMemoryDeliveryStore, as a store of their own: for code and tests that hold the thread
+ * The peer sessions of an InMemoryConversationStore, as a store of their own: for code and tests that hold the thread
  * store and the session store apart (as the app's are), while the rows stay one (as SQLite's are).
  */
 class InMemoryPeerSessions : public IPeerSessionStore, public IDekConsumer {
 public:
-  explicit InMemoryPeerSessions(InMemoryDeliveryStore& store) : store_(store) {}
+  explicit InMemoryPeerSessions(InMemoryConversationStore& store) : store_(store) {}
 
   Roe<std::optional<PeerSessionRecord>> Load(const PeerSessionKey& key) const override { return store_.Load(key); }
   Roe<std::vector<PeerSessionRecord>> List() const override { return store_.List(); }
@@ -191,7 +191,7 @@ public:
   void ClearDek() override {}
 
 private:
-  InMemoryDeliveryStore& store_;
+  InMemoryConversationStore& store_;
 };
 
 } // namespace pbr

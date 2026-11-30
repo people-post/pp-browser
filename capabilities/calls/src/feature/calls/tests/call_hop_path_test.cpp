@@ -16,7 +16,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/SoftMigrateLogic.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
@@ -336,7 +336,7 @@ protected:
     data_dir_ = std::filesystem::temp_directory_path() / ("pp_topo_" + util::GenerateUuid());
     std::filesystem::remove_all(data_dir_);
     std::filesystem::create_directories(data_dir_);
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     sessions_ = std::make_unique<InMemoryCallSessionStore>();
     notes_ = std::make_unique<StoreSessionNotes>(*sessions_);
@@ -462,7 +462,7 @@ protected:
   }
 
   std::filesystem::path data_dir_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryCallSessionStore> sessions_;
   std::unique_ptr<StoreSessionNotes> notes_;
   std::unique_ptr<InMemoryCallMediaKeyStore> keys_;

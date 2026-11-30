@@ -7,7 +7,7 @@
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "lib/people/PeerSigningKeyStore.h"
@@ -117,7 +117,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   test::TestAccount local;
   InMemoryPeerSessions psk_store;
   test::TestAccount requester;
@@ -298,7 +298,7 @@ struct Requester {
     return n;
   }
 
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   InMemoryGroupRosterStore roster;
   InMemoryPeerSessions psk;
   std::unique_ptr<RelayReceivePipeline> pipeline;

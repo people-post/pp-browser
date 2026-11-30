@@ -6,7 +6,7 @@
 #include "lib/people/PeerSigningKeyStore.h"
 #include "common/chat/RelayStreamKey.h"
 #include "lib/delivery/RelayWirePayload.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/SyncStateCodec.h"
 #include "lib/net/testing/MockOrgBackendClients.h"
 #include "lib/people/ContactsStore.h"
@@ -171,7 +171,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   IdentityStore identity;
   InMemoryPeerSessions psk_store;
   std::shared_ptr<MockRelayClient> relay = std::make_shared<MockRelayClient>();

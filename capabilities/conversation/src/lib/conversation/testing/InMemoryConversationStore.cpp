@@ -1,4 +1,4 @@
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 
 #include "common/Utilities.h"
 #include "lib/delivery/ChatPayloadCodec.h"
@@ -34,7 +34,7 @@ bool HasKeyMaterial(const PeerSessionRecord& record) {
 
 } // namespace
 
-InMemoryDeliveryStore::ChatTargetRow* InMemoryDeliveryStore::TargetLocked(const DirectChatTarget& target) {
+InMemoryConversationStore::ChatTargetRow* InMemoryConversationStore::TargetLocked(const DirectChatTarget& target) {
   for (ChatTargetRow& row : targets_) {
     if (row.target == target) {
       return &row;
@@ -43,7 +43,8 @@ InMemoryDeliveryStore::ChatTargetRow* InMemoryDeliveryStore::TargetLocked(const 
   return nullptr;
 }
 
-InMemoryDeliveryStore::ChatTargetRow* InMemoryDeliveryStore::TargetForThreadLocked(const std::string& thread_id) {
+InMemoryConversationStore::ChatTargetRow* InMemoryConversationStore::TargetForThreadLocked(
+    const std::string& thread_id) {
   for (ChatTargetRow& row : targets_) {
     if (row.thread_id == thread_id) {
       return &row;
@@ -52,12 +53,12 @@ InMemoryDeliveryStore::ChatTargetRow* InMemoryDeliveryStore::TargetForThreadLock
   return nullptr;
 }
 
-const InMemoryDeliveryStore::ChatTargetRow* InMemoryDeliveryStore::TargetForThreadLocked(
+const InMemoryConversationStore::ChatTargetRow* InMemoryConversationStore::TargetForThreadLocked(
     const std::string& thread_id) const {
-  return const_cast<InMemoryDeliveryStore*>(this)->TargetForThreadLocked(thread_id);
+  return const_cast<InMemoryConversationStore*>(this)->TargetForThreadLocked(thread_id);
 }
 
-InMemoryDeliveryStore::Numbering* InMemoryDeliveryStore::NumberingLocked(const std::string& thread_id) {
+InMemoryConversationStore::Numbering* InMemoryConversationStore::NumberingLocked(const std::string& thread_id) {
   auto thread = threads_.find(thread_id);
   if (thread == threads_.end()) {
     return nullptr;
@@ -70,11 +71,12 @@ InMemoryDeliveryStore::Numbering* InMemoryDeliveryStore::NumberingLocked(const s
   return row ? &row->numbering : nullptr;
 }
 
-const InMemoryDeliveryStore::Numbering* InMemoryDeliveryStore::NumberingLocked(const std::string& thread_id) const {
-  return const_cast<InMemoryDeliveryStore*>(this)->NumberingLocked(thread_id);
+const InMemoryConversationStore::Numbering* InMemoryConversationStore::NumberingLocked(
+    const std::string& thread_id) const {
+  return const_cast<InMemoryConversationStore*>(this)->NumberingLocked(thread_id);
 }
 
-std::optional<Thread> InMemoryDeliveryStore::FindDirectThreadLocked(const DirectChatTarget& target) const {
+std::optional<Thread> InMemoryConversationStore::FindDirectThreadLocked(const DirectChatTarget& target) const {
   for (const ChatTargetRow& row : targets_) {
     if (row.target == target && !row.thread_id.empty()) {
       auto thread = threads_.find(row.thread_id);
@@ -86,7 +88,7 @@ std::optional<Thread> InMemoryDeliveryStore::FindDirectThreadLocked(const Direct
   return std::nullopt;
 }
 
-Thread InMemoryDeliveryStore::UpsertThreadLocked(const Thread& thread) {
+Thread InMemoryConversationStore::UpsertThreadLocked(const Thread& thread) {
   Thread stored = thread;
   if (auto existing = threads_.find(thread.id); existing != threads_.end()) {
     stored.listed = existing->second.listed || thread.listed; // as SQLite: listed stays once set
@@ -95,7 +97,7 @@ Thread InMemoryDeliveryStore::UpsertThreadLocked(const Thread& thread) {
   return stored;
 }
 
-Roe<ThreadMessage> InMemoryDeliveryStore::AppendMessageLocked(const ThreadMessage& message) {
+Roe<ThreadMessage> InMemoryConversationStore::AppendMessageLocked(const ThreadMessage& message) {
   const auto chat = threads_.find(message.thread_id);
   const std::string sender = chat != threads_.end() ? RemovedMessageSenderOfRow(chat->second, message.sender_contact_id)
                                                     : message.sender_contact_id;
@@ -137,7 +139,7 @@ Roe<ThreadMessage> InMemoryDeliveryStore::AppendMessageLocked(const ThreadMessag
   return stored;
 }
 
-Roe<std::vector<Thread>> InMemoryDeliveryStore::ListThreads() const {
+Roe<std::vector<Thread>> InMemoryConversationStore::ListThreads() const {
   std::lock_guard lock(mutex_);
   std::vector<Thread> out;
   for (const auto& [id, thread] : threads_) {
@@ -147,7 +149,7 @@ Roe<std::vector<Thread>> InMemoryDeliveryStore::ListThreads() const {
   return out;
 }
 
-Roe<std::optional<Thread>> InMemoryDeliveryStore::GetThread(const std::string& thread_id) const {
+Roe<std::optional<Thread>> InMemoryConversationStore::GetThread(const std::string& thread_id) const {
   std::lock_guard lock(mutex_);
   auto thread = threads_.find(thread_id);
   if (thread == threads_.end()) {
@@ -156,12 +158,12 @@ Roe<std::optional<Thread>> InMemoryDeliveryStore::GetThread(const std::string& t
   return std::optional<Thread>(thread->second);
 }
 
-Roe<Thread> InMemoryDeliveryStore::UpsertThread(const Thread& thread) {
+Roe<Thread> InMemoryConversationStore::UpsertThread(const Thread& thread) {
   std::lock_guard lock(mutex_);
   return UpsertThreadLocked(thread);
 }
 
-Roe<bool> InMemoryDeliveryStore::DeleteThread(const std::string& thread_id) {
+Roe<bool> InMemoryConversationStore::DeleteThread(const std::string& thread_id) {
   std::lock_guard lock(mutex_);
   RememberRemovedLocked(thread_id);
   const bool existed = threads_.erase(thread_id) > 0;
@@ -171,14 +173,14 @@ Roe<bool> InMemoryDeliveryStore::DeleteThread(const std::string& thread_id) {
   return existed;
 }
 
-Roe<std::optional<Thread>> InMemoryDeliveryStore::FindDirectThread(const DirectChatTarget& target) const {
+Roe<std::optional<Thread>> InMemoryConversationStore::FindDirectThread(const DirectChatTarget& target) const {
   std::lock_guard lock(mutex_);
   return FindDirectThreadLocked(target);
 }
 
-Roe<Thread> InMemoryDeliveryStore::FindOrCreateDirectThread(const DirectChatTarget& target,
-                                                            const std::string& participant_contact_id,
-                                                            const std::string& title) {
+Roe<Thread> InMemoryConversationStore::FindOrCreateDirectThread(const DirectChatTarget& target,
+                                                                const std::string& participant_contact_id,
+                                                                const std::string& title) {
   std::lock_guard lock(mutex_);
   if (std::optional<Thread> existing = FindDirectThreadLocked(target)) {
     Thread thread = *existing;
@@ -223,7 +225,7 @@ Roe<Thread> InMemoryDeliveryStore::FindOrCreateDirectThread(const DirectChatTarg
   return saved;
 }
 
-Roe<std::optional<Thread>> InMemoryDeliveryStore::FindGroupThread(const std::string& group_id) const {
+Roe<std::optional<Thread>> InMemoryConversationStore::FindGroupThread(const std::string& group_id) const {
   std::lock_guard lock(mutex_);
   for (const auto& [id, thread] : threads_) {
     if (thread.kind == ThreadKind::Group && thread.group_id == group_id) {
@@ -233,8 +235,8 @@ Roe<std::optional<Thread>> InMemoryDeliveryStore::FindGroupThread(const std::str
   return std::optional<Thread>();
 }
 
-Roe<Thread> InMemoryDeliveryStore::FindOrCreateGroupThread(const std::string& group_id, const std::string& title,
-                                                           const std::vector<std::string>& participant_contact_ids) {
+Roe<Thread> InMemoryConversationStore::FindOrCreateGroupThread(
+    const std::string& group_id, const std::string& title, const std::vector<std::string>& participant_contact_ids) {
   if (auto existing = FindGroupThread(group_id); existing && *existing) {
     return **existing;
   }
@@ -253,15 +255,15 @@ Roe<Thread> InMemoryDeliveryStore::FindOrCreateGroupThread(const std::string& gr
   return saved;
 }
 
-Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetMessages(const std::string& thread_id) const {
+Roe<std::vector<ThreadMessage>> InMemoryConversationStore::GetMessages(const std::string& thread_id) const {
   std::lock_guard lock(mutex_);
   auto rows = messages_.find(thread_id);
   return rows == messages_.end() ? std::vector<ThreadMessage>{} : rows->second;
 }
 
-Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetMessagesPage(const std::string& thread_id,
-                                                                       std::optional<int64_t> before_display_order,
-                                                                       size_t limit) const {
+Roe<std::vector<ThreadMessage>> InMemoryConversationStore::GetMessagesPage(const std::string& thread_id,
+                                                                           std::optional<int64_t> before_display_order,
+                                                                           size_t limit) const {
   std::lock_guard lock(mutex_);
   std::vector<ThreadMessage> page;
   auto rows = messages_.find(thread_id);
@@ -278,13 +280,13 @@ Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetMessagesPage(const std
   return page;
 }
 
-Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetMessagesForContext(const std::string& thread_id,
-                                                                             const ContextBudget& /*budget*/) const {
+Roe<std::vector<ThreadMessage>> InMemoryConversationStore::GetMessagesForContext(
+    const std::string& thread_id, const ContextBudget& /*budget*/) const {
   return GetMessages(thread_id);
 }
 
-Roe<int64_t> InMemoryDeliveryStore::CountContextEligibleMessagesAfter(const std::string& thread_id,
-                                                                      int64_t after_display_order) const {
+Roe<int64_t> InMemoryConversationStore::CountContextEligibleMessagesAfter(const std::string& thread_id,
+                                                                          int64_t after_display_order) const {
   auto after = GetContextEligibleMessagesAfter(thread_id, after_display_order);
   if (!after) {
     return after.error();
@@ -292,8 +294,8 @@ Roe<int64_t> InMemoryDeliveryStore::CountContextEligibleMessagesAfter(const std:
   return static_cast<int64_t>(after->size());
 }
 
-Roe<int64_t> InMemoryDeliveryStore::CountAnnotationsForTarget(const std::string& thread_id,
-                                                              const std::string& target_message_id) const {
+Roe<int64_t> InMemoryConversationStore::CountAnnotationsForTarget(const std::string& thread_id,
+                                                                  const std::string& target_message_id) const {
   auto annotations = GetAnnotationsForTarget(thread_id, target_message_id);
   if (!annotations) {
     return annotations.error();
@@ -301,7 +303,7 @@ Roe<int64_t> InMemoryDeliveryStore::CountAnnotationsForTarget(const std::string&
   return static_cast<int64_t>(annotations->size());
 }
 
-Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetContextEligibleMessagesAfter(
+Roe<std::vector<ThreadMessage>> InMemoryConversationStore::GetContextEligibleMessagesAfter(
     const std::string& thread_id, int64_t after_display_order) const {
   std::lock_guard lock(mutex_);
   std::vector<ThreadMessage> out;
@@ -315,17 +317,17 @@ Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetContextEligibleMessage
   return out;
 }
 
-Roe<ThreadMessage> InMemoryDeliveryStore::AppendMessage(const ThreadMessage& message) {
+Roe<ThreadMessage> InMemoryConversationStore::AppendMessage(const ThreadMessage& message) {
   std::lock_guard lock(mutex_);
   return AppendMessageLocked(message);
 }
 
-Roe<bool> InMemoryDeliveryStore::UpdateMessage(const ThreadMessage& message) {
+Roe<bool> InMemoryConversationStore::UpdateMessage(const ThreadMessage& message) {
   std::lock_guard lock(mutex_);
   return UpdateMessageLocked(message);
 }
 
-Roe<ThreadMessage> InMemoryDeliveryStore::UpsertMessage(const ThreadMessage& message) {
+Roe<ThreadMessage> InMemoryConversationStore::UpsertMessage(const ThreadMessage& message) {
   std::lock_guard lock(mutex_);
   if (UpdateMessageLocked(message)) {
     return message;
@@ -333,7 +335,7 @@ Roe<ThreadMessage> InMemoryDeliveryStore::UpsertMessage(const ThreadMessage& mes
   return AppendMessageLocked(message);
 }
 
-bool InMemoryDeliveryStore::UpdateMessageLocked(const ThreadMessage& message) {
+bool InMemoryConversationStore::UpdateMessageLocked(const ThreadMessage& message) {
   auto rows = messages_.find(message.thread_id);
   if (rows == messages_.end()) {
     return false;
@@ -358,7 +360,7 @@ bool InMemoryDeliveryStore::UpdateMessageLocked(const ThreadMessage& message) {
   return false;
 }
 
-Roe<bool> InMemoryDeliveryStore::HasMessageId(const std::string& thread_id, const std::string& message_id) const {
+Roe<bool> InMemoryConversationStore::HasMessageId(const std::string& thread_id, const std::string& message_id) const {
   std::lock_guard lock(mutex_);
   if (auto rows = messages_.find(thread_id); rows != messages_.end()) {
     for (const ThreadMessage& row : rows->second) {
@@ -370,17 +372,17 @@ Roe<bool> InMemoryDeliveryStore::HasMessageId(const std::string& thread_id, cons
   return false;
 }
 
-Roe<bool> InMemoryDeliveryStore::WasMessageRemoved(const std::string& sender, const std::string& message_id) const {
+Roe<bool> InMemoryConversationStore::WasMessageRemoved(const std::string& sender, const std::string& message_id) const {
   std::lock_guard lock(mutex_);
   return removed_.count({sender, message_id}) > 0;
 }
 
-void InMemoryDeliveryStore::ForgetRemovedIds() {
+void InMemoryConversationStore::ForgetRemovedIds() {
   std::lock_guard lock(mutex_);
   removed_.clear();
 }
 
-void InMemoryDeliveryStore::RememberRemovedLocked(const std::string& thread_id) {
+void InMemoryConversationStore::RememberRemovedLocked(const std::string& thread_id) {
   const auto thread = threads_.find(thread_id);
   if (thread == threads_.end()) {
     return;
@@ -397,7 +399,7 @@ void InMemoryDeliveryStore::RememberRemovedLocked(const std::string& thread_id) 
   }
 }
 
-Roe<void> InMemoryDeliveryStore::ClearMessages(const std::string& thread_id, const ClearMessagesOptions& options) {
+Roe<void> InMemoryConversationStore::ClearMessages(const std::string& thread_id, const ClearMessagesOptions& options) {
   std::lock_guard lock(mutex_);
   RememberRemovedLocked(thread_id);
   messages_.erase(thread_id);
@@ -408,7 +410,7 @@ Roe<void> InMemoryDeliveryStore::ClearMessages(const std::string& thread_id, con
   return {};
 }
 
-Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::ExportMessagesUpTo(
+Roe<std::vector<ThreadMessage>> InMemoryConversationStore::ExportMessagesUpTo(
     const std::string& thread_id, const std::optional<std::string>& max_message_id) const {
   auto messages = GetMessages(thread_id);
   if (!messages) {
@@ -426,7 +428,7 @@ Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::ExportMessagesUpTo(
   return exported;
 }
 
-Roe<std::optional<ConversationSummary>> InMemoryDeliveryStore::GetThreadMemory(const std::string& thread_id) const {
+Roe<std::optional<ConversationSummary>> InMemoryConversationStore::GetThreadMemory(const std::string& thread_id) const {
   std::lock_guard lock(mutex_);
   auto summary = memory_.find(thread_id);
   if (summary == memory_.end()) {
@@ -435,19 +437,19 @@ Roe<std::optional<ConversationSummary>> InMemoryDeliveryStore::GetThreadMemory(c
   return std::optional<ConversationSummary>(summary->second);
 }
 
-Roe<void> InMemoryDeliveryStore::SetThreadMemory(const std::string& thread_id, const ConversationSummary& summary) {
+Roe<void> InMemoryConversationStore::SetThreadMemory(const std::string& thread_id, const ConversationSummary& summary) {
   std::lock_guard lock(mutex_);
   memory_[thread_id] = summary;
   return {};
 }
 
-Roe<void> InMemoryDeliveryStore::ClearThreadMemory(const std::string& thread_id) {
+Roe<void> InMemoryConversationStore::ClearThreadMemory(const std::string& thread_id) {
   std::lock_guard lock(mutex_);
   memory_.erase(thread_id);
   return {};
 }
 
-Roe<uint64_t> InMemoryDeliveryStore::AllocateSenderSeq(const std::string& thread_id) {
+Roe<uint64_t> InMemoryConversationStore::AllocateSenderSeq(const std::string& thread_id) {
   std::lock_guard lock(mutex_);
   if (threads_.find(thread_id) == threads_.end()) {
     return Error("Thread not found");
@@ -459,7 +461,7 @@ Roe<uint64_t> InMemoryDeliveryStore::AllocateSenderSeq(const std::string& thread
   return numbering->next_outgoing_seq++;
 }
 
-Roe<uint32_t> InMemoryDeliveryStore::GetChatTargetSessionEpoch(const std::string& thread_id) const {
+Roe<uint32_t> InMemoryConversationStore::GetChatTargetSessionEpoch(const std::string& thread_id) const {
   std::lock_guard lock(mutex_);
   if (threads_.find(thread_id) == threads_.end()) {
     return Error("Thread not found");
@@ -471,8 +473,8 @@ Roe<uint32_t> InMemoryDeliveryStore::GetChatTargetSessionEpoch(const std::string
   return numbering->session_epoch;
 }
 
-Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetMessagesBySeqRange(const std::string& thread_id,
-                                                                             const SeqRangeQuery& query) const {
+Roe<std::vector<ThreadMessage>> InMemoryConversationStore::GetMessagesBySeqRange(const std::string& thread_id,
+                                                                                 const SeqRangeQuery& query) const {
   auto messages = GetMessages(thread_id);
   if (!messages) {
     return messages.error();
@@ -500,26 +502,26 @@ Roe<std::vector<ThreadMessage>> InMemoryDeliveryStore::GetMessagesBySeqRange(con
   return out;
 }
 
-Roe<PeerSyncState> InMemoryDeliveryStore::GetPeerSyncState(const std::string& thread_id, uint32_t session_epoch,
-                                                           const std::string& sender_device) const {
+Roe<PeerSyncState> InMemoryConversationStore::GetPeerSyncState(const std::string& thread_id, uint32_t session_epoch,
+                                                               const std::string& sender_device) const {
   std::lock_guard lock(mutex_);
   auto state = sync_.find({thread_id, session_epoch, sender_device});
   return state == sync_.end() ? PeerSyncState{} : state->second;
 }
 
-Roe<void> InMemoryDeliveryStore::SetPeerSyncState(const std::string& thread_id, uint32_t session_epoch,
-                                                  const PeerSyncState& state, const std::string& sender_device) {
+Roe<void> InMemoryConversationStore::SetPeerSyncState(const std::string& thread_id, uint32_t session_epoch,
+                                                      const PeerSyncState& state, const std::string& sender_device) {
   std::lock_guard lock(mutex_);
   sync_[{thread_id, session_epoch, sender_device}] = state;
   return {};
 }
 
-Roe<void> InMemoryDeliveryStore::CancelOldEpochPending(const std::string& /*thread_id*/,
-                                                       uint32_t /*old_session_epoch*/) {
+Roe<void> InMemoryConversationStore::CancelOldEpochPending(const std::string& /*thread_id*/,
+                                                           uint32_t /*old_session_epoch*/) {
   return {}; // no outbox here
 }
 
-Roe<bool> InMemoryDeliveryStore::RemoveUnsentMessage(const std::string& thread_id, const std::string& message_id) {
+Roe<bool> InMemoryConversationStore::RemoveUnsentMessage(const std::string& thread_id, const std::string& message_id) {
   std::lock_guard lock(mutex_);
   auto rows = messages_.find(thread_id);
   if (rows == messages_.end()) {
@@ -541,7 +543,7 @@ Roe<bool> InMemoryDeliveryStore::RemoveUnsentMessage(const std::string& thread_i
   return true;
 }
 
-Roe<void> InMemoryDeliveryStore::AdoptChatTargetEpoch(const std::string& thread_id, uint32_t new_session_epoch) {
+Roe<void> InMemoryConversationStore::AdoptChatTargetEpoch(const std::string& thread_id, uint32_t new_session_epoch) {
   std::lock_guard lock(mutex_);
   Numbering* numbering = NumberingLocked(thread_id);
   if (!numbering) {
@@ -551,10 +553,10 @@ Roe<void> InMemoryDeliveryStore::AdoptChatTargetEpoch(const std::string& thread_
   return {};
 }
 
-Roe<ThreadMessage> InMemoryDeliveryStore::AppendMessageWithPassiveEpochAdopt(const ThreadMessage& message,
-                                                                             uint32_t /*old_session_epoch*/,
-                                                                             uint32_t new_session_epoch,
-                                                                             const PeerSyncState& new_sync_state) {
+Roe<ThreadMessage> InMemoryConversationStore::AppendMessageWithPassiveEpochAdopt(const ThreadMessage& message,
+                                                                                 uint32_t /*old_session_epoch*/,
+                                                                                 uint32_t new_session_epoch,
+                                                                                 const PeerSyncState& new_sync_state) {
   std::lock_guard lock(mutex_);
   if (Numbering* numbering = NumberingLocked(message.thread_id)) {
     numbering->session_epoch = new_session_epoch;
@@ -563,7 +565,7 @@ Roe<ThreadMessage> InMemoryDeliveryStore::AppendMessageWithPassiveEpochAdopt(con
   return AppendMessageLocked(message);
 }
 
-Roe<uint32_t> InMemoryDeliveryStore::BumpLocalChatTargetEpoch(const std::string& thread_id) {
+Roe<uint32_t> InMemoryConversationStore::BumpLocalChatTargetEpoch(const std::string& thread_id) {
   std::lock_guard lock(mutex_);
   Numbering* numbering = NumberingLocked(thread_id);
   if (!numbering) {
@@ -572,7 +574,7 @@ Roe<uint32_t> InMemoryDeliveryStore::BumpLocalChatTargetEpoch(const std::string&
   return ++numbering->session_epoch;
 }
 
-Roe<void> InMemoryDeliveryStore::ReconcileOutbox() {
+Roe<void> InMemoryConversationStore::ReconcileOutbox() {
   std::lock_guard lock(mutex_);
   // As SQLite's: a row whose message is gone or no longer pending leaves; a pending direct or group message missing one
   // gets it.
@@ -602,12 +604,12 @@ Roe<void> InMemoryDeliveryStore::ReconcileOutbox() {
   return {};
 }
 
-Roe<std::vector<std::pair<std::string, std::string>>> InMemoryDeliveryStore::ListPendingOutbox() const {
+Roe<std::vector<std::pair<std::string, std::string>>> InMemoryConversationStore::ListPendingOutbox() const {
   std::lock_guard lock(mutex_);
   return outbox_;
 }
 
-Roe<std::optional<PeerSessionRecord>> InMemoryDeliveryStore::Load(const PeerSessionKey& key) const {
+Roe<std::optional<PeerSessionRecord>> InMemoryConversationStore::Load(const PeerSessionKey& key) const {
   std::lock_guard lock(mutex_);
   if (!key.peer_device.empty()) {
     auto device = devices_.find(DeviceKeyOf(key));
@@ -616,7 +618,7 @@ Roe<std::optional<PeerSessionRecord>> InMemoryDeliveryStore::Load(const PeerSess
     }
     return std::optional<PeerSessionRecord>(device->second.session);
   }
-  const ChatTargetRow* row = const_cast<InMemoryDeliveryStore*>(this)->TargetLocked(TargetOf(key));
+  const ChatTargetRow* row = const_cast<InMemoryConversationStore*>(this)->TargetLocked(TargetOf(key));
   if (!row) {
     return std::optional<PeerSessionRecord>();
   }
@@ -627,7 +629,7 @@ Roe<std::optional<PeerSessionRecord>> InMemoryDeliveryStore::Load(const PeerSess
   return std::optional<PeerSessionRecord>(record);
 }
 
-Roe<std::vector<PeerSessionRecord>> InMemoryDeliveryStore::List() const {
+Roe<std::vector<PeerSessionRecord>> InMemoryConversationStore::List() const {
   std::lock_guard lock(mutex_);
   std::vector<PeerSessionRecord> out;
   for (const ChatTargetRow& row : targets_) {
@@ -645,7 +647,7 @@ Roe<std::vector<PeerSessionRecord>> InMemoryDeliveryStore::List() const {
   return out;
 }
 
-Roe<void> InMemoryDeliveryStore::Save(const PeerSessionRecord& record) {
+Roe<void> InMemoryConversationStore::Save(const PeerSessionRecord& record) {
   std::lock_guard lock(mutex_);
   if (!record.key.peer_device.empty()) {
     DeviceSessionRow& device = devices_[DeviceKeyOf(record.key)];
@@ -667,7 +669,7 @@ Roe<void> InMemoryDeliveryStore::Save(const PeerSessionRecord& record) {
   return {};
 }
 
-Roe<uint64_t> InMemoryDeliveryStore::AllocateSenderSeq(const PeerSessionKey& key) {
+Roe<uint64_t> InMemoryConversationStore::AllocateSenderSeq(const PeerSessionKey& key) {
   if (key.peer_device.empty()) {
     return Error("AllocateSenderSeq: a device-pair session only (the account's numbering is the thread's)");
   }
@@ -679,29 +681,29 @@ Roe<uint64_t> InMemoryDeliveryStore::AllocateSenderSeq(const PeerSessionKey& key
   return device->second.next_outgoing_seq++;
 }
 
-void InMemoryDeliveryStore::SetGroupTarget(const std::string& group_id, const std::string& thread_id,
-                                           uint32_t session_epoch, uint64_t next_outgoing_seq) {
+void InMemoryConversationStore::SetGroupTarget(const std::string& group_id, const std::string& thread_id,
+                                               uint32_t session_epoch, uint64_t next_outgoing_seq) {
   std::lock_guard lock(mutex_);
   groups_[group_id] = GroupTargetRow{thread_id, Numbering{session_epoch, next_outgoing_seq}};
 }
 
-void InMemoryDeliveryStore::ClearGroupTarget(const std::string& group_id) {
+void InMemoryConversationStore::ClearGroupTarget(const std::string& group_id) {
   std::lock_guard lock(mutex_);
   groups_.erase(group_id);
 }
 
-void InMemoryDeliveryStore::ClearGroupTargetsOfThread(const std::string& thread_id) {
+void InMemoryConversationStore::ClearGroupTargetsOfThread(const std::string& thread_id) {
   std::lock_guard lock(mutex_);
   std::erase_if(groups_, [&](const auto& entry) { return entry.second.thread_id == thread_id; });
 }
 
-std::optional<std::string> InMemoryDeliveryStore::GroupTargetThread(const std::string& group_id) const {
+std::optional<std::string> InMemoryConversationStore::GroupTargetThread(const std::string& group_id) const {
   std::lock_guard lock(mutex_);
   auto group = groups_.find(group_id);
   return group == groups_.end() ? std::nullopt : std::optional<std::string>(group->second.thread_id);
 }
 
-Roe<uint64_t> InMemoryDeliveryStore::AllocateGroupSeq(const std::string& group_id) {
+Roe<uint64_t> InMemoryConversationStore::AllocateGroupSeq(const std::string& group_id) {
   std::lock_guard lock(mutex_);
   auto group = groups_.find(group_id);
   if (group == groups_.end()) {
@@ -710,7 +712,7 @@ Roe<uint64_t> InMemoryDeliveryStore::AllocateGroupSeq(const std::string& group_i
   return group->second.numbering.next_outgoing_seq++;
 }
 
-Roe<uint32_t> InMemoryDeliveryStore::GroupEpoch(const std::string& group_id) const {
+Roe<uint32_t> InMemoryConversationStore::GroupEpoch(const std::string& group_id) const {
   std::lock_guard lock(mutex_);
   auto group = groups_.find(group_id);
   if (group == groups_.end()) {
@@ -719,7 +721,7 @@ Roe<uint32_t> InMemoryDeliveryStore::GroupEpoch(const std::string& group_id) con
   return group->second.numbering.session_epoch;
 }
 
-Roe<void> InMemoryDeliveryStore::SetGroupEpoch(const std::string& group_id, uint32_t session_epoch) {
+Roe<void> InMemoryConversationStore::SetGroupEpoch(const std::string& group_id, uint32_t session_epoch) {
   std::lock_guard lock(mutex_);
   auto group = groups_.find(group_id);
   if (group != groups_.end()) {

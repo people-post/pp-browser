@@ -7,7 +7,8 @@
 #include "lib/delivery/AutoKeyEstablishment.h"
 #include "foundation/crypto/MlDsa.h"
 #include "lib/delivery/RelayWirePayload.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/delivery/AutoKeyEstablishment.h"
 #include "foundation/crypto/MlDsa.h"
@@ -286,7 +287,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   test::TestAccount local;
   InMemoryGroupRosterStore roster_store;
   InMemoryPeerSessions psk_store;
@@ -486,7 +487,7 @@ TEST(MessagingCrossCuttingTest, E2ePublicIngestUsesEncryptedAutoKeyPath) {
 TEST(MessagingCrossCuttingTest, ChatTargetRoutingFindsDirectThread) {
   const std::filesystem::path data_dir = std::filesystem::temp_directory_path() / "pp_browser_cross_cutting_routing";
   std::filesystem::remove_all(data_dir);
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   ASSERT_TRUE(store.SetDek(TestDek()));
 
   DirectChatTarget target;

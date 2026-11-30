@@ -1,7 +1,7 @@
 // DEV/PLAN-call-stranger-declined.md (c): one grey local line per caller for calls "who can call me" dropped.
 #include "feature/product/MakeCallFunctionalPorts.h"
 
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/PeerThreadLogic.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "common/chat/ThreadChannel.h"
@@ -44,7 +44,7 @@ protected:
     return detail ? static_cast<int64_t>(detail->getNonNegInt("count").value_or(0)) : -1;
   }
 
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   std::string thread_id_;
 };
 
@@ -147,7 +147,7 @@ TEST_F(BlockedCallLineTest, AnUnreadableStoredLineStartsOverAtOne) {
   for (const std::string& payload :
        {std::string("not json"), std::string(R"({"control_type":"call_blocked","detail":"{}"})"),
         std::string(R"({"control_type":"call_blocked","detail":"{bad"})")}) {
-    InMemoryDeliveryStore store;
+    InMemoryConversationStore store;
     auto thread = ResolveDirectThreadForPeer(store, kCaller, "", "");
     ASSERT_TRUE(thread);
     ThreadMessage broken;

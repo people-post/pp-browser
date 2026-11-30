@@ -166,6 +166,10 @@
   lifecycle, the mesh; #864, #867, #870, #871), 2d what was left (the Brief LLM token's renewal and the mesh helpers only
   the app uses to `feature/product`, the session binds the secrets, messaging's API names no calls, the reachability
   callback's race fixed).
+- **CR029 move 3 started (2026-11-30):** 3a, the `conversation` capability above delivery and pricing, below messaging
+  and calls: the thread model and its ports (`common/thread`) and its store in memory (`InMemoryConversationStore`)
+  moved; delivery keeps its carriers in `common/chat` and reaches the threads through `IMessageRows` and `IChatTargets`.
+  Next 3b membership, 3c thread-bound keys and admission, 3d the receive pipeline, 3e calls' resolution.
 
 ## Defaults taken (owners may revisit)
 

@@ -8,7 +8,7 @@
 #include "common/tests/TeardownLikeTheApp.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/AiImageRef.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/AttachmentPlatform.h"
@@ -198,7 +198,7 @@ protected:
   std::shared_ptr<CasStore> content_;
   std::unique_ptr<AttachmentSuppressionStore> suppression_;
   std::unique_ptr<AttachmentFetchWorkflow> workflow_;
-  InMemoryDeliveryStore threads_;
+  InMemoryConversationStore threads_;
   ScriptedHttpServer server_;
   std::mutex mutex_;
   std::map<std::string, std::string> bodies_;

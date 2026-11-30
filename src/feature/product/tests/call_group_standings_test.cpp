@@ -1,6 +1,6 @@
 #include "feature/product/CallGroupStandings.h"
 
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 
 #include <gtest/gtest.h>
@@ -42,7 +42,7 @@ GroupRosterMember Member(const std::string& identity, const MemberRole role) {
 // V062: the standing read from the roster store — none for a group not held here (a guest's device), a non-member for
 // someone the held roster does not list, nobody in a dissolved group.
 TEST(CallGroupStandingsTest, FromTheRosterThisDeviceHolds) {
-  InMemoryDeliveryStore threads;
+  InMemoryConversationStore threads;
   InMemoryGroupRosterStore rosters(threads);
   GroupMetadata metadata;
   metadata.group_id = "group:1";

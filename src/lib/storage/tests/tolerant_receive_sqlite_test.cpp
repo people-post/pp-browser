@@ -10,7 +10,7 @@
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/messaging/tests/TestAccount.h"
@@ -120,7 +120,7 @@ protected:
 
   std::filesystem::path data_dir_;
   std::unique_ptr<SqliteThreadStore> store_;
-  InMemoryDeliveryStore side_; // the pair's session and the (unused) roster
+  InMemoryConversationStore side_; // the pair's session and the (unused) roster
   InMemoryPeerSessions psk_store_{side_};
   InMemoryGroupRosterStore roster_store_{side_};
   test::TestAccount local_ = test::TestAccount::Make();

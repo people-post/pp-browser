@@ -6,7 +6,7 @@
 
 namespace pbr {
 
-InMemoryGroupRosterStore::InMemoryGroupRosterStore(InMemoryDeliveryStore& threads) : threads_(threads) {
+InMemoryGroupRosterStore::InMemoryGroupRosterStore(InMemoryConversationStore& threads) : threads_(threads) {
   // Where groups are kept, group events in a direct chat are not the chat's to show (as the app's storage).
   threads_.SetHiddenInDirectThread(&GroupMembershipCodec::IsHiddenInDirectThread);
 }

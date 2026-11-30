@@ -5,7 +5,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "mesh/testing/mesh_test_harness.h"
 #include "lib/people/IdentityStore.h"
 
@@ -42,7 +42,7 @@ public:
       : data_dir(std::filesystem::temp_directory_path() /
                  ("pp_browser_amp_history_" + suffix + "_" + util::GenerateUuid())) {
     std::filesystem::remove_all(data_dir);
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     identity = std::make_unique<IdentityStore>(data_dir.string(), "test");
     psk_store = std::make_unique<InMemoryPeerSessions>(*store);
     if (!identity->SetDek(TestDek()) || !psk_store->SetDek(TestDek()) || !store->SetDek(TestDek())) {
@@ -108,7 +108,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<IdentityStore> identity;
   std::unique_ptr<InMemoryPeerSessions> psk_store;
   Thread thread;

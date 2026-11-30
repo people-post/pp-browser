@@ -11,8 +11,8 @@
 
 // The records delivery carries (CR020): a message row, keyed by its thread's local id (D056), which delivery
 // numbers, seals, sends and marks; its delivery state and transport; and a direct chat's target, the peer and the
-// channel its session is under. The thread itself (common/thread/ThreadRecordTypes.h) is not delivery's: CR029 move 3
-// gives it to the conversation.
+// channel its session is under. The thread itself is the conversation's (common/thread/ThreadRecordTypes.h, CR029
+// move 3).
 
 namespace pbr {
 

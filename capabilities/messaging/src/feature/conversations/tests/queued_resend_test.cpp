@@ -28,7 +28,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/CardKeys.h"
 #include "lib/messaging/CopyAsk.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
@@ -69,7 +69,7 @@ ByteVector TestDek(const uint8_t seed) {
 struct Side {
   explicit Side(const uint8_t seed, std::optional<test::TestAccount> account = std::nullopt) {
     keys = account ? std::move(*account) : test::TestAccount::Make();
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     EXPECT_TRUE(store->SetDek(TestDek(seed)) && store->ListThreads());
     roster = std::make_unique<InMemoryGroupRosterStore>(*store);
     psk = std::make_unique<InMemoryPeerSessions>(*store);
@@ -155,7 +155,7 @@ struct Side {
 
   test::TestAccount keys;
   std::map<std::string, AccountCard> cards;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<InMemoryGroupRosterStore> roster;
   std::unique_ptr<InMemoryPeerSessions> psk;
   std::unique_ptr<RelayReceivePipeline> pipeline;
@@ -293,7 +293,7 @@ TEST(QueuedResendRulesTest, WhatIsSentAgainAsItself) {
 // After a restart: what was still queued goes again (once), what has waited too long is given up, and nothing else is
 // touched — a row the old app marked failed stays as it is (no migration).
 TEST(QueuedResendRulesTest, AfterARestartTheQueuedRowsGoAgainOnce) {
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   ASSERT_TRUE(store.SetDek(TestDek(1)));
   Thread chat;
   chat.id = "t1";
@@ -505,7 +505,7 @@ protected:
   }
 
   std::filesystem::path dir_;
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   IdentityStore identity_;
   InMemoryPeerSessions psk_;
   InMemoryGroupRosterStore roster_;
@@ -652,7 +652,7 @@ TEST_F(StoredResendTest, ADevicePairHoleIsAskedAboutOnEveryLaterMessageAndNeverC
   // Carol, a peer whose card we keep, writes to this device in her pair with it.
   test::TestAccount carol = test::TestAccount::Make();
   ASSERT_TRUE(keys_.AddAccountCard(carol.DeviceCard(), util::NowUnixMs(), "test"));
-  InMemoryDeliveryStore carol_store;
+  InMemoryConversationStore carol_store;
   ASSERT_TRUE(carol_store.SetDek(TestDek(9)));
   InMemoryPeerSessions carol_psk(carol_store);
   ASSERT_TRUE(carol_psk.SetDek(TestDek(9)));
@@ -746,7 +746,7 @@ TEST(StrangerHoldTest, AHeldLineHoldsOnlyWhileItsProbeIsQueued) {
 
 const Error kStrangerQuota = AppError::Auth(Err::Auth::StrangerQuota, "stranger_quota_exceeded");
 
-size_t HeldLines(InMemoryDeliveryStore& store, const std::string& thread_id) {
+size_t HeldLines(InMemoryConversationStore& store, const std::string& thread_id) {
   auto rows = store.GetMessagesPage(thread_id, std::nullopt, 1000);
   size_t count = 0;
   for (const ThreadMessage& row : rows ? *rows : std::vector<ThreadMessage>{}) {
