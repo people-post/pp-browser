@@ -1,8 +1,7 @@
 # conversation — capability docs
 
 The audience layer messaging and calls share ([CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
-move 3): the conversation a message or a call belongs to, its timeline, its members and, in later steps, its keys and
-who may enter it. Step 3a brought the thread model and its store ports: the thread (`Thread`, `ThreadKind`), the
+move 3): the conversation a message or a call belongs to, its timeline, its members, its keys and who may enter it. Step 3a brought the thread model and its store ports: the thread (`Thread`, `ThreadKind`), the
 catalog (`IThreadCatalog`: a direct thread per communicating identity and channel, a group's thread), the transcript
 (`IThreadTranscript`: the rows, their pages and context, removed ids), the thread's memory (`IThreadMemory`,
 `ConversationSummary`), its sync (`IThreadSync`: the peer's numbering and receive state, the epoch moves, the durable
@@ -32,6 +31,25 @@ group ended elsewhere — which the conversations hub fills over its delivery or
 stores in memory (`InMemoryGroupStores`: rosters and invite links) are for tests. Messaging keeps a group's chat: the
 pairwise copies (`GroupE2ePayloadCodec`, G008, G011), mentions, and the receive pipeline's membership step (3d).
 
+Step 3c brought the thread-bound key state and admission. The keys (`lib/conversation`), on delivery's pairwise
+sessions: a private chat's PSK generated, imported, verified, rotated and its bundle exported
+([E011](../../../projects/e2e-message-crypto/DECISIONS.md#e011--psk-establishment-ux-private-manual-public-automated-e021), E020:
+`PskSessionCoordinator`, from delivery), a public 1:1 chat's device lock and auto-rekey
+([E027](../../../projects/e2e-message-crypto/DECISIONS.md#e027--public-11-device-lock-rekey-auto-rotate_psk-only-when-both-sides-are-device-bound):
+`PublicPskLockCoordinator`, from delivery), the epoch-only bump of Start new secure chat and the compromised chat's
+pause (D014, D038: `EpochBumpCoordinator`, from messaging). They work on the thread's key state through
+`IThreadKeyState` (`common/thread`): the session the thread is under (`GetThreadChatTarget`, `ThreadChatTarget`) and
+its epoch moved with the key (`CancelOldEpochPending`, `AdoptChatTargetEpoch`, `BumpLocalChatTargetEpoch`), over
+delivery's `IChatTargets`; `IThreadSync` extends it and the app's thread store fills it, the keys themselves staying in
+`chat_targets` (E008, D084) through delivery's `IPeerSessionStore`. Admission (`feature/conversation`): who gets a
+relay grant (`RelayGrantPeers`, multi-relay MR005: contacts not blocked and the members of our groups; the grants
+themselves are delivery's `RelayGrantCoordinator`, which the hub feeds from it) and a 1:1 chat held while its
+recipient has not added us (`StrangerHold`, B236). The invite policy's gate came in 3b (`GroupInviteGate`); the
+preferences the hub projects (`HubPolicyPrefs`: attachment downloads, live-session invites, the group invite policy)
+stay messaging's with their users. Messaging's delivery orchestrator keeps the key actions as forwards onto these
+(sending is messaging's), and its receive pipeline applies an inbound rotate through `PublicPskLockCoordinator` (3d).
+Initiation pricing and payment promises are pricing's, below the conversation.
+
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
 [D079](../../../projects/chat-storage-and-memory/DECISIONS.md#d079--local-contact-vs-communicating-identity-identity-keyed-chattargetkey)),
@@ -42,9 +60,9 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 ([D017](../../../projects/chat-storage-and-memory/DECISIONS.md#d017--durable-outbox-from-thread-store)).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
-(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, `pp_lib_conversation`;
-its stores in memory, `pp_lib_conversation_testing`, tests only), [`src/feature/conversation/`](../src/feature/conversation/)
-(the membership workflows, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
+(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership and the thread-bound
+keys, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
+[`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
 **Below it:** delivery, pricing, content, net, people and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
@@ -54,13 +72,11 @@ direct chat's target (`DirectChatTarget`), the tiers, the peer-direct history an
 watermarks (`common/chat/`) — and keeps the pairwise sessions, device pairs included (multi-device
 [M024](../../../projects/multi-device-account/DECISIONS.md#m024--the-control-lane-goes-per-device-a-calls-media-key-rides-the-copy): the control lane uses them). It reaches the threads
 through two narrow ports of its own that the conversation's ports extend: `IMessageRows` (a send's row, its outcome's
-mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a thread's peer and channel, a send's
-numbering, the session epoch kept in step with the key; `IThreadSync` extends it, `IThreadStore` answers the peer and
-channel from its catalog). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
+mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a send's numbering: the sender seq and
+the session epoch; `IThreadKeyState` extends it). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
 account.
 
-**Not here yet** (CR029 move 3's next steps): thread-bound key state — `PskSessionCoordinator`, `PublicPskLockCoordinator`, key epochs, stranger hold —
-and admission (3c, delivery's and messaging's, pricing's); the receive pipeline's conversation steps (3d, messaging's
+**Not here yet** (CR029 move 3's next steps): the receive pipeline's conversation steps (3d, messaging's
 `RelayReceivePipeline`, delivery's `E2eIngestClassifier`); calls' thread resolution and peer-direct blob
 authorization (3e). History sync (D058, D060) stays messaging's for now.
 
@@ -68,7 +84,7 @@ authorization (3e). History sync (D058, D060) stays messaging's for now.
 
 - Contracts: [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (the membership controls, the owner-signed roster, the member check, invites and links)
 - Vectors: pp-specs `vectors/group_roster_vectors.json` (at the tag `cmake/PpPins.cmake` pins; [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md))
-- Projects: [chat-storage-and-memory](../../../projects/chat-storage-and-memory/), [group-chat](../../../projects/group-chat/) (its decisions G004–G023), [capability-repos](../../../projects/capability-repos/)
+- Projects: [chat-storage-and-memory](../../../projects/chat-storage-and-memory/), [group-chat](../../../projects/group-chat/) (its decisions G004–G023), [e2e-message-crypto](../../../projects/e2e-message-crypto/) (the thread-bound keys), [multi-relay](../../../projects/multi-relay/) (relay grants), [capability-repos](../../../projects/capability-repos/)
 - Decisions: [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 3: its own capability),
   [CR020](../../../projects/capability-repos/DECISIONS.md#cr020--secure-delivery-below-messaging-and-realtime) (delivery below it, amended by move 3),
   [CR024](../../../projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database) (ports here, SQL in the app; peer sessions and threads share rows);

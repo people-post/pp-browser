@@ -897,3 +897,20 @@ sender's roster) left messaging's copy codec, which stays messaging's. Its workf
 sends, our cards, the inbox's notice of a group ended elsewhere), which the hub fills over the delivery orchestrator.
 Messaging keeps a group's chat — its copies (`GroupE2ePayloadCodec`), mentions, the receive pipeline's membership step
 (3d) — and the hub. No behaviour, wire or stored-data change.
+
+**Move 3, step 3c done (2026-11-30):** the thread-bound key state and admission are the conversation's. Its lib
+(`lib/conversation`): `PskSessionCoordinator` (a private chat's PSK generated, imported, verified, rotated and its
+bundle exported; E011, E020) and `PublicPskLockCoordinator` (a public 1:1 chat's device lock and auto-rekey; E027), from
+delivery, and `EpochBumpCoordinator` (Start new secure chat's epoch bump, the compromised chat's pause; D014, D038),
+from messaging. They work on a thread through a conversation port, `IThreadKeyState` (`common/thread`: the session the
+thread is under, its epoch cancelled, adopted or bumped with the key), which extends delivery's `IChatTargets`;
+`IChatTargets` keeps only a send's numbering (`AllocateSenderSeq`, `GetChatTargetSessionEpoch`) and lost
+`GetThreadChatTarget`, `CancelOldEpochPending`, `AdoptChatTargetEpoch` and `ThreadChatTarget`, which no delivery code
+used after the move; `IThreadSync` extends the new port, and the app's thread store fills it as before. The pairwise
+sessions and what the control lane and the payload codec use stay delivery's (`IPeerSessionStore`, `PeerSessionKey`,
+the PSK, rotate and bundle codecs, `SessionKeyDeriver`, `CanonicalAad`, `AutoKeyEstablishment`, the E2E public session
+logic, keys and codec). Admission (`feature/conversation`): `RelayGrantPeers` (who gets a relay grant, MR005; the grants
+stay delivery's `RelayGrantCoordinator`) and `StrangerHold` (B236), from messaging. `HubPolicyPrefs` stays messaging's
+with all its users (the hub, its settings and lifecycle listener, the app's session); initiation pricing and payment
+promises stay pricing's. The delivery orchestrator keeps its key actions as forwards (it sends them); the receive
+pipeline's split is 3d. No behaviour, wire or stored-data change.
