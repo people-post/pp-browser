@@ -172,8 +172,11 @@
   3b, membership: the groups' lib (`lib/conversation`, `pp_lib_conversation`: rosters, statements, changes, the
   member check, permissions, invites, links, `PeerThreadLogic`) and workflows (`feature/conversation`,
   `pp_feature_conversation`: `GroupMembershipWorkflow`, `GroupInviteLinkWorkflow`, `GroupInviteBatch`, sending through
-  `IGroupMembershipMessaging`, which the hub fills) moved from messaging. Next 3c thread-bound keys and admission, 3d the
-  receive pipeline, 3e calls' resolution.
+  `IGroupMembershipMessaging`, which the hub fills) moved from messaging. 3c, thread-bound keys and admission: the key
+  coordinators (`PskSessionCoordinator`, `PublicPskLockCoordinator` from delivery, `EpochBumpCoordinator` from
+  messaging) to `lib/conversation` on a new `IThreadKeyState` port (delivery's `IChatTargets` keeps a send's
+  numbering only), `RelayGrantPeers` and `StrangerHold` to `feature/conversation`. Next 3d the receive pipeline, 3e
+  calls' resolution.
 
 ## Defaults taken (owners may revisit)
 

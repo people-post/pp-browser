@@ -68,7 +68,8 @@ Inventory of what exists in the codebase today for message encryption. Update wh
 |------|----------|
 | E2E crypto (frozen vectors) | `src/foundation/crypto/tests/crypto_vectors_test.cpp` — **7 tests** |
 | PSK bundle codec | `src/foundation/crypto/tests/psk_bundle_codec_test.cpp` — **3 tests** |
-| PSK session coordinator | `capabilities/messaging/src/feature/conversations/tests/psk_session_coordinator_test.cpp` — **1 test** |
+| PSK session coordinator | `capabilities/conversation/src/lib/conversation/tests/psk_session_coordinator_test.cpp` — **1 test** |
+| Public device-lock coordinator (E027) | `capabilities/conversation/src/lib/conversation/tests/public_psk_lock_coordinator_test.cpp` — **6 tests** |
 | Relay encrypt/decrypt + pipeline | `capabilities/messaging/src/feature/conversations/tests/e2e_relay_crypto_test.cpp` — **2 tests** |
 | Chat sync (encrypted envelopes) | `capabilities/messaging/src/feature/conversations/tests/chat_sync_test.cpp` — **13 tests** |
 | Cross-cutting ingest | `capabilities/messaging/src/feature/conversations/tests/messaging_cross_cutting_test.cpp` — **6 tests** |
