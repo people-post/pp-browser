@@ -29,7 +29,7 @@ leaves, the statement, roles and the preset, dissolving, the member check, the l
 `IGroupMembershipMessaging` — a direct message, the control lane, our own devices, our cards, the inbox's notice of a
 group ended elsewhere — which the conversations hub fills over its delivery orchestrator; the hub owns them. Its group
 stores in memory (`InMemoryGroupStores`: rosters and invite links) are for tests. Messaging keeps a group's chat: the
-pairwise copies (`GroupE2ePayloadCodec`, G008, G011), mentions, and the receive pipeline's membership step (3d).
+pairwise copies (`GroupE2ePayloadCodec`, G008, G011) and mentions; the receive pipeline's membership step came in 3d.
 
 Step 3c brought the thread-bound key state and admission. The keys (`lib/conversation`), on delivery's pairwise
 sessions: a private chat's PSK generated, imported, verified, rotated and its bundle exported
@@ -54,7 +54,15 @@ Step 3d splits the receive pipeline. Its first part brought the ingest classifie
 delivery; D013, D020, D046): a received message's place in its thread's numbering — duplicate, bootstrap, contiguous,
 gap, late fill, backfill, a new epoch, or a compromise in a private chat — and the thread's sync state after it, over
 pp-cpp-crypto's `ReplayWindow`. Messaging's `RelayReceivePipeline` calls it, and the app's storage tests run it over
-SQLite.
+SQLite. Then, once the sender check had gone down to delivery (`InboundSender`), the membership step
+(`InboundMembership`, from messaging's receive pipeline): a received membership control — an invite and its answers,
+a join bundle (G019), a signed change (G018), the owner's statement (G012), a transfer, a removal (G020), a rename, a
+role or preset (G017), a dissolve (G016) — applied to the group's roster and its chat's lines, over the thread store,
+the rosters, the sender check's kept cards and card hooks (a change's signer) and the invite gate; what it leaves the
+caller to show and send (`MembershipOutcome`, which the pipeline's outcome extends); a group copy's roster state (the
+catch-up, G018 item 5) and the groups a copy's sender shares with us (G018 item 7). The pipeline owns one and calls it
+on the direct and group paths, out of order too. What the hub then has the membership workflow send
+(`FollowUpMembershipAfterIngest`, `feature/conversation`) moved with it.
 
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
@@ -67,8 +75,8 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
 (`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, the thread-bound
-keys and the ingest classifier, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
-[`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
+keys, the ingest classifier and the membership step, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
+[`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows, their follow-up after a received control, and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
 **Below it:** delivery, pricing, content, net, people and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
@@ -83,7 +91,7 @@ the session epoch; `IThreadKeyState` extends it). Messaging and calls build on i
 account.
 
 **Not here yet** (CR029 move 3's next steps): the rest of the receive pipeline's conversation steps (3d, messaging's
-`RelayReceivePipeline`); calls' thread resolution and peer-direct blob authorization (3e). History sync (D058, D060) stays messaging's for now.
+`RelayReceivePipeline`: the timeline, the direct and group bodies); calls' thread resolution and peer-direct blob authorization (3e). History sync (D058, D060) stays messaging's for now.
 
 ## Docs about it
 
