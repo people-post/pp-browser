@@ -4,6 +4,7 @@
 // while the main thread waited for the io lock: a deadlock the iOS watchdog killed.
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
+#include "domain/attachments/AttachmentContent.h"
 #include "domain/attachments/AttachmentFetch.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 
@@ -489,6 +490,97 @@ TEST_F(FetchThreadsTest, WithoutARuntimeAFetchEndsNotReadyUnlessTheTestSwitchRun
   ASSERT_TRUE(result.has_value());
   EXPECT_TRUE(*result) << "fetched from the server inline";
   EXPECT_EQ(Gets("pic"), 1u);
+}
+
+// --- A profile reset while a download runs (review of #879, point 1; pp-cpp-common TeardownEpoch). ---
+
+// The peer is asked for a tapped file, then a profile reset runs (the gate closes and reopens: a new teardown epoch).
+// The transfer belongs to the run before: it no longer holds the queue, so a file tapped after the reset is fetched.
+// Its late end stores nothing.
+TEST_F(FetchThreadsTest, ATransferOfTheRunBeforeAResetDoesNotHoldTheQueue) {
+  ContentRef before;
+  ContentRef after;
+  Bytes before_cipher;
+  Bytes after_cipher;
+  const ThreadMessage before_message = Message("before", &before, &before_cipher);
+  const ThreadMessage after_message = Message("after", &after, &after_cipher);
+  workflow_.EnqueueFromMessage("t1", before_message, /*force=*/true);
+  PeerAnswer before_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(before_answer);
+
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(5)));
+  AppRuntime::ReopenAfterTeardown();
+  workflow_.EnqueueFromMessage("t1", after_message, /*force=*/true);
+  PeerAnswer after_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(after_answer) << "the queue was held by the transfer of the run before";
+  after_answer(after_cipher);
+  ASSERT_TRUE(Becomes(after, State::Ready));
+
+  before_answer(before_cipher); // its end comes after all
+  ASSERT_TRUE(WaitFor([&] { return HasLine(FetchMetrics().Lines(), " source=peer ", " result=cancelled "); }));
+  EXPECT_FALSE(AttachmentBlobExists(*content_, before.content_hash)) << "nothing of the run before is stored";
+  EXPECT_NE(StateOf(before), State::Ready);
+}
+
+// The same transfer's end comes after the reset but before anything looked at the workflow again: it stores nothing,
+// and the file can be downloaded again at once (no wait for a cancelled transfer's bound: its end has come).
+TEST_F(FetchThreadsTest, AnEndOfTheRunBeforeAResetStoresNothingAndHoldsNothing) {
+  ContentRef fields;
+  Bytes cipher;
+  const ThreadMessage message = Message("pic", &fields, &cipher);
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true);
+  PeerAnswer old_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(old_answer);
+
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(5)));
+  AppRuntime::ReopenAfterTeardown();
+  old_answer(cipher);
+  ASSERT_TRUE(WaitFor([&] { return HasLine(FetchMetrics().Lines(), " source=peer ", " result=cancelled "); }));
+  EXPECT_FALSE(AttachmentBlobExists(*content_, fields.content_hash)) << "nothing of the run before is stored";
+
+  workflow_.EnqueueFromMessage("t1", message, /*force=*/true); // a tap on Download in the new run
+  PeerAnswer new_answer = peer_.TakeAnswer();
+  ASSERT_TRUE(new_answer) << "asked again at once";
+  new_answer(cipher);
+  ASSERT_TRUE(Becomes(fields, State::Ready));
+}
+
+// A drain step still queued when a reset closes the gate never runs (it is of the epoch before). The drain is not
+// left taken by it: the next download after the reset starts, and the one queued with that step too.
+TEST_F(FetchThreadsTest, ADrainStepDroppedByAResetDoesNotStopTheQueue) {
+  std::promise<void> release;
+  const std::shared_future<void> gate = release.get_future().share();
+  std::atomic<int> held{0};
+  for (size_t i = 0; i < WorkerPool::kDefaultThreadCount; ++i) {
+    ASSERT_TRUE(AppRuntime::PostWorkerNormal([&held, gate] {
+      ++held;
+      gate.wait();
+    }));
+  }
+  ASSERT_TRUE(WaitFor([&] { return held.load() == static_cast<int>(WorkerPool::kDefaultThreadCount); }));
+  ContentRef first;
+  ContentRef second;
+  Bytes first_cipher;
+  Bytes second_cipher;
+  const ThreadMessage first_message = Message("first", &first, &first_cipher);
+  const ThreadMessage second_message = Message("second", &second, &second_cipher);
+  workflow_.EnqueueFromMessage("t1", first_message, /*force=*/true); // its drain step waits for a worker
+
+  bool drained = true;
+  std::thread([&] { drained = AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(50)); }).join();
+  EXPECT_FALSE(drained) << "the workers were held";
+  release.set_value(); // the queued drain step is skipped: the gate is closed
+  AppRuntime::ReopenAfterTeardown();
+
+  workflow_.EnqueueFromMessage("t1", second_message, /*force=*/true);
+  PeerAnswer answer = peer_.TakeAnswer();
+  ASSERT_TRUE(answer) << "the drain was left taken by the dropped step";
+  answer(first_cipher); // tapped first, started first
+  ASSERT_TRUE(Becomes(first, State::Ready));
+  answer = peer_.TakeAnswer();
+  ASSERT_TRUE(answer);
+  answer(second_cipher);
+  ASSERT_TRUE(Becomes(second, State::Ready));
 }
 
 } // namespace
