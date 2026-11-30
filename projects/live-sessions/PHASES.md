@@ -1,0 +1,111 @@
+# Live sessions — phases
+
+Ordering only; status lives in [CURRENT_STATE.md](CURRENT_STATE.md). Design: [DESIGN.md](DESIGN.md). Each step is its
+own PR, behaviour, wire and stored data unchanged unless the step says otherwise; each runs the simulator's traces
+(from S2), the compose tests and the `capability:live` / `capability:calls` / `capability:broadcast` labels. Sizes are
+rough (lines moved or written), estimated 2026-11-30.
+
+## S0 — The two bug fixes (separate PR, `fix/hop-media-channel`)
+
+Fixes in today's code, before and independent of this design.
+
+- [ ] A guest reattach seals with the session's current ring: the engine's send function reads the channel's live
+      ring, not the one its first attach captured (`CallHopMediaChannel::MakeSendFn`, `CallHopPath::StartGuestReattach`).
+- [ ] The hop sender no longer races the relay's teardown: the send path reaches the relay client through a handle
+      the owner closes before `SetMediaRelayDeps` replaces it, not through a reference to `CallHopService::relay_deps_`.
+- [ ] Cleartext branches fail closed: no key → the frame is dropped and counted, both directions (B003, V004).
+
+**Pinned:** `call_hop_media_channel_test`: a reattach then a rotation seals under the new epoch; a send after the
+relay deps change is a counted drop; no key, no frame in or out. **Risk:** low; a dropped frame where cleartext went
+before shows as silence, which is the right failure. **Size:** S (≈150 lines with tests).
+
+## S1 — This design accepted
+
+- [ ] Hongwei reviews DESIGN and DECISIONS; open questions answered or defaults taken.
+- [ ] LS001–LS006 accepted (or amended); the Status lines in [DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)
+      change in the same PR; capability-repos' P5 follow-up points here.
+
+**Pinned:** nothing in code. **Risk:** the design misses a path behaviour — S2's traces are where it shows.
+**Size:** docs only.
+
+## S2 — The simulator and the pins (LS004)
+
+- [ ] Clocks injected into path code: `CallHopPath` (7 wall reads), `CallHopMediaChannel` (4), `CallDirectPath` (3)
+      take a `pp::adp::Clock`; no behaviour change.
+- [ ] `pp_live_testing`: the manual clock and owner, `SimNet` (links with delay / loss / reorder / down, addresses),
+      `SimRelay` (quote, refuse, full, forward, session drop, gone), the pair transport with NAT matrices, the engine
+      port's 40 ms sender (DESIGN § The fake-network simulator).
+- [ ] Scenarios, as golden traces against today's classes: pair connect (direct / punched / circuit), link drop and
+      quiet rebind (K011), re-anchor after an address change (K012–K014), relayed standby and its failover (K003,
+      K013), TX-only escalation, Pair → Hop at the third join (V050), relay full and the one re-pick, guest reattach
+      with a rotation in between (bug 1), mesh rewire while sending (bug 2), V067 quiet / gone / shut out / asleep,
+      V068 hold; broadcaster relay loss and re-attach, viewer re-admission; broadcast never migrates or rotates.
+- [ ] Byte pins for every path signal's JSON (`call_sfu_attach`, `call_sfu_attach_failed`, `call_hop_refuse`,
+      `call_media_key`, `call_caps_update`, `call_punch_offer` / `_answer`, `call_connect_give_up`, `call_video_refresh`),
+      a sealed hop frame and a sealed pair frame for fixed inputs, the call-media control codec's messages; the
+      timing constants (V067, V068, guest reattach, K008, broadcast's loss budget).
+
+**Pinned:** this step is the pinning. **Risk:** traces too tight (they fail on harmless reorderings) or too loose (they
+miss what matters); keep them at the level of events up and frames delivered, not logs. **Size:** L (≈2000 test lines).
+
+## S3 — Legs and the data plane in live
+
+- [ ] `feature/live` in the gate, the standalone table and the owner-runner lint (no runner).
+- [ ] A neutral engine port (the packet type in media's headless common layer; the app adapts `MediaEngine`), and
+      `LiveEngineHandle` from `CallEngine`.
+- [ ] `LiveSession` with the key ring per session, participants by role, liveness (`ParticipantLivenessWatch`,
+      `PublisherFrameFreshness` to `lib/live`); `lib/live/LiveSession.h` becomes `LiveRole.h` (open question 2).
+- [ ] `LiveFrameChannel` (from `CallHopMediaChannel`) on published views and closable send ports (DESIGN § Threads).
+- [ ] `LiveRelaySeat` (attach, reattach, subscriptions, publisher announce mechanism, loss watch from `CallHopPath`) and
+      `LivePairLeg` (`CallMediaConnectCoordinator`, `CallConnectDiag`, the pair parts of `CallDirectPath`).
+- [ ] `LiveDevice`: the doorway (`CallMediaDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
+      calls (LS006). Calls' paths call these; their decisions stay where they are.
+
+**Pinned:** S2's traces equal; the moved tests (`call_hop_media_channel_test`, `call_media_test`,
+`live_call_media_test`, `call_media_connect_coordinator_test`) green under `capability:live`. **Risk:** the hop state
+splits along the wrong line (V047's mistake): only what DESIGN's table moves, moves. **Size:** L (≈3000 lines moved).
+
+## S4 — The path manager behind `ILivePolicy`
+
+- [ ] `LivePathManager`: standby, upgrade, re-anchor, TX-only escalation, attach wait, the migrate flight, relay
+      move, the reattach loop, give-up — from `CallDirectPath` and `CallHopPath`, each choice asked of `ILivePolicy`.
+- [ ] The quote gate (`InitiationPricing`) and relay candidates (`CallHopRanking`) behind `ILivePolicy`; calls fills it.
+
+**Pinned:** S2's traces equal; the pure planners' tests unchanged. **Risk:** a choice that was implicit in a path (a
+backoff, an "only for N ≥ 3") becomes a policy default that differs; every such constant is pinned in S2.
+**Size:** L (≈2500 lines moved).
+
+## S5 — Calls' paths shrink to policy
+
+- [ ] `CallHopPath` → calls' hop policy: who picks (V054), the planned hop (V050), guest hints and refusal (V029),
+      ejection, and the `call_*` mapping as calls' `ILiveSignals`; `CallDirectPath` → failed-open Retry and the
+      offerer's key resend answering `KeyNeeded`. `CallMedia` keeps the call → session map and V050's decide-on-accept.
+- [ ] Live reports `LiveErrorCode`s; the `call.*` words move to calls / the app (`CallMediaErrorText`'s copy check goes).
+- [ ] LS003's renames in one mechanical PR (types, files, the `common/media/` and `domain/call_media/` paths); a
+      `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless.
+- [ ] CALLS.md, THREADING.md and live's docs README updated to the new homes.
+
+**Pinned:** S2's traces and byte pins; the compose tests. **Risk:** low per change, wide in files; renames alone in
+their PR. **Size:** M (≈1500 lines changed, plus the rename).
+
+## S6 — Broadcast adopts the engine (after the lab confirms)
+
+- [ ] The lab on real networks (Leo's pp-lab runner, pending): B-HARD-GROUP-CALL-NAT, the COLD phases and
+      B-HARD-BCAST-NAT green on S5's build.
+- [ ] `BroadcasterWorkflow`'s `Sender` and attach loop → a Tree `LiveSession`, `LiveRelaySeat` as Publisher; program,
+      key, tips stay.
+- [ ] `BroadcastViewerWorkflow`'s attach, `FrameSink` and re-admit loop → `LiveRelaySeat` as Subscriber; the ticket
+      and ladder (B007) stay and answer `ILivePolicy::Recovery`'s "ask" with the next relay.
+
+**Pinned:** broadcast's three-node compose test, S2's broadcast traces (no migration, no rotation: B001, B004),
+broadcast's frame context and stream id bytes. **Risk:** broadcast picks up call defaults; its policy is written
+out in full, none inherited. **Size:** M (≈800 lines removed from broadcast).
+
+## S7 — A neutral `live_*` wire (later, optional)
+
+- [ ] Only with an item on the release-compatibility work list ([INVENTORY § 4](../release-compatibility/INVENTORY.md#4-release-1-work-list))
+      and the range rule (RC001): new signals beside `call_*`, gated by caps, read and sent both ways while any
+      supported release lacks them.
+
+**Pinned:** the S2 byte pins stay for `call_*`; new pins for `live_*`. **Risk:** two wires to keep for the range's
+length. **Size:** M, plus the compatibility item.

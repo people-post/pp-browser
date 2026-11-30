@@ -42,7 +42,8 @@ PHASES and in git.
    `ToMediaRelayAttachRequest`, in `domain/call_media`): calls' group attach, the broadcaster's and the viewer's build
    their requests with it, field for field as before (pinned by their workflow tests). **Move 4 is done.**
    Follow-ups (PHASES § P5): the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about
-   8000 lines, behind new ports) with its own design.
+   8000 lines, behind new ports) with its own design — [live-sessions](../live-sessions/README.md) (proposed
+   2026-11-30, awaiting Hongwei's review).
 5. **Next in CR029: move 6, the `publication` capability** (the author feed, announcements scoped to the account,
    audience replies; posts and broadcast on it) — when posts need announcements, not before.
 6. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
