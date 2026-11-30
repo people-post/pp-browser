@@ -4,7 +4,7 @@
 #include "lib/delivery/testing/InMemoryDeliveryStore.h"
 #include "lib/messaging/PeerThreadLogic.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 #include "common/ValueJson.h"
 
 #include <gtest/gtest.h>

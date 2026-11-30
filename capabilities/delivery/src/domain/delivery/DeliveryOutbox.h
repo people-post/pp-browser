@@ -5,7 +5,7 @@
 #include "common/Module.h"
 #include "common/chat/IDirectMessageClient.h"
 #include "common/chat/RelayEnvelope.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "lib/delivery/DeliveryNotice.h"
 
 #include <cstdint>

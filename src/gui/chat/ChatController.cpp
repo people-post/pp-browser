@@ -125,7 +125,7 @@
 #include "common/chat/MessagingJson.h"
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/delivery/SendRelayOptions.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "common/EmojiKey.h"
 #include "gui/shell/DataModelHost.h"

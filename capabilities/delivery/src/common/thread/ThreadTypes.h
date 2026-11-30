@@ -1,5 +1,5 @@
 #pragma once
 
-#include "common/thread/ChatBlobTypes.h"
-#include "common/thread/ChatHistoryTypes.h"
+#include "common/chat/ChatBlobTypes.h"
+#include "common/chat/ChatHistoryTypes.h"
 #include "common/thread/ThreadRecordTypes.h"

@@ -1,6 +1,6 @@
 #include "common/chat/MessagingJson.h"
 
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 #include "common/chat/RelayStreamKey.h"
 #include "common/ValueJson.h"
 #include "crypto/SodiumUtil.h"

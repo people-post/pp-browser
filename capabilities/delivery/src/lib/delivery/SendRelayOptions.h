@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 #include <optional>
 #include <string>

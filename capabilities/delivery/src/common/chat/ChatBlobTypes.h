@@ -2,7 +2,7 @@
 
 #include "common/ExtArea.h"
 #include "common/ProtocolIds.h"
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 
 #include <cstdint>
 #include <optional>

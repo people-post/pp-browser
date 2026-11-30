@@ -2,7 +2,7 @@
 
 #include "common/chat/ChatPayloadTypes.h"
 #include "lib/delivery/TextSpans.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 #include "common/Error.h"
 

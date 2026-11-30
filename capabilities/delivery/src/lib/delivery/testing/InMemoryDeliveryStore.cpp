@@ -4,7 +4,7 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/DeliveryNotice.h"
 #include "lib/delivery/ReactionTypes.h"
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 
 #include <algorithm>
 

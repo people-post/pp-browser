@@ -51,7 +51,7 @@
 #include "common/EmojiKey.h"
 #include "common/chat/RelayStreamKey.h"
 #include "lib/delivery/RelayWirePayload.h"
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 #include "mesh/host/MeshPorts.h"
 #include "lib/people/ContactIdentity.h"
 #include "foundation/runtime/AppLifecycle.h"
