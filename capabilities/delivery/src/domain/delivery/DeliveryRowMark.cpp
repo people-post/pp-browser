@@ -4,7 +4,7 @@
 
 namespace pbr {
 
-RowMarkResult ApplyOutcomeToRow(IThreadTranscript& store, const DeliveryOutcome& outcome, const bool still_under_way) {
+RowMarkResult ApplyOutcomeToRow(IMessageRows& store, const DeliveryOutcome& outcome, const bool still_under_way) {
   RowMarkResult result;
   if (outcome.thread_id.empty() || outcome.message_id.empty()) {
     return result; // the control lane: no row

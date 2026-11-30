@@ -18,11 +18,11 @@ CryptoChannel E2eRelayPayloadCodec::ChannelFromThread(const ThreadChannel channe
   return channel == ThreadChannel::E2ePublic ? CryptoChannel::E2ePublic : CryptoChannel::E2e;
 }
 
-PeerSessionKey E2eRelayPayloadCodec::ChatTargetFromThread(const Thread& thread) {
+PeerSessionKey E2eRelayPayloadCodec::ChatTargetFromThread(const DirectChatTarget& thread_target) {
   PeerSessionKey key;
-  key.peer_identity_kind = thread.peer_identity_kind;
-  key.peer_identity_value = thread.peer_identity_value;
-  key.channel = ChannelFromThread(thread.channel);
+  key.peer_identity_kind = thread_target.peer_identity_kind;
+  key.peer_identity_value = thread_target.peer_identity_value;
+  key.channel = ChannelFromThread(thread_target.channel);
   return key;
 }
 

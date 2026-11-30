@@ -10,7 +10,8 @@ add_library(pp_delivery_common STATIC
   src/common/chat/ChatPayloadTypes.cpp
   src/common/chat/MessagingJson.cpp
   src/common/chat/RelayStreamKey.cpp
-  src/common/chat/SystemControl.cpp)
+  src/common/chat/SystemControl.cpp
+  src/common/thread/ThreadJson.cpp)
 target_include_directories(pp_delivery_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
 target_link_libraries(pp_delivery_common PUBLIC pp_pbr_common pp_content_common)
 pp_browser_apply_warnings(pp_delivery_common)

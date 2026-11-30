@@ -33,7 +33,7 @@ ByteVector TestDek() {
 
 void InstallTestPsk(InMemoryPeerSessions& psk_store, const Thread& thread) {
   PeerSessionRecord record;
-  record.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+  record.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
   record.session_epoch = 1;
   record.master_psk_b64 = Base64Encode(TestMasterPsk());
   record.psk_verified_at = 1;
@@ -89,7 +89,7 @@ TEST(E2eRelayCryptoTest, EncryptDecryptRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(body_hash_again));
   EXPECT_EQ(*body_hash, *body_hash_again);
 
-  const PeerSessionKey target_key = E2eRelayPayloadCodec::ChatTargetFromThread(*thread);
+  const PeerSessionKey target_key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(*thread));
   auto decrypted = E2eRelayPayloadCodec::DecryptEnvelope(envelope, "account:local", target_key, psk_store);
   ASSERT_TRUE(static_cast<bool>(decrypted));
   EXPECT_EQ(decrypted->text, "Hello");

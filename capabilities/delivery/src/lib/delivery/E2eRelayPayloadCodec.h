@@ -3,7 +3,8 @@
 #include "foundation/crypto/CryptoTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
+#include "common/chat/RelayEnvelope.h"
 
 #include "common/Error.h"
 
@@ -35,7 +36,8 @@ struct E2eEncryptResult {
 class E2eRelayPayloadCodec {
 public:
   static CryptoChannel ChannelFromThread(ThreadChannel channel);
-  static PeerSessionKey ChatTargetFromThread(const Thread& thread);
+  /** The session key of a thread's peer and channel (DirectChatTargetOf a thread). */
+  static PeerSessionKey ChatTargetFromThread(const DirectChatTarget& thread_target);
   static bool RequiresEncryption(ThreadChannel channel);
 
   static Roe<std::string> EncryptText(const E2eEncryptParams& params, const ByteVector& master_psk);

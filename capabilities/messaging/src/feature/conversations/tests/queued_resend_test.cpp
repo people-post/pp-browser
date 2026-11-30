@@ -104,7 +104,8 @@ struct Side {
   /** Our message to `peer`, stored as the composer stores it (pending). */
   ThreadMessage Store(const Thread& thread, const std::string& text) {
     auto appended = AppendOutboundMessage(
-        *store, NewOutboundMessage(thread.id, text, SendRelayOptions{}, util::GenerateUuid(), util::NowUnixMs()));
+        *store, *store,
+        NewOutboundMessage(thread.id, text, SendRelayOptions{}, util::GenerateUuid(), util::NowUnixMs()));
     EXPECT_TRUE(appended);
     return *appended;
   }

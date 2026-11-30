@@ -69,7 +69,7 @@ protected:
     ASSERT_TRUE(thread);
     thread_ = *thread;
     PeerSessionRecord record;
-    record.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread_);
+    record.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread_));
     record.session_epoch = 1;
     record.master_psk_b64 = Base64Encode(TestMasterPsk());
     record.psk_verified_at = 1;

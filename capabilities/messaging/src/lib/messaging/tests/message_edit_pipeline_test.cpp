@@ -207,11 +207,11 @@ struct Device {
   Roe<RelayEnvelope> Send(const Thread& thread, const Device& peer, const std::string& text,
                           const SendRelayOptions& options = {}) {
     auto appended = AppendOutboundMessage(
-        *store, NewOutboundMessage(thread.id, text, options, util::GenerateUuid(), util::NowUnixMs()));
+        *store, *store, NewOutboundMessage(thread.id, text, options, util::GenerateUuid(), util::NowUnixMs()));
     if (!appended) {
       return appended.error();
     }
-    auto sealed = SealDirectPayload(*appended, thread, account, options, *psk,
+    auto sealed = SealDirectPayload(*appended, DirectChatTargetOf(thread), account, options, *psk,
                                     [&peer](const PeerSessionKey&) -> Roe<ByteVector> { return peer.keys.kem_public; });
     if (!sealed) {
       return sealed.error();

@@ -6,27 +6,27 @@
 #include "foundation/crypto/HybridKem.h"
 #include "lib/delivery/PskBundleCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "common/Utilities.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {
 
-PublicPskLockCoordinator::PublicPskLockCoordinator(IThreadStore& store, IPeerSessionStore& psk_store)
-    : store_(store), psk_store_(psk_store) {}
+PublicPskLockCoordinator::PublicPskLockCoordinator(IChatTargets& targets, IPeerSessionStore& psk_store)
+    : targets_(targets), psk_store_(psk_store) {}
 
 Roe<PeerSessionKey> PublicPskLockCoordinator::TargetKeyForPublicThread(const std::string& thread_id) const {
-  auto thread = store_.GetThread(thread_id);
+  auto thread = targets_.GetThreadChatTarget(thread_id);
   if (!thread) {
     return thread.error();
   }
   if (!*thread) {
     return Error("Thread not found");
   }
-  if ((*thread)->kind != ThreadKind::Direct || (*thread)->channel != ThreadChannel::E2ePublic) {
+  if (!(*thread)->direct || (*thread)->target.channel != ThreadChannel::E2ePublic) {
     return Error("Device-lock applies to public 1:1 chats only");
   }
-  return E2eRelayPayloadCodec::ChatTargetFromThread(**thread);
+  return E2eRelayPayloadCodec::ChatTargetFromThread((*thread)->target);
 }
 
 Roe<PeerSessionRecord> PublicPskLockCoordinator::LoadRequired(const PeerSessionKey& key) const {
@@ -231,7 +231,7 @@ Roe<void> PublicPskLockCoordinator::Commit(const PublicPskRotatePlan& plan, cons
   if (loaded->last_rotation_id && *loaded->last_rotation_id != plan.detail.rotation_id) {
     return {};
   }
-  if (auto cancelled = store_.CancelOldEpochPending(plan.thread_id, plan.old_epoch); !cancelled) {
+  if (auto cancelled = targets_.CancelOldEpochPending(plan.thread_id, plan.old_epoch); !cancelled) {
     return cancelled.error();
   }
   PeerSessionRecord record = *loaded;
@@ -250,7 +250,7 @@ Roe<void> PublicPskLockCoordinator::Commit(const PublicPskRotatePlan& plan, cons
   if (auto saved = psk_store_.Save(record); !saved) {
     return saved.error();
   }
-  return store_.AdoptChatTargetEpoch(plan.thread_id, plan.detail.new_epoch);
+  return targets_.AdoptChatTargetEpoch(plan.thread_id, plan.detail.new_epoch);
 }
 
 Roe<void> PublicPskLockCoordinator::AbortPrepare(const PublicPskRotatePlan& plan) {
@@ -344,7 +344,7 @@ Roe<PublicKeyScope> PublicPskLockCoordinator::ApplyInbound(const std::string& th
     return PublicKeyScope::LockedOut;
   }
 
-  if (auto cancelled = store_.CancelOldEpochPending(thread_id, record->session_epoch); !cancelled) {
+  if (auto cancelled = targets_.CancelOldEpochPending(thread_id, record->session_epoch); !cancelled) {
     return cancelled.error();
   }
   RetiredPskEntry retired;
@@ -364,7 +364,7 @@ Roe<PublicKeyScope> PublicPskLockCoordinator::ApplyInbound(const std::string& th
   if (auto saved = psk_store_.Save(*record); !saved) {
     return saved.error();
   }
-  if (auto adopted = store_.AdoptChatTargetEpoch(thread_id, detail->new_epoch); !adopted) {
+  if (auto adopted = targets_.AdoptChatTargetEpoch(thread_id, detail->new_epoch); !adopted) {
     return adopted.error();
   }
   return record->key_scope;

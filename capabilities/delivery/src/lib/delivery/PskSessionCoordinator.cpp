@@ -3,26 +3,26 @@
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/PskBundleCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {
 
-PskSessionCoordinator::PskSessionCoordinator(IThreadStore& store, IPeerSessionStore& psk_store)
-    : store_(store), psk_store_(psk_store) {}
+PskSessionCoordinator::PskSessionCoordinator(IChatTargets& targets, IPeerSessionStore& psk_store)
+    : targets_(targets), psk_store_(psk_store) {}
 
 Roe<PeerSessionKey> PskSessionCoordinator::TargetKeyForThread(const std::string& thread_id) const {
-  auto thread = store_.GetThread(thread_id);
+  auto thread = targets_.GetThreadChatTarget(thread_id);
   if (!thread) {
     return thread.error();
   }
   if (!*thread) {
     return Error("Thread not found");
   }
-  if ((*thread)->channel != ThreadChannel::E2e) {
+  if ((*thread)->target.channel != ThreadChannel::E2e) {
     return Error("PSK setup applies to private E2E threads only");
   }
-  return E2eRelayPayloadCodec::ChatTargetFromThread(**thread);
+  return E2eRelayPayloadCodec::ChatTargetFromThread((*thread)->target);
 }
 
 Roe<PskSessionStatus> PskSessionCoordinator::GetStatus(const std::string& thread_id) const {
@@ -31,7 +31,7 @@ Roe<PskSessionStatus> PskSessionCoordinator::GetStatus(const std::string& thread
     return key.error();
   }
   PskSessionStatus status;
-  if (auto epoch = store_.GetChatTargetSessionEpoch(thread_id)) {
+  if (auto epoch = targets_.GetChatTargetSessionEpoch(thread_id)) {
     status.session_epoch = *epoch;
   }
   auto loaded = psk_store_.Load(*key);
@@ -58,7 +58,7 @@ Roe<PskExportView> PskSessionCoordinator::EnsureGenerated(const std::string& thr
   if (auto loaded = psk_store_.Load(*key); loaded && loaded->has_value() && loaded->value().master_psk_b64) {
     return GetExportView(thread_id);
   }
-  auto epoch = store_.GetChatTargetSessionEpoch(thread_id);
+  auto epoch = targets_.GetChatTargetSessionEpoch(thread_id);
   if (!epoch) {
     return epoch.error();
   }
@@ -113,13 +113,13 @@ Roe<std::string> PskSessionCoordinator::ExportBundleJson(const std::string& thre
 
 Roe<void> PskSessionCoordinator::ApplyBundleToThread(const std::string& thread_id, const PeerSessionKey& key,
                                                      const PskBundleV1& bundle) {
-  auto current_epoch = store_.GetChatTargetSessionEpoch(thread_id);
+  auto current_epoch = targets_.GetChatTargetSessionEpoch(thread_id);
   if (!current_epoch) {
     return current_epoch.error();
   }
   if (bundle.active_epoch > *current_epoch) {
     for (uint32_t epoch = *current_epoch; epoch < bundle.active_epoch; ++epoch) {
-      if (auto cancelled = store_.CancelOldEpochPending(thread_id, epoch); !cancelled) {
+      if (auto cancelled = targets_.CancelOldEpochPending(thread_id, epoch); !cancelled) {
         return cancelled.error();
       }
     }
@@ -129,7 +129,7 @@ Roe<void> PskSessionCoordinator::ApplyBundleToThread(const std::string& thread_i
     return imported.error();
   }
   if (bundle.active_epoch != *current_epoch) {
-    if (auto adopted = store_.AdoptChatTargetEpoch(thread_id, bundle.active_epoch); !adopted) {
+    if (auto adopted = targets_.AdoptChatTargetEpoch(thread_id, bundle.active_epoch); !adopted) {
       return adopted.error();
     }
   }
@@ -145,7 +145,7 @@ Roe<void> PskSessionCoordinator::ImportRawBase64(const std::string& thread_id, c
   if (!decoded) {
     return decoded.error();
   }
-  auto epoch = store_.GetChatTargetSessionEpoch(thread_id);
+  auto epoch = targets_.GetChatTargetSessionEpoch(thread_id);
   if (!epoch) {
     return epoch.error();
   }
@@ -193,7 +193,7 @@ Roe<std::string> PskSessionCoordinator::RotatePskAndExportBundle(const std::stri
 
   PeerSessionRecord record = loaded->value();
   const uint32_t old_epoch = record.session_epoch;
-  if (auto cancelled = store_.CancelOldEpochPending(thread_id, old_epoch); !cancelled) {
+  if (auto cancelled = targets_.CancelOldEpochPending(thread_id, old_epoch); !cancelled) {
     return cancelled.error();
   }
 
@@ -214,7 +214,7 @@ Roe<std::string> PskSessionCoordinator::RotatePskAndExportBundle(const std::stri
   if (auto saved = psk_store_.Save(record); !saved) {
     return saved.error();
   }
-  if (auto adopted = store_.AdoptChatTargetEpoch(thread_id, record.session_epoch); !adopted) {
+  if (auto adopted = targets_.AdoptChatTargetEpoch(thread_id, record.session_epoch); !adopted) {
     return adopted.error();
   }
 

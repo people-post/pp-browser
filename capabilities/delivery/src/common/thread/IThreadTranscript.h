@@ -2,6 +2,7 @@
 
 #include "common/Error.h"
 #include "common/ContextBudget.h"
+#include "common/chat/IMessageRows.h"
 #include "common/thread/ThreadRecordTypes.h"
 
 #include <algorithm>
@@ -49,9 +50,9 @@ inline std::string RemovedMessageSenderOfRow(const Thread& thread, const std::st
   return thread.peer_identity_value;
 }
 
-class IThreadTranscript {
+class IThreadTranscript : public IMessageRows {
 public:
-  virtual ~IThreadTranscript() = default;
+  ~IThreadTranscript() override = default;
 
   /** Tests and export only — feature code uses GetMessagesPage / GetMessagesForContext (D057). */
   virtual Roe<std::vector<ThreadMessage>> GetMessages(const std::string& thread_id) const = 0;
@@ -62,11 +63,8 @@ public:
                                                                 const ContextBudget& budget) const = 0;
   virtual Roe<int64_t> CountContextEligibleMessagesAfter(const std::string& thread_id,
                                                          int64_t after_display_order) const = 0;
-  virtual Roe<int64_t> CountAnnotationsForTarget(const std::string& thread_id,
-                                                 const std::string& target_message_id) const = 0;
   virtual Roe<std::vector<ThreadMessage>> GetContextEligibleMessagesAfter(const std::string& thread_id,
                                                                           int64_t after_display_order) const = 0;
-  virtual Roe<ThreadMessage> AppendMessage(const ThreadMessage& message) = 0;
   virtual Roe<bool> UpdateMessage(const ThreadMessage& message) = 0;
   /**
    * Insert, or overwrite the row with the same id (keeps its place in the thread) — for a record one
@@ -80,15 +78,12 @@ public:
     }
     return AppendMessage(message);
   }
-  /**
-   * A send's outcome on one row: its delivery state, and its transport when one is given — nothing else, so a mark
-   * that lands after the row was rewritten (an edit of ours blanked) never brings its old words back.
-   * `unless_delivered`: left alone when the row already shows delivered. false when nothing changed (unknown id, or
-   * delivered under `unless_delivered`). Default (test doubles): GetMessage, then UpdateMessage.
-   */
-  virtual Roe<bool> UpdateMessageDelivery(const std::string& thread_id, const std::string& message_id,
-                                          MessageDelivery delivery, std::optional<MessageTransport> transport,
-                                          bool unless_delivered) {
+  // IMessageRows (delivery's): AppendMessage, CountAnnotationsForTarget; GetMessage, UpdateMessageDelivery and
+  // GetAnnotationsForTarget with the defaults below.
+
+  /** IMessageRows. Default (test doubles): GetMessage, then UpdateMessage. */
+  Roe<bool> UpdateMessageDelivery(const std::string& thread_id, const std::string& message_id, MessageDelivery delivery,
+                                  std::optional<MessageTransport> transport, bool unless_delivered) override {
     auto found = GetMessage(thread_id, message_id);
     if (!found) {
       return found.error();
@@ -104,9 +99,9 @@ public:
     }
     return UpdateMessage(row);
   }
-  /** One message by id (nullopt when unknown). Default: scan the newest page (test doubles). */
-  virtual Roe<std::optional<ThreadMessage>> GetMessage(const std::string& thread_id,
-                                                       const std::string& message_id) const {
+  /** IMessageRows. Default: scan the newest page (test doubles). */
+  Roe<std::optional<ThreadMessage>> GetMessage(const std::string& thread_id,
+                                               const std::string& message_id) const override {
     auto page = GetMessagesPage(thread_id, std::nullopt, 10000);
     if (!page) {
       return page.error();
@@ -137,9 +132,9 @@ public:
     }
     return out;
   }
-  /** Annotation rows aimed at `target_message_id`. Default: scan the newest page (test doubles). */
-  virtual Roe<std::vector<ThreadMessage>> GetAnnotationsForTarget(const std::string& thread_id,
-                                                                  const std::string& target_message_id) const {
+  /** IMessageRows. Default: scan the newest page (test doubles). */
+  Roe<std::vector<ThreadMessage>> GetAnnotationsForTarget(const std::string& thread_id,
+                                                          const std::string& target_message_id) const override {
     auto page = GetMessagesPage(thread_id, std::nullopt, 10000);
     if (!page) {
       return page.error();

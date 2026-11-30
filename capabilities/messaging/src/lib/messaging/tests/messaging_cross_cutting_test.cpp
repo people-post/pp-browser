@@ -86,7 +86,7 @@ public:
 
     if (channel == ThreadChannel::E2e) {
       PeerSessionRecord psk;
-      psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+      psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
       psk.session_epoch = 1;
       psk.master_psk_b64 = Base64Encode(TestMasterPsk());
       psk.psk_verified_at = 1;
@@ -1468,8 +1468,8 @@ TEST(MessagingCrossCuttingTest, AMessageEditedFortyTimesStillTakesReactions) {
   SendRelayOptions ours;
   ours.content_type = ChatContentType::Annotation;
   ours.payload_json = BuildReactionPayloadJson(kAnnotationTypeReaction, "peer-1", "x");
-  EXPECT_TRUE(
-      AppendOutboundMessage(harness.store, NewOutboundMessage(harness.thread.id, "x", ours, "mine-react", kSent)))
+  EXPECT_TRUE(AppendOutboundMessage(harness.store, harness.store,
+                                    NewOutboundMessage(harness.thread.id, "x", ours, "mine-react", kSent)))
       << "our reaction is not refused as too many";
 
   ThreadMessage reaction;
@@ -1491,7 +1491,8 @@ TEST(MessagingCrossCuttingTest, AMessageEditedFortyTimesStillTakesReactions) {
     filler.timestamp = kSent;
     ASSERT_TRUE(harness.store.AppendMessage(filler));
   }
-  auto over = AppendOutboundMessage(harness.store, NewOutboundMessage(harness.thread.id, "x", ours, "over", kSent));
+  auto over = AppendOutboundMessage(harness.store, harness.store,
+                                    NewOutboundMessage(harness.thread.id, "x", ours, "over", kSent));
   ASSERT_FALSE(over);
   EXPECT_EQ(over.error().message, "Too many reactions on this message");
   const RelayReceiveOutcome flood = harness.pipeline.ProcessEnvelope(

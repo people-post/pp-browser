@@ -124,7 +124,7 @@ struct PartyHarness {
     dm_thread = *created;
 
     PeerSessionRecord psk;
-    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(dm_thread);
+    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(dm_thread));
     psk.session_epoch = 1;
     psk.master_psk_b64 = Base64Encode(TestMasterPsk());
     psk.psk_verified_at = 1;

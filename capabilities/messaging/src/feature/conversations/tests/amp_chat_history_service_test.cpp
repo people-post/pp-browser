@@ -70,7 +70,7 @@ public:
     thread = *created;
 
     PeerSessionRecord psk;
-    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+    psk.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
     psk.session_epoch = 1;
     const auto master = HexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
     if (!master) {

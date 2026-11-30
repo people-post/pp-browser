@@ -1,6 +1,9 @@
 #pragma once
 
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/ChatBlobTypes.h"
+#include "common/chat/ChatHistoryTypes.h"
+#include "common/chat/MessageRecordTypes.h"
+#include "common/chat/RelayEnvelope.h"
 #include "common/Error.h"
 #include "common/Value.h"
 
@@ -9,17 +12,11 @@
 
 namespace pbr {
 
-std::string ThreadKindToString(ThreadKind kind);
-ThreadKind ThreadKindFromString(const std::string& value);
-
 std::string MessageDeliveryToString(MessageDelivery delivery);
 MessageDelivery MessageDeliveryFromString(const std::string& value);
 
 std::string MessageTransportToString(MessageTransport transport);
 MessageTransport MessageTransportFromString(const std::string& value);
-
-pp::common::Object ThreadToJson(const Thread& thread);
-Thread ThreadFromJson(const pp::common::Object& json);
 
 pp::common::Object ThreadMessageToJson(const ThreadMessage& message);
 ThreadMessage ThreadMessageFromJson(const pp::common::Object& json);

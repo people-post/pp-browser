@@ -38,6 +38,15 @@ struct Thread {
   bool listed = true;
 };
 
+/** The thread's peer and channel, as delivery keys its session by them (a group's and an AI chat's peer is empty). */
+inline DirectChatTarget DirectChatTargetOf(const Thread& thread) {
+  DirectChatTarget target;
+  target.peer_identity_kind = thread.peer_identity_kind;
+  target.peer_identity_value = thread.peer_identity_value;
+  target.channel = thread.channel;
+  return target;
+}
+
 /**
  * `ThreadMessage::generation` of a message that belongs to an on-device app action (the user's command, the
  * question asked back, the template answer, the list to pick from). Shown in the chat, but never part of the
