@@ -41,6 +41,7 @@
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/delivery/ControlLaneEnvelope.h"
 #include "lib/delivery/EnvelopeSigner.h"
+#include "lib/delivery/InboundCopy.h"
 #include "common/chat/MessagingJson.h"
 #include "common/directory/DirectoryJson.h"
 #include "lib/delivery/ReactionTypes.h"
@@ -76,18 +77,6 @@ Error FailOutbound(IThreadStore& store, ThreadMessage& message, Error error) {
   message.delivery = MessageDelivery::Failed;
   (void)store.UpdateMessage(message);
   return error;
-}
-
-} // namespace
-
-namespace {
-
-DirectChatTarget InboundTargetFromEnvelope(const RelayEnvelope& envelope) {
-  DirectChatTarget target;
-  target.peer_identity_kind = ContactIdKindToString(mesh::ContactIdKind::Account);
-  target.peer_identity_value = envelope.sender_contact_id;
-  target.channel = envelope.route.channel;
-  return target;
 }
 
 } // namespace

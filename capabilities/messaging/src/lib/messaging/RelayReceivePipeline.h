@@ -6,6 +6,7 @@
 #include "common/directory/IContactTrustAccess.h"
 #include "lib/conversation/E2eIngestClassifier.h"
 #include "lib/delivery/IPeerSessionStore.h"
+#include "lib/delivery/InboundSender.h"
 #include "lib/people/AccountCard.h"
 #include "lib/conversation/GroupMembershipCodec.h"
 #include "lib/delivery/DeliveryNotice.h"
@@ -167,40 +168,6 @@ inline constexpr int64_t kControlLaneSignedSkewMs = 60 * 60 * 1000;
  */
 bool ControlLaneFresh(const RelayEnvelope& envelope, int64_t max_age_ms, int64_t now_ms);
 
-/** How a sender's signature check went (RelayReceivePipeline::CheckSignature). */
-struct SenderSignatureCheck {
-  enum class Result {
-    Verified,
-    /** No card kept for the sender, and none riding that speaks for it: nothing to check with yet. */
-    NoCard,
-    /** The card checked with does not list the sending device (a device linked since). */
-    DeviceNotOnCard,
-    /**
-     * Checked with the sending device's key from the card, and the signature does not verify: a forgery or a changed
-     * record.
-     */
-    Mismatch,
-    /**
-     * A newer app's (SIGNED_FORMATS § 1.1): the key or signature names an algorithm this build does not know, or the
-     * signature verified and the extension area holds a critical entry it does not understand. Not acted on.
-     */
-    NeedsUpdate,
-    /** Not checkable at all: no sending device of an account, a malformed signature or key (`error` says). */
-    Invalid,
-  };
-  Result result = Result::Invalid;
-  /** The card checked with (or the one held, when it lacks the device): its issued_at; none with no card. */
-  std::optional<int64_t> card_at;
-  /** That card rode the envelope (newer than any kept); else it is the kept one. */
-  bool card_carried = false;
-  /** A card rode the envelope but did not speak for the sender (not its, not signed, not newer than kept / floor). */
-  bool carried_refused = false;
-  std::string error;
-};
-
-/** An account's newest kept account card — its device list (docs/contracts/ACCOUNT_CARD.md); none when not known. */
-using AccountCardLookup = std::function<std::optional<AccountCard>(const std::string& account_id)>;
-
 /** v6 receive pipeline steps 0–12: an inbound envelope verified, decrypted, applied and stored. */
 class RelayReceivePipeline : public Module {
 public:
@@ -216,43 +183,24 @@ public:
    * on receipt. Not owned; null = no blocking.
    */
   void SetContactTrust(IContactTrustAccess* trust) { contact_trust_ = trust; }
-  /**
-   * A sender's account card that verified the envelope it came with, newer than any kept
-   * (docs/contracts/ACCOUNT_CARD.md): keep it.
-   */
-  void SetOnSenderCard(std::function<void(const AccountCard&)> callback) { on_sender_card_ = std::move(callback); }
-  /**
-   * A verified envelope whose sender says its account card is newer (`sender_card_at`) than the one it was
-   * checked with (M021 d6): `(account, sending device, issued_at)` — the caller fetches the newer card.
-   */
+  /** The sender check's hooks (InboundSender): a carried card to keep, a newer card to fetch, a card to ask for. */
+  void SetOnSenderCard(std::function<void(const AccountCard&)> callback) {
+    sender_.SetOnSenderCard(std::move(callback));
+  }
   void SetOnSenderCardVersion(
       std::function<void(const std::string& account, const std::string& device, int64_t issued_at)> callback) {
-    on_sender_card_version_ = std::move(callback);
+    sender_.SetOnSenderCardVersion(std::move(callback));
   }
-  /**
-   * An envelope that could not be checked: no card kept for its sender, or the sending device not on it, and no
-   * card riding it (lane messages carry ours only when the peer may lack it). `(account, sending device,
-   * issued_at)` from its `sender_card_at` — the caller asks that device for the card. Unverified: rate-limit it.
-   */
   void SetOnUnknownSenderDevice(
       std::function<void(const std::string& account, const std::string& device, int64_t issued_at)> callback) {
-    on_unknown_sender_device_ = std::move(callback);
+    sender_.SetOnUnknownSenderDevice(std::move(callback));
   }
-  /**
-   * An envelope carried an account card for its sender in a newer `card_version` than this app reads (INVENTORY U2):
-   * `(account)` — the sender needs a newer app here, and asking for its card again only brings the same card back.
-   * Called before the unknown-device ask, so the caller can stop that ask (CardAskGate::NoteUnreadable). Unverified
-   * (the card cannot be read): it only marks and backs off.
-   */
+  /** A carried card this app cannot read, and the floor a carried card must reach (InboundSender). */
   void SetOnUnreadableSenderCard(std::function<void(const std::string& account)> callback) {
-    on_unreadable_sender_card_ = std::move(callback);
+    sender_.SetOnUnreadableSenderCard(std::move(callback));
   }
-  /**
-   * The issue time a carried card of an account must reach to speak for it (PeerCards::Floor): a restored
-   * device keeps no cards, only how new the ones it had were. None: 0.
-   */
   void SetAccountCardFloor(std::function<int64_t(const std::string& account_id)> floor) {
-    account_card_floor_ = std::move(floor);
+    sender_.SetAccountCardFloor(std::move(floor));
   }
   /**
    * Another member as the group owner's roster (member_joined) gives them: their card — keep it if it
@@ -325,11 +273,6 @@ private:
   std::function<void(const std::string&, const ThreadMessage&)> on_message_retracted_;
   std::function<void(const std::string&, const ThreadMessage&, const ThreadMessage&)> on_message_edited_;
   std::function<void(const std::string&)> cancel_pending_send_;
-  std::function<void(const AccountCard&)> on_sender_card_;
-  std::function<void(const std::string&, const std::string&, int64_t)> on_sender_card_version_;
-  std::function<void(const std::string&, const std::string&, int64_t)> on_unknown_sender_device_;
-  std::function<void(const std::string&)> on_unreadable_sender_card_;
-  std::function<int64_t(const std::string&)> account_card_floor_;
   std::function<void(const GroupMembershipCodec::MemberJoinedEntry&)> on_roster_member_;
 
   RelayReceiveOutcome ProcessDirectEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
@@ -341,7 +284,7 @@ private:
   RelayReceiveOutcome ProcessControlEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
                                              std::optional<int64_t> held_since_ms = std::nullopt);
   /**
-   * The lane message's sender check (CheckSignature). When it fails, the warning and the `control.unverified` line
+   * The lane message's sender check (InboundSender::Check). When it fails, the warning and the `control.unverified` line
    * say why; one that could not be checked for want of the sender's card is held for it (`held_since_ms`: a replayed
    * one's first hold) — a signature that does not verify is not.
    */
@@ -421,19 +364,6 @@ private:
     }
   };
 
-  /**
-   * Checked with the sending device's key from the sender's account card (M021): the card the envelope
-   * carries when it proves itself and is newer than the one kept, else the kept one. A device the card does
-   * not list is refused.
-   */
-  Roe<bool> VerifySignature(const RelayEnvelope& envelope, const DirectChatTarget& target) const;
-  /** VerifySignature, with why it failed (the card it checked with; a missing card or device apart from a mismatch). */
-  SenderSignatureCheck CheckSignature(const RelayEnvelope& envelope, const DirectChatTarget& target) const;
-  /** Which copy of a message an envelope is, to this device (M021). */
-  enum class CopyTo { ThisDevice, Account, Sibling };
-  CopyTo WhoseCopy(const RelayEnvelope& envelope) const;
-  /** The KEM secret that opens a copy's key_init: this device's for its device pair, the account's for an account copy. */
-  Roe<ByteVector> CopyKemPrivateKey(const RelayEnvelope& envelope) const;
   std::optional<std::string> FindMessageIdAtSeq(const std::string& thread_id, const uint32_t session_epoch,
                                                 const std::string& seq_owner_contact_id, const uint64_t sender_seq,
                                                 const std::string& sender_device) const;
@@ -526,7 +456,8 @@ private:
                                   const ThreadMessage& message);
 
   IThreadStore& store_;
-  AccountCardLookup account_cards_;
+  /** The sender check (its kept cards and card hooks): the control lane's and the chat steps'. */
+  InboundSender sender_;
   IPeerSessionStore& psk_store_;
   LocalKeys local_keys_;
   IGroupRosterStore& group_roster_;
