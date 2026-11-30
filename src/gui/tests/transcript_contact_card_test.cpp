@@ -7,6 +7,7 @@
 #include "feature/conversations/PeerDisplaySources.h"
 #include "gui/chat/TranscriptRml.h"
 #include "common/Utilities.h"
+#include "foundation/i18n/LocalizationService.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 
 #include <filesystem>
@@ -26,7 +27,10 @@ ByteVector TestDek() {
 
 class TranscriptContactCardTest : public ::testing::Test {
 protected:
+  static void SetUpTestSuite() { ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR)); }
+
   void SetUp() override {
+    LocalizationService::Instance().SetPreferredLanguage("en");
     data_dir_ = std::filesystem::temp_directory_path() / ("pp_contact_card_" + util::GenerateUuid());
     std::filesystem::remove_all(data_dir_);
     store_ = std::make_unique<SqliteThreadStore>(data_dir_.string());
@@ -83,10 +87,15 @@ protected:
 
   // Appends a card with exactly `payload_json` as message `id` and returns its rendered RML.
   std::string CardRmlOf(const std::string& id, const std::string& payload_json) {
+    return RowOf(id, payload_json, "account:peer").content_rml.c_str();
+  }
+
+  // The same, the whole row, for a message from `sender`.
+  MessageDisplayRow RowOf(const std::string& id, const std::string& payload_json, const std::string& sender) {
     ThreadMessage message;
     message.id = id;
     message.thread_id = "thread-card";
-    message.sender_contact_id = "account:peer";
+    message.sender_contact_id = sender;
     message.content_type = ChatContentType::ContactCard;
     message.text = "Alice";
     message.payload_json = payload_json;
@@ -94,10 +103,11 @@ protected:
     EXPECT_TRUE(store_->AppendMessage(message));
     for (const MessageDisplayRow& row : RenderTranscript(inbox_->BuildTranscript("thread-card"), inbox_->Facts())) {
       if (std::string(row.message_id.c_str()) == id) {
-        return row.content_rml.c_str();
+        return row;
       }
     }
-    return "<no row>";
+    ADD_FAILURE() << "no row for " << id;
+    return {};
   }
 
   void ExpectNotRendered(const std::string& avatar_url) {
@@ -142,14 +152,53 @@ TEST_F(TranscriptContactCardTest, ACardThatReadsCarriesTheTapToOpenIt) {
   card.display_name = "Alice";
   card.card_json = R"({"account_id":"acct-alice"})";
   const std::string rml = CardRmlOf("card-tap-1", ChatPayloadCodec::ContactCardFieldsToJson(card));
-  EXPECT_NE(rml.find("chat-contact-card\" data-event-click=\"open_contact_card('card-tap-1')\""), std::string::npos)
-      << rml;
+  EXPECT_NE(rml.find("open_contact_card('card-tap-1')"), std::string::npos) << rml;
 }
 
 TEST_F(TranscriptContactCardTest, ACardThatDoesNotReadHasNoTap) {
   const std::string rml = CardRmlOf("card-tap-2", "this is not a card");
   EXPECT_EQ(rml.find("open_contact_card"), std::string::npos) << rml;
   EXPECT_NE(rml.find("Alice"), std::string::npos) << "its text still shows";
+}
+
+std::string AliceCard(const std::string& name) {
+  ChatContactCardFields card;
+  card.display_name = name;
+  card.card_json = R"({"account_id":"account:utr-aljjJtUFbb_SGoGR0JABJ","nickname":"alice-nick"})";
+  return ChatPayloadCodec::ContactCardFieldsToJson(card);
+}
+
+// A compact file-card look: the avatar, the name on one line, "Contact card" under it, and never the account id.
+TEST_F(TranscriptContactCardTest, TheCardShowsTheNameAndCaptionButNeverTheAccountId) {
+  const std::string rml = CardRmlOf("card-look-1", AliceCard("Alice"));
+  EXPECT_EQ(rml.find("utr-"), std::string::npos) << rml;
+  EXPECT_EQ(rml.find("account:"), std::string::npos) << rml;
+  EXPECT_EQ(rml.find("alice-nick"), std::string::npos) << "only the sharer's name is shown";
+  EXPECT_NE(rml.find("chat-file-card chat-contact-card"), std::string::npos) << "the file card's frame";
+  EXPECT_NE(rml.find("<p class=\"chat-file-name chat-contact-name\">Alice</p>"), std::string::npos) << rml;
+  EXPECT_NE(rml.find("<p class=\"chat-file-size\">Contact card</p>"), std::string::npos) << rml;
+  EXPECT_NE(rml.find("chat-contact-avatar avatar-tone-"), std::string::npos) << "the initial on the list's colour";
+  EXPECT_NE(rml.find("<p class=\"chat-contact-avatar-letter\">A</p>"), std::string::npos) << rml;
+  EXPECT_NE(rml.find("chat-attachment-clock"), std::string::npos) << "the time slot sits in the card, as a file card's";
+}
+
+TEST_F(TranscriptContactCardTest, TheNameIsEscaped) {
+  const std::string rml = CardRmlOf("card-look-2", AliceCard("<b>Al</b> & co"));
+  EXPECT_EQ(rml.find("<b>Al"), std::string::npos) << rml;
+  EXPECT_NE(rml.find("&lt;b&gt;Al&lt;/b&gt; &amp; co"), std::string::npos) << rml;
+}
+
+TEST_F(TranscriptContactCardTest, OwnCardsSitOnTheRightAndReceivedOnesOnTheLeft) {
+  const MessageDisplayRow own = RowOf("card-own", AliceCard("Alice"), kLocalSelfContactId);
+  const MessageDisplayRow received = RowOf("card-recv", AliceCard("Alice"), "account:peer");
+  EXPECT_NE(std::string(own.row_class.c_str()).find("message-row-user"), std::string::npos) << own.row_class.c_str();
+  EXPECT_EQ(std::string(received.row_class.c_str()).find("message-row-user"), std::string::npos);
+  // Both carry the file card's classes, which the stylesheet gives the outgoing look and the right alignment under
+  // .message-row-user (and the incoming look elsewhere): there is no side logic of its own in the card.
+  for (const MessageDisplayRow* row : {&own, &received}) {
+    EXPECT_NE(std::string(row->content_rml.c_str()).find("chat-card chat-attachment-card chat-file-card"),
+              std::string::npos);
+  }
 }
 
 } // namespace

@@ -4,6 +4,7 @@
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/chat/AttachCardMenu.h"
 #include "gui/contacts/ContactsController.h"
+#include "lib/ui/PeoplePickerLogic.h"
 
 #include <gtest/gtest.h>
 
@@ -56,10 +57,11 @@ TEST_F(PlusContactCardTest, TheCardEntryHasAnIconThatExists) {
 }
 
 TEST_F(PlusContactCardTest, EveryNewStringIsInBothLanguages) {
-  for (const char* key : {"chat.attach.contact_card", "chat.attach.contact_card.title", "chat.attach.contact_card.send",
-                          "chat.attach.contact_card.limit", "chat.attach.contact_card.none",
-                          "chat.attach.contact_card.sent_n", "chat.attach.contact_card.failed_n", "chat.card.is_me",
-                          "chat.card.invalid", "contacts.member.from_card", "contacts.member.same_name"}) {
+  for (const char* key :
+       {"chat.attach.contact_card", "chat.attach.contact_card.title", "chat.attach.contact_card.send",
+        "chat.attach.contact_card.limit", "chat.attach.contact_card.none", "chat.attach.contact_card.sent_n",
+        "chat.attach.contact_card.failed_n", "chat.card.is_me", "chat.card.invalid", "chat.card.contact_card",
+        "contacts.member.from_card", "contacts.member.same_name"}) {
     for (const char* language : {"en", "zh-Hans"}) {
       LocalizationService::Instance().SetPreferredLanguage(language);
       EXPECT_NE(Tr(key), key) << key << " in " << language;
@@ -105,6 +107,26 @@ TEST(PlusContactCardMenusTest, ThePhoneAndTabletMenusEndWithTheContactCardEntry)
       std::string::npos)
       << "the small menu, before Cancel";
   EXPECT_NE(attach.find("ComputerAttachActions(pick_file(), open_card)"), std::string::npos) << "the computer's menu";
+}
+
+// "Send" of a choose-and-return picker looks off until something is ticked (a bound class: this engine's <button> never
+// takes the :disabled look); the tap is ignored by PeoplePickerController::OnConfirm, whose cta_enabled_ is false then.
+TEST(PlusContactCardPickerTest, SendLooksOffUntilSomeoneIsTicked) {
+  for (const char* view : {"views/people_picker.rml", "views/people_picker_wide.rml"}) {
+    EXPECT_NE(ReadAsset(view).find("data-class-people-picker-cta--off=\"choose_mode && !cta_enabled\""),
+              std::string::npos)
+        << view;
+  }
+  EXPECT_NE(ReadAsset("themes/components.rcss").find(".people-picker-cta--off {\n  opacity: 0.4;"), std::string::npos);
+  EXPECT_EQ(ComputePeoplePickerCta(PeoplePickerMode::ChooseTargets, 0), PeoplePickerCta::Disabled);
+  EXPECT_EQ(ComputePeoplePickerCta(PeoplePickerMode::ChooseTargets, 1), PeoplePickerCta::Send);
+}
+
+TEST_F(PlusContactCardTest, TheCardLinesOfTheMemberPageEndWithAFullStop) {
+  EXPECT_EQ(Tr("contacts.member.from_card").back(), '.');
+  LocalizationService::Instance().SetPreferredLanguage("zh-Hans");
+  EXPECT_NE(Tr("contacts.member.from_card").find("。"), std::string::npos);
+  EXPECT_EQ(Tr("contacts.member.from_card").substr(Tr("contacts.member.from_card").size() - 3), "。");
 }
 
 class CardPageTest : public PlusContactCardTest {

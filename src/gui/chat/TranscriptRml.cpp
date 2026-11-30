@@ -316,34 +316,6 @@ std::string SystemRml(const TranscriptRow& entry, const TranscriptFacts& facts,
   return SystemLineRml(StoredSystemText(message));
 }
 
-std::string ContactCardRml(const ThreadMessage& message) {
-  auto fields = ChatPayloadCodec::DecodeContactCardJson(message.payload_json);
-  const std::string name =
-      fields ? fields->display_name : (message.text.empty() ? Tr("chat.card.contact_fallback") : message.text);
-  // The person's own name and Account ID, from the card (checked before *Add*; shown escaped).
-  std::string nickname;
-  std::string account_id;
-  if (fields) {
-    if (auto card = TryParseObject(fields->card_json)) {
-      nickname = card->getString("nickname").value_or("");
-      account_id = card->getString("account_id").value_or("");
-    }
-  }
-  // A tap opens the person's page (ChatController::OpenContactCard); a card that cannot be read has nothing to open.
-  const std::string tap =
-      fields ? " data-event-click=\"open_contact_card('" + JsArgInAttribute(message.id) + "')\"" : std::string();
-  std::string html = "<div class=\"chat-card chat-contact-card\"" + tap + ">";
-  html += "<h3 class=\"heading-3\">" + StructuredTextParser::EscapeText(name) + "</h3>";
-  if (!nickname.empty() && nickname != name) {
-    html += "<p class=\"text\">" + StructuredTextParser::EscapeText(nickname) + "</p>";
-  }
-  if (!account_id.empty()) {
-    html += "<p class=\"text muted\">" + StructuredTextParser::EscapeText(account_id) + "</p>";
-  }
-  html += "</div>";
-  return html;
-}
-
 std::string CryptoTxRml(const ThreadMessage& message) {
   auto fields = ChatPayloadCodec::DecodeCryptoTxJson(message.payload_json);
   const std::string summary = message.text.empty() ? Tr("chat.card.transaction_fallback") : message.text;
@@ -718,6 +690,52 @@ std::string FileCardClockRml(const ThreadMessage& message, const SendMark mark) 
   return clock.empty() ? std::string("<div class=\"chat-attachment-clock\"></div>") : clock;
 }
 
+/**
+ * A contact card in the transcript, a compact file-card look (same classes, so the sides, the width and the clock follow
+ * the file card): a round avatar on the left (their photo when this device has one, else the initial on the colour the
+ * contact list uses), the name in one line, "Contact card" under it. Never the account id: it is read only to find the
+ * photo and the colour. A tap opens the person's page (ChatController::OpenContactCard); a card that cannot be read has
+ * nothing to open.
+ */
+std::string ContactCardRml(const ThreadMessage& message, const TranscriptFacts& facts, const SendMark mark) {
+  auto fields = ChatPayloadCodec::DecodeContactCardJson(message.payload_json);
+  std::string name =
+      fields ? fields->display_name : (message.text.empty() ? Tr("chat.card.contact_fallback") : message.text);
+  std::string account_id;
+  if (fields) {
+    if (auto card = TryParseObject(fields->card_json)) {
+      account_id = card->getString("account_id").value_or("");
+      if (name.empty()) {
+        name = card->getString("nickname").value_or("");
+      }
+    }
+  }
+  if (name.empty()) {
+    name = Tr("chat.card.contact_fallback");
+  }
+  // The same seed as the contact list and the chat list (the person's account id), so one person keeps one colour.
+  const AvatarGlyph glyph = MakeAvatarGlyph(
+      name, facts.sender_stable_id && !account_id.empty() ? facts.sender_stable_id(account_id) : account_id);
+  const std::string photo = facts.sender_icon && !account_id.empty() ? facts.sender_icon(account_id) : std::string();
+  std::string avatar =
+      "<div class=\"chat-contact-avatar avatar-tone-" + std::to_string(std::clamp(glyph.tone, 0, 7)) + "\">";
+  if (!photo.empty()) {
+    avatar += "<img class=\"avatar-photo chat-contact-avatar-photo\" src=\"" + StructuredTextParser::EscapeText(photo) +
+              "\"/>";
+  } else {
+    avatar += "<p class=\"chat-contact-avatar-letter\">" + StructuredTextParser::EscapeText(glyph.letter) + "</p>";
+  }
+  avatar += "</div>";
+  const std::string tap =
+      fields ? " data-event-click=\"open_contact_card('" + JsArgInAttribute(message.id) + "')\"" : std::string();
+  return "<div class=\"chat-card chat-attachment-card chat-file-card chat-contact-card\"><div class=\"chat-file-row "
+         "chat-contact-row\"" +
+         tap + ">" + avatar + "<div class=\"chat-file-text\"><p class=\"chat-file-name chat-contact-name\">" +
+         StructuredTextParser::EscapeText(name) + "</p><p class=\"chat-file-size\">" +
+         StructuredTextParser::EscapeText(Tr("chat.card.contact_card")) + "</p></div></div>" +
+         FileCardClockRml(message, mark) + "</div>";
+}
+
 std::string AttachmentRml(const ThreadMessage& message, const TranscriptFacts& facts, const SendMark mark) {
   auto fields = ChatPayloadCodec::DecodeAttachmentJson(message.payload_json);
   const std::string label = fields && !fields->filename.empty()
@@ -939,7 +957,7 @@ std::string MessageRml(const TranscriptRow& entry, const TranscriptFacts& facts,
            StructuredTextParser::EscapeText(Tr("chat.message.deleted")) + "</p></div>";
   }
   if (message.content_type == ChatContentType::ContactCard) {
-    return ContactCardRml(message);
+    return ContactCardRml(message, facts, mark);
   }
   if (message.content_type == ChatContentType::CryptoTx) {
     return CryptoTxRml(message);
