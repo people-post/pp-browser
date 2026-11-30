@@ -10864,7 +10864,7 @@ input.checkbox {
 
 .context-menu-panel {
   position: absolute;
-  min-width: 180dp;
+  min-width: 160dp;
   max-width: 100%;
   padding: 4dp;
   border-radius: 8dp;
@@ -13489,14 +13489,16 @@ input.checkbox {
 }
 
 /* A contact card in the transcript: the file card's frame (sides, width, clock) with a round 44dp avatar in place of the
-   type tile, the name on one line and "Contact card" under it. The row is at least 56dp tall: the whole card is the tap. */
+   type tile, the name on one line and "Contact card" under it. The row is at least 56dp tall (48dp + its 8dp top padding; no bottom
+   padding, so the time line sits right under the caption and carries the card's bottom padding): the whole card is the tap. */
 .chat-contact-row {
-  min-height: 56dp;
+  min-height: 48dp;
+  padding-bottom: 0;
 }
 
 .chat-contact-card,
 .shell-chat-overlay .chat-file-card.chat-contact-card {
-  min-width: 180dp;
+  min-width: 160dp;
 }
 
 .chat-contact-avatar {

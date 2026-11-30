@@ -1235,7 +1235,7 @@
 }
 
 .shell-body--wide .chat-file-card.chat-contact-card {
-  min-width: 180dp;
+  min-width: 160dp;
 }
 
 .shell-body--wide .chat-file-card .chat-contact-name {
