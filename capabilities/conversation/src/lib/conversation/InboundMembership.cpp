@@ -267,7 +267,8 @@ void InboundMembership::NoteCopyState(const std::string& group_id, const GroupCo
 Roe<void> InboundMembership::ApplyGroupSettingChanged(const ThreadMessage& message,
                                                       const GroupMembershipControlType kind,
                                                       const std::string& actor_identity,
-                                                      const std::string& local_account) const {
+                                                      const std::string& local_account,
+                                                      MembershipOutcome* outcome) const {
   std::string group_id;
   std::string detail_json;
   std::string display;
@@ -324,7 +325,7 @@ Roe<void> InboundMembership::ApplyGroupSettingChanged(const ThreadMessage& messa
   if (!*kept) {
     return {}; // an older roster than ours: nothing changes, no line
   }
-  FinishView(group_id, applied, local_account, nullptr);
+  FinishView(group_id, applied, local_account, outcome); // a roster without us: we were removed
   auto thread = store_.FindGroupThread(group_id);
   if (thread && *thread) {
     if (auto sys =
@@ -741,7 +742,7 @@ Roe<void> InboundMembership::Apply(ThreadMessage& message, const std::string& ac
   }
 
   if (kind == GroupMembershipControlType::MemberRoleChanged || kind == GroupMembershipControlType::GroupPresetChanged) {
-    return ApplyGroupSettingChanged(message, *kind, actor_identity, local_account);
+    return ApplyGroupSettingChanged(message, *kind, actor_identity, local_account, outcome);
   }
 
   if (kind == GroupMembershipControlType::GroupDissolved) {
