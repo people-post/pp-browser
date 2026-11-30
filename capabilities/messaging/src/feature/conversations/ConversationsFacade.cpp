@@ -1461,14 +1461,6 @@ bool ConversationsFacade::AttachmentOpenNeedsConfirmForMessage(const std::string
   return true;
 }
 
-Roe<void> ConversationsFacade::RenewBriefLlmToken() {
-  return hub_.RenewBriefLlmToken();
-}
-
-void ConversationsFacade::SetOnBriefLlmTokenRenewed(std::function<void()> callback) {
-  hub_.SetOnBriefLlmTokenRenewed(std::move(callback));
-}
-
 mesh::ReachabilitySnapshot ConversationsFacade::Reachability() {
   return hub_.Reachability();
 }

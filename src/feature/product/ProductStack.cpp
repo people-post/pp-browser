@@ -35,6 +35,13 @@ ProductStack::ProductStack()
   // A sound or video shown in the app plays like a voice message: on the loudspeaker, also with the silent switch on
   // (never while a call holds the session).
   SetPlatformOpenFileSoundHooks([] { AudioSession::ActivateForVoicePlayback(); }, [] { AudioSession::ReleaseVoice(); });
+  // The Brief LLM token is renewed while messaging runs, with the profile's identity (the app's AI credential).
+  brief_llm_token_.SetPorts({
+      .stopping = [this]() { return hub_->ShutdownRequested(); },
+      .initialized = [this]() { return hub_->IsInitialized(); },
+      .messaging_ready = [this]() { return hub_->IsMessagingReady(); },
+      .identity = [this]() -> IdentityStore* { return profile_ ? profile_->identity.get() : nullptr; },
+  });
   hub_->SetMeshOwner(&mesh_);
   hub_->SetHost({.mobile = Platform::IsMobile(), .desktop = Platform::IsDesktop()});
   // The hub's backend defaults are set by Bootstrap::Run, after the backend is latched (a constructor runs before it).
@@ -161,6 +168,14 @@ void ProductStack::OnPolicyPrefs(const HubPolicyPrefs& prefs) {
   for (SessionParticipant* participant : Participants()) {
     participant->OnPolicyPrefs(prefs);
   }
+}
+
+void ProductStack::StartSessionTimers() {
+  brief_llm_token_.Start();
+}
+
+void ProductStack::StopSessionTimers() {
+  brief_llm_token_.Stop();
 }
 
 void ProductStack::OnTeardownStarting() {

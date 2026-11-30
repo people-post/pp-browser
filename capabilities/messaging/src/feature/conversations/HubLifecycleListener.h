@@ -47,6 +47,16 @@ public:
   virtual void OnMessagingBuilt() {}
   /** The policy prefs: after a messaging stack is built (its thread, as above) and on every change (Apply: UI). */
   virtual void OnPolicyPrefs(const HubPolicyPrefs& prefs) {}
+  /**
+   * Messaging is up and starts its coordinator timers (EnsureMessagingReady's thread: UI, or the PIN unlock's worker):
+   * the session starts its own among them (the app's: the Brief LLM token's renewal, CR029 move 2d).
+   */
+  virtual void StartSessionTimers() {}
+  /**
+   * Messaging stops its coordinator timers (Shutdown: UI; a discarded bring-up: its thread): the session stops its own.
+   * Also when none was started.
+   */
+  virtual void StopSessionTimers() {}
   /** Shutdown starts: drop callbacks into UI-bound objects (UI). */
   virtual void OnTeardownStarting() {}
   /**
