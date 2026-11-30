@@ -62,7 +62,14 @@ the rosters, the sender check's kept cards and card hooks (a change's signer) an
 caller to show and send (`MembershipOutcome`, which the pipeline's outcome extends); a group copy's roster state (the
 catch-up, G018 item 5) and the groups a copy's sender shares with us (G018 item 7). The pipeline owns one and calls it
 on the direct and group paths, out of order too. What the hub then has the membership workflow send
-(`FollowUpMembershipAfterIngest`, `feature/conversation`) moved with it.
+(`FollowUpMembershipAfterIngest`, `feature/conversation`) moved with it. Then the timeline step
+(`ThreadTimelineIngest`, from messaging's receive pipeline): a chat copy's place in its thread's numbering — the sync
+state of its sender's numbering loaded (a direct copy's by the pair's epoch, M021's device pairs apart; a group
+copy's from scratch when none is held), the classifier run over the replay window it keeps per thread, pair epoch and
+sending device, and one commit: the message stored with the state it leaves (the thread adopting a new epoch), a
+refused message's seq consumed (INVENTORY T5), a private chat latched compromised (D038), a newer app's seq closed
+(T2); with the tail's rule (`thread_timeline::AdvanceContiguous`, from messaging's chat sync, which calls it). The
+pipeline owns one.
 
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
@@ -75,7 +82,7 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
 (`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, the thread-bound
-keys, the ingest classifier and the membership step, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
+keys, the ingest classifier, the membership step and the timeline step, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
 [`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows, their follow-up after a received control, and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
@@ -91,7 +98,7 @@ the session epoch; `IThreadKeyState` extends it). Messaging and calls build on i
 account.
 
 **Not here yet** (CR029 move 3's next steps): the rest of the receive pipeline's conversation steps (3d, messaging's
-`RelayReceivePipeline`: the timeline, the direct and group bodies); calls' thread resolution and peer-direct blob authorization (3e). History sync (D058, D060) stays messaging's for now.
+`RelayReceivePipeline`: the direct and group bodies); calls' thread resolution and peer-direct blob authorization (3e). History sync (D058, D060) stays messaging's for now.
 
 ## Docs about it
 

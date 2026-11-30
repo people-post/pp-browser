@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "lib/messaging/ChatSyncLogic.h"
 #include "lib/messaging/EditMessage.h"
 #include "lib/messaging/SentCopy.h"
 
@@ -123,16 +122,6 @@ ThreadMessage UnreadablePlaceholder(const Error& error) {
   return message;
 }
 
-/**
- * The seq of a refused message closed as empty: a resend is then a late fill (refused or applied again), never a
- * stall, a repair loop or, in a private chat, a compromise.
- */
-void CloseRefusedSeq(PeerSyncState& state, const uint64_t seq) {
-  if (std::find(state.empty_closed_seqs.begin(), state.empty_closed_seqs.end(), seq) == state.empty_closed_seqs.end()) {
-    state.empty_closed_seqs.push_back(seq);
-  }
-}
-
 } // namespace
 
 RelayReceivePipeline::RelayReceivePipeline(IThreadStore& store, AccountCardLookup account_cards,
@@ -144,7 +133,8 @@ RelayReceivePipeline::RelayReceivePipeline(IThreadStore& store, AccountCardLooku
       local_keys_(std::move(local_keys)),
       group_roster_(group_roster),
       public_lock_(store, psk_store),
-      membership_(store, group_roster, sender_, local_keys_, invite_gate) {
+      membership_(store, group_roster, sender_, local_keys_, invite_gate),
+      timeline_(store) {
   redirectLogger("RelayReceivePipeline");
 }
 
@@ -191,12 +181,6 @@ void RelayReceivePipeline::MaybeSuppressInboxChrome(RelayReceiveOutcome& outcome
   }
 }
 
-ReplayWindow& RelayReceivePipeline::ReplayWindowFor(const std::string& thread_id, const uint32_t session_epoch,
-                                                    const std::string& sender) {
-  const ReplayKey key{thread_id, session_epoch, sender};
-  return replay_windows_[key];
-}
-
 Roe<void> RelayReceivePipeline::ValidateInboundPskRotate(const RelayEnvelope& envelope,
                                                          const ThreadMessage& message) const {
   if (!PskRotateCodec::IsPskRotateMessage(message)) {
@@ -237,25 +221,6 @@ Roe<void> RelayReceivePipeline::ApplyInboundPskRotate(const std::string& thread_
     return applied.error();
   }
   return {};
-}
-
-std::optional<std::string> RelayReceivePipeline::FindMessageIdAtSeq(const std::string& thread_id,
-                                                                    const uint32_t session_epoch,
-                                                                    const std::string& seq_owner_contact_id,
-                                                                    const uint64_t sender_seq,
-                                                                    const std::string& sender_device) const {
-  SeqRangeQuery query;
-  query.session_epoch = session_epoch;
-  query.seq_owner_contact_id = seq_owner_contact_id;
-  query.sender_device = sender_device;
-  query.min_sender_seq = sender_seq;
-  query.max_sender_seq = sender_seq;
-  query.limit = 1;
-  auto rows = store_.GetMessagesBySeqRange(thread_id, query);
-  if (!rows || rows->empty()) {
-    return std::nullopt;
-  }
-  return rows->front().id;
 }
 
 bool RelayReceivePipeline::SenderBlocked(const std::string& sender) const {
@@ -1035,54 +1000,23 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
   // Refused only once the seq is classified, so a refused rotate consumes its seq (T5).
   const Roe<void> rotate_checked = ValidateInboundPskRotate(envelope, message);
 
-  PeerSyncState sync_state;
-  uint32_t chat_target_epoch = envelope.session_epoch;
-  if (auto_create) {
-    sync_state = DefaultPeerSyncState();
-  } else if (device_copy) {
-    // The device pair's numbering (M021): its own receive state, from scratch for a pair new to us.
-    chat_target_epoch = epoch_before.value_or(envelope.session_epoch);
-    auto loaded_sync_state = store_.GetPeerSyncState(resolved_thread_id, envelope.session_epoch, numbering);
-    sync_state = loaded_sync_state ? *loaded_sync_state : DefaultPeerSyncState();
-  } else {
-    auto loaded_epoch = store_.GetChatTargetSessionEpoch(resolved_thread_id);
-    if (!loaded_epoch) {
-      outcome.decision = IngestDecision::HardReject;
-      log().info << "refuse message_id=" << envelope.message_id << ": chat target epoch unreadable";
-      return outcome;
-    }
-    chat_target_epoch = epoch_before.value_or(*loaded_epoch);
-
-    auto loaded_sync_state = store_.GetPeerSyncState(resolved_thread_id, envelope.session_epoch, numbering);
-    if (loaded_sync_state) {
-      sync_state = *loaded_sync_state;
-    } else if (!numbering.empty()) {
-      sync_state = DefaultPeerSyncState(); // a sending device's account copies, new to us (M021)
-    } else if (envelope.session_epoch > chat_target_epoch) {
-      sync_state = DefaultPeerSyncState(); // the peer moved the pair to an epoch nothing is held in yet
-    } else {
-      outcome.decision = IngestDecision::HardReject;
-      log().info << "refuse message_id=" << envelope.message_id << " epoch=" << envelope.session_epoch
-                 << ": no sync state (" << loaded_sync_state.error().message << ")";
-      return outcome;
-    }
+  const TimelineCopy copy{.thread_id = resolved_thread_id,
+                          .session_epoch = envelope.session_epoch,
+                          .sender_seq = envelope.sender_seq,
+                          .message_id = envelope.message_id,
+                          .sender = envelope.sender_contact_id,
+                          .seq_owner = seq_owner,
+                          .numbering = numbering};
+  const std::optional<ThreadTimelineIngest::DirectStart> start =
+      timeline_.DirectSyncState(copy, auto_create, device_copy, epoch_before);
+  if (!start) {
+    outcome.decision = IngestDecision::HardReject;
+    return outcome;
   }
-
-  IngestClassifierInput classifier_input;
-  classifier_input.sender_seq = envelope.sender_seq;
-  classifier_input.session_epoch = envelope.session_epoch;
-  classifier_input.message_id = envelope.message_id;
-  classifier_input.sync_state = sync_state;
-  classifier_input.chat_target_epoch = chat_target_epoch;
-  classifier_input.strict_mode = envelope.route.channel == ThreadChannel::E2e;
-  classifier_input.authorized_older_backfill = authorized_older_backfill;
-  classifier_input.has_message_id = false;
-  classifier_input.existing_message_id_at_seq =
-      FindMessageIdAtSeq(resolved_thread_id, envelope.session_epoch, seq_owner, envelope.sender_seq, numbering);
-
-  const std::string replay_owner = envelope.sender_contact_id + "/" + numbering;
-  auto& replay_window = ReplayWindowFor(resolved_thread_id, envelope.session_epoch, replay_owner);
-  const IngestClassifierResult classified = E2eIngestClassifier::Classify(classifier_input, replay_window);
+  const uint32_t chat_target_epoch = start->chat_target_epoch;
+  const IngestClassifierResult classified =
+      timeline_.Classify(copy, start->sync_state, chat_target_epoch, envelope.route.channel == ThreadChannel::E2e,
+                         authorized_older_backfill);
   outcome.decision = classified.decision;
 
   auto apply_out_of_order = [&](IngestDecision decision_label) {
@@ -1119,9 +1053,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
                << " epoch=" << envelope.session_epoch << " seq=" << envelope.sender_seq << ": " << classified.reason;
     if (classified.decision == IngestDecision::SoftCompromised && strict_channel) {
       // D038: private e2e latches compromised until rotate/pause.
-      PeerSyncState compromised_state = classified.sync_state;
-      compromised_state.phase = PeerSyncPhase::Compromised;
-      (void)store_.SetPeerSyncState(resolved_thread_id, envelope.session_epoch, compromised_state, numbering);
+      timeline_.LatchCompromised(copy, classified);
       // Defense-in-depth: membership DMs still apply on a frozen private stream.
       if (AppliesOutOfOrder(message)) {
         ThreadMessage persisted = message;
@@ -1173,7 +1105,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
         outcome, envelope.sender_contact_id,
         AppError::IsNewerFormat(rotate_checked.error()) ? ReceiveFailure::NeedsUpdate : ReceiveFailure::KeyUpdateFailed,
         rotate_checked.error().message, resolved_thread_id);
-    ConsumeRefusedSeq(resolved_thread_id, envelope, numbering, classified);
+    timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
 
@@ -1193,12 +1125,12 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, InboundMembership::FailureOf(membership.error()),
                        membership.error().message, resolved_thread_id);
-    ConsumeRefusedSeq(resolved_thread_id, envelope, numbering, classified);
+    timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
   if (auto control = ApplyInboundControl(persisted, envelope, &outcome, resolved_thread_id); !control) {
     outcome.decision = IngestDecision::HardReject;
-    ConsumeRefusedSeq(resolved_thread_id, envelope, numbering, classified);
+    timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
   MaybeSuppressInboxChrome(outcome, persisted);
@@ -1209,20 +1141,17 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::ReactionRejected, cap.error().message,
                        resolved_thread_id);
-    ConsumeRefusedSeq(resolved_thread_id, envelope, numbering, classified);
+    timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
 
   if (classified.decision == IngestDecision::AcceptEpochAdvance && !device_copy) {
     // The account-level pair moved on: the thread's epoch follows (a device pair's epoch is its session's,
     // moved by ReconcileE2ePublicSession).
-    const uint32_t old_epoch = chat_target_epoch;
-    if (!store_.AppendMessageWithPassiveEpochAdopt(persisted, old_epoch, envelope.session_epoch,
-                                                   classified.sync_state)) {
+    if (!timeline_.CommitEpochAdopt(copy, persisted, chat_target_epoch, classified)) {
       outcome.decision = IngestDecision::HardReject;
       return outcome;
     }
-    replay_windows_.erase(ReplayKey{resolved_thread_id, old_epoch, replay_owner});
     outcome.persisted = true;
     outcome.persisted_message = persisted;
     outcome.thread_changed = true;
@@ -1236,14 +1165,9 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
     return outcome;
   }
 
-  if (!store_.AppendMessage(persisted)) {
+  if (!timeline_.Commit(copy, persisted, classified, chat_target_epoch)) {
     outcome.decision = IngestDecision::HardReject;
     return outcome;
-  }
-
-  (void)store_.SetPeerSyncState(resolved_thread_id, envelope.session_epoch, classified.sync_state, numbering);
-  if (classified.decision == IngestDecision::AcceptEpochAdvance) {
-    replay_windows_.erase(ReplayKey{resolved_thread_id, chat_target_epoch, replay_owner});
   }
   outcome.persisted = true;
   outcome.persisted_message = persisted;
@@ -1256,20 +1180,6 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
     log().warning << "psk_rotate apply failed after persist: " << rotate.error().message;
   }
   return outcome;
-}
-
-void RelayReceivePipeline::ConsumeRefusedSeq(const std::string& thread_id, const RelayEnvelope& envelope,
-                                             const std::string& numbering, const IngestClassifierResult& classified) {
-  if (thread_id.empty() || classified.decision == IngestDecision::AcceptEpochAdvance) {
-    return; // the next message at the new epoch advances it; nothing waits on this seq
-  }
-  PeerSyncState state = classified.sync_state;
-  CloseRefusedSeq(state, envelope.sender_seq);
-  if (auto kept = store_.SetPeerSyncState(thread_id, envelope.session_epoch, state, numbering); !kept) {
-    log().warning << "refused message_id=" << envelope.message_id << ": seq not consumed: " << kept.error().message;
-    return;
-  }
-  log().info << "refused message_id=" << envelope.message_id << " seq=" << envelope.sender_seq << " consumed";
 }
 
 std::optional<RelayReceivePipeline::NewerTarget> RelayReceivePipeline::NewerEnvelopeTarget(
@@ -1342,37 +1252,14 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessNewerEnvelope(const RelayEnvelo
     return outcome; // closed and shown when it first came
   }
   const std::string numbering = CopyNumbering(envelope);
-  if (target->epoch && *target->epoch == envelope.session_epoch && envelope.sender_seq > 0 &&
-      !FindMessageIdAtSeq(target->thread_id, envelope.session_epoch, target->seq_owner, envelope.sender_seq,
-                          numbering)) {
-    PeerSyncState state = DefaultPeerSyncState();
-    if (auto loaded = store_.GetPeerSyncState(target->thread_id, envelope.session_epoch, numbering)) {
-      state = *loaded;
-    }
-    if (envelope.sender_seq > state.history_floor_seq) {
-      const bool fresh = state.contiguous_peer_seq == 0 && state.loaded_max_seq == 0;
-      CloseRefusedSeq(state, envelope.sender_seq);
-      if (envelope.sender_seq > state.loaded_max_seq) {
-        state.loaded_max_seq = envelope.sender_seq;
-      }
-      if (state.loaded_min_seq == 0 || envelope.sender_seq < state.loaded_min_seq) {
-        state.loaded_min_seq = envelope.sender_seq;
-      }
-      if (fresh) {
-        state.contiguous_peer_seq = envelope.sender_seq; // the first seen starts the numbering, as a bootstrap does
-      } else if (envelope.sender_seq > state.contiguous_peer_seq + 1) {
-        state.phase = PeerSyncPhase::Gap; // the seqs before it are real messages still to come
-      }
-      // The tail moves through it and whatever was held after it: the thread leaves Gap, no repair asks again.
-      (void)chat_sync::AdvanceContiguous(state, [&](const uint64_t seq) {
-        return FindMessageIdAtSeq(target->thread_id, envelope.session_epoch, target->seq_owner, seq, numbering)
-            .has_value();
-      });
-      if (auto kept = store_.SetPeerSyncState(target->thread_id, envelope.session_epoch, state, numbering); !kept) {
-        log().warning << "newer envelope message_id=" << envelope.message_id
-                      << ": seq not closed: " << kept.error().message;
-      }
-    }
+  if (target->epoch && *target->epoch == envelope.session_epoch && envelope.sender_seq > 0) {
+    timeline_.CloseNewerSeq({.thread_id = target->thread_id,
+                             .session_epoch = envelope.session_epoch,
+                             .sender_seq = envelope.sender_seq,
+                             .message_id = envelope.message_id,
+                             .sender = envelope.sender_contact_id,
+                             .seq_owner = target->seq_owner,
+                             .numbering = numbering});
   }
   // The one row the user sees: "update to view", at the message's time, with no seq (it holds none).
   ThreadMessage placeholder = UnreadablePlaceholder(Error(detail));
@@ -1543,26 +1430,15 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
     return outcome;
   }
 
-  PeerSyncState sync_state = DefaultPeerSyncState();
-  if (auto loaded = store_.GetPeerSyncState(resolved_thread_id, envelope.session_epoch, numbering)) {
-    sync_state = *loaded;
-  }
-
-  IngestClassifierInput classifier_input;
-  classifier_input.sender_seq = envelope.sender_seq;
-  classifier_input.session_epoch = envelope.session_epoch;
-  classifier_input.message_id = envelope.message_id;
-  classifier_input.sync_state = sync_state;
-  classifier_input.chat_target_epoch = envelope.session_epoch;
-  classifier_input.strict_mode = false;
-  classifier_input.authorized_older_backfill = authorized_older_backfill;
-  classifier_input.has_message_id = false;
-  classifier_input.existing_message_id_at_seq = FindMessageIdAtSeq(
-      resolved_thread_id, envelope.session_epoch, envelope.sender_contact_id, envelope.sender_seq, numbering);
-
-  auto& replay_window =
-      ReplayWindowFor(resolved_thread_id, envelope.session_epoch, envelope.sender_contact_id + "/" + numbering);
-  const IngestClassifierResult classified = E2eIngestClassifier::Classify(classifier_input, replay_window);
+  const TimelineCopy copy{.thread_id = resolved_thread_id,
+                          .session_epoch = envelope.session_epoch,
+                          .sender_seq = envelope.sender_seq,
+                          .message_id = envelope.message_id,
+                          .sender = envelope.sender_contact_id,
+                          .seq_owner = envelope.sender_contact_id,
+                          .numbering = numbering};
+  const IngestClassifierResult classified = timeline_.Classify(
+      copy, timeline_.GroupSyncState(copy), envelope.session_epoch, /*strict=*/false, authorized_older_backfill);
   outcome.decision = classified.decision;
   if (classified.decision == IngestDecision::SilentDiscard || classified.decision == IngestDecision::BenignDuplicate) {
     return outcome;
@@ -1591,7 +1467,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, InboundMembership::FailureOf(membership.error()),
                        membership.error().message, resolved_thread_id);
-    ConsumeRefusedSeq(resolved_thread_id, envelope, numbering, classified);
+    timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
 
@@ -1602,15 +1478,14 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
     outcome.decision = IngestDecision::HardReject;
     MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::ReactionRejected, cap.error().message,
                        resolved_thread_id);
-    ConsumeRefusedSeq(resolved_thread_id, envelope, numbering, classified);
+    timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
 
-  if (!store_.AppendMessage(persisted)) {
+  if (!timeline_.Commit(copy, persisted, classified, std::nullopt)) {
     outcome.decision = IngestDecision::HardReject;
     return outcome;
   }
-  (void)store_.SetPeerSyncState(resolved_thread_id, envelope.session_epoch, classified.sync_state, numbering);
   outcome.persisted = true;
   outcome.persisted_message = persisted;
   outcome.thread_changed = true;

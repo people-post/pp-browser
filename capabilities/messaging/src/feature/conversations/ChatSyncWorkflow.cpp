@@ -4,6 +4,7 @@
 #include "feature/conversations/InboxController.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "lib/messaging/ChatSyncLogic.h"
+#include "lib/conversation/ThreadTimelineIngest.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "common/chat/MessagingJson.h"
 #include "common/directory/DirectoryJson.h"
@@ -188,7 +189,7 @@ void ChatSyncWorkflow::AdvanceContiguousThroughStoredSeqs(const std::string& thr
 
   const std::string seq_owner = chat_sync::SeqOwner(**thread);
   PeerSyncState updated = *sync_state;
-  const bool changed = chat_sync::AdvanceContiguous(updated, [&](const uint64_t seq) {
+  const bool changed = thread_timeline::AdvanceContiguous(updated, [&](const uint64_t seq) {
     SeqRangeQuery query;
     query.session_epoch = session_epoch;
     query.seq_owner_contact_id = seq_owner;
