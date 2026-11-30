@@ -123,6 +123,7 @@ void ThreadTimelineIngest::ConsumeRefusedSeq(const TimelineCopy& copy, const Ing
 bool ThreadTimelineIngest::CommitEpochAdopt(const TimelineCopy& copy, const ThreadMessage& persisted,
                                             const uint32_t old_epoch, const IngestClassifierResult& classified) {
   if (!store_.AppendMessageWithPassiveEpochAdopt(persisted, old_epoch, copy.session_epoch, classified.sync_state)) {
+    ForgetWindow(copy);
     return false;
   }
   replay_windows_.erase(ReplayKey{copy.thread_id, old_epoch, ReplayOwner(copy)});
@@ -133,6 +134,7 @@ bool ThreadTimelineIngest::Commit(const TimelineCopy& copy, const ThreadMessage&
                                   const IngestClassifierResult& classified,
                                   const std::optional<uint32_t> advanced_from) {
   if (!store_.AppendMessage(persisted)) {
+    ForgetWindow(copy);
     return false;
   }
   (void)store_.SetPeerSyncState(copy.thread_id, copy.session_epoch, classified.sync_state, copy.numbering);
@@ -192,6 +194,12 @@ std::optional<std::string> ThreadTimelineIngest::FindMessageIdAtSeq(const std::s
     return std::nullopt;
   }
   return rows->front().id;
+}
+
+void ThreadTimelineIngest::ForgetWindow(const TimelineCopy& copy) {
+  // The window took the copy's seq when it was classified and cannot give one back: it goes, and the next copy's
+  // starts again from the stored tail (CatchUpTo), as after a restart, so the copy is taken when it comes again.
+  replay_windows_.erase(ReplayKey{copy.thread_id, copy.session_epoch, ReplayOwner(copy)});
 }
 
 ReplayWindow& ThreadTimelineIngest::ReplayWindowFor(const std::string& thread_id, const uint32_t session_epoch,
