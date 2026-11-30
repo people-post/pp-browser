@@ -2,7 +2,7 @@
 
 #include "amp/L1/Clock.h"
 #include "amp/link/MeshRuntime.h"
-#include "lib/calls/CallMediaBundleLogic.h"
+#include "lib/live/CallMediaBundleLogic.h"
 #include "domain/call_media/ICallMediaTransport.h"
 
 #include <atomic>

@@ -192,7 +192,11 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         leg's health and wire names, the relay stream id, the media sessions' owner) and `MediaKeyWrap`
         (`pp_lib_live`); broadcast links live, not calls (its edges to calls, the conversation and pricing: 0); the
         wire values pinned by tests (the relay stream id, the key wrap's AAD, the call frames' seal contexts).
-  - [ ] 4b, the media legs: `domain/call_media` and calls' leg files to live (and the headless `call_media` link).
+  - [x] 4b, the media legs: `domain/call_media` (`pp_domain_call_media`: the Amp transport, the leg coordinator, the
+        frames' seal contexts) and the direct leg's vocabulary, decisions and control codec (`CallMediaSessionTypes`,
+        `CallMediaSessionLogic`, `CallMediaBundleLogic`, `CallMediaControlCodec`, to `lib/live`); the media legs link
+        `pp_lib_live`, not `pp_lib_calls`, and build headless as the rest of live does (they named `pp_lib_calls`,
+        which a headless configure does not define).
   - [ ] 4c, the pure session logic to `lib/live`.
   - [ ] 4d, the session's roles (`LiveSession`: publishers and subscribers) and its attach helper.
   - [ ] Follow-ups: the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about 8000 lines)

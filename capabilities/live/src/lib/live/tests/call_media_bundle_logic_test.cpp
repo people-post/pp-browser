@@ -1,5 +1,5 @@
-#include "lib/calls/CallMediaBundleLogic.h"
-#include "lib/calls/CallMediaSessionLogic.h"
+#include "lib/live/CallMediaBundleLogic.h"
+#include "lib/live/CallMediaSessionLogic.h"
 
 #include <gtest/gtest.h>
 

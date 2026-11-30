@@ -84,14 +84,15 @@ GROUPS: dict[str, list[str]] = {
     "account": ["lib/account", "feature/account"],
     # Devices, hardware codecs and the media engine every realtime feature runs on (CR023 step 2, L016).
     "media": ["lib/media", "common/media_engine"],
-    # Chat on top of delivery (CR008, CR020): the stores, inbox, groups, attachments, history, the hub; voice messages.
     # The live plane's media session calls and broadcast share (CR029 move 4): one vocabulary and seat, each
     # product's workflow on top (media-client-layers L001, L002). Step 4a: the leg's health and wire names, the relay
-    # stream, the media sessions' owner (common/media) and the media key wrap (lib/live). Above media, below calls and
-    # broadcast; never the conversation.
-    "live": ["lib/live", "common/media"],
+    # stream, the media sessions' owner (common/media) and the media key wrap (lib/live); step 4b: the media legs
+    # (lib/live's direct-leg logic and codec, domain/call_media). Above media, below calls and broadcast; never the
+    # conversation.
+    "live": ["lib/live", "common/media", "domain/call_media"],
+    # Chat on top of delivery (CR008, CR020): the stores, inbox, groups, attachments, history, the hub; voice messages.
     "messaging": ["lib/messaging", "lib/voice", "domain/attachments", "feature/conversations"],
-    "calls": ["lib/calls", "lib/call_audio", "domain/call_media", "feature/calls"],
+    "calls": ["lib/calls", "lib/call_audio", "feature/calls"],
     "broadcast": ["lib/broadcast", "feature/broadcast"],
     "node": ["domain/node"],
     # The message relay, an add-on only pp-node-plus links (node-relay NR001).

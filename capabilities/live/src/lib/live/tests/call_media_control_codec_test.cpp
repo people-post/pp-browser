@@ -1,6 +1,6 @@
 // The 1:1 call-media control channel's wire messages, and what happens to a path a call left.
-#include "lib/calls/CallMediaBundleLogic.h"
-#include "lib/calls/CallMediaControlCodec.h"
+#include "lib/live/CallMediaBundleLogic.h"
+#include "lib/live/CallMediaControlCodec.h"
 
 #include <gtest/gtest.h>
 

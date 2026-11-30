@@ -37,7 +37,8 @@ CAPABILITY_TAGS = {
     "group's members: its roster, invites and links",
     "account": "the account and contacts' workflows: the locker, contact refresh, card exchange, people search, invites",
     "media": "devices, codecs, the media engine: what a call sounds and looks like",
-    "live": "the live media session calls and broadcast share: the leg's health, relay streams, media key wrap",
+    "live": "the live media session calls and broadcast share: the media legs on the mesh, the leg's health, relay "
+    "streams, media key wrap",
     "messaging": "chats: messages, the inbox, a group's chat, attachments, voice messages",
     "calls": "calls, 1:1 and group",
     "broadcast": "live broadcast",

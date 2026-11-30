@@ -7,10 +7,10 @@
 #include "mesh/l4/shared/ProductChannelPolicies.h"
 #include "amp/L3/ChannelSession.h"
 #include "amp/link/PeerLink.h"
-#include "lib/calls/CallMediaBundleLogic.h"
-#include "lib/calls/CallMediaControlCodec.h"
+#include "lib/live/CallMediaBundleLogic.h"
+#include "lib/live/CallMediaControlCodec.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
-#include "lib/calls/CallMediaSessionLogic.h"
+#include "lib/live/CallMediaSessionLogic.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "common/Logger.h"
 

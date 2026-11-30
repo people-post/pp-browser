@@ -15,26 +15,37 @@ leg's health and its terms (`CallMediaHealth`, from media's engine health), the 
 identity every subscriber knows — calls give the Account id, broadcast the publisher's mesh PeerId) and the owner
 thread the media sessions run on (`MediaSessionsOwner`, which the app registers). Its lib (`lib/live`, `pp_lib_live`):
 a media key wrapped for one peer under a pairwise session key (`MediaKeyWrap`, V015; broadcast's join ticket wraps its
-show key so, a call's key rides its control-lane copy, M024). The `Call*` names and the `common/media/` path stay as
-they were: they match the wire's names and keep every include path. Its tests pin the values it puts on the wire byte
-for byte (the stream ids, the key wrap's AAD); the call frames' seal contexts are pinned in calls' `call_media` tests
-until 4b brings them here.
+show key so, a call's key rides its control-lane copy, M024).
 
-Next (PHASES § P5): 4b the media legs (`domain/call_media` and calls' leg files), 4c the pure session logic, 4d the
-session's roles (`LiveSession`) and its attach helper. No step changes the wire or stored data.
+Step 4b brought the media legs from calls. On the mesh's links (`domain/call_media`, `pp_domain_call_media`): the Amp
+transport (`CallMediaAmpTransport`), the leg coordinator (`CallMediaLegCoordinator`: a call's channel bundle,
+failover, the io lane it runs on) and the frames' seal contexts (`CallMediaFrameCrypto`); in its lib, what they run:
+the direct leg's vocabulary (`CallMediaSessionTypes`), its pure decisions (`CallMediaSessionLogic`: the phase table,
+glare; `CallMediaBundleLogic`: hello, close, failover) and its control channel's messages (`CallMediaControlCodec`).
+Calls' session drives them; pp-call-probe links them too.
 
-**Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`):
-[`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/). Its targets are in
-[`CMakeLists.txt`](../CMakeLists.txt) (built headless too); its tests carry the CTest label `capability:live`.
+The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as they were: they match the wire's
+names and keep every include path but `lib/live/`'s. Its tests pin the values it puts on the wire byte for byte (the
+stream ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
 
-**Below it:** media, people, net and the base; it uses the base and media only so far
+Next (PHASES § P5): 4c the pure session logic, 4d the session's roles (`LiveSession`) and its attach helper. No step
+changes the wire or stored data.
+
+**Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
+`"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
+[`src/domain/call_media/`](../src/domain/call_media/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (all
+built headless too); its tests carry the CTest label `capability:live`.
+
+**Below it:** media, people, net and the base; its code uses the base and media only (and the mesh and Amp), its media
+legs' tests people's and net's libs too, for the mesh's test harness
 ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
 [SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
 Above it: calls and broadcast.
 
 ## Docs about it
 
-- Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream)
+- Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream), [MESH](../../../docs/architecture/MESH.md) (call media: a client of the mesh), [THREADING](../../../docs/architecture/THREADING.md) (the io lane, the leg's timers)
+- Contracts: [AMP-CHANNEL § Call-media bundle](../../../docs/contracts/AMP-CHANNEL.md#call-media-bundle) (the leg's channels: path migration, failover, `bye`)
 - Contracts: [MEDIA_CHANNELS](../../../docs/contracts/MEDIA_CHANNELS.md), [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (§ Media frames), [MESSAGE_ENCRYPTION](../../../docs/contracts/MESSAGE_ENCRYPTION.md) (`MediaKeyWrap`)
 - Projects: [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
 - Decisions: [CR003](../../../projects/capability-repos/DECISIONS.md#cr003--calls-and-broadcast-are-one-repo-realtime), [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 4, as agreed)

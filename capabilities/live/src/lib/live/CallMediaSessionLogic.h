@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/calls/CallMediaSessionTypes.h"
+#include "lib/live/CallMediaSessionTypes.h"
 
 namespace pbr {
 

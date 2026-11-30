@@ -2,14 +2,15 @@ include(PpBrowserDomain)
 
 # Call media: pp-browser's realtime protocol on the mesh's links — the Amp transport, the per-call
 # leg coordinator (bundles, failover, frame crypto). A client of the mesh (its io lane, L4 helpers),
-# not part of it (docs/architecture/MESH.md § Extraction). Headless: pp-call-probe links it.
+# not part of it (docs/architecture/MESH.md § Extraction). Live's (CR029 move 4b): calls' session and
+# pp-call-probe link it. On live's lib, the mesh and Amp only, so it builds headless as the rest of live does.
 pp_browser_add_domain_library(pp_domain_call_media
   SOURCES
     CallMediaAmpTransport.cpp
     CallMediaLegCoordinator.cpp
   PUBLIC_LIBS
     pp_live_common
-    pp_lib_calls
+    pp_lib_live
     pp_mesh_shared
     pp_foundation_crypto
     pp_amp_link)
