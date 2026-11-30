@@ -187,6 +187,9 @@ below); the shared home across repos waits for a second repo that builds the sam
   when a second repo builds the same vendored code, i.e. with the capabilities repo; its entries take this manifest's
   shape.
 
+**The shared home (Hongwei, 2026-11-27, with P4's plan under CR027):** pp-cpp-core takes the vendored code both apps
+build (curl, zlib); pp-browser drops its copies.
+
 ## CR013 — Lib peers follow the capability order
 
 **Date:** 2026-10-31  
@@ -749,6 +752,9 @@ nothing and can go now.
 **Consequences:** The split becomes a `git subtree split` of folders that already build alone. pp-browser keeps
 building pp-node until the move (its desktop tree builds `pp-node` as an extra target today).
 
+**The move's timing (Hongwei, 2026-11-28):** the pp-node repo now, not after NR3, whose second half waits on pp-specs #4
+and is built in the pp-node repo instead.
+
 ## CR029 — Two axes: audience layers and planes below thin products
 
 **Date:** 2026-11-28  
@@ -838,7 +844,7 @@ The moves, in this order (each in pp-browser, CR004):
 6. **A `publication` capability:** the author feed (signed chain, heads), announcements scoped to the account, audience
    replies; posts and broadcast on it. When posts need announcements.
 
-Calls can leave once 2–5 are done.
+Calls can leave once 2–5 are done. The moves' steps and their PRs: [PHASES § P5](PHASES.md#p5--layers-cr029).
 
 **Move 2, as agreed (Hongwei, 2026-11-29):** the profile's session host is the app's (feature/product's
 `ProductStack`), so messaging becomes a participant like calls and broadcast rather than their host; the identity and
@@ -857,14 +863,6 @@ registered with a relay's provider; the backend's services that are not relays l
 card service stays delivery's (multi-device M025: a lane record waits for its sender's card); account gives it our card.
 Contact actions, sharing a contact into a chat and peer labels stay messaging's.
 
-**Move 2 done (2026-11-30):** 2b (#845, #847, #849), 2c (#852, #857, #861, #863), 2a (#864, #867, #870, #871) and 2d
-(what was left, one PR): the Brief LLM token's renewal is the session's (`BriefLlmTokenRenewal`: the app's AI
-credential, CR007, on the session's relays and the profile's identity); the mesh helpers only the app uses
-(`MeshConnectivityWiring`, `MeshNetworkReaction`) and the foreground's UDP socket check are `feature/product`'s; the
-session binds the profile's secrets (the DEK registrations stay at messaging's points: their order is load-bearing);
-messaging's API names no calls (a participant's *live session*, a *wake for a participant*; wire names, stored data and
-texts unchanged); a dead endpoint call and an unused link gone; the reachability callback's race fixed.
-
 **Move 3, as agreed (Hongwei, 2026-11-30):** a `conversation` capability **above delivery and pricing, below messaging and
 calls** (broadcast through calls). The device-pair sessions stay delivery's (multi-device
 [M024](../multi-device-account/DECISIONS.md#m024--the-control-lane-goes-per-device-a-calls-media-key-rides-the-copy):
@@ -873,44 +871,3 @@ the control lane uses them); the conversation owns the threads and the timeline,
 authorization. History sync (chat storage D058, D060) stays messaging's for now. In steps: 3a the capability, with
 the thread model and its ports, delivery reaching the threads through narrow ports of its own; 3b membership; 3c
 thread-bound keys and admission; 3d the receive pipeline's split; 3e calls' resolution and blob authorization.
-
-**Move 3 started (2026-11-30):** 3a — `capabilities/conversation` holds `common/thread` (`Thread`, `ThreadKind`, the
-catalog, transcript, memory and sync ports, `IThreadStore`, Thread's JSON) and its store in memory
-(`InMemoryConversationStore`, formerly delivery's `InMemoryDeliveryStore`: threads and peer sessions over shared rows,
-CR024). Delivery keeps the records it carries in `common/chat` (`ThreadMessage`, `MessageDelivery`, `MessageTransport`,
-`DirectChatTarget`, `ThreadChannel`, the peer-direct history and blob requests, the receive watermarks) and reaches
-the threads through two ports of its own the conversation's extend — `IMessageRows` (a send's row, its outcome's
-mark, the reaction cap) and `IChatTargets` (a thread's peer and channel, a send's numbering, the session epoch kept
-in step with the key); the app's SQLite store fills them through `IThreadStore` (no schema change). Delivery's tests
-keep sessions and rows in delivery's own stores in memory. No behaviour or wire change.
-
-**Move 3, step 3b done (2026-11-30):** the groups' membership is the conversation's. Its lib (`lib/conversation`,
-`pp_lib_conversation`, from messaging's `lib/messaging`): the group's model and store ports (`GroupTypes`,
-`IGroupRosterStore`, `IGroupInviteLinkStore`; the app's SQLite stores implement them), the owner-signed roster and the
-signed changes on it (`GroupRosterStatement`, `GroupChange`, `GroupRosterRules`), the member check (`GroupRosterSync`,
-its codec and family), `GroupPermissions`, `GroupInviteGate`, `GroupInviteStanding`, invite links and joins
-(`GroupInviteLink`, `GroupLinkJoin`, its family), `GroupMembershipCodec`, `GroupMembershipApply`, `GroupChangeLines`,
-`LiveGroups`, `PeerThreadLogic`, and the group stores in memory; `GroupCopyState` (what a group copy says of its
-sender's roster) left messaging's copy codec, which stays messaging's. Its workflows (`feature/conversation`,
-`pp_feature_conversation`, from `feature/conversations`): `GroupMembershipWorkflow`, `GroupInviteLinkWorkflow`,
-`GroupInviteBatch`; they send through the conversation's `IGroupMembershipMessaging` (direct messages, control-lane
-sends, our cards, the inbox's notice of a group ended elsewhere), which the hub fills over the delivery orchestrator.
-Messaging keeps a group's chat — its copies (`GroupE2ePayloadCodec`), mentions, the receive pipeline's membership step
-(3d) — and the hub. No behaviour, wire or stored-data change.
-
-**Move 3, step 3c done (2026-11-30):** the thread-bound key state and admission are the conversation's. Its lib
-(`lib/conversation`): `PskSessionCoordinator` (a private chat's PSK generated, imported, verified, rotated and its
-bundle exported; E011, E020) and `PublicPskLockCoordinator` (a public 1:1 chat's device lock and auto-rekey; E027), from
-delivery, and `EpochBumpCoordinator` (Start new secure chat's epoch bump, the compromised chat's pause; D014, D038),
-from messaging. They work on a thread through a conversation port, `IThreadKeyState` (`common/thread`: the session the
-thread is under, its epoch cancelled, adopted or bumped with the key), which extends delivery's `IChatTargets`;
-`IChatTargets` keeps only a send's numbering (`AllocateSenderSeq`, `GetChatTargetSessionEpoch`) and lost
-`GetThreadChatTarget`, `CancelOldEpochPending`, `AdoptChatTargetEpoch` and `ThreadChatTarget`, which no delivery code
-used after the move; `IThreadSync` extends the new port, and the app's thread store fills it as before. The pairwise
-sessions and what the control lane and the payload codec use stay delivery's (`IPeerSessionStore`, `PeerSessionKey`,
-the PSK, rotate and bundle codecs, `SessionKeyDeriver`, `CanonicalAad`, `AutoKeyEstablishment`, the E2E public session
-logic, keys and codec). Admission (`feature/conversation`): `RelayGrantPeers` (who gets a relay grant, MR005; the grants
-stay delivery's `RelayGrantCoordinator`) and `StrangerHold` (B236), from messaging. `HubPolicyPrefs` stays messaging's
-with all its users (the hub, its settings and lifecycle listener, the app's session); initiation pricing and payment
-promises stay pricing's. The delivery orchestrator keeps its key actions as forwards (it sends them); the receive
-pipeline's split is 3d. No behaviour, wire or stored-data change.
