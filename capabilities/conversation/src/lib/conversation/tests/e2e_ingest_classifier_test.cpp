@@ -228,3 +228,61 @@ TEST(E2eIngestClassifierTest, AGapAfterARestartIsAGapNotACompromise) {
   EXPECT_TRUE(filled.persist_message);
   EXPECT_EQ(filled.sync_state.contiguous_peer_seq, 52u) << "51 closes the gap up to 52";
 }
+
+// A gap's message the window can place moves the contiguous tail up to what the window holds in order; the thread is
+// out of its gap only when nothing above that tail is missing. Here the window holds 1..5 while the thread says 3:
+// 8 arrives, the tail moves to 5, and 6 and 7 are still missing.
+TEST(E2eIngestClassifierTest, AGapStaysAGapWhileMessagesAboveTheTailAreMissing) {
+  using namespace pbr;
+
+  IngestClassifierInput input;
+  input.sender_seq = 8;
+  input.session_epoch = 1;
+  input.message_id = "msg-8";
+  input.chat_target_epoch = 1;
+  input.sync_state = DefaultPeerSyncState();
+  input.sync_state.contiguous_peer_seq = 3;
+  input.sync_state.loaded_min_seq = 1;
+  input.sync_state.loaded_max_seq = 5;
+  input.sync_state.phase = PeerSyncPhase::Gap;
+
+  ReplayWindow window(32);
+  for (uint64_t seq = 1; seq <= 5; ++seq) {
+    ASSERT_TRUE(window.Accept(seq));
+  }
+  const IngestClassifierResult result = E2eIngestClassifier::Classify(input, window);
+  EXPECT_EQ(result.decision, IngestDecision::AcceptGap);
+  EXPECT_TRUE(result.persist_message);
+  EXPECT_EQ(result.sync_state.contiguous_peer_seq, 5u);
+  EXPECT_EQ(result.sync_state.loaded_max_seq, 8u);
+  EXPECT_EQ(result.sync_state.phase, PeerSyncPhase::Gap) << "6 and 7 are still missing";
+}
+
+// The same branch with nothing left missing: the window holds 1..5 and 7, the thread says 3 and has 7 stored; 6
+// arrives and fills the last hole, so the tail reaches 7 and the gap is over.
+TEST(E2eIngestClassifierTest, AGapEndsWhenTheTailReachesTheHighestStoredSeq) {
+  using namespace pbr;
+
+  IngestClassifierInput input;
+  input.sender_seq = 6;
+  input.session_epoch = 1;
+  input.message_id = "msg-6";
+  input.chat_target_epoch = 1;
+  input.sync_state = DefaultPeerSyncState();
+  input.sync_state.contiguous_peer_seq = 3;
+  input.sync_state.loaded_min_seq = 1;
+  input.sync_state.loaded_max_seq = 7;
+  input.sync_state.phase = PeerSyncPhase::Gap;
+
+  ReplayWindow window(32);
+  for (uint64_t seq = 1; seq <= 5; ++seq) {
+    ASSERT_TRUE(window.Accept(seq));
+  }
+  ASSERT_TRUE(window.Accept(7));
+  const IngestClassifierResult result = E2eIngestClassifier::Classify(input, window);
+  EXPECT_EQ(result.decision, IngestDecision::AcceptGap);
+  EXPECT_TRUE(result.persist_message);
+  EXPECT_EQ(result.sync_state.contiguous_peer_seq, 7u);
+  EXPECT_EQ(result.sync_state.loaded_max_seq, 7u);
+  EXPECT_EQ(result.sync_state.phase, PeerSyncPhase::Ok);
+}
