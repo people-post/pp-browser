@@ -23,8 +23,8 @@ class RecordingListener : public HubLifecycleListener {
 public:
   explicit RecordingListener(std::vector<std::string>& log) : log_(log) {}
 
-  void OnLocalNetworkChanged(const NetworkChange&, const mesh::LocalNetworkChange* local) override {
-    log_.push_back(local ? (local->attachment_changed ? "moved" : "same") : "baseline");
+  void OnLocalNetworkChanged(const NetworkChange& change) override {
+    log_.push_back(change.generation == 0 ? "baseline" : change.current.fingerprint);
   }
   void OnShutdownRequested() override { log_.push_back("abort"); }
 
@@ -32,8 +32,9 @@ private:
   std::vector<std::string>& log_;
 };
 
-// The order among what rides the hub is the session's (ProductStack's tests): the hub tells its one listener.
-TEST(HubListenerTest, NetworkChangesReachTheListenerWithTheMeshsView) {
+// The order among what rides the hub is the session's (ProductStack's tests): the hub tells its one listener, which
+// makes the mesh's view of the change (the session's mesh part: product_stack_mesh_test).
+TEST(HubListenerTest, NetworkChangesReachTheListener) {
   std::vector<std::string> log;
   RecordingListener session(log);
   test::TestOwner<ConversationsHub> hub;
@@ -52,7 +53,7 @@ TEST(HubListenerTest, NetworkChangesReachTheListenerWithTheMeshsView) {
   moved.current.online = true;
   moved.current.fingerprint = "cellular";
   hub->OnLocalNetworkChanged(moved);
-  EXPECT_EQ(log, (std::vector<std::string>{"moved"}));
+  EXPECT_EQ(log, (std::vector<std::string>{"cellular"}));
   hub->SetLifecycleListener(nullptr);
 }
 

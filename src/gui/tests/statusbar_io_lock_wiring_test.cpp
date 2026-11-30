@@ -43,11 +43,13 @@ TEST(StatusbarIoLockWiringTest, TheLinkCountIsPublishedFromTheLane) {
   EXPECT_NE(body.find("view->link_count"), std::string::npos);
   EXPECT_NE(body.find("PublishLinkState()"), std::string::npos) << "the mesh's owner turns publishing on";
   EXPECT_EQ(body.find("WithIoLock"), std::string::npos);
-  const std::string hub =
-      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/messaging/src/feature/conversations/ConversationsHub.cpp");
-  const size_t stop = hub.find("void ConversationsHub::StopMesh()");
+  // The session stops the mesh (SessionMesh, step 2a-4): the listener goes first.
+  const std::string session = ReadFile(std::string(PP_SOURCE_DIR) + "/src/feature/product/SessionMesh.cpp");
+  const size_t stop = session.find("void SessionMesh::StopMesh()");
   ASSERT_NE(stop, std::string::npos);
-  EXPECT_NE(hub.find("StopMeshLinkState();", stop), std::string::npos) << "the listener goes before the runtime does";
+  const std::string stop_body = session.substr(stop, session.find("\n}\n", stop) - stop);
+  EXPECT_NE(stop_body.find("mesh_.StopLinkState();"), std::string::npos) << "the listener goes";
+  EXPECT_LT(stop_body.find("mesh_.StopLinkState();"), stop_body.find("mesh_.Release();")) << "before the runtime does";
 }
 
 } // namespace

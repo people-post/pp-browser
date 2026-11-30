@@ -18,7 +18,10 @@
 namespace pbr {
 
 ProductStack::ProductStack()
-    : hub_(std::make_unique<ConversationsHub>(runtimes_)), calls_(mesh_, *this), broadcast_(mesh_, *this) {
+    : session_mesh_(mesh_, *this, [this]() { return Participants(); }),
+      hub_(std::make_unique<ConversationsHub>(runtimes_)),
+      calls_(mesh_, *this),
+      broadcast_(mesh_, *this) {
   // What the attachment cache asks of the OS: the platform's (quarantine mark, video posters).
   SetAttachmentPlatform({
       .mark_downloaded = [](const std::string& path) { return os::MarkFileAsDownloaded(path); },
@@ -86,7 +89,8 @@ Roe<void> ProductStack::OpenProfile(const HubSettings& settings, const std::stri
   // runtimes' profile part before it (it reads the old profile's kept cards).
   runtimes_.CloseProfile();
   profile_ = std::move(*opened);
-  runtimes_.OpenProfile(*profile_); // the key resolver and the directory nicknames, on the new profile
+  runtimes_.OpenProfile(*profile_);              // the key resolver and the directory nicknames, on the new profile
+  session_mesh_.OnProfileOpening(settings.mesh); // the mesh config, who may learn our address (the hub's first step)
   return hub_->Initialize(settings, *profile_);
 }
 
@@ -100,11 +104,13 @@ void ProductStack::CloseProfile() {
 }
 
 void ProductStack::RequestShutdown() {
-  hub_->RequestShutdown(); // its flag, the participants (OnShutdownRequested, reported back here), the mesh's stopping
+  hub_->RequestShutdown(); // its flag, the participants (OnShutdownRequested, reported back here)
+  mesh_.SetStopping(true); // then the mesh: circuit / dial waits inside a bring-up in flight end
 }
 
 void ProductStack::CancelShutdownRequest() {
   hub_->CancelShutdownRequest();
+  mesh_.SetStopping(false);
 }
 
 void ProductStack::AbortParticipantsForShutdown() {
@@ -124,6 +130,7 @@ Roe<void> ProductStack::OnStoresOpened() {
       return opened.error();
     }
   }
+  session_mesh_.OnStoresOpened(); // the directory's mesh nodes
   return {};
 }
 
@@ -144,6 +151,7 @@ void ProductStack::UnregisterDekConsumers(ProfileSecretsEngine& secrets) {
 }
 
 void ProductStack::OnMessagingBuilt() {
+  session_mesh_.WireMeshConnectivity(); // the mesh objects read the new orchestrator before the participants build
   for (SessionParticipant* participant : Participants()) {
     participant->OnMessagingBuilt();
   }
@@ -165,59 +173,19 @@ void ProductStack::OnMessagingDropped() {
   for (SessionParticipant* participant : ParticipantsDown()) {
     participant->OnMessagingDropped();
   }
+  session_mesh_.OnMessagingDropped();
 }
 
 void ProductStack::OnShutdown() {
   for (SessionParticipant* participant : ParticipantsDown()) {
     participant->OnShutdown();
   }
-}
-
-void ProductStack::OnMeshMediaDetach() {
-  for (SessionParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshMediaDetach();
-  }
-}
-
-void ProductStack::OnMeshServicesStarted() {
-  for (SessionParticipant* participant : Participants()) {
-    participant->OnMeshServicesStarted();
-  }
-}
-
-void ProductStack::OnMeshMediaRebound() {
-  for (SessionParticipant* participant : Participants()) {
-    participant->OnMeshMediaRebound();
-  }
-}
-
-void ProductStack::OnMeshStopping(const std::function<void()>& abort_circuits) {
-  for (SessionParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshStopping(abort_circuits);
-  }
-}
-
-void ProductStack::OnMeshStopped() {
-  for (SessionParticipant* participant : ParticipantsDown()) {
-    participant->OnMeshStopped();
-  }
-}
-
-void ProductStack::OnObservedAddressChanged() {
-  for (SessionParticipant* participant : Participants()) {
-    participant->OnObservedAddressChanged();
-  }
+  session_mesh_.OnShutdown(); // the mesh objects and the directory cache
 }
 
 void ProductStack::OnGroupRosterChanged(const GroupRosterChange& change) {
   for (SessionParticipant* participant : Participants()) {
     participant->OnGroupRosterChanged(change);
-  }
-}
-
-void ProductStack::OnLocalNetworkChanged(const NetworkChange& change, const mesh::LocalNetworkChange* local) {
-  for (SessionParticipant* participant : Participants()) {
-    participant->OnLocalNetworkChanged(change, local);
   }
 }
 
@@ -227,13 +195,50 @@ void ProductStack::OnShutdownRequested() {
   }
 }
 
-bool ProductStack::WantsEphemeralListen() const {
-  for (SessionParticipant* participant : Participants()) {
-    if (participant->WantsEphemeralListen()) {
-      return true;
-    }
-  }
-  return false;
+// --- The mesh's points: the session's mesh part --------------------------------------------------------------------
+
+void ProductStack::BringUpMesh() {
+  session_mesh_.ScheduleMeshBringUp();
+}
+
+void ProductStack::StopMesh() {
+  session_mesh_.StopMesh();
+}
+
+void ProductStack::OnLocalStackReady() {
+  session_mesh_.RegisterContactEndpoints();
+}
+
+void ProductStack::OnMeshAttached() {
+  session_mesh_.OnMeshAttached();
+}
+
+void ProductStack::OnMeshTick() {
+  session_mesh_.OnMeshTick();
+}
+
+void ProductStack::OnMeshSettingsChanged() {
+  session_mesh_.OnMeshSettingsChanged();
+}
+
+void ProductStack::RefreshMeshCapabilities() {
+  session_mesh_.RefreshMeshCapabilities();
+}
+
+void ProductStack::SuspendMeshColdPeers() {
+  session_mesh_.SyncMobileEphemeralListen();
+}
+
+void ProductStack::OnLocalNetworkChanged(const NetworkChange& change) {
+  session_mesh_.OnLocalNetworkChanged(change);
+}
+
+void ProductStack::OnContactsChanged() {
+  session_mesh_.OnContactsChanged();
+}
+
+void ProductStack::RepublishAddressDisclosure() {
+  session_mesh_.PublishAddressDisclosure();
 }
 
 void ProductStack::BindFacade(ConversationsFacade& facade) {

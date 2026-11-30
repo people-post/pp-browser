@@ -15,6 +15,7 @@ pp_browser_add_feature_library(pp_feature_product
     ProductMesh.cpp
     ProductOwners.cpp
     ProductStack.cpp
+    SessionMesh.cpp
     UiDemoConfig.cpp
   PUBLIC_LIBS
     pp_feature_conversations

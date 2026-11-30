@@ -1384,7 +1384,7 @@ public:
     Hub().SetOnMessagingReady(nullptr);
     Hub().SetOnMeshReady(nullptr);
     Hub().SetOnCallWake(nullptr);
-    Hub().RequestShutdown();
+    product_->RequestShutdown(); // through the session, as the app: messaging, its participants, then the mesh
     if (AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(3000))) {
       product_->CloseProfile(); // the hub's Shutdown, then the profile's stores close
       if (secrets_.IsInitialized()) {

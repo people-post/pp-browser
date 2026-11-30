@@ -452,7 +452,7 @@ TEST_F(SettingsOwnDevicesTest, ANameNeverReachesTheLogsOrMetricsThroughTheDialog
   auto capture = std::make_shared<Collect>();
   for (const char* channel :
        {"Metrics", "Settings", "AccountLocker", "ConversationsHub", "RelayAccess", "ProviderRegistrations",
-        "OwnAccount", "KnownPeople", "SettingsOwnDevices", "ProductMesh"}) {
+        "OwnAccount", "KnownPeople", "SettingsOwnDevices", "ProductMesh", "SessionMesh"}) {
     logging::getLogger(channel).addHandler(capture);
   }
   names_["self-peer"] = "ZZ-NAME-MARKER";

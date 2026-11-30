@@ -61,7 +61,6 @@
 #include "foundation/runtime/AppLifecycle.h"
 #include "foundation/runtime/BackgroundSyncScheduler.h"
 #include "common/runtime/AppRuntime.h"
-#include "feature/conversations/MeshNetworkReaction.h"
 #include "amp/link/IoLaneMutex.h"
 #include "amp/link/NamedTask.h"
 #include "mesh/l4/circuit/CircuitBridgeTarget.h"
@@ -138,80 +137,12 @@ ConversationsHub::ConversationsHub(std::unique_ptr<SessionRuntimes> own, Session
   // The status line's port is bound to each orchestrator while it lives (BindLinkStatus / UnbindLinkStatus).
 }
 
-MeshConnectivityWiringInputs ConversationsHub::MeshInputs() {
-  MeshConnectivityWiringInputs reach;
-  reach.mesh = [this]() { return mesh_; };
-  reach.contacts = contacts_;
-  reach.mesh_config = [this]() { return MeshConfigSnapshot(); };
-  reach.list_directory_nodes = [this]() { return DirectoryNodes(); };
-  reach.list_dht_nodes = [this]() {
-    if (!mesh_ || !mesh_->AmpDht()) {
-      return std::vector<mesh::MeshDirectoryNode>{};
-    }
-    return mesh::MeshDirectoryNodesFromDhtRecords(mesh_->AmpDht()->SnapshotRecords());
-  };
-  reach.seed_dial_ok = [this]() {
-    if (!mesh_) {
-      return true;
-    }
-    // Only a seed dial that failed rules the seeds out. A device that never probed (client role —
-    // every phone — or a node before its first probe) has not learned they are unreachable.
-    const mesh::ReachabilitySignals signals = mesh_->Reachability().Snapshot().signals;
-    return signals.seed_dial_ok || signals.seed_dial_error.empty();
-  };
-  reach.node_reputation = [this]() -> std::shared_ptr<MeshNodeReputation> {
-    return mesh_owner_ ? mesh_owner_->NodeReputation() : nullptr;
-  };
-  reach.observe_node = [this](const std::string& peer_id) {
-    ObservedNode seen;
-    if (mesh_ && mesh_->Amp()) {
-      // Under the io lock on purpose: rare (once per directory node, on a worker), and capabilities are not in what the
-      // lane publishes (#816 step 5).
-      pp::amp::IoLaneMutex::SetupScope rare_read;
-      if (auto told = mesh_->Amp()->Links().RemoteCapability(peer_id)) {
-        seen.told = true;
-        seen.amp_wire = told->amp_wire;
-        seen.node_version = told->node_version;
-        seen.features = told->features;
-      }
-    }
-    if (mesh_owner_) {
-      seen.answered_other_wire =
-          mesh_owner_->Connectivity().ReachFacts(peer_id).last_failure == mesh::PeerReachFailure::VersionMismatch;
-    }
-    return seen;
-  };
-  reach.note_lan_peer_id = [this](const std::string& peer_id) { NoteLanMdnsPeerId(peer_id); };
-  reach.register_direct_endpoint = [this](const std::string& identity, const std::string& multiaddr) {
-    if (mesh_messaging_) {
-      mesh_messaging_->RegisterPeerDirectEndpoint(identity, multiaddr);
-    }
-  };
-  return reach;
-}
-
-void ConversationsHub::NoteLanMdnsPeerId(const std::string& peer_id) {
-  // Called by mesh connectivity on the mesh's io lane: the id set is the hub's (UI).
-  AppRuntime::PostUI([this, peer_id]() { lan_mdns_contact_peer_ids_.insert(peer_id); });
-}
-
-void ConversationsHub::WireMeshConnectivity() {
-  if (mesh_owner_) {
-    mesh_owner_->SetMeshInputs(MeshInputs());
-  }
-}
-
 void ConversationsHub::SetLifecycleListener(HubLifecycleListener* listener) {
   listener_.store(listener, std::memory_order_release);
 }
 
-bool ConversationsHub::ListenerWantsEphemeralListen() const {
-  HubLifecycleListener* listener = Listener();
-  return listener != nullptr && listener->WantsEphemeralListen();
-}
-
 void ConversationsHub::NotifyMessagingBuilt() {
-  WireMeshConnectivity();
+  // The session points the mesh objects at the new orchestrator first, then its participants hear.
   if (HubLifecycleListener* listener = Listener()) {
     listener->OnMessagingBuilt();
   }
@@ -220,6 +151,34 @@ void ConversationsHub::NotifyMessagingBuilt() {
 void ConversationsHub::NotifyPolicyPrefs(const PolicyPrefs& prefs) {
   if (HubLifecycleListener* listener = Listener()) {
     listener->OnPolicyPrefs(prefs);
+  }
+}
+
+mesh::MeshHost* ConversationsHub::MeshHostOrNull() const {
+  return mesh_owner_ ? mesh_owner_->Host() : nullptr;
+}
+
+bool ConversationsHub::AttachToMesh() {
+  if (shutdown_requested_.load(std::memory_order_acquire) || !messaging_ready_) {
+    return false;
+  }
+  if (MeshHostOrNull()) {
+    if (auto attached = AttachAmpMessagingStack(); !attached) {
+      log().warning << "AttachAmpMessagingStack failed: " << attached.error().message;
+      mesh_ready_ = false;
+    } else {
+      mesh_ready_ = true;
+    }
+  } else {
+    mesh_ready_ = false;
+  }
+  NotifyMeshReady();
+  return true;
+}
+
+void ConversationsHub::DetachFromMesh() {
+  if (mesh_messaging_) {
+    mesh_messaging_->DetachAmpTransports();
   }
 }
 
@@ -319,123 +278,10 @@ void ConversationsHub::InstallOrgBackendClients(const HubSettings& settings) {
   UpdateOrgBackendClients(settings);
 }
 
-Roe<void> ConversationsHub::StartMesh(const HubSettings& settings) {
-  StartupPhase phase("ConversationsHub::StartMesh");
-  if (shutdown_requested_.load(std::memory_order_acquire) || AppRuntime::IsShuttingDown()) {
-    return Error("shutdown in progress");
-  }
-  StopMesh();
-
-  if (!mesh_owner_) {
-    return Error("no mesh owner");
-  }
-
-  HubMeshOwner::StartRequest request;
-  request.mesh = settings.mesh;
-  request.identity = identity_;
-  request.profile_data_dir = data_dir_;
-  request.stopping = shutdown_requested_.load(std::memory_order_acquire);
-  // Runs on the mesh's io lane (ReachabilityEngine): the hub's work is ours — hop to UI.
-  request.on_reachability_updated = [this]() {
-    AppRuntime::PostUI([this]() {
-      if (shutdown_requested_.load(std::memory_order_acquire)) {
-        return;
-      }
-      ApplyMeshAdmissionPolicies();
-      PublishNodeAdvertisedAddrs();
-      RegisterContactEndpoints();
-      if (mesh_owner_) {
-        mesh_owner_->RefreshMeshView(); // the local view follows the probe; seed reachability gates the hop policy
-      }
-      NoteObservedAddress();
-      if (mesh_owner_) {
-        mesh_owner_->ReachabilityUpdated();
-      }
-    });
-  };
-  auto started = mesh_owner_->Start(std::move(request)); // the owner keeps a failure as the last error
-  if (!started) {
-    return started.error();
-  }
-  mesh_ = *started;
-  if (shutdown_requested_.load(std::memory_order_acquire)) {
-    mesh_ = nullptr;
-    mesh_owner_->Stop();
-    mesh_owner_->Release();
-    return Error("shutdown in progress");
-  }
-  if (mesh_->Amp()) {
-    log().info << "amp stack listen=" << mesh_->AmpListenMultiaddr();
-  } else {
-    log().info << "mesh disabled (mesh_enabled=false); peer mesh underlay off";
-  }
-  StartMeshServices();
-  ConfigureMeshQueries();
-  if (mesh_owner_) {
-    mesh_owner_->RefreshDirectory();
-  }
-  if (shutdown_requested_.load(std::memory_order_acquire)) {
-    StopMesh();
-    return Error("shutdown in progress");
-  }
-  return {};
-}
-
-void ConversationsHub::StartMeshServices() {
-  if (!mesh_ || !mesh_->IsRunning()) {
-    return;
-  }
-
-  if (mesh_owner_) {
-    mesh_owner_->StartLanDiscovery([this](const mesh::LanMdnsDiscoveredPeer& peer) { OnLanMdnsPeerDiscovered(peer); });
-  }
-
-  ApplyMeshAdmissionPolicies();
-  HubLifecycleListener* listener = Listener();
-  if (listener) {
-    listener->OnMeshMediaDetach();
-  }
-  if (mesh_owner_) {
-    mesh_owner_->WireMeshObjects();
-  }
-  if (listener) {
-    listener->OnMeshServicesStarted();
-  }
-  PublishNodeAdvertisedAddrs();
-  SyncLanMdnsAdvertisement();
-  StartNetworkWatch();
-}
-
-void ConversationsHub::NoteObservedAddress() {
-  // Our public mapping moved (a NAT rebind, or a network change's re-probe): mobility churn (k6).
-  if (mesh_owner_ && mesh_owner_->NoteObservedAddress()) {
-    if (HubLifecycleListener* listener = Listener()) {
-      listener->OnObservedAddressChanged();
-    }
-  }
-}
-
-void ConversationsHub::StartNetworkWatch() {
-  if (watching_network_ || !mesh_owner_) {
-    return;
-  }
-  watching_network_ = true;
-  // Monitor thread → straight to the mesh / calls entry points (both any-thread). StopMesh stops the
-  // watch before it tears the mesh down, so mesh_ outlives every callback.
-  mesh_owner_->WatchNetwork([this](const NetworkChange& change) { OnLocalNetworkChanged(change); });
-}
-
-void ConversationsHub::StopNetworkWatch() {
-  if (watching_network_ && mesh_owner_) {
-    mesh_owner_->StopWatchingNetwork();
-  }
-  watching_network_ = false;
-}
-
 void ConversationsHub::OnLocalNetworkChanged(const NetworkChange& change) {
-  const auto local = mesh_owner_ ? mesh_owner_->OnNetworkChanged(change) : ReactMeshToNetworkChange(change, nullptr);
+  // The session: the mesh re-validates, then what rides it hears with the mesh's view.
   if (HubLifecycleListener* listener = Listener()) {
-    listener->OnLocalNetworkChanged(change, local ? &*local : nullptr);
+    listener->OnLocalNetworkChanged(change);
   }
   {
     // A tunnel with nothing under it (airplane mode, VPN still on) counts as offline for the status line.
@@ -455,224 +301,8 @@ void ConversationsHub::OnLocalNetworkChanged(const NetworkChange& change) {
   }
 }
 
-void ConversationsHub::PublishNodeAdvertisedAddrs() {
-  // A017: Identify/Host advertisement retired. Amp peers learn via mDNS / pasted ADP MAs.
-}
-
-void ConversationsHub::PublishMobileCallScopedAddrs() {
-  // A017: TCP ephemeral Identify publish retired; Amp listen is always advertised via mDNS.
-}
-
-void ConversationsHub::SyncMobileEphemeralListen() {
-  if (!host_.mobile || !messaging_ready_) {
-    return;
-  }
-  // D10/A017: Amp UDP accept is always on — TCP ephemeral listen retired. Refresh mDNS for LAN.
-  if (mesh_ && mesh_->Amp()) {
-    SyncLanMdnsAdvertisement();
-  }
-}
-
-void ConversationsHub::SyncLanMdnsAdvertisement() {
-  if (!mesh_owner_) {
-    return;
-  }
-  // Announce at all: the node role, or a call on a phone (asked only while Amp listens).
-  mesh_owner_->SyncLanAdvertisement([this]() {
-    const bool node_listen = IsHelpNetworkEnabled();
-    const bool ephemeral = host_.mobile && ListenerWantsEphemeralListen();
-    return node_listen || ephemeral;
-  });
-}
-
-void ConversationsHub::OnLanMdnsPeerDiscovered(const mesh::LanMdnsDiscoveredPeer& peer) {
-  // Discovery thread → the hub's thread (contacts, endpoints and the mDNS id set are ours).
-  AppRuntime::PostUI([this, peer]() {
-    if (peer.peer_id_base58.empty()) {
-      return;
-    }
-    if (lan_mdns_contact_peer_ids_.find(peer.peer_id_base58) == lan_mdns_contact_peer_ids_.end()) {
-      return;
-    }
-    const auto adp = mesh::LanMdnsDiscovery::BuildAdpMultiaddr(peer);
-    if (!adp || !mesh_messaging_) {
-      return;
-    }
-    if (mesh::IsLikelyUndialableLanIpv4(mesh::IpHostFromMultiaddrPrefix(*adp))) {
-      log().info << "LAN mDNS skip undialable peer=" << peer.peer_id_base58 << " ma=" << *adp;
-      return;
-    }
-    log().info << "LAN mDNS discovered peer=" << peer.peer_id_base58 << " ma=" << *adp;
-    mesh_messaging_->RegisterPeerDirectEndpoint(peer.peer_id_base58, *adp);
-    if (contacts_) {
-      if (auto listed = contacts_->List(); listed) {
-        for (const Contact& contact : *listed) {
-          if (PeerIdFromContact(contact) != peer.peer_id_base58) {
-            continue;
-          }
-          const DirectChatTarget target = DirectChatTargetFromContact(contact, ThreadChannel::E2ePublic);
-          if (target.peer_identity_value.empty() || target.peer_identity_value == peer.peer_id_base58) {
-            continue;
-          }
-          mesh_messaging_->RegisterPeerDirectEndpoint(target.peer_identity_value, *adp);
-          log().info << "LAN mDNS dial alias peer=" << peer.peer_id_base58
-                     << " dial_key=" << target.peer_identity_value;
-        }
-      }
-    }
-  });
-}
-
-mesh::DirectAudience ConversationsHub::EffectiveDirectAudience() const {
-  // P004: a Node is reachable by role — its address is published anyway.
-  return IsHelpNetworkEnabled() ? mesh::DirectAudience::Everyone : config_.mesh.direct_connections;
-}
-
-void ConversationsHub::PublishAddressDisclosure() {
-  const mesh::DirectAudience audience = EffectiveDirectAudience();
-  std::vector<Contact> book;
-  if (contacts_) {
-    if (auto listed = contacts_->List()) {
-      book = std::move(*listed);
-    }
-  }
-  // Our own account's other devices (M021): reachable as a Friendly contact is.
-  std::vector<std::string> own_devices;
-  if (account_keys_) {
-    if (auto identity = Identity().Get(); identity && !identity->account_id.empty()) {
-      if (auto kept = account_keys_->Kept(identity->account_id); kept && *kept) {
-        own_devices = (*kept)->devices;
-      }
-    }
-  }
-  if (mesh_owner_) {
-    mesh_owner_->PublishAddressDisclosure(BuildAddressDisclosurePolicy(audience, book, own_devices));
-  }
-}
-
-void ConversationsHub::ApplyMeshAdmissionPolicies() {
-  PublishAddressDisclosure();
-  const bool prefer = config_.mesh.prefer_contacts_for_routing;
-  const bool node = IsHelpNetworkEnabled();
-  // A017: Amp listen is always on; a phone in a call hosts at link scope.
-  const bool mobile_ephemeral = host_.mobile && ListenerWantsEphemeralListen();
-  std::unordered_set<std::string> contact_ids;
-  if (contacts_) {
-    if (auto listed = contacts_->List()) {
-      for (const std::string& id : ContactPeerIds(*listed)) {
-        contact_ids.insert(id);
-      }
-    }
-  }
-
-  if (mesh_owner_) {
-    mesh_owner_->ApplyAdmission(contact_ids, prefer, node, mobile_ephemeral);
-  }
-}
-
-void ConversationsHub::PublishMeshConfig() {
-  if (mesh_owner_) {
-    mesh_owner_->PublishConfig(config_.mesh, host_.mobile); // as it applies on this device (a phone is a client)
-  }
-  PublishAddressDisclosure();
-}
-
-std::shared_ptr<const MeshConfig> ConversationsHub::MeshConfigSnapshot() const {
-  if (mesh_owner_) {
-    return mesh_owner_->MeshConfigSnapshot();
-  }
-  return std::make_shared<const MeshConfig>(EffectiveMeshConfig(config_.mesh, host_.mobile)); // a hub built alone
-}
-
-const mesh::AddressDisclosureGate& ConversationsHub::AddressDisclosure() const {
-  static const mesh::AddressDisclosureGate kNone; // a hub built alone: nothing published, nothing allowed
-  return mesh_owner_ ? mesh_owner_->AddressDisclosure() : kNone;
-}
-
-void ConversationsHub::SyncStayReachable() {
-  const bool want = config_.mesh.reachable_without_relay && host_.desktop && mesh_ && mesh_ready_ &&
-                    !shutdown_requested_.load(std::memory_order_acquire);
-  if (mesh_owner_) {
-    mesh_owner_->StayReachable(want);
-  }
-}
-
-void ConversationsHub::StartMeshLinkState() {
-  if (mesh_owner_) {
-    mesh_owner_->StartLinkState();
-  }
-}
-
-void ConversationsHub::WatchMeshLaneTurns() {
-  if (mesh_owner_) {
-    mesh_owner_->WatchLaneTurns();
-  }
-}
-
-void ConversationsHub::StopMeshLinkState() {
-  if (mesh_owner_) {
-    mesh_owner_->StopLinkState();
-  }
-}
-
 size_t ConversationsHub::MeshLinkCount() const {
   return mesh_owner_ ? mesh_owner_->LinkCount() : 0;
-}
-
-void ConversationsHub::StopMesh() {
-  StopMeshLinkState(); // before the runtime goes with the mesh
-  if (mesh_owner_) {
-    mesh_owner_->StayReachable(false);
-  }
-  StopNetworkWatch();
-  mobile_ephemeral_start_inflight_ = false;
-  mobile_ephemeral_start_inflight_at_ms_ = 0;
-  mobile_ephemeral_stop_inflight_ = false;
-  mobile_ephemeral_last_start_error_.clear();
-  auto detach_transports = [this]() {
-    if (mesh_owner_) {
-      mesh_owner_->StopLanDiscovery();
-    }
-    // Amp chat/announce/broadcast transports hold PeerLinks& — detach before MeshHost::Stop
-    // destroys Amp (otherwise ~AmpBroadcastTransport::Stop UAFs).
-    if (mesh_messaging_) {
-      mesh_messaging_->DetachAmpTransports();
-    }
-  };
-  // Order: connectivity async ops dropped → call-media teardown bracketed by circuit aborts (calls
-  // let go of the mesh objects) → relay client closed → Amp transports detached →
-  // MeshHost::Stop (media_relay, circuit, dial-back, runtime; joins workers) → call-media freed →
-  // dial registry / circuit reach freed.
-  mesh::MeshHost* mesh = mesh_;
-  if (mesh_owner_) {
-    mesh_owner_->BeginMeshStop();
-  }
-  const std::function<void()> abort_circuits = [mesh]() {
-    if (mesh) {
-      mesh->AbortInflightCircuitRequests();
-    }
-  };
-  HubLifecycleListener* listener = Listener();
-  if (listener) {
-    listener->OnMeshStopping(abort_circuits);
-  }
-  if (mesh_owner_) {
-    mesh_owner_->DropMediaRelayClient();
-  }
-  detach_transports();
-  if (mesh && mesh_owner_) {
-    mesh_owner_->Stop();
-  }
-  if (listener) {
-    listener->OnMeshStopped();
-  }
-  if (mesh_owner_) {
-    mesh_owner_->EndMeshStop();
-  }
-  mesh_ = nullptr;
-  if (mesh && mesh_owner_) {
-    mesh_owner_->Release();
-  }
 }
 
 void ConversationsHub::RequestShutdown() {
@@ -681,16 +311,10 @@ void ConversationsHub::RequestShutdown() {
   if (HubLifecycleListener* listener = Listener()) {
     listener->OnShutdownRequested();
   }
-  if (mesh_owner_) {
-    mesh_owner_->SetStopping(true);
-  }
 }
 
 void ConversationsHub::CancelShutdownRequest() {
   shutdown_requested_.store(false, std::memory_order_release);
-  if (mesh_owner_) {
-    mesh_owner_->SetStopping(false);
-  }
 }
 
 void ConversationsHub::DiscardMessagingBringUp() {
@@ -747,83 +371,15 @@ void ConversationsHub::DiscardMessagingBringUp() {
       }
     }
   }
-  StopMesh();
-  if (HubLifecycleListener* listener = Listener()) {
+  HubLifecycleListener* const listener = Listener();
+  if (listener) {
+    listener->StopMesh(); // the session stops the mesh; messaging's transports detach on its way down
     listener->OnMessagingDropped();
   }
   UnbindLinkStatus();
   mesh_messaging_.reset();
   messaging_ready_ = false;
   mesh_ready_ = false;
-  mesh_bringup_scheduled_.store(false, std::memory_order_release);
-}
-
-void ConversationsHub::RegisterContactEndpoints() {
-  if (!mesh_messaging_ || !contacts_) {
-    return;
-  }
-  auto listed = contacts_->List();
-  if (!listed) {
-    return;
-  }
-  lan_mdns_contact_peer_ids_.clear();
-  for (const Contact& contact : *listed) {
-    mesh_messaging_->RegisterContactDirectEndpoints(contact);
-    const std::vector<std::string> peer_ids = PeerIdsFromContact(contact);
-    for (const std::string& peer_id : peer_ids) {
-      lan_mdns_contact_peer_ids_.insert(peer_id);
-    }
-  }
-  ApplyMeshAdmissionPolicies();
-}
-
-std::vector<mesh::MeshDirectoryNode> ConversationsHub::DirectoryNodes() const {
-  return mesh_owner_ ? DirectoryNodesForDial(mesh_owner_->DirectoryNodesSnapshot())
-                     : std::vector<mesh::MeshDirectoryNode>{};
-}
-
-void ConversationsHub::RegisterMeshDirectoryEndpoints() {
-  if (!mesh_messaging_ || !mesh_owner_ || !mesh_owner_->HasDirectoryCache()) {
-    return;
-  }
-  mesh_messaging_->Peers().RegisterNodeEndpoints(DirectoryNodes());
-}
-
-void ConversationsHub::RegisterDhtBootstrapEndpoints() {
-  if (!mesh_messaging_) {
-    return;
-  }
-  // Which seeds (the directory's nodes, then the config's: EffectiveBootstrapPeers) is ours; delivery books them.
-  mesh_messaging_->Peers().RegisterBootstrapPeers(EffectiveBootstrapPeers(config_.mesh, DirectoryNodes()));
-  RegisterMeshDirectoryEndpoints();
-}
-
-void ConversationsHub::ApplyDhtFindPeerResult(const std::string& peer_id, const mesh::PeerRoutingRecord& record) {
-  if (!mesh_messaging_ || peer_id.empty()) {
-    return;
-  }
-  mesh_messaging_->Peers().RegisterRankedEndpoints(peer_id, record.multiaddrs);
-}
-
-void ConversationsHub::ConfigureMeshQueries() {
-  if (!mesh_ || !mesh_->Amp() || !identity_ || !mesh_owner_) {
-    return;
-  }
-  RegisterDhtBootstrapEndpoints();
-  HubMeshOwner::QueryInputs inputs;
-  inputs.mesh = config_.mesh;
-  inputs.directory = config_.directory;
-  inputs.identity = identity_;
-  inputs.directory_nodes = [this]() { return DirectoryNodes(); };
-  // The mesh (and its DHT) goes before the owner's connectivity.
-  inputs.reach_held_down = [connectivity = &mesh_owner_->Connectivity()](const std::string& peer_id) {
-    return connectivity && mesh::ReachHeldDown(connectivity->ReachFacts(peer_id), mesh::PeerReachRecord::NowMs());
-  };
-  constexpr size_t kDirectoryPeersPerList = 2;
-  inputs.choose_directory_peers = [connectivity = &mesh_owner_->Connectivity()](const std::vector<std::string>& keys) {
-    return connectivity ? connectivity->ChoosePeers(keys, kDirectoryPeersPerList) : keys;
-  };
-  mesh_owner_->ConfigureQueries(inputs);
 }
 
 bool ConversationsHub::IsContactReachable(const Contact& contact) const {
@@ -835,45 +391,6 @@ bool ConversationsHub::IsContactReachable(const Contact& contact) const {
     }
   }
   return IsContactReachableForMessaging(contact, relays_.Relay() != nullptr, keys_known);
-}
-
-void ConversationsHub::PrefetchPeerReachability(const std::string& identity) {
-  if (!messaging_ready_ || identity.empty() || !mesh_messaging_) {
-    return;
-  }
-  // Warm Brief route cache for Account→relay: (non-contact call accept / leave).
-  if (directory_shadows_ && IsAccountIdentityValue(identity)) {
-    directory_shadows_->EnsureLookup(identity);
-  }
-  // A017: warm Amp endpoints only — no PeerSessionManager EnsureConnection.
-  std::string peer_id;
-  if (contacts_) {
-    if (auto hit = contacts_->FindByIdentity(identity, mesh::ContactIdKind::Account)) {
-      if (hit->has_value()) {
-        peer_id = PeerIdFromContact(**hit);
-      }
-    }
-    if (peer_id.empty()) {
-      if (auto hit = contacts_->FindByIdentity(identity, mesh::ContactIdKind::PeerId)) {
-        if (hit->has_value()) {
-          peer_id = PeerIdFromContact(**hit);
-        }
-      }
-    }
-  }
-  if (peer_id.empty()) {
-    peer_id = identity;
-  }
-  // Same Amp warm path as open-chat WarmPeerForThread — call invite/accept should share it.
-  mesh_messaging_->WarmPeerByKey(peer_id);
-  if (mesh_ && mesh_->AmpDht() && IsHelpNetworkEnabled() && config_.mesh.capabilities.dht) {
-    mesh_->AmpDht()->FindPeer(peer_id, [this, peer_id](mesh::AmpDhtProtocol::FindPeerRoe result) {
-      if (!result) {
-        return;
-      }
-      ApplyDhtFindPeerResult(peer_id, result->record);
-    });
-  }
 }
 
 void ConversationsHub::OpenOurRelays(const HubSettings& settings) {
@@ -902,10 +419,12 @@ ProviderRegistrations::Ports ConversationsHub::ProviderRegistrationsPorts() {
     std::vector<std::string> listen_addrs;
     // privacy Y2: the directory is readable by anyone — a narrower audience registers the PeerId only
     // (peers reach us by it through relays; allowed peers learn addresses over ch0 / call signalling).
-    if (mesh_ && mesh::PublishesAddresses(EffectiveDirectAudience())) {
-      listen_addrs = mesh_->AdvertisedListenMultiaddrs();
-      if (listen_addrs.empty() && mesh::IsUsableAdpListen(mesh_->AmpListenMultiaddr())) {
-        listen_addrs.push_back(mesh_->AmpListenMultiaddr());
+    // The audience is the one the session published (the setting, or everyone for a Node: P004).
+    mesh::MeshHost* mesh = MeshHostOrNull();
+    if (mesh && mesh::PublishesAddresses(mesh_owner_->AddressDisclosure().Snapshot()->audience)) {
+      listen_addrs = mesh->AdvertisedListenMultiaddrs();
+      if (listen_addrs.empty() && mesh::IsUsableAdpListen(mesh->AmpListenMultiaddr())) {
+        listen_addrs.push_back(mesh->AmpListenMultiaddr());
       }
     }
     return listen_addrs;
@@ -964,7 +483,9 @@ KnownPeople::Ports ConversationsHub::KnownPeoplePorts() {
         done(Error("Messaging not ready"));
         return;
       }
-      PublishAddressDisclosure();
+      if (HubLifecycleListener* listener = Listener()) {
+        listener->RepublishAddressDisclosure();
+      }
       mesh_messaging_->AccountCards().Fetch(peer_id, account_id, std::move(done));
     });
   };
@@ -1018,14 +539,12 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
   payment_promises_ = profile.payment_promises.get();
   peer_cards_ = profile.peer_cards.get();
   backend_data_dir_ = profile.backend_data_dir;
-  PublishMeshConfig(); // who may learn our address too: it reads the address book
-  // Contacts decide who may learn our address: republish on every change (any thread → UI).
+  // The session published the mesh config and who may learn our address before this (it opened the profile).
   contacts_->SetOnChanged([this]() {
-    AppRuntime::PostUI([this]() {
-      if (!shutdown_requested_.load(std::memory_order_acquire)) {
-        PublishAddressDisclosure();
-      }
-    });
+    // Contacts decide who may learn our address: the session republishes it on every change.
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->OnContactsChanged();
+    }
     own_account_.PublishAccountLockerSoon();
     SweepRelayGrantsSoon(); // a contact added gets a grant; one blocked, none renewed
     std::function<void()> on_contacts_changed;
@@ -1037,7 +556,6 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
       on_contacts_changed();
     }
   });
-  PublishAddressDisclosure();
   OpenOurRelays(settings);
 
   InstallOrgBackendClients(settings);
@@ -1056,6 +574,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
       listener->OnGroupRosterChanged(change);
     }
   });
+  // The session's participants open their stores; then the directory's mesh nodes start (the session's mesh).
   if (HubLifecycleListener* listener = Listener()) {
     if (auto opened = listener->OnStoresOpened(); !opened) {
       CloseRuntimesOfAFailedInitialize();
@@ -1087,25 +606,6 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
       (void)initiation_billing_->SetFloor(person_id, hit.initiation_floor);
     }
   });
-
-  if (relays_.HasDirectory() && mesh_owner_) {
-    // The directory's mesh nodes, kept by the mesh's owner. An update lands where the refresh ran (a worker):
-    // the hub's work is ours — hop to UI.
-    // Its source is the primary directory's address: a list another directory gave is not loaded for this one.
-    const std::vector<ServiceEndpointConfig> providers = EffectiveDirectoryProviders(settings.directory);
-    const std::string source =
-        providers.empty() ? std::string() : NormalizeRegistrationBackend(providers.front().base_url);
-    mesh_owner_->StartDirectoryCache(relays_.Directory(), data_dir_, source, [this]() {
-      AppRuntime::PostUI([this]() {
-        if (shutdown_requested_.load(std::memory_order_acquire)) {
-          return;
-        }
-        RegisterMeshDirectoryEndpoints();
-        ConfigureMeshQueries();
-        mesh_owner_->PushHopPolicySoon(); // directory nodes are rendezvous / seed candidates
-      });
-    });
-  }
 
   if (secrets_ != nullptr) {
     secrets_->RegisterDekConsumer(identity_);
@@ -1346,11 +846,15 @@ void ConversationsHub::BuildMessagingObjects() {
   link_status_.NewSession(); // messaging is up: the 5 s clock for the first poll result starts now
   mesh_messaging_->SetThreadMentions(thread_mentions_);
   // Our device list changed: our address goes to our other devices too (M021).
-  mesh_messaging_->SetOnOwnDevicesChanged([this]() { PublishAddressDisclosure(); });
+  mesh_messaging_->SetOnOwnDevicesChanged([this]() {
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->RepublishAddressDisclosure();
+    }
+  });
   // A device with no link up is reached through the seed it is parked on (on the hub's thread).
   mesh_messaging_->AccountCards().SetReach([this](const std::string& peer_id, std::function<void(bool)> done) {
     AppRuntime::PostUI([this, peer_id, done = std::move(done)]() {
-      if (!mesh_ || !mesh_ready_) {
+      if (!MeshHostOrNull() || !mesh_ready_) {
         done(false);
         return;
       }
@@ -1413,7 +917,10 @@ Roe<void> ConversationsHub::BuildLocalMessagingStack() {
   if (!mesh_messaging_) {
     BuildMessagingObjects();
   }
-  RegisterContactEndpoints();
+  // The session books the contacts' endpoints with delivery (and the mesh's admission follows).
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnLocalStackReady();
+  }
   // The router exists with messaging, agent or not: a send to a person needs no agent.
   if (!router_) {
     router_ = MakeRouter();
@@ -1429,7 +936,8 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   if (shutdown_requested_.load(std::memory_order_acquire)) {
     return Error("shutdown in progress");
   }
-  if (!mesh_) {
+  mesh::MeshHost* mesh = MeshHostOrNull();
+  if (!mesh) {
     return {};
   }
   if (!mesh_messaging_) {
@@ -1441,7 +949,7 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   std::function<void(std::function<void()>)> amp_worker;
   std::function<void(std::function<void()>)> amp_post_io;
   std::function<void(std::chrono::milliseconds, std::function<void()>)> amp_post_after;
-  if (auto chat = mesh_->ChatDeps(); chat) {
+  if (auto chat = mesh->ChatDeps(); chat) {
     amp_links = &chat->links;
     amp_pump = std::move(chat->io.io_pump);
     amp_worker = std::move(chat->io.post_worker);
@@ -1459,7 +967,8 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   // A peer quiet for kRecentPeerWarmMs loses chat's / the call's warm mark (#577): the chat links port can mark,
   // not clear, so the clear goes to Amp, as MeshPorts' MarkWarm does.
   mesh_messaging_->SetClearPeerWarm([this](const std::string& peer_key) {
-    if (pp::amp::AmpStack* amp = mesh_ ? mesh_->Amp() : nullptr) {
+    mesh::MeshHost* now = MeshHostOrNull();
+    if (pp::amp::AmpStack* amp = now ? now->Amp() : nullptr) {
       // Posted: the caller (the warm marks' sweep, on a worker) never waits for the lane's turn (#816).
       amp->Runtime().PostToIo(
           pp::amp::Named("clear a warm mark", [&links = amp->Links(), peer_key] { links.ClearWarm(peer_key); }));
@@ -1472,56 +981,14 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   WireAttachmentDownloads();
   // Same orchestrator, now with Amp transports: what rides the hub keeps what it built on it (rebuilding
   // the call sessions here abandoned a call already ringing over the relay).
-  WireMeshConnectivity();
-  RegisterContactEndpoints();
-  RegisterMeshDirectoryEndpoints();
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnMeshAttached(); // the mesh objects, the contacts' and the directory's endpoints follow
+  }
   if (shutdown_requested_.load(std::memory_order_acquire)) {
     DiscardMessagingBringUp();
     return Error("shutdown in progress");
   }
   return {};
-}
-
-void ConversationsHub::ScheduleMeshBringUp() {
-  if (mesh_bringup_scheduled_.exchange(true, std::memory_order_acq_rel)) {
-    return;
-  }
-  AppRuntime::PostWorkerNormal([this]() {
-    StartupPhase phase("ConversationsHub::MeshBringUpAsync");
-    if (shutdown_requested_.load(std::memory_order_acquire)) {
-      return;
-    }
-    if (auto mesh_start = StartMesh(config_); !mesh_start) {
-      if (shutdown_requested_.load(std::memory_order_acquire)) {
-        return;
-      }
-      log().warning << "async mesh host start failed: " << mesh_start.error().message
-                    << " (direct P2P unavailable; relay messaging may still work)";
-    }
-    StartMeshLinkState();
-    WatchMeshLaneTurns();
-    if (shutdown_requested_.load(std::memory_order_acquire)) {
-      return;
-    }
-    // Attach Amp + flip mesh_ready on the UI thread (orchestrator is UI-touched).
-    AppRuntime::PostUI([this]() {
-      if (shutdown_requested_.load(std::memory_order_acquire) || !messaging_ready_) {
-        return;
-      }
-      if (mesh_) {
-        if (auto attached = AttachAmpMessagingStack(); !attached) {
-          log().warning << "AttachAmpMessagingStack failed: " << attached.error().message;
-          mesh_ready_ = false;
-        } else {
-          mesh_ready_ = true;
-        }
-      } else {
-        mesh_ready_ = false;
-      }
-      NotifyMeshReady();
-      SyncStayReachable();
-    });
-  });
 }
 
 Roe<void> ConversationsHub::EnsureMessagingReady() {
@@ -1533,8 +1000,9 @@ Roe<void> ConversationsHub::EnsureMessagingReady() {
     return AppError::Pin(Err::Pin::Required, "Messaging hub not initialized");
   }
   if (messaging_ready_) {
-    if (!mesh_bringup_scheduled_.load(std::memory_order_acquire) && !mesh_ready_) {
-      ScheduleMeshBringUp();
+    // The session brings the mesh up unless a bring-up is under way or done (a mesh ready was brought up).
+    if (HubLifecycleListener* listener = Listener()) {
+      listener->BringUpMesh();
     }
     return {};
   }
@@ -1586,7 +1054,9 @@ Roe<void> ConversationsHub::EnsureMessagingReady() {
   mesh_ready_ = false;
   StartCoordinatorTimers();
   NotifyMessagingReady();
-  ScheduleMeshBringUp();
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->BringUpMesh(); // off the critical path: the session's worker
+  }
   AppRuntime::PostWorkerNormal([this]() {
     ResumeGroupRosterChecks();
     own_account_.ApplyRestoredGrantsThenAnnounce(); // the restored phone's first sends carry its grants
@@ -1648,12 +1118,10 @@ void ConversationsHub::TickMesh() {
   if (mesh_messaging_) {
     mesh_messaging_->TickMesh();
   }
-  if (mesh_owner_) {
-    mesh_owner_->MaybeRefreshDirectory();
+  // The session's mesh policy (the directory, a phone's listen, the LAN announcement, the reachability banner).
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnMeshTick();
   }
-  SyncMobileEphemeralListen();
-  SyncLanMdnsAdvertisement();
-  TickReachabilityUx();
 }
 
 namespace {
@@ -3116,40 +2584,6 @@ void ConversationsHub::RenewBriefLlmTokenSoon() {
   });
 }
 
-void ConversationsHub::TickReachabilityUx() {
-  if (mesh_owner_) {
-    mesh_owner_->TickReachabilityUx(IsHelpNetworkEnabled());
-  }
-}
-
-void ConversationsHub::RefreshMeshCapabilities(const MeshConfig& mesh) {
-  if (!messaging_ready_ || !mesh_) {
-    return;
-  }
-  config_.mesh = mesh;
-  PublishMeshConfig();
-  // Rewire sequence (L015): dependents let go of the mesh objects → reset → rewire → rebind.
-  HubLifecycleListener* listener = Listener();
-  if (listener) {
-    listener->OnMeshMediaDetach();
-  }
-  if (mesh_owner_) {
-    mesh_owner_->DetachMeshObjects();
-  }
-  if (mesh_owner_) {
-    mesh_owner_->ApplyServing(config_.mesh); // what the role serves inbound (circuit, media relay)
-  }
-  ConfigureMeshQueries();
-  ApplyMeshAdmissionPolicies();
-  if (mesh_owner_) {
-    mesh_owner_->WireMeshObjects(); // the hop policy pushes now: the role may have changed what is a candidate
-  }
-  if (listener) {
-    listener->OnMeshMediaRebound();
-  }
-  SyncMobileEphemeralListen();
-}
-
 void ConversationsHub::Apply(const NetworkConfig& next) {
   if (!initialized_) {
     return;
@@ -3177,8 +2611,11 @@ void ConversationsHub::Apply(const NetworkConfig& next) {
   config_.mesh.direct_connections = next.direct_connections;
   config_.mesh.trusted_relays_only = next.trusted_relays_only;
   config_.mesh.reachable_without_relay = next.reachable_without_relay;
-  PublishMeshConfig();
-  SyncStayReachable(); // republishes who may learn our address too
+  // The session publishes the slice again (who may learn our address too) and keeps us reachable or not.
+  HubLifecycleListener* const listener = Listener();
+  if (listener) {
+    listener->OnMeshSettingsChanged();
+  }
 
   if (service_urls_changed) {
     UpdateOrgBackendClients(config_); // our relays to messaging too (WireOurRelays)
@@ -3186,8 +2623,12 @@ void ConversationsHub::Apply(const NetworkConfig& next) {
       actions_->SetRegistrationClient(Registration());
     }
   }
-  if (mesh_changed && messaging_ready_) {
-    RefreshMeshCapabilities(next.mesh);
+  if (mesh_changed && messaging_ready_ && MeshHostOrNull()) {
+    // What the role hosts or serves changed while the mesh runs: take the whole slice; the session rewires around it.
+    config_.mesh = next.mesh;
+    if (listener) {
+      listener->RefreshMeshCapabilities();
+    }
   }
 }
 
@@ -3220,7 +2661,9 @@ void ConversationsHub::Apply(const NotificationPrefs& prefs) {
 }
 
 void ConversationsHub::SuspendMeshColdPeers() {
-  SyncMobileEphemeralListen();
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->SuspendMeshColdPeers(); // the session re-evaluates the mobile ephemeral listen
+  }
 }
 
 void ConversationsHub::OnAppBackground() {
@@ -3231,8 +2674,8 @@ void ConversationsHub::OnAppBackground() {
 
 void ConversationsHub::OnAppForeground() {
   // #416: iOS can leave the mesh's UDP socket dead across a suspend; the mesh reopens it.
-  if (mesh_ready_ && mesh_) {
-    mesh_->EnsureUdpSocketAlive(mesh::UdpSocketCheckReason::Requested);
+  if (mesh::MeshHost* mesh = MeshHostOrNull(); mesh_ready_ && mesh) {
+    mesh->EnsureUdpSocketAlive(mesh::UdpSocketCheckReason::Requested);
   }
   // The open chat's peer is the one the user is about to talk to: warm its link.
   if (!messaging_ready_ || !mesh_messaging_ || !inbox_) {
@@ -3357,8 +2800,11 @@ void ConversationsHub::Shutdown() {
   // Unregister DEK consumers before StopMesh → DetachAmpTransports destroys peer_blob
   // (otherwise ProfileSecretsEngine::Shutdown ClearDek UAFs the stale pointer).
   UnregisterDekConsumers();
-  // Stop mesh (joins MeshPump) before dropping session façade.
-  StopMesh();
+  // The session stops the mesh (joins MeshPump) before dropping session façade; messaging's transports detach on its
+  // way down (DetachFromMesh).
+  if (listener) {
+    listener->StopMesh();
+  }
   // What rides the hub lets go of messaging before it goes (it may deliver through it).
   if (listener) {
     listener->OnMessagingDropped();
@@ -3415,11 +2861,9 @@ void ConversationsHub::Shutdown() {
   }
   content_.reset(); // the hub's share; the session holds the store until it closes the profile
   // What rides the hub frees the rest (its media, key and session stores) after the DEK unregister above.
+  // ... and the session's mesh drops its objects and its directory cache.
   if (listener) {
     listener->OnShutdown();
-  }
-  if (mesh_owner_) {
-    mesh_owner_->ClearMeshObjects();
   }
   psk_store_ = nullptr;
   control_lane_seen_ = nullptr;
@@ -3431,9 +2875,6 @@ void ConversationsHub::Shutdown() {
     directory_shadows_->SetOnHitCached(nullptr);
   }
   directory_shadows_ = nullptr;
-  if (mesh_owner_) {
-    mesh_owner_->StopDirectoryCache();
-  }
   relays_.CloseClients();      // the pins' hooks too (a client in flight may hold them longer)
   SetSigningIdentity(nullptr); // before the identity goes: no signing reaches it after this
   identity_ = nullptr;
@@ -3452,7 +2893,6 @@ void ConversationsHub::Shutdown() {
   }
   messaging_ready_ = false;
   mesh_ready_ = false;
-  mesh_bringup_scheduled_.store(false, std::memory_order_release);
   initialized_ = false;
 }
 

@@ -22,13 +22,13 @@ namespace {
 /**
  * The call stack's view of the session and its messaging part: the profile's stores (the session's, open while the
  * sessions built on them are: they are reset before the profile closes), the system-control registry (the session's,
- * for its whole life), the mesh objects (the session's mesh); delivery through messaging (the orchestrator, `hub`), and
- * the hub's mesh glue (who may learn our address, what the mesh's reach reads, the prefetch, the ephemeral listen)
- * until it moves to the mesh's owner.
+ * for its whole life), the mesh objects and who may learn our address (the session's mesh), what the mesh's reach
+ * reads, the prefetch and the ephemeral listen (the session's mesh part, CR018 step 2a-4); delivery through messaging
+ * (the orchestrator, `hub`).
  */
 CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, ProfileData& profile, ProductMesh& mesh) {
   CallStackDeps deps;
-  deps.address_disclosure = &hub.AddressDisclosure();
+  deps.address_disclosure = &mesh.AddressDisclosure();
   deps.threads = profile.threads.get();
   deps.transcript = profile.threads.get();
   deps.contacts = profile.contacts.get();
@@ -157,7 +157,8 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
     };
     deps.system_controls = &session.SystemControls(); // the session's registry, which the hub binds its families in
   }
-  const MeshConnectivityWiringInputs reach = hub.MeshInputs();
+  SessionMesh& mesh_part = session.MeshPart();
+  const MeshConnectivityWiringInputs reach = mesh_part.MeshInputs();
   deps.mesh = reach.mesh;
   deps.mesh_config = reach.mesh_config;
   deps.list_directory_nodes = reach.list_directory_nodes;
@@ -169,8 +170,10 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
       messaging->AccountCards().NoteDevice(account, peer_id);
     }
   };
-  deps.prefetch_peer_reachability = [&hub](const std::string& identity) { hub.PrefetchPeerReachability(identity); };
-  deps.sync_mobile_ephemeral_listen = [&hub]() { hub.SyncMobileEphemeralListen(); };
+  deps.prefetch_peer_reachability = [&mesh_part](const std::string& identity) {
+    mesh_part.PrefetchPeerReachability(identity);
+  };
+  deps.sync_mobile_ephemeral_listen = [&mesh_part]() { mesh_part.SyncMobileEphemeralListen(); };
   deps.connectivity = &mesh.Connectivity();
   deps.media_relay = &mesh.MediaRelay();
   deps.set_on_relay_chosen = [&mesh](std::function<void(const std::string&)> hook) {
