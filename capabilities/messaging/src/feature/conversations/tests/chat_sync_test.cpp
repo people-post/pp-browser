@@ -23,9 +23,12 @@
 #include "common/MeshAlias.h"
 
 #include <filesystem>
+#include <functional>
 #include <gtest/gtest.h>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 
@@ -38,6 +41,27 @@ ByteVector TestDek() {
   }
   return dek;
 }
+
+/**
+ * The store in memory, with a hook run inside the seq-range query it is armed for (once): the point where history sync
+ * reads the rows between its sync state's read and its write.
+ */
+class HookedStore : public InMemoryConversationStore {
+public:
+  Roe<std::vector<ThreadMessage>> GetMessagesBySeqRange(const std::string& thread_id,
+                                                        const SeqRangeQuery& query) const override {
+    auto rows = InMemoryConversationStore::GetMessagesBySeqRange(thread_id, query);
+    if (hook && arm(query)) {
+      std::function<void()> once = std::move(hook);
+      hook = nullptr;
+      once();
+    }
+    return rows;
+  }
+
+  mutable std::function<bool(const SeqRangeQuery&)> arm;
+  mutable std::function<void()> hook;
+};
 
 class SyncTestHarness {
 public:
@@ -171,7 +195,7 @@ public:
   }
 
   std::filesystem::path data_dir;
-  InMemoryConversationStore store;
+  HookedStore store;
   IdentityStore identity;
   InMemoryPeerSessions psk_store;
   std::shared_ptr<MockRelayClient> relay = std::make_shared<MockRelayClient>();
@@ -476,4 +500,100 @@ TEST(ChatSyncTest, RelayFetch403ForNonPartyReturnsError) {
   auto response = harness.relay->FetchChatHistory(request);
   ASSERT_FALSE(static_cast<bool>(response));
   EXPECT_NE(response.error().message.find("403"), std::string::npos);
+}
+
+namespace {
+
+/** The timeline's turn, as a mutex to try (taken and released at once: only its address); never inside the turn. */
+std::mutex* TurnOf(SyncTestHarness& harness) {
+  return harness.receive_pipeline.Timeline().Turn().mutex();
+}
+
+/**
+ * The peer's `seq` taken on another worker at the hook's point, if the timeline's turn is free there (history sync
+ * not in it): true when it was taken then. The turn's mutex is tried, never waited on: no timing.
+ */
+bool TakeElsewhereIfTurnFree(SyncTestHarness& harness, std::mutex* turn, const uint64_t seq) {
+  const RelayEnvelope envelope = harness.MakePeerEnvelope(seq, "taken elsewhere");
+  bool taken = false;
+  std::thread worker([&]() {
+    if (!turn->try_lock()) {
+      return; // history sync is in the turn: the copy would wait for it
+    }
+    turn->unlock();
+    taken = harness.receive_pipeline.ProcessEnvelope(envelope, harness.local_account_id).persisted;
+  });
+  worker.join();
+  return taken;
+}
+
+} // namespace
+
+// History sync's own sync-state writes (an empty gap closed, the tail moved through stored rows) take the timeline's
+// turn: a copy committed on another worker meanwhile is neither overwritten nor overwrites them. The copy is taken
+// in the middle of history sync's read-modify-write when that is outside the turn (before the fix), else after it.
+TEST(ChatSyncTest, ACopyTakenWhileAnEmptyGapClosesIsKept) {
+  SyncTestHarness harness("empty_gap_race");
+  harness.SeedPeerSeq(1, "one");
+  bool taken_inside = false;
+  harness.store.arm = [](const SeqRangeQuery& query) {
+    return query.min_sender_seq == std::optional<uint64_t>(3) && !query.max_sender_seq; // the empty-gap guard
+  };
+  harness.store.hook = [&, turn = TurnOf(harness)]() { taken_inside = TakeElsewhereIfTurnFree(harness, turn, 3); };
+
+  auto result = harness.sync.RepairGap(harness.thread.id, 2, 2); // the relay has nothing at 2
+  ASSERT_TRUE(static_cast<bool>(result));
+  EXPECT_FALSE(harness.store.hook) << "the hook ran";
+  if (!taken_inside) {
+    ASSERT_TRUE(harness.receive_pipeline.ProcessEnvelope(harness.MakePeerEnvelope(3, "three"), harness.local_account_id)
+                    .persisted);
+  }
+  const PeerSyncState state = harness.store.GetPeerSyncState(harness.thread.id, 1).value();
+  EXPECT_EQ(state.loaded_max_seq, 3u) << "the copy at 3 is not dropped from the state (taken inside: " << taken_inside
+                                      << ")";
+  EXPECT_EQ(state.contiguous_peer_seq, 3u);
+  EXPECT_EQ(state.phase, PeerSyncPhase::Ok);
+}
+
+TEST(ChatSyncTest, ACopyTakenWhileTheTailMovesThroughStoredRowsIsKept) {
+  SyncTestHarness harness("advance_race");
+  harness.SeedPeerSeq(1, "one");
+  // 3 is here, 2 is not: the chat waits in Gap.
+  ThreadMessage three;
+  three.id = "local-three";
+  three.thread_id = harness.thread.id;
+  three.sender_contact_id = "contact-peer";
+  three.text = "three";
+  three.timestamp = 3;
+  three.delivery = MessageDelivery::Relayed;
+  three.relay_visible = true;
+  three.transport = MessageTransport::Relay;
+  three.sender_seq = 3;
+  three.session_epoch = 1;
+  ASSERT_TRUE(static_cast<bool>(harness.store.AppendMessage(three)));
+  PeerSyncState gap = harness.store.GetPeerSyncState(harness.thread.id, 1).value();
+  gap.loaded_max_seq = 3;
+  gap.phase = PeerSyncPhase::Gap;
+  ASSERT_TRUE(static_cast<bool>(harness.store.SetPeerSyncState(harness.thread.id, 1, gap)));
+  harness.relay->AddDeliveredEnvelope(harness.MakePeerEnvelope(2, "two"));
+
+  bool taken_inside = false;
+  harness.store.arm = [](const SeqRangeQuery& query) {
+    return query.min_sender_seq == std::optional<uint64_t>(3) && query.max_sender_seq == std::optional<uint64_t>(3);
+  };
+  harness.store.hook = [&, turn = TurnOf(harness)]() { taken_inside = TakeElsewhereIfTurnFree(harness, turn, 4); };
+
+  auto result = harness.sync.RepairGap(harness.thread.id, 2, 2);
+  ASSERT_TRUE(static_cast<bool>(result));
+  EXPECT_EQ(result->ingested, 1u);
+  EXPECT_FALSE(harness.store.hook) << "the hook ran";
+  if (!taken_inside) {
+    ASSERT_TRUE(harness.receive_pipeline.ProcessEnvelope(harness.MakePeerEnvelope(4, "four"), harness.local_account_id)
+                    .persisted);
+  }
+  const PeerSyncState state = harness.store.GetPeerSyncState(harness.thread.id, 1).value();
+  EXPECT_EQ(state.loaded_max_seq, 4u) << "the copy at 4 is not dropped from the state (taken inside: " << taken_inside
+                                      << ")";
+  EXPECT_EQ(state.contiguous_peer_seq, 4u);
+  EXPECT_EQ(state.phase, PeerSyncPhase::Ok);
 }

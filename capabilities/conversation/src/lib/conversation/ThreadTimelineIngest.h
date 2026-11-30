@@ -122,6 +122,15 @@ public:
    */
   void CloseNewerSeq(const TimelineCopy& copy);
 
+  /**
+   * A sync state changed outside a copy's ingest (history sync closing an empty gap, or moving the tail through rows
+   * stored): read, changed by `update` (false: nothing to write) and written in one turn, so it neither drops a copy's
+   * commit nor is dropped by one. Takes the turn itself: never call it inside one; `update` may read the store but
+   * never ingests or waits for another worker. An error: the state was not read or not kept.
+   */
+  Roe<void> UpdateSyncState(const std::string& thread_id, uint32_t session_epoch,
+                            const std::function<bool(PeerSyncState&)>& update);
+
 private:
   /** A sender's numbering in a thread: a group thread holds one per member (and per pair epoch). */
   struct ReplayKey {
