@@ -107,7 +107,7 @@ Composition root: `AppRuntime::Initialize()` / `Shutdown()` (from `Application` 
 Drives periodic **policy** (not Amp UDP drain):
 
 - Relay poll: foreground ~2s; background none — push only, a wake resumes the paused work for 20 s (`BackgroundSyncScheduler.h`, P010); ~2s during a call in the background, 30 s when staying connected — `BackgroundSyncScheduler`, armed from `ConversationsHub::StartCoordinatorTimers`. Several relays (multi-relay R2): the preferred relay at that pace, the others at every 4th sync and on every forced one, each inbox one poll at a time on the Background lane, its batch taken in on Critical and acked on Normal (`RelayInboxCoordinator`); registration on the others is checked every minute on Normal (`RelayRegistrationsWorkflow`); a send tries the recipient's relays in turn on the worker that sends it (`RelaySendCoordinator`), and a stale list's card fetch waits there for at most 8 s
-- Hub policy: peer sweep, mDNS, reachability UX — `ConversationsHub` (~1s)
+- Hub policy: peer sweep (`ConversationsHub`), then the session's mesh tick — the directory, a phone's listen, mDNS, reachability UX (`SessionMesh::OnMeshTick`, reported by the hub) (~1s)
 - Peer idle sweep: ~15s internal where applicable
 
 Amp UDP drain is **MeshHost MeshPump**, not a coordinator timer.
@@ -213,7 +213,7 @@ would stall packet handling. With no callouts there is no reason for a separate 
 would also outlive the runtime its timers run against.
 
 **Lifecycle edges stay synchronous.** The waits left are lifecycle edges only —
-mesh start, stop and teardown, a rewire on a network-settings change (`RefreshMeshCapabilities`),
+mesh start, stop and teardown, a rewire on a network-settings change (`SessionMesh::RefreshMeshCapabilities`),
 messaging bring-up, and the calls stack binding its connectivity hooks — rare and user- or
 bring-up-driven, never steady-state traffic. Each is bounded: a wait on the io lane holds it for at
 most a drive turn (~5 ms) plus the edge's own work, and a wait on the calls owner is its current task
@@ -269,7 +269,7 @@ Each component tree on an owner thread is run by **one runner**, its root — th
 ```text
 RequestExit → HideWindow (<100ms close feel)
 → AppRuntime::BeginShutdown (gen + 3s deadline + watchdog)
-→ ProductStack::RequestShutdown → the hub's RequestShutdown → the session's participants' OnShutdownRequested, in reverse (calls: AbortCallMediaForShutdown; PrepareForTeardown non-blocking)
+→ ProductStack::RequestShutdown → the hub's RequestShutdown → the session's participants' OnShutdownRequested, in reverse (calls: AbortCallMediaForShutdown; PrepareForTeardown non-blocking) → the mesh's SetStopping (circuit waits abort)
 → AppRuntime::QuiesceForTeardown(≤2s) — see Teardown quiesce
 → MeshHost::Stop (abort + stop L4 → join MeshPump → free L4 / Amp)
 → AppRuntime::Shutdown (coordinator ≤500ms + WorkerPool ≤500ms; detach+leak on timeout)
@@ -288,12 +288,14 @@ with the session, after the hub, the mesh and the participants.
 the session (`HubLifecycleListener`), on the thread it reaches that point on, and the session runs its participants
 (`SessionParticipant`: calls, then broadcast) there, in registration order — in reverse on the way down
 (`OnMeshMediaDetach`, `OnMeshStopping` / `OnMeshStopped`, `OnShutdownRequested`, `OnTeardownStarting`, the DEK
-consumers' unregistering, `OnMessagingDropped`, `OnShutdown`). The threads are the hub's: UI for the profile's points
-(`OnStoresOpened`, the DEK consumers, the teardown's) and `OnObservedAddressChanged` / `OnMeshMediaRebound`; the unlock's
-thread for `OnMessagingBuilt` / `OnPolicyPrefs` after a discarded bring-up (UI, or the PIN unlock's worker); the mesh
-bring-up worker for `OnMeshServicesStarted` and a restart's stop; the roster writer's thread for
-`OnGroupRosterChanged`; any thread for `OnLocalNetworkChanged` and `OnShutdownRequested`. The session reads its list
-under a lock (a copy per point), as the hub read its participants.
+consumers' unregistering, `OnMessagingDropped`, `OnShutdown`). The mesh's points are the session's own (step 2a-4): the
+hub says where messaging is (`BringUpMesh`, `StopMesh`, `OnMeshAttached`, `OnMeshTick`, `RefreshMeshCapabilities`, the
+network change, …) and the session's mesh part (`SessionMesh`) runs the mesh's sequence there, the participants' mesh
+hooks at its points. The threads: UI for the profile's points (`OnStoresOpened`, the DEK consumers, the teardown's),
+`OnObservedAddressChanged` and `OnMeshMediaRebound`; the unlock's thread for `OnMessagingBuilt` / `OnPolicyPrefs` after a
+discarded bring-up (UI, or the PIN unlock's worker); the session's mesh bring-up worker for `OnMeshServicesStarted` and a
+restart's stop; the roster writer's thread for `OnGroupRosterChanged`; any thread for `OnLocalNetworkChanged` and
+`OnShutdownRequested`. The session reads its list under a lock (a copy per point), as the hub read its participants.
 
 **Budgets:**
 - Window hide: immediate on `Backend::RequestExit` / start of `Application::Shutdown`
@@ -338,12 +340,12 @@ RequestStop(gen) → Drain(deadline) → Join(deadline) → destroy
 
 **`Stop()` is idempotent.** Amp L4 protocols / transports (`*Protocol`, `*Coordinator`, `Amp*Transport`, `CallMediaLegCoordinator`) return early unless started: the owner's explicit `Stop` before `MeshHost::Stop` does the work, and the destructor's `Stop` runs when the Amp runtime may already be freed (a second `RemoveProtocolHandler` locked a freed runtime mutex — pp-call-probe teardown hang, 2026-09-25 — and dropped a replacement owner's handler).
 
-**Calls + mesh stop order** lives in one place, `CallStack::StopMesh(mesh, detach_transports)` (hub and pp-call-probe): `PrepareForMeshStop` bracketed by circuit aborts → detach (= destroy) Amp transports → `MeshHost::Stop` → `FinishMeshStop`.
+**Calls + mesh stop order** lives in one place, the session's `SessionMesh::StopMesh` (CR029 move 2a step 2a-4; pp-call-probe keeps its own copy of the same order): the participants' `OnMeshStopping` (calls: `PrepareForMeshStop`, bracketed by circuit aborts) → the relay client closes → LAN and messaging's Amp transports detach (= destroy; `ConversationsHub::DetachFromMesh`) → `MeshHost::Stop` → the participants' `OnMeshStopped` (calls: `FinishMeshStop`) → the host freed.
 
 | Owner | Notes |
 |-------|--------|
 | `CallStack` / `CallDirectPath` | bump connect generation; `AbortConnectSequence` / `PrepareForTeardown(0)`; media engine budgeted joins |
-| `ConversationsHub` / `MeshHost` | `RequestShutdown` / `shutdown_requested_`; stop L4, then join MeshPump (the hub asks the mesh's owner, `ProductMesh`, to stop it, then to free it) |
+| `ConversationsHub` / `MeshHost` | `RequestShutdown` / `shutdown_requested_`; the hub asks the session to stop the mesh (`StopMesh`, reported where it once stopped it), which stops L4, joins MeshPump and frees it through the mesh's owner, `ProductMesh` |
 | `AppRuntime` / `ThreadRuntime` | `BeginShutdown` then budgeted coordinator + WorkerPool |
 | LAN mDNS | stop advertise / join watcher before mesh destroy |
 | `ILocalNotifier` | `Shutdown` before UI mailbox teardown |
@@ -354,7 +356,7 @@ Sync façades reject new work when `AppRuntime::IsShuttingDown()` (debug log + `
 `CallStack::TryEnsureCircuitHopReachable`, `CallStack::TryEnsurePeerReachable`,
 `CallHopPath::MaybeSoftMigrateToSfu` (+ Async),
 `AmpCircuitHopReach::TryEnsureHopReachable` / `TryEnsurePeerReachable`,
-`CallDirectPath::StartConnectSequence`, hub `StartMesh` / `EnsureMessagingReady`.
+`CallDirectPath::StartConnectSequence`, the session's `SessionMesh::StartMesh`, hub `EnsureMessagingReady`.
 
 Parent-only destroy: children request stop; only the owner joins and drops (`OWNERSHIP.md`).
 

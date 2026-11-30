@@ -2,7 +2,6 @@
 
 #include "feature/conversations/HubPolicyPrefs.h"
 #include "common/NetworkChange.h"
-#include "mesh/host/LocalNetworkChange.h"
 #include "common/Error.h"
 #include "lib/messaging/IGroupRosterStore.h"
 
@@ -18,7 +17,8 @@ class ProfileSecretsEngine;
  * Who hears the hub's lifecycle: one listener, the app's profile session (feature/product's ProductStack, capability-
  * repos CR029 move 2a step 2a-3). The session runs the features riding the profile at these points, in its own
  * order; the hub only says where it is — at the points, on the threads and in the order it always
- * drove its participants — and never knows what rides it.
+ * drove its participants — and never knows what rides it. The mesh is the session's to bring up and stop (step 2a-4):
+ * the hub says when (BringUpMesh, StopMesh, …), and the session runs the mesh's points for what rides it.
  *
  * Set on the hub before Initialize (ConversationsHub::SetLifecycleListener) and cleared after its Shutdown, before the
  * listener goes. Read from any thread. Threads below are the hub's: "the hub's thread" is the UI thread, except where
@@ -57,42 +57,55 @@ public:
   /** Shutdown's last step for what rides the hub: free everything (its DEK consumers are unregistered) (UI). */
   virtual void OnShutdown() {}
 
-  // --- The mesh (StartMesh on the bring-up worker; a capability refresh on UI; StopMesh where it runs) -------------
-  /** The mesh's media objects (reach, the media relay client) are about to be rewired: let go of them. */
-  virtual void OnMeshMediaDetach() {}
-  /** The mesh services are up for the first time on this mesh, its media objects wired (the bring-up worker). */
-  virtual void OnMeshServicesStarted() {}
-  /** The media objects were rewired after a detach (a capability refresh, UI). */
-  virtual void OnMeshMediaRebound() {}
+  // --- The mesh: the session brings it up and stops it (capability-repos CR018, CR029 move 2a step 2a-4) -----------
+  // The hub says where messaging is; the session runs the mesh's sequence there (and the features riding it at its
+  // points). Messaging's own part stays the hub's: AttachToMesh / DetachFromMesh, the orchestrator's tick.
   /**
-   * The mesh is stopping: let go of it. `abort_circuits` unblocks in-flight circuit waits. Where StopMesh runs: the
-   * bring-up worker (a restart), Shutdown (UI), or a discarded bring-up.
+   * Messaging is ready and wants the mesh (EnsureMessagingReady's thread: UI, or the PIN unlock's worker): bring it up
+   * off the caller's thread, unless a bring-up is under way or done for this messaging stack.
    */
-  virtual void OnMeshStopping(const std::function<void()>& abort_circuits) {}
-  /** The mesh host stopped (its workers joined): free what used it. Same thread as OnMeshStopping. */
-  virtual void OnMeshStopped() {}
+  virtual void BringUpMesh() {}
+  /**
+   * Messaging is going (Shutdown: UI; a discarded bring-up: its thread): stop the mesh now, before messaging drops.
+   * Messaging's transports detach on the way down (ConversationsHub::DetachFromMesh).
+   */
+  virtual void StopMesh() {}
+  /**
+   * The relay-capable stack is ready for an unlock (BuildLocalMessagingStack's thread): the contacts' endpoints go to
+   * delivery (through the orchestrator), and the mesh's admission follows.
+   */
+  virtual void OnLocalStackReady() {}
+  /** Messaging attached its transports to the running mesh (AttachToMesh, UI): what rides the mesh follows. */
+  virtual void OnMeshAttached() {}
+  /** The 1 s tick while messaging is ready (the coordinator), after the orchestrator's. */
+  virtual void OnMeshTick() {}
+  /** Apply took a new mesh slice (MeshSettings; UI). */
+  virtual void OnMeshSettingsChanged() {}
+  /** Apply took a slice whose role hosts or serves something else while the mesh runs and messaging is ready (UI). */
+  virtual void RefreshMeshCapabilities() {}
+  /** Drop cold peer connections (the app went to the background, or the facade asked): a phone's listen follows. */
+  virtual void SuspendMeshColdPeers() {}
 
   // --- Changes -----------------------------------------------------------------------------------------------
-  /** Our public mapping moved (a NAT rebind, a network change's re-probe). UI (posted from the probe). */
-  virtual void OnObservedAddressChanged() {}
   /**
    * A group's roster changed (a group call drops who is gone). On the writer's thread, maybe under the roster lock:
    * post, do not block.
    */
   virtual void OnGroupRosterChanged(const GroupRosterChange& change) {}
   /**
-   * The device's network changed. Any thread (the OS monitor's, a test's). `local` is what the mesh made of it; null
-   * for the baseline report (generation 0), which only classifies.
+   * The device's network changed. Any thread (the session's network watch, a test's): the mesh's view of it, then what
+   * rides it; messaging's own part follows.
    */
-  virtual void OnLocalNetworkChanged(const NetworkChange& change, const mesh::LocalNetworkChange* local) {}
+  virtual void OnLocalNetworkChanged(const NetworkChange& change) {}
+  /** The address book changed (its writer's thread, maybe under its lock: post, do not block). */
+  virtual void OnContactsChanged() {}
+  /**
+   * Who may learn our address is due again now, on the caller's thread: our own account's device list changed (the
+   * orchestrator's thread), or a card fetch to a contact just added is about to dial it (UI, #409).
+   */
+  virtual void RepublishAddressDisclosure() {}
   /** Shutdown was requested (RequestShutdown): unblock waits. Any thread. */
   virtual void OnShutdownRequested() {}
-
-  /**
-   * Mobile: whether an ephemeral listen should stay up for what rides the hub (an active call). Where the hub decides
-   * its LAN advertisement and admission (the bring-up worker or UI).
-   */
-  virtual bool WantsEphemeralListen() const { return false; }
 };
 
 } // namespace pbr

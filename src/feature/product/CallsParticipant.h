@@ -17,9 +17,9 @@ class ProductStack;
  * Calls riding the profile session: owns the call stack and drives it from the session's lifecycle (the points
  * messaging reports, SessionParticipant). The call stack is built when a messaging stack is (never on Amp attach: that
  * would abandon a call already ringing over the relay) and borrows the profile's stores and the system-control registry
- * (the session's), the mesh objects (the session's mesh), and messaging's delivery (the orchestrator) and, until the
- * mesh glue moves to ProductMesh, the hub's mesh glue (who may learn our address, what the mesh's reach reads, the
- * prefetch and the ephemeral listen), through the session's messaging part (ProductStack::Hub).
+ * (the session's), the mesh objects and who may learn our address (the session's mesh), what the mesh's reach reads,
+ * the prefetch and the ephemeral listen (the session's mesh part, ProductStack::MeshPart), and messaging's delivery
+ * (the orchestrator), through the session's messaging part (ProductStack::Hub).
  */
 class CallsParticipant : public SessionParticipant {
 public:

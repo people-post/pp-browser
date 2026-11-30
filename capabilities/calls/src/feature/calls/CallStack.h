@@ -71,7 +71,7 @@ struct CallStackDeps {
   /** Current MeshHost (null before StartMesh, reset on stop). */
   std::function<mesh::MeshHost*()> mesh;
   /** The live mesh config (role, caps, bootstrap, listen multiaddrs), from the app. */
-  /** The hub's mesh config as last published (immutable snapshot — read from any owner). */
+  /** The app's mesh config as last published (immutable snapshot — read from any owner). */
   std::function<std::shared_ptr<const MeshConfig>()> mesh_config;
 
   /** Cached mesh_node rows from Brief directory (n-dir). */
@@ -83,7 +83,7 @@ struct CallStackDeps {
   /** Reachability seed probe — when false, hop policy skips org seed candidates. */
   std::function<bool()> seed_dial_ok;
 
-  /** Hub-owned mesh glue the call stack cannot own. */
+  /** The app's mesh glue the call stack cannot own (the profile session's: the prefetch, a phone's listen). */
   std::function<void(const std::string& identity)> prefetch_peer_reachability;
   std::function<void()> sync_mobile_ephemeral_listen;
   /** A call's peer named its device: ask that device for the account's card (AccountCardService). */

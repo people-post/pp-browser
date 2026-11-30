@@ -9,6 +9,7 @@
 #include "feature/product/BroadcastParticipant.h"
 #include "feature/product/CallsParticipant.h"
 #include "feature/product/ProductMesh.h"
+#include "feature/product/SessionMesh.h"
 #include "feature/product/SessionParticipant.h"
 
 #include <memory>
@@ -26,7 +27,8 @@ class ConversationsFacade;
  * data objects (ProfileData, opened on the app's storage), the runtimes that run on each profile (SessionRuntimes:
  * delivery's relays and status line, the account's registrations, our own account, the people we know, the
  * system-control registry, people's key stores and, per profile, the key resolver and the directory nicknames), the
- * mesh (ProductMesh, built for the profile's role), and the session's participants: messaging (the conversations hub
+ * mesh (ProductMesh, built for the profile's role) and the session's mesh part (SessionMesh, step 2a-4: it brings the
+ * mesh up and down where messaging says, and decides on it), and the session's participants: messaging (the conversations hub
  * on them), then the features riding the profile — calls and live broadcast (SessionParticipant). Conversations never
  * names calls, broadcast or the node role; this is where they meet.
  *
@@ -35,7 +37,8 @@ class ConversationsFacade;
  * FlushForExit). The session runs the lifecycle (step 2a-3): it opens the profile and its runtimes' profile part, then
  * messaging on them; messaging reports the points of its lifecycle to the session (the hub's one HubLifecycleListener)
  * — the stores opened, messaging built, the policy prefs, the mesh's points, the changes, the teardown — and the session
- * runs its participants at each, in registration order (calls, then broadcast), and in reverse on the way down; then it
+ * runs its participants at each, in registration order (calls, then broadcast), and in reverse on the way down (the
+ * mesh's points through its mesh part, which runs the mesh's sequence and the participants' mesh hooks); then it
  * closes the runtimes' profile part and the profile after messaging's Shutdown. Messaging and the participants borrow
  * them in between. The runtimes themselves are the session's for its whole life: the hub borrows them from its
  * construction to its end, sets their ports and opens and closes them with each profile inside its Initialize and
@@ -108,6 +111,11 @@ public:
   CallsParticipant& Calls() { return calls_; }
   /** The app's mesh and its neutral objects (reach, the media relay client). */
   ProductMesh& Mesh() { return mesh_; }
+  /**
+   * The session's mesh part (step 2a-4): when the mesh comes up and goes down, the decisions on it, and what calls
+   * borrow of it (what its reach reads, the prefetch, the ephemeral listen).
+   */
+  SessionMesh& MeshPart() { return session_mesh_; }
   BroadcastParticipant& Broadcast() { return broadcast_; }
 
   /** Let the facade answer call questions about threads. */
@@ -130,24 +138,30 @@ private:
   void OnTeardownStarting() override;
   void OnMessagingDropped() override;
   void OnShutdown() override;
-  void OnMeshMediaDetach() override;
-  void OnMeshServicesStarted() override;
-  void OnMeshMediaRebound() override;
-  void OnMeshStopping(const std::function<void()>& abort_circuits) override;
-  void OnMeshStopped() override;
-  void OnObservedAddressChanged() override;
   void OnGroupRosterChanged(const GroupRosterChange& change) override;
-  void OnLocalNetworkChanged(const NetworkChange& change, const mesh::LocalNetworkChange* local) override;
   void OnShutdownRequested() override;
-  bool WantsEphemeralListen() const override;
+  // The mesh's points (the session's mesh part runs them, and the participants' mesh hooks at its own points).
+  void BringUpMesh() override;
+  void StopMesh() override;
+  void OnLocalStackReady() override;
+  void OnMeshAttached() override;
+  void OnMeshTick() override;
+  void OnMeshSettingsChanged() override;
+  void RefreshMeshCapabilities() override;
+  void SuspendMeshColdPeers() override;
+  void OnLocalNetworkChanged(const NetworkChange& change) override;
+  void OnContactsChanged() override;
+  void RepublishAddressDisclosure() override;
 
   // The profile goes last: everything below borrows it. The runtimes go after the mesh (its directory cache reads our
   // relays' directory), the hub (which borrows them) and the participants (calls bind in their registry). The mesh
-  // goes after the hub (the hub's shutdown gives it back); the hub after its participants. The participants' list is
-  // emptied (and the hub's listener cleared) in the destructor's body, before any of them goes.
+  // goes after the hub and the session's mesh part (the profile's close stops it, and every callback of theirs it
+  // held); the mesh part after the hub and the participants (calls hold its reads); the hub after its participants.
+  // The participants' list is emptied (and the hub's listener cleared) in the destructor's body, before any of them goes.
   std::unique_ptr<ProfileData> profile_;
   SessionRuntimes runtimes_;
   ProductMesh mesh_;
+  SessionMesh session_mesh_;
   /** The registered participants (non-owning), in registration order: calls, broadcast, then any added later. */
   mutable std::mutex participants_mu_;
   std::vector<SessionParticipant*> participants_;

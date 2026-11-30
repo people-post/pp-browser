@@ -25,8 +25,8 @@ class IDekConsumer;
  *
  * A participant takes what it rides from the session it is built with: the profile (ProductStack::Profile, handed to
  * OnStoresOpened), the runtimes (ProductStack::Runtimes), the mesh (ProductStack::Mesh) and messaging's own objects
- * (ProductStack::Hub: the orchestrator, the router, the groups, the inbox — and, until the mesh glue moves to
- * ProductMesh, the hub's mesh glue).
+ * (ProductStack::Hub: the orchestrator, the router, the groups, the inbox) and the session's mesh part
+ * (ProductStack::MeshPart: what the mesh's reach reads, the prefetch, the ephemeral listen).
  *
  * Threads: each hook runs on the thread the hub reports it on (HubLifecycleListener): the hub's (UI) thread unless
  * noted.
@@ -60,7 +60,8 @@ public:
   /** The teardown's last step for the participants: free everything (DEKs already unregistered) (UI). */
   virtual void OnShutdown() {}
 
-  // --- The mesh: started on the bring-up worker, refreshed on UI, stopped where the hub stops it ---------------
+  // --- The mesh: the session's mesh part runs these (SessionMesh, step 2a-4): started on the bring-up worker,
+  // refreshed on UI, stopped where messaging goes ------------------------------------------------------------
   /** The mesh's media objects (connectivity, media relay) are about to be rewired: let go of them. */
   virtual void OnMeshMediaDetach() {}
   /** Mesh services are up for the first time on this mesh, its media objects wired (the bring-up worker). */

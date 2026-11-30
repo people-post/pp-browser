@@ -111,8 +111,8 @@ class ProfileSecretsEngine;
  * App-only messaging composition root (also known as ConversationsCore).
  *
  * Ownership planes:
- * - **ConversationsCore (this class):** inbox/P2P/groups/router, LAN mDNS, policy timers, N025 ephemeral-listen
- *   *execution* glue.
+ * - **ConversationsCore (this class):** inbox/P2P/groups/router, policy timers, messaging's part of the mesh (its
+ *   transports, attached and detached when the session says: AttachToMesh / DetachFromMesh).
  * - **The profile's stores and data objects (`ProfileData`):** the app's profile session's (feature/product's
  *   ProductStack, CR029 move 2a) — the thread store, peer sessions, rosters, prefs, mentions, invite links, relay
  *   grants, kept cards, the content store, the address book, the identity, the pricing stores. The session opens them
@@ -145,14 +145,17 @@ class ProfileSecretsEngine;
  *     session hands the same registry to calls.
  *   - **People's key stores and resolver, the directory nicknames** (`signing_key_store_`, `account_keys_`,
  *     `directory_shadows_`; the KEM keys reach the hub through the resolver).
- * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
- *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
+ * - **The mesh (MeshHost):** its owner's (feature/product's ProductMesh, which builds it for the profile's role and
+ *   holds its mechanics, CR018); the profile session brings it up and stops it (SessionMesh, CR029 move 2a step 2a-4)
+ *   at the points the hub reports, and decides on it (who may learn our address, the LAN, the ephemeral listen). The
+ *   hub reads it through `HubMeshOwner` (the running host, connectivity, reachability) and keeps the settings it
+ *   publishes from (MeshSettings).
  * - **Its one listener (`HubLifecycleListener`, CR029 move 2a step 2a-3):** the profile session (ProductStack), which
  *   runs the features riding the profile as its participants, messaging being one of them. The
  *   hub reports the points of its lifecycle (stores opened, messaging built, the mesh's points, teardown) to it, at the
  *   points, threads and order it always drove its participants, and lends messaging (the orchestrator, the router, the
- *   groups, the inbox) and, until the mesh glue moves to the mesh's owner, its mesh glue; the profile's stores and
- *   runtimes are the session's, the neutral mesh objects the mesh owner's (ProductMesh, CR018). It never names them.
+ *   groups, the inbox); the profile's stores and runtimes are the session's, the mesh and its neutral objects the mesh
+ *   owner's (ProductMesh, CR018). It never names them.
  *
  * UI/tools talk through ConversationsFacade / ports — not Hub accessors.
  * Profile secrets + identity DEK registration remain injected (`BindSecrets`).
@@ -293,8 +296,9 @@ public:
   /** G021: invite links (making, answering joins, joining); null until messaging is up. */
   GroupInviteLinkWorkflow* GroupLinksOrNull() { return group_links_.get(); }
   /**
-   * k5: the device's network changed (any thread; the OS monitor calls it, tests may too). The mesh
-   * re-validates its links and addresses; calls re-anchor / retry their upgrade.
+   * k5: the device's network changed (any thread; the session's network watch calls it, tests may too). The session
+   * hears it first (the mesh re-validates its links and addresses; calls re-anchor / retry their upgrade), then
+   * messaging: the status line, our relays and card, the downloads' kind of network.
    */
   void OnLocalNetworkChanged(const NetworkChange& change);
 
@@ -315,14 +319,22 @@ public:
   /** The profile's content store (private and public objects; Me → Storage), from Initialize to teardown. */
   std::shared_ptr<CasStore> Content() const { return content_; }
   const std::string& ProfileId() const { return profile_id_; }
-  const mesh::AddressDisclosureGate& AddressDisclosure() const { return address_disclosure_; }
-  /** What the mesh's reach reads (the mesh, directory / DHT nodes, seed probe, LAN notes). */
-  MeshConnectivityWiringInputs MeshInputs();
-  /** The mesh config as last published (immutable snapshot — read from any thread). */
-  std::shared_ptr<const MeshConfig> MeshConfigSnapshot() const;
-  void PrefetchPeerReachability(const std::string& identity);
-  /** Re-evaluate the mobile ephemeral listen (what rides the hub changed its want: a call). UI thread. */
-  void SyncMobileEphemeralListen();
+
+  // --- The mesh: the session brings it up and stops it (CR018, CR029 move 2a step 2a-4) ---------------------
+  /** The settings' mesh slice as the hub holds it (Initialize's, then Apply's). The hub's thread (and the bring-up's). */
+  const MeshConfig& MeshSettings() const { return config_.mesh; }
+  /** The settings' directory providers (Initialize's, then Apply's). */
+  const DirectoryConfig& DirectorySettings() const { return config_.directory; }
+  /** Shutdown was asked (RequestShutdown, Shutdown) and not undone: no bring-up may finish. Any thread. */
+  bool ShutdownRequested() const { return shutdown_requested_.load(std::memory_order_acquire); }
+  /**
+   * The session's mesh bring-up finished (UI): unless shutdown was asked or messaging is not ready (false, nothing
+   * done), messaging attaches its transports to the running mesh (AttachAmpMessagingStack), says whether the mesh is
+   * ready (IsMeshReady) and tells the app (SetOnMeshReady).
+   */
+  bool AttachToMesh();
+  /** The mesh is stopping (the session's StopMesh): messaging's Amp transports let go of it, before it stops. */
+  void DetachFromMesh();
   MessageRouter& Router();
   ContactActionDispatcher& Actions();
   bool HasRouter() const { return router_ != nullptr; }
@@ -393,8 +405,8 @@ public:
   const std::string& ProfileDataDir() const { return data_dir_; }
   /** `backends/{backend id}/` in the profile (profile-model PM004): what this device keeps of its backend's services. */
   const std::string& BackendDataDir() const { return backend_data_dir_; }
-  /** Last mesh start failure (empty if ok). For Network settings UX. */
-  const std::string& LastMeshError() const { return mesh_last_error_; }
+  /** Last mesh start failure (empty if ok; the mesh owner keeps it). For Network settings UX. */
+  std::string LastMeshError() const;
 
   /** Desktop Node "Help the network" posture (node_enabled → MeshRole::Node). */
   bool IsHelpNetworkEnabled() const;
@@ -639,9 +651,6 @@ public:
   mesh::ReachabilitySnapshot Reachability() const;
   void RunReachabilityProbe(bool try_upnp);
   void TryUpnpPortMapping();
-  void TickReachabilityUx();
-  /** The mesh slice changed in what it hosts / serves: take `mesh` and rewire the mesh objects. */
-  void RefreshMeshCapabilities(const MeshConfig& mesh);
   void WireAttachmentDownloads();
   /** Tells the downloads whether "download everything" applies on the current network (policy_ and the network). */
   void FeedAttachmentNetwork();
@@ -653,14 +662,14 @@ public:
    * Shared Amp mesh composition root. Mesh UX (status chrome, reachability, relay load) should
    * read through here. Null before the stack is up; callers must degrade gracefully.
    */
-  mesh::MeshHost* Mesh() { return mesh_; }
-  const mesh::MeshHost* Mesh() const { return mesh_; }
+  mesh::MeshHost* Mesh() { return MeshHostOrNull(); }
+  const mesh::MeshHost* Mesh() const { return MeshHostOrNull(); }
   /**
    * The mesh's link count as the io lane last published it (once a second, desktop: the status bar's traffic popover).
    * Never takes the io lock: the status bar is drawn inside SDL's event watch during a live resize, where waiting for
    * it can deadlock against the pump posting to the UI (#816). 0 before the mesh is up.
    */
-  size_t MeshLinkCount() const { return mesh_link_count_->load(std::memory_order_relaxed); }
+  size_t MeshLinkCount() const;
   /**
    * Who builds the mesh for the profile's role and frees it (ProductStack's ProductMesh); set before
    * Initialize, outlives the hub's Shutdown. None: no mesh, relay messaging only.
@@ -673,6 +682,7 @@ public:
   };
   /** Set before Initialize. */
   void SetHost(Host host) { host_ = host; }
+  const Host& HostKind() const { return host_; }
   /** The endpoints an empty config entry falls back to (the app's platform defaults); set before Initialize. */
   void SetBackendDefaults(BackendClientSet::Endpoints defaults) { relays_.SetDefaults(std::move(defaults)); }
   /**
@@ -713,7 +723,7 @@ public:
 
   /** Idle sweep / session policy tick (coordinator ~1s). Amp UDP is MeshHost MeshPump. */
   void TickMesh();
-  /** Drop cold peer connections (Android background). */
+  /** Drop cold peer connections (Android background): the session re-evaluates the mobile ephemeral listen. */
   void SuspendMeshColdPeers();
   /** The app went to the background / came back (AppLifecycle): the mesh follows. */
   void OnAppBackground();
@@ -760,37 +770,14 @@ private:
   void WireRelayAuthSigner();
   /** The identity the relay signer signs with (identity_'s: set with it, cleared before it goes). Waits for a signing. */
   void SetSigningIdentity(IdentityStore* identity);
-  Roe<void> StartMesh(const HubSettings& settings);
-  void StopMesh();
-  void PublishMeshConfig();
-  /** App-only mesh glue (LAN mDNS / policies) after MeshHost start. */
-  void StartMeshServices();
-  /** Undo BuildMessagingStack / StartMesh without a full hub Shutdown (shutdown race). */
+  /** Undo BuildMessagingStack and the session's mesh start without a full hub Shutdown (shutdown race). */
   void DiscardMessagingBringUp();
-  void ApplyMeshAdmissionPolicies();
-  /** Republish who may learn our address (setting + contacts; projects/privacy T1). UI thread. */
-  void PublishAddressDisclosure();
-  /** The audience in force: the setting, or everyone in the Node role (P004). */
-  mesh::DirectAudience EffectiveDirectAudience() const;
-  void PublishNodeAdvertisedAddrs();
-  /** Point mesh connectivity and the hop-policy feed at the current messaging / mesh. */
-  void WireMeshConnectivity();
-  /** Start or stop renewing the seed reservation (mesh.reachable_without_relay, desktop, mesh up). UI thread. */
-  void SyncStayReachable();
-  void NoteLanMdnsPeerId(const std::string& peer_id);
   /** The listener now (null: none); any thread. */
   HubLifecycleListener* Listener() const { return listener_.load(std::memory_order_acquire); }
-  bool ListenerWantsEphemeralListen() const;
+  /** The running mesh (the owner's), or null. Any thread. */
+  mesh::MeshHost* MeshHostOrNull() const;
   void NotifyMessagingBuilt();
   void NotifyPolicyPrefs(const PolicyPrefs& prefs);
-  void RegisterContactEndpoints();
-  /** The directory cache's nodes with only the addresses worth dialling (DirectoryNodesForDial). */
-  std::vector<mesh::MeshDirectoryNode> DirectoryNodes() const;
-  void RegisterMeshDirectoryEndpoints();
-  void RegisterDhtBootstrapEndpoints();
-  /** The DHT and directory for the role (the mesh owner's), against the seeds and directory nodes as now. */
-  void ConfigureMeshQueries();
-  void ApplyDhtFindPeerResult(const std::string& peer_id, const mesh::PeerRoutingRecord& record);
   /**
    * The status line's relay health port, bound to the orchestrator just built (its delivery's health) / taken off before
    * the orchestrator goes (under the status line's lock: a report on another thread in progress finishes first).
@@ -801,22 +788,13 @@ private:
   void BuildMessagingObjects();
   /** Unlock: the relay-capable stack ready to use (built at Initialize; rebuilt after a discard). */
   Roe<void> BuildLocalMessagingStack();
-  /** Attach Amp links from a running mesh_ to the orchestrator. */
+  /** Attach Amp links from the running mesh to the orchestrator. */
   Roe<void> AttachAmpMessagingStack();
-  void ScheduleMeshBringUp();
   void NotifyMessagingReady();
   void NotifyMeshReady();
 
   void NotifyPeerIconsChanged();
 
-  void SyncLanMdnsAdvertisement();
-  void OnLanMdnsPeerDiscovered(const mesh::LanMdnsDiscoveredPeer& peer);
-  /** k5: the network watch (the mesh owner's OS monitor) lives with the mesh services (started / stopped with them). */
-  void StartNetworkWatch();
-  void StopNetworkWatch();
-  /** k6: a reachability probe finished — a moved observed address is mobility churn. UI thread. */
-  void NoteObservedAddress();
-  void PublishMobileCallScopedAddrs();
   void StartCoordinatorTimers();
   void StopCoordinatorTimers();
   /** Both constructors: `own` for a hub built alone, else `borrowed` (the session's). */
@@ -873,11 +851,6 @@ private:
   HubSettings config_; // UI (the hub's thread)
   /** The policies in force (from the settings, then Apply). */
   PolicyPrefs policy_;
-  /** `config_.mesh` as owners read it (call stack, mesh media policy): republished on every write. */
-  mutable std::mutex mesh_config_mu_;
-  std::shared_ptr<const MeshConfig> mesh_config_snapshot_ = std::make_shared<const MeshConfig>();
-  /** Who may learn our address; read by mesh and call paths on any thread (outlives them all). */
-  mesh::AddressDisclosureGate address_disclosure_;
   AgentInboundPorts agent_inbound_;
   ProfileSecretsEngine* secrets_ = nullptr;
 
@@ -1036,18 +1009,9 @@ private:
   /** The one listener (the profile session), from before Initialize to after Shutdown; read from any thread. */
   std::atomic<HubLifecycleListener*> listener_{nullptr};
 
-  // --- The mesh (borrowed from its owner between start and stop) + app mesh glue ----
+  // --- The mesh (the owner's; the session starts and stops it) ---------------------------------------------
   HubMeshOwner* mesh_owner_ = nullptr;
   Host host_;
-  mesh::MeshHost* mesh_ = nullptr;
-  /** The mesh's owner watches the device's network for us while the mesh services run. */
-  bool watching_network_ = false;
-  /** Last seed-observed public address (k6 churn). UI thread. */
-  std::string last_observed_addr_;
-  std::string mesh_last_error_;
-  bool reachability_banner_shown_ = false;
-  uint64_t reachability_outbound_since_ms_ = 0;
-  std::function<void()> on_reachability_updated_;
   std::function<void()> on_peer_icons_changed_;
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;
@@ -1067,20 +1031,8 @@ private:
   /** AppLifecycle listeners (OnAppBackground / OnAppForeground), removed at Shutdown. */
   uint64_t lifecycle_background_id_ = 0;
   uint64_t lifecycle_foreground_id_ = 0;
+  /** Messaging's transports are attached to a running mesh (AttachToMesh); cleared when messaging goes. */
   bool mesh_ready_ = false;
-  std::atomic<bool> mesh_bringup_scheduled_{false};
-  /** MeshLinkCount(): written on the lane at each link-state change (StartMeshLinkState), read from any thread. */
-  std::shared_ptr<std::atomic<size_t>> mesh_link_count_ = std::make_shared<std::atomic<size_t>>(0);
-  /** The lane's link-state listener (0: none). */
-  std::atomic<uint64_t> mesh_link_state_listener_{0};
-  /** Turns on the lane's link-state publishing (the UI's link reads) and follows it for MeshLinkCount. */
-  void StartMeshLinkState();
-  void StopMeshLinkState();
-  /**
-   * The mesh lane's guards (#816): a turn past kSlowMeshTurn is logged, at most once per 10 s, and each turn's posted
-   * tasks and timers stop at kMeshTurnBudget (the rest run in the next turn).
-   */
-  void WatchMeshLaneTurns();
   std::atomic<bool> shutdown_requested_{false};
   /** Grants the locker carried (a sync, a restore) into the grant store, each checked (RelayGrantCoordinator). Worker. */
   void TakeLockerGrants(const std::vector<AccountStateGrant>& grants, bool look_up_keys);
@@ -1093,13 +1045,6 @@ private:
    */
   void ResumeGroupRosterChecks();
   uint64_t hub_policy_timer_id_ = 0;
-  /** True while StartEphemeralListenAsync is in flight (avoid duplicate starts from UI tick). */
-  bool mobile_ephemeral_start_inflight_ = false;
-  int64_t mobile_ephemeral_start_inflight_at_ms_ = 0;
-  /** True while StopEphemeralListen runs on IO (ListenOn/StopListening PostAndWait). */
-  bool mobile_ephemeral_stop_inflight_ = false;
-  std::unordered_set<std::string> lan_mdns_contact_peer_ids_;
-  std::string mobile_ephemeral_last_start_error_;
   /**
    * Where large attachment transfers run (see LargeTransferLane): one upload thread and one download thread,
    * one job at a time each. Declared last so it is destroyed first, and stopped + joined in Shutdown() and the

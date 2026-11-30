@@ -122,7 +122,7 @@ TEST(OwnDevicesTest, ANameNeverReachesALogOrAMetricOnTheWayToTheView) {
   LoadLocales();
   auto capture = std::make_shared<Collect>();
   for (const char* channel : {"Metrics", "Settings", "AccountLocker", "ConversationsHub", "RelayAccess",
-                              "ProviderRegistrations", "OwnAccount", "KnownPeople"}) {
+                              "ProviderRegistrations", "OwnAccount", "KnownPeople", "ProductMesh", "SessionMesh"}) {
     pbr::logging::getLogger(channel).addHandler(capture);
   }
   const pbr::OwnDevicesView view = pbr::OwnDevicesViewFor({"self", "other"}, "self", false,
