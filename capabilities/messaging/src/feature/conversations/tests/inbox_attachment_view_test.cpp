@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -534,11 +535,18 @@ TEST_F(InboxPicturePreviewTest, TheOpenPathIsTheFullPictureWhateverTheBubbleShow
 
 // --- A card that is not downloaded costs no file work (B2) ----------------------------------------------------------
 
-/** What the card draws from, field by field: the profile dir is written "<dir>" so it reads the same on every run. */
+/**
+ * What the card draws from, field by field: the profile dir is written "<dir>" so it reads the same on every run, and
+ * the separators are written "/" so it reads the same on Windows.
+ */
 std::string Describe(const TranscriptAttachmentView& view, const std::string& dir) {
   const auto plain = [&dir](std::string path) {
     const size_t at = path.find(dir);
-    return at == std::string::npos ? path : path.replace(at, dir.size(), "<dir>");
+    if (at != std::string::npos) {
+      path.replace(at, dir.size(), "<dir>");
+    }
+    std::replace(path.begin(), path.end(), '\\', '/');
+    return path;
   };
   return "state=" + std::to_string(static_cast<int>(view.state)) + " local=" + plain(view.local_path) +
          " poster=" + plain(view.poster_path) + " title=" + view.audio_title + " artist=" + view.audio_artist +
