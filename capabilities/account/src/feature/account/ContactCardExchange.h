@@ -32,12 +32,6 @@ public:
   /** The contact card for `contact_id` (its name and its account's card). */
   Roe<ChatContactCardFields> CardFor(const std::string& contact_id);
   /**
-   * CardFor's refusal when no card for the contact is kept or findable yet: the one failure that asking for the
-   * card again can mend. Identified by its code (IsNoCardYet), never by its words.
-   */
-  static Error NoCardYet();
-  static bool IsNoCardYet(const Error& error);
-  /**
    * Checks a received card and keeps it: the account's keys and devices, and a contact — added, or the
    * existing one for that account. The relay hint is the sharer's, unsigned: it is taken for a new contact
    * only, never to reroute one already known.
@@ -49,6 +43,12 @@ public:
    * checks it with this before it opens anyone's page; adding still goes through Add, which checks again.
    */
   static Roe<std::string> Check(const ChatContactCardFields& card, int64_t now_ms);
+  /**
+   * The Account ID the card's own keys name, the way Check derives it (the parsed account card's, else the key card's)
+   * but with no signature or binding check: for drawing a card (their photo, their colour), never for trusting one. None
+   * when the card does not parse. A top-level `account_id` the card JSON happens to carry is never read.
+   */
+  static std::optional<std::string> AccountIdOf(const ChatContactCardFields& card);
 
   /** Asks device `peer_id` for `account_id`'s card over Amp (AccountCardService::Fetch); `done` once, any thread. */
   using CardFetcher = std::function<void(const std::string& peer_id, const std::string& account_id,

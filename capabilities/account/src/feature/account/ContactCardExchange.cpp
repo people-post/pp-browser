@@ -5,7 +5,6 @@
 #include "common/directory/KeyCard.h"
 #include "lib/net/OrgBackendClientsImpl.h"
 #include "lib/net/certificate/RelayOrigins.h"
-#include "foundation/error/AppError.h"
 #include "lib/people/AccountCard.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
@@ -56,18 +55,6 @@ ContactCardExchange::ContactCardExchange(ContactsStore& contacts, AccountKeyReso
   redirectLogger("ContactCardExchange");
 }
 
-namespace {
-constexpr int32_t kNoCardYetCode = 1001; // under ErrorCategory::Internal
-}
-
-Error ContactCardExchange::NoCardYet() {
-  return Error::Make(static_cast<int32_t>(ErrorCategory::Internal), kNoCardYetCode, "No card for this contact yet");
-}
-
-bool ContactCardExchange::IsNoCardYet(const Error& error) {
-  return error.category == static_cast<int32_t>(ErrorCategory::Internal) && error.code == kNoCardYetCode;
-}
-
 Roe<ChatContactCardFields> ContactCardExchange::CardFor(const std::string& contact_id) {
   auto found = contacts_.Get(contact_id);
   if (!found) {
@@ -86,7 +73,7 @@ Roe<ChatContactCardFields> ContactCardExchange::CardFor(const std::string& conta
     // Not met yet: the directory's keys, when there is one, are as good as any.
     auto resolved = keys_.Resolve(account_id);
     if (!resolved) {
-      return NoCardYet();
+      return Error("No card for this contact yet");
     }
     kept = std::optional<PeerCardRecord>(std::move(resolved.value()));
   }
@@ -152,6 +139,25 @@ Roe<std::string> ContactCardExchange::Check(const ChatContactCardFields& card, i
   }
   if (auto verified = VerifyKeyCard(*key_card); !verified) {
     return verified.error();
+  }
+  return key_card->account_id;
+}
+
+std::optional<std::string> ContactCardExchange::AccountIdOf(const ChatContactCardFields& card) {
+  const auto json = TryParseObject(card.card_json);
+  if (!json) {
+    return std::nullopt;
+  }
+  if (json->contains("card_signature_b64")) {
+    auto account_card = AccountCardFromJson(*json);
+    if (!account_card || account_card->keys.account_id.empty()) {
+      return std::nullopt;
+    }
+    return account_card->keys.account_id;
+  }
+  auto key_card = KeyCardFromJson(*json);
+  if (!key_card || key_card->account_id.empty()) {
+    return std::nullopt;
   }
   return key_card->account_id;
 }

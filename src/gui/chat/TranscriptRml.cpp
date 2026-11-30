@@ -6,6 +6,7 @@
 #include "gui/chat/MessageTimeLabel.h"
 #include "feature/presenters/GroupEventText.h"
 #include "feature/presenters/MessageForward.h"
+#include "feature/account/ContactCardExchange.h"
 #include "gui/chat/VoiceBubble.h"
 #include "lib/voice/AudioFilePlayer.h"
 #include "lib/voice/VoiceFile.h"
@@ -701,11 +702,13 @@ std::string ContactCardRml(const ThreadMessage& message, const TranscriptFacts& 
   auto fields = ChatPayloadCodec::DecodeContactCardJson(message.payload_json);
   std::string name =
       fields ? fields->display_name : (message.text.empty() ? Tr("chat.card.contact_fallback") : message.text);
+  // The account its own keys name (as a tap's check derives it, minus the signature check, which belongs to the tap):
+  // only the photo and the colour are looked up by it. An unreadable card has none: no photo, the default colour.
   std::string account_id;
   if (fields) {
-    if (auto card = TryParseObject(fields->card_json)) {
-      account_id = card->getString("account_id").value_or("");
-      if (name.empty()) {
+    account_id = ContactCardExchange::AccountIdOf(*fields).value_or("");
+    if (name.empty()) {
+      if (auto card = TryParseObject(fields->card_json)) {
         name = card->getString("nickname").value_or("");
       }
     }

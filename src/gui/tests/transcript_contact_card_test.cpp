@@ -10,6 +10,7 @@
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
@@ -180,6 +181,39 @@ TEST_F(TranscriptContactCardTest, TheCardShowsTheNameAndCaptionButNeverTheAccoun
   EXPECT_NE(rml.find("chat-contact-avatar avatar-tone-"), std::string::npos) << "the initial on the list's colour";
   EXPECT_NE(rml.find("<p class=\"chat-contact-avatar-letter\">A</p>"), std::string::npos) << rml;
   EXPECT_NE(rml.find("chat-attachment-clock"), std::string::npos) << "the time slot sits in the card, as a file card's";
+}
+
+// The photo and colour are looked up by the account the card's own keys name, not by a top-level claim.
+TEST_F(TranscriptContactCardTest, ThePhotoIsLookedUpByTheAccountOfTheCardsKeysAndOfNothingElse) {
+  auto facts = inbox_->Facts();
+  std::vector<std::string> asked;
+  facts.sender_icon = [&asked](const std::string& id) {
+    asked.push_back(id);
+    return std::string();
+  };
+  const auto render = [&](const std::string& id, const std::string& card_json) {
+    ChatContactCardFields card{.display_name = "Alice", .card_json = card_json};
+    ThreadMessage message;
+    message.id = id;
+    message.thread_id = "thread-card";
+    message.sender_contact_id = "account:peer";
+    message.content_type = ChatContentType::ContactCard;
+    message.payload_json = ChatPayloadCodec::ContactCardFieldsToJson(card);
+    message.timestamp = util::NowUnixMs();
+    EXPECT_TRUE(store_->AppendMessage(message));
+    RenderTranscript(inbox_->BuildTranscript("thread-card"), facts);
+  };
+  // A key card names its account in its keys: that account is the one asked about, whatever else the JSON claims.
+  render("card-acct-1", R"({"account_id":"acct-keys","signing_public_key_b64":"a","kem_public_key_b64":"b",)"
+                        R"("kem_binding_b64":"c","nickname":"claimed-nick"})");
+  ASSERT_FALSE(asked.empty());
+  EXPECT_EQ(asked.back(), "acct-keys");
+  // A card that does not parse names no one: no lookup at all, even though its top level claims an account.
+  asked.clear();
+  render("card-acct-2", R"({"account_id":"acct-claimed","card_signature_b64":"not a signature"})");
+  EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-claimed"), 0);
+  render("card-acct-3", R"({"account_id":"acct-claimed"})");
+  EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-claimed"), 0);
 }
 
 TEST_F(TranscriptContactCardTest, TheNameIsEscaped) {
