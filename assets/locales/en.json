@@ -1226,7 +1226,7 @@
     "chat.attach.contact_card.none": "No contacts to share yet",
     "chat.attach.contact_card.sent_n": "Sent {count} contact cards",
     "chat.attach.contact_card.sent_one": "Sent {name}'s contact card",
-    "chat.attach.contact_card.failed_n": "{count} contact cards couldn't be sent. Try again later",
+    "chat.attach.contact_card.failed_n": "{count} contact cards couldn't be sent. Try again later.",
     "chat.attach.contact_card.failed_one": "1 contact card couldn't be sent. Try again later.",
     "chat.attach.send_compressed": "Send",
     "chat.attach.send_original": "Send original",
