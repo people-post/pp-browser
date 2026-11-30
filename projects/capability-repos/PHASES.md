@@ -166,7 +166,9 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         messaging's chat sync) moved from messaging. 3d-5: the direct and group bodies (`ThreadReceivePipeline`, its
         outcome `ThreadReceiveOutcome`) moved from messaging, whose `RelayReceivePipeline` routes to it; messaging fills
         its two ports (`IInboundRowSteps`: `MessageRowSteps`; `IGroupCopyReader`: `GroupE2eCopyReader`).
-  - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it.
+  - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it. In progress. 3e-1: a live
+        session's conversation reads (`LiveSessionConversation`: the thread it lands in, a group's members now and an
+        account's standing in its session) moved from the app's call ports to the conversation.
   - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876).
 - [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
       broadcast stops linking calls.

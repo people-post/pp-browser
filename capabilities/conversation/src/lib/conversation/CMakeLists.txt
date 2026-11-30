@@ -14,7 +14,8 @@
 # timeline step, a chat copy's place in its thread's numbering committed (ThreadTimelineIngest, from messaging's
 # receive pipeline, with the tail's rule from its chat sync); the direct and group bodies, a chat copy taken into its
 # thread (ThreadReceivePipeline, from messaging's receive pipeline; the app's row steps and group copy reader through
-# IInboundRowSteps and IGroupCopyReader).
+# IInboundRowSteps and IGroupCopyReader). Step 3e: a live session's conversation reads — the thread it lands in, a
+# group's members now and an account's standing in the group's session (LiveSessionConversation).
 pp_browser_add_lib_library(pp_lib_conversation
   SOURCES
     E2eIngestClassifier.cpp
@@ -37,6 +38,7 @@ pp_browser_add_lib_library(pp_lib_conversation
     IGroupRosterStore.cpp
     InboundMembership.cpp
     LiveGroups.cpp
+    LiveSessionConversation.cpp
     PeerThreadLogic.cpp
     PskSessionCoordinator.cpp
     PublicPskLockCoordinator.cpp

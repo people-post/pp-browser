@@ -2,7 +2,7 @@
 
 **Updated:** 2026-11-30  
 **Phase:** P0–P3 done; P4 (layered repos, CR027): pp-cpp-core and the pp-node repo created 2026-11-28; P5 (layers,
-CR029): moves 1 and 2 done, move 3 at step 3c
+CR029): moves 1 and 2 done, move 3 at step 3e
 
 Ordering, checkboxes and PRs: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md). What landed earlier is in
 PHASES and in git.
@@ -19,11 +19,13 @@ PHASES and in git.
    (`FollowUpMembershipAfterIngest`) to the conversation; 3d-4 moved the timeline step (`ThreadTimelineIngest`:
    the sync state, the replay windows, the classifier's run and the commits); 3d-5 moved the direct and group bodies
    (`ThreadReceivePipeline`; messaging fills its row steps and group copy reader, and its `RelayReceivePipeline` is
-   the router: copy selection, the control lane, sibling copies, a newer app's envelopes). **Next, 3e**: calls' thread resolution and
-   peer-direct blob authorization, which move 5 joins. Then move 4 (live sessions).
-3. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
+   the router: copy selection, the control lane, sibling copies, a newer app's envelopes).
+3. **3e, in progress**: calls' thread resolution and peer-direct blob authorization, which move 5 joins. 3e-1 moved a
+   live session's conversation reads to the conversation (`LiveSessionConversation`: `ResolveSessionThread`,
+   `GroupMembersNow`, `GroupStandingOf`); the app's call ports call them. Then move 4 (live sessions).
+4. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
    variables and secrets, its access to the `pp-node` image package). `release/node-10.0` stays here for a 10.0.x fix.
-4. **pp-specs** (CR025 step 2, started 2026-11-27): the vectors are there, tagged, and read at a pin. Left: the shared
+5. **pp-specs** (CR025 step 2, started 2026-11-27): the vectors are there, tagged, and read at a pin. Left: the shared
    contracts and the cross-repo programs (this project included) move there.
 
 ## Defaults taken (owners may revisit)

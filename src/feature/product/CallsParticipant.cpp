@@ -6,7 +6,7 @@
 #include "lib/storage/ProfileStorage.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/CallSessionQueries.h"
-#include "lib/conversation/PeerThreadLogic.h"
+#include "lib/conversation/LiveSessionConversation.h"
 #include "feature/calls/CallSessionManager.h"
 #include "feature/calls/LocalNetworkReaction.h"
 #include "feature/conversations/ConversationsHub.h"
@@ -81,53 +81,23 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
       }
       return messaging->SendUserMessage(thread_id, text, options);
     };
+    // The conversation's resolution (CR029 move 5): the pair's DM, or the group's thread.
     deps.delivery.resolve_peer_thread = [&profile](const std::string& peer_identity) -> Roe<std::string> {
-      std::string contact_id;
-      std::string title;
-      if (auto contact = profile.contacts->FindByIdentity(peer_identity, mesh::ContactIdKind::Account);
-          contact && *contact) {
-        contact_id = (*contact)->id;
-        title = (*contact)->display_name.empty() ? (*contact)->server_nickname : (*contact)->display_name;
+      auto thread = ResolveSessionThread(*profile.threads, *profile.contacts, peer_identity, std::nullopt);
+      if (!thread) {
+        return thread.error();
       }
-      return ResolveDirectThreadForPeer(*profile.threads, peer_identity, contact_id, title);
+      return **thread; // the pair's: always one
     };
     deps.delivery.resolve_group_thread = [&profile](const std::string& group_id) -> std::optional<std::string> {
-      auto threads = profile.threads->ListThreads();
-      if (!threads) {
-        return std::nullopt;
-      }
-      for (const Thread& thread : *threads) {
-        if (thread.kind == ThreadKind::Group && thread.group_id && *thread.group_id == group_id) {
-          return thread.id;
-        }
-      }
-      return std::nullopt;
+      auto thread = ResolveSessionThread(*profile.threads, *profile.contacts, std::string(), group_id);
+      return thread ? *thread : std::nullopt;
     };
     deps.delivery.group_members = [&session](const std::string& group_id) -> std::optional<std::set<std::string>> {
       // The roster store, not Groups(): the membership workflow goes with the messaging session; the calls may outlive
       // it. Read where it is now: none once the profile closed.
       IGroupRosterStore* rosters = session.Profile() ? session.Profile()->rosters.get() : nullptr;
-      if (rosters == nullptr) {
-        return std::nullopt;
-      }
-      auto roster = rosters->ListMembers(group_id);
-      if (!roster) {
-        return std::nullopt;
-      }
-      if (roster->empty()) {
-        // A group the owner dissolved (G016) has no members: nobody is in it, and a call of it ends. Any other empty
-        // roster is a group we do not hold, which says nothing.
-        auto metadata = rosters->LoadMetadata(group_id);
-        if (metadata && *metadata && (*metadata)->sync_state == GroupSyncState::Dissolved) {
-          return std::set<std::string>{};
-        }
-        return std::nullopt;
-      }
-      std::set<std::string> members;
-      for (const GroupRosterMember& member : *roster) {
-        members.insert(member.member_identity);
-      }
-      return members;
+      return rosters ? GroupMembersNow(*rosters, group_id) : std::nullopt;
     };
     // V062: who may bring and remove guests in a group's call — messaging's roster and preset, in the calls' words.
     deps.delivery.group_standing = [&session](const std::string& group_id,
