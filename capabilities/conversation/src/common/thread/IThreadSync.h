@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/chat/IChatTargets.h"
 #include "common/chat/SyncStateTypes.h"
+#include "common/thread/IThreadKeyState.h"
 #include "common/thread/ThreadRecordTypes.h"
 
 #include <cstdint>
@@ -13,12 +13,13 @@
 
 namespace pbr {
 
-class IThreadSync : public IChatTargets {
+class IThreadSync : public IThreadKeyState {
 public:
   ~IThreadSync() override = default;
 
-  // IChatTargets (delivery's): GetThreadChatTarget (IThreadStore's, from the catalog), AllocateSenderSeq,
-  // GetChatTargetSessionEpoch, CancelOldEpochPending, AdoptChatTargetEpoch.
+  // IThreadKeyState: GetThreadChatTarget (IThreadStore's, from the catalog), CancelOldEpochPending,
+  // AdoptChatTargetEpoch, BumpLocalChatTargetEpoch; and delivery's IChatTargets under it: AllocateSenderSeq,
+  // GetChatTargetSessionEpoch.
 
   virtual Roe<std::vector<ThreadMessage>> GetMessagesBySeqRange(const std::string& thread_id,
                                                                 const SeqRangeQuery& query) const = 0;
@@ -30,7 +31,6 @@ public:
   virtual Roe<ThreadMessage> AppendMessageWithPassiveEpochAdopt(const ThreadMessage& message,
                                                                 uint32_t old_session_epoch, uint32_t new_session_epoch,
                                                                 const PeerSyncState& new_sync_state) = 0;
-  virtual Roe<uint32_t> BumpLocalChatTargetEpoch(const std::string& thread_id) = 0;
   virtual Roe<void> ReconcileOutbox() = 0;
   virtual Roe<std::vector<std::pair<std::string, std::string>>> ListPendingOutbox() const = 0;
   /**
