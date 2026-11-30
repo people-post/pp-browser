@@ -8,7 +8,7 @@
 #include "common/chat/ChatPayloadTypes.h"
 #include "lib/messaging/ConversationSummaryCodec.h"
 #include "lib/messaging/EditMessage.h"
-#include "lib/messaging/GroupMembershipCodec.h"
+#include "lib/conversation/GroupMembershipCodec.h"
 #include "lib/storage/SqliteGroupRosterStore.h"
 #include "common/chat/MessagingJson.h"
 #include "common/thread/ThreadJson.h"

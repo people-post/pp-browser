@@ -1,7 +1,7 @@
 #include "feature/product/CallGroupStandings.h"
 
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 
 #include <gtest/gtest.h>
 

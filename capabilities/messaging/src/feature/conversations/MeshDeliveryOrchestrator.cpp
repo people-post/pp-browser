@@ -18,7 +18,7 @@
 #include "common/Diag.h"
 #include "lib/delivery/TextSpans.h"
 #include "lib/messaging/MentionAlert.h"
-#include "lib/messaging/GroupRosterSync.h"
+#include "lib/conversation/GroupRosterSync.h"
 #include "lib/delivery/PublicPskLockCoordinator.h"
 
 #include "foundation/crypto/CryptoTypes.h"
@@ -38,7 +38,7 @@
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 #include "lib/delivery/ControlLaneEnvelope.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "common/chat/MessagingJson.h"

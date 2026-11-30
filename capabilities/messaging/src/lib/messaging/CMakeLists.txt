@@ -10,31 +10,13 @@ pp_browser_add_lib_library(pp_lib_messaging
     AtAiParser.cpp
     ChatBlobResponder.cpp
     ChatHistoryResponder.cpp
-    PeerThreadLogic.cpp
-    GroupInviteGate.cpp
     RelayReceivePipeline.cpp
     ControlLaneHold.cpp
     ChatSyncLogic.cpp
     ConversationSummaryCodec.cpp
     EpochBumpCoordinator.cpp
     GroupE2ePayloadCodec.cpp
-    GroupMembershipApply.cpp
-    GroupMembershipCodec.cpp
-    GroupPermissions.cpp
-    GroupChange.cpp
-    GroupChangeLines.cpp
-    GroupRosterRules.cpp
-    GroupRosterStatement.cpp
-    GroupRosterSync.cpp
-    GroupRosterSyncCodec.cpp
-    GroupRosterSyncFamily.cpp
-    LiveGroups.cpp
-    GroupInviteLink.cpp
-    GroupLinkJoin.cpp
-    GroupLinkJoinFamily.cpp
     MentionAlert.cpp
-    IGroupRosterStore.cpp
-    GroupTypes.cpp
     SentCopy.cpp
     EditMessage.cpp
     CopyAsk.cpp
@@ -49,7 +31,7 @@ pp_browser_add_lib_library(pp_lib_messaging
     PeerDisplayResolver.cpp
   PUBLIC_LIBS
     pp_lib_delivery
-    pp_conversation_common
+    pp_lib_conversation
     pp_lib_content
     pp_lib_people
     pp_lib_net
@@ -59,7 +41,7 @@ pp_browser_add_lib_library(pp_lib_messaging
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)
-  # Messaging's stores in memory (rosters, thread prefs, mentions): test binaries only, never linked into the app.
+  # Messaging's stores in memory (thread prefs, mentions): test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_messaging_testing
     SOURCES
       testing/InMemoryMessagingStores.cpp

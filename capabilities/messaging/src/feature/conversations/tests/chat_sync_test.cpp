@@ -16,7 +16,7 @@
 #include "domain/peers/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/PeerDisplaySources.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "lib/delivery/LocalKeysFromIdentity.h"

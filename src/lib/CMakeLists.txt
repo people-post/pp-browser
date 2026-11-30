@@ -17,6 +17,7 @@ if(NOT PP_BROWSER_HEADLESS)
   add_subdirectory(scan)
   list(APPEND _pp_lib_peers
     pp_lib_delivery
+    pp_lib_conversation
     pp_lib_account
     pp_lib_messaging
     pp_lib_calls

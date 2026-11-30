@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Lifetime.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "lib/delivery/TextSpans.h"
 #include "lib/people/ContactTypes.h"
 

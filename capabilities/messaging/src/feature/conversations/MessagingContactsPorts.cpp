@@ -3,7 +3,7 @@
 #include "feature/conversations/ConversationsHub.h"
 #include "feature/account/ContactCardExchange.h"
 #include "lib/account/ContactLocator.h"
-#include "lib/messaging/LiveGroups.h"
+#include "lib/conversation/LiveGroups.h"
 #include "feature/account/PeopleSearch.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"

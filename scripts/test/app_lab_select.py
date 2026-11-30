@@ -33,10 +33,11 @@ CAPABILITY_TAGS = {
     "social": "posts",
     "delivery": "sessions, envelopes, the control lane, the outbox: a message reaching each device",
     "pricing": "pricing and credits",
-    "conversation": "a chat's thread and its transcript, kept for messages and calls alike (the thread store)",
+    "conversation": "a chat's thread and its transcript, kept for messages and calls alike (the thread store); a "
+    "group's members: its roster, invites and links",
     "account": "the account and contacts' workflows: the locker, contact refresh, card exchange, people search, invites",
     "media": "devices, codecs, the media engine: what a call sounds and looks like",
-    "messaging": "chats: messages, the inbox, a group's chat and roster, attachments, voice messages",
+    "messaging": "chats: messages, the inbox, a group's chat, attachments, voice messages",
     "calls": "calls, 1:1 and group",
     "broadcast": "live broadcast",
     "node": "pp-node, which the lab's seeds run (hop, hop2): parks, circuits, hosting group calls",

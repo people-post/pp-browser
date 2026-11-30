@@ -1,6 +1,6 @@
 #include "feature/product/CallGroupStandings.h"
 
-#include "lib/messaging/GroupPermissions.h"
+#include "lib/conversation/GroupPermissions.h"
 
 namespace pbr {
 
