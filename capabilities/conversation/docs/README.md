@@ -81,8 +81,8 @@ the turn); a group copy is opened through `IGroupCopyReader` (messaging's group 
 `ThreadReceiveOutcome` (over `MembershipOutcome`; the pipeline's outcome extends it). It owns the membership and
 timeline steps; messaging's pipeline owns one, with the ports' implementations.
 
-Step 3e brings calls' thread resolution (with CR029 move 5: a live session resolves its conversation here, no wire
-change). Its first part, a live session's conversation reads (`LiveSessionConversation`, `lib/conversation`): the
+Step 3e, the last of move 3, brought calls' thread resolution (with CR029 move 5: a live session resolves its
+conversation here, no wire change) and peer-direct blob authorization. Its first part, a live session's conversation reads (`LiveSessionConversation`, `lib/conversation`): the
 thread it lands in on this device (`ResolveSessionThread`: a group's thread, where its messages are filed — the
 catalog's `FindGroupThread`, the group's target first — none when this device has none, never the pair's DM; else the pair's DM, the private one when there is one, else the public one, made when missing and titled
 by people's contact), who is in a group now (`GroupMembersNow`) and an account's standing in the group's session

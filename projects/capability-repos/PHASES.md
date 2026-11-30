@@ -150,7 +150,7 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         binds the profile's secrets (the DEK registrations stay at messaging's points: their order is load-bearing);
         messaging's API names no calls (wire names, stored data and texts unchanged); the reachability callback's race
         fixed.
-- [ ] **Move 3, the `conversation` capability** (above delivery and pricing, below messaging and calls). Its steps so
+- [x] **Move 3, the `conversation` capability** (above delivery and pricing, below messaging and calls). Its steps so
       far change no behaviour, wire or stored data.
   - [x] 3a, the thread model and its ports (`common/thread`; `InMemoryConversationStore`); delivery reaches the threads
         through its own `IMessageRows` and `IChatTargets` (#878).
@@ -166,15 +166,28 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         messaging's chat sync) moved from messaging. 3d-5: the direct and group bodies (`ThreadReceivePipeline`, its
         outcome `ThreadReceiveOutcome`) moved from messaging, whose `RelayReceivePipeline` routes to it; messaging fills
         its two ports (`IInboundRowSteps`: `MessageRowSteps`; `IGroupCopyReader`: `GroupE2eCopyReader`).
-  - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it. In progress. 3e-1: a live
-        session's conversation reads (`LiveSessionConversation`: the thread it lands in, a group's members now and an
-        account's standing in its session) moved from the app's call ports to the conversation. 3e-2: calls take their
+  - [x] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joined it. 3e-1: a live session's
+        conversation reads (`LiveSessionConversation`: the thread it lands in, a group's members now and an account's
+        standing in its session) moved from the app's call ports to the conversation. 3e-2: calls take their
         conversation through the conversation's port (`ILiveSessionConversation`), which the app fills with
-        `LiveSessionConversation`; `CallDeliveryPorts` no longer resolves threads or reads groups.
-  - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876).
+        `LiveSessionConversation`; `CallDeliveryPorts` no longer resolves threads or reads groups; delivery's grant
+        names a session; a group's session finds its thread as the group's messages do (`FindGroupThread`). 3e-3: a
+        peer-direct request's chat (`PeerDirectRequestChat`: the blob request verified and the signer's thread found,
+        the attachments we sent in it) moved from messaging's `ChatBlobResponder`, whose serving stays messaging's;
+        history sync finds the requester's thread through it.
+  - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876);
+        a peer-direct request's sender is the account that signed it (the push gate's budget, history's addressing);
+        a blob request no longer carries our local thread id (sent empty; dropped at the next auth version, Hongwei
+        2026-11-30); a group member's device without the roster yet can add to a group call (V062 had read "no roster"
+        as "a guest's device", against 51b358328).
+  - [ ] Follow-ups: peer-direct blob serving reads only a chat's latest 10000 messages (`SentAttachmentInThread`, and
+        `ChatBlobResponder`'s pending-blob keep list), so an older attachment is never served peer-direct (the
+        requester falls back to the server) — it needs a lookup by content hash; the in-memory store's
+        `FindGroupThread` scans the threads instead of taking the group's target first, as SQLite's does (tests only).
 - [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
       broadcast stops linking calls.
-- [ ] **Move 5, calls resolve their conversation through the conversation layer** (no wire change): with 3e.
+- [x] **Move 5, calls resolve their conversation through the conversation layer** (no wire change): with 3e
+      (`ILiveSessionConversation`, `CallStackDeps::conversation`).
 - [ ] **Move 6, a `publication` capability:** the author feed, announcements scoped to the account, audience replies;
       posts and broadcast on it. When posts need announcements.
 
