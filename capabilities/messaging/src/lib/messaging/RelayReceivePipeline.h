@@ -153,6 +153,12 @@ public:
     row_steps_.SetCancelPendingSend(std::move(cancel));
   }
 
+  /**
+   * The chats' timeline step, whose turn a chat copy takes from its sync state to its commit: history sync changes a
+   * sync state through it too (ThreadTimelineIngest::UpdateSyncState), so neither drops the other's write.
+   */
+  ThreadTimelineIngest& Timeline() { return threads_.Timeline(); }
+
   RelayReceiveOutcome ProcessEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
                                       bool authorized_older_backfill = false,
                                       MessageTransport transport = MessageTransport::Relay);

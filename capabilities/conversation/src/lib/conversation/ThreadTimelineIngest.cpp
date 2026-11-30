@@ -177,6 +177,19 @@ void ThreadTimelineIngest::CloseNewerSeq(const TimelineCopy& copy) {
   }
 }
 
+Roe<void> ThreadTimelineIngest::UpdateSyncState(const std::string& thread_id, const uint32_t session_epoch,
+                                                const std::function<bool(PeerSyncState&)>& update) {
+  const std::unique_lock<std::mutex> turn = Turn();
+  auto state = store_.GetPeerSyncState(thread_id, session_epoch);
+  if (!state) {
+    return state.error();
+  }
+  if (!update(*state)) {
+    return {};
+  }
+  return store_.SetPeerSyncState(thread_id, session_epoch, *state);
+}
+
 std::optional<std::string> ThreadTimelineIngest::FindMessageIdAtSeq(const std::string& thread_id,
                                                                     const uint32_t session_epoch,
                                                                     const std::string& seq_owner_contact_id,

@@ -154,15 +154,19 @@ Roe<ChatSyncResult> ChatSyncWorkflow::IngestHistoryResponse(const std::string& t
   }
 
   if (result.ingested == 0 && request.min_sender_seq && request.max_sender_seq) {
-    auto fresh_sync_state = store_.GetPeerSyncState(thread_id, request.session_epoch);
-    if (!fresh_sync_state) {
-      return fresh_sync_state.error();
-    }
-    if (PassesEmptyGapGuard(thread_id, request.session_epoch, chat_sync::SeqOwner(**thread), *request.max_sender_seq)) {
-      PeerSyncState updated = *fresh_sync_state;
-      chat_sync::CloseEmptyGap(updated, *request.min_sender_seq, *request.max_sender_seq);
-      (void)store_.SetPeerSyncState(thread_id, request.session_epoch, updated);
-      result.empty_gap_closed = true;
+    // In the timeline's turn, from the guard to the write: a copy above the gap committed meanwhile is not dropped.
+    auto closed =
+        receive_pipeline_.Timeline().UpdateSyncState(thread_id, request.session_epoch, [&](PeerSyncState& state) {
+          if (!PassesEmptyGapGuard(thread_id, request.session_epoch, chat_sync::SeqOwner(**thread),
+                                   *request.max_sender_seq)) {
+            return false;
+          }
+          chat_sync::CloseEmptyGap(state, *request.min_sender_seq, *request.max_sender_seq);
+          result.empty_gap_closed = true;
+          return true;
+        });
+    if (!closed && !result.empty_gap_closed) {
+      return closed.error(); // the state not read (as before); one not kept still counts as closed, as before
     }
   }
 
@@ -182,26 +186,20 @@ void ChatSyncWorkflow::AdvanceContiguousThroughStoredSeqs(const std::string& thr
   if (!thread || !*thread) {
     return;
   }
-  auto sync_state = store_.GetPeerSyncState(thread_id, session_epoch);
-  if (!sync_state) {
-    return;
-  }
-
   const std::string seq_owner = chat_sync::SeqOwner(**thread);
-  PeerSyncState updated = *sync_state;
-  const bool changed = thread_timeline::AdvanceContiguous(updated, [&](const uint64_t seq) {
-    SeqRangeQuery query;
-    query.session_epoch = session_epoch;
-    query.seq_owner_contact_id = seq_owner;
-    query.min_sender_seq = seq;
-    query.max_sender_seq = seq;
-    query.limit = 1;
-    auto rows = store_.GetMessagesBySeqRange(thread_id, query);
-    return rows && !rows->empty();
+  // In the timeline's turn: a copy committed meanwhile neither drops this advance nor is dropped by it.
+  (void)receive_pipeline_.Timeline().UpdateSyncState(thread_id, session_epoch, [&](PeerSyncState& state) {
+    return thread_timeline::AdvanceContiguous(state, [&](const uint64_t seq) {
+      SeqRangeQuery query;
+      query.session_epoch = session_epoch;
+      query.seq_owner_contact_id = seq_owner;
+      query.min_sender_seq = seq;
+      query.max_sender_seq = seq;
+      query.limit = 1;
+      auto rows = store_.GetMessagesBySeqRange(thread_id, query);
+      return rows && !rows->empty();
+    });
   });
-  if (changed) {
-    (void)store_.SetPeerSyncState(thread_id, session_epoch, updated);
-  }
 }
 
 Roe<ChatSyncResult> ChatSyncWorkflow::FetchChatTargetMessages(const std::string& thread_id,
