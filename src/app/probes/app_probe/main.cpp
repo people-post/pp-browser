@@ -138,7 +138,7 @@
 #include "lib/media/SyntheticVideo.h"
 #include "lib/conversation/GroupMembershipCodec.h"
 #include "feature/conversations/ContactActionDispatcher.h"
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
 #include "feature/presenters/CallPresenter.h"
 #include "feature/presenters/ChatPresenter.h"
 #include "feature/calls/CallStack.h"

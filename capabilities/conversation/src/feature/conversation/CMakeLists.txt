@@ -1,0 +1,23 @@
+# The conversation's feature level (CR029 move 3, step 3b): the groups' membership workflows, moved from messaging's
+# feature/conversations — a group's membership (GroupMembershipWorkflow: making a group, invites and their answers,
+# removals and leaves, the owner's statement and the signed changes, roles and the preset, dissolving, the member
+# check, the locker's groups), invite links (GroupInviteLinkWorkflow, G021) and a batch of invites (GroupInviteBatch).
+# What they send goes to messaging through IGroupMembershipMessaging; the conversations hub owns them and fills it.
+pp_browser_add_feature_library(pp_feature_conversation
+  SOURCES
+    GroupInviteBatch.cpp
+    GroupInviteLinkWorkflow.cpp
+    GroupMembershipWorkflow.cpp
+  PUBLIC_LIBS
+    pp_lib_conversation
+    pp_lib_delivery
+    pp_domain_peers
+    pp_lib_people
+    pp_foundation_crypto
+    pp_foundation_error
+    pp_foundation_runtime_core
+    pp_foundation_runtime)
+
+if(PP_BROWSER_BUILD_TESTS)
+  add_subdirectory(tests)
+endif()

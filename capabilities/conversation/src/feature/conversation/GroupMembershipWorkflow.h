@@ -9,7 +9,7 @@
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/conversation/GroupInviteGate.h"
-#include "feature/conversations/MeshDeliveryOrchestrator.h"
+#include "feature/conversation/IGroupMembershipMessaging.h"
 #include "domain/peers/AccountKeyResolver.h"
 
 #include "common/Module.h"
@@ -27,13 +27,19 @@
 
 namespace pbr {
 
+/**
+ * A group's membership as this device keeps it (CR029 move 3, step 3b: the conversation's): making a group, invites
+ * and their answers, joins, removals and leaves, the owner's statement and the signed changes on it, roles and the
+ * preset, dissolving, the member check, the account locker's groups. What it sends, and the inbox's notice, go to
+ * messaging through IGroupMembershipMessaging, which the conversations hub fills.
+ */
 class GroupMembershipWorkflow : public Module {
 public:
   ~GroupMembershipWorkflow();
 
   GroupMembershipWorkflow(IThreadStore& store, ContactsStore& contacts, IdentityStore& identity,
-                          IGroupRosterStore& roster, GroupInviteGate& invite_gate,
-                          MeshDeliveryOrchestrator& mesh_messaging, AccountKeyResolver& account_keys);
+                          IGroupRosterStore& roster, GroupInviteGate& invite_gate, IGroupMembershipMessaging& messaging,
+                          AccountKeyResolver& account_keys);
 
   void SetInboundPolicy(GroupInvitePolicy policy);
 
@@ -355,7 +361,7 @@ private:
   IdentityStore& identity_;
   IGroupRosterStore& roster_;
   GroupInviteGate& invite_gate_;
-  MeshDeliveryOrchestrator& mesh_messaging_;
+  IGroupMembershipMessaging& messaging_;
   AccountKeyResolver& account_keys_;
 
   mutable std::mutex unreachable_mutex_;

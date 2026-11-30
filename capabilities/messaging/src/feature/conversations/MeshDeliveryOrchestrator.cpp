@@ -2,7 +2,7 @@
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/CardKeys.h"
 #include "lib/delivery/LocalKeysFromIdentity.h"
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "domain/attachments/AmpChatBlobTransport.h"
 #include "feature/conversations/AmpChatHistoryTransport.h"

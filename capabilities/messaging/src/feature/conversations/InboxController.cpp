@@ -5,7 +5,7 @@
 #include "domain/attachments/AttachmentContent.h"
 #include "common/runtime/AppRuntime.h"
 
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "common/Localized.h"
 #include "common/ImageMetadata.h"

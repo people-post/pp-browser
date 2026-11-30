@@ -31,8 +31,9 @@
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/people/PeerSigningKeyStore.h"
 #include "lib/conversation/GroupInviteGate.h"
-#include "feature/conversations/GroupInviteLinkWorkflow.h"
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupInviteLinkWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
+#include "feature/conversations/HubGroupMembershipMessaging.h"
 #include "feature/conversations/HubLifecycleListener.h"
 #include "feature/conversations/HubPolicyPrefs.h"
 #include "feature/conversations/RelayGrantPeers.h"
@@ -934,6 +935,8 @@ private:
   /** The directory nicknames of strangers (the session's runtimes' profile part), from Initialize to Shutdown. */
   DirectoryShadowCache* directory_shadows_ = nullptr;
   std::unique_ptr<PeerDisplayResolver> peer_labels_;
+  /** What the membership workflows send through (the orchestrator's sends and inbox); made and dropped with them. */
+  std::unique_ptr<HubGroupMembershipMessaging> group_messaging_;
   std::unique_ptr<GroupMembershipWorkflow> group_membership_;
   /** The invite links this device made (G021); may be null (a test's stores). */
   IGroupInviteLinkStore* invite_links_ = nullptr;

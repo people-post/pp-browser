@@ -1,4 +1,4 @@
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
 
 #include "lib/conversation/GroupPermissions.h"
 #include "lib/conversation/GroupRosterVersion.h"
@@ -51,14 +51,13 @@ std::string RefusedDisplay(const std::string& reason) {
 
 GroupMembershipWorkflow::GroupMembershipWorkflow(IThreadStore& store, ContactsStore& contacts, IdentityStore& identity,
                                                  IGroupRosterStore& roster, GroupInviteGate& invite_gate,
-                                                 MeshDeliveryOrchestrator& mesh_messaging,
-                                                 AccountKeyResolver& account_keys)
+                                                 IGroupMembershipMessaging& messaging, AccountKeyResolver& account_keys)
     : store_(store),
       contacts_(contacts),
       identity_(identity),
       roster_(roster),
       invite_gate_(invite_gate),
-      mesh_messaging_(mesh_messaging),
+      messaging_(messaging),
       account_keys_(account_keys) {
   redirectLogger("GroupMembershipWorkflow");
 }
@@ -160,7 +159,7 @@ Roe<void> GroupMembershipWorkflow::SendInviteDirectMessage(const GroupInvitePayl
   payload.set("detail", *detail);
   const SendRelayOptions opts =
       GroupMembershipCodec::DirectSendOptions(GroupMembershipControlType::GroupInvite, DumpJson(payload), *local);
-  auto sent = mesh_messaging_.SendUserMessage(thread->id, display, opts);
+  auto sent = messaging_.SendUserMessage(thread->id, display, opts);
   if (!sent) {
     return sent.error();
   }
@@ -423,7 +422,7 @@ Roe<void> GroupMembershipWorkflow::SendInviteResponseDirectMessage(const std::st
   payload.set("control_type", GroupMembershipControlTypeToWire(response_type));
   payload.set("detail", *detail);
   const SendRelayOptions opts = GroupMembershipCodec::DirectSendOptions(response_type, DumpJson(payload), *local);
-  auto sent = mesh_messaging_.SendUserMessage(thread->id, display, opts);
+  auto sent = messaging_.SendUserMessage(thread->id, display, opts);
   if (!sent) {
     return sent.error();
   }
@@ -680,7 +679,7 @@ Roe<void> GroupMembershipWorkflow::SendMembershipDirectMessage(const std::string
   if (stored_detail_json) {
     opts.stored_payload_json = payload_with(*stored_detail_json);
   }
-  auto sent = mesh_messaging_.SendUserMessage(thread->id, display, opts);
+  auto sent = messaging_.SendUserMessage(thread->id, display, opts);
   if (!sent) {
     return sent.error();
   }
@@ -891,16 +890,16 @@ Roe<void> GroupMembershipWorkflow::LeaveGroup(const std::string& group_id) {
 }
 
 Roe<std::string> GroupMembershipWorkflow::OwnDevice() {
-  return mesh_messaging_.OwnAccountCards().DevicePeerId();
+  return messaging_.OwnAccountCards().DevicePeerId();
 }
 
 GroupCardLookup GroupMembershipWorkflow::ChangeCards() {
-  return mesh_messaging_.GroupChangeCards();
+  return messaging_.GroupChangeCards();
 }
 
 Roe<GroupChange> GroupMembershipWorkflow::SignOwnChange(GroupChange draft) {
   // The first send of a change carries our card: a member who never had a pair session with us can check it.
-  if (auto card = mesh_messaging_.OwnAccountCards().Card(util::NowUnixMs())) {
+  if (auto card = messaging_.OwnAccountCards().Card(util::NowUnixMs())) {
     draft.signer_card = std::move(*card);
   }
   return group_change::Sign(std::move(draft),
@@ -1023,7 +1022,7 @@ void GroupMembershipWorkflow::OnGroupDissolvedElsewhere(const GroupDissolvedEnd&
       EnsureDissolvedLine(store_, end.group_id, end.owner_identity,
                           end.owner_identity == *local ? std::string(kLocalSelfContactId) : end.owner_identity);
   if (added && *added) {
-    mesh_messaging_.SurfaceGroupDissolved(**added);
+    messaging_.SurfaceGroupDissolved(**added);
   }
   for (const PendingGroupInvite& invite : end.voided_invites) {
     if (!invite.outbound) {
@@ -1125,7 +1124,7 @@ Roe<void> GroupMembershipWorkflow::DissolveGroup(const std::string& group_id) {
     if (auto notice =
             GroupMembershipCodec::BuildSystemMessage(std::string(), GroupMembershipControlType::GroupDissolvedSibling,
                                                      "Group dissolved", sibling_detail, *local)) {
-      if (auto sent = mesh_messaging_.NotifyOwnDevices(*notice); !sent) {
+      if (auto sent = messaging_.NotifyOwnDevices(*notice); !sent) {
         log().info << "Group dissolve not sent to our other devices: " << sent.error().message;
       }
     }
@@ -2336,7 +2335,7 @@ Roe<void> GroupMembershipWorkflow::StartRosterCheckAttempt(const std::string& gr
       sends.push_back(ControlSend{.peer_identity = identity, .control = std::move(*control), .with_card = true});
     }
   }
-  mesh_messaging_.SendControlToMany(
+  messaging_.SendControlToMany(
       std::move(sends),
       [this, alive = alive_, group_id](std::vector<ControlSendResult> results) {
         if (!alive->load()) {
@@ -2365,7 +2364,7 @@ Roe<void> GroupMembershipWorkflow::SendRosterControl(const std::string& peer_ide
   if (!control) {
     return control.error();
   }
-  return mesh_messaging_.SendControl(peer_identity, *control, false, true);
+  return messaging_.SendControl(peer_identity, *control, false, true);
 }
 
 Roe<std::vector<AccountStateGroup>> GroupMembershipWorkflow::StateGroups() const {
