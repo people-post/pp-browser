@@ -76,6 +76,20 @@ void InboundMembership::FinishView(const std::string& group_id, group_roster_syn
                        std::find(applied.gone.begin(), applied.gone.end(), local_account) != applied.gone.end();
   if (we_left) {
     MarkRemovedHere(group_id);
+    const bool line_about_us = std::any_of(
+        applied.newly_applied.begin(), applied.newly_applied.end(), [&local_account](const GroupChange& change) {
+          return (change.kind == GroupChangeKind::Remove && change.member == local_account) ||
+                 (change.kind == GroupChangeKind::Leave && change.signer == local_account);
+        });
+    if (about_us && !line_about_us) {
+      // A roster that simply leaves us out (our removal lost, or not here yet): the removal it is, naming no one
+      // (G013); the removal coming later finds us no member and adds nothing.
+      about_us = group_change_lines::AppendRemovedUs(store_, group_id, (*metadata)->roster_epoch, local_account,
+                                                     (*metadata)->owner_identity);
+      if (!about_us) {
+        log().warning << "removed line not written group_id=" << group_id << ": " << about_us.error().message;
+      }
+    }
     if (outcome && about_us && *about_us) {
       outcome->about_us = MembershipOutcome::AboutUs::Removed;
       outcome->about_us_group_thread_id = **about_us;
