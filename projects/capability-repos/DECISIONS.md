@@ -758,8 +758,9 @@ and is built in the pp-node repo instead.
 ## CR029 — Two axes: audience layers and planes below thin products
 
 **Date:** 2026-11-28  
-**Status:** accepted (Hongwei, 2026-11-28: "I like your explanation, and agree with your suggestions"); a model, not
-yet mapped onto the code; amends how CR003 (realtime) and CR020 (delivery) are read
+**Status:** accepted (Hongwei, 2026-11-28: "I like your explanation, and agree with your suggestions"); mapped onto
+the code 2026-11-28 (below) and being carried out ([PHASES § P5](PHASES.md#p5--layers-cr029)); amends how CR003
+(realtime) and CR020 (delivery) are read
 
 **Context:** The next split after pp-node looked like calls, but it was not clear how calls relates to messaging,
 broadcast and social posts. The answer is taken from what the products are, not from today's code.
