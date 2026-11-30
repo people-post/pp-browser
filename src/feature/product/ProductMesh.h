@@ -1,17 +1,34 @@
 #pragma once
 
 #include "feature/conversations/HubMeshOwner.h"
+#include "feature/conversations/MeshConnectivityWiring.h"
+#include "lib/people/IdentityStore.h"
 #include "lib/people/LastGoodRelayStore.h"
+#include "lib/people/MeshNodeReputation.h"
+#include "common/Error.h"
+#include "common/MeshConfig.h"
 #include "common/Module.h"
+#include "common/NetworkChange.h"
+#include "common/ServiceEndpoints.h"
 #include "foundation/platform/NetworkMonitor.h"
 #include "mesh/discovery/MeshDirectoryCache.h"
+#include "mesh/host/LocalNetworkChange.h"
+#include "mesh/l4/circuit/CircuitRelayTypes.h"
+#include "mesh/l4/media_relay/MediaRelayTypes.h"
 #include "mesh/media_plane/MeshMediaRelay.h"
+#include "mesh/reachability/LanMdnsDiscovery.h"
+#include "mesh/types/DirectoryTypes.h"
+#include "mesh/types/IDirectoryClient.h"
 
+#include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include "feature/product/LanDiscoveryGate.h"
 #include <string>
+#include <unordered_set>
 #include <vector>
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
@@ -25,11 +42,29 @@ std::string MeshNodeReputationPath(const std::string& profile_data_dir);
 /** `{profile data dir}/mesh_last_good_relays.json` (call-path-resilience K015). */
 std::string MeshLastGoodRelaysPath(const std::string& profile_data_dir);
 
+/** What the mesh's relays admit (the circuit relay, the media relay). */
+struct MeshAdmission {
+  mesh::CircuitRelayAdmissionPolicy circuit;
+  mesh::MediaRelayAdmissionPolicy media_relay;
+};
+
 /**
- * The app's mesh: one `MeshHost`, built for the profile's role and lent to the conversations hub
- * (`HubMeshOwner`). The node role's services — what it hosts and serves, the DHT and directory it
- * runs, its own directory row — come from domain/node, the same ones pp-node runs; messaging never
- * names them.
+ * The admission the relays apply (nf / N014): a Node serves its reachability's scope, and the public too unless it
+ * prefers its contacts (and has some) or cannot be reached from outside; a phone in a call (`mobile_ephemeral`) relays
+ * media for its contacts on the link only. `contact_peer_ids`: our contacts' PeerIds.
+ */
+MeshAdmission ComputeMeshAdmission(mesh::ReachabilityStatus reachability, bool node, bool prefer_contacts,
+                                   bool mobile_ephemeral, const std::unordered_set<std::string>& contact_peer_ids);
+
+/** Who may learn our address as the setting says, on this device (P004: a Node is reachable by role, everyone). */
+mesh::DirectAudience EffectiveDirectAudience(const MeshConfig& mesh, bool mobile);
+
+/**
+ * The app's mesh: one `MeshHost`, built for the profile's role and lent to the conversations hub (`HubMeshOwner`), and
+ * its mechanics (capability-repos CR018): what it publishes (the config, who may learn our address), the relays'
+ * admission, reachability and its probe, the LAN announcement, the io lane's link count and turn guards, the mesh's side
+ * of a network change. The node role's services — what it hosts and serves, the DHT and directory it runs, its own
+ * directory row — come from domain/node, the same ones pp-node runs; messaging never names them.
  */
 class ProductMesh : public HubMeshOwner, public Module {
 public:
@@ -38,34 +73,125 @@ public:
   ProductMesh(const ProductMesh&) = delete;
   ProductMesh& operator=(const ProductMesh&) = delete;
 
+  // --- The host -----------------------------------------------------------------------------------------------
+  /**
+   * Builds and starts the mesh; it runs until Stop. The error carries the mesh's reason, and is kept as the last error
+   * (LastError; a start clears it).
+   */
   Roe<mesh::MeshHost*> Start(StartRequest request) override;
+  /** The DHT and directory for the role, against these peers: after Start, and when nodes or the role change. */
   void ConfigureQueries(const QueryInputs& inputs) override;
+  /** The role's inbound serving (circuit, media relay) after a capability change. */
   void ApplyServing(const MeshConfig& config) override;
+  /** Stops the mesh (its workers joined); the object stays until Release. */
   void Stop() override;
+  /** Frees the stopped mesh. */
   void Release() override;
+  /** Shutdown was asked (true) or the ask undone (false): the running mesh stops (or no longer) and its circuit waits end. */
+  void SetStopping(bool stopping) override;
+  /**
+   * The mesh host it built: from a Start that succeeded to Release (null otherwise). Messaging reads it here
+   * (HubMeshOwner); the features riding the session take the running mesh here.
+   */
+  mesh::MeshHost* Host() override { return mesh_.get(); }
+  std::string LastError() const override { return last_error_; }
+
+  // --- What the session publishes -------------------------------------------------------------------------------
+  /** The mesh config as it applies on this device (EffectiveMeshConfig): what the mesh's readers act on. */
+  void PublishConfig(const MeshConfig& mesh, bool mobile) override;
+  /** The config as last published (immutable snapshot — read from any thread). */
+  std::shared_ptr<const MeshConfig> MeshConfigSnapshot() const override;
+  /** Who may learn our address: read by the mesh, delivery and calls on any thread (outlives them all). */
+  const mesh::AddressDisclosureGate& AddressDisclosure() const override { return address_disclosure_; }
+  void PublishAddressDisclosure(mesh::AddressDisclosurePolicy policy) override;
+  /** The relays' admission (ComputeMeshAdmission, against the reachability as measured now). */
+  void ApplyAdmission(const std::unordered_set<std::string>& contact_peer_ids, bool prefer_contacts, bool node,
+                      bool mobile_ephemeral) override;
+
+  // --- Reachability ---------------------------------------------------------------------------------------------
+  mesh::ReachabilitySnapshot Reachability() const override;
+  void RunReachabilityProbe(bool try_upnp) override;
+  void TryUpnpPortMapping() override;
+  void SetOnReachabilityUpdated(std::function<void()> callback) override;
+  /** A probe finished (UI): the app hears it. */
+  void ReachabilityUpdated() override;
+  /**
+   * k6: a probe finished (UI). True when our seed-observed public address moved since the last one seen (a NAT rebind,
+   * a network change's re-probe: mobility churn).
+   */
+  bool NoteObservedAddress() override;
+  /** The 1 s tick: a Node outbound-only or blocked for 30 s tells the app, once (its banner). */
+  void TickReachabilityUx(bool node) override;
+
+  // --- The io lane ----------------------------------------------------------------------------------------------
+  size_t LinkCount() const override { return link_count_->load(std::memory_order_relaxed); }
+  /** Turns on the lane's link-state publishing (the UI's link reads) and follows it for LinkCount. */
+  void StartLinkState() override;
+  /** Before the runtime goes with the mesh. */
+  void StopLinkState() override;
+  /**
+   * The mesh lane's guards (#816): a turn past 50 ms is logged, at most once per 10 s, and each turn's posted tasks
+   * and timers stop at 10 ms (the rest run in the next turn).
+   */
+  void WatchLaneTurns() override;
+
+  // --- The device's network and the LAN -------------------------------------------------------------------------
+  /**
+   * Watches the device's network (the OS monitor is the app's): each change, the baseline first, reaches `on_change`
+   * on a monitor thread until StopWatchingNetwork. Idempotent: a second call while watching changes nothing.
+   */
   void WatchNetwork(std::function<void(const NetworkChange&)> on_change) override;
+  /** No `on_change` call is running or will run once this returns. Idempotent. */
   void StopWatchingNetwork() override;
+  /**
+   * k5: the mesh's side of a network change (any thread): the running mesh re-validates its links and addresses.
+   * What it made of the change (none for the baseline) is returned for the features riding it.
+   */
+  std::optional<mesh::LocalNetworkChange> OnNetworkChanged(const NetworkChange& change) override;
+  /** Listens for peers on the LAN (mDNS); each reaches `on_peer` on the discovery thread until StopLanDiscovery. */
   void StartLanDiscovery(std::function<void(const mesh::LanMdnsDiscoveredPeer&)> on_peer) override;
+  /** What this device announces on the LAN: its PeerId and Amp UDP port; empty / 0 announces nothing. */
   void AdvertiseOnLan(const std::string& peer_id, int amp_udp_port) override;
+  /**
+   * While Amp listens: announce this device on the LAN when `announce()` says so (asked only then), else nothing.
+   */
+  void SyncLanAdvertisement(const std::function<bool()>& announce) override;
   /**
    * Account setup is finished (true) or not (false). LAN discovery waits for true (default true: a node, a probe and
    * the tests start it at once); a request made meanwhile runs when it comes. The app sets it per profile.
    */
   void SetLanDiscoveryAllowed(bool allowed);
+  /** Stops listening and announcing. Idempotent. */
   void StopLanDiscovery() override;
+
+  // --- The directory cache --------------------------------------------------------------------------------------
+  /**
+   * Keeps the directory's mesh nodes fresh and on disk (in the profile's data dir: one backend's nodes are never
+   * another's): the mesh's directory twin first, then `directory`. `on_updated` runs on a worker after a refresh lands.
+   * Once per profile; `directory` must outlive StopDirectoryCache. `source`: the directory's address the node list
+   * comes from (its primary provider): the saved list is kept with it, and one saved from another source is not loaded
+   * (profile-model; pp-cpp-mesh 10.2.0).
+   */
   void StartDirectoryCache(mesh::IDirectoryClient& directory, const std::string& profile_data_dir,
                            const std::string& source, std::function<void()> on_updated) override;
+  /** Whether the directory cache runs. */
   bool HasDirectoryCache() const override { return directory_cache_ != nullptr; }
+  /** The cached nodes (every row; empty when not running). Any thread. */
   std::vector<mesh::MeshDirectoryNode> DirectoryNodesSnapshot() const override;
+  /** Refresh now. */
   void RefreshDirectory() override;
+  /** Refresh when it is due (the session's 1 s tick). */
   void MaybeRefreshDirectory() override;
+  /** Drops the cache (the profile closes). Idempotent. */
   void StopDirectoryCache() override;
-  std::shared_ptr<MeshNodeReputation> NodeReputation() const override;
   /**
-   * The mesh host it built: from a Start that succeeded to Release (null otherwise). Read where the hub reports the
-   * mesh's points (its services started, a rewire): the features riding the session take the running mesh here.
+   * What this profile saw mesh nodes do wrong (N032), kept with the directory cache: one per profile, persisted in
+   * its data dir. Never null (in memory only while no cache runs). Any thread.
    */
-  mesh::MeshHost* Host() { return mesh_.get(); }
+  std::shared_ptr<MeshNodeReputation> NodeReputation() const override;
+
+  // --- The neutral mesh objects (L015): reach, the hop policy, the media relay client. Kept for the owner's
+  // lifetime and lent to the features riding the mesh; the session says where the mesh is in its life.
   mesh::MeshConnectivity& Connectivity() override { return *connectivity_; }
   /** The media relay client (calls and broadcast). */
   mesh::MeshMediaRelay& MediaRelay() { return *media_relay_; }
@@ -77,15 +203,25 @@ public:
   void SetOnRelayChosen(std::function<void(const std::string& relay_peer_id)> hook);
   /** K015: the relays that last carried this device's circuits, most recent first (any thread). */
   std::vector<std::string> LastGoodRelays() const;
+  /** What the mesh objects read: contacts, directory and DHT nodes, the mesh, LAN notes, where endpoints go. */
   void SetMeshInputs(const MeshConnectivityWiringInputs& inputs) override;
+  /** The mesh services are up (or rebound): the hop policy, then connectivity and the relay client, wire. */
   void WireMeshObjects() override;
+  /** A rewire is starting (the role's capabilities changed): the relay client and the dial registry go. */
   void DetachMeshObjects() override;
+  /** The mesh is about to stop: the hop policy stops reading it; reach work in flight is dropped. */
   void BeginMeshStop() override;
+  /** The features let go: the relay client closes (before the transports detach). */
   void DropMediaRelayClient() override;
+  /** The mesh stopped (its workers joined): connectivity forgets it. */
   void EndMeshStop() override;
+  /** A reachability probe finished: the local view follows the advertised addresses; the hop policy, soon. */
   void RefreshMeshView() override;
+  /** Something the hop policy reads changed (directory nodes): push it soon. */
   void PushHopPolicySoon() override;
+  /** While `want`: a reservation on the mesh seeds, renewed every 20 s (contacts reach us by PeerId, no relay). */
   void StayReachable(bool want) override;
+  /** The profile closes: the mesh objects drop everything. */
   void ClearMeshObjects() override;
 
 private:
@@ -102,6 +238,14 @@ private:
   std::shared_ptr<LastGoodRelayStore> last_good_relays_ = std::make_shared<LastGoodRelayStore>(); // relay_memory_mu_
   std::function<void(const std::string&)> on_relay_chosen_;                                       // relay_memory_mu_
 
+  /** Who may learn our address; read by the mesh, delivery and call paths on any thread (declared first: goes last). */
+  mesh::AddressDisclosureGate address_disclosure_;
+  /** The config as published (EffectiveMeshConfig): the call stack and the hop policy read it on their threads. */
+  mutable std::mutex config_mu_;
+  std::shared_ptr<const MeshConfig> config_snapshot_ = std::make_shared<const MeshConfig>(); // config_mu_
+  /** Why the last start failed (empty: it did not). Written by the bring-up worker, read by the settings (UI). */
+  std::string last_error_;
+
   // The neutral mesh objects outlive the mesh they ride (declared before it: they go after it).
   std::unique_ptr<mesh::MeshConnectivity> connectivity_;
   /** The media_relay client, built on connectivity (declared after it: goes first). */
@@ -110,10 +254,14 @@ private:
   std::unique_ptr<MeshHopPolicyFeed> hop_feed_;
   /** The seed reservation's renewal (coordinator timer); 0 = none. */
   uint64_t stay_reachable_timer_ = 0;
+  /** LinkCount(): written on the lane at each link-state change (StartLinkState), read from any thread. */
+  std::shared_ptr<std::atomic<size_t>> link_count_ = std::make_shared<std::atomic<size_t>>(0);
+  /** The lane's link-state listener (0: none). */
+  std::atomic<uint64_t> link_state_listener_{0};
   std::unique_ptr<mesh::MeshHost> mesh_;
-  /** The OS network monitor while the hub watches. */
+  /** The OS network monitor while the session watches. */
   std::unique_ptr<NetworkMonitor> network_monitor_;
-  /** LAN discovery and announcement while the hub's mesh services run. */
+  /** LAN discovery and announcement while the mesh services run. */
   std::unique_ptr<mesh::LanMdnsDiscovery> lan_mdns_;
   LanDiscoveryGate lan_gate_{{[this](const std::string& peer_id, const int amp_udp_port) {
                                 if (lan_mdns_ && lan_mdns_->IsRunning()) {
@@ -134,6 +282,13 @@ private:
   std::shared_ptr<MeshNodeReputation> node_reputation_ = std::make_shared<MeshNodeReputation>();
   /** A node tries UPnP on its first start only. */
   bool upnp_auto_tried_ = false;
+  /** Last seed-observed public address (k6 churn), kept across mesh restarts. UI thread. */
+  std::string last_observed_addr_;
+  /** The app's reachability callback (SetOnReachabilityUpdated). */
+  std::function<void()> on_reachability_updated_;
+  /** The Node's outbound-only banner: shown once; since when the state held (steady ms; 0: not now). */
+  bool reachability_banner_shown_ = false;
+  uint64_t reachability_outbound_since_ms_ = 0;
 };
 
 } // namespace pbr

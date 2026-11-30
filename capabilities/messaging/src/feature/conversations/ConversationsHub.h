@@ -315,7 +315,8 @@ public:
   /** The profile's content store (private and public objects; Me → Storage), from Initialize to teardown. */
   std::shared_ptr<CasStore> Content() const { return content_; }
   const std::string& ProfileId() const { return profile_id_; }
-  const mesh::AddressDisclosureGate& AddressDisclosure() const { return address_disclosure_; }
+  /** Who may learn our address (the mesh owner's gate; the hub publishes the policy). */
+  const mesh::AddressDisclosureGate& AddressDisclosure() const;
   /** What the mesh's reach reads (the mesh, directory / DHT nodes, seed probe, LAN notes). */
   MeshConnectivityWiringInputs MeshInputs();
   /** The mesh config as last published (immutable snapshot — read from any thread). */
@@ -393,8 +394,8 @@ public:
   const std::string& ProfileDataDir() const { return data_dir_; }
   /** `backends/{backend id}/` in the profile (profile-model PM004): what this device keeps of its backend's services. */
   const std::string& BackendDataDir() const { return backend_data_dir_; }
-  /** Last mesh start failure (empty if ok). For Network settings UX. */
-  const std::string& LastMeshError() const { return mesh_last_error_; }
+  /** Last mesh start failure (empty if ok; the mesh owner keeps it). For Network settings UX. */
+  std::string LastMeshError() const;
 
   /** Desktop Node "Help the network" posture (node_enabled → MeshRole::Node). */
   bool IsHelpNetworkEnabled() const;
@@ -660,7 +661,7 @@ public:
    * Never takes the io lock: the status bar is drawn inside SDL's event watch during a live resize, where waiting for
    * it can deadlock against the pump posting to the UI (#816). 0 before the mesh is up.
    */
-  size_t MeshLinkCount() const { return mesh_link_count_->load(std::memory_order_relaxed); }
+  size_t MeshLinkCount() const;
   /**
    * Who builds the mesh for the profile's role and frees it (ProductStack's ProductMesh); set before
    * Initialize, outlives the hub's Shutdown. None: no mesh, relay messaging only.
@@ -873,11 +874,6 @@ private:
   HubSettings config_; // UI (the hub's thread)
   /** The policies in force (from the settings, then Apply). */
   PolicyPrefs policy_;
-  /** `config_.mesh` as owners read it (call stack, mesh media policy): republished on every write. */
-  mutable std::mutex mesh_config_mu_;
-  std::shared_ptr<const MeshConfig> mesh_config_snapshot_ = std::make_shared<const MeshConfig>();
-  /** Who may learn our address; read by mesh and call paths on any thread (outlives them all). */
-  mesh::AddressDisclosureGate address_disclosure_;
   AgentInboundPorts agent_inbound_;
   ProfileSecretsEngine* secrets_ = nullptr;
 
@@ -1042,12 +1038,6 @@ private:
   mesh::MeshHost* mesh_ = nullptr;
   /** The mesh's owner watches the device's network for us while the mesh services run. */
   bool watching_network_ = false;
-  /** Last seed-observed public address (k6 churn). UI thread. */
-  std::string last_observed_addr_;
-  std::string mesh_last_error_;
-  bool reachability_banner_shown_ = false;
-  uint64_t reachability_outbound_since_ms_ = 0;
-  std::function<void()> on_reachability_updated_;
   std::function<void()> on_peer_icons_changed_;
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;
@@ -1069,10 +1059,6 @@ private:
   uint64_t lifecycle_foreground_id_ = 0;
   bool mesh_ready_ = false;
   std::atomic<bool> mesh_bringup_scheduled_{false};
-  /** MeshLinkCount(): written on the lane at each link-state change (StartMeshLinkState), read from any thread. */
-  std::shared_ptr<std::atomic<size_t>> mesh_link_count_ = std::make_shared<std::atomic<size_t>>(0);
-  /** The lane's link-state listener (0: none). */
-  std::atomic<uint64_t> mesh_link_state_listener_{0};
   /** Turns on the lane's link-state publishing (the UI's link reads) and follows it for MeshLinkCount. */
   void StartMeshLinkState();
   void StopMeshLinkState();

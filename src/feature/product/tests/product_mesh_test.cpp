@@ -46,14 +46,13 @@ protected:
 
   /** Starts the mesh on an ephemeral UDP port with no seeds: `node` with a circuit relay, no media relay. */
   mesh::MeshHost* Start(bool node) {
-    HubMeshOwner::StartRequest request;
+    ProductMesh::StartRequest request;
     request.mesh.mesh_enabled = true;
     request.mesh.amp_udp_port = 0;
     request.mesh.node_enabled = node;
     request.mesh.capabilities.circuit_relay = true;
     request.mesh.capabilities.media_relay = false;
     request.identity = identity_.get();
-    request.address_disclosure = &disclosure_;
     auto started = mesh_.Start(std::move(request));
     EXPECT_TRUE(started) << (started ? "" : started.error().message);
     return started ? *started : nullptr;
@@ -61,7 +60,6 @@ protected:
 
   std::filesystem::path dir_;
   std::unique_ptr<IdentityStore> identity_;
-  mesh::AddressDisclosureGate disclosure_;
   ProductMesh mesh_;
 };
 
@@ -106,12 +104,11 @@ TEST_F(ProductMeshTest, TheLastRunsGoodRelaysReachTheParkFromTheStart) {
     last_run.Note(kSeed);
     last_run.Save();
   }
-  HubMeshOwner::StartRequest request;
+  ProductMesh::StartRequest request;
   request.mesh.mesh_enabled = true;
   request.mesh.amp_udp_port = 0;
   request.identity = identity_.get();
   request.profile_data_dir = dir_.string();
-  request.address_disclosure = &disclosure_;
   auto started = mesh_.Start(std::move(request));
   ASSERT_TRUE(started) << started.error().message;
   EXPECT_EQ(mesh_.LastGoodRelays(), (std::vector<std::string>{kSeed, "12D3KooWNoLongerListed"}));
@@ -137,7 +134,7 @@ TEST(ProductMeshPathTest, LastGoodRelaysFileIsPerProfile) {
 
 TEST_F(ProductMeshTest, OneMeshAtATimeAndAStopFreesItForTheNext) {
   ASSERT_NE(Start(false), nullptr);
-  HubMeshOwner::StartRequest again;
+  ProductMesh::StartRequest again;
   again.identity = identity_.get();
   EXPECT_FALSE(mesh_.Start(std::move(again))) << "the running mesh is the hub's until it gives it back";
 

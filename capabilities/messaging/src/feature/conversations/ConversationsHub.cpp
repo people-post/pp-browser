@@ -325,7 +325,6 @@ Roe<void> ConversationsHub::StartMesh(const HubSettings& settings) {
     return Error("shutdown in progress");
   }
   StopMesh();
-  mesh_last_error_.clear();
 
   if (!mesh_owner_) {
     return Error("no mesh owner");
@@ -335,7 +334,6 @@ Roe<void> ConversationsHub::StartMesh(const HubSettings& settings) {
   request.mesh = settings.mesh;
   request.identity = identity_;
   request.profile_data_dir = data_dir_;
-  request.address_disclosure = &address_disclosure_;
   request.stopping = shutdown_requested_.load(std::memory_order_acquire);
   // Runs on the mesh's io lane (ReachabilityEngine): the hub's work is ours — hop to UI.
   request.on_reachability_updated = [this]() {
@@ -350,15 +348,13 @@ Roe<void> ConversationsHub::StartMesh(const HubSettings& settings) {
         mesh_owner_->RefreshMeshView(); // the local view follows the probe; seed reachability gates the hop policy
       }
       NoteObservedAddress();
-      if (on_reachability_updated_) {
-        on_reachability_updated_();
+      if (mesh_owner_) {
+        mesh_owner_->ReachabilityUpdated();
       }
     });
   };
-  request.on_udp_socket_check = [this](const mesh::UdpSocketCheck& check) { ReportUdpSocketCheck(log(), check); };
-  auto started = mesh_owner_->Start(std::move(request));
+  auto started = mesh_owner_->Start(std::move(request)); // the owner keeps a failure as the last error
   if (!started) {
-    mesh_last_error_ = started.error().message;
     return started.error();
   }
   mesh_ = *started;
@@ -411,20 +407,12 @@ void ConversationsHub::StartMeshServices() {
 }
 
 void ConversationsHub::NoteObservedAddress() {
-  if (!mesh_) {
-    return;
-  }
-  const std::string observed = mesh_->Reachability().Snapshot().signals.dial_back_observed;
-  if (observed.empty()) {
-    return;
-  }
   // Our public mapping moved (a NAT rebind, or a network change's re-probe): mobility churn (k6).
-  if (!last_observed_addr_.empty() && observed != last_observed_addr_) {
+  if (mesh_owner_ && mesh_owner_->NoteObservedAddress()) {
     if (HubLifecycleListener* listener = Listener()) {
       listener->OnObservedAddressChanged();
     }
   }
-  last_observed_addr_ = observed;
 }
 
 void ConversationsHub::StartNetworkWatch() {
@@ -445,7 +433,7 @@ void ConversationsHub::StopNetworkWatch() {
 }
 
 void ConversationsHub::OnLocalNetworkChanged(const NetworkChange& change) {
-  const auto local = ReactMeshToNetworkChange(change, mesh_);
+  const auto local = mesh_owner_ ? mesh_owner_->OnNetworkChanged(change) : ReactMeshToNetworkChange(change, nullptr);
   if (HubLifecycleListener* listener = Listener()) {
     listener->OnLocalNetworkChanged(change, local ? &*local : nullptr);
   }
@@ -489,29 +477,12 @@ void ConversationsHub::SyncLanMdnsAdvertisement() {
   if (!mesh_owner_) {
     return;
   }
-
-  const bool amp_up = mesh_ && mesh_->Amp() && !mesh_->AmpListenMultiaddr().empty();
-  if (!amp_up) {
-    return;
-  }
-
-  const bool node_listen = IsHelpNetworkEnabled();
-  const bool ephemeral = host_.mobile && ListenerWantsEphemeralListen();
-  if (!node_listen && !ephemeral) {
-    mesh_owner_->AdvertiseOnLan({}, 0);
-    return;
-  }
-
-  const std::string peer_id = mesh_->Amp()->LocalPeerId();
-  int amp_udp = 0;
-  if (auto port = mesh::UdpPortFromAdpMultiaddr(mesh_->AmpListenMultiaddr())) {
-    amp_udp = static_cast<int>(*port);
-  }
-  if (peer_id.empty() || amp_udp <= 0) {
-    mesh_owner_->AdvertiseOnLan({}, 0);
-    return;
-  }
-  mesh_owner_->AdvertiseOnLan(peer_id, amp_udp);
+  // Announce at all: the node role, or a call on a phone (asked only while Amp listens).
+  mesh_owner_->SyncLanAdvertisement([this]() {
+    const bool node_listen = IsHelpNetworkEnabled();
+    const bool ephemeral = host_.mobile && ListenerWantsEphemeralListen();
+    return node_listen || ephemeral;
+  });
 }
 
 void ConversationsHub::OnLanMdnsPeerDiscovered(const mesh::LanMdnsDiscoveredPeer& peer) {
@@ -574,14 +545,16 @@ void ConversationsHub::PublishAddressDisclosure() {
       }
     }
   }
-  address_disclosure_.Publish(BuildAddressDisclosurePolicy(audience, book, own_devices));
+  if (mesh_owner_) {
+    mesh_owner_->PublishAddressDisclosure(BuildAddressDisclosurePolicy(audience, book, own_devices));
+  }
 }
 
 void ConversationsHub::ApplyMeshAdmissionPolicies() {
   PublishAddressDisclosure();
   const bool prefer = config_.mesh.prefer_contacts_for_routing;
   const bool node = IsHelpNetworkEnabled();
-  // A017: Amp listen is always on; treat mobile in-call as link-scope hosting.
+  // A017: Amp listen is always on; a phone in a call hosts at link scope.
   const bool mobile_ephemeral = host_.mobile && ListenerWantsEphemeralListen();
   std::unordered_set<std::string> contact_ids;
   if (contacts_) {
@@ -592,66 +565,28 @@ void ConversationsHub::ApplyMeshAdmissionPolicies() {
     }
   }
 
-  mesh::MeshReachabilityClass reach_class = mesh::MeshReachabilityClass::Unknown;
-  switch (Reachability().status) {
-    case mesh::ReachabilityStatus::Reachable:
-      reach_class = mesh::MeshReachabilityClass::Reachable;
-      break;
-    case mesh::ReachabilityStatus::OutboundOnly:
-      reach_class = mesh::MeshReachabilityClass::OutboundOnly;
-      break;
-    case mesh::ReachabilityStatus::Blocked:
-      reach_class = mesh::MeshReachabilityClass::Blocked;
-      break;
-    case mesh::ReachabilityStatus::Unknown:
-    case mesh::ReachabilityStatus::Checking:
-    default:
-      reach_class = mesh::MeshReachabilityClass::Unknown;
-      break;
-  }
-
-  mesh::RelayScopeMask serve_mask = ProviderServeScopeMask(reach_class, node);
-  const bool force_limit_strangers = node && (reach_class == mesh::MeshReachabilityClass::OutboundOnly ||
-                                              reach_class == mesh::MeshReachabilityClass::Blocked);
-  const bool limit_strangers = (prefer && node && !contact_ids.empty()) || force_limit_strangers;
-  if (!limit_strangers && node) {
-    serve_mask |= static_cast<mesh::RelayScopeMask>(mesh::RelayScope::Public);
-  }
-
-  if (mesh_ && mesh_->AmpCircuitServer()) {
-    mesh::CircuitRelayAdmissionPolicy policy;
-    policy.serve_scope_mask = serve_mask;
-    policy.contact_peer_ids = contact_ids;
-    mesh_->AmpCircuitServer()->SetAdmissionPolicy(std::move(policy));
-  }
-  if (mesh_ && mesh_->AmpMediaRelayServer()) {
-    mesh::MediaRelayAdmissionPolicy policy;
-    if (mobile_ephemeral) {
-      policy.prefer_contacts_only = true;
-      policy.serve_scope_mask = mesh::kRelayScopeLinkSiteSocial;
-      policy.contact_peer_ids = contact_ids;
-    } else {
-      policy.prefer_contacts_only = limit_strangers;
-      policy.serve_scope_mask = serve_mask;
-      policy.contact_peer_ids = contact_ids;
-    }
-    mesh_->AmpMediaRelayServer()->SetAdmissionPolicy(std::move(policy));
+  if (mesh_owner_) {
+    mesh_owner_->ApplyAdmission(contact_ids, prefer, node, mobile_ephemeral);
   }
 }
 
 void ConversationsHub::PublishMeshConfig() {
-  // As it applies on this device (a phone is a client): what the mesh's readers act on.
-  auto snapshot = std::make_shared<const MeshConfig>(EffectiveMeshConfig(config_.mesh, host_.mobile));
-  {
-    std::lock_guard lock(mesh_config_mu_);
-    mesh_config_snapshot_ = std::move(snapshot);
+  if (mesh_owner_) {
+    mesh_owner_->PublishConfig(config_.mesh, host_.mobile); // as it applies on this device (a phone is a client)
   }
   PublishAddressDisclosure();
 }
 
 std::shared_ptr<const MeshConfig> ConversationsHub::MeshConfigSnapshot() const {
-  std::lock_guard lock(mesh_config_mu_);
-  return mesh_config_snapshot_;
+  if (mesh_owner_) {
+    return mesh_owner_->MeshConfigSnapshot();
+  }
+  return std::make_shared<const MeshConfig>(EffectiveMeshConfig(config_.mesh, host_.mobile)); // a hub built alone
+}
+
+const mesh::AddressDisclosureGate& ConversationsHub::AddressDisclosure() const {
+  static const mesh::AddressDisclosureGate kNone; // a hub built alone: nothing published, nothing allowed
+  return mesh_owner_ ? mesh_owner_->AddressDisclosure() : kNone;
 }
 
 void ConversationsHub::SyncStayReachable() {
@@ -663,63 +598,25 @@ void ConversationsHub::SyncStayReachable() {
 }
 
 void ConversationsHub::StartMeshLinkState() {
-  if (!mesh_ || !mesh_->Amp() || mesh_link_state_listener_.load(std::memory_order_acquire) != 0) {
-    return;
+  if (mesh_owner_) {
+    mesh_owner_->StartLinkState();
   }
-  auto& runtime = mesh_->Amp()->Runtime();
-  // The lane publishes link state at its walks; the UI reads that (the chat header, the status bar), never the links
-  // under the io lock (#816). The count follows each change, with no tick of its own to wake an idle pump.
-  const uint64_t id = runtime.AddLinkStateListener(
-      [count = mesh_link_count_](const std::shared_ptr<const pp::amp::LinkStateView>& view) {
-        count->store(view->link_count, std::memory_order_relaxed);
-      });
-  mesh_link_state_listener_.store(id, std::memory_order_release);
-  runtime.PublishLinkState();
 }
 
 void ConversationsHub::WatchMeshLaneTurns() {
-  if (!mesh_ || !mesh_->Amp()) {
-    return;
+  if (mesh_owner_) {
+    mesh_owner_->WatchLaneTurns();
   }
-  // The lane must stay short: what blocks belongs on a worker (#816: a download in a lane callback held the io lock for
-  // its whole length, which with a wait on that lock from inside SDL's event watch hung the app). Named so it is fixed.
-  constexpr std::chrono::milliseconds kSlowMeshTurn{50};
-  struct Rate {
-    std::mutex mu;
-    std::chrono::steady_clock::time_point last{};
-    int unreported = 0;
-  };
-  auto rate = std::make_shared<Rate>();
-  auto& runtime = mesh_->Amp()->Runtime();
-  // A burst of lane work (a reconnect storm, a large sync) yields to the socket, the link walk and keepalives once a turn
-  // has run this long; the rest runs in the next turn, at once (pp-cpp-amp's SetTurnBudget). One task is never cut.
-  constexpr std::chrono::milliseconds kMeshTurnBudget{10};
-  runtime.SetTurnBudget(kMeshTurnBudget);
-  runtime.SetSlowTurnReporter(kSlowMeshTurn, [rate](const pp::amp::MeshRuntime::SlowTurn& turn) {
-    const auto now = std::chrono::steady_clock::now();
-    int more = 0;
-    {
-      std::lock_guard lock(rate->mu);
-      if (rate->last != std::chrono::steady_clock::time_point{} && now - rate->last < std::chrono::seconds(10)) {
-        ++rate->unreported;
-        return;
-      }
-      rate->last = now;
-      more = std::exchange(rate->unreported, 0);
-    }
-    logging::getLogger("Mesh.Lane").warning << "slow mesh turn " << turn.total.count() << " ms: " << turn.slowest_part
-                                            << " " << turn.slowest.count() << " ms"
-                                            << (turn.slowest_what.empty() ? "" : " in ") << turn.slowest_what
-                                            << (more > 0 ? " (+" + std::to_string(more) + " more since the last)" : "");
-  });
 }
 
 void ConversationsHub::StopMeshLinkState() {
-  const uint64_t id = mesh_link_state_listener_.exchange(0, std::memory_order_acq_rel);
-  if (id != 0 && mesh_ && mesh_->Amp()) {
-    mesh_->Amp()->Runtime().RemoveLinkStateListener(id);
+  if (mesh_owner_) {
+    mesh_owner_->StopLinkState();
   }
-  mesh_link_count_->store(0, std::memory_order_relaxed);
+}
+
+size_t ConversationsHub::MeshLinkCount() const {
+  return mesh_owner_ ? mesh_owner_->LinkCount() : 0;
 }
 
 void ConversationsHub::StopMesh() {
@@ -784,16 +681,15 @@ void ConversationsHub::RequestShutdown() {
   if (HubLifecycleListener* listener = Listener()) {
     listener->OnShutdownRequested();
   }
-  if (mesh_) {
-    mesh_->SetStopping(true);
-    mesh_->AbortInflightCircuitRequests();
+  if (mesh_owner_) {
+    mesh_owner_->SetStopping(true);
   }
 }
 
 void ConversationsHub::CancelShutdownRequest() {
   shutdown_requested_.store(false, std::memory_order_release);
-  if (mesh_) {
-    mesh_->SetStopping(false);
+  if (mesh_owner_) {
+    mesh_owner_->SetStopping(false);
   }
 }
 
@@ -1470,7 +1366,7 @@ void ConversationsHub::BuildMessagingObjects() {
   WireOurRelays(); // the inboxes keep their cursors in the profile
   mesh_messaging_->SetContent(content_);
   mesh_messaging_->SetControlLaneSeen(control_lane_seen_);
-  mesh_messaging_->SetAddressDisclosure(&address_disclosure_);
+  mesh_messaging_->SetAddressDisclosure(mesh_owner_ ? &mesh_owner_->AddressDisclosure() : nullptr);
   mesh_messaging_->SetInitiationBillingStore(initiation_billing_);
   WireAttachmentDownloads();
   CleanStaleAttachmentFiles(); // once per start: staged sends older than a day, half-finished downloads
@@ -1834,7 +1730,11 @@ void ConversationsHub::StopCoordinatorTimers() {
 }
 
 mesh::ReachabilitySnapshot ConversationsHub::Reachability() const {
-  return mesh_ ? mesh_->Reachability().Snapshot() : mesh::ReachabilitySnapshot{};
+  return mesh_owner_ ? mesh_owner_->Reachability() : mesh::ReachabilitySnapshot{};
+}
+
+std::string ConversationsHub::LastMeshError() const {
+  return mesh_owner_ ? mesh_owner_->LastError() : std::string();
 }
 
 bool ConversationsHub::IsHelpNetworkEnabled() const {
@@ -1842,7 +1742,9 @@ bool ConversationsHub::IsHelpNetworkEnabled() const {
 }
 
 void ConversationsHub::SetOnReachabilityUpdated(std::function<void()> callback) {
-  on_reachability_updated_ = std::move(callback);
+  if (mesh_owner_) {
+    mesh_owner_->SetOnReachabilityUpdated(std::move(callback));
+  }
 }
 
 void ConversationsHub::OnBriefRelayHealthChanged(const MeshDeliveryOrchestrator::BriefRelayHealthState health) {
@@ -1920,18 +1822,15 @@ void ConversationsHub::RefreshStaleContactProfiles() {
 }
 
 void ConversationsHub::RunReachabilityProbe(bool try_upnp) {
-  if (!mesh_) {
-    return;
+  if (mesh_owner_) {
+    mesh_owner_->RunReachabilityProbe(try_upnp);
   }
-  mesh_->StartReachabilityProbe(try_upnp);
 }
 
 void ConversationsHub::TryUpnpPortMapping() {
-  if (!mesh_) {
-    return;
+  if (mesh_owner_) {
+    mesh_owner_->TryUpnpPortMapping();
   }
-  // Amp listen uses UDP; mapping is attempted inside the reachability probe when try_upnp is set.
-  mesh_->StartReachabilityProbe(true);
 }
 
 ProfileIdentityView ConversationsHub::LoadProfileIdentityView() {
@@ -3218,27 +3117,8 @@ void ConversationsHub::RenewBriefLlmTokenSoon() {
 }
 
 void ConversationsHub::TickReachabilityUx() {
-  if (!IsHelpNetworkEnabled()) {
-    return;
-  }
-  const mesh::ReachabilitySnapshot snap = Reachability();
-  if (snap.status != mesh::ReachabilityStatus::OutboundOnly && snap.status != mesh::ReachabilityStatus::Blocked) {
-    reachability_outbound_since_ms_ = 0;
-    return;
-  }
-  const auto now = static_cast<uint64_t>(
-      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
-          .count());
-  if (reachability_outbound_since_ms_ == 0) {
-    reachability_outbound_since_ms_ = now;
-    return;
-  }
-  if (reachability_banner_shown_ || now - reachability_outbound_since_ms_ < 30000) {
-    return;
-  }
-  reachability_banner_shown_ = true;
-  if (on_reachability_updated_) {
-    on_reachability_updated_();
+  if (mesh_owner_) {
+    mesh_owner_->TickReachabilityUx(IsHelpNetworkEnabled());
   }
 }
 
@@ -3442,7 +3322,9 @@ void ConversationsHub::Shutdown() {
   lifecycle_foreground_id_ = 0;
 
   on_messaging_ready_ = nullptr;
-  on_reachability_updated_ = nullptr;
+  if (mesh_owner_) {
+    mesh_owner_->SetOnReachabilityUpdated(nullptr);
+  }
   agent_inbound_ = {};
 
   if (router_) {
