@@ -27,7 +27,7 @@ protected:
   void TearDown() override { engine_.Stop(); }
 
   MediaEngine engine_;
-  CallHopMediaRelayDeps relay_;
+  std::shared_ptr<CallHopRelaySend> relay_ = std::make_shared<CallHopRelaySend>();
   std::shared_ptr<CallHopMediaChannel> channel_;
 };
 

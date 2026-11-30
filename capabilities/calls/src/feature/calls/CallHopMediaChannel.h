@@ -32,7 +32,7 @@ namespace pbr {
  */
 class CallHopMediaChannel : public Module, public std::enable_shared_from_this<CallHopMediaChannel> {
 public:
-  CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine, const CallHopMediaRelayDeps& relay);
+  CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine, std::shared_ptr<CallHopRelaySend> relay);
 
   // --- Keys (V003) ----------------------------------------------------------------------------
   /** A committed attach's ring takes the call's later rotations. */
@@ -85,8 +85,8 @@ private:
 
   const std::string call_id_;
   const std::shared_ptr<CallEngine> engine_;
-  /** The device's relay deps (CallHopService), which outlive every call's path. */
-  const CallHopMediaRelayDeps& relay_;
+  /** The device's relay client as senders reach it (CallHopService::RelaySend). */
+  const std::shared_ptr<CallHopRelaySend> relay_;
   mutable std::mutex mu_;
   std::shared_ptr<SfuKeyRing> live_keys_;
   std::atomic<uint32_t> local_stream_id_{0};
