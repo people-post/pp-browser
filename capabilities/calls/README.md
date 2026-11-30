@@ -55,12 +55,13 @@ composition is `feature/product/CallsParticipant` (with `ProductMesh`, `ProductS
   `lib/calls/testing`.
 - `CallStackDeps`: the chats a call starts from (`IThreadCatalog`), where a summary lands (`IThreadTranscript`), contacts
   (`IContactBook`), this account (`ILocalAccount`), initiation pricing (`IInitiationBillingBook`), the system-control
-  registry call control binds into.
+  registry call control binds into, and the conversation a call belongs to (`ILiveSessionConversation`, the
+  conversation's port, CR029 move 5): the thread an invite lands in, a group's members and standing (pp-browser: the
+  conversation's `LiveSessionConversation` over the profile's stores; tests: its `FakeLiveSessionConversation`).
 
 **Delivery and the mesh** (`CallStackDeps`)
-- `CallDeliveryPorts`: send call control (one peer, many, our own other devices), send a summary into a thread, resolve a
-  peer's or a group's thread and its members and standing, grant call peers our relay, sync the inbox on a wake, note a
-  missed group call.
+- `CallDeliveryPorts`: send call control (one peer, many, our own other devices), send a summary into a thread, grant
+  call peers our relay, sync the inbox on a wake, note a missed group call.
 - The mesh: the current `MeshHost`, its published `MeshConfig`, the neutral mesh objects (`MeshConnectivity`,
   `MeshMediaRelay`, owned by the host and lent), directory and DHT nodes, node reputation, the seed probe, reach
   prefetch, the relay-chosen hook, the address-disclosure gate.

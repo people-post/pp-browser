@@ -309,7 +309,7 @@ TEST_F(ControlLaneTest, LaneRecordsCarryTheirRetentionTier) {
   };
   for (const char* call :
        {"call_invite", "call_accept", "call_decline", "call_leave", "call_roster", "call_media_key", "call_ended"}) {
-    EXPECT_EQ(send_typed("account:stranger", call, false).relay_ttl_s, kCallSignalRelayTtlS) << call;
+    EXPECT_EQ(send_typed("account:stranger", call, false).relay_ttl_s, kLiveSessionSignalRelayTtlS) << call;
   }
   EXPECT_EQ(send_typed("account:stranger", "device_list", false).relay_ttl_s, kDeviceListRelayTtlS);
   EXPECT_EQ(send_typed("account:stranger", "card_ask", false).relay_ttl_s, kControlLaneRelayTtlMs / 1000);

@@ -29,24 +29,43 @@ constexpr std::optional<CallGroupStanding> kNoRoster = std::nullopt;
 
 // V062 6: a call with no group is unchanged — anyone adds anyone, no guest label.
 TEST(CallGuestsTest, CallWithNoGroupAddsAnyoneAsAnOrdinaryInvite) {
-  EXPECT_EQ(DecideCallAdd(false, kNoRoster, kNoRoster), CallAddVerdict::Plain);
-  EXPECT_EQ(DecideCallAdd(false, ManagedMember(), Stranger()), CallAddVerdict::Plain);
+  EXPECT_EQ(DecideCallAdd(false, kNoRoster, false, kNoRoster), CallAddVerdict::Plain);
+  EXPECT_EQ(DecideCallAdd(false, ManagedMember(), false, Stranger()), CallAddVerdict::Plain);
   EXPECT_FALSE(ShowsAsGuest(false, "account:bob", Stranger()));
 }
 
 // V062 2: a member allowed to invite under the preset brings a guest; inviting a member is no guest invite.
 TEST(CallGuestsTest, MembersAllowedToInviteBringGuests) {
-  EXPECT_EQ(DecideCallAdd(true, OpenMember(), Stranger()), CallAddVerdict::Guest);
-  EXPECT_EQ(DecideCallAdd(true, Admin(), Stranger()), CallAddVerdict::Guest);
-  EXPECT_EQ(DecideCallAdd(true, Owner(), Stranger()), CallAddVerdict::Guest);
-  EXPECT_EQ(DecideCallAdd(true, ManagedMember(), OpenMember()), CallAddVerdict::Plain);
+  EXPECT_EQ(DecideCallAdd(true, OpenMember(), false, Stranger()), CallAddVerdict::Guest);
+  EXPECT_EQ(DecideCallAdd(true, Admin(), false, Stranger()), CallAddVerdict::Guest);
+  EXPECT_EQ(DecideCallAdd(true, Owner(), false, Stranger()), CallAddVerdict::Guest);
+  EXPECT_EQ(DecideCallAdd(true, ManagedMember(), false, OpenMember()), CallAddVerdict::Plain);
 }
 
-// V062 2: a Managed group's plain member may not bring a guest; a guest's device (no roster) adds nobody.
+// V062 2: a Managed group's plain member may not bring a guest; a guest's device (no roster, its row names who brought
+// it) adds nobody, and neither does one out of the group.
 TEST(CallGuestsTest, ManagedMembersAndGuestsBringNoGuests) {
-  EXPECT_EQ(DecideCallAdd(true, ManagedMember(), Stranger()), CallAddVerdict::Refused);
-  EXPECT_EQ(DecideCallAdd(true, kNoRoster, kNoRoster), CallAddVerdict::Refused);
-  EXPECT_EQ(DecideCallAdd(true, Stranger(), Stranger()), CallAddVerdict::Refused);
+  EXPECT_EQ(DecideCallAdd(true, ManagedMember(), false, Stranger()), CallAddVerdict::Refused);
+  EXPECT_EQ(DecideCallAdd(true, kNoRoster, true, kNoRoster), CallAddVerdict::Refused);
+  EXPECT_FALSE(AddsPeopleToCall(true, kNoRoster, true));
+  EXPECT_EQ(DecideCallAdd(true, Stranger(), false, Stranger()), CallAddVerdict::Refused);
+  EXPECT_FALSE(AddsPeopleToCall(true, Stranger(), false));
+  EXPECT_TRUE(AddsPeopleToCall(true, OpenMember(), true)) << "a guest who joined the group since is a member";
+}
+
+// 51b358328 (B123): a member's device that does not hold the group's roster yet (just joined; a restored device still
+// checking, G013) cannot tell a member from a stranger, and an unknown roster never refuses a group call: it adds
+// people as ordinary invites.
+TEST(CallGuestsTest, AMembersDeviceWithoutTheRosterYetAddsPeople) {
+  EXPECT_EQ(DecideCallAdd(true, kNoRoster, false, kNoRoster), CallAddVerdict::Plain);
+  EXPECT_TRUE(AddsPeopleToCall(true, kNoRoster, false));
+}
+
+// V062 3 and 51b358328: a call_remove naming this device, on a device without the roster, is a guest's leave only when
+// this device came as a guest (its own row names who brought it); members are never removed from a call.
+TEST(CallGuestsTest, AMembersDeviceWithoutTheRosterYetIsNotRemoved) {
+  const CallRemoveCheck self{.group_call = true, .names_local = true};
+  EXPECT_EQ(DecideCallRemove(self), CallRemoveVerdict::Refused);
 }
 
 // V062 2: receivers take a guest's roster entry only from a bringer allowed to bring one; members always.
@@ -90,9 +109,10 @@ TEST(CallGuestsTest, NobodyRemovesAnyoneFromACallWithNoGroup) {
   EXPECT_FALSE(MayRemoveFromCall(false, Owner(), Stranger()));
 }
 
-// V062 3: the guest's own device cannot check and leaves; another guest's device follows the members about a guest.
+// V062 3: the guest's own device (its row names who brought it) cannot check and leaves; another guest's device
+// follows the members about a guest.
 TEST(CallGuestsTest, AGuestDeviceFollowsARemoval) {
-  CallRemoveCheck self{.group_call = true, .names_local = true};
+  CallRemoveCheck self{.group_call = true, .names_local = true, .target_labelled_guest = true};
   EXPECT_EQ(DecideCallRemove(self), CallRemoveVerdict::Leave);
   CallRemoveCheck other{.group_call = true, .target_labelled_guest = true};
   EXPECT_EQ(DecideCallRemove(other), CallRemoveVerdict::Remove);

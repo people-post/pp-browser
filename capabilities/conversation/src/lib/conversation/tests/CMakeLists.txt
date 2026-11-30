@@ -3,7 +3,8 @@
 # private chat's PSK, a public chat's device lock) over its store in memory and the sessions sharing its rows; the
 # ingest classifier over a replay window; the membership step (InboundMembership), the timeline step
 # (ThreadTimelineIngest) and the direct and group bodies (ThreadReceivePipeline, with the app's ports faked) over the
-# stores in memory.
+# stores in memory; a live session's thread, a group's members and standings (LiveSessionConversation); a peer-direct
+# request's chat and the attachments we sent in it (PeerDirectRequestChat).
 # data/group_roster_vectors.json: the group objects' frozen vectors (release-compatibility SIGNED_FORMATS § 2.5).
 pp_browser_add_lib_folder_tests(
   pp_lib_conversation_testing

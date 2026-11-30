@@ -7,7 +7,7 @@
 
 namespace pbr {
 
-Roe<std::string> ResolveDirectThreadForPeer(IThreadStore& store, const std::string& peer_identity,
+Roe<std::string> ResolveDirectThreadForPeer(IThreadCatalog& store, const std::string& peer_identity,
                                             const std::string& contact_id, const std::string& title) {
   if (peer_identity.empty()) {
     return Error("Peer identity required");

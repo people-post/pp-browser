@@ -2,7 +2,7 @@
 
 **Updated:** 2026-11-30  
 **Phase:** P0–P3 done; P4 (layered repos, CR027): pp-cpp-core and the pp-node repo created 2026-11-28; P5 (layers,
-CR029): moves 1 and 2 done, move 3 at step 3c
+CR029): moves 1, 2, 3 and 5 done (3e on `refactor/conversation-sessions`); next, move 4
 
 Ordering, checkboxes and PRs: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md). What landed earlier is in
 PHASES and in git.
@@ -19,11 +19,21 @@ PHASES and in git.
    (`FollowUpMembershipAfterIngest`) to the conversation; 3d-4 moved the timeline step (`ThreadTimelineIngest`:
    the sync state, the replay windows, the classifier's run and the commits); 3d-5 moved the direct and group bodies
    (`ThreadReceivePipeline`; messaging fills its row steps and group copy reader, and its `RelayReceivePipeline` is
-   the router: copy selection, the control lane, sibling copies, a newer app's envelopes). **Next, 3e**: calls' thread resolution and
-   peer-direct blob authorization, which move 5 joins. Then move 4 (live sessions).
-3. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
+   the router: copy selection, the control lane, sibling copies, a newer app's envelopes).
+3. **3e, done** (with move 5): calls' thread resolution and peer-direct blob authorization. 3e-1 moved a live
+   session's conversation reads to the conversation (`LiveSessionConversation`: `ResolveSessionThread`,
+   `GroupMembersNow`, `GroupStandingOf`); 3e-2 has calls take them through the conversation's port
+   (`ILiveSessionConversation`, `CallStackDeps::conversation`); 3e-3 moved a peer-direct request's chat
+   (`PeerDirectRequestChat`) from messaging's blob serving. Fixes found on the way: a peer-direct request's sender is
+   the account that signed it; a blob request sends its `thread_id` empty (Hongwei, 2026-11-30); a group member's
+   device without the roster yet can add to a group call again. Follow-ups (PHASES § P5): blob serving reads only a
+   chat's latest 10000 messages, so an older attachment is never served peer-direct (needs a lookup by hash); the
+   in-memory `FindGroupThread` scans rather than taking the group's target first.
+   **Next: move 4, a live-sessions layer** (one session type, publishers and subscribers by role, out of calls;
+   broadcast stops linking calls).
+4. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
    variables and secrets, its access to the `pp-node` image package). `release/node-10.0` stays here for a 10.0.x fix.
-4. **pp-specs** (CR025 step 2, started 2026-11-27): the vectors are there, tagged, and read at a pin. Left: the shared
+5. **pp-specs** (CR025 step 2, started 2026-11-27): the vectors are there, tagged, and read at a pin. Left: the shared
    contracts and the cross-repo programs (this project included) move there.
 
 ## Defaults taken (owners may revisit)

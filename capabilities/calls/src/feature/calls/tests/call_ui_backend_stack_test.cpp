@@ -6,6 +6,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallTypes.h"
+#include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -214,7 +215,7 @@ protected:
       summaries_.push_back(msg);
       return msg;
     };
-    deps.delivery.resolve_peer_thread = [](const std::string& peer) -> Roe<std::string> { return "dm:" + peer; };
+    deps.conversation = std::make_shared<FakeLiveSessionConversation>(); // the pair's "dm:" + peer
     deps.delivery.sync_inbox_from_wake = [this](bool /*force*/) { ++inbox_syncs_; };
     deps.mesh_config = [this]() { return std::make_shared<const MeshConfig>(mesh_config_); };
     deps.mesh = []() -> mesh::MeshHost* { return nullptr; };

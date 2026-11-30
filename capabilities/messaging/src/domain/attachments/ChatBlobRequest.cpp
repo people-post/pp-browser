@@ -10,8 +10,7 @@
 namespace pbr {
 
 Roe<ChatBlobRequest> BuildChatBlobRequest(const Thread& thread, ContactsStore& /*contacts*/, IdentityStore& identity,
-                                          const ChatBlobOp op, const std::string& thread_id,
-                                          const std::vector<uint8_t>& content_hash) {
+                                          const ChatBlobOp op, const std::vector<uint8_t>& content_hash) {
   if (thread.kind != ThreadKind::Direct || !ThreadChannelIsE2e(thread.channel)) {
     return Error("Peer blob transfer requires E2E direct thread");
   }
@@ -37,7 +36,9 @@ Roe<ChatBlobRequest> BuildChatBlobRequest(const Thread& thread, ContactsStore& /
   request.requester_identity_value = local_identity->account_id;
   request.peer_identity_kind = ContactIdKindToString(mesh::ContactIdKind::Account);
   request.peer_identity_value = peer_account;
-  request.thread_id = thread_id;
+  // Sent empty: a thread id is local to each device (D056) and the receiver finds its chat from who signed (#876).
+  // The field stays in the signed bytes until the next auth version drops it.
+  request.thread_id.clear();
   request.content_hash_hex = AttachmentHashHex(content_hash);
   request.channel = thread.channel;
   return request;

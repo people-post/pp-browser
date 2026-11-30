@@ -128,7 +128,8 @@ public:
   Roe<std::vector<CallParticipant>> ListJoinedParticipants(const std::string& call_id) const;
   /** Every participant row of `call_id` (any state, this device's own too). */
   Roe<std::vector<CallParticipant>> ListParticipants(const std::string& call_id) const;
-  /** V062: `account`'s standing in `group_id` (none: no roster for it on this device — a guest's). */
+  /** V062: `account`'s standing in `group_id` (none: no roster for it on this device — a guest's, or a member's without
+   * it yet). */
   std::optional<CallGroupStanding> GroupStanding(const std::string& group_id, const std::string& account) const;
   /** V062: this device checks guests in a group's call (else every group call shows as before: no guests). */
   bool ChecksGuests() const;

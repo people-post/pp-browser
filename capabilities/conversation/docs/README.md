@@ -81,6 +81,25 @@ the turn); a group copy is opened through `IGroupCopyReader` (messaging's group 
 `ThreadReceiveOutcome` (over `MembershipOutcome`; the pipeline's outcome extends it). It owns the membership and
 timeline steps; messaging's pipeline owns one, with the ports' implementations.
 
+Step 3e, the last of move 3, brought calls' thread resolution (with CR029 move 5: a live session resolves its
+conversation here, no wire change) and peer-direct blob authorization. Its first part, a live session's conversation reads (`LiveSessionConversation`, `lib/conversation`): the
+thread it lands in on this device (`ResolveSessionThread`: a group's thread, where its messages are filed — the
+catalog's `FindGroupThread`, the group's target first — none when this device has none, never the pair's DM; else the pair's DM, the private one when there is one, else the public one, made when missing and titled
+by people's contact), who is in a group now (`GroupMembersNow`) and an account's standing in the group's session
+(`GroupStandingOf`, `SessionGroupStanding`: member, may bring a guest, may remove one, may invite to the group, by
+`GroupAllows`), with the dissolved group's rule (G016: nobody is in it) written once. Then the port calls take them
+through (`ILiveSessionConversation`, `common/thread`: `ThreadFor`, `GroupMembers`, `StandingIn`, with the neutral
+`SessionGroupStanding`), its implementation (`LiveSessionConversation`, over the catalog, people's contacts and the
+roster store read where it is at each question, so a live session may outlive the membership workflow) and a fake for
+tests (`FakeLiveSessionConversation`: the pair's thread is "dm:" + the peer). The app builds the implementation over
+the profile's stores and hands it to calls, which map the standing into their own words. Last, a peer-direct (Amp)
+request's chat (`PeerDirectRequestChat`, from messaging's blob serving): a chat-blob request for us, verified as signed
+by its requester for the link it came on (delivery's `PeerRequestAuth`), asks in our direct thread with the signer on
+its channel, end-to-end only — never the thread id it names, which is the requester's own (D056) —
+(`AuthorizeBlobRequest`, `RequesterDirectThread`, which messaging's history responder uses too), and only an
+attachment this device sent there is ever served (`SentAttachmentInThread`). Serving stays messaging's: the pending
+cache, the cipher, the receiver's push gate, and history sync itself.
+
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
 [D079](../../../projects/chat-storage-and-memory/DECISIONS.md#d079--local-contact-vs-communicating-identity-identity-keyed-chattargetkey)),
@@ -92,7 +111,7 @@ the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durab
 
 **Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
 (`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (membership, the thread-bound
-keys, the receive's thread steps (the ingest classifier, the membership step, the timeline step, the direct and group bodies), `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
+keys, the receive's thread steps (the ingest classifier, the membership step, the timeline step, the direct and group bodies), a live session's conversation reads, a peer-direct request's chat, `pp_lib_conversation`; its stores in memory, `pp_lib_conversation_testing`, tests only),
 [`src/feature/conversation/`](../src/feature/conversation/) (the membership workflows, their follow-up after a received control, and admission, `pp_feature_conversation`). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
 its tests carry the CTest label `capability:conversation`.
 
@@ -107,9 +126,8 @@ mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a se
 the session epoch; `IThreadKeyState` extends it). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
 account.
 
-**Not here yet** (CR029 move 3's next step): calls' thread resolution and peer-direct blob authorization (3e). History
-sync (D058, D060) stays messaging's for now, and so do the receive's routing, its control lane and a newer app's
-envelopes (messaging's `RelayReceivePipeline`).
+**Not here:** history sync (D058, D060) and peer-direct blob serving stay messaging's, and so do the receive's
+routing, its control lane and a newer app's envelopes (messaging's `RelayReceivePipeline`).
 
 ## Docs about it
 

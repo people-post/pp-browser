@@ -410,8 +410,8 @@ public:
   }
   RelayGrantCoordinator& RelayGrants() { return delivery_.RelayGrants(); }
   void SetRelayGrantStore(IRelayGrantStore* store) { delivery_.SetRelayGrantStore(store); }
-  /** Relay grants for the peers of a participant's live session (delivery's GrantCallPeers). */
-  void GrantSessionPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
+  /** Relay grants for the peers of a participant's live session (delivery's GrantSessionPeers). */
+  void GrantSessionPeers(std::vector<std::string> accounts) { delivery_.GrantSessionPeers(std::move(accounts)); }
   void OnGrantReceived(const std::string& grantor) { delivery_.OnGrantReceived(grantor); }
   Roe<void> SendControl(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,
                         bool with_card = false) {

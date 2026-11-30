@@ -13,6 +13,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/delivery/OutboundMessage.h"
+#include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -213,7 +214,7 @@ struct StackSideOptions {
   bool seed_dial_ok = false;
   /** Stands in for the hub's media_relay client (group calls); null = none. */
   mesh::IMediaRelayClient* relay = nullptr;
-  /** The hub's group roster as the calls see it (who is in a group now); unset = not checked. */
+  /** The hub's group roster as the calls see it (who is in a group now; standings follow it); unset = none held. */
   std::function<std::optional<std::set<std::string>>(const std::string& group_id)> group_members;
 };
 
@@ -251,7 +252,6 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
     return {};
   };
   deps.delivery.send_control_to_many = ControlSendsOneByOne(deps.delivery.send_control);
-  deps.delivery.group_members = options.group_members;
   deps.delivery.send_to_thread = [&side](const std::string& thread_id, const std::string& text,
                                          const SendRelayOptions& send_options) -> Roe<ThreadMessage> {
     ThreadMessage msg;
@@ -265,8 +265,9 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
     side.summary_wakes.push_back(RaisesWakePush(msg, send_options));
     return msg;
   };
-  deps.delivery.resolve_peer_thread = [](const std::string& peer) -> Roe<std::string> { return "dm:" + peer; };
-  deps.delivery.resolve_group_thread = [&side](const std::string& group_id) -> std::optional<std::string> {
+  // The conversation a call belongs to: the pair's "dm:" + peer, a group's thread in the side's store, its roster.
+  auto conversation = std::make_shared<FakeLiveSessionConversation>();
+  conversation->group_thread = [&side](const std::string& group_id) -> std::optional<std::string> {
     if (auto threads = side.store->ListThreads()) {
       for (const Thread& thread : *threads) {
         if (thread.kind == ThreadKind::Group && thread.group_id == group_id) {
@@ -276,6 +277,24 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
     }
     return std::nullopt;
   };
+  conversation->group_members = options.group_members;
+  if (options.group_members) {
+    // Standing follows the roster, as the conversation reads it: none when none is held; a member of an Open group
+    // (may bring guests) when listed; else not in the group.
+    conversation->standing = [members = options.group_members](
+                                 const std::string& group_id,
+                                 const std::string& account) -> std::optional<SessionGroupStanding> {
+      const std::optional<std::set<std::string>> held = members(group_id);
+      if (!held) {
+        return std::nullopt;
+      }
+      if (!held->contains(account)) {
+        return SessionGroupStanding{};
+      }
+      return SessionGroupStanding{.member = true, .may_bring_guest = true};
+    };
+  }
+  deps.conversation = std::move(conversation);
   deps.delivery.sync_inbox_from_wake = [](bool) {};
   deps.mesh_config = [&side]() { return std::make_shared<const MeshConfig>(side.mesh_config); };
   deps.mesh = []() -> mesh::MeshHost* { return nullptr; };

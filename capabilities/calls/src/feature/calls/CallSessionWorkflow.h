@@ -75,11 +75,11 @@ public:
     std::function<std::optional<std::string>(const std::string& inviter, const std::optional<std::string>& group_id)>
         resolve_call_thread;
     std::function<Roe<CallRosterDetail>(const std::string& call_id)> build_roster_detail;
-    /** Who is in a group now; none when unknown. Unset: group membership is not checked. */
+    /** Who is in a group now; none when unknown. Unset: group membership is not checked (tools). */
     std::function<std::optional<std::set<std::string>>(const std::string& group_id)> group_members;
     /**
      * V062: where an account stands in a group (member, may bring / remove guests); none when this device holds no
-     * roster for it (a guest's). Unset: guests are not checked (tools, tests).
+     * roster for it (a guest's). Unset: guests are not checked (tools).
      */
     CallGroupStandingFn group_standing;
     /** The people of a call we answered or are in get our relay grant (CallDeliveryPorts). Unset: none. */

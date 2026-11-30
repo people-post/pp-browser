@@ -19,6 +19,7 @@
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallTypes.h"
+#include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "common/ValueJson.h"
@@ -233,33 +234,32 @@ protected:
       summaries_.push_back(msg);
       return msg;
     };
-    delivery.resolve_peer_thread = [](const std::string& peer) -> Roe<std::string> { return "dm:" + peer; };
     delivery.sync_inbox_from_wake = [this](bool /*force*/) { ++inbox_syncs_; };
-    delivery.resolve_group_thread = [](const std::string& group_id) -> std::optional<std::string> {
-      return "thread:" + group_id;
-    };
     delivery.note_missed_group_call = [this](const std::string& thread_id, bool video) {
       missed_group_calls_.push_back({thread_id, video});
     };
     delivery.grant_call_peers = [this](std::vector<std::string> accounts) {
       granted_.insert(granted_.end(), accounts.begin(), accounts.end());
     };
+    // The conversation a call belongs to: the pair's "dm:" + peer, a group's "thread:" + its id.
+    conversation_.group_thread = [](const std::string& group_id) -> std::optional<std::string> {
+      return "thread:" + group_id;
+    };
     if (with_group_standing_) {
       // V062: the group's roster as this device holds it (`holds_roster_` false: a guest's device, none held).
-      delivery.group_standing = [this](const std::string&,
-                                       const std::string& account) -> std::optional<CallGroupStanding> {
+      conversation_.standing = [this](const std::string&,
+                                      const std::string& account) -> std::optional<SessionGroupStanding> {
         if (!holds_roster_) {
           return std::nullopt;
         }
         auto it = standings_.find(account);
-        return it == standings_.end() ? CallGroupStanding{} : it->second;
+        return it == standings_.end() ? SessionGroupStanding{} : it->second;
       };
     }
 
-    reads_ = std::make_unique<CallReads>(*sessions_, *identity_, *store_, delivery.group_members, nullptr,
-                                         delivery.group_standing);
+    reads_ = std::make_unique<CallReads>(*sessions_, *identity_, *store_, &conversation_, nullptr);
     device_ = std::make_unique<CallDevice>(*store_, *store_, *contacts_, *identity_, *sessions_, *reads_, *keys_,
-                                           std::move(delivery), *media_);
+                                           std::move(delivery), &conversation_, *media_);
     csm_ = std::make_unique<CallSessionManager>(*device_);
     device_->SetOutbox(csm_events_.Get()); // the fixture plays the stack
     // The manager owns the 1:1 path, as in the product: attach it on the fake transport.
@@ -480,6 +480,8 @@ protected:
   std::unique_ptr<MediaEngine> media_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeCallMediaTransport> transport_;
+  /** The conversation calls read (before the reads and the device, which keep it). */
+  FakeLiveSessionConversation conversation_;
   /** The manager's 1:1 path (owned by csm_). */
   std::unique_ptr<CallReads> reads_;
   std::unique_ptr<CallDevice> device_;
@@ -513,7 +515,7 @@ protected:
   /** V062: bind the group standing port (set before SetUp); the roster it reads; whether one is held here. */
   bool with_group_standing_ = false;
   bool holds_roster_ = true;
-  std::map<std::string, CallGroupStanding> standings_;
+  std::map<std::string, SessionGroupStanding> standings_;
 };
 
 TEST_F(CallSessionInboundComposeTest, InboundInviteCreatesPendingAndRingingSession) {
@@ -2036,6 +2038,10 @@ TEST_F(CallSessionInboundComposeTest, AGroupCallRingsWhoeverCanBeInvited) {
   thread.updated_at = util::NowUnixMs();
   ASSERT_TRUE(store_->UpsertThread(thread));
   unreachable_peer_ = "account:away";
+  // We and the three we ring are the group's members (V062: no guest among them).
+  conversation_.standing = [](const std::string&, const std::string&) -> std::optional<SessionGroupStanding> {
+    return SessionGroupStanding{.member = true, .may_bring_guest = true};
+  };
 
   auto started = OnCallsOwner(
       [&] { return csm_->StartCall(thread.id, false, {"account:away", "account:peer1", "account:peer2"}); });
@@ -2056,6 +2062,10 @@ TEST_F(CallSessionInboundComposeTest, AGroupCallNobodyCanBeInvitedToDoesNotStart
   thread.updated_at = util::NowUnixMs();
   ASSERT_TRUE(store_->UpsertThread(thread));
   fail_sends_ = true;
+  // We and the two we ring are the group's members: nobody can be invited because every send fails.
+  conversation_.standing = [](const std::string&, const std::string&) -> std::optional<SessionGroupStanding> {
+    return SessionGroupStanding{.member = true, .may_bring_guest = true};
+  };
 
   auto started = OnCallsOwner([&] { return csm_->StartCall(thread.id, false, {"account:peer1", "account:peer2"}); });
   EXPECT_FALSE(started);
@@ -2236,10 +2246,10 @@ protected:
     CallSessionInboundComposeTest::SetUp();
   }
 
-  static CallGroupStanding OwnerStanding() {
+  static SessionGroupStanding OwnerStanding() {
     return {.member = true, .may_bring_guest = true, .may_remove_guest = true, .may_invite_to_group = true};
   }
-  static CallGroupStanding MemberStanding(const bool may_bring_guest) {
+  static SessionGroupStanding MemberStanding(const bool may_bring_guest) {
     return {.member = true, .may_bring_guest = may_bring_guest};
   }
 
@@ -2270,6 +2280,15 @@ protected:
     standings_["account:peer"] = OwnerStanding();
     standings_["account:bob"] = MemberStanding(true);
     standings_[local_identity_] = MemberStanding(true);
+  }
+
+  /** This device came into `call_id` as `bringer`'s guest: its own row names who brought it, as the invite left it. */
+  void CameAsGuestOf(const std::string& call_id, const std::string& bringer) {
+    auto row = sessions_->FindParticipant(call_id, local_identity_);
+    ASSERT_TRUE(row && row->has_value());
+    CallParticipant self = **row;
+    self.brought_by = bringer;
+    ASSERT_TRUE(sessions_->UpsertParticipant(self));
   }
 
   Roe<void> ReceiveRemove(const std::string& call_id, const std::string& who, const std::string& from) {
@@ -2313,14 +2332,46 @@ TEST_F(CallGuestComposeTest, CallRemoveNamingAMemberIsRefused) {
   EXPECT_EQ(StateOf(call_id, local_identity_), CallParticipantState::Joined) << "we are a member: we stay";
 }
 
-// V062 3: the guest's own device holds no roster: removed, it leaves the call.
+// V062 3: the guest's own device holds no roster, and its own row names who brought it: removed, it leaves the call.
 TEST_F(CallGuestComposeTest, ARemovedGuestsDeviceLeaves) {
   const std::string call_id = "call:guest-leaves";
   SeedGroupCallWithGuest(call_id);
   holds_roster_ = false;
+  CameAsGuestOf(call_id, "account:bob");
 
   ASSERT_TRUE(ReceiveRemove(call_id, local_identity_, "account:peer"));
   EXPECT_EQ(StateOf(call_id, local_identity_), CallParticipantState::Left);
+}
+
+// 51b358328 and V062 3: a member's device that does not hold the roster yet (its own row names nobody who brought it)
+// is not removed: members are never removed from a call, and an unknown roster is no guest's.
+TEST_F(CallGuestComposeTest, AMembersDeviceWithoutTheRosterYetIsNotRemoved) {
+  const std::string call_id = "call:member-no-roster";
+  SeedGroupCallWithGuest(call_id);
+  holds_roster_ = false;
+
+  ASSERT_TRUE(ReceiveRemove(call_id, local_identity_, "account:erin"));
+  EXPECT_EQ(StateOf(call_id, local_identity_), CallParticipantState::Joined) << "a member: it stays";
+}
+
+// 51b358328 (B123) and V062 2: a member's device that does not hold the roster yet adds people to the group's call as
+// ordinary invites (it cannot tell a member from a stranger); a guest's device (its own row names who brought it)
+// adds nobody.
+TEST_F(CallGuestComposeTest, AMembersDeviceWithoutTheRosterYetAddsPeopleAGuestsDoesNot) {
+  const std::string call_id = "call:add-no-roster";
+  SeedGroupCallWithGuest(call_id);
+  holds_roster_ = false;
+
+  ASSERT_TRUE(OnCallsOwner([&] { return csm_->InviteParticipant(call_id, "account:hal"); }))
+      << "a member's device without the roster yet";
+  auto invite = CallControlCodec::DecodeInvite(TryParseObject(last_sent_payload_)->getString("detail").value_or(""));
+  ASSERT_TRUE(invite);
+  EXPECT_FALSE(invite->guest) << "an ordinary invite: nothing to check a guest by";
+
+  CameAsGuestOf(call_id, "account:bob");
+  auto refused = OnCallsOwner([&] { return csm_->InviteParticipant(call_id, "account:ivy"); });
+  ASSERT_FALSE(refused) << "guests do not bring guests";
+  EXPECT_EQ(refused.error().message, "Guests can't add people to this call");
 }
 
 // V062 2: a roster naming a guest is taken only from a bringer the group's preset lets bring one.

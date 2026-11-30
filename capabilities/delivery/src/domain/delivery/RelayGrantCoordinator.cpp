@@ -155,7 +155,7 @@ void RelayGrantCoordinator::EnsureGranted(const std::vector<std::string>& accoun
   IssueWhereDue(accounts, [this](const std::string& account) { return Granted(account); });
 }
 
-void RelayGrantCoordinator::GrantCallPeers(const std::vector<std::string>& accounts) {
+void RelayGrantCoordinator::GrantSessionPeers(const std::vector<std::string>& accounts) {
   IssueWhereDue(accounts,
                 [this](const std::string& account) { return IsAccountIdentityValue(account) && !Blocked(account); });
 }

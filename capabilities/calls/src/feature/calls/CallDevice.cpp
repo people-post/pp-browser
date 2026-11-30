@@ -65,12 +65,14 @@ void NoteCapsForIdentity(CallDevice& sessions, const IContactBook& contacts, con
 
 CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
                        const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
-                       ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, MediaEngine& media)
+                       ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery,
+                       ILiveSessionConversation* conversation, MediaEngine& media)
     : contacts_(contacts),
       sessions_(sessions),
       reads_(reads),
       media_keys_(media_keys),
       delivery_(std::move(delivery)),
+      conversation_(conversation),
       media_(media),
       hop_service_(sessions, contacts),
       control_(transcript, account, sessions, delivery_),
@@ -179,15 +181,13 @@ CallSessionWorkflow::WirePorts CallDevice::MakeWorkflowWirePorts() {
                               SummaryWrite write) {
     return control_.SendSummary(thread_id, summary, local_only, write);
   };
+  // The conversation resolves where the call lands (CR029 move 5): the group's thread, else the DM with the inviter.
   ports.resolve_call_thread = [this](const std::string& inviter,
                                      const std::optional<std::string>& group_id) -> std::optional<std::string> {
-    if (group_id && !group_id->empty()) {
-      return delivery_.resolve_group_thread ? delivery_.resolve_group_thread(*group_id) : std::nullopt;
-    }
-    if (!delivery_.resolve_peer_thread) {
+    if (!conversation_) {
       return std::nullopt;
     }
-    auto thread = delivery_.resolve_peer_thread(inviter);
+    auto thread = conversation_->ThreadFor(inviter, group_id);
     if (!thread) {
       log().warning << "no thread for the call from " << inviter << ": " << thread.error().message;
       return std::nullopt;
@@ -195,8 +195,15 @@ CallSessionWorkflow::WirePorts CallDevice::MakeWorkflowWirePorts() {
     return *thread;
   };
   ports.build_roster_detail = [this](const std::string& call_id) { return BuildRosterDetail(call_id); };
-  ports.group_members = delivery_.group_members;
-  ports.group_standing = delivery_.group_standing;
+  if (conversation_) {
+    ports.group_members = [conversation = conversation_](const std::string& group_id) {
+      return conversation->GroupMembers(group_id);
+    };
+    // V062: the conversation's standing, in the calls' words.
+    ports.group_standing = [conversation = conversation_](const std::string& group_id, const std::string& account) {
+      return CallStandingOf(conversation->StandingIn(group_id, account));
+    };
+  }
   ports.grant_call_peers = delivery_.grant_call_peers;
   return ports;
 }

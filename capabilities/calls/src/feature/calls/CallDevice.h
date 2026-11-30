@@ -17,6 +17,7 @@
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "feature/calls/CallControlClient.h"
 #include "feature/calls/CallDeliveryPorts.h"
+#include "common/thread/ILiveSessionConversation.h"
 #include "mesh/reach/PeerMediaRelayCaps.h"
 #include "lib/people/PeerAccountBook.h"
 #include "feature/calls/CallInitiationBilling.h"
@@ -65,7 +66,8 @@ public:
 
   CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
              const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
-             ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, MediaEngine& media);
+             ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, ILiveSessionConversation* conversation,
+             MediaEngine& media);
 
   // --- The parts (CallSessionManager drives them) ----------------------------------------------
   const ICallSessionReader& Sessions() const { return sessions_; }
@@ -266,6 +268,8 @@ private:
   const CallReads& reads_;
   ICallMediaKeyStore& media_keys_;
   CallDeliveryPorts delivery_;
+  /** The conversation a call belongs to (the stack's; null: no thread resolved, groups not checked). */
+  ILiveSessionConversation* conversation_;
   MediaEngine& media_;
   /** Before live_calls_ and the calls' media (they hold it: ports / media resources). */
   CallMediaSeat seat_;
