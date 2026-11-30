@@ -1,4 +1,6 @@
 #include "domain/call_media/CallMediaLegCoordinator.h"
+#include "mesh/shared/LaneFramePoster.h"
+#include "amp/link/IoLaneMutex.h"
 #include "mesh/types/MediaChannel.h"
 
 #include "mesh/l4/shared/ChannelSessionSlot.h"
@@ -96,6 +98,8 @@ CallMediaFailure Aborted() {
 } // namespace
 
 struct CallMediaLegCoordinator::Impl : std::enable_shared_from_this<Impl> {
+  /** SendMedia's frames onto their session: posted to the io lane, never waiting for its turn (#816). */
+  mesh::LaneFramePoster frame_poster;
   /**
    * One path of a call (call-path-resilience k3): the link its channels are bound on and those
    * channels. The call's identity, key and callbacks stay on the Bundle across paths.
@@ -247,6 +251,7 @@ struct CallMediaLegCoordinator::Impl : std::enable_shared_from_this<Impl> {
   /** Now on the leg's timer clock. */
   int64_t NowMs() const { return clock ? clock->NowMs() : 0; }
 
+  /** On the io lane, after what was posted before; the post wakes the pump, so the caller never drives it (#816). */
   void PostIo(std::function<void()> task) {
     if (!runtime || stopped.load(std::memory_order_acquire) || !task) {
       return;
@@ -2411,7 +2416,10 @@ CallMediaLegId CallMediaLegCoordinator::StartLeg(const CallMediaDirectConnectPar
     }
     return {};
   }
-  // Direct ADP endpoint or circuit-backed nested Session ([A024]) already Connected.
+  // Direct ADP endpoint or circuit-backed nested Session ([A024]) already Connected. Read under the io lock on purpose:
+  // a leg's start is setup, and a registration made a moment ago (through mesh's dial registry) is in the book only
+  // there, not yet in what the lane published (#816 step 5).
+  pp::amp::IoLaneMutex::SetupScope leg_start;
   if (!runtime_.Links().GetLinkSnapshot(params.peer_key).has_endpoint &&
       !runtime_.Links().IsConnected(params.peer_key)) {
     if (on_finished) {
@@ -2450,7 +2458,6 @@ void CallMediaLegCoordinator::HangUpLeg(const CallMediaLegId id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::HangUpCall(const std::string& call_id) {
@@ -2464,7 +2471,6 @@ void CallMediaLegCoordinator::HangUpCall(const std::string& call_id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachLeg(const CallMediaLegId id) {
@@ -2477,7 +2483,6 @@ void CallMediaLegCoordinator::DetachLeg(const CallMediaLegId id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachCall(const std::string& call_id) {
@@ -2490,7 +2495,6 @@ void CallMediaLegCoordinator::DetachCall(const std::string& call_id) {
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachCallUnlessActive(const std::string& call_id) {
@@ -2503,7 +2507,6 @@ void CallMediaLegCoordinator::DetachCallUnlessActive(const std::string& call_id)
       impl->TearDownBundle(*b, true, false, Aborted());
     }
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::DetachAll() {
@@ -2521,7 +2524,6 @@ void CallMediaLegCoordinator::DetachAll() {
       }
     }
   });
-  runtime_.Pump();
 }
 
 bool CallMediaLegCoordinator::IsLegActive(const CallMediaLegId id) const {
@@ -2567,8 +2569,9 @@ CallLinkCounters CallMediaLegCoordinator::ActiveLinkCounters() const {
     }
     link = bundle->active.link;
   }
-  // The IO strand takes this coordinator's lock inside link callbacks: never nest the other way.
-  const auto stats = runtime_.Links().LinkConnectionStats(link);
+  // What the io lane published: read after every task of the calls owner, so never under the io lock (#816). And not
+  // under the coordinator's lock: the lane takes it inside link callbacks.
+  const auto stats = runtime_.PublishedConnectionStats(link);
   if (!stats) {
     return {};
   }
@@ -2618,7 +2621,6 @@ CallMediaBundlePhase CallMediaLegCoordinator::BundlePhase(const CallMediaLegId i
 void CallMediaLegCoordinator::MigrateLeg(const CallMediaLegId id, const pp::amp::LinkHandle link, LegFinished done) {
   impl_->PostIo(
       [impl = impl_, id, link, done = std::move(done)]() mutable { impl->BeginMigration(id, link, std::move(done)); });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::SetIgnoreMigrateForTest(const bool ignore) {
@@ -2630,7 +2632,6 @@ void CallMediaLegCoordinator::MigrateLegToKind(const CallMediaLegId id, const Ca
   impl_->PostIo([impl = impl_, id, kind, done = std::move(done)]() mutable {
     impl->BeginMigrationToKind(id, kind, std::move(done));
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::AddStandbyLegOfKind(const CallMediaLegId id, const CallMediaLinkKind kind,
@@ -2638,7 +2639,6 @@ void CallMediaLegCoordinator::AddStandbyLegOfKind(const CallMediaLegId id, const
   impl_->PostIo([impl = impl_, id, kind, done = std::move(done)]() mutable {
     impl->BeginMigrationToKind(id, kind, std::move(done), /*standby_only=*/true);
   });
-  runtime_.Pump();
 }
 
 void CallMediaLegCoordinator::SetAutoMigrateToDirect(const bool enable) {
@@ -2729,13 +2729,13 @@ Roe<void> CallMediaLegCoordinator::SendMedia(const CallMediaLegId id, const uint
       !sealed) {
     return sealed.error();
   }
-  auto framed = mesh::EncodeMediaDataFrame(frame);
-  // The channel session is io-affine: the capture thread enqueues under the runtime io lock, or it
-  // races the mesh pump on the same session — a link drop orphaning the session cleared its queue
-  // mid-push (hard-w5 cold-upgrade answerer SIGSEGV, 2026-09-29). Not under the callback lock: a
-  // failed write fails the channel synchronously and its closed callback takes that lock
-  // (io lock → callback lock, as the io tick). Same rule as MediaRelayClientCoordinator::SendFrame.
-  if (!runtime_.WithIoLock([&]() { return session->EnqueueOutbound(std::move(framed)); })) {
+  auto framed = std::make_shared<std::vector<uint8_t>>(mesh::EncodeMediaDataFrame(frame));
+  // The channel session is io-affine: the enqueue runs on the io lane, posted from the capture thread and never waiting
+  // for the lane's turn (#816), or it races the mesh pump on the same session — a link drop orphaning the session
+  // cleared its queue mid-push (hard-w5 cold-upgrade answerer SIGSEGV, 2026-09-29). Not under the callback lock: a
+  // failed write fails the channel synchronously and its closed callback takes that lock (io lock → callback lock, as
+  // the io tick). Same rule as MediaRelayClientCoordinator::SendFrame. Past the frames that may wait, refused.
+  if (!impl_->frame_poster.Post(runtime_, [session, framed] { return session->EnqueueOutbound(std::move(*framed)); })) {
     return Error("amp call-media: send queue full");
   }
   return Roe<void>();

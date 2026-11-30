@@ -1,6 +1,6 @@
 include(PpBrowserBase)
 
-# Lib peers (strict independence). people, net, content, social, delivery, pricing, media, messaging, calls and broadcast are capability folders (capabilities/, CR022), added first.
+# Lib peers (strict independence). people, net, content, social, delivery, pricing, account, media, messaging, calls and broadcast are capability folders (capabilities/, CR022), added first.
 
 set(_pp_lib_peers
   pp_lib_people
@@ -17,6 +17,7 @@ if(NOT PP_BROWSER_HEADLESS)
   add_subdirectory(scan)
   list(APPEND _pp_lib_peers
     pp_lib_delivery
+    pp_lib_account
     pp_lib_messaging
     pp_lib_calls
     pp_lib_broadcast

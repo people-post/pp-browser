@@ -7,8 +7,8 @@ namespace pbr {
 CallGroupStanding CallStandingOfMember(const MemberRole role, const GroupPreset preset) {
   CallGroupStanding standing;
   standing.member = true;
-  standing.may_bring_guest = GroupAllows(GroupAction::BringCallGuest, role, preset);
-  standing.may_remove_guest = GroupAllows(GroupAction::RemoveCallGuest, role, preset);
+  standing.may_bring_guest = GroupAllows(GroupAction::BringSessionGuest, role, preset);
+  standing.may_remove_guest = GroupAllows(GroupAction::RemoveSessionGuest, role, preset);
   // Members invite per the preset (group-chat G019): whoever may invite may add a guest to the group.
   standing.may_invite_to_group = GroupAllows(GroupAction::Invite, role, preset);
   return standing;

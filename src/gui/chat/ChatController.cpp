@@ -534,7 +534,7 @@ ChatController::ChatController()
   };
   voice_ports.say = [](const std::string& text) { UserFeedback::Fail(text); };
   // The call stack's own state (a call ringing here or going on), not who happens to hold a device.
-  voice_ports.call_live = [this]() { return facade_ && facade_->AnyCallLive(); };
+  voice_ports.call_live = [this]() { return facade_ && facade_->AnySessionLive(); };
   voice_ports.queue_full = [this](const std::string& thread_id) {
     return voice_queue_ && voice_queue_->ChatFull(thread_id);
   };
@@ -602,7 +602,7 @@ ChatController::ChatController()
     return context_ && context_->GetDocument(0) ? context_->GetDocument(0)->GetElementById(element_id) : nullptr;
   };
   playback_ports.say = [](const std::string& text) { UserFeedback::Fail(text); };
-  playback_ports.call_live = [this]() { return facade_ && facade_->AnyCallLive(); };
+  playback_ports.call_live = [this]() { return facade_ && facade_->AnySessionLive(); };
   voice_playback_ = std::make_unique<VoicePlayback>(std::move(playback_ports));
 
   ForwardFlowPorts forward_ports;
@@ -908,7 +908,7 @@ void ChatController::OnMessagingTornDownForRegistration() {
 }
 
 void ChatController::OnRelayRegistrationSignal(const RelayRegistrationSignal signal) {
-  const bool call_live = facade_ && facade_->AnyCallLive();
+  const bool call_live = facade_ && facade_->AnySessionLive();
   switch (signal) {
     case RelayRegistrationSignal::NotRegistered: {
       const bool locked = !MessagingReady();
@@ -970,7 +970,7 @@ void ChatController::OnRecoveryRenewal(const RenewResult& result, const bool aut
   if (outcome == RenewalOutcome::Renewed && facade_) {
     facade_->PublishAccountLockerSoon(); // as Me → Profile's register does: the locker keeps the relay binding
   }
-  ApplyRecovery(recovery_.OnRenewal(outcome, auto_renew, facade_ && facade_->AnyCallLive()));
+  ApplyRecovery(recovery_.OnRenewal(outcome, auto_renew, facade_ && facade_->AnySessionLive()));
 }
 
 RecoveryHooks ChatController::MakeRecoveryHooks() {
@@ -2951,7 +2951,7 @@ void ChatController::UpdateThreadChrome() {
 
 void ChatController::RefreshShowCapture() {
   const bool show = chat_.show_attach_button &&
-                    ShowCaptureEntry(Platform::IsMobile(), facade_ && facade_->AnyCallLive(), InAiComposerContext(),
+                    ShowCaptureEntry(Platform::IsMobile(), facade_ && facade_->AnySessionLive(), InAiComposerContext(),
                                      AttachmentBusy() || (chat_.attachment_failed && !chat_.attachment_in_transcript));
   if (chat_.show_capture != show) {
     chat_.show_capture = show;
@@ -7439,7 +7439,7 @@ void ChatController::WireMessagingBindings() {
   // What the tap names may have synced before it, or before this wiring: look it up.
   RouteSyncedTap();
   // Relay poll is armed by ConversationsHub::StartCoordinatorTimers (not here). Call-wake UI
-  // refresh is wired via ConversationsHub::SetOnCallWake from Application.
+  // refresh is wired via ConversationsHub::SetOnParticipantWake from Application.
   // Push binding is HTTP: off the UI thread, one run at a time (a token change while one runs: once more after it).
   IPushDeviceRegistrar::SetTokenChangedHandler([this](const std::string& /*token*/) {
     AppRuntime::PostUI([this]() {
@@ -8083,7 +8083,7 @@ void ChatController::OnMessagingReady() {
   if (facade_) {
     mesh_ready_ = facade_->Snapshot().mesh_ready;
   } else if (messaging_ui_.snapshot) {
-    mesh_ready_ = messaging_ui_.snapshot().call_ready;
+    mesh_ready_ = messaging_ui_.snapshot().mesh_ready;
   }
   UpdateThreadChrome();
   DirtyChatChrome();
@@ -8098,7 +8098,7 @@ void ChatController::OnMeshReady() {
   if (facade_) {
     mesh_ready_ = facade_->Snapshot().mesh_ready;
   } else if (messaging_ui_.snapshot) {
-    mesh_ready_ = messaging_ui_.snapshot().call_ready;
+    mesh_ready_ = messaging_ui_.snapshot().mesh_ready;
   } else {
     mesh_ready_ = false;
   }
@@ -8245,7 +8245,7 @@ void ChatController::Update() {
   }
   if (voice_playback_->Active() && now - last_voice_call_check_ >= std::chrono::milliseconds(250)) {
     last_voice_call_check_ = now;
-    if (facade_ && facade_->AnyCallLive()) {
+    if (facade_ && facade_->AnySessionLive()) {
       voice_playback_->OnCallLive();
     }
   }

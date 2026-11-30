@@ -27,7 +27,7 @@ MessagingPeoplePickerPorts MakeMessagingPeoplePickerPorts(ConversationsHub& hub)
   };
   ports.create_group_from_call = [&hub](const std::string& title, const std::string& call_id,
                                         const std::vector<std::string>& member_identities) -> Roe<Thread> {
-    auto created = hub.Groups().CreateGroupFromCall(title, call_id, member_identities);
+    auto created = hub.Groups().CreateGroupFromSession(title, call_id, member_identities);
     if (!created) {
       return created.error();
     }

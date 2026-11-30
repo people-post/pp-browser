@@ -39,20 +39,21 @@ public:
 
   Roe<Thread> CreateGroup(const std::string& title, const std::vector<std::string>& member_contact_ids);
   /**
-   * G022: a group made during the call `call_id`, we its owner. It starts with us alone and one line ("Group made
-   * during a call"); each of `member_identities` (accounts: people met in the call need not be contacts) gets the
-   * ordinary invite with `context: call` and the call id. An invite that cannot be sent does not stop the others.
+   * G022: a group made during the live session `session_id` (a call), we its owner. It starts with us alone and one
+   * line ("Group made during a call"); each of `member_identities` (accounts: people met in the session need not be
+   * contacts) gets the ordinary invite with `context: call` and the session's id (`call_id` on the wire). An invite
+   * that cannot be sent does not stop the others.
    */
-  Roe<Thread> CreateGroupFromCall(const std::string& title, const std::string& call_id,
-                                  const std::vector<std::string>& member_identities);
+  Roe<Thread> CreateGroupFromSession(const std::string& title, const std::string& session_id,
+                                     const std::vector<std::string>& member_identities);
   Roe<void> InviteMember(const std::string& group_id, const std::string& invitee_contact_id);
   /**
-   * The ordinary invite to `invitee_identity` (an account: someone met in a call need not be a contact), made during
-   * the call `call_id` (G022's call context, so their device takes it from someone it is in that call with). A guest's
-   * "Add {name} to the group" in the group's call (calls V062 4).
+   * The ordinary invite to `invitee_identity` (an account: someone met in a live session need not be a contact), made
+   * during the live session `session_id` (G022's context, so their device takes it from someone it is in that session
+   * with). A guest's "Add {name} to the group" in the group's call (calls V062 4).
    */
-  Roe<void> InviteFromCall(const std::string& group_id, const std::string& invitee_identity,
-                           const std::string& call_id);
+  Roe<void> InviteFromSession(const std::string& group_id, const std::string& invitee_identity,
+                              const std::string& session_id);
   /** The ordinary invite to an account (its contact used when there is one), per the preset (G019). */
   Roe<void> InviteByIdentity(const std::string& group_id, const std::string& invitee_identity);
   Roe<Thread> AcceptInvite(const std::string& invite_nonce);
@@ -270,9 +271,9 @@ private:
    */
   Roe<Thread> StartGroup(const std::string& title, const std::vector<std::string>& participants, size_t invitee_count,
                          const std::string& first_line_context);
-  /** One invite to `invitee_identity` (its contact, if known); `call_id`: made during that call (G022). */
+  /** One invite to `invitee_identity` (its contact, if known); `session_id`: made during that live session (G022). */
   Roe<void> InviteIdentity(const std::string& group_id, const std::string& invitee_identity,
-                           const std::string& invitee_contact_id, const std::string& call_id);
+                           const std::string& invitee_contact_id, const std::string& session_id);
   /** The invite DM: to the contact `invitee_contact_id`, else to the invitee's account. */
   Roe<void> SendInviteDirectMessage(const GroupInvitePayload& invite, const std::string& invitee_contact_id);
   Roe<void> SendInviteResponseDirectMessage(const std::string& inviter_identity, const std::string& invite_nonce,

@@ -388,7 +388,7 @@ user changes the list.
 - **The Brief LLM token is the org's:** only a registration at the org's relay keeps the `llm_token` it answers with
   (`HttpRegistrationClient::SetTakesBriefLlmKey`), and it is renewed at the table's token service (`HttpRegistrationClient::SetLlmTokenUrl`, `<llm_token>/token/renew`; none named: no renew is sent); when the org's relay is another of ours, its registration
   (`RelayRegistrationsWorkflow`) gives the identity the token, and that relay's registry renews it
-  (`ConversationsHub::BriefLlmTokenRegistry`). Another relay's token is not kept.
+  (`BriefLlmTokenRenewal::Registry`, the profile session's). Another relay's token is not kept.
 - **Not moved (yet):** account lockers stay at the org's registration URL ([HTTP account lockers](#http-account-lockers-multi-device-m023)),
   where every locker so far was written and where a restoring device, which knows no list yet, looks. The app keeps
   writing them there whatever the list; with the org's relay removed from it our registration there is revoked, so

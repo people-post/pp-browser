@@ -17,13 +17,13 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/pricing/InitiationPricing.h"
 #include "domain/registration/RegistrationClient.h"
-#include "feature/conversations/PeopleSearch.h"
+#include "feature/account/PeopleSearch.h"
 #include "foundation/crypto/RecoveryPhrase.h"
 #include "domain/attachments/AttachmentContent.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "feature/conversations/ConversationsHub.h"
-#include "feature/conversations/ContactCardExchange.h"
-#include "lib/messaging/ContactLocator.h"
+#include "feature/account/ContactCardExchange.h"
+#include "lib/account/ContactLocator.h"
 #include "feature/delivery/PushDeviceCoordinator.h"
 #include "common/Utilities.h"
 #include "common/PbrCompat.h"
@@ -241,27 +241,27 @@ void ConversationsFacade::KeepThreadListed(const std::string& thread_id) {
   hub_.Inbox().KeepListed(thread_id);
 }
 
-bool ConversationsFacade::ThreadHasActiveCall(const std::string& thread_id) {
-  if (thread_id.empty() || !active_call_query_) {
+bool ConversationsFacade::ThreadHasLiveSession(const std::string& thread_id) {
+  if (thread_id.empty() || !live_session_query_) {
     return false;
   }
   auto thread = GetThread(thread_id);
   if (!thread || !*thread) {
     return false;
   }
-  return active_call_query_(**thread);
+  return live_session_query_(**thread);
 }
 
-bool ConversationsFacade::AnyCallLive() {
-  return any_call_query_ && any_call_query_();
+bool ConversationsFacade::AnySessionLive() {
+  return any_session_live_query_ && any_session_live_query_();
 }
 
-void ConversationsFacade::SetAnyCallQuery(std::function<bool()> query) {
-  any_call_query_ = std::move(query);
+void ConversationsFacade::SetAnySessionLiveQuery(std::function<bool()> query) {
+  any_session_live_query_ = std::move(query);
 }
 
-void ConversationsFacade::SetActiveCallQuery(std::function<bool(const Thread& thread)> query) {
-  active_call_query_ = std::move(query);
+void ConversationsFacade::SetLiveSessionQuery(std::function<bool(const Thread& thread)> query) {
+  live_session_query_ = std::move(query);
 }
 
 Roe<Thread> ConversationsFacade::OpenThread(const std::string& thread_id) {
@@ -1478,14 +1478,6 @@ bool ConversationsFacade::AttachmentOpenNeedsConfirmForMessage(const std::string
   return true;
 }
 
-Roe<void> ConversationsFacade::RenewBriefLlmToken() {
-  return hub_.RenewBriefLlmToken();
-}
-
-void ConversationsFacade::SetOnBriefLlmTokenRenewed(std::function<void()> callback) {
-  hub_.SetOnBriefLlmTokenRenewed(std::move(callback));
-}
-
 mesh::ReachabilitySnapshot ConversationsFacade::Reachability() {
   return hub_.Reachability();
 }
@@ -1509,7 +1501,7 @@ bool ConversationsFacade::IsHelpNetworkEnabled() {
 // --- Messaging tools helpers ------------------------------------------------
 
 Roe<std::vector<mesh::DirectoryHit>> ConversationsFacade::SearchPeople(const std::string& query) {
-  return SearchDirectoryPeople(hub_, query);
+  return SearchDirectoryPeople(hub_.PeopleSearch(), query);
 }
 
 Roe<std::vector<Contact>> ConversationsFacade::SearchLocalContacts(const std::string& query) {

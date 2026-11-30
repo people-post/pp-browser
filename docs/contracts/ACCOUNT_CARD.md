@@ -359,7 +359,7 @@ card's when a device answered or a relay's card was kept, else the verified rela
 the verified relay row's. The toast says, in the plain *card* wording, what changed ("Got their latest card"), that it
 is already up to date, or that nothing could be reached or found; it names no source. What each relay answered is kept in memory for the contact page, which shows
 the preferred relay by host with its reachability at the last refresh (*Not known yet* before one asked it; *Mesh
-only* when the card lists no relay) ([`ContactRefreshWorkflow`](../../capabilities/messaging/src/feature/conversations/ContactRefreshWorkflow.h)).
+only* when the card lists no relay) ([`ContactRefreshWorkflow`](../../capabilities/account/src/feature/account/ContactRefreshWorkflow.h)).
 
 **Using the devices.** A send to an account goes over a live link to any device its kept card lists
 (`AmpDirectChatTransport::ReachableKey`); the contact's endpoint rows follow the card, so dials to those

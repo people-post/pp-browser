@@ -6,7 +6,7 @@ Design written ([DESIGN.md](DESIGN.md)); MR001–MR008 accepted.
 
 **R0 built** (app only, no wire change): the contact page's *Refresh account info* is on every contact's page
 (phone row and desktop button; no longer behind *advanced* or a `relay:` id). It runs
-`ContactRefreshWorkflow` (`capabilities/messaging/src/feature/conversations/`): the contact's devices are asked
+`ContactRefreshWorkflow` (`capabilities/account/src/feature/account/`): the contact's devices are asked
 for the account card even when one is kept (`ContactCardExchange::AskDevices`, at most once per account per
 15 s), then our directory by Account ID (since R2 step 1 the only id it knows; a contact with none asks no one) on a worker; the
 merge and the write land on the UI thread (`AppRuntime::PostUI`), the button reads "Refreshing…" meanwhile, and

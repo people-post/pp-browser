@@ -68,6 +68,8 @@ public:
   void Shutdown();
 
   ConversationsHub& Conversations();
+  /** The profile session (Bootstrap opens the profile on it). */
+  ProductStack& Product() { return *product_; }
   /** App-owned profile vault / DEK service (Bootstrap initializes it). */
   ProfileSecretsEngine& Secrets();
   SessionStore& Store() { return store_; }
@@ -146,6 +148,12 @@ private:
   std::string BiometricKind() const;
 
   bool initialized_ = false;
+  /**
+   * Shutdown has run (main's call, or the destructor's when main never got there): a second call does nothing. After
+   * a quit whose quiesce timed out the stack is leaked on purpose, because work still running may touch it; the
+   * destructor's call must not then shut the leaked hub or the profile's secrets down under that work.
+   */
+  bool shutdown_run_ = false;
   uint64_t grace_timer_ = 0;
   AppLifecycle::ListenerId grace_foreground_listener_ = 0;
   AppLifecycle::ListenerId grace_background_listener_ = 0;

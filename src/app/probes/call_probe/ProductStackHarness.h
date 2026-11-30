@@ -18,7 +18,7 @@
 #include "feature/broadcast/BroadcastHub.h"
 #include "feature/broadcast/AmpBroadcastTransport.h"
 #include "domain/delivery/AmpDirectChatTransport.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 #include "foundation/data/Config.h"
 #include "common/MeshAlias.h"
 
@@ -57,7 +57,7 @@ public:
   mesh::MeshHost& Host() { return *host_; }
   CallUiBackend& Ui() { return *ui_; }
   CallStack& Stack() { return *stack_; }
-  /** Capability-refresh rewire, same sequence as ConversationsHub (L015): detach → reset → wire → rebind. */
+  /** Capability-refresh rewire, same sequence as the app's session (SessionMesh, L015): detach → reset → wire → rebind. */
   void RefreshMeshMedia();
   const std::string& LocalAccountId() const { return local_account_; }
   const std::string& LocalPeerId() const { return local_peer_id_; }
@@ -74,7 +74,7 @@ public:
    */
   Roe<void> EnableDht(const std::string& bootstrap_ma, ByteVector signing_secret, ByteVector signing_public, int k,
                       int timeout_ms);
-  /** Look `peer_id` up in the DHT; registers its record's addresses (as ConversationsHub does) and
+  /** Look `peer_id` up in the DHT; registers its record's addresses (as the app's session does) and
    * returns the one to dial. */
   Roe<std::string> FindPeerViaDht(const std::string& peer_id, int timeout_ms);
   /** Dual-SNAT: nested circuit to peer so Amp chat call-control can deliver before StartCall. */

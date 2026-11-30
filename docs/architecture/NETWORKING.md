@@ -40,7 +40,7 @@ The **vendored** fork under [`src/lib/libp2p/`](../../src/lib/libp2p/) is still 
 
 **Hop reachability** continues in-mesh ([media-hop-reachability](https://github.com/people-post/pp-cpp-mesh/tree/main/docs/projects/media-hop-reachability)), including planned **Amp Coordinated Punch** ([HOLE_PUNCH.md](https://github.com/people-post/pp-cpp-mesh/blob/main/docs/projects/media-hop-reachability/HOLE_PUNCH.md)). SoftMigrate must not grow a parallel NAT toolkit.
 
-**Ownership planes:** Profile (app/node-local secrets + identity) → **MeshHost** (Amp composition root) → **ConversationsHub** / ConversationsCore, with **CallStack** and **BroadcastHub** riding it as participants (app-only, composed by `ProductStack`) → **ConversationsFacade** / CallUiBackend (UI).
+**Ownership planes:** Profile (app/node-local secrets + identity) → **MeshHost** (Amp composition root) → **ConversationsHub** / ConversationsCore, with **CallStack** and **BroadcastHub** riding it as participants (app-only, composed by `ProductStack`; the mesh's owner `ProductMesh` and the session's mesh part `SessionMesh` bring the mesh up and down — CR018) → **ConversationsFacade** / CallUiBackend (UI).
 
 See [p2p-mesh](../../projects/p2p-mesh/) (N022+) and [adp](../../projects/adp/).
 
@@ -48,14 +48,14 @@ See [p2p-mesh](../../projects/p2p-mesh/) (N022+) and [adp](../../projects/adp/).
 
 ## Address disclosure (privacy)
 
-Who may learn this device's IP address is one setting, `mesh.direct_connections` — `everyone` | `contacts` (default) | `friendly` | `nobody`; Blocked contacts never; the Node role is always `everyone` ([projects/privacy](../../projects/privacy/) T1, P001–P004). The hub publishes an `AddressDisclosureGate` (pp-cpp-mesh `mesh/types/AddressDisclosure.h`) from the setting and the address book, republished on every contact or setting change; mesh and call paths read it on any thread. For a peer outside the audience:
+Who may learn this device's IP address is one setting, `mesh.direct_connections` — `everyone` | `contacts` (default) | `friendly` | `nobody`; Blocked contacts never; the Node role is always `everyone` ([projects/privacy](../../projects/privacy/) T1, P001–P004). The profile session (`SessionMesh`) builds the policy from the setting, the address book and our own account's devices, and the mesh's owner (`ProductMesh`) publishes it in an `AddressDisclosureGate` (pp-cpp-mesh `mesh/types/AddressDisclosure.h`), republished on every contact or setting change; mesh, delivery and call paths read it on any thread. For a peer outside the audience:
 
 | Path | Behaviour | Code |
 |------|-----------|------|
 | Punch target | Declines the introducer's `offer` (no candidates, no burst) | `PunchServer` (`pp_punch_served_total{role=target_declined}`) |
 | Calls | Relay only: no direct dial, no punch, no move onto a direct link; the relay anchors | `CallStack::PathPolicyFor` → `RelayOnlyPolicy` |
 | Call signalling | Invite / accept carry no listen addresses; a signalling punch is not answered | `CallSessionWorkflow`, `SignalingPunchExchange` |
-| Chat, attachments, history | No new dial — an existing link, else the Brief relay | `DisclosureGatedPeerLinks` in `MeshDeliveryOrchestrator` |
+| Chat, attachments, history | No new dial — an existing link, else the Brief relay | `DisclosureGatedPeerLinks` in delivery's `PeerAccess` (the orchestrator's) |
 
 A link that is already up may carry traffic (P003). Relays and seeds use the plain links (relay operators see addresses: privacy T4); so do peer-announce and broadcast viewing — watching a publisher is the viewer's choice (P005). The ch0 capability carries our listen multiaddrs only to allowed peers (`MeshHost` → Amp `SetListenAddrDisclosure`). Registration publishes our listen addresses to the org directory — readable by anyone — only when the audience in force is `everyone` (a Node, or a user who chose it; `PublishesAddresses`); otherwise it registers the PeerId alone and peers reach us by it through relays. Addresses registered before the change stay on the server until the next registration.
 

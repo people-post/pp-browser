@@ -3,7 +3,7 @@
 #include "gui/contacts/ContactsController.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "lib/messaging/ContactLocator.h"
+#include "lib/account/ContactLocator.h"
 #include "lib/people/ContactTypes.h"
 
 #include <gtest/gtest.h>

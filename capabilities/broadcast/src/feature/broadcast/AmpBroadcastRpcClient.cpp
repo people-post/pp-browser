@@ -36,7 +36,8 @@ int64_t SteadyDeadlineMs(const Clock::time_point deadline) {
 }
 
 bool IsPeerReachable(const State& state, const std::string& peer_key) {
-  return state.links->GetLinkSnapshot(peer_key).has_endpoint || state.links->IsConnected(peer_key);
+  // What the io lane published (the live state on the lane): the send path never waits for its turn (#816).
+  return state.links->PublishedLinkSnapshot(peer_key).has_endpoint || state.links->PublishedIsConnected(peer_key);
 }
 
 template <typename ResponseT>

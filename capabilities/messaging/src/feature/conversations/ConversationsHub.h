@@ -10,7 +10,10 @@
 #include "lib/messaging/GroupTypes.h"
 #include "lib/people/AccountStateCodec.h"
 #include "lib/net/HttpLockerClient.h"
-#include "feature/conversations/AccountLockerWorkflow.h"
+#include "feature/account/AccountLockerWorkflow.h"
+#include "feature/account/KnownPeople.h"
+#include "feature/account/OwnAccount.h"
+#include "feature/account/ProviderRegistrations.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/AccountCard.h"
@@ -19,10 +22,10 @@
 #include "lib/people/ProfileIdentityView.h"
 #include "common/Module.h"
 #include "feature/conversations/ContactActionDispatcher.h"
-#include "feature/conversations/ContactRefreshWorkflow.h"
+#include "feature/account/ContactRefreshWorkflow.h"
+#include "feature/account/PeopleSearch.h"
 #include "domain/peers/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
 #include "feature/conversations/PeerDisplaySources.h"
 #include "lib/people/PeerKemKeyStore.h"
 #include "lib/messaging/IGroupRosterStore.h"
@@ -30,9 +33,10 @@
 #include "lib/messaging/GroupInviteGate.h"
 #include "feature/conversations/GroupInviteLinkWorkflow.h"
 #include "feature/conversations/GroupMembershipWorkflow.h"
-#include "feature/conversations/HubParticipant.h"
+#include "feature/conversations/HubLifecycleListener.h"
 #include "feature/conversations/HubPolicyPrefs.h"
 #include "feature/conversations/RelayGrantPeers.h"
+#include "feature/conversations/SessionRuntimes.h"
 #include "lib/messaging/ProfileStores.h"
 #include "lib/messaging/IThreadMentionsStore.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
@@ -52,6 +56,7 @@
 #include "feature/conversations/AgentInboundPorts.h"
 #include "feature/conversations/MessageRouter.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
+#include "feature/conversations/ProfileData.h"
 #include "feature/conversations/QueuedResend.h"
 #include "lib/net/BlobClient.h"
 #include "lib/net/BlobQuota.h"
@@ -72,6 +77,7 @@
 #include "feature/conversations/HubMeshOwner.h"
 #include "feature/conversations/HubSettings.h"
 #include "lib/delivery/BackendClientSet.h"
+#include "feature/delivery/LinkStatus.h"
 #include "feature/delivery/RelayAccess.h"
 #include "domain/registration/RelayRegistrationsWorkflow.h"
 #include "lib/net/ProfileIconClient.h"
@@ -90,6 +96,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <shared_mutex>
 #include <string>
 #include <unordered_set>
 #include "common/PbrCompat.h"
@@ -100,8 +107,6 @@ namespace pbr {
 class AttachmentFetchWorkflow;
 class IPeerSessionStore;
 class ProfileSecretsEngine;
-class ContactProfileRefresh;
-class OwnProfileIconSync;
 
 /**
  * The senders whose files download by themselves: every listed contact not blocked, by its id and its account id. A
@@ -131,17 +136,50 @@ private:
  * App-only messaging composition root (also known as ConversationsCore).
  *
  * Ownership planes:
- * - **ConversationsCore (this class):** stores, inbox/P2P/groups/router, LAN mDNS, policy timers,
- *   N025 ephemeral-listen *execution* glue.
- * - **Our relays (`relays_`):** delivery's `RelayAccess` (capability-repos CR029 move 2b) — the backend's clients, the
- *   relays this account uses and their identity pins, its registrations there, My relays and the push bindings. The
- *   hub owns it, answers its ports (our card, the preferred relay's registration, messaging up, shutdown) and forwards
- *   the accessors it had.
- * - **MeshHost (`mesh_`):** borrowed from its owner (`HubMeshOwner`: feature/product's ProductMesh,
- *   which builds it for the profile's role) between start and stop — Amp stack + L4 + reachability.
- * - **Participants (`HubParticipant`):** features riding messaging and the mesh (calls, live
- *   broadcast), owned and wired at the feature level (feature/product/ProductStack). The hub drives
- *   their lifecycle and lends them its stores and messaging; the neutral mesh objects are the mesh
+ * - **ConversationsCore (this class):** inbox/P2P/groups/router, policy timers, messaging's part of the mesh (its
+ *   transports, attached and detached when the session says: AttachToMesh / DetachFromMesh).
+ * - **The profile's stores and data objects (`ProfileData`):** the app's profile session's (feature/product's
+ *   ProductStack, CR029 move 2a) — the thread store, peer sessions, rosters, prefs, mentions, invite links, relay
+ *   grants, kept cards, the content store, the address book, the identity, the pricing stores. The session opens them
+ *   before Initialize and closes them after Shutdown; the hub borrows them in between (raw pointers, a share of the
+ *   content store), hooks into them at Initialize and lets go of each at Shutdown where it once freed it. It frees
+ *   none of them.
+ * - **The session's runtimes (`SessionRuntimes`, CR029 move 2a step 2a-2):** the profile session's (ProductStack's) for
+ *   its whole life; the hub borrows them (references, from its construction to its end), sets their ports (what they
+ *   read of messaging), opens and closes them with each profile at the steps of Initialize and Shutdown where it always
+ *   did, and forwards the accessors it had. Their profile part — the peers' key resolver and the directory nicknames
+ *   — the session opens before Initialize and closes after Shutdown; the hub borrows it in between (pointers). A hub
+ *   built alone (a test's) owns runtimes of its own and opens and closes their profile part itself. They are:
+ *   - **Our relays (`relays_`):** delivery's `RelayAccess` (CR029 move 2b) — the backend's clients, the relays this
+ *     account uses and their identity pins, My relays and the push bindings. The hub answers its ports (a pin change
+ *     re-issuing our card, messaging up, shutdown).
+ *   - **The account's registrations (`registrations_`):** account's `ProviderRegistrations` (CR029 2c, profile-model
+ *     PM014; today at our relays) — the preferred relay's registration and our other relays'. RelayAccess asks it
+ *     (AccountRegistrations); the hub answers its ports (our card, the identity, messaging up, the locker).
+ *   - **Our own account (`own_account_`):** account's `OwnAccount` (CR029 2c) — our card (its relays, re-issuing and
+ *     announcing it, getting it back from our relays), our devices (multi-device M021) and linking a device (M027), the
+ *     account locker and a restore from the recovery phrase (M023), our profile. The hub answers its ports (the
+ *     stores, the orchestrator's own card and sends, what the locker keeps of groups, cards and grants, the lifecycle).
+ *   - **The people we know (`known_people_`):** account's `KnownPeople` (CR029 2c; it does not reach OwnAccount) — our
+ *     contacts and the peers whose cards we hold, kept fresh: the profiles' refresh and the contact page's Refresh,
+ *     their photos, contact cards, the directory's lookup cards, where cards are asked. The hub lends it the people's
+ *     data it reads (the address book, the kept cards, the key resolver: the session's) and answers its ports (the
+ *     stores, the settings' directories, the orchestrator's card fetch and routes, the pages' redraw).
+ *   - **The status line (`link_status_`):** delivery's `LinkStatus`, told the network and the relay's polls.
+ *   - **The system-control registry (`system_controls_`):** the hub binds messaging's and pricing's families; the
+ *     session hands the same registry to calls.
+ *   - **People's key stores and resolver, the directory nicknames** (`signing_key_store_`, `account_keys_`,
+ *     `directory_shadows_`; the KEM keys reach the hub through the resolver).
+ * - **The mesh (MeshHost):** its owner's (feature/product's ProductMesh, which builds it for the profile's role and
+ *   holds its mechanics, CR018); the profile session brings it up and stops it (SessionMesh, CR029 move 2a step 2a-4)
+ *   at the points the hub reports, and decides on it (who may learn our address, the LAN, the ephemeral listen). The
+ *   hub reads it through `HubMeshOwner` (the running host, connectivity, reachability) and keeps the settings it
+ *   publishes from (MeshSettings).
+ * - **Its one listener (`HubLifecycleListener`, CR029 move 2a step 2a-3):** the profile session (ProductStack), which
+ *   runs the features riding the profile as its participants, messaging being one of them. The
+ *   hub reports the points of its lifecycle (stores opened, messaging built, the mesh's points, teardown) to it, at the
+ *   points, threads and order it always drove its participants, and lends messaging (the orchestrator, the router, the
+ *   groups, the inbox); the profile's stores and runtimes are the session's, the mesh and its neutral objects the mesh
  *   owner's (ProductMesh, CR018). It never names them.
  *
  * UI/tools talk through ConversationsFacade / ports — not Hub accessors.
@@ -190,11 +228,24 @@ public:
     bool operator!=(const NotificationPrefs& other) const { return !(*this == other); }
   };
 
+  /** A hub built alone (a test's, a tool's): it owns runtimes of its own and stands in for the session for them. */
   ConversationsHub();
+  /**
+   * The app's: on the profile session's runtimes (ProductStack's), borrowed for the hub's life; they must outlive it.
+   * The hub sets their ports here and takes them (and its other hooks on them) off when it goes.
+   */
+  explicit ConversationsHub(SessionRuntimes& runtimes);
+  /** Shutdown, then the hub's ports and hooks come off the runtimes (they outlive it). */
   ~ConversationsHub();
 
-  /** Core store/inbox/AI — profile vault unlock is separate (ProfileSecretsEngine). */
-  Roe<void> Initialize(const HubSettings& settings, const std::string& profile_data_dir);
+  /**
+   * Core inbox/AI on the profile's stores — profile vault unlock is separate (ProfileSecretsEngine). `profile`: opened
+   * by the app's profile session (ProfileData::Open, then its runtimes' profile part: SessionRuntimes::OpenProfile),
+   * borrowed until Shutdown; both must outlive Shutdown. When it fails (the listener refused the stores) the profile's
+   * stores stay borrowed, but what it opened of the runtimes is closed again and the identity let go of.
+   */
+  Roe<void> Initialize(const HubSettings& settings, ProfileData& profile);
+  /** Lets go of the profile's stores and the runtimes' profile part (the session closes them after this). */
   void Shutdown();
   /**
    * Quit when the runtime teardown quiesce timed out: persist stores but free nothing
@@ -204,22 +255,21 @@ public:
   bool IsInitialized() const { return initialized_; }
 
   /**
-   * Abort in-flight call-media Connect before joining the worker pool / destroying the hub.
-   * Safe to call multiple times; no-op if media is not up.
-   */
-  /** Participants unblock their waits (shutdown requested). Any thread. */
-  void AbortParticipantsForShutdown();
-
-  /**
    * Mark app shutdown so an in-flight EnsureMessagingReady / StartMesh must not finish
    * bring-up (and must discard a partial stack). Call before AppRuntime::Shutdown joins
    * the unlock worker — otherwise mesh comes up during join and StopMesh runs with no pool.
+   * The listener hears OnShutdownRequested (what rides the hub unblocks its waits) before the mesh is told to stop.
+   * Any thread. The app asks it of the session (ProductStack::RequestShutdown).
    */
   void RequestShutdown();
   /** Undo RequestShutdown when the teardown was abandoned (profile reset quiesce timed out). */
   void CancelShutdownRequest();
 
-  /** App-owned profile vault/DEK service. Bind before EnsureMessagingReady. */
+  /**
+   * App-owned profile vault/DEK service, bound by the session (ProductStack::BindSecrets). Bind before
+   * EnsureMessagingReady. The DEK consumers are registered at Initialize and unregistered at Shutdown, at points whose
+   * order matters (the peer blob service goes when the mesh stops).
+   */
   void BindSecrets(ProfileSecretsEngine& secrets);
 
   /**
@@ -275,36 +325,45 @@ public:
   /** G021: invite links (making, answering joins, joining); null until messaging is up. */
   GroupInviteLinkWorkflow* GroupLinksOrNull() { return group_links_.get(); }
   /**
-   * k5: the device's network changed (any thread; the OS monitor calls it, tests may too). The mesh
-   * re-validates its links and addresses; calls re-anchor / retry their upgrade.
+   * k5: the device's network changed (any thread; the session's network watch calls it, tests may too). The session
+   * hears it first (the mesh re-validates its links and addresses; calls re-anchor / retry their upgrade), then
+   * messaging: the status line, our relays and card, the downloads' kind of network.
    */
   void OnLocalNetworkChanged(const NetworkChange& change);
 
   /**
-   * Register a participant (non-owning) before Initialize; it must outlive the hub's Shutdown.
-   * The owner clears them after Shutdown, before they go.
+   * The hub's one listener (non-owning; the profile session): set before Initialize, cleared (nullptr) after Shutdown,
+   * before it goes. It hears the hub's lifecycle points (HubLifecycleListener); read from any thread.
    */
-  void AddParticipant(HubParticipant& participant);
-  void ClearParticipants();
+  void SetLifecycleListener(HubLifecycleListener* listener);
 
-  // --- Lent to participants -------------------------------------------------
+  // --- Lent to what rides the hub (through the session) ---------------------
   /** Null until a messaging stack is built (and after it is dropped). */
   MeshDeliveryOrchestrator* MeshMessagingOrNull() { return mesh_messaging_.get(); }
+  /** The session's system-control registry (SessionRuntimes): the hub binds its families there. */
   SystemControlRegistry& SystemControls() { return system_controls_; }
   /** The group rosters (from stores open to hub teardown; null outside that). */
-  IGroupRosterStore* GroupRosterOrNull() { return group_roster_.get(); }
+  IGroupRosterStore* GroupRosterOrNull() { return group_roster_; }
   std::string ProfileDbPath() const { return profile_db_path_; }
   /** The profile's content store (private and public objects; Me → Storage), from Initialize to teardown. */
   std::shared_ptr<CasStore> Content() const { return content_; }
   const std::string& ProfileId() const { return profile_id_; }
-  const mesh::AddressDisclosureGate& AddressDisclosure() const { return address_disclosure_; }
-  /** What the mesh's reach reads (the mesh, directory / DHT nodes, seed probe, LAN notes). */
-  MeshConnectivityWiringInputs MeshInputs();
-  /** The mesh config as last published (immutable snapshot — read from any thread). */
-  std::shared_ptr<const MeshConfig> MeshConfigSnapshot() const;
-  void PrefetchPeerReachability(const std::string& identity);
-  /** Re-evaluate the mobile ephemeral listen (a participant's want changed). UI thread. */
-  void SyncMobileEphemeralListen();
+
+  // --- The mesh: the session brings it up and stops it (CR018, CR029 move 2a step 2a-4) ---------------------
+  /** The settings' mesh slice as the hub holds it (Initialize's, then Apply's). The hub's thread (and the bring-up's). */
+  const MeshConfig& MeshSettings() const { return config_.mesh; }
+  /** The settings' directory providers (Initialize's, then Apply's). */
+  const DirectoryConfig& DirectorySettings() const { return config_.directory; }
+  /** Shutdown was asked (RequestShutdown, Shutdown) and not undone: no bring-up may finish. Any thread. */
+  bool ShutdownRequested() const { return shutdown_requested_.load(std::memory_order_acquire); }
+  /**
+   * The session's mesh bring-up finished (UI): unless shutdown was asked or messaging is not ready (false, nothing
+   * done), messaging attaches its transports to the running mesh (AttachAmpMessagingStack), says whether the mesh is
+   * ready (IsMeshReady) and tells the app (SetOnMeshReady).
+   */
+  bool AttachToMesh();
+  /** The mesh is stopping (the session's StopMesh): messaging's Amp transports let go of it, before it stops. */
+  void DetachFromMesh();
   MessageRouter& Router();
   ContactActionDispatcher& Actions();
   bool HasRouter() const { return router_ != nullptr; }
@@ -322,6 +381,8 @@ public:
   Roe<ThreadMessage> ShareContact(const std::string& thread_id, const std::string& contact_id);
   /** False when no HTTP directory provider is configured (Directory() must not be called then). */
   bool HasDirectory() const { return relays_.HasDirectory(); }
+  /** What the people search reads (PeopleSearch): the directory when one is configured, our identities. */
+  PeopleSearchSources PeopleSearch() { return known_people_.PeopleSearch(); }
   DirectoryShadowCache& DirectoryShadows();
   PeerDisplayResolver& PeerLabels();
   /**
@@ -363,8 +424,8 @@ public:
   void RegisterOnOtherRelaysSoon();
   PushBindingGate& PushGate() { return relays_.PushGate(); }
   /**
-   * Our relays (delivery's, CR029 move 2b): the backend's clients, the relays this account uses and their pins, our
-   * registrations there and the push bindings (PushDeviceCoordinator takes it). From construction to the hub's end.
+   * Our relays (delivery's, CR029 move 2b): the backend's clients, the relays this account uses and their pins, and
+   * the push bindings (PushDeviceCoordinator takes it). The session's (SessionRuntimes), for the hub's whole life.
    */
   RelayAccess& Relays() { return relays_; }
   /** The org's client-compat client (shared, as Registration; none: not configured). Any thread. */
@@ -373,8 +434,8 @@ public:
   const std::string& ProfileDataDir() const { return data_dir_; }
   /** `backends/{backend id}/` in the profile (profile-model PM004): what this device keeps of its backend's services. */
   const std::string& BackendDataDir() const { return backend_data_dir_; }
-  /** Last mesh start failure (empty if ok). For Network settings UX. */
-  const std::string& LastMeshError() const { return mesh_last_error_; }
+  /** Last mesh start failure (empty if ok; the mesh owner keeps it). For Network settings UX. */
+  std::string LastMeshError() const;
 
   /** Desktop Node "Help the network" posture (node_enabled → MeshRole::Node). */
   bool IsHelpNetworkEnabled() const;
@@ -446,7 +507,7 @@ public:
   /** The master gave out a transfer code valid until `until_ms`: a device joining with it is kept (OwnCards). */
   void ExpectDeviceJoin(int64_t until_ms);
   /** The account locker (M023 s3): publish this account's state; fetch a seed's. Null until messaging is built. */
-  AccountLockerWorkflow* AccountLocker() { return account_locker_.get(); }
+  AccountLockerWorkflow* AccountLocker() { return own_account_.Locker(); }
   /** Publish the account locker (M023) once a burst of changes settles; no-op before messaging or without a seed. */
   void PublishAccountLockerSoon();
   /**
@@ -591,19 +652,10 @@ public:
   /** The contact page's relay line: its preferred relay and what it answered at the last refresh (multi-relay R3). */
   ContactRelayView ContactRelay(const Contact& contact);
   void SetOnPeerIconsChanged(std::function<void()> callback);
-  /**
-   * Renews the account's Brief LLM token at the org's relay (`token/renew`, RC018 item 2:
-   * RenewBriefLlmTokenWithIdentity) and tells SetOnBriefLlmTokenRenewed. Blocks (HTTP). Me's "Regenerate AI access
-   * credential" asks it; the timer does before the token expires (RenewBriefLlmTokenSoon).
-   */
-  Roe<void> RenewBriefLlmToken();
-  /** The registered Brief LLM token was renewed: the assistant takes the new one. Any thread; nullptr: none. */
-  void SetOnBriefLlmTokenRenewed(std::function<void()> callback);
-
   /** P001: send `charge_required` and re-lock peer initiation billing. */
   Roe<void> SendChargeRequired(const std::string& peer_identity, std::optional<int64_t> floor_minor = std::nullopt);
-  InitiationBillingStore* InitiationBilling() const { return initiation_billing_.get(); }
-  PaymentPromiseStore* PaymentPromises() const { return payment_promises_.get(); }
+  InitiationBillingStore* InitiationBilling() const { return initiation_billing_; }
+  PaymentPromiseStore* PaymentPromises() const { return payment_promises_; }
 
   /** P002/P003: local signed payment-promise lifecycle (no settlement rails). */
   Roe<PaymentPromise> CreatePaymentPromiseOffer(const PaymentPromiseLifecycle::OfferParams& params);
@@ -630,9 +682,6 @@ public:
   mesh::ReachabilitySnapshot Reachability() const;
   void RunReachabilityProbe(bool try_upnp);
   void TryUpnpPortMapping();
-  void TickReachabilityUx();
-  /** The mesh slice changed in what it hosts / serves: take `mesh` and rewire the mesh objects. */
-  void RefreshMeshCapabilities(const MeshConfig& mesh);
   void WireAttachmentDownloads();
   /** Tells the downloads whether "download everything" applies on the current network (policy_ and the network). */
   void FeedAttachmentNetwork();
@@ -644,14 +693,14 @@ public:
    * Shared Amp mesh composition root. Mesh UX (status chrome, reachability, relay load) should
    * read through here. Null before the stack is up; callers must degrade gracefully.
    */
-  mesh::MeshHost* Mesh() { return mesh_; }
-  const mesh::MeshHost* Mesh() const { return mesh_; }
+  mesh::MeshHost* Mesh() { return MeshHostOrNull(); }
+  const mesh::MeshHost* Mesh() const { return MeshHostOrNull(); }
   /**
    * The mesh's link count as the io lane last published it (once a second, desktop: the status bar's traffic popover).
    * Never takes the io lock: the status bar is drawn inside SDL's event watch during a live resize, where waiting for
    * it can deadlock against the pump posting to the UI (#816). 0 before the mesh is up.
    */
-  size_t MeshLinkCount() const { return mesh_link_count_->load(std::memory_order_relaxed); }
+  size_t MeshLinkCount() const;
   /**
    * Who builds the mesh for the profile's role and frees it (ProductStack's ProductMesh); set before
    * Initialize, outlives the hub's Shutdown. None: no mesh, relay messaging only.
@@ -664,43 +713,42 @@ public:
   };
   /** Set before Initialize. */
   void SetHost(Host host) { host_ = host; }
+  const Host& HostKind() const { return host_; }
   /** The endpoints an empty config entry falls back to (the app's platform defaults); set before Initialize. */
   void SetBackendDefaults(BackendClientSet::Endpoints defaults) { relays_.SetDefaults(std::move(defaults)); }
-  /** Where the profile's stores come from (CR024): the app's storage, or a test's in-memory ones. */
-  void SetStorage(OpenProfileStores open) { open_stores_ = std::move(open); }
-  /** Opens the content index the profile's content store is built on (the app's storage, or a test's). */
-  using OpenContentIndex = std::function<std::unique_ptr<IObjectIndex>(const std::string& profile_data_dir)>;
-  void SetContentStorage(OpenContentIndex open) { open_content_index_ = std::move(open); }
   /**
-   * G022: whether this device is in the live call `call_id` right now with `inviter` in it (the app's to say: calls
-   * ride the hub, messaging never names them). A stranger's group invite made there may reach us. Set before
-   * Initialize; any thread.
+   * G022: whether this device is in the live session `session_id` right now with `inviter` in it (the app's to say:
+   * the session's participants ride the hub, messaging never names them). A stranger's group invite made there may
+   * reach us. Set before Initialize; any thread.
    */
-  void SetInLiveCallQuery(GroupInviteGate::InLiveCallFn query) { in_live_call_ = std::move(query); }
-  /** G022: the group invites made during the call `call_id` still waiting here, oldest first (none before unlock). */
-  std::vector<GroupInviteGate::InviteInCall> GroupInvitesInCall(const std::string& call_id) const;
+  void SetInLiveSessionQuery(GroupInviteGate::InLiveSessionFn query) { in_live_session_ = std::move(query); }
+  /**
+   * G022: the group invites made during the live session `session_id` still waiting here, oldest first (none before
+   * unlock).
+   */
+  std::vector<GroupInviteGate::InviteInSession> GroupInvitesInSession(const std::string& session_id) const;
 
   void SetOnReachabilityUpdated(std::function<void()> callback);
   /**
-   * The status line's state (#175): the OS network and the relay's last poll, combined.
-   *   Offline    the OS network is down (or only a tunnel is up);
-   *   Online     the OS network is up and the last relay poll was Ok;
-   *   Connecting the OS network is up and the last poll Failed, or no poll result for kLinkUnknownGrace after the
-   *              network came up / messaging was built.
-   * Unknown is only the state before the first network report; inside the grace period the last state stays.
+   * The status line's state (#175): the OS network and the relay's last poll, combined — delivery's LinkStatus (CR029
+   * move 2b), which the hub owns, tells the network and the relay's polls, and forwards to.
    * The callback fires on a change only (any thread: the OS monitor, the poll worker, the coordinator timer).
    * Set before StartNetworkWatch; nullptr clears it.
    */
-  enum class LinkState { Unknown, Offline, Connecting, Online };
-  static constexpr std::chrono::milliseconds kLinkUnknownGrace{5000};
-  void SetOnLinkStateChanged(std::function<void(LinkState)> callback);
-  LinkState CurrentLinkState() const;
+  using LinkState = LinkStatus::State;
+  static constexpr std::chrono::milliseconds kLinkUnknownGrace = LinkStatus::kUnknownGrace;
+  void SetOnLinkStateChanged(std::function<void(LinkState)> callback) {
+    link_status_.SetOnChanged(std::move(callback));
+  }
+  LinkState CurrentLinkState() const { return link_status_.Current(); }
   /** The relay health reported by the orchestrator's poll worker (public so a test can feed it). */
   void OnBriefRelayHealthChanged(MeshDeliveryOrchestrator::BriefRelayHealthState health);
   /** Test seam: how the 5 s "no poll result yet" timer is scheduled (default: AppRuntime coordinator one-shot). */
-  void SetLinkGraceScheduler(std::function<void(std::chrono::milliseconds, std::function<void()>)> scheduler);
+  void SetLinkGraceScheduler(std::function<void(std::chrono::milliseconds, std::function<void()>)> scheduler) {
+    link_status_.SetGraceScheduler(std::move(scheduler));
+  }
   /** -1 = no report yet, 0 = offline, 1 = online. */
-  int NetworkOnline() const { return network_online_.load(); }
+  int NetworkOnline() const { return link_status_.NetworkOnline(); }
 
   void BindAgentInbound(AgentInboundPorts ports);
   PeerSigningKeyStore& SigningKeys();
@@ -709,7 +757,7 @@ public:
 
   /** Idle sweep / session policy tick (coordinator ~1s). Amp UDP is MeshHost MeshPump. */
   void TickMesh();
-  /** Drop cold peer connections (Android background). */
+  /** Drop cold peer connections (Android background): the session re-evaluates the mobile ephemeral listen. */
   void SuspendMeshColdPeers();
   /** The app went to the background / came back (AppLifecycle): the mesh follows. */
   void OnAppBackground();
@@ -718,8 +766,11 @@ public:
   void SetOnMessagingReady(std::function<void()> callback);
   /** Fired on UI thread when async mesh bring-up finishes (success or soft-fail). */
   void SetOnMeshReady(std::function<void()> callback);
-  /** FCM/opaque call_wake — hop to UI (CallController::OnCallWake). Set from Application. */
-  void SetOnCallWake(std::function<void()> callback);
+  /**
+   * An urgent wake (an opaque push, BackgroundSyncScheduler::ConsumeUrgentWake) for a participant riding the hub: told
+   * on the UI thread, before the inbox syncs. Set by the app (its calls' screen); nullptr clears it.
+   */
+  void SetOnParticipantWake(std::function<void()> callback);
 
   /** L4: PeerId-only OK when Amp address book has a dial path (or relay / pasted ma). */
   bool IsContactReachable(const Contact& contact) const;
@@ -745,82 +796,93 @@ private:
   AccountSigningKeyLookup AccountSigningKeys() const;
   void InstallOrgBackendClients(const HubSettings& settings);
   void UpdateOrgBackendClients(const HubSettings& settings);
-  /** The kept cards' readers: the directory's lookup cards kept, a stranger's price read from its card. */
+  /**
+   * The kept cards' readers: the directory's lookup cards kept (KnownPeople's), a stranger's price read from its card
+   * (pricing's: messaging's).
+   */
   void WireCardReaders();
   void UnwireCardReaders();
-  /**
-   * Our card's relay list: our relays, preferred first, each pinned and in force (MR007; OwnCards::SetRelays). True
-   * when it changed.
-   */
-  bool SetCardRelays();
   /** Our relays to messaging: the inboxes it polls, the sender, the origins (multi-relay R2), and registration. */
   void WireOurRelays();
-  /** Where an account's stored card is asked: our relays, preferred first, then our other http directories. */
-  std::vector<std::string> CardDirectories() const;
   void WireRelayAuthSigner();
-  Roe<void> StartMesh(const HubSettings& settings);
-  void StopMesh();
-  void PublishMeshConfig();
-  /** App-only mesh glue (LAN mDNS / policies) after MeshHost start. */
-  void StartMeshServices();
-  /** Undo BuildMessagingStack / StartMesh without a full hub Shutdown (shutdown race). */
+  /** The identity the relay signer signs with (identity_'s: set with it, cleared before it goes). Waits for a signing. */
+  void SetSigningIdentity(IdentityStore* identity);
+  /** Undo BuildMessagingStack and the session's mesh start without a full hub Shutdown (shutdown race). */
   void DiscardMessagingBringUp();
-  void ApplyMeshAdmissionPolicies();
-  /** Republish who may learn our address (setting + contacts; projects/privacy T1). UI thread. */
-  void PublishAddressDisclosure();
+  /** The listener now (null: none); any thread. */
+  HubLifecycleListener* Listener() const { return listener_.load(std::memory_order_acquire); }
+  /** The running mesh (the owner's), or null. Any thread. */
+  mesh::MeshHost* MeshHostOrNull() const;
   /** A contact removed or blocked since the last look: its queued automatic downloads go. UI thread. */
   void DropDownloadsOfGoneContacts();
-  /** The audience in force: the setting, or everyone in the Node role (P004). */
-  mesh::DirectAudience EffectiveDirectAudience() const;
-  void PublishNodeAdvertisedAddrs();
-  /** Point mesh connectivity and the hop-policy feed at the current messaging / mesh. */
-  void WireMeshConnectivity();
-  /** Start or stop renewing the seed reservation (mesh.reachable_without_relay, desktop, mesh up). UI thread. */
-  void SyncStayReachable();
-  void NoteLanMdnsPeerId(const std::string& peer_id);
-  std::vector<HubParticipant*> Participants() const;
-  /** Participants in reverse registration order (the way down). */
-  std::vector<HubParticipant*> ParticipantsDown() const;
-  bool ParticipantsWantEphemeralListen() const;
   void NotifyMessagingBuilt();
   void NotifyPolicyPrefs(const PolicyPrefs& prefs);
-  void RegisterContactEndpoints();
-  /** The directory cache's nodes with only the addresses worth dialling (DirectoryNodesForDial). */
-  std::vector<mesh::MeshDirectoryNode> DirectoryNodes() const;
-  void RegisterMeshDirectoryEndpoints();
-  void RegisterDhtBootstrapEndpoints();
-  /** The DHT and directory for the role (the mesh owner's), against the seeds and directory nodes as now. */
-  void ConfigureMeshQueries();
-  void ApplyDhtFindPeerResult(const std::string& peer_id, const mesh::PeerRoutingRecord& record);
-  /** The messaging objects (orchestrator, groups, actions) over the open stores; participants told. */
+  /**
+   * The status line's relay health port, bound to the orchestrator just built (its delivery's health) / taken off before
+   * the orchestrator goes (under the status line's lock: a report on another thread in progress finishes first).
+   */
+  void BindLinkStatus();
+  void UnbindLinkStatus();
+  /** The messaging objects (orchestrator, groups, actions) over the open stores; the listener told. */
   void BuildMessagingObjects();
   /** Unlock: the relay-capable stack ready to use (built at Initialize; rebuilt after a discard). */
   Roe<void> BuildLocalMessagingStack();
-  /** Attach Amp links from a running mesh_ to the orchestrator. */
+  /** Attach Amp links from the running mesh to the orchestrator. */
   Roe<void> AttachAmpMessagingStack();
-  void ScheduleMeshBringUp();
   void NotifyMessagingReady();
   void NotifyMeshReady();
 
-  void ScheduleDirectoryHitIconFetch(const mesh::DirectoryHit& hit);
-  void ScheduleContactIconFetch(const Contact& contact);
   void NotifyPeerIconsChanged();
-  /** After a locker sync: fetch our own photo when another device of the account set a new one (off the UI thread). */
-  void RefreshOwnProfileIconSoon();
-  /** Blocking (a worker): refreshes one contact; true when a directory lookup was made. */
-  bool RefreshContactProfileNow(const std::string& contact_id, bool force = false);
-  void ContinueContactProfileSweep(std::shared_ptr<const std::vector<std::string>> contact_ids, size_t index);
 
-  void SyncLanMdnsAdvertisement();
-  void OnLanMdnsPeerDiscovered(const mesh::LanMdnsDiscoveredPeer& peer);
-  /** k5: the network watch (the mesh owner's OS monitor) lives with the mesh services (started / stopped with them). */
-  void StartNetworkWatch();
-  void StopNetworkWatch();
-  /** k6: a reachability probe finished — a moved observed address is mobility churn. UI thread. */
-  void NoteObservedAddress();
-  void PublishMobileCallScopedAddrs();
   void StartCoordinatorTimers();
   void StopCoordinatorTimers();
+  /** Both constructors: `own` for a hub built alone, else `borrowed` (the session's). */
+  ConversationsHub(std::unique_ptr<SessionRuntimes> own, SessionRuntimes* borrowed);
+  /** ~ConversationsHub's: the ports and hooks the hub set on the runtimes come off (they outlive it). */
+  void UnhookRuntimes();
+
+  /** The runtimes of a hub built alone (first: they go after everything of the hub's); none: the session's. */
+  std::unique_ptr<SessionRuntimes> own_runtimes_;
+  /**
+   * The session's runtimes (SessionRuntimes; or own_runtimes_), for the hub's whole life: they outlive it. The hub sets
+   * their ports at construction and takes them off when it goes (~ConversationsHub).
+   */
+  SessionRuntimes& runtimes_;
+  /** System-control families features bind (the hub's, pricing's, the call stack's): read by receive threads. */
+  SystemControlRegistry& system_controls_;
+  /** Peers' keys as last resolved; cleared when the session closes a profile. */
+  PeerSigningKeyStore& signing_key_store_;
+  /**
+   * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
+   * other relays'), My relays and the pins. Opened at Initialize (OpenOurRelays); its workflows close first at
+   * Shutdown, its clients near the end (after what holds them: the locker, the orchestrator's sender, the actions'
+   * directory, the directory nicknames).
+   */
+  RelayAccess& relays_;
+  /**
+   * The account's registrations (account's ProviderRegistrations, CR029 2c, PM014): the preferred relay's and our
+   * other relays'. Opened at Initialize after our relays; closed at Shutdown, after My relays and before the identity
+   * goes.
+   */
+  ProviderRegistrations& registrations_;
+  /**
+   * Our own account (account's OwnAccount, CR029 2c): our card, our devices and linking, the account locker (M023, on
+   * the backend's locker client) and a restore, our profile. Its locker closes at Shutdown before the identity it seals
+   * with goes; the rest after the people we know.
+   */
+  OwnAccount& own_account_;
+  /**
+   * The people we know (account's KnownPeople, CR029 2c): contacts and the peers whose cards we hold, kept fresh. Our
+   * relays' directory card hook holds it from WireCardReaders to Shutdown's UnwireCardReaders; the people's data it
+   * reads (the address book, the kept cards, the key resolver) are the session's, let go of at Shutdown after its Close.
+   */
+  KnownPeople& known_people_;
+  /**
+   * The status line state: the OS network + our preferred relay's health (delivery's LinkStatus, CR029 move 2b), across
+   * messaging sessions; its port resets the orchestrator's health copy (bound to each orchestrator while it lives:
+   * BindLinkStatus). Its grace timer stops at Shutdown.
+   */
+  LinkStatus& link_status_;
 
   std::string data_dir_;
   std::string backend_data_dir_;
@@ -828,134 +890,107 @@ private:
   HubSettings config_; // UI (the hub's thread)
   /** The policies in force (from the settings, then Apply). */
   PolicyPrefs policy_;
-  /** `config_.mesh` as owners read it (call stack, mesh media policy): republished on every write. */
-  mutable std::mutex mesh_config_mu_;
-  std::shared_ptr<const MeshConfig> mesh_config_snapshot_ = std::make_shared<const MeshConfig>();
-  /** Who may learn our address; read by mesh and call paths on any thread (outlives them all). */
-  mesh::AddressDisclosureGate address_disclosure_;
-  /** System-control families features bind (call control): read by receive and delivery threads,
-   *  bound by the call stack — declared early, so it outlives them all. */
-  SystemControlRegistry system_controls_;
   AgentInboundPorts agent_inbound_;
   ProfileSecretsEngine* secrets_ = nullptr;
 
-  // --- ConversationsCore stores / HTTP / inbox ---------------------------------
-  /** Opens the profile's stores (the app's storage); set before Initialize. */
-  OpenProfileStores open_stores_;
-  OpenContentIndex open_content_index_;
-  std::unique_ptr<IThreadStore> store_;
-  std::unique_ptr<ContactsStore> contacts_;
-  std::unique_ptr<IdentityStore> identity_;
-  std::unique_ptr<InitiationBillingStore> initiation_billing_;
-  std::unique_ptr<PaymentPromiseStore> payment_promises_;
-  PeerSigningKeyStore signing_key_store_;
-  PeerKemKeyStore kem_key_store_;
-  std::unique_ptr<IPeerSessionStore> psk_store_;
-  std::unique_ptr<IControlLaneSeenStore> control_lane_seen_;
+  // --- ConversationsCore stores (borrowed: the session's ProfileData) / HTTP / inbox -----------------
+  // From Initialize to Shutdown; null outside that (each is let go of at Shutdown where the hub once freed it).
+  IThreadStore* store_ = nullptr;
+  ContactsStore* contacts_ = nullptr;
+  IdentityStore* identity_ = nullptr;
+  /**
+   * What the relay signer signs with, shared with it (our relays' clients may hold it past the hub): the identity under a
+   * lock each signing holds (shared), so clearing it waits for one in progress and none reaches it after.
+   */
+  struct SigningIdentity {
+    std::shared_mutex mu;
+    IdentityStore* identity = nullptr;
+  };
+  std::shared_ptr<SigningIdentity> signing_identity_ = std::make_shared<SigningIdentity>();
+  InitiationBillingStore* initiation_billing_ = nullptr;
+  PaymentPromiseStore* payment_promises_ = nullptr;
+  IPeerSessionStore* psk_store_ = nullptr;
+  IControlLaneSeenStore* control_lane_seen_ = nullptr;
   /** The relay grants we hold and gave (MR005; profile.db). */
-  std::unique_ptr<IRelayGrantStore> relay_grants_;
+  IRelayGrantStore* relay_grants_ = nullptr;
   /** Who we give a grant: contacts not blocked, members of our groups. */
   std::unique_ptr<RelayGrantPeers> grant_peers_;
   /** Renews the grants in time (and issues missing ones) while messaging runs. */
   uint64_t relay_grant_timer_id_ = 0;
   static constexpr int64_t kRelayGrantSweepIntervalMs = 6LL * 60 * 60 * 1000;
-  /** Initialize's step: our relays (relays_.Open: the pins, My relays, our other relays' registrations). */
+  /** Initialize's step: our relays (relays_.Open: the pins, My relays), then our other relays' registrations. */
   void OpenOurRelays(const HubSettings& settings);
-  /** RelayAccess' ports: what of the hub (the card, the preferred registration, messaging up) it reads. */
+  /**
+   * Initialize failed (a listener refused the stores): what it opened of the runtimes closes, in Shutdown's order, and
+   * the identity is let go of, so nothing of the runtimes holds the profile's identity until the next Initialize.
+   */
+  void CloseRuntimesOfAFailedInitialize();
+  /** RelayAccess' ports: what of the hub (the pins settled, messaging up) it reads, and the account's registrations. */
   RelayAccess::Ports RelayAccessPorts();
-  /** Initialize's step: the contact cards, the profile refresh and the contact page's Refresh, and their hooks. */
+  /** ProviderRegistrations' ports: what of the hub (our card, the identity, messaging up, the locker) it reads. */
+  ProviderRegistrations::Ports ProviderRegistrationsPorts();
+  /**
+   * Initialize's step: the people we know open (the contact cards, the profile refresh and the contact page's Refresh,
+   * and their hooks), and our own photo's sync.
+   */
   void OpenContactCards();
-  /** BuildMessagingObjects' steps: what the account locker reads and takes, and My relays' hooks on the orchestrator. */
+  /**
+   * BuildMessagingObjects' steps: what the account locker reads and takes of the hub's layers (groups, card floors,
+   * relay grants; OwnAccount adds ours), and My relays' hooks on the orchestrator.
+   */
   AccountLockerWorkflow::Sources LockerSources();
   void WireMyRelaysHooks();
   /** Shutdown's steps: the orchestrator's and the inbox's hooks into the hub go; the DEK consumers are unregistered. */
   void UnhookMessaging();
   void UnregisterDekConsumers();
-  /** The preferred relay's lost registration: made again whatever the auto-renew preference, with a backoff. */
-  void HealPreferredRegistration(int64_t now_ms);
-  /** Our card re-issued with what changed, sent to our contacts and siblings, and to our relays. Blocks (a worker). */
-  void ReissueAndAnnounceCard();
-  /**
-   * BuildMessagingObjects' step: a device without a card of its own gets it back from our relays' directories (our
-   * relays, preferred first, then the org's; a relay not answering to its address is not asked, MR008).
-   */
-  void WireOwnCardRecovery();
-  /** Asks our relays' directories for `account_id`'s stored card (blocks: a worker). */
-  OwnCardAnswers AskOurRelaysForOwnCard(const std::string& account_id) const;
-  /** The network back, the app in front (any thread): a card of ours still to get back is asked for now. */
-  void RetryOwnCardRecoverySoon();
-  void NotifyOwnDevicesChanged();
-  std::mutex own_devices_changed_mu_;
-  std::function<void()> on_own_devices_changed_;
-  std::function<void()> device_removed_watch_;
+  /** OwnAccount's ports: what of the hub (the stores, our own card and its sends, the locker, the lifecycle) it reads. */
+  OwnAccount::Ports OwnAccountPorts();
+  /** KnownPeople's ports: what of the hub (the stores, the directories, the card fetch and routes, the redraw) it reads. */
+  KnownPeople::Ports KnownPeoplePorts();
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
   /** UI thread: who sends files that download by themselves, at the last contacts change (taken at Initialize). */
   AutoDownloadSenderWatch auto_download_senders_;
-  std::mutex account_sync_result_mu_;
-  std::function<void(AccountSyncResult)> on_account_sync_result_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
   MyRelaysWorkflow::Ports MyRelaysPorts();
-  /** This device is the account's main one (or the account has no card yet). */
-  bool IsMainDevice();
   /**
    * Runs `task` on the hub's thread (UI) and waits for it; inline when already there. False when it was not taken
    * within 10 s, or before the hub shuts down: it then never runs.
    */
   bool RunOnHubThread(std::function<void()> task);
-  /** The identity's registration on the preferred relay, as a My relays record (none: not registered there). */
-  std::optional<RelayRegistrationRecord> PreferredRegistrationRecord();
   /** Checks which other relays are due a registration while messaging runs. */
   uint64_t relay_registration_timer_id_ = 0;
   static constexpr int64_t kRelayRegistrationCheckIntervalMs = 60 * 1000;
-  /** The registry that issued the account's Brief LLM token (the org's relay, MR006); none: not one of ours. */
-  std::shared_ptr<IRegistrationClient> BriefLlmTokenRegistry() const;
-  /** Renews the Brief LLM token off the caller's thread when it is due (BriefLlmTokenRenewDue); one at a time. */
-  void RenewBriefLlmTokenSoon();
-  /** Checks whether the Brief LLM token is due a renewal while messaging runs (it lasts 7 days). */
-  uint64_t llm_token_timer_id_ = 0;
-  static constexpr int64_t kLlmTokenCheckIntervalMs = 10 * 60 * 1000;
-  /** After a failed renewal the next is not asked before this long (the token still holds until it expires). */
-  static constexpr int64_t kLlmTokenRetryMs = 30 * 60 * 1000;
-  std::atomic<bool> llm_token_renewing_{false};
-  std::atomic<int64_t> llm_token_next_try_ms_{0};
-  std::mutex llm_token_renewed_mu_;
-  std::function<void()> on_llm_token_renewed_;
   /** The stores encrypted at rest (the profile's data key goes to them). */
   std::vector<IDekConsumer*> at_rest_;
+  /** The profile's (copies: they stay after Shutdown, as they always did). */
   std::string profile_db_path_;
   std::function<uint64_t()> message_store_bytes_;
-  std::unique_ptr<IGroupRosterStore> group_roster_;
-  std::unique_ptr<IThreadLocalPrefsStore> thread_prefs_;
+  IGroupRosterStore* group_roster_ = nullptr;
+  IThreadLocalPrefsStore* thread_prefs_ = nullptr;
   /** Unread mentions of this account (G015 marker). */
-  std::unique_ptr<IThreadMentionsStore> thread_mentions_;
+  IThreadMentionsStore* thread_mentions_ = nullptr;
   std::unique_ptr<GroupInviteGate> group_invite_gate_;
-  GroupInviteGate::InLiveCallFn in_live_call_;
-  std::unique_ptr<DirectoryShadowCache> directory_shadows_;
+  GroupInviteGate::InLiveSessionFn in_live_session_;
+  /** The directory nicknames of strangers (the session's runtimes' profile part), from Initialize to Shutdown. */
+  DirectoryShadowCache* directory_shadows_ = nullptr;
   std::unique_ptr<PeerDisplayResolver> peer_labels_;
   std::unique_ptr<GroupMembershipWorkflow> group_membership_;
   /** The invite links this device made (G021); may be null (a test's stores). */
-  std::unique_ptr<IGroupInviteLinkStore> invite_links_;
+  IGroupInviteLinkStore* invite_links_ = nullptr;
   std::unique_ptr<GroupInviteLinkWorkflow> group_links_;
-  /** Account cards this device has checked and kept (profile.db). */
-  std::unique_ptr<IPeerCardStore> peer_card_rows_;
-  std::unique_ptr<PeerCards> peer_cards_;
-  /** The profile's content store, lent to attachments and the blob transport (they may outlive a teardown). */
+  /** Account cards this device has checked and kept (people's PeerCards over profile.db's rows). */
+  PeerCards* peer_cards_ = nullptr;
+  /**
+   * A share of the profile's content store (the session's), lent to attachments and the blob transport (they may
+   * outlive a teardown); dropped at Shutdown.
+   */
   std::shared_ptr<CasStore> content_;
-  /** Peers' signing and KEM keys: kept cards, else the directory when one is configured. */
-  std::unique_ptr<AccountKeyResolver> account_keys_;
-  /** Our card as our relays keep it, for a device just linked: kept, its nickname and floor this device's (M027). */
-  Roe<void> KeepLinkedAccountCard(const AccountCard& card);
-  /** Our preferred relay, for a link reply: none when it is the deployment's (the new device knows that one). */
-  std::optional<RelayAddress> LinkRelayHint() const;
-  /** The new device's one-time link key while it waits for the reply (M027). */
-  LinkOffer link_offer_;
-  /** Contacts passed hand to hand (contact cards). */
-  std::unique_ptr<ContactCardExchange> contact_cards_;
-  std::unique_ptr<ContactProfileRefresh> contact_profile_refresh_;
-  /** Our own photo when it was set on another device of the account (after a locker sync). */
-  std::unique_ptr<OwnProfileIconSync> own_icon_sync_;
-  std::unique_ptr<ContactRefreshWorkflow> contact_refresh_;
+  /**
+   * Peers' signing and KEM keys: kept cards, else the directory when one is configured (the session's runtimes'
+   * profile part), from Initialize to Shutdown.
+   */
+  AccountKeyResolver* account_keys_ = nullptr;
   std::unique_ptr<InboxController> inbox_;
   std::unique_ptr<AttachmentSuppressionStore> attachment_suppressions_;
   std::unique_ptr<AttachmentFetchWorkflow> attachment_downloads_;
@@ -969,14 +1004,6 @@ private:
   /** Server-space warnings: once per level and run, and at most one list call a day. */
   BlobSpaceMonitor blob_space_monitor_;
   std::mutex blob_space_mutex_;
-  /**
-   * Contact photo fetches (ScheduleContactIconFetch): one at a time per cache key, and a failed key waits
-   * kIconFetchRetryAfter before the next try. The chats list asks on every refresh; without this every refresh
-   * started a GET per row and duplicates wrote the same cache files at once (2026-11-05 review; Android crash).
-   */
-  std::mutex icon_fetch_mu_;
-  std::unordered_set<std::string> icon_fetch_inflight_;
-  std::unordered_map<std::string, std::chrono::steady_clock::time_point> icon_fetch_failed_at_;
   std::function<void(int percent)> on_blob_space_warning_;
   void CheckBlobSpace(bool after_quota_error);
   struct AttachmentSendJob {
@@ -1000,14 +1027,6 @@ private:
       std::function<bool(uint64_t done, uint64_t total)> progress);
   void FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                             const std::function<void(Roe<ThreadMessage>)>& finish);
-  /**
-   * Our relays (delivery's RelayAccess, CR029 move 2b): the backend's clients (the preferred relay's, the directory, our
-   * other relays'), My relays, the pins and our registrations on the other relays. Declared before what holds its
-   * clients (the locker, the orchestrator's sender, the actions' directory): they go first.
-   */
-  RelayAccess relays_;
-  /** The account locker (M023) on the backend's locker client (declared after the clients: goes first). */
-  std::unique_ptr<AccountLockerWorkflow> account_locker_;
   /** Messages whose tap-resend (ResendMessageAsync) is being started: a second tap meanwhile sends nothing. */
   std::mutex tap_resends_mu_;
   std::set<std::string> tap_resends_;
@@ -1015,42 +1034,12 @@ private:
   std::unique_ptr<ContactActionDispatcher> actions_;
   std::unique_ptr<MessageRouter> router_;
 
-  /** Registered participants (calls, broadcast); read from any thread. */
-  mutable std::mutex participants_mu_;
-  std::vector<HubParticipant*> participants_;
+  /** The one listener (the profile session), from before Initialize to after Shutdown; read from any thread. */
+  std::atomic<HubLifecycleListener*> listener_{nullptr};
 
-  // --- The mesh (borrowed from its owner between start and stop) + app mesh glue ----
+  // --- The mesh (the owner's; the session starts and stops it) ---------------------------------------------
   HubMeshOwner* mesh_owner_ = nullptr;
   Host host_;
-  mesh::MeshHost* mesh_ = nullptr;
-  /** The mesh's owner watches the device's network for us while the mesh services run. */
-  bool watching_network_ = false;
-  /** Last seed-observed public address (k6 churn). UI thread. */
-  std::string last_observed_addr_;
-  std::string mesh_last_error_;
-  bool reachability_banner_shown_ = false;
-  uint64_t reachability_outbound_since_ms_ = 0;
-  std::function<void()> on_reachability_updated_;
-  /** The status line state: network linked + relay health (see LinkState). All under link_mu_. */
-  mutable std::mutex link_mu_;
-  std::function<void(LinkState)> on_link_state_changed_;
-  std::function<void(std::chrono::milliseconds, std::function<void()>)> link_grace_scheduler_;
-  LinkState link_state_ = LinkState::Unknown;
-  int link_net_ = -1; // -1 no report yet, 0 offline, 1 linked
-  MeshDeliveryOrchestrator::BriefRelayHealthState link_health_ =
-      MeshDeliveryOrchestrator::BriefRelayHealthState::Unknown;
-  bool link_grace_over_ = false;
-  uint64_t link_grace_gen_ = 0; // a timer carries the generation it was armed with; a stale one does nothing
-  pp::Lifetime link_grace_lifetime_;
-  void OnLinkNetwork(bool linked);
-  /** Our copy of the relay health and the orchestrator's go back to Unknown together (no callback). link_mu_ held. */
-  void ResetLinkHealthLocked();
-  /** (Re)start the Unknown→Connecting timer when the network is up and no poll result is known. link_mu_ held. */
-  void ArmLinkGraceLocked();
-  void OnLinkGraceElapsed(uint64_t gen);
-  /** Recompute the state; fires the callback after dropping link_mu_ when it changed. Takes link_mu_. */
-  void ReevaluateLink(std::unique_lock<std::mutex> lock);
-  std::atomic<int> network_online_{-1};
   std::function<void()> on_peer_icons_changed_;
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;
@@ -1064,7 +1053,7 @@ private:
   pp::Lifetime storage_callbacks_lifetime_;
   std::function<void()> on_messaging_ready_;
   std::function<void()> on_mesh_ready_;
-  std::function<void()> on_call_wake_;
+  std::function<void()> on_participant_wake_;
   bool initialized_ = false;
   /** The kept account cards are read once, after unlock (they live in the chat store). */
   bool kept_cards_loaded_ = false;
@@ -1072,66 +1061,20 @@ private:
   /** AppLifecycle listeners (OnAppBackground / OnAppForeground), removed at Shutdown. */
   uint64_t lifecycle_background_id_ = 0;
   uint64_t lifecycle_foreground_id_ = 0;
+  /** Messaging's transports are attached to a running mesh (AttachToMesh); cleared when messaging goes. */
   bool mesh_ready_ = false;
-  std::atomic<bool> mesh_bringup_scheduled_{false};
-  /** MeshLinkCount(): written on the lane at each link-state change (StartMeshLinkState), read from any thread. */
-  std::shared_ptr<std::atomic<size_t>> mesh_link_count_ = std::make_shared<std::atomic<size_t>>(0);
-  /** The lane's link-state listener (0: none). */
-  std::atomic<uint64_t> mesh_link_state_listener_{0};
-  /** Turns on the lane's link-state publishing (the UI's link reads) and follows it for MeshLinkCount. */
-  void StartMeshLinkState();
-  void StopMeshLinkState();
-  /**
-   * The mesh lane's guards (#816): a turn past kSlowMeshTurn is logged, at most once per 10 s, and each turn's posted
-   * tasks and timers stop at kMeshTurnBudget (the rest run in the next turn).
-   */
-  void WatchMeshLaneTurns();
   std::atomic<bool> shutdown_requested_{false};
-  /** What a restore brought back, until messaging is up to apply it. */
-  struct PendingRestore {
-    std::vector<AccountStateGroup> groups;
-    std::vector<AccountCardFloor> card_floors;
-    /** The grants given to the account (MR005): taken before the announce below, so its sends carry them. */
-    std::vector<AccountStateGrant> grants;
-    /** Tell the contacts this device's card (the restored phone is a new device of the account). */
-    bool announce = false;
-  };
-  std::mutex restored_mutex_;
-  PendingRestore restored_;
-  /** What a restore brought back beyond the account: applied now, or once messaging is up. */
-  void QueueRestoredState(AccountStateExtras extras);
-  /** Our relays for the account locker, with the issue time of the card that lists them. Any thread. */
-  AccountStateRelays LockerRelays() const;
-  /**
-   * The restored grants into the grant store (blocking: each is checked against its grantor's key), then, after a
-   * restore, each contact hears this device's card on the control lane, so its next message opens a session with this
-   * device (carrying its own card) instead of going to the account's earlier device. Both are taken under one lock: a
-   * second run finds neither. Worker.
-   */
-  void ApplyRestoredGrantsThenAnnounce();
   /** Grants the locker carried (a sync, a restore) into the grant store, each checked (RelayGrantCoordinator). Worker. */
   void TakeLockerGrants(const std::vector<AccountStateGrant>& grants, bool look_up_keys);
-  static constexpr int64_t kLockerPublishDelayMs = 5 * 1000;
   /** How often the locker is synced while running (another device's contact edits arrive this way). */
   static constexpr int64_t kLockerSyncIntervalMs = 10 * 60 * 1000;
   uint64_t locker_sync_timer_id_ = 0;
-  std::atomic<bool> locker_publish_queued_{false};
-  /** Before anything is received: no card older than the newest the locker knew speaks for its account. */
-  void ApplyRestoredCardFloors();
-  /** Recreate the groups a restore brought back, then check the members of every group still checking. */
+  /**
+   * Recreate the groups a restore brought back (OwnAccount keeps them), then check the members of every group still
+   * checking.
+   */
   void ResumeGroupRosterChecks();
-  /** Our newest card to every contact (the control lane's device_list notice): after a restore, a revoke. */
-  void AnnounceOwnDevicesToContacts();
-  /** After the list changed here: sync the account locker (it brings the contacts), then announce to them. */
-  void SyncLockerThenAnnounceOwnDevices();
   uint64_t hub_policy_timer_id_ = 0;
-  /** True while StartEphemeralListenAsync is in flight (avoid duplicate starts from UI tick). */
-  bool mobile_ephemeral_start_inflight_ = false;
-  int64_t mobile_ephemeral_start_inflight_at_ms_ = 0;
-  /** True while StopEphemeralListen runs on IO (ListenOn/StopListening PostAndWait). */
-  bool mobile_ephemeral_stop_inflight_ = false;
-  std::unordered_set<std::string> lan_mdns_contact_peer_ids_;
-  std::string mobile_ephemeral_last_start_error_;
   /**
    * Where large attachment transfers run (see LargeTransferLane): one upload thread and one download thread,
    * one job at a time each. Declared last so it is destroyed first, and stopped + joined in Shutdown() and the
@@ -1140,7 +1083,7 @@ private:
   LargeTransferLane transfer_lane_;
 };
 
-/** Preferred name for the app messaging assembler (holds MeshHost; calls and broadcast participate). */
+/** Preferred name for the app messaging assembler (borrows MeshHost; the profile session hears its lifecycle). */
 using ConversationsCore = ConversationsHub;
 
 } // namespace pbr
