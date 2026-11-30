@@ -9,14 +9,8 @@
 namespace pbr {
 
 CallReads::CallReads(const ICallSessionReader& sessions, const ILocalAccount& account, const IThreadCatalog& threads,
-                     GroupMembersFn group_members, const IInitiationBillingBook* billing,
-                     CallGroupStandingFn group_standing)
-    : sessions_(sessions),
-      account_(account),
-      threads_(threads),
-      group_members_(std::move(group_members)),
-      billing_(billing),
-      group_standing_(std::move(group_standing)) {}
+                     const ILiveSessionConversation* conversation, const IInitiationBillingBook* billing)
+    : sessions_(sessions), account_(account), threads_(threads), conversation_(conversation), billing_(billing) {}
 
 Roe<std::string> CallReads::LocalIdentity() const {
   auto account = account_.GetAccountId();
@@ -88,10 +82,10 @@ std::optional<CallSession> CallReads::JoinableCallInThread(const std::string& th
 }
 
 bool CallReads::InGroup(const std::string& group_id, const std::string& identity) const {
-  if (!group_members_) {
+  if (!conversation_) {
     return true;
   }
-  auto members = group_members_(group_id);
+  auto members = conversation_->GroupMembers(group_id);
   return members && members->count(identity) > 0;
 }
 
@@ -100,10 +94,10 @@ Roe<std::vector<CallParticipant>> CallReads::Participants(const std::string& cal
 }
 
 std::optional<CallGroupStanding> CallReads::StandingIn(const std::string& group_id, const std::string& account) const {
-  if (!group_standing_ || group_id.empty()) {
+  if (!conversation_ || group_id.empty()) {
     return std::nullopt;
   }
-  return group_standing_(group_id, account);
+  return CallStandingOf(conversation_->StandingIn(group_id, account));
 }
 
 Roe<std::optional<std::string>> CallReads::PeerIdentityForCall(const std::string& call_id) const {

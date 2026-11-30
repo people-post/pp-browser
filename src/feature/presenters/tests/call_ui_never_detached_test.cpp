@@ -15,6 +15,7 @@
 #include "lib/calls/CallTypes.h"
 #include "lib/calls/testing/FailingCallSessionStore.h"
 #include "lib/media/IVideoCodec.h"
+#include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -167,7 +168,7 @@ protected:
       msg.content_type = options.content_type.value_or(ChatContentType::System);
       return msg;
     };
-    deps.delivery.resolve_peer_thread = [](const std::string& peer) -> Roe<std::string> { return "dm:" + peer; };
+    deps.conversation = std::make_shared<FakeLiveSessionConversation>(); // the pair's "dm:" + peer
     deps.delivery.sync_inbox_from_wake = [](bool /*force*/) {};
     deps.mesh_config = []() { return std::make_shared<const MeshConfig>(); };
     deps.mesh = []() -> mesh::MeshHost* { return nullptr; };

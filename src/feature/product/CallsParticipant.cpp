@@ -1,7 +1,6 @@
 #include "feature/product/CallsParticipant.h"
 
 #include "common/Localized.h"
-#include "feature/product/CallGroupStandings.h"
 
 #include "lib/storage/ProfileStorage.h"
 #include "lib/calls/CallSessionLogic.h"
@@ -12,6 +11,7 @@
 #include "feature/conversations/ConversationsHub.h"
 #include "feature/product/ProductStack.h"
 
+#include <memory>
 #include <utility>
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
@@ -25,7 +25,7 @@ namespace {
  * sessions built on them are: they are reset before the profile closes), the system-control registry (the session's,
  * for its whole life), the mesh objects and who may learn our address (the session's mesh), what the mesh's reach
  * reads, the prefetch and the ephemeral listen (the session's mesh part, CR018 step 2a-4); delivery through messaging
- * (the orchestrator, `hub`).
+ * (the orchestrator, `hub`); the conversation a call belongs to (the conversation's, over the profile's stores).
  */
 CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, ProfileData& profile, ProductMesh& mesh) {
   CallStackDeps deps;
@@ -81,30 +81,12 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
       }
       return messaging->SendUserMessage(thread_id, text, options);
     };
-    // The conversation's resolution (CR029 move 5): the pair's DM, or the group's thread.
-    deps.delivery.resolve_peer_thread = [&profile](const std::string& peer_identity) -> Roe<std::string> {
-      auto thread = ResolveSessionThread(*profile.threads, *profile.contacts, peer_identity, std::nullopt);
-      if (!thread) {
-        return thread.error();
-      }
-      return **thread; // the pair's: always one
-    };
-    deps.delivery.resolve_group_thread = [&profile](const std::string& group_id) -> std::optional<std::string> {
-      auto thread = ResolveSessionThread(*profile.threads, *profile.contacts, std::string(), group_id);
-      return thread ? *thread : std::nullopt;
-    };
-    deps.delivery.group_members = [&session](const std::string& group_id) -> std::optional<std::set<std::string>> {
-      // The roster store, not Groups(): the membership workflow goes with the messaging session; the calls may outlive
-      // it. Read where it is now: none once the profile closed.
-      IGroupRosterStore* rosters = session.Profile() ? session.Profile()->rosters.get() : nullptr;
-      return rosters ? GroupMembersNow(*rosters, group_id) : std::nullopt;
-    };
-    // V062: who may bring and remove guests in a group's call — messaging's roster and preset, in the calls' words.
-    deps.delivery.group_standing = [&session](const std::string& group_id,
-                                              const std::string& account) -> std::optional<CallGroupStanding> {
-      IGroupRosterStore* rosters = session.Profile() ? session.Profile()->rosters.get() : nullptr;
-      return rosters ? CallStandingFromRoster(*rosters, group_id, account) : std::nullopt;
-    };
+    // The conversation a call belongs to (CR029 move 5): the thread an invite lands in, a group's members and
+    // standing. The roster store, not Groups(): the membership workflow goes with the messaging session; the calls may
+    // outlive it. Read where it is now: none once the profile closed.
+    deps.conversation = std::make_shared<LiveSessionConversation>(*profile.threads, *profile.contacts, [&session]() {
+      return session.Profile() ? session.Profile()->rosters.get() : nullptr;
+    });
     deps.delivery.grant_call_peers = [&hub](std::vector<std::string> accounts) {
       if (auto* messaging = hub.MeshMessagingOrNull()) {
         messaging->GrantSessionPeers(std::move(accounts));

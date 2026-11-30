@@ -104,4 +104,24 @@ Roe<std::optional<std::string>> ResolveSessionThread(IThreadCatalog& threads, co
   return std::optional<std::string>(std::move(*thread));
 }
 
+LiveSessionConversation::LiveSessionConversation(IThreadCatalog& threads, const IContactBook& contacts,
+                                                 std::function<IGroupRosterStore*()> rosters)
+    : threads_(threads), contacts_(contacts), rosters_(std::move(rosters)) {}
+
+Roe<std::optional<std::string>> LiveSessionConversation::ThreadFor(const std::string& peer,
+                                                                   const std::optional<std::string>& group_id) {
+  return ResolveSessionThread(threads_, contacts_, peer, group_id);
+}
+
+std::optional<std::set<std::string>> LiveSessionConversation::GroupMembers(const std::string& group_id) const {
+  const IGroupRosterStore* rosters = rosters_ ? rosters_() : nullptr;
+  return rosters ? GroupMembersNow(*rosters, group_id) : std::nullopt;
+}
+
+std::optional<SessionGroupStanding> LiveSessionConversation::StandingIn(const std::string& group_id,
+                                                                        const std::string& account) const {
+  const IGroupRosterStore* rosters = rosters_ ? rosters_() : nullptr;
+  return rosters ? GroupStandingOf(*rosters, group_id, account) : std::nullopt;
+}
+
 } // namespace pbr

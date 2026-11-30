@@ -87,8 +87,12 @@ thread it lands in on this device (`ResolveSessionThread`: a group's thread, non
 the pair's DM; else the pair's DM, the private one when there is one, else the public one, made when missing and titled
 by people's contact), who is in a group now (`GroupMembersNow`) and an account's standing in the group's session
 (`GroupStandingOf`, `SessionGroupStanding`: member, may bring a guest, may remove one, may invite to the group, by
-`GroupAllows`), with the dissolved group's rule (G016: nobody is in it) written once. The app fills the calls' ports
-with them.
+`GroupAllows`), with the dissolved group's rule (G016: nobody is in it) written once. Then the port calls take them
+through (`ILiveSessionConversation`, `common/thread`: `ThreadFor`, `GroupMembers`, `StandingIn`, with the neutral
+`SessionGroupStanding`), its implementation (`LiveSessionConversation`, over the catalog, people's contacts and the
+roster store read where it is at each question, so a live session may outlive the membership workflow) and a fake for
+tests (`FakeLiveSessionConversation`: the pair's thread is "dm:" + the peer). The app builds the implementation over
+the profile's stores and hands it to calls, which map the standing into their own words.
 
 The chat-storage decisions it carries: a direct thread per communicating identity and channel
 ([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
@@ -116,8 +120,7 @@ mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a se
 the session epoch; `IThreadKeyState` extends it). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
 account.
 
-**Not here yet** (CR029 move 3's last step, 3e, in progress): the port calls take their conversation through, and
-peer-direct blob authorization. History
+**Not here yet** (CR029 move 3's last step, 3e, in progress): peer-direct blob authorization. History
 sync (D058, D060) stays messaging's for now, and so do the receive's routing, its control lane and a newer app's
 envelopes (messaging's `RelayReceivePipeline`).
 

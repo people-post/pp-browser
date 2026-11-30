@@ -22,7 +22,8 @@ PHASES and in git.
    the router: copy selection, the control lane, sibling copies, a newer app's envelopes).
 3. **3e, in progress**: calls' thread resolution and peer-direct blob authorization, which move 5 joins. 3e-1 moved a
    live session's conversation reads to the conversation (`LiveSessionConversation`: `ResolveSessionThread`,
-   `GroupMembersNow`, `GroupStandingOf`); the app's call ports call them. Then move 4 (live sessions).
+   `GroupMembersNow`, `GroupStandingOf`); 3e-2 has calls take them through the conversation's port
+   (`ILiveSessionConversation`, `CallStackDeps::conversation`). Then move 4 (live sessions).
 4. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository
    variables and secrets, its access to the `pp-node` image package). `release/node-10.0` stays here for a 10.0.x fix.
 5. **pp-specs** (CR025 step 2, started 2026-11-27): the vectors are there, tagged, and read at a pin. Left: the shared

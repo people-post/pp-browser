@@ -19,6 +19,7 @@
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallTypes.h"
+#include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "common/ValueJson.h"
@@ -233,33 +234,32 @@ protected:
       summaries_.push_back(msg);
       return msg;
     };
-    delivery.resolve_peer_thread = [](const std::string& peer) -> Roe<std::string> { return "dm:" + peer; };
     delivery.sync_inbox_from_wake = [this](bool /*force*/) { ++inbox_syncs_; };
-    delivery.resolve_group_thread = [](const std::string& group_id) -> std::optional<std::string> {
-      return "thread:" + group_id;
-    };
     delivery.note_missed_group_call = [this](const std::string& thread_id, bool video) {
       missed_group_calls_.push_back({thread_id, video});
     };
     delivery.grant_call_peers = [this](std::vector<std::string> accounts) {
       granted_.insert(granted_.end(), accounts.begin(), accounts.end());
     };
+    // The conversation a call belongs to: the pair's "dm:" + peer, a group's "thread:" + its id.
+    conversation_.group_thread = [](const std::string& group_id) -> std::optional<std::string> {
+      return "thread:" + group_id;
+    };
     if (with_group_standing_) {
       // V062: the group's roster as this device holds it (`holds_roster_` false: a guest's device, none held).
-      delivery.group_standing = [this](const std::string&,
-                                       const std::string& account) -> std::optional<CallGroupStanding> {
+      conversation_.standing = [this](const std::string&,
+                                      const std::string& account) -> std::optional<SessionGroupStanding> {
         if (!holds_roster_) {
           return std::nullopt;
         }
         auto it = standings_.find(account);
-        return it == standings_.end() ? CallGroupStanding{} : it->second;
+        return it == standings_.end() ? SessionGroupStanding{} : it->second;
       };
     }
 
-    reads_ = std::make_unique<CallReads>(*sessions_, *identity_, *store_, delivery.group_members, nullptr,
-                                         delivery.group_standing);
+    reads_ = std::make_unique<CallReads>(*sessions_, *identity_, *store_, &conversation_, nullptr);
     device_ = std::make_unique<CallDevice>(*store_, *store_, *contacts_, *identity_, *sessions_, *reads_, *keys_,
-                                           std::move(delivery), *media_);
+                                           std::move(delivery), &conversation_, *media_);
     csm_ = std::make_unique<CallSessionManager>(*device_);
     device_->SetOutbox(csm_events_.Get()); // the fixture plays the stack
     // The manager owns the 1:1 path, as in the product: attach it on the fake transport.
@@ -480,6 +480,8 @@ protected:
   std::unique_ptr<MediaEngine> media_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeCallMediaTransport> transport_;
+  /** The conversation calls read (before the reads and the device, which keep it). */
+  FakeLiveSessionConversation conversation_;
   /** The manager's 1:1 path (owned by csm_). */
   std::unique_ptr<CallReads> reads_;
   std::unique_ptr<CallDevice> device_;
@@ -513,7 +515,7 @@ protected:
   /** V062: bind the group standing port (set before SetUp); the roster it reads; whether one is held here. */
   bool with_group_standing_ = false;
   bool holds_roster_ = true;
-  std::map<std::string, CallGroupStanding> standings_;
+  std::map<std::string, SessionGroupStanding> standings_;
 };
 
 TEST_F(CallSessionInboundComposeTest, InboundInviteCreatesPendingAndRingingSession) {
@@ -2236,10 +2238,10 @@ protected:
     CallSessionInboundComposeTest::SetUp();
   }
 
-  static CallGroupStanding OwnerStanding() {
+  static SessionGroupStanding OwnerStanding() {
     return {.member = true, .may_bring_guest = true, .may_remove_guest = true, .may_invite_to_group = true};
   }
-  static CallGroupStanding MemberStanding(const bool may_bring_guest) {
+  static SessionGroupStanding MemberStanding(const bool may_bring_guest) {
     return {.member = true, .may_bring_guest = may_bring_guest};
   }
 

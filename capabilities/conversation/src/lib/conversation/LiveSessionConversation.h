@@ -1,34 +1,19 @@
 #pragma once
 
 #include "common/Error.h"
+#include "common/thread/ILiveSessionConversation.h"
 #include "common/thread/IThreadCatalog.h"
 #include "lib/conversation/GroupTypes.h"
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/people/IContactBook.h"
 
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
 #include "common/PbrCompat.h"
 
 namespace pbr {
-
-/**
- * V062 / G017: what an account's place in a group lets it do in the group's live session — the one table
- * (`GroupAllows`): bring a guest per the preset, remove one as owner or admin, invite to the group itself.
- */
-struct SessionGroupStanding {
-  /** In the group's roster (any role). */
-  bool member = false;
-  /** May bring a guest into the group's live session (Open: any member; Managed: the owner and admins). */
-  bool may_bring_guest = false;
-  /** May take a guest out of the group's live session (the owner and admins). */
-  bool may_remove_guest = false;
-  /** May invite someone to the group itself (G019: whoever may invite). */
-  bool may_invite_to_group = false;
-
-  bool operator==(const SessionGroupStanding&) const = default;
-};
 
 /** A member's standing in the group's live session, by their role and the group's preset (G017). */
 SessionGroupStanding GroupStandingOfMember(MemberRole role, GroupPreset preset);
@@ -56,5 +41,28 @@ std::optional<SessionGroupStanding> GroupStandingOf(const IGroupRosterStore& ros
 Roe<std::optional<std::string>> ResolveSessionThread(IThreadCatalog& threads, const IContactBook& contacts,
                                                      const std::string& peer,
                                                      const std::optional<std::string>& group_id);
+
+/**
+ * The conversation a live session belongs to, over this device's thread catalog, people's contacts and the roster
+ * store (`rosters`: where it is now, none once the profile closed — read at each question, so the sessions may outlive
+ * the membership workflow). Any thread, as the stores are.
+ */
+class LiveSessionConversation final : public ILiveSessionConversation {
+public:
+  /** `threads` and `contacts` outlive this. */
+  LiveSessionConversation(IThreadCatalog& threads, const IContactBook& contacts,
+                          std::function<IGroupRosterStore*()> rosters);
+
+  Roe<std::optional<std::string>> ThreadFor(const std::string& peer,
+                                            const std::optional<std::string>& group_id) override;
+  std::optional<std::set<std::string>> GroupMembers(const std::string& group_id) const override;
+  std::optional<SessionGroupStanding> StandingIn(const std::string& group_id,
+                                                 const std::string& account) const override;
+
+private:
+  IThreadCatalog& threads_;
+  const IContactBook& contacts_;
+  std::function<IGroupRosterStore*()> rosters_;
+};
 
 } // namespace pbr

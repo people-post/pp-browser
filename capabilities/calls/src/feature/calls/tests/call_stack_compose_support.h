@@ -13,6 +13,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/delivery/OutboundMessage.h"
+#include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -251,7 +252,6 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
     return {};
   };
   deps.delivery.send_control_to_many = ControlSendsOneByOne(deps.delivery.send_control);
-  deps.delivery.group_members = options.group_members;
   deps.delivery.send_to_thread = [&side](const std::string& thread_id, const std::string& text,
                                          const SendRelayOptions& send_options) -> Roe<ThreadMessage> {
     ThreadMessage msg;
@@ -265,8 +265,9 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
     side.summary_wakes.push_back(RaisesWakePush(msg, send_options));
     return msg;
   };
-  deps.delivery.resolve_peer_thread = [](const std::string& peer) -> Roe<std::string> { return "dm:" + peer; };
-  deps.delivery.resolve_group_thread = [&side](const std::string& group_id) -> std::optional<std::string> {
+  // The conversation a call belongs to: the pair's "dm:" + peer, a group's thread in the side's store, its roster.
+  auto conversation = std::make_shared<FakeLiveSessionConversation>();
+  conversation->group_thread = [&side](const std::string& group_id) -> std::optional<std::string> {
     if (auto threads = side.store->ListThreads()) {
       for (const Thread& thread : *threads) {
         if (thread.kind == ThreadKind::Group && thread.group_id == group_id) {
@@ -276,6 +277,8 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
     }
     return std::nullopt;
   };
+  conversation->group_members = options.group_members;
+  deps.conversation = std::move(conversation);
   deps.delivery.sync_inbox_from_wake = [](bool) {};
   deps.mesh_config = [&side]() { return std::make_shared<const MeshConfig>(side.mesh_config); };
   deps.mesh = []() -> mesh::MeshHost* { return nullptr; };

@@ -2,6 +2,16 @@
 
 namespace pbr {
 
+std::optional<CallGroupStanding> CallStandingOf(const std::optional<SessionGroupStanding>& standing) {
+  if (!standing) {
+    return std::nullopt;
+  }
+  return CallGroupStanding{.member = standing->member,
+                           .may_bring_guest = standing->may_bring_guest,
+                           .may_remove_guest = standing->may_remove_guest,
+                           .may_invite_to_group = standing->may_invite_to_group};
+}
+
 CallAddVerdict DecideCallAdd(const bool group_call, const std::optional<CallGroupStanding>& self,
                              const std::optional<CallGroupStanding>& invitee) {
   if (!group_call) {

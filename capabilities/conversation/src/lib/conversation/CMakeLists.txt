@@ -15,7 +15,8 @@
 # receive pipeline, with the tail's rule from its chat sync); the direct and group bodies, a chat copy taken into its
 # thread (ThreadReceivePipeline, from messaging's receive pipeline; the app's row steps and group copy reader through
 # IInboundRowSteps and IGroupCopyReader). Step 3e: a live session's conversation reads — the thread it lands in, a
-# group's members now and an account's standing in the group's session (LiveSessionConversation).
+# group's members now and an account's standing in the group's session, and the implementation of the port calls take
+# them through, ILiveSessionConversation (LiveSessionConversation).
 pp_browser_add_lib_library(pp_lib_conversation
   SOURCES
     E2eIngestClassifier.cpp
@@ -55,9 +56,11 @@ pp_browser_add_lib_library(pp_lib_conversation
 
 if(PP_BROWSER_BUILD_TESTS)
   # Test binaries only, never linked into the app: its store in memory (threads and peer sessions over shared rows,
-  # as the app's SQLite stores keep them, CR024) and the group stores in memory (rosters, invite links).
+  # as the app's SQLite stores keep them, CR024), the group stores in memory (rosters, invite links) and a live
+  # session's conversation (FakeLiveSessionConversation).
   pp_browser_add_lib_library(pp_lib_conversation_testing
     SOURCES
+      testing/FakeLiveSessionConversation.cpp
       testing/InMemoryConversationStore.cpp
       testing/InMemoryGroupStores.cpp
     PUBLIC_LIBS

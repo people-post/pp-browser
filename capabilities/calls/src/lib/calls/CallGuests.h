@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/thread/ILiveSessionConversation.h"
 #include "lib/calls/CallTypes.h"
 
 #include <functional>
@@ -12,7 +13,8 @@ namespace pbr {
 
 /**
  * V062: where an account stands in a call's group, in the calls' words: what the group's roster and preset (group-chat
- * G017) let them do in its call. The product layer fills it from messaging's roster; calls never names roles.
+ * G017) let them do in its call. Read from the conversation (`ILiveSessionConversation::StandingIn`, `CallStandingOf`);
+ * calls never names roles.
  */
 struct CallGroupStanding {
   /** In the group's roster (any role). */
@@ -33,6 +35,9 @@ struct CallGroupStanding {
  */
 using CallGroupStandingFn =
     std::function<std::optional<CallGroupStanding>(const std::string& group_id, const std::string& account)>;
+
+/** The conversation's standing in a group's live session, in the calls' words (none stays none: no roster here). */
+std::optional<CallGroupStanding> CallStandingOf(const std::optional<SessionGroupStanding>& standing);
 
 /** What adding someone to a call from this device is (V062 2). */
 enum class CallAddVerdict {

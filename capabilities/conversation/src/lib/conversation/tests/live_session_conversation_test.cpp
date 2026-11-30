@@ -98,6 +98,41 @@ TEST_F(LiveSessionGroupsTest, MembersFromTheRosterThisDeviceHolds) {
   EXPECT_FALSE(GroupMembersNow(rosters_, "group:other")) << "a group not held here says nothing";
 }
 
+/** People's contacts with nobody in them (the port's threads are tested below, through the resolution). */
+class NoContacts : public IContactBook {
+public:
+  Roe<std::vector<Contact>> List() const override { return std::vector<Contact>{}; }
+  Roe<std::optional<Contact>> FindByIdentity(const std::string& /*identity_value*/,
+                                             std::optional<mesh::ContactIdKind> /*kind*/) const override {
+    return std::optional<Contact>();
+  }
+  Roe<Contact> Upsert(const Contact& contact) override { return contact; }
+};
+
+// The port reads the roster store where it is at each question: none while there is none (the profile closed), the
+// group's once there is one.
+TEST_F(LiveSessionGroupsTest, ThePortReadsTheRostersWhereTheyAreNow) {
+  NoContacts contacts;
+  IGroupRosterStore* rosters = nullptr;
+  LiveSessionConversation conversation(threads_, contacts, [&rosters]() { return rosters; });
+  EXPECT_FALSE(conversation.GroupMembers("group:1"));
+  EXPECT_FALSE(conversation.StandingIn("group:1", "account:alice"));
+
+  rosters = &rosters_;
+  const auto members = conversation.GroupMembers("group:1");
+  ASSERT_TRUE(members);
+  EXPECT_EQ(members->size(), 2u);
+  const auto alice = conversation.StandingIn("group:1", "account:alice");
+  ASSERT_TRUE(alice);
+  EXPECT_EQ(*alice, GroupStandingOfMember(MemberRole::Owner, GroupPreset::Managed));
+
+  auto dm = conversation.ThreadFor("account:bob", std::nullopt);
+  ASSERT_TRUE(dm && *dm) << "the pair's DM, made";
+  auto group = conversation.ThreadFor("account:bob", std::string("group:1"));
+  ASSERT_TRUE(group);
+  EXPECT_FALSE(*group) << "no thread for the group here";
+}
+
 /** People's contact book, in memory: what the resolution reads (a contact's id and name). */
 class FakeContactBook : public IContactBook {
 public:

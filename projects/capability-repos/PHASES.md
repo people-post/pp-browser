@@ -168,7 +168,9 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         its two ports (`IInboundRowSteps`: `MessageRowSteps`; `IGroupCopyReader`: `GroupE2eCopyReader`).
   - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it. In progress. 3e-1: a live
         session's conversation reads (`LiveSessionConversation`: the thread it lands in, a group's members now and an
-        account's standing in its session) moved from the app's call ports to the conversation.
+        account's standing in its session) moved from the app's call ports to the conversation. 3e-2: calls take their
+        conversation through the conversation's port (`ILiveSessionConversation`), which the app fills with
+        `LiveSessionConversation`; `CallDeliveryPorts` no longer resolves threads or reads groups.
   - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876).
 - [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
       broadcast stops linking calls.
