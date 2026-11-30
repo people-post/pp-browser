@@ -6,7 +6,7 @@
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/ContactJson.h"
 #include "lib/people/ContactTypes.h"
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"

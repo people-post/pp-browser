@@ -1,7 +1,7 @@
 #pragma once
 
-#include "feature/conversations/GroupMembershipWorkflow.h"
-#include "feature/conversations/MeshDeliveryOrchestrator.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
+#include "feature/conversation/IGroupMembershipMessaging.h"
 #include "lib/conversation/GroupInviteLink.h"
 #include "lib/conversation/GroupLinkJoin.h"
 #include "lib/conversation/IGroupInviteLinkStore.h"
@@ -73,7 +73,7 @@ struct GroupJoinState {
 class GroupInviteLinkWorkflow : public Module {
 public:
   GroupInviteLinkWorkflow(IGroupRosterStore& roster, IGroupInviteLinkStore* links, GroupMembershipWorkflow& groups,
-                          MeshDeliveryOrchestrator& mesh, IdentityStore& identity);
+                          IGroupMembershipMessaging& messaging, IdentityStore& identity);
   ~GroupInviteLinkWorkflow();
 
   // ---- The maker ----
@@ -142,7 +142,7 @@ private:
   IGroupRosterStore& roster_;
   IGroupInviteLinkStore* links_;
   GroupMembershipWorkflow& groups_;
-  MeshDeliveryOrchestrator& mesh_;
+  IGroupMembershipMessaging& messaging_;
   IdentityStore& identity_;
   group_link_join::JoinRequestLimiter limiter_;
   group_link_join::DroppedJoinLog dropped_;

@@ -1,4 +1,4 @@
-#include "feature/conversations/GroupInviteBatch.h"
+#include "feature/conversation/GroupInviteBatch.h"
 
 #include <gtest/gtest.h>
 

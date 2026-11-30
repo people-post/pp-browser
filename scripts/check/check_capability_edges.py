@@ -75,9 +75,10 @@ GROUPS: dict[str, list[str]] = {
     "delivery": ["lib/delivery", "common/chat", "domain/delivery", "feature/delivery"],
     # Initiation pricing and payment promises: what contacting someone costs, for messages and calls alike.
     "pricing": ["lib/pricing"],
-    # The conversation messaging and calls share (CR029 move 3): the thread model and its store ports (step 3a), and
-    # its store in memory. Above delivery and pricing, below messaging and calls.
-    "conversation": ["common/thread", "lib/conversation"],
+    # The conversation messaging and calls share (CR029 move 3): the thread model and its store ports (step 3a), its
+    # store in memory, and the groups' membership with its workflows (step 3b). Above delivery and pricing, below
+    # messaging and calls.
+    "conversation": ["common/thread", "lib/conversation", "feature/conversation"],
     # The identity and account workflows over people's data that need net and delivery (CR029 move 2c): the account
     # locker, contact refresh, card exchange, profile icons, people search, the account-card locator. Below messaging.
     "account": ["lib/account", "feature/account"],

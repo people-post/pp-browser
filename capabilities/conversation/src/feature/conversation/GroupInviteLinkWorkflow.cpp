@@ -1,4 +1,4 @@
-#include "feature/conversations/GroupInviteLinkWorkflow.h"
+#include "feature/conversation/GroupInviteLinkWorkflow.h"
 
 #include "lib/conversation/GroupPermissions.h"
 #include "lib/conversation/GroupRosterSync.h"
@@ -22,9 +22,9 @@ constexpr const char kOwnLinkError[] = "group_join.err.own_link";
 } // namespace
 
 GroupInviteLinkWorkflow::GroupInviteLinkWorkflow(IGroupRosterStore& roster, IGroupInviteLinkStore* links,
-                                                 GroupMembershipWorkflow& groups, MeshDeliveryOrchestrator& mesh,
+                                                 GroupMembershipWorkflow& groups, IGroupMembershipMessaging& messaging,
                                                  IdentityStore& identity)
-    : roster_(roster), links_(links), groups_(groups), mesh_(mesh), identity_(identity) {
+    : roster_(roster), links_(links), groups_(groups), messaging_(messaging), identity_(identity) {
   redirectLogger("GroupInviteLinkWorkflow");
 }
 
@@ -49,7 +49,7 @@ Roe<GroupInviteLinkWorkflow::MadeLink> GroupInviteLinkWorkflow::MakeLink(const s
                                                                          const uint64_t max_uses,
                                                                          const int64_t lifetime_ms) {
   auto local = LocalAccount();
-  auto device = mesh_.OwnAccountCards().DevicePeerId();
+  auto device = messaging_.OwnAccountCards().DevicePeerId();
   if (!local || !device) {
     return !local ? local.error() : device.error();
   }
@@ -58,7 +58,7 @@ Roe<GroupInviteLinkWorkflow::MadeLink> GroupInviteLinkWorkflow::MakeLink(const s
       group_invite_link::Mint(*local, now_ms + (lifetime_ms > 0 ? lifetime_ms : group_invite_link::kDefaultLifetimeMs));
   auto draft = group_roster_sync::DraftLinkAdd(roster_, group_id, *local, *device, link.link_id,
                                                group_invite_link::SecretHash(link.link_id, link.secret),
-                                               link.expires_at, max_uses, mesh_.GroupChangeCards(), now_ms);
+                                               link.expires_at, max_uses, messaging_.GroupChangeCards(), now_ms);
   if (!draft) {
     return draft.error();
   }
@@ -90,12 +90,12 @@ Roe<GroupInviteLinkWorkflow::MadeLink> GroupInviteLinkWorkflow::MakeLink(const s
 
 Roe<void> GroupInviteLinkWorkflow::RevokeLink(const std::string& group_id, const std::string& link_id) {
   auto local = LocalAccount();
-  auto device = mesh_.OwnAccountCards().DevicePeerId();
+  auto device = messaging_.OwnAccountCards().DevicePeerId();
   if (!local || !device) {
     return !local ? local.error() : device.error();
   }
-  auto draft = group_roster_sync::DraftLinkRevoke(roster_, group_id, *local, *device, link_id, mesh_.GroupChangeCards(),
-                                                  util::NowUnixMs());
+  auto draft = group_roster_sync::DraftLinkRevoke(roster_, group_id, *local, *device, link_id,
+                                                  messaging_.GroupChangeCards(), util::NowUnixMs());
   if (!draft) {
     return draft.error();
   }
@@ -111,7 +111,7 @@ std::vector<GroupLinkRow> GroupInviteLinkWorkflow::LiveLinks(const std::string& 
   auto local = LocalAccount();
   const int64_t now_ms = util::NowUnixMs();
   const std::optional<GroupRosterView> view =
-      group_roster_sync::CurrentView(roster_, group_id, mesh_.GroupChangeCards(), now_ms);
+      group_roster_sync::CurrentView(roster_, group_id, messaging_.GroupChangeCards(), now_ms);
   if (!local || !view) {
     return rows;
   }
@@ -159,7 +159,7 @@ group_link_join::JoinJudgement GroupInviteLinkWorkflow::Judge(const std::string&
     return {}; // Drop
   }
   const int64_t now_ms = util::NowUnixMs();
-  const GroupCardLookup cards = mesh_.GroupChangeCards();
+  const GroupCardLookup cards = messaging_.GroupChangeCards();
   std::optional<KeptInviteLink> kept;
   if (links_) {
     if (auto found = links_->Find(link_id); found && *found) {
@@ -201,7 +201,7 @@ void GroupInviteLinkWorkflow::Send(const std::string& peer, const GroupJoinMessa
     return;
   }
   // An account copy carrying our card: the two have never met (a stranger asks, a stranger is answered).
-  if (auto sent = mesh_.SendControl(peer, *built, false, /*with_card=*/true); !sent) {
+  if (auto sent = messaging_.SendControl(peer, *built, false, /*with_card=*/true); !sent) {
     log().warning << "join by link: not sent to " << peer << ": " << sent.error().message;
   }
 }
@@ -231,7 +231,7 @@ void GroupInviteLinkWorkflow::OnRequest(const GroupJoinRequest& request, const s
     Refuse(joiner, request.request_id, judged.reason);
     return;
   }
-  auto device = mesh_.OwnAccountCards().DevicePeerId();
+  auto device = messaging_.OwnAccountCards().DevicePeerId();
   auto metadata = roster_.LoadMetadata(group_id);
   if (!device || !metadata || !*metadata || !view) {
     Refuse(joiner, request.request_id, GroupJoinRefusal::Revoked); // the secret matched: they may hear it
@@ -264,7 +264,7 @@ void GroupInviteLinkWorkflow::OnRequest(const GroupJoinRequest& request, const s
 }
 
 void GroupInviteLinkWorkflow::OnConfirm(const GroupJoinConfirm& confirm, const std::string& joiner) {
-  auto device = mesh_.OwnAccountCards().DevicePeerId();
+  auto device = messaging_.OwnAccountCards().DevicePeerId();
   if (!device || confirm.device != *device) {
     return; // another of our devices previewed it: that one admits
   }

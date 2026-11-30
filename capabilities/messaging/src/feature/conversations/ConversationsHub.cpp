@@ -28,7 +28,7 @@
 #include "lib/conversation/GroupInviteGate.h"
 #include "lib/conversation/GroupInviteStanding.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
-#include "feature/conversations/GroupMembershipWorkflow.h"
+#include "feature/conversation/GroupMembershipWorkflow.h"
 #include "domain/peers/AccountKeyResolver.h"
 #include "feature/account/ContactCardExchange.h"
 #include "feature/account/ContactRefreshWorkflow.h"
@@ -359,6 +359,7 @@ void ConversationsHub::DiscardMessagingBringUp() {
   own_account_.CloseLocker();
   group_links_.reset();
   group_membership_.reset();
+  group_messaging_.reset();
   // Unregister DEK consumers before StopMesh DetachAmpTransports destroys peer_blob.
   if (secrets_ != nullptr) {
     if (attachment_downloads_) {
@@ -873,8 +874,9 @@ void ConversationsHub::BuildMessagingObjects() {
   mesh_messaging_->SetInitiationBillingStore(initiation_billing_);
   WireAttachmentDownloads();
   CleanStaleAttachmentFiles(); // once per start: staged sends older than a day, half-finished downloads
+  group_messaging_ = std::make_unique<HubGroupMembershipMessaging>(*mesh_messaging_);
   group_membership_ = std::make_unique<GroupMembershipWorkflow>(*store_, *contacts_, *identity_, *group_roster_,
-                                                                *group_invite_gate_, *mesh_messaging_, *account_keys_);
+                                                                *group_invite_gate_, *group_messaging_, *account_keys_);
   inbox_->SetGroupMembership(group_membership_.get());
   mesh_messaging_->SetGroupMembership(group_membership_.get());
   // A message deleted here takes an unsent edit of ours with it (wired with each orchestrator, cleared with it).
@@ -888,7 +890,7 @@ void ConversationsHub::BuildMessagingObjects() {
   BindCardAskFamily();
   WireRelayGrants();
   group_links_ = std::make_unique<GroupInviteLinkWorkflow>(*group_roster_, invite_links_, *group_membership_,
-                                                           *mesh_messaging_, *identity_);
+                                                           *group_messaging_, *identity_);
   BindGroupLinkJoinFamily();
   // The account locker (OwnAccount's; what it keeps of groups, cards and grants is ours: LockerSources). The account's
   // devices keep one address book: a write here nudges the others; a nudge from one syncs here.
@@ -2747,6 +2749,7 @@ void ConversationsHub::Shutdown() {
   own_account_.CloseLocker(); // before the identity it seals with goes
   group_links_.reset();
   group_membership_.reset();
+  group_messaging_.reset();
   grant_peers_.reset();
   // The profile's stores and data objects are the session's (ProfileData): the hub lets go of each where it freed it
   // when it owned them, and the session closes them, in this order, after this Shutdown.
