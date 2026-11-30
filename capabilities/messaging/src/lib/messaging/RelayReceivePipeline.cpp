@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "lib/messaging/EditMessage.h"
+#include "lib/messaging/MessageRowSteps.h"
 #include "lib/messaging/SentCopy.h"
 
 #include "lib/delivery/DeliveryNotice.h"
@@ -48,26 +48,14 @@ namespace pbr {
 
 namespace {
 
-Roe<void> RejectIfAnnotationCapExceeded(IThreadStore& store, const ThreadMessage& persisted) {
-  if (persisted.content_type != ChatContentType::Annotation) {
-    return {};
+/** What the row steps noted (IInboundRowSteps::Pass), into the outcome. */
+void TakeRowNotes(const IInboundRowSteps::Pass& pass, RelayReceiveOutcome& outcome) {
+  if (pass.quiet) {
+    outcome.suppress_inbox_chrome = true;
   }
-  const std::string target_id = persisted.target_message_id.value_or("");
-  if (target_id.empty()) {
-    return {};
+  if (pass.deleted_by_sender) {
+    outcome.deleted_by_sender = true;
   }
-  if (auto fields = ChatPayloadCodec::DecodeAnnotationJson(persisted.payload_json);
-      fields && (fields->annotation_type == kAnnotationTypeRetract || fields->annotation_type == kAnnotationTypeEdit)) {
-    return {}; // the cap guards against reaction floods; it must never stop a delete or an edit (only one is kept)
-  }
-  auto reached = AnnotationCapReached(store, persisted.thread_id, target_id); // deletes and edits do not count
-  if (!reached) {
-    return reached.error();
-  }
-  if (*reached) {
-    return Error("Annotation cap exceeded for target");
-  }
-  return {};
 }
 
 bool IsEnvelopeFromPeer(const Thread& thread, const RelayEnvelope& envelope) {
@@ -132,6 +120,7 @@ RelayReceivePipeline::RelayReceivePipeline(IThreadStore& store, AccountCardLooku
       psk_store_(psk_store),
       local_keys_(std::move(local_keys)),
       group_roster_(group_roster),
+      row_steps_(store),
       public_lock_(store, psk_store),
       membership_(store, group_roster, sender_, local_keys_, invite_gate),
       timeline_(store) {
@@ -722,9 +711,10 @@ void RelayReceivePipeline::FileSentCopy(const SentCopy& copy, const RelayEnvelop
   message.transport = MessageTransport::Relay;
   message.relay_visible = true;
   // As a peer's message is taken: one we deleted before its copy came stays deleted; reactions are capped.
-  TombstoneIfRetractedBeforeArrival(message, outcome);
-  const std::optional<WaitingEdits> waiting_edits = PrepareEdits(message, outcome);
-  if (auto cap = RejectIfAnnotationCapExceeded(store_, message); !cap) {
+  IInboundRowSteps::Pass row_pass;
+  const Roe<void> row_ready = row_steps_.BeforeAppend(message, row_pass);
+  TakeRowNotes(row_pass, outcome);
+  if (!row_ready) {
     return;
   }
   auto stored = store_.AppendMessage(message);
@@ -732,9 +722,8 @@ void RelayReceivePipeline::FileSentCopy(const SentCopy& copy, const RelayEnvelop
     log().warning << "sibling's sent copy not stored: " << stored.error().message;
     return;
   }
-  SettleEdits(message.thread_id, waiting_edits);
-  ApplyInboundRetract(*stored, outcome); // our delete for everyone, made on another device
-  ApplyInboundEdit(*stored, outcome);    // our edit, made on another device
+  row_steps_.AfterAppend(*stored, row_pass); // our delete for everyone or our edit, made on another device
+  TakeRowNotes(row_pass, outcome);
   outcome.decision = IngestDecision::AcceptControl;
   outcome.persisted = true;
   outcome.thread_id = thread_id;
@@ -1137,12 +1126,13 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
   }
   MaybeSuppressInboxChrome(outcome, persisted);
 
-  TombstoneIfRetractedBeforeArrival(persisted, outcome);
-  const std::optional<WaitingEdits> waiting_edits = PrepareEdits(persisted, outcome);
-  if (auto cap = RejectIfAnnotationCapExceeded(store_, persisted); !cap) {
+  IInboundRowSteps::Pass row_pass;
+  const Roe<void> row_ready = row_steps_.BeforeAppend(persisted, row_pass);
+  TakeRowNotes(row_pass, outcome);
+  if (!row_ready) {
     outcome.decision = IngestDecision::HardReject;
-    MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::ReactionRejected, cap.error().message,
-                       resolved_thread_id);
+    MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::ReactionRejected,
+                       row_ready.error().message, resolved_thread_id);
     timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
@@ -1158,9 +1148,8 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
     outcome.persisted_message = persisted;
     outcome.thread_changed = true;
     outcome.thread_id = resolved_thread_id;
-    SettleEdits(persisted.thread_id, waiting_edits);
-    ApplyInboundRetract(persisted, outcome);
-    ApplyInboundEdit(persisted, outcome);
+    row_steps_.AfterAppend(persisted, row_pass);
+    TakeRowNotes(row_pass, outcome);
     if (auto rotate = ApplyInboundPskRotate(resolved_thread_id, envelope, persisted); !rotate) {
       log().warning << "psk_rotate apply failed after persist: " << rotate.error().message;
     }
@@ -1175,9 +1164,8 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
   outcome.persisted_message = persisted;
   outcome.thread_changed = true;
   outcome.thread_id = resolved_thread_id;
-  SettleEdits(persisted.thread_id, waiting_edits);
-  ApplyInboundRetract(persisted, outcome);
-  ApplyInboundEdit(persisted, outcome);
+  row_steps_.AfterAppend(persisted, row_pass);
+  TakeRowNotes(row_pass, outcome);
   if (auto rotate = ApplyInboundPskRotate(resolved_thread_id, envelope, persisted); !rotate) {
     log().warning << "psk_rotate apply failed after persist: " << rotate.error().message;
   }
@@ -1350,8 +1338,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
 
   const PeerSessionKey pair_key = CopyTargetKey(envelope, inbound_target, CryptoChannel::E2ePublic);
   AutoKeyRead read;
-  auto decrypted = GroupE2ePayloadCodec::DecryptForLocalMember(envelope, local_account_id, pair_key, psk_store_,
-                                                               *kem_private, &read);
+  auto decrypted = group_copies_.Read(envelope, local_account_id, pair_key, psk_store_, *kem_private, &read);
   // A newer copy or blob version, after a good verify (T3): the group the stream id shows (a hint, unsigned, but
   // only a group both share) gets the "update to view" row, so the member's seq there is consumed.
   const std::optional<std::string> newer_in_group =
@@ -1476,12 +1463,13 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
   }
 
   MaybeSuppressInboxChrome(outcome, persisted); // a family's quiet line (a group call summary)
-  TombstoneIfRetractedBeforeArrival(persisted, outcome);
-  const std::optional<WaitingEdits> waiting_edits = PrepareEdits(persisted, outcome);
-  if (auto cap = RejectIfAnnotationCapExceeded(store_, persisted); !cap) {
+  IInboundRowSteps::Pass row_pass;
+  const Roe<void> row_ready = row_steps_.BeforeAppend(persisted, row_pass);
+  TakeRowNotes(row_pass, outcome);
+  if (!row_ready) {
     outcome.decision = IngestDecision::HardReject;
-    MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::ReactionRejected, cap.error().message,
-                       resolved_thread_id);
+    MarkReceiveFailure(outcome, envelope.sender_contact_id, ReceiveFailure::ReactionRejected,
+                       row_ready.error().message, resolved_thread_id);
     timeline_.ConsumeRefusedSeq(copy, classified);
     return outcome;
   }
@@ -1494,171 +1482,9 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
   outcome.persisted_message = persisted;
   outcome.thread_changed = true;
   outcome.thread_id = resolved_thread_id;
-  SettleEdits(persisted.thread_id, waiting_edits);
-  ApplyInboundRetract(persisted, outcome);
-  ApplyInboundEdit(persisted, outcome);
+  row_steps_.AfterAppend(persisted, row_pass);
+  TakeRowNotes(row_pass, outcome);
   return outcome;
-}
-
-namespace {
-
-/** `annotation` withdraws `target`: a retract, aimed at it, from the target's own sender. */
-bool IsRetractOf(const ThreadMessage& annotation, const ThreadMessage& target) {
-  if (annotation.content_type != ChatContentType::Annotation || annotation.target_message_id != target.id ||
-      annotation.sender_contact_id != target.sender_contact_id) {
-    return false;
-  }
-  auto fields = ChatPayloadCodec::DecodeAnnotationJson(annotation.payload_json);
-  return fields && fields->annotation_type == kAnnotationTypeRetract;
-}
-
-} // namespace
-
-void RelayReceivePipeline::ApplyInboundRetract(const ThreadMessage& persisted, RelayReceiveOutcome& outcome) {
-  if (persisted.content_type != ChatContentType::Annotation || !persisted.target_message_id) {
-    return;
-  }
-  auto fields = ChatPayloadCodec::DecodeAnnotationJson(persisted.payload_json);
-  if (!fields || fields->annotation_type != kAnnotationTypeRetract) {
-    return;
-  }
-  outcome.deleted_by_sender = true;
-  outcome.suppress_inbox_chrome = true;
-  if (*persisted.target_message_id == persisted.id) {
-    // History placeholder for a message its sender deleted (ChatHistoryResponder): it fills the seq, and
-    // shows as "This message was deleted".
-    (void)store_.DeleteMessageContent(persisted.thread_id, persisted.id);
-    (void)BlankEditRowsFor(store_, persisted.thread_id, persisted.id, {}, cancel_pending_send_);
-    return;
-  }
-  auto found = store_.GetMessage(persisted.thread_id, *persisted.target_message_id);
-  if (!found || !found->has_value()) {
-    return; // target not here yet: the stored retract tombstones it on arrival
-  }
-  const ThreadMessage target = **found;
-  if (target.content_type == ChatContentType::Deleted || target.content_type == ChatContentType::Annotation ||
-      target.content_type == ChatContentType::System) {
-    return; // only a message can be withdrawn, not a reaction or a system line
-  }
-  if (!IsRetractOf(persisted, target)) {
-    log().warning << "retract ignored: not from the message's sender";
-    return;
-  }
-  auto deleted = store_.DeleteMessageContent(persisted.thread_id, target.id);
-  if (deleted && *deleted) {
-    // No edited words outlive the message; an edit of ours still queued is not sent (our delete, from another device).
-    (void)BlankEditRowsFor(store_, persisted.thread_id, target.id, {}, cancel_pending_send_);
-  }
-  if (deleted && *deleted && on_message_retracted_) {
-    on_message_retracted_(persisted.thread_id, target);
-  }
-}
-
-std::optional<RelayReceivePipeline::WaitingEdits> RelayReceivePipeline::PrepareEdits(ThreadMessage& persisted,
-                                                                                     RelayReceiveOutcome& outcome) {
-  if (persisted.content_type == ChatContentType::Annotation) {
-    if (!IsEditAnnotation(persisted) || !persisted.target_message_id) {
-      return std::nullopt;
-    }
-    outcome.suppress_inbox_chrome = true; // an edit is no news: no unread count, preview or notice
-    if (EditTextOf(persisted).value_or("").empty()) {
-      return std::nullopt; // blanked already (a superseded edit served by history)
-    }
-    auto found = store_.GetMessage(persisted.thread_id, *persisted.target_message_id);
-    if (!found || !found->has_value()) {
-      return std::nullopt; // its message is not here yet: judged when it arrives
-    }
-    if (const EditRefusal refusal = CheckEdit(persisted, **found); refusal != EditRefusal::None) {
-      log().info << "edit ignored: " << EditRefusalName(refusal);
-      persisted = BlankedEdit(std::move(persisted)); // kept for its id and seq; the words are not stored
-    }
-    return std::nullopt;
-  }
-  if (persisted.content_type == ChatContentType::System) {
-    return std::nullopt; // never a target; checked often (calls), so not even counted
-  }
-  auto count = store_.CountAnnotationsForTarget(persisted.thread_id, persisted.id); // cheap, no decrypt
-  if (!count || *count == 0) {
-    return std::nullopt;
-  }
-  auto annotations = store_.GetAnnotationsForTarget(persisted.thread_id, persisted.id);
-  if (!annotations) {
-    return std::nullopt;
-  }
-  // An edit can overtake its message: judged now against it, each one; the newest that passes is applied.
-  const std::optional<ThreadMessage> newest =
-      persisted.content_type == ChatContentType::Deleted ? std::nullopt : NewestPassingEdit(*annotations, persisted);
-  if (newest) {
-    persisted = WithEdit(std::move(persisted), *newest);
-  }
-  return WaitingEdits{.rows = std::move(*annotations), .applied_id = newest ? newest->id : std::string()};
-}
-
-void RelayReceivePipeline::SettleEdits(const std::string& thread_id, const std::optional<WaitingEdits>& waiting) {
-  if (waiting) {
-    // Every other edit row read by PrepareEdits goes blank (the one full read of them, once per message).
-    (void)BlankEditRows(store_, thread_id, waiting->rows, waiting->applied_id, cancel_pending_send_);
-  }
-}
-
-void RelayReceivePipeline::ApplyInboundEdit(const ThreadMessage& persisted, RelayReceiveOutcome& outcome) {
-  if (!IsEditAnnotation(persisted) || !persisted.target_message_id) {
-    return;
-  }
-  outcome.suppress_inbox_chrome = true;
-  if (EditTextOf(persisted).value_or("").empty()) {
-    return;
-  }
-  auto found = store_.GetMessage(persisted.thread_id, *persisted.target_message_id);
-  if (!found || !found->has_value()) {
-    return; // waits for its message (PrepareEdits applies it then)
-  }
-  const ThreadMessage target = **found;
-  if (const EditRefusal refusal = CheckEdit(persisted, target); refusal != EditRefusal::None) {
-    log().info << "edit ignored: " << EditRefusalName(refusal);
-    ThreadMessage blank = BlankedEdit(persisted);
-    (void)store_.UpdateMessage(blank);
-    return;
-  }
-  ThreadMessage edited = WithEdit(target, persisted);
-  edited.thread_id = persisted.thread_id;
-  auto updated = store_.UpdateMessage(edited);
-  if (!updated || !*updated) {
-    log().warning << "edit not applied: the message row was not updated";
-    (void)store_.UpdateMessage(BlankedEdit(persisted)); // only the applied edit row keeps its words
-    return;
-  }
-  // Only the edit the message carried had words left: blanking it is all (no read of every edit row).
-  (void)BlankReplacedEdit(store_, persisted.thread_id, target, persisted.id, cancel_pending_send_);
-  if (on_message_edited_) {
-    on_message_edited_(persisted.thread_id, target, edited);
-  }
-}
-
-void RelayReceivePipeline::TombstoneIfRetractedBeforeArrival(ThreadMessage& persisted, RelayReceiveOutcome& outcome) {
-  if (persisted.content_type == ChatContentType::Annotation || persisted.content_type == ChatContentType::System ||
-      persisted.content_type == ChatContentType::Deleted) {
-    return;
-  }
-  auto count = store_.CountAnnotationsForTarget(persisted.thread_id, persisted.id); // cheap, no decrypt
-  if (!count || *count == 0) {
-    return;
-  }
-  auto annotations = store_.GetAnnotationsForTarget(persisted.thread_id, persisted.id);
-  if (!annotations) {
-    return;
-  }
-  for (const ThreadMessage& annotation : *annotations) {
-    if (IsRetractOf(annotation, persisted)) {
-      persisted.content_type = ChatContentType::Deleted;
-      persisted.text.clear();
-      persisted.payload_json.clear();
-      persisted.content_rml.reset();
-      outcome.deleted_by_sender = true;
-      outcome.suppress_inbox_chrome = true;
-      return;
-    }
-  }
 }
 
 } // namespace pbr

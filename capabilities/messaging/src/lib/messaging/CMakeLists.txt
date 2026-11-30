@@ -16,6 +16,7 @@ pp_browser_add_lib_library(pp_lib_messaging
     ConversationSummaryCodec.cpp
     GroupE2ePayloadCodec.cpp
     MentionAlert.cpp
+    MessageRowSteps.cpp
     SentCopy.cpp
     EditMessage.cpp
     CopyAsk.cpp
