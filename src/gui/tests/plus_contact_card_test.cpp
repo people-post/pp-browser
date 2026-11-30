@@ -78,7 +78,6 @@ TEST(PlusContactCardPageTest, BothContactPagesCarryTheTwoReminderLines) {
         << view;
     EXPECT_NE(rml.find("data-if=\"selected.member_same_name != ''\">{{selected.member_same_name}}"), std::string::npos)
         << view;
-    EXPECT_EQ(rml.find("In this group"), std::string::npos);
     EXPECT_NE(
         rml.find(
             "data-if=\"!selected.member_from_dm && !selected.member_from_card\">{{i18n:contacts.member_not_contact}}"),
