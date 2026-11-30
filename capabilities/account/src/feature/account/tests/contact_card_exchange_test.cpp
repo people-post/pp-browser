@@ -99,6 +99,28 @@ TEST_F(ContactCardExchangeTest, AForgedCardAddsNobody) {
   EXPECT_FALSE(contacts_->FindByIdentity(bob_.account_id, mesh::ContactIdKind::Account).value().has_value());
 }
 
+TEST_F(ContactCardExchangeTest, CheckingACardNamesItsAccountAndKeepsNothing) {
+  const AccountCard card = SignedCard(bob_, test::Devices({"QmBobPhone"}));
+  auto account = ContactCardExchange::Check(Shared(DumpJson(AccountCardToJson(card))), kNow);
+  ASSERT_TRUE(account) << account.error().message;
+  EXPECT_EQ(*account, bob_.account_id);
+  const std::string kind = ContactIdKindToString(mesh::ContactIdKind::Account);
+  EXPECT_FALSE(kem_.Get(kind, bob_.account_id).has_value()) << "a check keeps no keys";
+  EXPECT_FALSE(contacts_->FindByIdentity(bob_.account_id, mesh::ContactIdKind::Account).value().has_value())
+      << "and makes no contact";
+}
+
+TEST_F(ContactCardExchangeTest, CheckingAForgedOrBrokenCardRefusesIt) {
+  AccountCard forged = SignedCard(mallory_, test::Devices({"QmMallory"}));
+  forged.keys.account_id = bob_.account_id;
+  EXPECT_FALSE(ContactCardExchange::Check(Shared(DumpJson(AccountCardToJson(forged))), kNow));
+  AccountCard tampered = SignedCard(bob_, test::Devices({"QmBobPhone"}));
+  tampered.devices.push_back(test::NamedDevice("QmMallory").Entry());
+  EXPECT_FALSE(ContactCardExchange::Check(Shared(DumpJson(AccountCardToJson(tampered))), kNow));
+  EXPECT_FALSE(ContactCardExchange::Check(Shared("not json"), kNow));
+  EXPECT_FALSE(ContactCardExchange::Check(Shared(R"({"account_id":"x"})"), kNow));
+}
+
 TEST_F(ContactCardExchangeTest, AContactIsSharedWithItsAccountsNewestSignedCard) {
   const AccountCard card = SignedCard(bob_, test::Devices({"QmBobPhone"}));
   auto contact = exchange_->Add(Shared(DumpJson(AccountCardToJson(card))), kNow);

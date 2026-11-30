@@ -2,6 +2,7 @@
 
 #include "common/ValueJson.h"
 #include "common/directory/DirectoryJson.h"
+#include "common/directory/KeyCard.h"
 #include "lib/net/OrgBackendClientsImpl.h"
 #include "lib/net/certificate/RelayOrigins.h"
 #include "lib/people/AccountCard.h"
@@ -115,6 +116,31 @@ Roe<Contact> ContactCardExchange::Add(const ChatContactCardFields& card, int64_t
     hit.endpoints.push_back(mesh::DirectoryEndpoint{.peer_id = peer_id});
   }
   return contacts_.AddFromDirectoryHit(hit);
+}
+
+Roe<std::string> ContactCardExchange::Check(const ChatContactCardFields& card, int64_t now_ms) {
+  auto json = TryParseObject(card.card_json);
+  if (!json) {
+    return Error("contact card: not a card");
+  }
+  if (json->contains("card_signature_b64")) {
+    auto account_card = AccountCardFromJson(*json);
+    if (!account_card) {
+      return account_card.error();
+    }
+    if (auto verified = VerifyAccountCard(*account_card, now_ms); !verified) {
+      return verified.error();
+    }
+    return account_card->keys.account_id;
+  }
+  auto key_card = KeyCardFromJson(*json);
+  if (!key_card) {
+    return key_card.error();
+  }
+  if (auto verified = VerifyKeyCard(*key_card); !verified) {
+    return verified.error();
+  }
+  return key_card->account_id;
 }
 
 void ContactCardExchange::FetchFromDevices(std::vector<std::string> devices, const std::string& account_id,

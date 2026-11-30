@@ -581,6 +581,26 @@ Roe<Contact> ConversationsFacade::AddContactFromCard(const std::string& thread_i
   return hub_.ContactCards().Add(*fields, util::NowUnixMs());
 }
 
+Roe<Contact> ConversationsFacade::AddContactFromCardFields(const ChatContactCardFields& card) {
+  if (!hub_.IsInitialized()) {
+    return Error("Messaging not ready");
+  }
+  return hub_.ContactCards().Add(card, util::NowUnixMs());
+}
+
+Roe<std::string> ConversationsFacade::CheckContactCard(const ChatContactCardFields& card) {
+  return ContactCardExchange::Check(card, util::NowUnixMs());
+}
+
+void ConversationsFacade::RefreshContactCard(const std::string& contact_id, std::function<void(bool kept)> done) {
+  auto contact = hub_.IsInitialized() ? GetContact(contact_id) : Roe<std::optional<Contact>>(std::optional<Contact>());
+  if (!contact || !*contact) {
+    done(false);
+    return;
+  }
+  hub_.ContactCards().RefreshIfMissing(**contact, std::move(done));
+}
+
 Roe<ThreadMessage> ConversationsFacade::SendReaction(const std::string& thread_id, const std::string& target_message_id,
                                                      const std::string& emoji) {
   return hub_.MeshMessaging().SendReaction(thread_id, target_message_id, emoji);

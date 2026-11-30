@@ -7,6 +7,7 @@
 #include "feature/account/PeopleSearch.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
+#include "common/Utilities.h"
 
 #include <algorithm>
 #include <memory>
@@ -112,6 +113,9 @@ MessagingContactsPorts MakeMessagingContactsPorts(ConversationsHub& hub) {
           *stored = true;
           added(contact.id); // the page shows the person now; the card may take seconds
         });
+  };
+  ports.add_contact_from_card = [&hub](const ChatContactCardFields& card) -> Roe<Contact> {
+    return hub.ContactCards().Add(card, util::NowUnixMs());
   };
   ports.share_contact = [&hub](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {
     if (auto sent = hub.ShareContact(thread_id, contact_id); !sent) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lib/people/PeerSigningKeyStore.h"
+#include "common/chat/ChatPayloadTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "lib/net/OrgBackendClients.h"
 #include "lib/people/ContactTypes.h"
@@ -72,6 +73,11 @@ struct MessagingContactsPorts {
   std::function<void(const std::string& text, std::function<void(Roe<std::string>)> added,
                      std::function<void(bool keys_known)> card)>
       add_from_locator;
+  /**
+   * Add the person a received contact card names, from the card itself (no directory): checked, its keys kept, the
+   * contact made or found. The page a tapped card opened adds through this.
+   */
+  std::function<Roe<Contact>(const ChatContactCardFields& card)> add_contact_from_card;
   /** Share a contact into a chat as a contact card. */
   std::function<Roe<void>(const std::string& thread_id, const std::string& contact_id)> share_contact;
   /** B236: the chat sends nothing for now (the recipient has not added us; ConversationsFacade::ChatSendHeld). */
