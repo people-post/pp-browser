@@ -185,7 +185,18 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         requester falls back to the server) — it needs a lookup by content hash; the in-memory store's
         `FindGroupThread` scans the threads instead of taking the group's target first, as SQLite's does (tests only).
 - [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
-      broadcast stops linking calls.
+      broadcast stops linking calls. As agreed (Hongwei, 2026-11-30; CR029 "Move 4, as agreed"): a `live` capability
+      above media, below calls and broadcast, no conversation; one shared vocabulary and seat, each product's workflow
+      on top (L001: no class hierarchy). No wire or stored-data change.
+  - [x] 4a, the capability: the media session's shared parts from calls — `common/media` (`pp_live_common`: the
+        leg's health and wire names, the relay stream id, the media sessions' owner) and `MediaKeyWrap`
+        (`pp_lib_live`); broadcast links live, not calls (its edges to calls, the conversation and pricing: 0); the
+        wire values pinned by tests (the relay stream id, the key wrap's AAD, the call frames' seal contexts).
+  - [ ] 4b, the media legs: `domain/call_media` and calls' leg files to live (and the headless `call_media` link).
+  - [ ] 4c, the pure session logic to `lib/live`.
+  - [ ] 4d, the session's roles (`LiveSession`: publishers and subscribers) and its attach helper.
+  - [ ] Follow-ups: the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about 8000 lines)
+        behind new ports — its own design, not part of move 4.
 - [x] **Move 5, calls resolve their conversation through the conversation layer** (no wire change): with 3e
       (`ILiveSessionConversation`, `CallStackDeps::conversation`).
 - [ ] **Move 6, a `publication` capability:** the author feed, announcements scoped to the account, audience replies;

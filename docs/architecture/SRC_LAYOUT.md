@@ -81,8 +81,9 @@ every capability, and a capability's DTOs under `common/<capability>/` belong to
 
 ```
 base (common, foundation) ─► people ─┬─► net ─────┬─► delivery ─► pricing ─► conversation ─┬─► messaging (+ social, media)
-                                     └─► social ──┘                                       └─► calls ─► broadcast (+ media)
-base ─► media (devices, codecs, the engine)
+                                     └─► social ──┘     │                                 └─► calls (+ live)
+                                                        └─► broadcast (+ live)
+base ─► media (devices, codecs, the engine) ─► live (the media session calls and broadcast share; + people, net)
                              people, net ─► node, relay     app (shell, GUI, AI): anything
 product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node): people, net, node, product
                                                             (and the node services: ledger;
@@ -100,9 +101,10 @@ product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node
 | conversation | `common/thread`, `lib/conversation`, `feature/conversation` — the thread model and its store ports (`Thread`, `IThreadCatalog`, `IThreadTranscript`, `IThreadMemory`, `IThreadSync`, `IThreadStore`; the SQLite ones the app's) and its store in memory; the groups' membership (rosters, invites, links, roles, the member check) and its workflows; the thread-bound keys (a chat's PSK, a public chat's device lock, the epoch bump; `IThreadKeyState`) and admission (who gets a relay grant, the stranger hold); the receive's thread steps (a direct or group copy taken into its thread: `ThreadReceivePipeline`, with the app's row steps through `IInboundRowSteps`); a live session's conversation (its thread, a group's members and standing: the port `ILiveSessionConversation`, which calls take, and `LiveSessionConversation`); a peer-direct request's chat (`PeerDirectRequestChat`: the signer's thread, the attachments we sent in it); above delivery and pricing, below messaging and calls (CR029 move 3) |
 | account | `lib/account`, `feature/account` — the identity and account workflows over people's data that need net and delivery: the account locker, contact refresh, card exchange, profile icons, people search, the account-card locator; below messaging (CR029 move 2c) |
 | media | `lib/media`, `common/media_engine` — devices (`MediaDeviceArbiter`), hardware codecs, the media engine (`MediaEngine`) every realtime feature runs on (CR023 step 2) |
+| live | `common/media`, `lib/live` — the live plane's media session calls and broadcast share, one vocabulary and seat with each product's workflow on top (no base class, media-client-layers L001): the leg's health and wire names (`CallMediaHealth`, `CallMediaProtocol`), a publisher's relay stream (`PublisherStreamIdForIdentity`), the media sessions' owner (`MediaSessionsOwner`), a media key wrapped for one peer (`MediaKeyWrap`); above media, below calls and broadcast, never the conversation (CR029 move 4) |
 | messaging | `lib/messaging`, `lib/voice`, `domain/attachments`, `feature/conversations` — chat: stores, inbox, a group's chat (its copies, mentions), attachments, history, the hub; voice messages |
-| calls | `lib/calls`, `lib/call_audio`, `common/media`, `domain/call_media`, `feature/calls` |
-| broadcast | `lib/broadcast`, `feature/broadcast` |
+| calls | `lib/calls`, `lib/call_audio`, `domain/call_media`, `feature/calls` |
+| broadcast | `lib/broadcast`, `feature/broadcast` — on the live session, not on calls (CR029 move 4) |
 | node | `domain/node` |
 | relay | `domain/relay` — the message relay, an add-on only pp-node-plus links (node-relay NR001) |
 | ledger | `domain/ledger` — pp-node's ledger role, a node service both pp-node presets link (CR027) |
@@ -129,8 +131,8 @@ Every capability has its folder (the paths in the table above, under `capabiliti
 `platform`, `data`: the build's identity, backends, paths, profiles; CR028). `src/` keeps the desktop's own product
 base (`foundation/data`, `platform`, `i18n`, `product` — its config, platform hooks, catalogs, the product's name) and the app (`app`, `gui`, `common/ui`, `lib/ui`, `lib/ai`,
 `lib/storage`, `lib/scan`, the app's `feature/` modules). The
-`common/` parts of people, delivery, the conversation and calls build as `pp_people_common`, `pp_delivery_common`,
-`pp_conversation_common` and `pp_calls_common`,
+`common/` parts of people, delivery, the conversation and live build as `pp_people_common`, `pp_delivery_common`,
+`pp_conversation_common` and `pp_live_common`,
 media's (headers only) as `pp_media_common`; `lib/media` links SDL3 and Opus itself, so a split of media carries those.
 
 - `capabilities/<name>/src/` mirrors `src/`, so include paths do not change. The folder's `CMakeLists.txt`
@@ -323,7 +325,7 @@ Cross-controller wiring (tool registration, tab ticks) lives in `src/app/`. Sett
 | `pp_foundation_*` | foundation modules under `src/foundation/` |
 | `pp_foundation` | foundation aggregate (`INTERFACE`) |
 | `pp_lib_*` | lib peers under `src/lib/` (or a capability folder's `src/lib/`) |
-| `pp_<capability>_common` | a capability folder's `common/` sources (`pp_people_common`, `pp_delivery_common`, `pp_calls_common`) |
+| `pp_<capability>_common` | a capability folder's `common/` sources (`pp_people_common`, `pp_delivery_common`, `pp_live_common`) |
 | `pp_lib` | lib aggregate (`INTERFACE` in [`lib/CMakeLists.txt`](../../src/lib/CMakeLists.txt); peers for this build) |
 | `pp_amp_l1` / `pp_amp_l2` / `pp_amp_l3` / `pp_amp_link` | Amp (FetchContent pp-cpp-amp) |
 | `pp_base` | convenience product stack (`INTERFACE` = foundation + Amp + `pp_lib`) |

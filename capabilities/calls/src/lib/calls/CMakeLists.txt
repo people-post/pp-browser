@@ -2,7 +2,6 @@
 # logic. Messaging carries call control without knowing it (docs/architecture/CALLS.md).
 pp_browser_add_lib_library(pp_lib_calls
   SOURCES
-    MediaKeyWrap.cpp
     CallControlCodec.cpp
     CallControlGate.cpp
     CallControlFamily.cpp
@@ -33,7 +32,7 @@ pp_browser_add_lib_library(pp_lib_calls
     PeerCapsLogic.cpp
     SoftMigrateLogic.cpp
   PUBLIC_LIBS
-    pp_calls_common
+    pp_live_common
     pp_media_common
     pp_delivery_common
     pp_conversation_common

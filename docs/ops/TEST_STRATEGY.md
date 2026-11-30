@@ -339,7 +339,7 @@ Every app-lab scenario is declared with its tags in `SCENARIOS` ([`pp_app_lab.py
 | GUI and AI: `src/gui/`, `src/lib/ui/`, `src/common/ui/`, `src/lib/ai/`, `src/feature/ai/`, `src/lib/scan/`, `assets/` | none |
 | other platforms, tooling, CI: `android/`, `ios/`, `packaging/ios/`, `packaging/macos/`, other `scripts/`, other `.github/` | none |
 | `capabilities/base/`, `cmake/`, `CMakeLists.txt`, `src/CMakeLists.txt`, `third_party/` (the base, the build, the pinned pp-cpp-*) | all |
-| `capabilities/<x>/` | x and the capabilities above it, as CI's capability filters (`build.yml` `changes`): `calls` → calls, broadcast; `media` → media, messaging, calls, broadcast; `people` → all but media |
+| `capabilities/<x>/` | x and the capabilities above it, as CI's capability filters (`build.yml` `changes`): `calls` → calls; `live` → live, calls, broadcast; `media` → media, live, messaging, calls, broadcast; `people` → all but media |
 | the app stack the probe runs: `src/feature/`, `src/foundation/`, `src/lib/storage/`, `src/domain/`, `src/app/Bootstrap.*` | all |
 | `apps/node/`, `packaging/pp-node/Dockerfile`, its `config.json.example` (the seeds) | `node` |
 | `packaging/pp-node/Dockerfile.hard-*`, `hard-gw-*` (the NAT gateways) | `mesh` |

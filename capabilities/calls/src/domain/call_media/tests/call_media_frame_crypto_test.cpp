@@ -25,6 +25,15 @@ mesh::MediaDataFrame Sealed(const std::string& context, uint16_t channel = mesh:
   return f;
 }
 
+// The seal contexts are wire values, pinned byte for byte: a frame sealed by one release opens in the next only if
+// they stay (CR029 move 4: no wire change). Broadcast's (`broadcast-media|…`) is pinned in broadcast's tests.
+TEST(CallMediaFrameCryptoTest, TheSealContextsArePinned) {
+  EXPECT_EQ(CallMediaDirectContext("call:1"), "call-media|call:1");
+  EXPECT_EQ(CallMediaSfuContext("call:1"), "call-media-sfu|call:1");
+  EXPECT_EQ(CallMediaDirectContext(""), "call-media|");
+  EXPECT_EQ(CallMediaSfuContext(""), "call-media-sfu|");
+}
+
 // A029 H2: one frame for every path; the context keeps a frame to the feature, path and session it was sealed for.
 TEST(CallMediaFrameCryptoTest, AFrameOpensOnlyUnderItsOwnPathAndCall) {
   const auto sfu = Sealed(CallMediaSfuContext("call:1"));
