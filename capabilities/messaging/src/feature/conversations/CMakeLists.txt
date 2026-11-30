@@ -18,8 +18,6 @@ pp_browser_add_feature_library(pp_feature_conversations
     StrangerHold.cpp
     PeerTransports.cpp
     AmpChatHistoryTransport.cpp
-    MeshConnectivityWiring.cpp
-    MeshNetworkReaction.cpp
     RelayGrantPeers.cpp
     ProfileData.cpp
     SessionRuntimes.cpp

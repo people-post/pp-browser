@@ -4,7 +4,7 @@
 #include "common/MeshConfig.h"
 #include "common/Module.h"
 #include "common/NetworkChange.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 #include "feature/product/ProductMesh.h"
 #include "feature/product/SessionParticipant.h"
 #include "mesh/dht/DhtTypes.h"

@@ -14,7 +14,6 @@
 #include "lib/messaging/EditMessage.h"
 #include "foundation/runtime/AppRuntimeMeshExecutors.h"
 
-#include "feature/conversations/MeshConnectivityWiring.h"
 #include "common/ProtocolIds.h"
 #include "lib/pricing/PaymentPromiseLifecycle.h"
 #include "lib/pricing/PaymentPromiseAvoid.h"

@@ -26,7 +26,6 @@
 #include "feature/account/PeopleSearch.h"
 #include "domain/peers/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
 #include "feature/conversations/PeerDisplaySources.h"
 #include "lib/people/PeerKemKeyStore.h"
 #include "lib/messaging/IGroupRosterStore.h"

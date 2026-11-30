@@ -1,4 +1,4 @@
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 
 #include "lib/people/ContactsStore.h"
 #include "lib/people/MeshHopPolicy.h"

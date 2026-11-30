@@ -1,7 +1,7 @@
 #pragma once
 
 #include "feature/conversations/HubMeshOwner.h"
-#include "feature/conversations/MeshConnectivityWiring.h"
+#include "feature/product/MeshConnectivityWiring.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/LastGoodRelayStore.h"
 #include "lib/people/MeshNodeReputation.h"

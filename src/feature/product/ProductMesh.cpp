@@ -3,7 +3,7 @@
 #include "foundation/product/AppVersion.h"
 
 #include "domain/node/NodeMeshServices.h"
-#include "feature/conversations/MeshNetworkReaction.h"
+#include "feature/product/MeshNetworkReaction.h"
 #include "foundation/data/MeshRole.h"
 #include "foundation/runtime/AppRuntimeMeshExecutors.h"
 #include "common/Logger.h"
