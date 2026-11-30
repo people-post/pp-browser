@@ -1,7 +1,7 @@
 #pragma once
 
 #include "foundation/crypto/CryptoTypes.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 #include "common/Error.h"
 

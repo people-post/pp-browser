@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/ThreadChannel.h"
 
 #include <cstdint>
 #include <string>

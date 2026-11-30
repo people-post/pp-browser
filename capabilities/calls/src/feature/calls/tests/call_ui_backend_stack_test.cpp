@@ -6,7 +6,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "foundation/crypto/CryptoConstants.h"
@@ -168,7 +168,7 @@ protected:
     std::filesystem::remove_all(data_dir_);
     std::filesystem::create_directories(data_dir_);
 
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     contacts_ = std::make_unique<ContactsStore>(data_dir_.string());
     identity_ = std::make_unique<IdentityStore>(data_dir_.string(), "stack-test");
@@ -306,7 +306,7 @@ protected:
   // First: the call stack unbinds its family here on teardown.
   SystemControlRegistry controls_;
   std::filesystem::path data_dir_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<ContactsStore> contacts_;
   std::unique_ptr<IdentityStore> identity_;
   // Outlive stack_ (declared first; connectivity before the relay built on it).

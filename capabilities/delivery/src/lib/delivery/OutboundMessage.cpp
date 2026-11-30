@@ -51,7 +51,7 @@ ThreadMessage NewOutboundMessage(const std::string& thread_id, const std::string
   return message;
 }
 
-Roe<void> CheckAnnotationCap(const IThreadStore& store, const std::string& thread_id, const ThreadMessage& message) {
+Roe<void> CheckAnnotationCap(const IMessageRows& store, const std::string& thread_id, const ThreadMessage& message) {
   if (message.content_type != ChatContentType::Annotation) {
     return {};
   }
@@ -73,7 +73,7 @@ Roe<void> CheckAnnotationCap(const IThreadStore& store, const std::string& threa
   return {};
 }
 
-Roe<bool> AnnotationCapReached(const IThreadStore& store, const std::string& thread_id, const std::string& target_id) {
+Roe<bool> AnnotationCapReached(const IMessageRows& store, const std::string& thread_id, const std::string& target_id) {
   auto rows = store.CountAnnotationsForTarget(thread_id, target_id); // every annotation row: cheap, no decrypt
   if (!rows) {
     return rows.error();
@@ -95,12 +95,12 @@ Roe<bool> AnnotationCapReached(const IThreadStore& store, const std::string& thr
   return static_cast<size_t>(counted) >= kMaxAnnotationsPerTarget;
 }
 
-Roe<ThreadMessage> AppendOutboundMessage(IThreadStore& store, ThreadMessage message) {
-  auto sender_seq = store.AllocateSenderSeq(message.thread_id);
+Roe<ThreadMessage> AppendOutboundMessage(IChatTargets& targets, IMessageRows& store, ThreadMessage message) {
+  auto sender_seq = targets.AllocateSenderSeq(message.thread_id);
   if (!sender_seq) {
     return sender_seq.error();
   }
-  auto session_epoch = store.GetChatTargetSessionEpoch(message.thread_id);
+  auto session_epoch = targets.GetChatTargetSessionEpoch(message.thread_id);
   if (!session_epoch) {
     return session_epoch.error();
   }
@@ -138,9 +138,10 @@ struct SendKey {
   std::optional<std::string> key_init_b64;
 };
 
-Roe<SendKey> ResolveSendKey(const ThreadMessage& message, const Thread& thread, const SendRelayOptions& options,
-                            IPeerSessionStore& psk_store, const PeerKemPublicFn& peer_kem) {
-  const PeerSessionKey target = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+Roe<SendKey> ResolveSendKey(const ThreadMessage& message, const DirectChatTarget& thread_target,
+                            const SendRelayOptions& options, IPeerSessionStore& psk_store,
+                            const PeerKemPublicFn& peer_kem) {
+  const PeerSessionKey target = E2eRelayPayloadCodec::ChatTargetFromThread(thread_target);
   const uint32_t epoch = *message.session_epoch;
   const bool rotating = options.key_init_b64 && !options.key_init_b64->empty();
   auto stored = psk_store.ResolveMasterPskForEpoch(target, epoch);
@@ -151,7 +152,7 @@ Roe<SendKey> ResolveSendKey(const ThreadMessage& message, const Thread& thread, 
     if (rotating) {
       return Error("psk_rotate requires the current encryption key");
     }
-    if (thread.channel != ThreadChannel::E2ePublic) {
+    if (thread_target.channel != ThreadChannel::E2ePublic) {
       return Error("PSK not configured for this chat");
     }
     auto peer_public = peer_kem(target);
@@ -173,7 +174,7 @@ Roe<SendKey> ResolveSendKey(const ThreadMessage& message, const Thread& thread, 
   SendKey key{std::move(*decoded), std::nullopt};
   if (rotating) {
     key.key_init_b64 = options.key_init_b64;
-  } else if (thread.channel == ThreadChannel::E2ePublic) {
+  } else if (thread_target.channel == ThreadChannel::E2ePublic) {
     // A session we opened that the peer has not been heard under yet: keep announcing it.
     if (auto record = psk_store.Load(target); record && record->has_value() && (*record)->session_epoch == epoch) {
       key.key_init_b64 = (*record)->auto_key_init_pending;
@@ -218,10 +219,10 @@ Roe<SealedPayload> EncryptNumbered(const ThreadMessage& message, const CryptoCha
 
 } // namespace
 
-Roe<SealedPayload> SealDirectPayload(const ThreadMessage& message, const Thread& thread,
+Roe<SealedPayload> SealDirectPayload(const ThreadMessage& message, const DirectChatTarget& thread_target,
                                      const std::string& sender_account_id, const SendRelayOptions& options,
                                      IPeerSessionStore& psk_store, const PeerKemPublicFn& peer_kem) {
-  if (!E2eRelayPayloadCodec::RequiresEncryption(thread.channel)) {
+  if (!E2eRelayPayloadCodec::RequiresEncryption(thread_target.channel)) {
     auto plaintext = RelayWirePayload::EncodePlaintextText(message.text);
     if (!plaintext) {
       return plaintext.error();
@@ -231,12 +232,12 @@ Roe<SealedPayload> SealDirectPayload(const ThreadMessage& message, const Thread&
   if (!message.sender_seq || !message.session_epoch) {
     return Error("Outbound message not numbered");
   }
-  auto key = ResolveSendKey(message, thread, options, psk_store, peer_kem);
+  auto key = ResolveSendKey(message, thread_target, options, psk_store, peer_kem);
   if (!key) {
     return key.error();
   }
-  return EncryptNumbered(message, E2eRelayPayloadCodec::ChannelFromThread(thread.channel), sender_account_id,
-                         thread.peer_identity_value, options, key->master_psk, key->key_init_b64);
+  return EncryptNumbered(message, E2eRelayPayloadCodec::ChannelFromThread(thread_target.channel), sender_account_id,
+                         thread_target.peer_identity_value, options, key->master_psk, key->key_init_b64);
 }
 
 Roe<PairCopy> SealPairCopy(const ThreadMessage& message, const std::string& sender_account_id,

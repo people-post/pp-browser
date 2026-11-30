@@ -2,7 +2,7 @@
 
 #include "lib/delivery/RelayClients.h"
 #include "common/directory/DirectoryJson.h"
-#include "common/thread/ChatBlobTypes.h"
+#include "common/chat/ChatBlobTypes.h"
 #include "lib/content/CasLibrary.h"
 #include "lib/net/OrgBackendClients.h"
 #include "foundation/crypto/CryptoUtil.h"

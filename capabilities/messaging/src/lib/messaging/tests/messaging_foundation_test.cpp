@@ -3,6 +3,7 @@
 #include "lib/messaging/PlainTextLinks.h"
 #include "lib/messaging/QuoteReply.h"
 #include "common/chat/MessagingJson.h"
+#include "common/thread/ThreadJson.h"
 #include "common/directory/DirectoryJson.h"
 #include "common/directory/PeopleDiscoveryBlocks.h"
 #include "lib/delivery/RelayWirePayload.h"

@@ -47,10 +47,10 @@ pp_browser_add_lib_library(pp_lib_delivery
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)
-  # Mock relay and peer-history clients and an in-memory thread store: test binaries only, never linked into the app.
+  # Mock relay and peer-history clients and delivery's stores in memory: test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_delivery_testing
     SOURCES
-      testing/InMemoryDeliveryStore.cpp
+      testing/InMemoryDeliveryStores.cpp
       testing/MockRelayClients.cpp
     PUBLIC_LIBS
       pp_lib_delivery)

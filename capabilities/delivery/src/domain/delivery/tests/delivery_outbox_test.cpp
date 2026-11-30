@@ -2,7 +2,7 @@
 #include "lib/delivery/RelayClients.h"
 #include "domain/delivery/DeliveryOutbox.h"
 #include "domain/delivery/DeliveryRowMark.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
@@ -747,10 +747,6 @@ class OutboxRowTest : public DeliveryOutboxTest {
 protected:
   void SetUp() override {
     DeliveryOutboxTest::SetUp();
-    DirectChatTarget target{.peer_identity_kind = "account", .peer_identity_value = "account:bob"};
-    auto thread = store_.FindOrCreateDirectThread(target, "", "Bob");
-    ASSERT_TRUE(thread);
-    thread_id_ = thread->id;
     ThreadMessage row;
     row.id = "m1";
     row.thread_id = thread_id_;
@@ -805,8 +801,8 @@ protected:
     return std::find(states.begin(), states.end(), MessageDelivery::Failed) != states.end();
   }
 
-  InMemoryDeliveryStore store_;
-  std::string thread_id_;
+  InMemoryMessageRows store_;
+  std::string thread_id_ = "thread-bob";
   std::vector<MessageDelivery> states_;
   std::vector<SendFailure> failed_reasons_;
 };

@@ -1,8 +1,7 @@
 #pragma once
 
-#include "common/chat/ChatActionTypes.h"
-#include "common/chat/ChatPayloadTypes.h"
-#include "common/thread/ThreadChannel.h"
+#include "common/chat/MessageRecordTypes.h"
+#include "common/chat/ThreadChannel.h"
 
 #include <cstdint>
 #include <optional>
@@ -11,26 +10,9 @@
 
 namespace pbr {
 
-inline constexpr const char* kLocalSelfContactId = "local:self";
 inline constexpr const char* kAiAssistantContactId = "ai:assistant";
 
 enum class ThreadKind { Ai, Direct, Group };
-
-enum class MessageDelivery { Local, Pending, Relayed, Failed };
-
-/** How a message reached this device (D051). */
-enum class MessageTransport { Local, Relay, Direct };
-
-struct DirectChatTarget {
-  std::string peer_identity_kind;
-  std::string peer_identity_value;
-  ThreadChannel channel = ThreadChannel::E2e;
-
-  bool operator==(const DirectChatTarget& other) const {
-    return peer_identity_kind == other.peer_identity_kind && peer_identity_value == other.peer_identity_value &&
-           channel == other.channel;
-  }
-};
 
 struct Thread {
   std::string id;
@@ -56,44 +38,14 @@ struct Thread {
   bool listed = true;
 };
 
-struct ThreadMessage {
-  std::string id;
-  std::string thread_id;
-  std::string sender_contact_id;
-  int64_t display_order = 0;
-  ChatContentType content_type = ChatContentType::Text;
-  std::string text;
-  /** Denormalized JSON tail for rich payload types (post-v4). */
-  std::string payload_json;
-  std::optional<std::string> target_message_id;
-  std::optional<std::string> generation;
-  std::optional<std::string> seq_owner_contact_id;
-  /**
-   * The sending device's PeerId, for a message a peer's device numbered in its device pair with us (M021):
-   * the numbering (seq, epoch) is that device's, apart from its siblings'.
-   */
-  std::optional<std::string> sender_device;
-  std::optional<std::string> ai_invoke_mode;
-  std::optional<std::string> content_rml;
-  std::vector<TranscriptChatAction> chat_actions;
-  /**
-   * JSON snapshot of working-set panel candidates for this assistant reply
-   * (`WorkingSetCandidatesToJson`). Empty when the reply has no panel artifact.
-   */
-  std::optional<std::string> working_set_json;
-  /**
-   * The image sent with this AI question, as JSON `{content_hash (hex), mime, width, height}`
-   * (`AiImageRef` in lib/messaging/AiImageRef.h). The bytes live in the private CAS like a chat attachment;
-   * the thread text keeps only the "[Image] " marker. Local AI threads only, never on the wire.
-   */
-  std::optional<std::string> ai_image_json;
-  int64_t timestamp = 0;
-  MessageDelivery delivery = MessageDelivery::Local;
-  bool relay_visible = true;
-  std::optional<MessageTransport> transport;
-  std::optional<uint64_t> sender_seq;
-  std::optional<uint32_t> session_epoch;
-};
+/** The thread's peer and channel, as delivery keys its session by them (a group's and an AI chat's peer is empty). */
+inline DirectChatTarget DirectChatTargetOf(const Thread& thread) {
+  DirectChatTarget target;
+  target.peer_identity_kind = thread.peer_identity_kind;
+  target.peer_identity_value = thread.peer_identity_value;
+  target.channel = thread.channel;
+  return target;
+}
 
 /**
  * `ThreadMessage::generation` of a message that belongs to an on-device app action (the user's command, the

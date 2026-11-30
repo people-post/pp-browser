@@ -8,7 +8,7 @@
 // overwritten; ending a group voids its pending invites, empties its roster, drops its target and records the
 // sends, in one step; a member's pair numbering restarts at 1 in a newer pair epoch.
 
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/IGroupInviteLinkStore.h"
 #include "lib/messaging/IGroupRosterStore.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
@@ -31,7 +31,7 @@ public:
    * `threads` keeps the groups' send targets (and must outlive this); it takes messaging's rule for group events in
    * a direct chat (they do not move it), as the app's storage does.
    */
-  explicit InMemoryGroupRosterStore(InMemoryDeliveryStore& threads);
+  explicit InMemoryGroupRosterStore(InMemoryConversationStore& threads);
 
   void SetOnChanged(std::function<void(const GroupRosterChange& change)> on_changed) override;
 
@@ -86,7 +86,7 @@ private:
   std::vector<PendingGroupInvite> VoidPendingInvitesLocked(const std::string& group_id) const;
   void NotifyChanged(GroupRosterChange change) const;
 
-  InMemoryDeliveryStore& threads_;
+  InMemoryConversationStore& threads_;
   std::function<void(const GroupRosterChange&)> on_changed_;
   // The SQLite store's methods are const (each opens its own handle); these are its tables.
   mutable std::mutex mutex_;

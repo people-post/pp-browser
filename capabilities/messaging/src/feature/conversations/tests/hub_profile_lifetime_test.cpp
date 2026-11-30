@@ -531,7 +531,7 @@ private:
 
 Roe<ProfileStores> OpenNotedStores(const std::string&, const std::string&) {
   ProfileStores stores;
-  auto threads = std::make_unique<Noted<InMemoryDeliveryStore>>("threads");
+  auto threads = std::make_unique<Noted<InMemoryConversationStore>>("threads");
   stores.peer_sessions = std::make_unique<Noted<InMemoryPeerSessions>>("peer_sessions", *threads);
   stores.rosters = std::make_unique<Noted<InMemoryGroupRosterStore>>("rosters", *threads);
   stores.threads = std::move(threads);

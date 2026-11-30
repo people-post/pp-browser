@@ -11,6 +11,7 @@
 #include "lib/messaging/GroupMembershipCodec.h"
 #include "lib/storage/SqliteGroupRosterStore.h"
 #include "common/chat/MessagingJson.h"
+#include "common/thread/ThreadJson.h"
 #include "common/chat/MessagingLimits.h"
 #include "lib/messaging/SyncStateCodec.h"
 #include "lib/messaging/TranscriptBodyCodec.h"

@@ -4,8 +4,9 @@
 
 #include "common/Error.h"
 #include "common/chat/RelayEnvelope.h"
-#include "common/thread/IThreadStore.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/IChatTargets.h"
+#include "common/chat/IMessageRows.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "foundation/crypto/CryptoTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 
@@ -35,17 +36,20 @@ ThreadMessage NewOutboundMessage(const std::string& thread_id, const std::string
                                  std::string id, int64_t now_ms);
 
 /** The per-target reaction cap; never stops a delete. */
-Roe<void> CheckAnnotationCap(const IThreadStore& store, const std::string& thread_id, const ThreadMessage& message);
+Roe<void> CheckAnnotationCap(const IMessageRows& store, const std::string& thread_id, const ThreadMessage& message);
 
 /**
  * Whether `target_id` already carries kMaxAnnotationsPerTarget annotations the cap counts: reactions (and types this
  * build does not know), never deletes or edits. CountAnnotationsForTarget, which counts every annotation row, stays as
  * it is (the "anything aimed at it?" check on ingest).
  */
-Roe<bool> AnnotationCapReached(const IThreadStore& store, const std::string& thread_id, const std::string& target_id);
+Roe<bool> AnnotationCapReached(const IMessageRows& store, const std::string& thread_id, const std::string& target_id);
 
-/** Number `message` on its thread (sender seq, session epoch), check the reaction cap and append it. */
-Roe<ThreadMessage> AppendOutboundMessage(IThreadStore& store, ThreadMessage message);
+/**
+ * Number `message` on its thread's chat target (sender seq, session epoch), check the reaction cap and append it to
+ * `store` (the app's thread store is both).
+ */
+Roe<ThreadMessage> AppendOutboundMessage(IChatTargets& targets, IMessageRows& store, ThreadMessage message);
 
 // --- A direct send ------------------------------------------------------------------------------------
 
@@ -78,7 +82,7 @@ struct SealedPayload {
  * send until the peer is heard under it; plaintext channels encode. `options.key_init_b64` (a key
  * rotation) requires the current key and is carried as given.
  */
-Roe<SealedPayload> SealDirectPayload(const ThreadMessage& message, const Thread& thread,
+Roe<SealedPayload> SealDirectPayload(const ThreadMessage& message, const DirectChatTarget& thread_target,
                                      const std::string& sender_account_id, const SendRelayOptions& options,
                                      IPeerSessionStore& psk_store, const PeerKemPublicFn& peer_kem);
 

@@ -4,7 +4,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/HybridKem.h"
 #include "foundation/crypto/CryptoUtil.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/Utilities.h"
 
 #include <algorithm>
@@ -31,7 +31,7 @@ protected:
     data_dir_ =
         std::filesystem::temp_directory_path() / ("pp_browser_e2e_public_session_logic_" + util::GenerateUuid());
     std::filesystem::remove_all(data_dir_);
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     psk_ = std::make_unique<InMemoryPeerSessions>(*store_);
     ASSERT_TRUE(static_cast<bool>(store_->SetDek(TestDek())));
     ASSERT_TRUE(static_cast<bool>(psk_->SetDek(TestDek())));
@@ -46,7 +46,7 @@ protected:
   }
 
   std::filesystem::path data_dir_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryPeerSessions> psk_;
 };
 

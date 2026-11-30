@@ -4,7 +4,7 @@
 #include "foundation/crypto/TypedBlob.h"
 #include "foundation/crypto/CryptoUtil.h"
 #include "foundation/crypto/HybridKem.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 
 #include <gtest/gtest.h>
 
@@ -42,9 +42,7 @@ public:
 class E2ePublicSessionKeysTest : public ::testing::Test {
 protected:
   void SetUp() override {
-    store_ = std::make_unique<InMemoryDeliveryStore>();
-    psk_ = std::make_unique<InMemoryPeerSessions>(*store_);
-    ASSERT_TRUE(static_cast<bool>(store_->SetDek(TestDek())));
+    psk_ = std::make_unique<InMemoryPeerSessionStore>();
     ASSERT_TRUE(static_cast<bool>(psk_->SetDek(TestDek())));
     auto bob = HybridKem::GenerateKeyPair();
     ASSERT_TRUE(bob);
@@ -55,12 +53,10 @@ protected:
   void TearDown() override {
     keys_.reset();
     psk_.reset();
-    store_.reset();
   }
 
   CountingKemResolver kem_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
-  std::unique_ptr<InMemoryPeerSessions> psk_;
+  std::unique_ptr<InMemoryPeerSessionStore> psk_;
   std::unique_ptr<E2ePublicSessionKeys> keys_;
 };
 

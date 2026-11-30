@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/chat/RelayEnvelope.h"
-#include "common/thread/ThreadRecordTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "foundation/crypto/CryptoTypes.h"
 #include "common/Error.h"
 

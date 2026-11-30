@@ -10,7 +10,7 @@
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/EditMessage.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/chat/RelayStreamKey.h"
@@ -43,7 +43,7 @@ struct Device {
     root = std::filesystem::temp_directory_path() / ("pp_outbound_" + tag + "_" + util::GenerateUuid());
     std::filesystem::create_directories(root);
     keys = test::TestAccount::Make();
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     EXPECT_TRUE(store->SetDek(TestDek(seed)) && store->ListThreads());
     roster = std::make_unique<InMemoryGroupRosterStore>(*store);
     psk = std::make_unique<InMemoryPeerSessions>(*store);
@@ -80,11 +80,11 @@ struct Device {
   Roe<RelayEnvelope> Send(const Thread& thread, const Device& peer, const std::string& text,
                           const SendRelayOptions& options = {}) {
     auto appended = AppendOutboundMessage(
-        *store, NewOutboundMessage(thread.id, text, options, util::GenerateUuid(), util::NowUnixMs()));
+        *store, *store, NewOutboundMessage(thread.id, text, options, util::GenerateUuid(), util::NowUnixMs()));
     if (!appended) {
       return appended.error();
     }
-    auto sealed = SealDirectPayload(*appended, thread, keys.account_id, options, *psk,
+    auto sealed = SealDirectPayload(*appended, DirectChatTargetOf(thread), keys.account_id, options, *psk,
                                     [&peer](const PeerSessionKey&) -> Roe<ByteVector> { return peer.keys.kem_public; });
     if (!sealed) {
       return sealed.error();
@@ -101,7 +101,7 @@ struct Device {
   test::TestAccount keys;
   /** The peers' cards this device keeps. */
   std::map<std::string, AccountCard> cards;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<InMemoryGroupRosterStore> roster;
   std::unique_ptr<InMemoryPeerSessions> psk;
   std::unique_ptr<RelayReceivePipeline> pipeline;
@@ -174,19 +174,22 @@ TEST_F(OutboundMessageTest, TheRowAndTheReactionCap) {
   EXPECT_EQ(row.timestamp, 42);
 
   for (size_t i = 0; i < kMaxAnnotationsPerTarget; ++i) {
-    ASSERT_TRUE(
-        AppendOutboundMessage(*alice_->store, NewOutboundMessage(thread.id, "👍", options, util::GenerateUuid(), 1)));
+    ASSERT_TRUE(AppendOutboundMessage(*alice_->store, *alice_->store,
+                                      NewOutboundMessage(thread.id, "👍", options, util::GenerateUuid(), 1)));
   }
-  auto over = AppendOutboundMessage(*alice_->store, NewOutboundMessage(thread.id, "👍", options, "over", 1));
+  auto over =
+      AppendOutboundMessage(*alice_->store, *alice_->store, NewOutboundMessage(thread.id, "👍", options, "over", 1));
   ASSERT_FALSE(over);
   EXPECT_EQ(over.error().message, "Too many reactions on this message");
 
   SendRelayOptions retract = options;
   retract.payload_json = BuildReactionPayloadJson(kAnnotationTypeRetract, "msg-1", "");
-  EXPECT_TRUE(AppendOutboundMessage(*alice_->store, NewOutboundMessage(thread.id, "", retract, "del", 1)))
+  EXPECT_TRUE(
+      AppendOutboundMessage(*alice_->store, *alice_->store, NewOutboundMessage(thread.id, "", retract, "del", 1)))
       << "the cap never stops a delete";
-  EXPECT_TRUE(AppendOutboundMessage(
-      *alice_->store, NewOutboundMessage(thread.id, "x", EditSendOptions("msg-1", "x", "ed", 7), "id", 1)))
+  EXPECT_TRUE(
+      AppendOutboundMessage(*alice_->store, *alice_->store,
+                            NewOutboundMessage(thread.id, "x", EditSendOptions("msg-1", "x", "ed", 7), "id", 1)))
       << "nor an edit";
 }
 

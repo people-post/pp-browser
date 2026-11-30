@@ -37,6 +37,8 @@ struct SeqRangeQuery {
   bool ascending = true;
 };
 
-PeerSyncState DefaultPeerSyncState();
+inline PeerSyncState DefaultPeerSyncState() {
+  return PeerSyncState{};
+}
 
 } // namespace pbr

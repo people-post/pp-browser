@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 #include <functional>
 #include <string>

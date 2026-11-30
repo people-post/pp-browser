@@ -1,7 +1,7 @@
 // The PP助手 page's swipe menu on an AI conversation: Rename keeps the user's own name (it survives a restart and an
 // empty name goes back to the automatic one), Delete takes the thread and its memory with it, Pin is stored.
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/net/testing/MockOrgBackendClients.h"
 #include "lib/people/ContactsStore.h"
 #include "domain/peers/DirectoryShadowCache.h"
@@ -29,7 +29,7 @@ struct AiInboxEnv {
   AiInboxEnv() {
     data_dir = std::filesystem::temp_directory_path() / "pp_browser_inbox_ai_thread";
     std::filesystem::remove_all(data_dir);
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     if (!store->SetDek(TestDek())) {
       throw std::runtime_error("Failed to set test DEK");
     }
@@ -66,7 +66,7 @@ struct AiInboxEnv {
 
   std::filesystem::path data_dir;
   MockDirectoryClient directory;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<ContactsStore> contacts;
   std::unique_ptr<DirectoryShadowCache> shadows;
   std::unique_ptr<PeerDisplayResolver> labels;

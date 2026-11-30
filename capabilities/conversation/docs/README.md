@@ -1,0 +1,59 @@
+# conversation — capability docs
+
+The audience layer messaging and calls share ([CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
+move 3): the conversation a message or a call belongs to, its timeline and, in later steps, its members, its keys and
+who may enter it. Step 3a brought the thread model and its store ports: the thread (`Thread`, `ThreadKind`), the
+catalog (`IThreadCatalog`: a direct thread per communicating identity and channel, a group's thread), the transcript
+(`IThreadTranscript`: the rows, their pages and context, removed ids), the thread's memory (`IThreadMemory`,
+`ConversationSummary`), its sync (`IThreadSync`: the peer's numbering and receive state, the epoch moves, the durable
+outbox) and the full seam (`IThreadStore`); Thread's JSON (`ThreadJson`) and the integrity check on the sync state
+(`E2eIntegrityUtil`). The app's storage implements the ports in SQLite
+([CR024](../../../projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database));
+the conversation keeps a store in memory for tests (`InMemoryConversationStore`: the threads and the peer sessions over
+shared rows, as SQLite's `chat_targets` keeps a direct thread and its account-level session on one row).
+
+The chat-storage decisions it carries: a direct thread per communicating identity and channel
+([D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
+[D079](../../../projects/chat-storage-and-memory/DECISIONS.md#d079--local-contact-vs-communicating-identity-identity-keyed-chattargetkey)),
+thread ids local to each device, the wire routing by the peer's session
+([D056](../../../projects/chat-storage-and-memory/DECISIONS.md#d056--local-thread_id-wire-routes-via-chattargetkey)),
+the chat tiers ([D089](../../../projects/chat-storage-and-memory/DECISIONS.md#d089--three-chat-tiers-both-direct-tiers-e2e-e021):
+the tier itself, `ThreadChannel`, is a wire value and delivery's), and the durable outbox kept from the thread store
+([D017](../../../projects/chat-storage-and-memory/DECISIONS.md#d017--durable-outbox-from-thread-store)).
+
+**Paths** (under this folder; includes read as before, e.g. `"common/thread/…"`): [`src/common/thread/`](../src/common/thread/)
+(`pp_conversation_common`), [`src/lib/conversation/`](../src/lib/conversation/) (its store in memory,
+`pp_lib_conversation_testing`, tests only). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders';
+its tests carry the CTest label `capability:conversation`.
+
+**Below it:** delivery, pricing, content, net, people and the base ([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
+[SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)). Delivery
+keeps what it carries and puts on the wire — the message row (`ThreadMessage`, its delivery state and transport), a
+direct chat's target (`DirectChatTarget`), the tiers, the peer-direct history and blob requests, the receive
+watermarks (`common/chat/`) — and keeps the pairwise sessions, device pairs included (multi-device
+[M024](../../../projects/multi-device-account/DECISIONS.md#m024--the-control-lane-goes-per-device-a-calls-media-key-rides-the-copy): the control lane uses them). It reaches the threads
+through two narrow ports of its own that the conversation's ports extend: `IMessageRows` (a send's row, its outcome's
+mark, the reaction cap; `IThreadTranscript` extends it) and `IChatTargets` (a thread's peer and channel, a send's
+numbering, the session epoch kept in step with the key; `IThreadSync` extends it, `IThreadStore` answers the peer and
+channel from its catalog). Messaging and calls build on it (broadcast through calls); it uses no messaging, calls or
+account.
+
+**Not here yet** (CR029 move 3's next steps): membership — groups' rosters, invites, permissions, standing — (3b,
+messaging's); thread-bound key state — `PskSessionCoordinator`, `PublicPskLockCoordinator`, key epochs, stranger hold —
+and admission (3c, delivery's and messaging's, pricing's); the receive pipeline's conversation steps (3d, messaging's
+`RelayReceivePipeline`, delivery's `E2eIngestClassifier`); calls' thread resolution and peer-direct blob
+authorization (3e). History sync (D058, D060) stays messaging's for now.
+
+## Docs about it
+
+- Projects: [chat-storage-and-memory](../../../projects/chat-storage-and-memory/), [capability-repos](../../../projects/capability-repos/)
+- Decisions: [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 3: its own capability),
+  [CR020](../../../projects/capability-repos/DECISIONS.md#cr020--secure-delivery-below-messaging-and-realtime) (delivery below it, amended by move 3),
+  [CR024](../../../projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database) (ports here, SQL in the app; peer sessions and threads share rows);
+  chat storage [D004](../../../projects/chat-storage-and-memory/DECISIONS.md#d004--separate-threads-per-communicating-identity-and-channel),
+  [D017](../../../projects/chat-storage-and-memory/DECISIONS.md#d017--durable-outbox-from-thread-store),
+  [D056](../../../projects/chat-storage-and-memory/DECISIONS.md#d056--local-thread_id-wire-routes-via-chattargetkey),
+  [D079](../../../projects/chat-storage-and-memory/DECISIONS.md#d079--local-contact-vs-communicating-identity-identity-keyed-chattargetkey),
+  [D089](../../../projects/chat-storage-and-memory/DECISIONS.md#d089--three-chat-tiers-both-direct-tiers-e2e-e021)
+
+This folder holds the capability's own docs and leaves with its code when the capability leaves pp-browser ([CR025](../../../projects/capability-repos/DECISIONS.md#cr025--documentation-lives-with-what-it-describes-pp-specs-public-holds-shared-contracts-vectors-and-cross-repo-programs), [CR005](../../../projects/capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)).

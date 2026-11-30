@@ -1,7 +1,7 @@
 // Who a group message's mentions reach (group-chat G015): checked against the local roster on arrival.
 #include "lib/messaging/MentionAlert.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/delivery/TextSpans.h"
 
 #include "common/Utilities.h"
@@ -23,7 +23,7 @@ class MentionAlertTest : public ::testing::Test {
 protected:
   void SetUp() override {
     dir_ = std::filesystem::temp_directory_path() / ("pp_mention_alert_" + util::GenerateUuid());
-    store_ = std::make_unique<InMemoryDeliveryStore>();
+    store_ = std::make_unique<InMemoryConversationStore>();
     ASSERT_TRUE(store_->ListThreads());
     roster_ = std::make_unique<InMemoryGroupRosterStore>(*store_);
     GroupMetadata metadata;
@@ -75,7 +75,7 @@ protected:
   }
 
   std::filesystem::path dir_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
+  std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
 };
 

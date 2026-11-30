@@ -13,7 +13,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
 #include "foundation/crypto/CryptoConstants.h"
@@ -177,7 +177,7 @@ struct StackSide {
   /** The stack binds its call-control family here and unbinds it on teardown: declared first. */
   SystemControlRegistry controls;
   std::filesystem::path data_dir;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<ContactsStore> contacts;
   std::unique_ptr<IdentityStore> identity;
   // Outlive the stack (connectivity first: the relay is built on it).
@@ -224,7 +224,7 @@ inline void BuildStackSide(StackSide& side, const std::string& tag, uint8_t dek_
   std::filesystem::remove_all(side.data_dir);
   std::filesystem::create_directories(side.data_dir);
 
-  side.store = std::make_unique<InMemoryDeliveryStore>();
+  side.store = std::make_unique<InMemoryConversationStore>();
   ASSERT_TRUE(side.store->ListThreads());
   side.contacts = std::make_unique<ContactsStore>(side.data_dir.string());
   side.identity = std::make_unique<IdentityStore>(side.data_dir.string(), tag);

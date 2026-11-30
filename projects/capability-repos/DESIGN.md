@@ -75,10 +75,11 @@ apps:  pp-browser (UI, AI, composition)   pp-node (headless roles)   VPN client 
 | people | base | identity: keys, cards, contacts, devices, the locker format (CR008) |
 | net | base, people | the Brief backend client: registration, directory, blobs, push — deployment-specific (CR008) |
 | social | base, people | posts + the content store; never above messaging (CR009) |
-| delivery | base, people, net | sessions, envelopes and codecs, the control lane, the outbox, the relay's message client, the records they carry and the store ports (CR020) |
+| delivery | base, people, net | sessions, envelopes and codecs, the control lane, the outbox, the relay's message client, the records they carry and the narrow ports it keeps them through (CR020; the threads are the conversation's, CR029 move 3) |
 | pricing | … + delivery | initiation pricing and payment promises, for messages and calls (CR020) |
-| messaging | … + delivery, pricing, social | chat: the stores, inbox, groups, attachments, history, the conversations hub (CR008, CR020) |
-| calls | base, people, net, delivery, pricing | delivery carries call signaling; call history reaches the records through delivery's store port (CR020) |
+| conversation | … + delivery, pricing | the threads and their store ports messaging and calls share (CR029 move 3); later membership, conversation keys, admission |
+| messaging | … + delivery, pricing, conversation, social | chat: the stores, inbox, groups, attachments, history, the conversations hub (CR008, CR020) |
+| calls | base, people, net, delivery, pricing, conversation | delivery carries call signaling; call history reaches the threads through the conversation's ports (CR020, CR029 move 3) |
 | broadcast | … + calls | calls + broadcast are "realtime" (CR003); calls never names broadcast |
 | node | base, people, net | node services and roles; reaches messaging and calls only through ports the app wires |
 | app | anything | pp-browser's shell, GUI, AI (CR007), composition |

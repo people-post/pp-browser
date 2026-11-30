@@ -3,7 +3,7 @@
 #include "common/Error.h"
 #include "common/chat/RelayGrant.h"
 #include "common/chat/SystemControl.h"
-#include "common/thread/ThreadRecordTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 
 #include <cstdint>
 #include <functional>

@@ -6,7 +6,7 @@
 #include "lib/messaging/AttachmentPlaintextMemoryCache.h"
 #include "lib/content/CasStore.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "common/Utilities.h"
 #include "common/chat/MessagingLimits.h"
@@ -102,7 +102,7 @@ TEST(AttachmentFetchWorkflowLocalImageTest, DeleteThreadMediaRemovesCasObjectsAn
   const ByteVector bytes = {0xFF, 0xD8, 0xFF, 0xE0, 9, 8, 7, 6, 5};
   {
     // Windows CI: the store closes before the harness removes the directory.
-    InMemoryDeliveryStore store;
+    InMemoryConversationStore store;
     ASSERT_TRUE(store.SetDek(TestDek()));
     Thread thread;
     thread.id = "thread-ai";

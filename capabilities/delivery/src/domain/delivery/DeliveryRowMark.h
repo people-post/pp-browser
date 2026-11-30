@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/thread/IThreadTranscript.h"
+#include "common/chat/IMessageRows.h"
 #include "domain/delivery/DeliveryOutbox.h"
 
 #include "common/PbrCompat.h"
@@ -25,6 +25,6 @@ struct RowMarkResult {
   bool delivered_now = false;
 };
 
-RowMarkResult ApplyOutcomeToRow(IThreadTranscript& store, const DeliveryOutcome& outcome, bool still_under_way);
+RowMarkResult ApplyOutcomeToRow(IMessageRows& store, const DeliveryOutcome& outcome, bool still_under_way);
 
 } // namespace pbr

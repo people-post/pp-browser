@@ -6,7 +6,7 @@
 // audience.
 
 #include "common/chat/RelayEnvelope.h"
-#include "common/thread/ChatHistoryTypes.h"
+#include "common/chat/ChatHistoryTypes.h"
 
 #include "common/ExtArea.h"
 

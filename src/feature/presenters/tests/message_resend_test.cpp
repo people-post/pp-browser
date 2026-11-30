@@ -12,7 +12,7 @@
 #include "lib/delivery/DeliveryNotice.h"
 #include "lib/delivery/HttpRelayClient.h"
 #include "lib/delivery/RelayClients.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 
 #include <gtest/gtest.h>
 
@@ -76,7 +76,7 @@ protected:
 
   SendMarkTap Tap(const std::string& id) { return DecideSendMarkTap(Facts(id)); }
 
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   Thread thread_ = PublicChat();
   std::optional<int64_t> started_ms_;
 };

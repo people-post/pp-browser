@@ -3,7 +3,7 @@
 #include "feature/calls/CallReads.h"
 
 #include "lib/calls/testing/FailingCallSessionStore.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 
 #include <gtest/gtest.h>
 #include "common/PbrCompat.h"
@@ -35,7 +35,7 @@ protected:
 
   FailingCallSessionStore sessions_;
   FakeAccount account_;
-  InMemoryDeliveryStore threads_;
+  InMemoryConversationStore threads_;
   CallReads reads_{sessions_, account_, threads_, {}, nullptr};
 };
 
