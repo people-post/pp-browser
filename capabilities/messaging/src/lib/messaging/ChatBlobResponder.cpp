@@ -130,8 +130,9 @@ Roe<void> ChatBlobResponder::ServePush(IThreadStore& store, const ChatBlobReques
   if (!hash || hash->size() != kAttachmentContentHashSize) {
     return Error("Invalid attachment content hash");
   }
-  // A changed client can push as fast as it likes: the receiver's own pace and disk limits decide.
-  if (push_gate && !push_gate(request.requester_identity_value, ciphertext.size())) {
+  // A changed client can push as fast as it likes: the receiver's own pace and disk limits decide. Its budget is the
+  // signer's (verified above): the body's requester_identity_value is bound to nobody, so it is never the key.
+  if (push_gate && !push_gate(request.requester_account_id, ciphertext.size())) {
     return Error("Chat-blob push over the receive limits");
   }
 

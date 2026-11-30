@@ -173,7 +173,8 @@ Roe<ChatHistoryResponse> ChatHistoryResponder::Serve(IThreadStore& store, IPeerS
       served.target_message_id = message.id;
       served.payload_json = BuildReactionPayloadJson(kAnnotationTypeRetract, message.id, "");
     }
-    auto envelope = OutboundMessageToEnvelope(served, *thread, request.requester_identity_value, local_account_id,
+    // Addressed to the signer (verified above), never to the body's requester_identity_value, which nothing binds.
+    auto envelope = OutboundMessageToEnvelope(served, *thread, request.requester_account_id, local_account_id,
                                               local_device, psk_store, sign_bytes);
     if (!envelope) {
       if (served.content_type == ChatContentType::Annotation) {

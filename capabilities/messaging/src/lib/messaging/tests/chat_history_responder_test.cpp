@@ -10,6 +10,7 @@
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "lib/delivery/PeerRequestAuth.h"
+#include "common/chat/RelayStreamKey.h"
 #include "lib/people/PeerSigningKeyStore.h"
 #include "common/Utilities.h"
 
@@ -210,6 +211,26 @@ TEST(ChatHistoryResponderTest, ServesOnlyASignedRequestOnItsOwnLink) {
 
   const ChatHistoryRequest old = harness.SignedRequest(util::NowUnixMs() - 2 * PeerRequestAuth::kMaxSkewMs);
   EXPECT_FALSE(harness.Serve(old, old.requester_peer_id)) << "stale";
+}
+
+// The served copies are addressed to the account that signed the request: the body's requester_identity_value is
+// signed, but nothing binds it to the signer, so naming another account there never has us address our chat's copies
+// (signed by this device) to that account's stream.
+TEST(ChatHistoryResponderTest, ServedCopiesAreAddressedToTheAccountThatSigned) {
+  ResponderHarness harness("addressed");
+  harness.SeedOutbound(1, "hello");
+  ChatHistoryRequest request = harness.SignedRequest();
+  request.requester_identity_value = "account:someone-else";
+  ASSERT_TRUE(
+      PeerRequestAuth::Sign(request, harness.requester_account, request.requester_peer_id, util::NowUnixMs(),
+                            [&harness](const std::vector<uint8_t>& bytes) { return harness.requester.Sign(bytes); }));
+
+  auto response = harness.Serve(request, request.requester_peer_id);
+  ASSERT_TRUE(response) << response.error().message;
+  ASSERT_EQ(response->messages.size(), 1u);
+  EXPECT_EQ(response->messages[0].recipient_account_id, harness.requester_account);
+  EXPECT_EQ(response->messages[0].stream_key,
+            BuildCanonicalRelayStreamKey(harness.local.account_id, harness.requester_account, ThreadChannel::E2e, 1));
 }
 
 // ---- Editing a sent message (DEV/PLAN-message-edit.md): what history serves of an edited message ----

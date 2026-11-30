@@ -26,7 +26,8 @@ class IPeerSigningKeyResolver;
 
 /**
  * Receiver-side admission for a direct push: true to keep it. Called after the request is authenticated, with
- * the account that signed it and the ciphertext size; false refuses the push (the sender then uses the server).
+ * the account that signed it (the verified `requester_account_id`, never the body's `requester_identity_value`) and
+ * the ciphertext size; false refuses the push (the sender then uses the server).
  * Empty: every push is admitted.
  */
 using ChatBlobPushGate = std::function<bool(const std::string& sender, uint64_t ciphertext_bytes)>;

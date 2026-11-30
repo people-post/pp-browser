@@ -284,7 +284,7 @@ TEST(ChatBlobResponderTest, ServePushAsksTheGateAndAKeptPushIsOnlyWhatTheGateAdm
   auto refused = ChatBlobResponder::ServePush(harness.store, harness.MakePushRequest(fields), harness.local_relay_id,
                                               harness.profile_data_dir, ciphertext, harness.OnItsLink(), gate);
   ASSERT_FALSE(static_cast<bool>(refused)) << "over the receiver's limits: refused, the sender uses the server";
-  EXPECT_EQ(seen_sender, "account:peer");
+  EXPECT_EQ(seen_sender, harness.requester_account) << "the account that signed the push";
   EXPECT_EQ(seen_bytes, ciphertext.size());
   EXPECT_FALSE(AttachmentPendingCiphertextExists(harness.profile_data_dir, harness.thread.id, fields.content_hash))
       << "a refused push leaves nothing on disk";
@@ -294,6 +294,30 @@ TEST(ChatBlobResponderTest, ServePushAsksTheGateAndAKeptPushIsOnlyWhatTheGateAdm
                                            harness.profile_data_dir, ciphertext, harness.OnItsLink(), gate);
   ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
   EXPECT_TRUE(AttachmentPendingCiphertextExists(harness.profile_data_dir, harness.thread.id, fields.content_hash));
+}
+
+// The gate's per-sender budget is the signer's: the body's requester_identity_value is signed, but nothing binds it to
+// the account that signed, so a participant naming another account there neither dodges its own budget nor spends
+// another's.
+TEST(ChatBlobResponderTest, ThePushGateCountsThePushAgainstTheAccountThatSignedIt) {
+  ChatBlobResponderHarness harness("push-gate-signer");
+  const auto fields = harness.MakeAttachmentFields();
+  const ByteVector ciphertext{'c', 'i', 'p', 'h', 'e', 'r'};
+  std::vector<std::string> charged;
+  const ChatBlobPushGate gate = [&](const std::string& sender, uint64_t /*bytes*/) {
+    charged.push_back(sender);
+    return true;
+  };
+
+  for (const std::string named : {"account:someone-else", "account:another-one"}) {
+    ChatBlobRequest request = harness.MakePushRequest(fields);
+    request.requester_identity_value = named; // rotated by the sender, then signed as it would send it
+    request = harness.Signed(request);
+    auto kept = ChatBlobResponder::ServePush(harness.store, request, harness.local_relay_id, harness.profile_data_dir,
+                                             ciphertext, harness.OnItsLink(), gate);
+    ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+  }
+  EXPECT_EQ(charged, (std::vector<std::string>{harness.requester_account, harness.requester_account}));
 }
 
 TEST(ChatBlobResponderTest, ServePushRejectsPastPerThreadPendingCap) {
