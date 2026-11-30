@@ -10,7 +10,7 @@
 #include "mesh/connectivity/MeshConnectivity.h"
 #include "mesh/media_plane/MeshMediaRelay.h"
 #include "feature/calls/CallDirectPathDeps.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallHopRelayDeps.h"

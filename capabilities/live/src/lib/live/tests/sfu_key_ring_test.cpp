@@ -1,6 +1,6 @@
 // V003: a group call's key rotates on every leave; a hop attach seals with the newest epoch the others hold (V068)
 // and opens the previous one only for a short grace.
-#include "feature/calls/SfuKeyRing.h"
+#include "lib/live/SfuKeyRing.h"
 
 #include <gtest/gtest.h>
 

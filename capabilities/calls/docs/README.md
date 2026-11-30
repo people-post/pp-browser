@@ -1,6 +1,6 @@
 # calls — capability docs
 
-Audio / video calls: the call vocabulary and its store ports, the call sounds (`call_audio`) and the session orchestration (`feature/calls`), on media's engine and devices and the live session it shares with broadcast ([live](../../live/docs/README.md): the media legs on the mesh, `domain/call_media`, are live's). Delivery carries its signaling; it never uses messaging. It is the first capability made repo-ready (CR023): it builds and tests on its own, and its host contract — the ports an app fills — is in [the folder's README](../README.md), with how to build it standalone.
+Audio / video calls: the call vocabulary and its store ports, the call sounds (`call_audio`) and the session orchestration (`feature/calls`), on media's engine and devices and the live session it shares with broadcast ([live](../../live/docs/README.md): the media legs on the mesh, `domain/call_media`, and the pure session logic in `lib/live` are live's). Delivery carries its signaling; it never uses messaging. It is the first capability made repo-ready (CR023): it builds and tests on its own, and its host contract — the ports an app fills — is in [the folder's README](../README.md), with how to build it standalone.
 
 **Paths** (under this folder; includes read as before, e.g. `"lib/calls/…"`): [`src/lib/calls/`](../src/lib/calls/), [`src/lib/call_audio/`](../src/lib/call_audio/), [`src/feature/calls/`](../src/feature/calls/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt); its tests carry the CTest label `capability:calls`.
 

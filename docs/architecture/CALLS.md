@@ -397,16 +397,16 @@ Respect [`SRC_LAYOUT.md`](SRC_LAYOUT.md): `app → gui → feature → domain �
 | Control encode/decode | `lib/calls` | `CallControlCodec` | Unchanged |
 | 1:1 media legs on the mesh | live's `domain/call_media` + `lib/live` | `CallMediaAmpTransport`, `CallMediaLegCoordinator` (bundles, failover, frame crypto); the leg's vocabulary and pure decisions (`CallMediaSessionTypes`, `CallMediaSessionLogic`, `CallMediaBundleLogic`) and its control channel's messages (`CallMediaControlCodec`) | Moved from calls (CR029 move 4b): the live session calls and broadcast share |
 | PC / Opus / H264 / SDL | `lib/media` | `MediaEngine` | libp2p/SFU packet transport only |
-| Adaptation policy | `lib/calls` | `CallMediaAdaptation`, `CallMediaTopology` (the engine applies `MediaTargets`) | Moved from `lib/media` (CR023 step 2) |
+| Adaptation policy | `lib/live` (live) | `CallMediaAdaptation`, `CallMediaTopology` (the engine applies `MediaTargets`) | Moved from `lib/media` (CR023 step 2), then to live (CR029 move 4c) |
 | Call stack ownership (phase assembly + media plane) | `feature/calls` | **`CallStack`** + **`CallMediaPlane`** | Stack owns stores / the device (`CallDevice`) and the session manager over it / the read side (`CallReads`) and phase-orders the plane; plane owns the call_media Amp transport and builds the 1:1 path's deps and the topology's relay deps (the device owns the seat; each call's `CallMedia` its paths) ([V040](../../projects/p2p-av-calls/DECISIONS.md#v040--callmediaplane--callstack-ownership-collapse)); dial registry / circuit reach / parking are the hub's shared `MeshConnectivity` and the media_relay client its `MeshMediaRelay`, both borrowed ([L015](../../projects/media-client-layers/DECISIONS.md#l015--a-neutral-meshmediaplane-in-domainmesh-owned-by-the-product-hub-lent-to-calls-and-broadcast)); `CallsParticipant` (`feature/product`) owns the stack and drives it from the hub's lifecycle; `CallUiBackend` binds the stack |
-| **Exclusive media bind (epoch)** | `lib/calls` | **`CallMediaSeat`**, driven per call by **`CallMedia`** ([V036](../../projects/p2p-av-calls/DECISIONS.md#v036--mediaseat--exclusive-media-epoch)) | Sole `Acquire`/`Release`/`NoteStart`/`IsBound` and the one hop attach flight; path ops token-gated (`AllowsPathOp`); SoftMigrate = path replace under same token. A lock only: no media state, no path |
+| **Exclusive media bind (epoch)** | `lib/live` (live) | **`CallMediaSeat`**, driven per call by **`CallMedia`** ([V036](../../projects/p2p-av-calls/DECISIONS.md#v036--mediaseat--exclusive-media-epoch)) | Sole `Acquire`/`Release`/`NoteStart`/`IsBound` and the one hop attach flight; path ops token-gated (`AllowsPathOp`); SoftMigrate = path replace under same token. A lock only: no media state, no path |
 | Session lifecycle + inbound dispatch | `feature/calls` | **`CallSessionManager`** | Signaling only for duplex start/stop (seat + path façades); mute/camera stay device controls |
 | 1:1 phase / ring / listen desire | `lib/calls` | **`LiveCalls`** projection (each call's `CallMedia` in `feature/calls` **`LiveCallMedia`**); intents on **`CallSessionManager::Apply`** | Phase projected from the calls; see [Ringing handling](#ringing-handling) |
 | 1:1 Amp dial + connect-fail / Retry | `feature/calls` | **`CallDirectPath`** (the call's `CallDirectDriver`) | Direct path under seat token |
 | Soft-migrate / attach-wait / hop pick | `feature/calls` | **`CallHopPath`** (hop side of the call's coordinator) | Hop path under seat token |
-| N→planner select (pure) | `lib/calls` | **`CallMediaPlannerSelectLogic`** | Joined N (V050); arm Hop vs Direct; relay-cap SoftMigrate nudge gates |
-| Direct planner Apply (V039) | `feature/calls` | **`CallDirectPath`** + **`CallDirectPlannerLogic`** (`lib/calls`) | Schedule/Key/Connect/TX-only/Release; health timer |
-| Hop planner Apply (V039) | `feature/calls` | **`CallHopPath`** + **`CallHopPlannerLogic`** (`lib/calls`) | SoftMigrate/attach-wait/inbound SFU; attach-wait timer |
+| N→planner select (pure) | `lib/live` (live) | **`CallMediaPlannerSelectLogic`** | Joined N (V050); arm Hop vs Direct; relay-cap SoftMigrate nudge gates |
+| Direct planner Apply (V039) | `feature/calls` | **`CallDirectPath`** + **`CallDirectPlannerLogic`** (live's `lib/live`) | Schedule/Key/Connect/TX-only/Release; health timer |
+| Hop planner Apply (V039) | `feature/calls` | **`CallHopPath`** + **`CallHopPlannerLogic`** (live's `lib/live`) | SoftMigrate/attach-wait/inbound SFU; attach-wait timer |
 | Media keys wrap/unwrap | `lib/calls` | `ICallMediaKeyStore` | Unchanged |
 | Media keys between peers | `lib/calls` | **`CallMediaKeyExchange`** (owned by `CallDevice`, which fills its `Transport` from `CallControlClient`) | Mint (new call / rotation), wrap into the invite, send `CallMediaKey` (accept, resend, rotation), take a peer's wrapped key → "key ready" (V015 answerer start); the workflow decides when and moves the call's row to the epoch (`AdoptMediaEpoch`: forward only, `StepFor`) — the exchange never writes the row |
 | Ring / in-call chrome | `gui` | `CallController`, `CallChromeSync`, `ShellCallChromeGesture` | Layer identity / control *presence* / **mode** (Expanded/Immersive/Minimized — V031) / status kind → remount; mute/speaker/camera icons → DirtyCallChrome (`data-attr-src` + `data-class-*--on`); meters/pulse/quality chip → DirtyCallChrome; mobile speaker via `AudioSession` |
@@ -539,14 +539,14 @@ History: [V021](../../projects/p2p-av-calls/DECISIONS.md#v021--blind-media-forwa
 
 ## Internal design
 
-### Pure units (`lib/calls`, gtest — no libp2p)
+### Pure units (`lib/calls` and live's `lib/live`, gtest — no libp2p)
 
 | Unit | Job |
 |------|-----|
 | `SoftMigrateLogic` | Who picks: the owner only ([§ Group call hop](#group-call-hop--the-rule-now)); `JoinedCountObserved` / `RemoteAcceptObserved`; ICE → coordinator |
 | `CallHopAttachLogic` | Attach-wait poll (**no TimeoutLeave while migrate in flight**); fan-out detail with empty `quote_id`; publisher stream id; hop-hint owner decision |
 | `ParticipantLivenessWatch` / `PublisherFrameFreshness` | V067: 3 s → reconnecting, 30 s → gone, our side's pauses and sleep, fresh frames only; cut off ourselves → ask back in ([§ Participant liveness](#participant-liveness-v067)) |
-| `SfuKeyRing` (feature/calls) | V068: which epoch seals and which open ([§ Media key rotation](#media-key-rotation-v003-v068)) |
+| `SfuKeyRing` (live's `lib/live`) | V068: which epoch seals and which open ([§ Media key rotation](#media-key-rotation-v003-v068)) |
 | `MeshHopPolicy` (people) | Contact∪seed rank; `ExcludeSelfHop` — calls orders the group hop itself (`PreferLocalMediaHop`, `DurableRelaysFirst` in `lib/calls/CallHopPlan`) |
 
 ### 1. `CallHopPath` (feature adapter)
@@ -565,7 +565,7 @@ Responsibilities:
 - `StartMediaAsOfferer` / `Answerer` + `Schedule*`
 - Builds the connect request (bundle params + link request) and hands it to the owned [`CallMediaConnectCoordinator`](../../capabilities/calls/src/feature/calls/CallMediaConnectCoordinator.h), which per attempt asks [`PeerReachCoordinator`](https://github.com/people-post/pp-cpp-mesh/blob/main/include/mesh/reach/PeerReachCoordinator.h) for a link and opens the bundle on it (hello/ack, AEAD Opus)
 - Call-side hooks only: offerer media-key resend before each attempt, path label, commit Connected / surface ConnectFailed when the sequence finishes; `exclude_direct` after TX-only
-- **Failure decision** (`DecideConnectFailure`, [`CallDirectPlannerLogic.h`](../../capabilities/calls/src/lib/calls/CallDirectPlannerLogic.h)): when the sequence gives up — commit if direct media is already up, one short grace if the peer's hello is mid-handshake (B44), else `ConnectFailed`. Failed is not closed: the engine stops, but the bridge keeps the call's peer and role (`failed_open_`), so Retry works and a later connection for the call resumes it (`PeerReconnected` → `ResumeMeshMediaFromInbound`, which keeps the inbound bundle and re-arms the direct planner). Leave / remote end clears it
+- **Failure decision** (`DecideConnectFailure`, [`CallDirectPlannerLogic.h`](../../capabilities/live/src/lib/live/CallDirectPlannerLogic.h)): when the sequence gives up — commit if direct media is already up, one short grace if the peer's hello is mid-handshake (B44), else `ConnectFailed`. Failed is not closed: the engine stops, but the bridge keeps the call's peer and role (`failed_open_`), so Retry works and a later connection for the call resumes it (`PeerReconnected` → `ResumeMeshMediaFromInbound`, which keeps the inbound bundle and re-arms the direct planner). Leave / remote end clears it
 - `ReleaseDirectTransport` on soft-migrate (keep engine capture for SFU)
 
 Does not decide SFU. Topology calls `StartDuplex` / attach via session or engine APIs.
@@ -729,7 +729,7 @@ is live until the hop attaches (`LiveCalls::NoteDirectHandedToHop`).
 | `capabilities/calls/src/feature/calls/CallMeshGlue.h` | What calls asks of this node's mesh and tells it, handed over once by the stack |
 | `capabilities/calls/src/feature/calls/CallDirectPathQueries.h` | What the 1:1 path asks the device (queries only; what it tells is a `DirectReport`, V057) |
 | `capabilities/calls/src/feature/calls/CallHopMediaChannel.*` | The group path's data plane: frames sealed / opened with the call's key ring, publisher streams (V057 6), each publisher's last fresh frame and the last frame no key opened (V067) |
-| `capabilities/calls/src/feature/calls/SfuKeyRing.*` | One hop attach's epoch keys: which seals (a minted one once the others hold it), which open (V068) |
+| `capabilities/live/src/lib/live/SfuKeyRing.*` | One hop attach's epoch keys: which seals (a minted one once the others hold it), which open (V068) |
 | `capabilities/calls/src/lib/calls/CallParticipantLiveness.*` | V067's rule, pure: which frames are fresh (`PublisherFrameFreshness`), who is reconnecting / gone (`ParticipantLivenessWatch`) |
 | `capabilities/calls/src/feature/calls/CallEngine.*` | One call's handle on the engine, lent to its paths (V057) |
 | `capabilities/calls/src/feature/calls/CallDirectPath.*` | Amp 1:1 media — key defer, dial/retry, connect-fail; embeds `CallDirectArmingPorts` / `CallDirectSeatPorts` (V048) |
@@ -749,7 +749,7 @@ is live until the hop attaches (`LiveCalls::NoteDirectHandedToHop`).
 | `capabilities/calls/src/feature/calls/CallReachSignals.*` | Call-control as their carrier to the active call's peer, plus the K005 caps update; the session manager routes the inbound types to it |
 | `capabilities/calls/src/feature/calls/CallHopRanking.*` | Media hops ranked (contacts ∪ directory ∪ DHT ∪ seeds, V030 ads, dialable), hop scope / LAN confirmation for the call's peers — shared by Topology, SoftMigrate and planning |
 | `capabilities/calls/src/feature/calls/CallHopPlanning.*` | V050: planned hop at StartCall, invitee probes while ringing, accept reports, join resolution (keep / one adjustment / refuse), hop-hint member filter |
-| `capabilities/calls/src/lib/calls/CallPathMobility.*` | k6: this device's mobility class (attachment, rebinds, override, timed re-evaluation) and each call peer's → the call's path policy; the stack reacts to a flip (caps update + re-plan) |
+| `capabilities/live/src/lib/live/CallPathMobility.*` | k6: this device's mobility class (attachment, rebinds, override, timed re-evaluation) and each call peer's → the call's path policy; the stack reacts to a flip (caps update + re-plan) |
 | `src/feature/presenters/CallPresenter.*` | The call surface's decisions (`CallScreen`, `CallNotice`) and the call buttons, headless — shared by the GUI and pp-app-probe; `CallFromChat` / `ChatCallAsksVideo` are the one way a chat calls (its button, a tapped call record, a call-back) |
 | `src/feature/presenters/CallMediaFrame.*` | One tick's media facts → reconnect, the status line (`CallStatusLine`), the stage, the camera narrowing, "Starting video…"; owns the clocks below (the presenter's `MediaScreen()`) |
 | `src/feature/presenters/CallConnectStory.*` | The phone page's connection story: the steps (`CallStoryLines`), the result line, the signal bar, the pill, the sheet's moments; the one path-kind mapping (`ParseCallPathKind` → route, path word) |
@@ -764,16 +764,20 @@ is live until the hop attaches (`LiveCalls::NoteDirectHandedToHop`).
 | `src/gui/CallSpotlight.h`, `CallActiveSpeaker.h` | V059: who the Immersive spotlight shows (the user's choice, else the 1:1 peer, else the group's active speaker) and the speaking rings |
 | `src/lib/ui/CallChipDock.h` | #166 / #189: where the dropped minimised chip rests (side, height share of the band) and when it tucks into the handle |
 | `capabilities/media/src/lib/media/MediaEngine.*` | Opus/H264/SDL capture; libp2p/SFU packet transport |
-| `capabilities/calls/src/lib/calls/CallMediaAdaptation.*` | V024 + `CallMediaTopology` |
+| `capabilities/live/src/lib/live/CallMediaAdaptation.*` | V024 + `CallMediaTopology` |
 | `capabilities/calls/src/lib/calls/ICallSessionStore.*`, `ICallSessionReader.h` | Sessions, participants, invites (the port, and its read side; `CallStores` hands both to `CallStack`); SQLite: `src/lib/storage/SqliteCallSessionStore` |
 | `capabilities/calls/src/lib/calls/CallSessionQueries.*` | What a call's rows say (who is in it, who is awaited, sticky initiator, our unanswered call to a peer, a peer still to answer our 1:1); a peer's roster applied (our own row never overridden, no resurrection, no demotion) |
 | `capabilities/calls/src/lib/calls/CallSummaryLogic.*` | The history entry a device writes when a call ends (who reports, answered / outcome, talk time, local only) |
 | `capabilities/calls/src/lib/calls/CallSessionLogic.*` | Pure transitions / expiry / coordinator pick / roster join stamps and co-invitees |
 | `capabilities/calls/src/lib/calls/SoftMigrateLogic.*` | Pure who-picks (the owner), the arming gate (1:1 stays Direct), a re-pick while on a hop, what a failed pick tells the user |
 | `capabilities/calls/src/lib/calls/CallHopAttachLogic.*` | Pure attach-wait / fan-out / hop-hint |
-| `capabilities/calls/src/lib/calls/CallDirectPathLogic.*` | Pure 1:1-path decisions: connect health, a failed carrier, network change, when to try for a direct link / keep a relayed standby and their backoff |
+| `capabilities/live/src/lib/live/CallDirectPathLogic.*` | Pure 1:1-path decisions: connect health, a failed carrier, network change, when to try for a direct link / keep a relayed standby and their backoff |
 | `capabilities/live/src/lib/live/CallMediaSessionTypes.h`, `CallMediaSessionLogic.*`, `CallMediaBundleLogic.*` | The 1:1 media session's vocabulary (phases, events, link kind, connect params) and its pure decisions (phase table, glare, bundle hello / close, failover, retiring a left path) |
 | `capabilities/live/src/lib/live/CallMediaControlCodec.*` | The 1:1 call-media control channel's wire messages (hello, migrate / path_add and acks, path release, heartbeat, bye) |
+| `capabilities/live/src/lib/live/CallMediaSeat.*` | V036: the exclusive media bind — holder, epoch, attach ticket, teardown hooks |
+| `capabilities/live/src/lib/live/CallMobility.*`, `CallPathPolicy.*` | k6: the mobility classifier and its wire / CLI words; the pair's path policy from the two classes (`DecideCallPathPolicy`, K013, K015) |
+| `capabilities/live/src/lib/live/CallDirectPlannerLogic.h`, `CallHopPlannerLogic.h`, `CallMediaPlannerSelectLogic.h`, `CallTxOnlyEscalateLogic.h`, `SeedParkOutcome.h` | V039: the direct and hop planners' phase tables; the N→planner choice (V050); the TX-only escalation; a seed park that timed out |
+| `capabilities/live/src/lib/live/CallMediaError.h`, `CallMediaErrorText.*` | The leg's error kinds (`CallMediaErrorKind`) and their words (`call.notice.*`, `call.error.*` keys) |
 | `capabilities/calls/src/lib/calls/CallHopJoinLogic.*` | Pure group-path decisions as people join: which call the hop serves, our accept / a peer's accept / the roster's joined count, an inbound attach on a 1:1, a joiner's hop failure |
 | `capabilities/calls/src/lib/calls/CallControlCodec.*` | Wire JSON for call controls |
 | `capabilities/calls/src/lib/calls/CallGuests.*` | V062: guests in a group's call — who may bring one, whose roster entry is taken, what a `call_remove` is taken as, the Guest label, who is offered "Add {name} to the group" (pure, over `CallGroupStanding`) |

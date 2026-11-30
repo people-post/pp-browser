@@ -1,4 +1,4 @@
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"

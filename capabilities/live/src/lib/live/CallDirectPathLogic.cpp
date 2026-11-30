@@ -1,6 +1,6 @@
-#include "lib/calls/CallDirectPathLogic.h"
+#include "lib/live/CallDirectPathLogic.h"
 
-#include "lib/calls/CallMediaPlannerSelectLogic.h"
+#include "lib/live/CallMediaPlannerSelectLogic.h"
 
 #include "common/PbrCompat.h"
 

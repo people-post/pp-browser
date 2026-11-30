@@ -54,7 +54,8 @@ broadcast) or conversations and publications repos — and the second app that n
   relay files; move 1).
 - **Live plane:** `media` (devices, hardware codecs, `MediaEngine`) and `live` (the media session calls and broadcast
   share: one vocabulary and seat, each product's workflow on top; move 4, from 4a: the leg's health and wire names,
-  the relay stream id, the media sessions' owner, the media key wrap; from 4b: the media legs on the mesh).
+  the relay stream id, the media sessions' owner, the media key wrap; from 4b: the media legs on the mesh; from 4c: the
+  pure session logic — the seat, the path policy, the planners' decisions, the hop's key ring).
 - **Audience layers:** `conversation` (threads and their ports, membership, thread-bound keys, admission; move 3) and,
   later, `publication` (the author feed, announcements, audience replies; move 6).
 - **Products:** messaging, calls, posts, broadcast — each on one audience layer and one plane; broadcast no longer
@@ -82,7 +83,7 @@ Each in `capabilities/<name>/src/` (CR022), its paths mirroring `src/`; pp-cpp-c
 | account | `capabilities/account` | base, people, net, content, delivery | our own account, the people we know, registrations with providers (CR029 move 2c) |
 | conversation | `capabilities/conversation` | base, people, net, content, delivery, pricing | the threads and their store ports, membership, thread-bound keys, admission (CR029 move 3); next the receive pipeline's steps (3d) and calls' resolution (3e) |
 | media | `capabilities/media` | base | devices, hardware codecs, the media engine (CR023 step 2) |
-| live | `capabilities/live` | base, people, net, media | the media session calls and broadcast share (CR029 move 4): the leg's health and wire names, the relay stream id, the media sessions' owner (`common/media`), the media key wrap and the direct leg's logic and codec (`lib/live`), the media legs on the mesh (`domain/call_media`, 4b); never the conversation; uses only the base and media so far (and the mesh and Amp) |
+| live | `capabilities/live` | base, people, net, media | the media session calls and broadcast share (CR029 move 4): the leg's health and wire names, the relay stream id, the media sessions' owner (`common/media`), the media key wrap, the direct leg's logic and codec and the pure session logic — seat, path policy, planners' decisions, the hop's key ring (`lib/live`, 4b, 4c), the media legs on the mesh (`domain/call_media`, 4b); never the conversation; uses only the base and media so far (and the mesh and Amp) |
 | messaging | `capabilities/messaging` | base, people, net, content, delivery, pricing, conversation, account, media | chat: the stores' ports, inbox, a group's chat, attachments' policy, history, the conversations hub, voice messages |
 | calls | `capabilities/calls` | base, people, net, content, delivery, pricing, conversation, media, live | delivery carries call signaling; call history reaches the threads through the conversation's ports (CR020, CR029 move 3) |
 | broadcast | `capabilities/broadcast` | base, people, net, content, delivery, media, live | on the live session, not on calls (move 4a); calls never names broadcast |

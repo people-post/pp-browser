@@ -1,7 +1,7 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"

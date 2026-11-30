@@ -1,7 +1,7 @@
 #pragma once
 
-#include "lib/calls/CallDirectPlannerLogic.h"
-#include "lib/calls/CallHopPlannerLogic.h"
+#include "lib/live/CallDirectPlannerLogic.h"
+#include "lib/live/CallHopPlannerLogic.h"
 #include "lib/calls/CallLifecycleTypes.h"
 
 #include <optional>

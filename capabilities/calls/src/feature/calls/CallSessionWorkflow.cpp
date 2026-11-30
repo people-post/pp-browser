@@ -4,7 +4,7 @@
 #include "lib/calls/CallSessionQueries.h"
 #include "lib/calls/CallSummaryLogic.h"
 #include "lib/calls/CallListenAddrsLogic.h"
-#include "lib/calls/CallMediaPlannerSelectLogic.h"
+#include "lib/live/CallMediaPlannerSelectLogic.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "foundation/crypto/CryptoUtil.h"

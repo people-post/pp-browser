@@ -1,6 +1,6 @@
 // Transport failure text never reaches the user as is: it maps to a locale key, or passes through
 // only when it is already a feature's sentence (B89, 2026-10-23).
-#include "lib/calls/CallMediaErrorText.h"
+#include "lib/live/CallMediaErrorText.h"
 
 #include "common/Localized.h"
 

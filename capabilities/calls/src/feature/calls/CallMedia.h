@@ -5,7 +5,7 @@
 #include "feature/calls/CallHopDriver.h"
 #include "feature/calls/CallEngine.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 
 #include "common/Error.h"
 

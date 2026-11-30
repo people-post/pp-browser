@@ -1,6 +1,6 @@
 // The group path's decisions as people join a call (CallHopPath runs the outcomes).
 #include "lib/calls/CallHopJoinLogic.h"
-#include "lib/calls/CallHopPlannerLogic.h"
+#include "lib/live/CallHopPlannerLogic.h"
 
 #include <gtest/gtest.h>
 

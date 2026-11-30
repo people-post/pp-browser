@@ -1,4 +1,4 @@
-#include "lib/calls/CallMediaAdaptation.h"
+#include "lib/live/CallMediaAdaptation.h"
 
 #include <gtest/gtest.h>
 

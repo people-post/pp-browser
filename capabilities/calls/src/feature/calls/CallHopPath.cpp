@@ -4,10 +4,10 @@
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "mesh/types/MediaChannel.h"
-#include "lib/calls/CallMediaPlannerSelectLogic.h"
-#include "lib/calls/CallHopPlannerLogic.h"
+#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/CallHopPlannerLogic.h"
 
-#include "lib/calls/CallMediaAdaptation.h"
+#include "lib/live/CallMediaAdaptation.h"
 #include "lib/calls/CallHopPlan.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "common/Localized.h"
@@ -33,8 +33,8 @@
 #include <unordered_set>
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
-#include "feature/calls/SfuKeyRing.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/SfuKeyRing.h"
+#include "lib/live/CallMediaSeat.h"
 #include "lib/pricing/InitiationPricing.h"
 #include "lib/calls/SoftMigrateLogic.h"
 #include <functional>

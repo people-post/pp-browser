@@ -1,14 +1,26 @@
 # The live session's lib (CR029 move 4). Step 4a: a media key wrapped for one peer under a pairwise session key
 # (MediaKeyWrap, from calls; broadcast's join ticket wraps its show key so). Step 4b, from calls: the direct media
 # leg's vocabulary (CallMediaSessionTypes), its pure decisions (CallMediaSessionLogic, CallMediaBundleLogic) and its
-# control channel's wire messages (CallMediaControlCodec), which domain/call_media runs. On the base only, so headless
-# configures build it too.
+# control channel's wire messages (CallMediaControlCodec), which domain/call_media runs. Step 4c, from calls: the pure
+# session logic — the media seat (CallMediaSeat), mobility and the path policy (CallMobility, CallPathPolicy,
+# CallPathMobility), adaptation (CallMediaAdaptation), the direct and hop planners' decisions (CallDirectPlannerLogic,
+# CallDirectPathLogic, CallHopPlannerLogic, CallMediaPlannerSelectLogic, CallTxOnlyEscalateLogic, SeedParkOutcome),
+# the leg's errors and their words (CallMediaError, CallMediaErrorText) and the hop's epoch key ring (SfuKeyRing). On
+# the base and media's common only, so headless configures build it too.
 pp_browser_add_lib_library(pp_lib_live
   SOURCES
+    CallDirectPathLogic.cpp
+    CallMediaAdaptation.cpp
     CallMediaBundleLogic.cpp
     CallMediaControlCodec.cpp
+    CallMediaErrorText.cpp
+    CallMediaSeat.cpp
     CallMediaSessionLogic.cpp
+    CallMobility.cpp
+    CallPathMobility.cpp
+    CallPathPolicy.cpp
     MediaKeyWrap.cpp
+    SfuKeyRing.cpp
   PUBLIC_LIBS
     pp_live_common
     pp_foundation_error

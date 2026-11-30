@@ -137,7 +137,7 @@ child table.
 dropped (`CallMediaErr::Dropped`: never a connect failure), chat send notices.
 Past the transport the code becomes what the call screen tells: `CallDirectPath::OnBundleFailed` sends a
 `Dropped` to the dropped-call path (`SurfaceDropped`: `direct_report::Dropped`, no connect-failed
-bookkeeping), and the media error it reports carries a `CallMediaErrorKind` (`lib/calls/CallMediaError.h`:
+bookkeeping), and the media error it reports carries a `CallMediaErrorKind` (`lib/live/CallMediaError.h`, live's:
 `Dropped`, `ConnectTimeout`, `Other`). The notice layer reads the kind (`CallMediaErrorShownOnCallScreen`);
 only an `Other`'s words — the hop path's and the 1:1 connect sequence's, which carry no kind — are mapped to
 copy by text (`CallMediaErrorUserKey`).

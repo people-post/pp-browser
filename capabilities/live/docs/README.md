@@ -24,12 +24,23 @@ the direct leg's vocabulary (`CallMediaSessionTypes`), its pure decisions (`Call
 glare; `CallMediaBundleLogic`: hello, close, failover) and its control channel's messages (`CallMediaControlCodec`).
 Calls' session drives them; pp-call-probe links them too.
 
+Step 4c brought the pure session logic from calls, to `lib/live`: the media seat, the exclusive lock on the devices'
+media with its epoch and attach ticket (`CallMediaSeat`, V036); this device's mobility class and the pair's path policy
+(`CallMobility`, `CallPathPolicy`, `CallPathMobility`, k6); adaptation to the leg's health (`CallMediaAdaptation`, which
+gives media's engine `MediaTargets`, and the N-way topology); the direct and hop planners' phase tables and decisions
+(`CallDirectPlannerLogic`, `CallDirectPathLogic`, `CallHopPlannerLogic`, the N→planner choice
+`CallMediaPlannerSelectLogic`, the TX-only escalation `CallTxOnlyEscalateLogic`, the seeds' park outcome
+`SeedParkOutcome`, V039); the leg's errors and their words (`CallMediaError`, `CallMediaErrorText`: the `call.notice.*`
+and `call.error.*` keys are as they were); and a hop attach's epoch key ring (`SfuKeyRing`, V068, from calls'
+`feature/calls`). None of it knew calls' vocabulary; calls' paths (`CallDirectPath`, `CallHopPath`) and device run it,
+the app's call presenter and call page its words.
+
 The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as they were: they match the wire's
 names and keep every include path but `lib/live/`'s. Its tests pin the values it puts on the wire byte for byte (the
 stream ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
 
-Next (PHASES § P5): 4c the pure session logic, 4d the session's roles (`LiveSession`) and its attach helper. No step
-changes the wire or stored data.
+Next (PHASES § P5): 4d the session's roles (`LiveSession`) and its attach helper. No step changes the wire or stored
+data.
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),

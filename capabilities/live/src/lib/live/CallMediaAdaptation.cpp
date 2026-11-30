@@ -1,4 +1,4 @@
-#include "lib/calls/CallMediaAdaptation.h"
+#include "lib/live/CallMediaAdaptation.h"
 
 #include "common/media/CallMediaHealth.h"
 

@@ -1,4 +1,4 @@
-#include "lib/calls/CallMediaErrorText.h"
+#include "lib/live/CallMediaErrorText.h"
 
 #include "common/Localized.h"
 

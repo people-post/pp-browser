@@ -1,8 +1,8 @@
 #pragma once
 
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/calls/CallMediaError.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaError.h"
+#include "lib/live/CallMediaSeat.h"
 #include "common/media/CallMediaHealth.h"
 
 #include <optional>

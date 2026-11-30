@@ -3,7 +3,8 @@
 1:1 and group audio / video calls: the call vocabulary and its store ports (`lib/calls`), the call's sounds
 (`lib/call_audio`) and the session orchestration and composition root (`feature/calls`: `CallStack`, `CallUiBackend`),
 on media's engine and devices and the live session it shares with broadcast (`capabilities/live`: the leg's health and
-wire names, the media sessions' owner, the media legs on the mesh, `domain/call_media`). Delivery carries its signaling;
+wire names, the media sessions' owner, the media legs on the mesh, `domain/call_media`, and the pure session logic —
+the seat, the path policy, the planners' decisions, the hop's key ring). Delivery carries its signaling;
 it never uses messaging. The first capability made repo-ready ([capability-repos CR023](../../projects/capability-repos/DECISIONS.md#cr023--calls-becomes-repo-ready-first)):
 it builds and tests with only what is below it, and reaches its host only through the ports below.
 
@@ -20,7 +21,7 @@ the standalone build the link closure.
 
 | Target | What | Links (besides the base) |
 |--------|------|--------------------------|
-| `pp_lib_calls` | the call vocabulary, control codec, store ports, pure path / hop / migration logic | live's common layer and lib (`pp_live_common`, `pp_lib_live`), delivery's records, the conversation's thread ports, pricing, sodium |
+| `pp_lib_calls` | the call vocabulary, control codec, store ports, the call's pure hop / migration logic (attach, join, plan, SoftMigrate) | live's common layer and lib (`pp_live_common`, `pp_lib_live`), delivery's records, the conversation's thread ports, pricing, sodium |
 | `pp_lib_calls_testing` | calls' stores in memory (tests only) | `pp_lib_calls` |
 | `pp_lib_call_audio` | the ringtone and ringback | media (`pp_lib_media`) |
 | `pp_feature_calls` | sessions, the device, the call stack, the UI backend | media, delivery, pricing, people, `pp_mesh`, live's media legs (`pp_domain_call_media`) |

@@ -1,4 +1,4 @@
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 
 namespace pbr {
 CallMediaSeat::CallMediaSeat() {

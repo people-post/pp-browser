@@ -197,7 +197,12 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         `CallMediaSessionLogic`, `CallMediaBundleLogic`, `CallMediaControlCodec`, to `lib/live`); the media legs link
         `pp_lib_live`, not `pp_lib_calls`, and build headless as the rest of live does (they named `pp_lib_calls`,
         which a headless configure does not define).
-  - [ ] 4c, the pure session logic to `lib/live`.
+  - [x] 4c, the pure session logic to `lib/live`: the seat (`CallMediaSeat`), mobility and the path policy
+        (`CallMobility`, `CallPathPolicy`, `CallPathMobility`), adaptation (`CallMediaAdaptation`), the planners'
+        decisions (`CallDirectPlannerLogic`, `CallDirectPathLogic`, `CallHopPlannerLogic`, `CallMediaPlannerSelectLogic`,
+        `CallTxOnlyEscalateLogic`, `SeedParkOutcome`), the leg's errors and their words (`CallMediaError`,
+        `CallMediaErrorText`; keys unchanged) and the hop's epoch key ring (`SfuKeyRing`, from `feature/calls`), with
+        their tests; none of it used calls' vocabulary.
   - [ ] 4d, the session's roles (`LiveSession`: publishers and subscribers) and its attach helper.
   - [ ] Follow-ups: the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about 8000 lines)
         behind new ports — its own design, not part of move 4.

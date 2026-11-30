@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/calls/CallMediaError.h"
+#include "lib/live/CallMediaError.h"
 
 #include <string>
 

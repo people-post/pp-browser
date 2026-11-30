@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/Module.h"
-#include "lib/calls/CallMobility.h"
-#include "lib/calls/CallPathPolicy.h"
+#include "lib/live/CallMobility.h"
+#include "lib/live/CallPathPolicy.h"
 
 #include <atomic>
 #include <optional>
