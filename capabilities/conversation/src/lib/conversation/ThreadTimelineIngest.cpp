@@ -92,7 +92,8 @@ IngestClassifierResult ThreadTimelineIngest::Classify(const TimelineCopy& copy, 
   classifier_input.chat_target_epoch = chat_target_epoch;
   classifier_input.strict_mode = strict;
   classifier_input.authorized_older_backfill = authorized_older_backfill;
-  classifier_input.has_message_id = false;
+  auto stored = store_.HasMessageId(copy.thread_id, copy.message_id); // the caller's check came before this turn
+  classifier_input.has_message_id = stored && *stored;
   classifier_input.existing_message_id_at_seq =
       FindMessageIdAtSeq(copy.thread_id, copy.session_epoch, copy.seq_owner, copy.sender_seq, copy.numbering);
 

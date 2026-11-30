@@ -1000,6 +1000,8 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessDirectEnvelope(const RelayEnvel
   // Refused only once the seq is classified, so a refused rotate consumes its seq (T5).
   const Roe<void> rotate_checked = ValidateInboundPskRotate(envelope, message);
 
+  // From here to its commit or refusal, the copy's turn in its timeline (one copy at a time, whichever worker).
+  const std::unique_lock<std::mutex> turn = timeline_.Turn();
   const TimelineCopy copy{.thread_id = resolved_thread_id,
                           .session_epoch = envelope.session_epoch,
                           .sender_seq = envelope.sender_seq,
@@ -1253,6 +1255,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessNewerEnvelope(const RelayEnvelo
   }
   const std::string numbering = CopyNumbering(envelope);
   if (target->epoch && *target->epoch == envelope.session_epoch && envelope.sender_seq > 0) {
+    const std::unique_lock<std::mutex> turn = timeline_.Turn();
     timeline_.CloseNewerSeq({.thread_id = target->thread_id,
                              .session_epoch = envelope.session_epoch,
                              .sender_seq = envelope.sender_seq,
@@ -1430,6 +1433,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessGroupEnvelope(const RelayEnvelo
     return outcome;
   }
 
+  const std::unique_lock<std::mutex> turn = timeline_.Turn(); // to its commit or refusal, as on the direct path
   const TimelineCopy copy{.thread_id = resolved_thread_id,
                           .session_epoch = envelope.session_epoch,
                           .sender_seq = envelope.sender_seq,

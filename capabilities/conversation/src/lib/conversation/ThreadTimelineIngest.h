@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -55,11 +56,19 @@ bool AdvanceContiguous(PeerSyncState& state, const std::function<bool(uint64_t)>
 /**
  * The timeline step of the receive pipeline, over the thread store: the replay windows it keeps per thread, pair
  * epoch and sending device, and the sync state and rows it reads and writes. The pipeline owns one and runs a chat
- * copy (direct or group) through it: the sync state, Classify, then one commit or refusal.
+ * copy (direct or group) through it in one Turn: the sync state, Classify, then one commit or refusal.
  */
 class ThreadTimelineIngest : public Module {
 public:
   explicit ThreadTimelineIngest(IThreadStore& store);
+
+  /**
+   * A copy's turn, held from its sync state to its commit or refusal; every call below runs inside one. Ingest runs on
+   * more than one worker at once (relay batches, peer links, history sync), so copies take turns: none reads a sync
+   * state another is about to replace, or a replay window another is changing, and a second copy of one message finds
+   * the first stored. Nothing under a turn may wait for another copy's.
+   */
+  [[nodiscard]] std::unique_lock<std::mutex> Turn() { return std::unique_lock(turn_mutex_); }
 
   /** A direct copy's sync state, and the epoch the pair stood at before it. */
   struct DirectStart {
@@ -79,7 +88,8 @@ public:
 
   /**
    * The copy's place in its numbering (E2eIngestClassifier), checked in its sender's replay window: `strict` for a
-   * private chat, `authorized_older_backfill` for history asked for below the tail.
+   * private chat, `authorized_older_backfill` for history asked for below the tail. A copy whose message is stored by
+   * now (another copy's turn came first) is a duplicate.
    */
   IngestClassifierResult Classify(const TimelineCopy& copy, const PeerSyncState& sync_state, uint32_t chat_target_epoch,
                                   bool strict, bool authorized_older_backfill);
@@ -138,6 +148,8 @@ private:
   ReplayWindow& ReplayWindowFor(const std::string& thread_id, uint32_t session_epoch, const std::string& sender);
 
   IThreadStore& store_;
+  /** Held by a copy's Turn: the windows below, and each numbering's sync state from read to write. */
+  std::mutex turn_mutex_;
   std::unordered_map<ReplayKey, ReplayWindow, ReplayKeyHash> replay_windows_;
 };
 

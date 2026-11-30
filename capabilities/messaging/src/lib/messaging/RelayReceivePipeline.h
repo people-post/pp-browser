@@ -308,7 +308,10 @@ private:
   PublicPskLockCoordinator public_lock_;
   /** The membership step (its own logger): over the stores, the sender check and the local keys above. */
   InboundMembership membership_;
-  /** The timeline step (its own logger): the replay windows, the sync state and the rows a chat copy commits. */
+  /**
+   * The timeline step (its own logger): the replay windows, the sync state and the rows a chat copy commits. A chat
+   * copy takes its turn in it (ThreadTimelineIngest::Turn) from its sync state to its commit, whichever worker runs it.
+   */
   ThreadTimelineIngest timeline_;
   /** Lane messages waiting for their sender's card; ingest runs on more than one thread (relay poll, links). */
   mutable std::mutex control_hold_mutex_;
