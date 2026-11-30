@@ -9,6 +9,7 @@
 #include "lib/delivery/InboundSender.h"
 #include "lib/people/AccountCard.h"
 #include "lib/conversation/InboundMembership.h"
+#include "lib/conversation/ThreadTimelineIngest.h"
 #include "lib/delivery/DeliveryNotice.h"
 #include "lib/delivery/LocalKeys.h"
 #include "lib/conversation/PublicPskLockCoordinator.h"
@@ -24,7 +25,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "common/PbrCompat.h"
@@ -278,28 +278,6 @@ private:
     std::optional<uint32_t> epoch;
   };
   std::optional<NewerTarget> NewerEnvelopeTarget(const RelayEnvelope& envelope, const std::string& local_account_id);
-  /** A sender's numbering in a thread: a group thread holds one per member (and per pair epoch). */
-  struct ReplayKey {
-    std::string thread_id;
-    uint32_t session_epoch = 0;
-    std::string sender;
-
-    bool operator==(const ReplayKey& other) const {
-      return thread_id == other.thread_id && session_epoch == other.session_epoch && sender == other.sender;
-    }
-  };
-
-  struct ReplayKeyHash {
-    size_t operator()(const ReplayKey& key) const {
-      return std::hash<std::string>{}(key.thread_id) ^ (static_cast<size_t>(key.session_epoch) << 1) ^
-             (std::hash<std::string>{}(key.sender) << 2);
-    }
-  };
-
-  std::optional<std::string> FindMessageIdAtSeq(const std::string& thread_id, const uint32_t session_epoch,
-                                                const std::string& seq_owner_contact_id, const uint64_t sender_seq,
-                                                const std::string& sender_device) const;
-  ReplayWindow& ReplayWindowFor(const std::string& thread_id, uint32_t session_epoch, const std::string& sender);
   /** A bound family's side effects for `message` (none when no family owns it). */
   Roe<void> ApplyInboundControl(ThreadMessage& message, const RelayEnvelope& envelope,
                                 RelayReceiveOutcome* outcome_on_failure = nullptr,
@@ -312,13 +290,6 @@ private:
                                RelayReceiveOutcome& outcome) const;
   /** A quiet control message bumps no unread count, preview or notice. */
   void MaybeSuppressInboxChrome(RelayReceiveOutcome& outcome, const ThreadMessage& message) const;
-  /**
-   * A message refused after its sender verified (a membership or control that did not apply, the annotation cap, a
-   * psk_rotate refused): its seq is consumed — closed as empty in its numbering's sync state — so sync never stalls
-   * on it (INVENTORY T5). Not at an epoch advance: the epoch moves with a stored message only.
-   */
-  void ConsumeRefusedSeq(const std::string& thread_id, const RelayEnvelope& envelope, const std::string& numbering,
-                         const IngestClassifierResult& classified);
   Roe<void> ValidateInboundPskRotate(const RelayEnvelope& envelope, const ThreadMessage& message) const;
   Roe<void> ApplyInboundPskRotate(const std::string& thread_id, const RelayEnvelope& envelope,
                                   const ThreadMessage& message);
@@ -337,7 +308,8 @@ private:
   PublicPskLockCoordinator public_lock_;
   /** The membership step (its own logger): over the stores, the sender check and the local keys above. */
   InboundMembership membership_;
-  std::unordered_map<ReplayKey, ReplayWindow, ReplayKeyHash> replay_windows_;
+  /** The timeline step (its own logger): the replay windows, the sync state and the rows a chat copy commits. */
+  ThreadTimelineIngest timeline_;
   /** Lane messages waiting for their sender's card; ingest runs on more than one thread (relay poll, links). */
   mutable std::mutex control_hold_mutex_;
   ControlLaneHold control_hold_;

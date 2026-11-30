@@ -161,7 +161,9 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         classifier, the membership step). 3d-1: the ingest classifier (`E2eIngestClassifier`) moved from delivery. 3d-2:
         the steps the control lane and the chats share went down to delivery (`InboundSender`, `InboundCopy`). 3d-3:
         the membership step (`InboundMembership`, `MembershipOutcome`) and its follow-up
-        (`FollowUpMembershipAfterIngest`) moved from messaging.
+        (`FollowUpMembershipAfterIngest`) moved from messaging. 3d-4: the timeline step (`ThreadTimelineIngest`: the
+        sync state, the replay windows, the classifier's run and the commits; the tail's rule `AdvanceContiguous` from
+        messaging's chat sync) moved from messaging.
   - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it.
   - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876).
 - [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
