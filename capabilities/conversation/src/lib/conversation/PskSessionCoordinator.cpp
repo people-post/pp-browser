@@ -1,4 +1,4 @@
-#include "lib/delivery/PskSessionCoordinator.h"
+#include "lib/conversation/PskSessionCoordinator.h"
 
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/delivery/PskBundleCodec.h"

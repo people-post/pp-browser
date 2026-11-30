@@ -1,4 +1,4 @@
-#include "lib/messaging/EpochBumpCoordinator.h"
+#include "lib/conversation/EpochBumpCoordinator.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {

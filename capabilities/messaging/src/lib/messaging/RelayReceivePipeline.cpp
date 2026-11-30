@@ -41,7 +41,7 @@
 #include "lib/delivery/RelayWirePayload.h"
 #include "lib/messaging/SyncStateCodec.h"
 #include "lib/conversation/GroupInviteGate.h"
-#include "lib/delivery/PublicPskLockCoordinator.h"
+#include "lib/conversation/PublicPskLockCoordinator.h"
 
 #include "common/Diag.h"
 #include "common/Logger.h"

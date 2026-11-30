@@ -11,7 +11,7 @@
 #include "lib/delivery/DeliveryNotice.h"
 #include "lib/delivery/LocalKeys.h"
 #include "lib/delivery/E2eIngestClassifier.h"
-#include "lib/delivery/PublicPskLockCoordinator.h"
+#include "lib/conversation/PublicPskLockCoordinator.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/conversation/GroupRosterSync.h"

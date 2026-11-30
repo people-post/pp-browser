@@ -19,7 +19,7 @@
 #include "lib/delivery/TextSpans.h"
 #include "lib/messaging/MentionAlert.h"
 #include "lib/conversation/GroupRosterSync.h"
-#include "lib/delivery/PublicPskLockCoordinator.h"
+#include "lib/conversation/PublicPskLockCoordinator.h"
 
 #include "foundation/crypto/CryptoTypes.h"
 #include "foundation/crypto/CryptoUtil.h"

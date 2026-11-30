@@ -14,7 +14,6 @@ pp_browser_add_lib_library(pp_lib_messaging
     ControlLaneHold.cpp
     ChatSyncLogic.cpp
     ConversationSummaryCodec.cpp
-    EpochBumpCoordinator.cpp
     GroupE2ePayloadCodec.cpp
     MentionAlert.cpp
     SentCopy.cpp
