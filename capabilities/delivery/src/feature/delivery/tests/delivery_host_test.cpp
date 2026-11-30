@@ -6,7 +6,7 @@
 #include "domain/delivery/E2ePublicSessionKeys.h"
 #include "domain/peers/AccountKeyResolver.h"
 #include "domain/peers/OwnCards.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/people/IdentityStore.h"
 #include "lib/people/testing/InMemoryPeerCards.h"
 #include "lib/people/tests/TestAccount.h"
@@ -138,9 +138,7 @@ protected:
     cards_ = std::make_unique<InMemoryPeerCards>();
     account_keys_ = std::make_unique<AccountKeyResolver>(signing_, kem_store_, *cards_, directory_);
     own_ = std::make_unique<OwnCards>(*identity_, *account_keys_);
-    store_ = std::make_unique<InMemoryDeliveryStore>();
-    psk_ = std::make_unique<InMemoryPeerSessions>(*store_);
-    ASSERT_TRUE(static_cast<bool>(store_->SetDek(TestDek())));
+    psk_ = std::make_unique<InMemoryPeerSessionStore>();
     ASSERT_TRUE(static_cast<bool>(psk_->SetDek(TestDek())));
     keys_ = std::make_unique<E2ePublicSessionKeys>(*psk_, peer_kem_);
     host_ = std::make_unique<DeliveryHost>(*identity_, *own_, *account_keys_, *keys_, nullptr);
@@ -178,7 +176,6 @@ protected:
     AppRuntime::Shutdown();
     keys_.reset();
     psk_.reset();
-    store_.reset();
     own_.reset();
     identity_.reset();
     std::filesystem::remove_all(dir_);
@@ -241,8 +238,7 @@ protected:
   std::unique_ptr<AccountKeyResolver> account_keys_;
   std::unique_ptr<OwnCards> own_;
   NoPeerKem peer_kem_;
-  std::unique_ptr<InMemoryDeliveryStore> store_;
-  std::unique_ptr<InMemoryPeerSessions> psk_;
+  std::unique_ptr<InMemoryPeerSessionStore> psk_;
   std::unique_ptr<E2ePublicSessionKeys> keys_;
   std::mutex mu_;
   std::vector<std::string> polled_;

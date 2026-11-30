@@ -2,6 +2,7 @@
 // store; the in-memory store keeps a direct thread and its account-level session on one row, as the app's does.
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "foundation/crypto/CryptoUtil.h"
 
 #include <gtest/gtest.h>
@@ -37,7 +38,7 @@ PeerSessionRecord Session(const PeerSessionKey& key, uint32_t epoch, const std::
 }
 
 TEST(PeerSessionStoreTest, AnEpochsKeyIsTheCurrentOneOrARetiredOne) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   PeerSessionRecord record = Session(AccountKey(), 3, "current");
   record.retired_psks.push_back({2, "older", 1000});
   ASSERT_TRUE(store.Save(record));
@@ -49,7 +50,7 @@ TEST(PeerSessionStoreTest, AnEpochsKeyIsTheCurrentOneOrARetiredOne) {
 }
 
 TEST(PeerSessionStoreTest, VerifyingNeedsTheSessionAndSticks) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   EXPECT_FALSE(store.MarkPskVerified(AccountKey(), 5)) << "no session to verify";
   ASSERT_TRUE(store.Save(Session(AccountKey(), 1, "k")));
   EXPECT_FALSE(store.IsPskVerified(AccountKey()).value());
@@ -58,7 +59,7 @@ TEST(PeerSessionStoreTest, VerifyingNeedsTheSessionAndSticks) {
 }
 
 TEST(PeerSessionStoreTest, AnImportedBundleIsUnverifiedAndKeepsTheRetiredTail) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   PeerSessionRecord old = Session(AccountKey(), 1, Psk(1));
   old.psk_verified_at = 5;
   ASSERT_TRUE(store.Save(old));
@@ -102,7 +103,7 @@ TEST(PeerSessionStoreTest, ADirectThreadAndItsAccountSessionShareTheEpoch) {
 }
 
 TEST(PeerSessionStoreTest, ADevicePairNumbersOnItsOwnAndRestartsInANewEpoch) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   EXPECT_FALSE(store.AllocateSenderSeq(DeviceKey())) << "no session to number in";
   EXPECT_FALSE(store.AllocateSenderSeq(AccountKey())) << "the account's numbering is the thread's";
   ASSERT_TRUE(store.Save(Session(DeviceKey(), 1, "d")));

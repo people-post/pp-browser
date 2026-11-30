@@ -51,6 +51,7 @@ if(PP_BROWSER_BUILD_TESTS)
   pp_browser_add_lib_library(pp_lib_delivery_testing
     SOURCES
       testing/InMemoryDeliveryStore.cpp
+      testing/InMemoryDeliveryStores.cpp
       testing/MockRelayClients.cpp
     PUBLIC_LIBS
       pp_lib_delivery)

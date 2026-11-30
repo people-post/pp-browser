@@ -14,9 +14,8 @@
 
 #include "common/thread/IThreadStore.h"
 #include "foundation/crypto/IDekConsumer.h"
-#include "lib/delivery/IControlLaneSeenStore.h"
-#include "lib/delivery/IRelayGrantStore.h"
 #include "lib/delivery/IPeerSessionStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 
 #include <functional>
 #include <map>
@@ -193,34 +192,6 @@ public:
 
 private:
   InMemoryDeliveryStore& store_;
-};
-
-/** IControlLaneSeenStore in memory (no pruning: a test's process is short). */
-class InMemoryControlLaneSeenStore : public IControlLaneSeenStore {
-public:
-  Roe<bool> FirstSight(const std::string& sender, const std::string& control_id, int64_t now_ms) override;
-  void Forget(const std::string& sender, const std::string& control_id) override;
-
-private:
-  std::mutex mutex_;
-  std::set<std::pair<std::string, std::string>> seen_;
-};
-
-/** IRelayGrantStore in memory. */
-class InMemoryRelayGrantStore : public IRelayGrantStore {
-public:
-  Roe<std::optional<RelayGrant>> Received(const std::string& recipient_account_id) override;
-  Roe<void> PutReceived(const RelayGrant& grant) override;
-  Roe<void> DropReceived(const std::string& recipient_account_id) override;
-  Roe<std::vector<RelayGrant>> AllReceived() override;
-  Roe<std::optional<Issued>> IssuedTo(const std::string& sender_account_id) override;
-  Roe<void> PutIssued(const Issued& issued) override;
-  Roe<void> DropIssued(const std::string& sender_account_id) override;
-
-private:
-  std::mutex mutex_;
-  std::map<std::string, RelayGrant> received_;
-  std::map<std::string, Issued> issued_;
 };
 
 } // namespace pbr
