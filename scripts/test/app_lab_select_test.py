@@ -33,15 +33,16 @@ NODE = {"relay", "ledger"}
 
 class CapabilityOrderTest(unittest.TestCase):
     def test_above_follows_the_capability_order(self):
-        self.assertEqual(S.above("media"), {"media", "messaging", "calls", "broadcast"})
-        self.assertEqual(S.above("calls"), {"calls", "broadcast"})
+        self.assertEqual(S.above("media"), {"media", "live", "messaging", "calls", "broadcast"})
+        self.assertEqual(S.above("live"), {"live", "calls", "broadcast"})
+        self.assertEqual(S.above("calls"), {"calls"})
         self.assertEqual(S.above("messaging"), {"messaging"})
         self.assertEqual(S.above("content"), {"content", "delivery", "pricing", "conversation", "account", "messaging", "calls", "broadcast"})
         self.assertEqual(S.above("account"), {"account", "messaging"})
-        self.assertEqual(S.above("conversation"), {"conversation", "messaging", "calls", "broadcast"})
-        self.assertEqual(S.above("pricing"), {"pricing", "conversation", "messaging", "calls", "broadcast"})
+        self.assertEqual(S.above("conversation"), {"conversation", "messaging", "calls"})
+        self.assertEqual(S.above("pricing"), {"pricing", "conversation", "messaging", "calls"})
         self.assertEqual(S.above("people"), set(S.CAPABILITY_TAGS) - {"media", "product", "ledger"})
-        self.assertEqual(S.above("net"), {"net", "content", "delivery", "pricing", "conversation", "account", "messaging", "calls", "broadcast", "node", "relay"})
+        self.assertEqual(S.above("net"), {"net", "content", "delivery", "pricing", "conversation", "account", "live", "messaging", "calls", "broadcast", "node", "relay"})
 
     def test_every_capability_folder_has_a_tag(self):
         folders = {d for d in os.listdir(os.path.join(ROOT, "capabilities"))
@@ -78,7 +79,8 @@ class PathTableTest(unittest.TestCase):
         return S.tags_for_path(path)[0]
 
     def test_capability_folders(self):
-        self.assertEqual(self.tags("capabilities/calls/src/lib/calls/CallSession.cpp"), {"calls", "broadcast"})
+        self.assertEqual(self.tags("capabilities/calls/src/lib/calls/CallSession.cpp"), {"calls"})
+        self.assertEqual(self.tags("capabilities/live/src/lib/live/MediaKeyWrap.cpp"), {"live", "calls", "broadcast"})
         self.assertEqual(self.tags("capabilities/node/CMakeLists.txt"), {"node"})
         self.assertEqual(self.tags("capabilities/people/src/lib/people/ContactsStore.h"), S.above("people"))
         self.assertEqual(self.tags("capabilities/base/src/foundation/crypto/Seal.cpp"), EVERYTHING)
@@ -112,7 +114,7 @@ class PathTableTest(unittest.TestCase):
 
     def test_paths_add_up_and_say_why(self):
         tags, lines = S.tags_for_paths(["docs/a.md", "docs/b.md", "capabilities/calls/src/x.cpp"])
-        self.assertEqual(tags, {"calls", "broadcast"})
+        self.assertEqual(tags, {"calls"})
         self.assertEqual(len(lines), 2)
         self.assertIn("2 paths (docs/a.md, docs/b.md): docs → none", lines)
         self.assertEqual(S.tags_for_paths([]), (set(), []))

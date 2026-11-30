@@ -1,7 +1,7 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
@@ -192,6 +192,7 @@ public:
     ++quote_calls;
     last_quote_hop = hop_peer_key;
     last_quote_call_id = request.session_id;
+    last_quote = request;
     if (!quote_ok) {
       return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, quote_error);
     }
@@ -205,10 +206,12 @@ public:
   }
 
   mesh::MediaRelayRoe<mesh::MediaRelayAttachResult> AcceptAndAttach(
-      const std::string& /*hop_peer_key*/, const std::string& /*quote_id*/, const std::string& /*call_id*/,
-      const std::string& /*auth_stub*/, std::function<void(mesh::MediaDataFrame)> /*on_frame*/,
-      int /*timeout_ms*/) override {
+      const std::string& hop_peer_key, const std::string& /*quote_id*/, const std::string& call_id,
+      const std::string& auth, std::function<void(mesh::MediaDataFrame)> /*on_frame*/, int /*timeout_ms*/) override {
     ++attach_calls;
+    last_attach_hop = hop_peer_key;
+    last_attach_session = call_id;
+    last_attach_auth = auth;
     if (!attach_ok) {
       return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, attach_error);
     }
@@ -286,6 +289,10 @@ public:
   int reader_starts = 0;
   std::string last_quote_hop;
   std::string last_quote_call_id;
+  mesh::MediaRelayQuoteRequest last_quote;
+  std::string last_attach_hop;
+  std::string last_attach_session;
+  std::string last_attach_auth;
   bool local_hop_attached_ = false;
   std::mutex subscribe_mu;
   std::vector<uint32_t> subscribed_streams;
@@ -1323,6 +1330,62 @@ TEST_F(CallHopPathTest, StartSfuDespiteMigrateGenStampede) {
   ASSERT_TRUE(AttachToHop(call_id, attach)) << "must StartDuplex while call still active";
   EXPECT_TRUE(topo_->IsSfuAttached());
   EXPECT_GE(relay_->attach_calls, 1);
+}
+
+// A group call asks the relay for a seat that publishes and subscribes: every field of the attach request,
+// pinned (CR029 4d). Up is the call's quote want (audio, + low video when allowed), down that times N-1.
+TEST_F(CallHopPathTest, GroupAttachAsksForAPublishingAndSubscribingSeat) {
+  const std::string call_id = "call:seat-voice";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  topo_->BeginSfuAttachWait(call_id);
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  attach.hop_multiaddr = "/ip4/1.2.3.4/tcp/443/p2p/12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->force_dialable[attach.hop_peer_id] = true; // reachable; its endpoint comes from the request
+
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  ASSERT_TRUE(topo_->IsSfuAttached());
+  EXPECT_EQ(dial_->endpoints[attach.hop_peer_id], attach.hop_multiaddr) << "the request's dial hint";
+  EXPECT_EQ(relay_->last_quote_hop, attach.hop_peer_id);
+  EXPECT_EQ(relay_->last_attach_hop, attach.hop_peer_id);
+  EXPECT_EQ(relay_->last_attach_session, call_id);
+  EXPECT_EQ(relay_->last_attach_auth, call_id);
+  EXPECT_EQ(relay_->last_quote.session_id, call_id);
+  EXPECT_EQ(relay_->last_quote.participants, 3);
+  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000) << "voice: audio's quote (CallMediaAdaptation::kDefaultAudioBps)";
+  EXPECT_EQ(relay_->last_quote.want_down_bps, 2 * 32'000) << "each of the other two";
+  EXPECT_EQ(relay_->last_quote.video_levels, std::vector<uint8_t>{mesh::kDefaultVideoLevel}) << "the mesh's default";
+  EXPECT_EQ(relay_->last_quote.video_parallel, 1);
+}
+
+TEST_F(CallHopPathTest, GroupAttachWithVideoAsksForAudioAndLowVideoEachWay) {
+  const std::string call_id = "call:seat-video";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C", "account:D"}, 1000);
+  auto session = sessions_->LoadSession(call_id);
+  ASSERT_TRUE(session && session->has_value());
+  (*session)->video_allowed = true;
+  ASSERT_TRUE(sessions_->UpsertSession(**session));
+  host_->local_identity = "account:B";
+  topo_->BeginSfuAttachWait(call_id);
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  attach.hop_multiaddr = "/ip4/1.2.3.4/tcp/443/p2p/12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->force_dialable[attach.hop_peer_id] = true;
+
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  EXPECT_EQ(relay_->last_attach_session, call_id);
+  EXPECT_EQ(relay_->last_attach_auth, call_id);
+  EXPECT_EQ(relay_->last_quote.session_id, call_id);
+  EXPECT_EQ(relay_->last_quote.participants, 4);
+  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000 + 250'000) << "audio + low video";
+  EXPECT_EQ(relay_->last_quote.want_down_bps, 3 * (32'000 + 250'000)) << "each of the other three";
+  EXPECT_EQ(relay_->last_quote.video_levels, std::vector<uint8_t>{mesh::kDefaultVideoLevel});
+  EXPECT_EQ(relay_->last_quote.video_parallel, 1);
 }
 
 TEST_F(CallHopPathTest, InboundAnnounceSubscribesWithoutRosterPeer) {

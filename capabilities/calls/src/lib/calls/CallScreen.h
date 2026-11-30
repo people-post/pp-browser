@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 
 #include <cstdint>
 #include <optional>

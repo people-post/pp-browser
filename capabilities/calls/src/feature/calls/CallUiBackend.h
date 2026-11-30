@@ -6,7 +6,7 @@
 #include "lib/calls/CallTypes.h"
 #include "common/Error.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 #include "feature/calls/CallUiState.h"
 #include "lib/media/IMediaView.h"
 #include "lib/calls/LiveCall.h"

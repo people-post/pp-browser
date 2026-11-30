@@ -1,6 +1,6 @@
 #include "lib/calls/CallHopJoinLogic.h"
 
-#include "lib/calls/CallMediaPlannerSelectLogic.h"
+#include "lib/live/CallMediaPlannerSelectLogic.h"
 
 #include "common/PbrCompat.h"
 

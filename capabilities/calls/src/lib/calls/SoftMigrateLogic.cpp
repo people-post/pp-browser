@@ -1,6 +1,6 @@
 #include "lib/calls/SoftMigrateLogic.h"
 
-#include "lib/calls/CallMediaPlannerSelectLogic.h"
+#include "lib/live/CallMediaPlannerSelectLogic.h"
 #include "lib/calls/CallSessionLogic.h"
 
 #include <algorithm>

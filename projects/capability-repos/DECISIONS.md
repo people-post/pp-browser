@@ -872,3 +872,16 @@ the control lane uses them); the conversation owns the threads and the timeline,
 authorization. History sync (chat storage D058, D060) stays messaging's for now. In steps: 3a the capability, with
 the thread model and its ports, delivery reaching the threads through narrow ports of its own; 3b membership; 3c
 thread-bound keys and admission; 3d the receive pipeline's split; 3e calls' resolution and blob authorization.
+
+**Move 4, as agreed (Hongwei, 2026-11-30):** a `live` capability (`capabilities/live`; `pp_live_common`, `pp_lib_live`)
+**above media, below calls and broadcast**, with no conversation in it. "One live-session type with roles" means one
+shared vocabulary and seat — the session id, the publisher and subscriber roles, the keys, the stream ids, the frame
+contexts — with each product's workflow on top, not a class hierarchy
+([media-client-layers L001](../media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path),
+L002: share mechanism only). In steps: 4a the capability, with the media session's shared parts from calls
+(`common/media`, `MediaKeyWrap`), broadcast linking it instead of calls; 4b the media legs (`domain/call_media` and
+calls' leg files); 4c the pure session logic (`lib/live`); 4d the session's roles (`LiveSession`) and its attach
+helper. The paths `common/media/` and `domain/call_media/` keep their names under live (as `common/thread` did in 3a),
+and the `Call*` names stay (they match the wire's). Broadcast's allowed edges drop the conversation and pricing (it
+used neither). No wire or stored-data change. The split of calls' hop and direct data paths (`CallHopPath`,
+`CallDirectPath`: about 8000 lines, behind new ports) is not part of move 4: a follow-up with its own design.

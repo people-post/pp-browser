@@ -184,8 +184,33 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         `ChatBlobResponder`'s pending-blob keep list), so an older attachment is never served peer-direct (the
         requester falls back to the server) — it needs a lookup by content hash; the in-memory store's
         `FindGroupThread` scans the threads instead of taking the group's target first, as SQLite's does (tests only).
-- [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
-      broadcast stops linking calls.
+- [x] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
+      broadcast stops linking calls. As agreed (Hongwei, 2026-11-30; CR029 "Move 4, as agreed"): a `live` capability
+      above media, below calls and broadcast, no conversation; one shared vocabulary and seat, each product's workflow
+      on top (L001: no class hierarchy). No wire or stored-data change.
+  - [x] 4a, the capability: the media session's shared parts from calls — `common/media` (`pp_live_common`: the
+        leg's health and wire names, the relay stream id, the media sessions' owner) and `MediaKeyWrap`
+        (`pp_lib_live`); broadcast links live, not calls (its edges to calls, the conversation and pricing: 0); the
+        wire values pinned by tests (the relay stream id, the key wrap's AAD, the call frames' seal contexts).
+  - [x] 4b, the media legs: `domain/call_media` (`pp_domain_call_media`: the Amp transport, the leg coordinator, the
+        frames' seal contexts) and the direct leg's vocabulary, decisions and control codec (`CallMediaSessionTypes`,
+        `CallMediaSessionLogic`, `CallMediaBundleLogic`, `CallMediaControlCodec`, to `lib/live`); the media legs link
+        `pp_lib_live`, not `pp_lib_calls`, and build headless as the rest of live does (they named `pp_lib_calls`,
+        which a headless configure does not define).
+  - [x] 4c, the pure session logic to `lib/live`: the seat (`CallMediaSeat`), mobility and the path policy
+        (`CallMobility`, `CallPathPolicy`, `CallPathMobility`), adaptation (`CallMediaAdaptation`), the planners'
+        decisions (`CallDirectPlannerLogic`, `CallDirectPathLogic`, `CallHopPlannerLogic`, `CallMediaPlannerSelectLogic`,
+        `CallTxOnlyEscalateLogic`, `SeedParkOutcome`), the leg's errors and their words (`CallMediaError`,
+        `CallMediaErrorText`; keys unchanged) and the hop's epoch key ring (`SfuKeyRing`, from `feature/calls`), with
+        their tests; none of it used calls' vocabulary.
+  - [x] 4d, the session's roles and its attach helper, one way: `LiveRole` (publisher, subscriber, both) and the
+        seat a role asks a media relay for (`lib/live/LiveSession`: `MakeLiveRelaySeatRequest`; session id = auth,
+        the product's rates unchanged, 0 in the direction the role does not use), made the mesh's request at a hop by
+        `domain/call_media`'s `ToMediaRelayAttachRequest` (lib/ may not include the mesh). Calls' group attach is a
+        publisher and subscriber, a broadcaster a publisher, a viewer a subscriber; the workflow tests pin every field
+        of each request, before and after (broadcast's feature links `pp_domain_call_media`).
+  - [ ] Follow-ups: the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about 8000 lines)
+        behind new ports — its own design, not part of move 4.
 - [x] **Move 5, calls resolve their conversation through the conversation layer** (no wire change): with 3e
       (`ILiveSessionConversation`, `CallStackDeps::conversation`).
 - [ ] **Move 6, a `publication` capability:** the author feed, announcements scoped to the account, audience replies;

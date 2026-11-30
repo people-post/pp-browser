@@ -1,0 +1,78 @@
+# live — capability docs
+
+The live plane's media session that calls and broadcast share ([CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products)
+move 4): above media's devices, codecs and engine, below both products, and without the conversation — a call's
+conversation is calls' own business, a show's audience broadcast's. "One live-session type with roles" is one shared
+vocabulary and seat — the session id, the publisher and subscriber roles, the keys, the stream ids, the frame contexts
+— with each product's workflow on top, not a class hierarchy
+([media-client-layers L001](../../../projects/media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path),
+[L002](../../../projects/media-client-layers/DECISIONS.md#l002--shared-layers-must-be-feature-neutral): mechanism
+only). A group call is everyone publishing, a broadcast one publisher and many viewers.
+
+Step 4a brought the media session's shared parts from calls. Its common layer (`common/media`, `pp_live_common`): the
+leg's health and its terms (`CallMediaHealth`, from media's engine health), the direct leg's protocol id
+(`CallMediaProtocol`), the `media_relay` stream a publisher sends on (`PublisherStreamIdForIdentity`: FNV-1a of an
+identity every subscriber knows — calls give the Account id, broadcast the publisher's mesh PeerId) and the owner
+thread the media sessions run on (`MediaSessionsOwner`, which the app registers). Its lib (`lib/live`, `pp_lib_live`):
+a media key wrapped for one peer under a pairwise session key (`MediaKeyWrap`, V015; broadcast's join ticket wraps its
+show key so, a call's key rides its control-lane copy, M024).
+
+Step 4b brought the media legs from calls. On the mesh's links (`domain/call_media`, `pp_domain_call_media`): the Amp
+transport (`CallMediaAmpTransport`), the leg coordinator (`CallMediaLegCoordinator`: a call's channel bundle,
+failover, the io lane it runs on) and the frames' seal contexts (`CallMediaFrameCrypto`); in its lib, what they run:
+the direct leg's vocabulary (`CallMediaSessionTypes`), its pure decisions (`CallMediaSessionLogic`: the phase table,
+glare; `CallMediaBundleLogic`: hello, close, failover) and its control channel's messages (`CallMediaControlCodec`).
+Calls' session drives them; pp-call-probe links them too.
+
+Step 4c brought the pure session logic from calls, to `lib/live`: the media seat, the exclusive lock on the devices'
+media with its epoch and attach ticket (`CallMediaSeat`, V036); this device's mobility class and the pair's path policy
+(`CallMobility`, `CallPathPolicy`, `CallPathMobility`, k6); adaptation to the leg's health (`CallMediaAdaptation`, which
+gives media's engine `MediaTargets`, and the N-way topology); the direct and hop planners' phase tables and decisions
+(`CallDirectPlannerLogic`, `CallDirectPathLogic`, `CallHopPlannerLogic`, the N→planner choice
+`CallMediaPlannerSelectLogic`, the TX-only escalation `CallTxOnlyEscalateLogic`, the seeds' park outcome
+`SeedParkOutcome`, V039); the leg's errors and their words (`CallMediaError`, `CallMediaErrorText`: the `call.notice.*`
+and `call.error.*` keys are as they were); and a hop attach's epoch key ring (`SfuKeyRing`, V068, from calls'
+`feature/calls`). None of it knew calls' vocabulary; calls' paths (`CallDirectPath`, `CallHopPath`) and device run it,
+the app's call presenter and call page its words.
+
+The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as they were: they match the wire's
+names and keep every include path but `lib/live/`'s. Its tests pin the values it puts on the wire byte for byte (the
+stream ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
+
+Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveSession`). The roles
+(`LiveRole`): a **publisher** sends the session's media and receives none of it (a broadcaster), a **subscriber**
+receives and sends none (a broadcast's viewer), a **publisher and subscriber** does both (everyone in a group call).
+The seat a role asks for (`LiveRelaySeatRequest`, from `MakeLiveRelaySeatRequest`): the relay's session id (a call's
+id, a show's join handle), the auth the relay admits it by (the session id), the seats the quote is for, and the up
+and down rates. The rates are the product's policy and pass through unchanged; live only zeroes the direction the role
+does not use (a publisher's down, a subscriber's up). A group call asks up the call's quote want
+(`CallMediaAdaptation::QuoteWantUpBps`: audio, and low video when the call allows it) and down that times the others;
+a broadcaster audio and its top video level, a viewer audio and its level. `domain/call_media`'s
+`ToMediaRelayAttachRequest` makes the mesh's attach request of it at one hop (lib/ may not include the mesh); the
+quote's video offer keeps the mesh's default, which a broadcaster replaces with its levels and a viewer clears. Calls'
+hop path and broadcast's two workflows build their attach that way; a 1:1 call attaches to no relay, and the hop
+planning's quote probes ask only a quote.
+
+Move 4 is done: no step changed the wire or stored data. Calls' hop and direct data paths (`CallHopPath`,
+`CallDirectPath`) stay calls' until their split, a follow-up with its own design (PHASES § P5).
+
+**Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
+`"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
+[`src/domain/call_media/`](../src/domain/call_media/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (all
+built headless too); its tests carry the CTest label `capability:live`.
+
+**Below it:** media, people, net and the base; its code uses the base and media only (and the mesh and Amp), its media
+legs' tests people's and net's libs too, for the mesh's test harness
+([capability-repos DESIGN § Target](../../../projects/capability-repos/DESIGN.md#target),
+[SRC_LAYOUT § Capabilities (across layers)](../../../docs/architecture/SRC_LAYOUT.md#capabilities-across-layers)).
+Above it: calls and broadcast.
+
+## Docs about it
+
+- Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream and seat), [MESH](../../../docs/architecture/MESH.md) (call media: a client of the mesh), [THREADING](../../../docs/architecture/THREADING.md) (the io lane, the leg's timers)
+- Contracts: [AMP-CHANNEL § Call-media bundle](../../../docs/contracts/AMP-CHANNEL.md#call-media-bundle) (the leg's channels: path migration, failover, `bye`)
+- Contracts: [MEDIA_CHANNELS](../../../docs/contracts/MEDIA_CHANNELS.md), [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (§ Media frames), [MESSAGE_ENCRYPTION](../../../docs/contracts/MESSAGE_ENCRYPTION.md) (`MediaKeyWrap`)
+- Projects: [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
+- Decisions: [CR003](../../../projects/capability-repos/DECISIONS.md#cr003--calls-and-broadcast-are-one-repo-realtime), [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 4, as agreed)
+
+This folder holds the capability's own docs and leaves with its code when the capability leaves pp-browser ([CR025](../../../projects/capability-repos/DECISIONS.md#cr025--documentation-lives-with-what-it-describes-pp-specs-public-holds-shared-contracts-vectors-and-cross-repo-programs), [CR005](../../../projects/capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)). The contracts and projects above stay where they are until then; shared ones go to pp-specs after release 1.

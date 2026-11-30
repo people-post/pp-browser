@@ -3,9 +3,9 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/calls/CallTypes.h"
-#include "lib/calls/CallDirectPlannerLogic.h"
-#include "lib/calls/CallHopPlannerLogic.h"
-#include "lib/calls/CallMediaError.h"
+#include "lib/live/CallDirectPlannerLogic.h"
+#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/CallMediaError.h"
 #include "feature/calls/CallMediaInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
 

@@ -8,7 +8,8 @@ two peers of one capability, or an edge against the order, may not — that cros
 | Peer (today) | Path | CMake |
 |--------------|------|-------|
 | people | [`capabilities/people/src/lib/people/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/people/src/lib/people/) (CR022) | `pp_lib_people` |
-| media | [`capabilities/calls/src/lib/media/`](../../capabilities/calls/src/lib/media/) (CR022) | `pp_lib_media` |
+| media | [`capabilities/media/src/lib/media/`](../../capabilities/media/src/lib/media/) (CR022, CR023 step 2) | `pp_lib_media` |
+| live | [`capabilities/live/src/lib/live/`](../../capabilities/live/src/lib/live/) (CR029 move 4) | `pp_lib_live`: a media key wrapped for one peer (`MediaKeyWrap`), the direct leg's logic and control codec, the pure session logic (the seat, the path policy, the planners' decisions, the leg's errors, the hop's key ring); the media session's common layer is `common/media`, `pp_live_common` |
 | net | [`capabilities/net/src/lib/net/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/net/src/lib/net/) (CR022) | `pp_lib_net` |
 | ui | `lib/ui/` | `pp_lib_ui` (product shell: theme/catalogs/input) |
 | delivery | [`capabilities/delivery/src/lib/delivery/`](../../capabilities/delivery/src/lib/delivery/) (CR020, CR022) | `pp_lib_delivery` |
@@ -29,7 +30,7 @@ vocabulary (`mesh/types/…`, `pp_mesh_types`, through `pp_pbr_common`) — `che
 
 Window host / RmlUi Backend / overlays live in `foundation/platform/ui/` (not a lib peer).
 
-Includes: `#include "lib/people/…"`, `#include "lib/media/…"`, `#include "lib/net/…"`, `#include "lib/ui/…"`, `#include "lib/account/…"`, `#include "lib/messaging/…"`, `#include "lib/calls/…"`, `#include "lib/broadcast/…"`, `#include "lib/pricing/…"`, `#include "lib/content/…"`, `#include "lib/posts/…"`, `#include "lib/ai/…"`.
+Includes: `#include "lib/people/…"`, `#include "lib/media/…"`, `#include "lib/net/…"`, `#include "lib/ui/…"`, `#include "lib/account/…"`, `#include "lib/messaging/…"`, `#include "lib/live/…"`, `#include "lib/calls/…"`, `#include "lib/broadcast/…"`, `#include "lib/pricing/…"`, `#include "lib/content/…"`, `#include "lib/posts/…"`, `#include "lib/ai/…"`.
 Aggregate `pp_lib` is defined in this folder’s [`CMakeLists.txt`](CMakeLists.txt). Product-stack convenience `pp_base` (foundation + Amp + `pp_lib`) is in [`src/CMakeLists.txt`](../CMakeLists.txt).
 
 **Testing:** lib peers should be almost fully coverable by **unit** tests (and loopback compose where the peer owns the stack). Prefer extracting a seam over sprawling integration when a path is too hard. Doctrine: [TESTING.md](../../docs/architecture/TESTING.md). Add `tests/README.md` under a peer only when coverage/skips are non-obvious.

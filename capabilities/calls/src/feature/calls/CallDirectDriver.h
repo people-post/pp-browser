@@ -5,7 +5,7 @@
 #include "feature/calls/CallDirectPathDeps.h"
 #include "feature/calls/CallMediaDoorway.h"
 #include "feature/calls/CallSessionEvents.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 
 #include "common/Error.h"
 

@@ -6,7 +6,7 @@
 #include "common/StartupTiming.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/media/CallMediaHealth.h"
-#include "lib/calls/CallMobility.h"
+#include "lib/live/CallMobility.h"
 #include "foundation/data/AppPaths.h"
 #include "feature/settings/RunLogPrefs.h"
 #include "foundation/platform/IncomingLink.h"

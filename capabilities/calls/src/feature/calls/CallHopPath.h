@@ -20,8 +20,8 @@
 #include "feature/calls/CallHopRelayDeps.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/OwnerSteps.h"
-#include "lib/calls/CallMediaSeat.h"
-#include "lib/calls/CallHopPlannerLogic.h"
+#include "lib/live/CallMediaSeat.h"
+#include "lib/live/CallHopPlannerLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 
 #include "common/Error.h"

@@ -32,7 +32,7 @@ standalone build's table (`cmake/PpBrowserCapabilities.cmake`), which the gate h
 | pp-cpp-common, -crypto, -amp, -mesh | mechanisms, crypto, the Amp links, the mesh (the runtime core is pp-cpp-common's, § Runtime core) | the repos below |
 | **pp-cpp-core** | base, product (the apps' shared product base, CR028), people, net, node | pp-browser, pp-node, pp-ledger-apps' operator app (base, people, net) |
 | **pp-node** | the pp-node app (both builds, its packaging and release), the add-on `relay`, the `ledger` role | its own two builds |
-| **pp-browser** | content, social, delivery, pricing, account, conversation, media, messaging, calls, broadcast; the app | itself, until a second app needs some of it (CR005) |
+| **pp-browser** | content, social, delivery, pricing, account, conversation, media, live, messaging, calls, broadcast; the app | itself, until a second app needs some of it (CR005) |
 
 A capability leaves pp-browser when a second app needs it, into the lowest repo its users already pin. No product
 leaves before the layers it needs are below it; then the cut follows either axis — a realtime repo (live plane, calls,
@@ -44,7 +44,7 @@ broadcast) or conversations and publications repos — and the second app that n
             app — the UI, AI and composition; the profile's session (ProductStack) composes the rest
   messaging          calls                 posts (social)        broadcast           products: never on each other
   └──── conversation ─────┘                └──── publication (move 6) ────┘          audience layers
-  records plane: delivery, content         live plane: media; live sessions (move 4)
+  records plane: delivery, content         live plane: media; live (the media session, move 4)
   account (above people, net, delivery)    pricing (above delivery, below the conversation)
                          people · net · node · base (pp-cpp-core)
 ```
@@ -52,12 +52,15 @@ broadcast) or conversations and publications repos — and the second app that n
 - **Records plane:** `delivery` (sessions, envelopes, the control lane, the outbox, the relay's message client, the
   records it carries, and its runtime in `feature/delivery`) and `content` (the file reference, the content store,
   relay files; move 1).
-- **Live plane:** `media` (devices, hardware codecs, `MediaEngine`); the live sessions broadcast shares are still in
-  calls until move 4.
+- **Live plane:** `media` (devices, hardware codecs, `MediaEngine`) and `live` (the media session calls and broadcast
+  share: one vocabulary and seat, each product's workflow on top; move 4, from 4a: the leg's health and wire names,
+  the relay stream id, the media sessions' owner, the media key wrap; from 4b: the media legs on the mesh; from 4c: the
+  pure session logic — the seat, the path policy, the planners' decisions, the hop's key ring; from 4d: the roles,
+  publisher and subscriber, and the seat they ask a media relay for).
 - **Audience layers:** `conversation` (threads and their ports, membership, thread-bound keys, admission; move 3) and,
   later, `publication` (the author feed, announcements, audience replies; move 6).
-- **Products:** messaging, calls, posts, broadcast — each on one audience layer and one plane; broadcast still links
-  calls until move 4.
+- **Products:** messaging, calls, posts, broadcast — each on one audience layer and one plane; broadcast no longer
+  links calls (move 4a).
 - **Account:** our own account, the people we know and the account's registrations with providers, above people, net
   and delivery (move 2c); only pp-browser uses it.
 - **The session:** the app's `ProductStack` hosts the profile — its stores, runtimes, lifecycle and mesh — with
@@ -81,9 +84,10 @@ Each in `capabilities/<name>/src/` (CR022), its paths mirroring `src/`; pp-cpp-c
 | account | `capabilities/account` | base, people, net, content, delivery | our own account, the people we know, registrations with providers (CR029 move 2c) |
 | conversation | `capabilities/conversation` | base, people, net, content, delivery, pricing | the threads and their store ports, membership, thread-bound keys, admission (CR029 move 3); next the receive pipeline's steps (3d) and calls' resolution (3e) |
 | media | `capabilities/media` | base | devices, hardware codecs, the media engine (CR023 step 2) |
+| live | `capabilities/live` | base, people, net, media | the media session calls and broadcast share (CR029 move 4): the leg's health and wire names, the relay stream id, the media sessions' owner (`common/media`), the media key wrap, the direct leg's logic and codec and the pure session logic — seat, path policy, planners' decisions, the hop's key ring (`lib/live`, 4b, 4c), the roles and their relay seat (`LiveSession`, 4d), the media legs on the mesh (`domain/call_media`, 4b); never the conversation; uses only the base and media so far (and the mesh and Amp) |
 | messaging | `capabilities/messaging` | base, people, net, content, delivery, pricing, conversation, account, media | chat: the stores' ports, inbox, a group's chat, attachments' policy, history, the conversations hub, voice messages |
-| calls | `capabilities/calls` | base, people, net, content, delivery, pricing, conversation, media | delivery carries call signaling; call history reaches the threads through the conversation's ports (CR020, CR029 move 3) |
-| broadcast | `capabilities/broadcast` | calls and what calls may include | calls never names broadcast; stops linking calls with move 4 |
+| calls | `capabilities/calls` | base, people, net, content, delivery, pricing, conversation, media, live | delivery carries call signaling; call history reaches the threads through the conversation's ports (CR020, CR029 move 3) |
+| broadcast | `capabilities/broadcast` | base, people, net, content, delivery, media, live | on the live session, not on calls (move 4a); calls never names broadcast |
 | relay | pp-node | base, people, net | the message relay, an add-on only pp-node-plus links (node-relay NR001) |
 | ledger | pp-node | base | pp-node's ledger role (CR027) |
 | app | `src/` | anything | pp-browser's shell, GUI, AI (CR007), storage (CR024), the session and composition (CR014) |
@@ -130,7 +134,7 @@ Moved in pp-cpp-common **v1.3.0** (`common/runtime/`, namespace `pp`, with its t
 
 - **Owners are registered, not named by the runtime:** `AppRuntimeConfig::owners` lists id + thread name (ids
   below `kMaxOwnerThreads`); a drain passes through each registered owner. A capability names the owner it
-  runs on (calls: `common/media/MediaSessionsOwner.h`, `kMediaSessionsOwner`, `pp-media-sess`); the app registers
+  runs on (calls and broadcast: live's `common/media/MediaSessionsOwner.h`, `kMediaSessionsOwner`, `pp-media-sess`); the app registers
   them (`feature/product/ProductOwners.h`, `ProductRuntimeConfig()`, `ManualOwnerRuntimeConfig()`) (CR023 step 3).
 - **No product version in the shared runtime or the base:** the version and the product's name are the
   product's (`foundation/product`, `pp_foundation_product`); the app hands the base and capabilities values

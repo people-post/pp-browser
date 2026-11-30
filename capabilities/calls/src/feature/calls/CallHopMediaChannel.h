@@ -2,7 +2,7 @@
 
 #include "feature/calls/CallEngine.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "feature/calls/SfuKeyRing.h"
+#include "lib/live/SfuKeyRing.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/media/MediaEngine.h"
 #include "mesh/media_plane/MediaRelayAttach.h"

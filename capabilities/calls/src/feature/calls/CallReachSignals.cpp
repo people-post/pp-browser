@@ -2,7 +2,7 @@
 
 #include "feature/calls/CallConnectDiag.h"
 #include "lib/calls/CallControlCodec.h"
-#include "lib/calls/CallMobility.h"
+#include "lib/live/CallMobility.h"
 
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"

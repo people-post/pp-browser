@@ -1,29 +1,19 @@
-# Call vocabulary, control codec, session and media-key stores, and pure path / hop / migration
-# logic. Messaging carries call control without knowing it (docs/architecture/CALLS.md).
+# Call vocabulary, control codec, session and media-key stores, and the call's pure hop / migration logic (the seat,
+# path policy and planners' decisions are live's lib/live). Messaging carries call control without knowing it
+# (docs/architecture/CALLS.md).
 pp_browser_add_lib_library(pp_lib_calls
   SOURCES
-    MediaKeyWrap.cpp
     CallControlCodec.cpp
     CallControlGate.cpp
     CallControlFamily.cpp
     CallGuests.cpp
-    CallMediaErrorText.cpp
-    CallDirectPathLogic.cpp
     CallHopAttachLogic.cpp
     CallHopJoinLogic.cpp
     CallHopPlan.cpp
     CallLifecycleTypes.cpp
-    CallMediaAdaptation.cpp
-    CallMediaBundleLogic.cpp
-    CallMediaControlCodec.cpp
     CallMediaKeyExchange.cpp
     ICallMediaKeyStore.cpp
-    CallMediaSeat.cpp
-    CallMediaSessionLogic.cpp
-    CallMobility.cpp
     CallParticipantLiveness.cpp
-    CallPathMobility.cpp
-    CallPathPolicy.cpp
     CallScreen.cpp
     CallSessionLogic.cpp
     CallSessionQueries.cpp
@@ -33,7 +23,8 @@ pp_browser_add_lib_library(pp_lib_calls
     PeerCapsLogic.cpp
     SoftMigrateLogic.cpp
   PUBLIC_LIBS
-    pp_calls_common
+    pp_live_common
+    pp_lib_live
     pp_media_common
     pp_delivery_common
     pp_conversation_common

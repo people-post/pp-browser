@@ -139,8 +139,8 @@ Pay off post-V026/m2 migration so 1:1 Amp call-media is mature: frozen requireme
 Layered Apply FSMs under Lifecycle Status: Direct (`CallMediaBridge`) and Hop (`CallTopologyController`). Spec: [V039](DECISIONS.md#v039--call-directhop-planner-machines); [SESSION_MACHINES planner section](SESSION_MACHINES.md#planner-machines-v039). Transport SMs remain V033 — do not rewrite call-media duplex in the same PR as a planner strangler.
 
 - [x] pm0 — V039 ADR + SESSION_MACHINES planner section + this phase; CURRENT_STATE next-agent → `pm`
-- [x] pm1 — Direct `Apply` + [`CallDirectPlannerLogic`](../../capabilities/calls/src/lib/calls/CallDirectPlannerLogic.h) + gtests; Schedule/Key/Connect/TX-only/Release through Apply
-- [x] pm2 — Hop `Apply` + [`CallHopPlannerLogic`](../../capabilities/calls/src/lib/calls/CallHopPlannerLogic.h); SoftMigrate-as-event; inbound attach Status gates
+- [x] pm1 — Direct `Apply` + [`CallDirectPlannerLogic`](../../capabilities/live/src/lib/live/CallDirectPlannerLogic.h) + gtests; Schedule/Key/Connect/TX-only/Release through Apply
+- [x] pm2 — Hop `Apply` + [`CallHopPlannerLogic`](../../capabilities/live/src/lib/live/CallHopPlannerLogic.h); SoftMigrate-as-event; inbound attach Status gates
 - [x] pm3 — SM-owned timers replace `PollMeshConnectHealth` / `PollPendingSfuAttach` primary path
 - [x] pm4 — Lifecycle/CSM thin Accept media router; CALLS.md critical races → planner phases + epochs
 
