@@ -1,7 +1,8 @@
 // The receive pipeline's membership step on its own (InboundMembership): which messages it takes, how its failures
 // read, the groups a copy's sender shares with us and the one its stream id names, an owner's rename applied with
 // its line (and one for a group we left ignored), a copy whose sender holds a newer roster asking for a catch-up, and
-// an owner's setting whose roster drops us (or leaves the owner changes to fold) telling the caller so.
+// an owner's setting whose roster drops us (or leaves the owner changes to fold) telling the caller so, and a bare
+// statement that leaves us out telling us we were removed (once; our own leave is no removal).
 // The membership controls themselves run through messaging's receive pipeline (group_invite_ingest and the rest).
 #include "lib/conversation/InboundMembership.h"
 #include "lib/conversation/GroupRosterSyncCodec.h"
@@ -201,6 +202,36 @@ protected:
     return membership_->Apply(message, alice.Id(), &outcome);
   }
 
+  /** The owner's bare roster statement at `epoch` listing `members` (the owner first), as the direct chat carries it. */
+  Roe<void> ReceiveStatement(const uint64_t epoch, const std::vector<std::string>& members,
+                             MembershipOutcome& outcome) {
+    GroupRosterStatement draft;
+    draft.roster_epoch = epoch;
+    draft.members = {test::Row(alice.Id(), MemberRole::Owner)};
+    for (const std::string& identity : members) {
+      draft.members.push_back(test::Row(identity));
+    }
+    ThreadMessage message =
+        GroupMembershipCodec::BuildSystemMessage(
+            "direct", GroupMembershipControlType::GroupRosterStatement, "Roster",
+            group_roster_sync_codec::EncodeStatement(test::SignedStatement(alice, draft)), alice.Id())
+            .value();
+    return membership_->Apply(message, alice.Id(), &outcome);
+  }
+
+  /** The group chat's member_removed lines, as stored. */
+  std::vector<GroupMembershipCodec::MemberRemovedPayload> RemovedLines() {
+    std::vector<GroupMembershipCodec::MemberRemovedPayload> lines;
+    auto rows = threads_.GetMessages(group_thread_id_);
+    EXPECT_TRUE(rows);
+    for (const ThreadMessage& row : rows ? *rows : std::vector<ThreadMessage>{}) {
+      if (GroupMembershipCodec::ControlTypeFromMessage(row) == GroupMembershipControlType::MemberRemoved) {
+        lines.push_back(GroupMembershipCodec::DecodeMemberRemovedFromMessage(row).value());
+      }
+    }
+    return lines;
+  }
+
   InMemoryConversationStore threads_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
   InboundSender sender_{[](const std::string&) { return std::optional<AccountCard>(); }};
@@ -218,6 +249,56 @@ TEST_F(GroupSettingTest, ASettingWhoseRosterDropsUsTellsUsWeWereRemoved) {
   EXPECT_EQ(roster_->LoadMetadata(test::kGroupId).value()->sync_state, GroupSyncState::Removed);
   EXPECT_EQ(outcome.about_us, MembershipOutcome::AboutUs::Removed) << "the group's chat tells us, as a removal does";
   EXPECT_EQ(outcome.about_us_group_thread_id, group_thread_id_);
+}
+
+// G013 / G020 3: a newer owner statement that no longer lists us (our removal lost, or not here yet) is our removal,
+// with no one named as its signer: the removed state and its line ("You were removed from the group").
+TEST_F(GroupSettingTest, AStatementThatLeavesUsOutTellsUsWeWereRemoved) {
+  Join(carol.Id());
+  MembershipOutcome outcome;
+  ASSERT_TRUE(ReceiveStatement(5, {bob.Id()}, outcome));
+  EXPECT_FALSE(roster_->IsMember(test::kGroupId, carol.Id()).value());
+  EXPECT_EQ(roster_->LoadMetadata(test::kGroupId).value()->sync_state, GroupSyncState::Removed);
+  EXPECT_EQ(outcome.about_us, MembershipOutcome::AboutUs::Removed) << "the group's chat tells us, as a removal does";
+  EXPECT_EQ(outcome.about_us_group_thread_id, group_thread_id_);
+  const auto lines = RemovedLines();
+  ASSERT_EQ(lines.size(), 1u) << "one line in the group's chat";
+  EXPECT_EQ(lines[0].member_identity, carol.Id());
+  EXPECT_EQ(lines[0].removed_by, "") << "who removed us is not known: \"You were removed from the group\"";
+}
+
+TEST_F(GroupSettingTest, TheRemovalComingAfterTheStatementAddsNoSecondLine) {
+  Join(carol.Id());
+  MembershipOutcome first;
+  ASSERT_TRUE(ReceiveStatement(5, {bob.Id()}, first));
+  ASSERT_EQ(first.about_us, MembershipOutcome::AboutUs::Removed);
+
+  // The owner's removal of us at epoch 5 (member_removed with the statement), and an admin's remove change.
+  GroupRosterStatement draft;
+  draft.roster_epoch = 5;
+  draft.members = {test::Row(alice.Id(), MemberRole::Owner), test::Row(bob.Id())};
+  const std::string detail =
+      group_roster_sync_codec::WithStatement(
+          GroupMembershipCodec::EncodeMemberRemoved(test::kGroupId, carol.Id(), 5, alice.Id()).value(),
+          test::SignedStatement(alice, draft))
+          .value();
+  ThreadMessage removed = GroupMembershipCodec::BuildSystemMessage("direct", GroupMembershipControlType::MemberRemoved,
+                                                                   "Member removed", detail, alice.Id())
+                              .value();
+  MembershipOutcome second;
+  ASSERT_TRUE(membership_->Apply(removed, alice.Id(), &second));
+  EXPECT_EQ(second.about_us, MembershipOutcome::AboutUs::None);
+  EXPECT_EQ(RemovedLines().size(), 1u);
+}
+
+TEST_F(GroupSettingTest, OurOwnLeaveFromASiblingIsNoRemoval) {
+  Join(carol.Id());
+  Hold(carol.Leave(), carol); // our other device left; its leave came ahead of the statement it builds on
+  MembershipOutcome outcome;
+  ASSERT_TRUE(ReceiveStatement(5, {bob.Id(), carol.Id()}, outcome));
+  EXPECT_FALSE(roster_->IsMember(test::kGroupId, carol.Id()).value());
+  EXPECT_EQ(outcome.about_us, MembershipOutcome::AboutUs::None);
+  EXPECT_TRUE(RemovedLines().empty()) << "the leave's own line says we left";
 }
 
 TEST_F(GroupSettingTest, TheOwnersSiblingDevicesSettingFoldsTheChangesHeld) {

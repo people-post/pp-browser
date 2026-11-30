@@ -549,7 +549,7 @@ pp://join/<base64url(link_id[16] || secret[16] || expires_at u64 BE ms || maker 
 ### Removal (G020)
 
 - **The `remove`** goes to the remaining members first. Built (o2) for admins; the owner's removal is `member_removed` with the statement re-signed (its `remove` folded at once).
-- **The removed account** gets the change itself and shows "You were removed by {signer}", the G013 removed state.
+- **The removed account** gets the change itself and shows "You were removed by {signer}", the G013 removed state. A newer owner statement that simply no longer lists us (the removal lost or not here yet) is the same state with "You were removed from the group", naming no one; the removal arriving later finds us no member and adds nothing.
 - **Bulk actions** are one `remove` per account (or one re-invite each), sent together (built o4: `RemovableAddedBy` — the members the person added whom our role may remove; `RemovedBy` — the accounts they removed still out).
 
 ### Make a group during a call (G022)
