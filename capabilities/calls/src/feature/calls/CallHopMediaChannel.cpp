@@ -93,8 +93,13 @@ std::function<void(mesh::MediaDataFrame)> CallHopMediaChannel::MakeFrameSink(std
   };
 }
 
-MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn(std::shared_ptr<SfuKeyRing> keys) {
-  return [self = shared_from_this(), pub = LocalStreamId(), keys = std::move(keys),
+std::shared_ptr<SfuKeyRing> CallHopMediaChannel::LiveKeys() const {
+  std::lock_guard lock(mu_);
+  return live_keys_;
+}
+
+MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
+  return [self = shared_from_this(), pub = LocalStreamId(),
           guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaEngine::MediaPacket& pkt) {
     if (!self->relay_.relay) {
       return;
@@ -107,6 +112,13 @@ MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn(std::shared_ptr<SfuKey
     frame.mark = pkt.mark;
     frame.instance = pkt.instance;
     frame.capture_ts = pkt.capture_ts;
+    // The live attach's ring, read each frame: a later attach (a guest's reattach) makes its own ring live, and the
+    // rotations reach only that one.
+    const std::shared_ptr<SfuKeyRing> keys = self->LiveKeys();
+    if (!keys) {
+      self->engine_->NoteOutboundDrop();
+      return;
+    }
     const SfuKeyRing::Key key = keys->Current(util::NowUnixMs()); // V003 / V068: the newest the others hold
     if (!key.key.empty()) {
       // Never the same (channel, seq) twice under one instance and epoch: it would repeat a nonce (A029 H2).

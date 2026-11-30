@@ -410,7 +410,6 @@ private:
   bool OwnsHopAttachFlight(const HopAttach& at) const;
   /** Detach the relay session and report the attach as aborted. */
   Roe<void> AbortHopAttach();
-  MediaEngine::PacketSendFn MakeHopSendFn(const HopAttach& at);
   Roe<void> StartHopMedia(const HopAttach& at);
   void MarkHopAttachLive(const HopAttach& at, bool fresh_start);
   void ReleaseDirectAfterHopAttach(const HopAttach& at);

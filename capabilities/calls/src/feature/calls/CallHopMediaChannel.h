@@ -52,8 +52,11 @@ public:
    */
   std::function<void(mesh::MediaDataFrame)> MakeFrameSink(std::shared_ptr<SfuKeyRing> keys,
                                                           std::shared_ptr<std::atomic<bool>> ready);
-  /** The engine's packets → sealed with the ring's newest key → the relay, as our publisher stream. */
-  MediaEngine::PacketSendFn MakeSendFn(std::shared_ptr<SfuKeyRing> keys);
+  /**
+   * The engine's packets → sealed with the live ring's newest key → the relay, as our publisher stream. The ring is
+   * read per frame: an attach made live later (a guest's reattach) seals from then on without a new send function.
+   */
+  MediaEngine::PacketSendFn MakeSendFn();
 
   // --- Publisher streams ------------------------------------------------------------------------
   uint32_t LocalStreamId() const { return local_stream_id_.load(); }
@@ -77,6 +80,8 @@ public:
 private:
   /** I/O threads: whether a frame of its stream goes on; notes a fresh one that `opened` under the call's key. */
   bool AdmitFrame(const mesh::MediaDataFrame& frame, bool opened);
+  /** The committed attach's ring (null before the first). */
+  std::shared_ptr<SfuKeyRing> LiveKeys() const;
 
   const std::string call_id_;
   const std::shared_ptr<CallEngine> engine_;
