@@ -187,10 +187,12 @@ private:
                                 MembershipOutcome* outcome) const;
   /**
    * G017: the owner made a member admin (or member again), or set the preset. The owner-signed roster it carries is
-   * what applies (KeepAndCatchUp); the event, refused unless it agrees with that roster, is the group chat's line.
+   * what applies (KeepAndCatchUp); the event, refused unless it agrees with that roster, is the group chat's line. A
+   * roster that no longer lists us removes us as a removal does (`outcome`'s about_us).
    */
   Roe<void> ApplyGroupSettingChanged(const ThreadMessage& message, GroupMembershipControlType kind,
-                                     const std::string& actor_identity, const std::string& local_account) const;
+                                     const std::string& actor_identity, const std::string& local_account,
+                                     MembershipOutcome* outcome) const;
   /**
    * G012: a group_roster_statement from the owner. (The member check's request and reply ride the control
    * lane: MakeGroupRosterSyncFamily.)

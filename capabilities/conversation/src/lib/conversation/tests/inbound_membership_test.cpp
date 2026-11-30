@@ -1,10 +1,13 @@
 // The receive pipeline's membership step on its own (InboundMembership): which messages it takes, how its failures
 // read, the groups a copy's sender shares with us and the one its stream id names, an owner's rename applied with
-// its line (and one for a group we left ignored), and a copy whose sender holds a newer roster asking for a catch-up.
+// its line (and one for a group we left ignored), a copy whose sender holds a newer roster asking for a catch-up, and
+// an owner's setting whose roster drops us (or leaves the owner changes to fold) telling the caller so.
 // The membership controls themselves run through messaging's receive pipeline (group_invite_ingest and the rest).
 #include "lib/conversation/InboundMembership.h"
+#include "lib/conversation/GroupRosterSyncCodec.h"
 #include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
+#include "lib/conversation/tests/GroupChangeTestKit.h"
 
 #include "common/chat/RelayStreamKey.h"
 
@@ -141,6 +144,89 @@ TEST_F(InboundMembershipTest, ACopyWhoseSenderHoldsANewerRosterAsksForACatchUp) 
   membership_->NoteCopyState("g1", GroupCopyState{.statement_epoch = 3, .changes_hash = {}}, kBob, newer);
   EXPECT_EQ(newer.catch_up_group_id, std::optional<std::string>("g1"));
   EXPECT_EQ(newer.catch_up_ask, kBob);
+}
+
+// G017 with G018: an owner's role or preset change carries its signed roster, which applies with the changes held.
+class GroupSettingTest : public ::testing::Test {
+protected:
+  test::Person& alice = test::Named("alice"); // the owner
+  test::Person& bob = test::Named("bob");
+  test::Person& carol = test::Named("carol");
+  test::Person& erin = test::Named("erin");
+
+  /** `local`'s device in the group (alice, bob, carol) at epoch 4 with no statement held, and its chat. */
+  void Join(const std::string& local) {
+    roster_ = std::make_unique<InMemoryGroupRosterStore>(threads_);
+    local_keys_.account_id = [local]() -> Roe<std::string> { return local; };
+    membership_ = std::make_unique<InboundMembership>(threads_, *roster_, sender_, local_keys_);
+    GroupMetadata metadata;
+    metadata.group_id = test::kGroupId;
+    metadata.owner_identity = alice.Id();
+    metadata.roster_epoch = 4;
+    metadata.sync_state = GroupSyncState::Active;
+    ASSERT_TRUE(roster_->UpsertMetadata(metadata));
+    for (const auto& [identity, role] : {std::pair<std::string, MemberRole>{alice.Id(), MemberRole::Owner},
+                                         {bob.Id(), MemberRole::Member},
+                                         {carol.Id(), MemberRole::Member}}) {
+      ASSERT_TRUE(roster_->UpsertMember(test::kGroupId, GroupRosterMember{.member_identity = identity, .role = role}));
+    }
+    auto thread = threads_.FindOrCreateGroupThread(test::kGroupId, "Weekend hike", {});
+    ASSERT_TRUE(thread);
+    group_thread_id_ = thread->id;
+  }
+
+  /** A change held as received ahead of the statement it builds on (not applied yet: no statement held). */
+  void Hold(GroupChange change, const test::Person& signer) {
+    change.signer_card = signer.Card();
+    auto held = group_roster_sync::HoldChange(*roster_, change, sender_.AccountCards(), test::kNowMs);
+    ASSERT_TRUE(held);
+    ASSERT_EQ(*held, group_roster_sync::ChangeHeld::Proved);
+  }
+
+  /** The owner sets the preset to managed, with its roster at epoch 5 (alice, bob, carol) signed into the event. */
+  Roe<void> ReceiveManaged(MembershipOutcome& outcome) {
+    GroupRosterStatement draft;
+    draft.roster_epoch = 5;
+    draft.preset = GroupPreset::Managed;
+    draft.members = {test::Row(alice.Id(), MemberRole::Owner), test::Row(bob.Id()), test::Row(carol.Id())};
+    const std::string detail =
+        group_roster_sync_codec::WithStatement(
+            GroupMembershipCodec::EncodeGroupPresetChanged({test::kGroupId, GroupPreset::Managed, 5}).value(),
+            test::SignedStatement(alice, draft))
+            .value();
+    ThreadMessage message =
+        GroupMembershipCodec::BuildSystemMessage("direct", GroupMembershipControlType::GroupPresetChanged,
+                                                 "Group set to managed", detail, alice.Id())
+            .value();
+    return membership_->Apply(message, alice.Id(), &outcome);
+  }
+
+  InMemoryConversationStore threads_;
+  std::unique_ptr<InMemoryGroupRosterStore> roster_;
+  InboundSender sender_{[](const std::string&) { return std::optional<AccountCard>(); }};
+  LocalKeys local_keys_;
+  std::unique_ptr<InboundMembership> membership_;
+  std::string group_thread_id_;
+};
+
+TEST_F(GroupSettingTest, ASettingWhoseRosterDropsUsTellsUsWeWereRemoved) {
+  Join(bob.Id());
+  Hold(alice.Remove(bob.Id()), alice); // our removal came ahead of the roster it builds on
+  MembershipOutcome outcome;
+  ASSERT_TRUE(ReceiveManaged(outcome));
+  EXPECT_FALSE(roster_->IsMember(test::kGroupId, bob.Id()).value());
+  EXPECT_EQ(roster_->LoadMetadata(test::kGroupId).value()->sync_state, GroupSyncState::Removed);
+  EXPECT_EQ(outcome.about_us, MembershipOutcome::AboutUs::Removed) << "the group's chat tells us, as a removal does";
+  EXPECT_EQ(outcome.about_us_group_thread_id, group_thread_id_);
+}
+
+TEST_F(GroupSettingTest, TheOwnersSiblingDevicesSettingFoldsTheChangesHeld) {
+  Join(alice.Id());
+  Hold(bob.Add(erin.Id()), bob); // a member's add on top of the statement, for the owner to fold
+  MembershipOutcome outcome;
+  ASSERT_TRUE(ReceiveManaged(outcome));
+  EXPECT_EQ(outcome.fold_group_id, std::optional<std::string>(test::kGroupId));
+  EXPECT_EQ(outcome.about_us, MembershipOutcome::AboutUs::None);
 }
 
 } // namespace
