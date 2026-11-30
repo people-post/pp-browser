@@ -196,6 +196,13 @@ void SessionMesh::StartMeshServices() {
   mesh_.WatchNetwork([this](const NetworkChange& change) { Hub().OnLocalNetworkChanged(change); });
 }
 
+void SessionMesh::OnAppForeground() {
+  // #416: iOS can leave the mesh's UDP socket dead across a suspend; the mesh reopens it.
+  if (mesh::MeshHost* mesh = mesh_.Host(); Hub().IsMeshReady() && mesh) {
+    mesh->EnsureUdpSocketAlive(mesh::UdpSocketCheckReason::Requested);
+  }
+}
+
 void SessionMesh::OnReachabilityUpdated() {
   if (Hub().ShutdownRequested()) {
     return;

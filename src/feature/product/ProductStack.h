@@ -158,6 +158,7 @@ private:
   void OnMeshSettingsChanged() override;
   void RefreshMeshCapabilities() override;
   void SuspendMeshColdPeers() override;
+  void OnAppForeground() override;
   void OnLocalNetworkChanged(const NetworkChange& change) override;
   void OnContactsChanged() override;
   void RepublishAddressDisclosure() override;

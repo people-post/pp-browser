@@ -95,6 +95,11 @@ public:
   virtual void RefreshMeshCapabilities() {}
   /** Drop cold peer connections (the app went to the background, or the facade asked): a phone's listen follows. */
   virtual void SuspendMeshColdPeers() {}
+  /**
+   * The app came back to the foreground (AppLifecycle, UI; from Initialize to Shutdown): the mesh's side, before
+   * messaging's own (its relays' identity checks, our card's recovery, the open chat's peer warmed).
+   */
+  virtual void OnAppForeground() {}
 
   // --- Changes -----------------------------------------------------------------------------------------------
   /**

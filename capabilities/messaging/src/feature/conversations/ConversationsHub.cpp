@@ -2589,9 +2589,9 @@ void ConversationsHub::OnAppBackground() {
 }
 
 void ConversationsHub::OnAppForeground() {
-  // #416: iOS can leave the mesh's UDP socket dead across a suspend; the mesh reopens it.
-  if (mesh::MeshHost* mesh = MeshHostOrNull(); mesh_ready_ && mesh) {
-    mesh->EnsureUdpSocketAlive(mesh::UdpSocketCheckReason::Requested);
+  // The mesh's side first (the session's: its UDP socket checked, #416).
+  if (HubLifecycleListener* listener = Listener()) {
+    listener->OnAppForeground();
   }
   // The open chat's peer is the one the user is about to talk to: warm its link.
   if (!messaging_ready_ || !mesh_messaging_ || !inbox_) {

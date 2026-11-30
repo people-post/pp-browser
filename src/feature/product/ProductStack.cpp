@@ -244,6 +244,10 @@ void ProductStack::SuspendMeshColdPeers() {
   session_mesh_.SyncMobileEphemeralListen();
 }
 
+void ProductStack::OnAppForeground() {
+  session_mesh_.OnAppForeground();
+}
+
 void ProductStack::OnLocalNetworkChanged(const NetworkChange& change) {
   session_mesh_.OnLocalNetworkChanged(change);
 }

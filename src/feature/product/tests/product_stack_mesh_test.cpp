@@ -1,14 +1,17 @@
 #include "feature/product/ProductStack.h"
 
+#include "common/Diag.h"
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/tests/TeardownLikeTheApp.h"
 #include "feature/product/ProductOwners.h"
 #include "feature/product/SessionParticipant.h"
+#include "foundation/runtime/AppLifecycle.h"
 #include "foundation/crypto/ProfileSecretsEngine.h"
 #include "foundation/platform/PlatformOpenFile.h"
 #include "lib/messaging/AttachmentPlatform.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -72,6 +75,21 @@ private:
   PointLog& log_;
   std::mutex mu_;
   std::vector<std::string> network_;
+};
+
+/** Diag lines (the mesh's io lane writes them). It stays on the process-wide channel after the test: it only keeps. */
+struct DiagLines : logging::Handler {
+  void emit(logging::Level, const std::string&, const std::string& message) override {
+    std::lock_guard lock(mu);
+    lines.push_back(message);
+  }
+  bool Has(const std::string& text) {
+    std::lock_guard lock(mu);
+    return std::any_of(lines.begin(), lines.end(),
+                       [&](const std::string& line) { return line.find(text) != std::string::npos; });
+  }
+  std::mutex mu;
+  std::vector<std::string> lines;
 };
 
 Contact ContactWithDevice(const std::string& peer_id) {
@@ -229,6 +247,24 @@ TEST_F(ProductStackMeshTest, ANetworkChangeReachesTheParticipantsWithTheMeshsVie
 
 // The session brings the mesh up once messaging is ready and stops it where messaging goes, in the order the hub ran
 // it; across the app's reset (stop asked, quiesce, close, reopen) the same session does it again on the new profile.
+// #416: the app's return to the foreground checks the mesh's UDP socket (iOS may leave it dead across a suspend). The
+// session's mesh part does it, where messaging hears the foreground (CR018: the mesh's glue is the mesh owner's).
+TEST_F(ProductStackMeshTest, TheReturnToTheForegroundChecksTheMeshsUdpSocket) {
+  auto diag = std::make_shared<DiagLines>();
+  DiagLog().addHandler(diag);
+  OpenUnlocked();
+  auto ready = stack_->Hub().EnsureMessagingReady();
+  ASSERT_TRUE(ready) << ready.error().message;
+  ASSERT_TRUE(RunUntil([&] { return stack_->Hub().IsMeshReady(); }));
+  EXPECT_FALSE(diag->Has("event=mesh.udp_socket reason=foreground"));
+
+  AppLifecycle::OnWillEnterBackground();
+  AppLifecycle::OnDidEnterForeground(); // the listeners run on the next UI turn
+  EXPECT_TRUE(RunUntil([&] { return diag->Has("event=mesh.udp_socket reason=foreground"); }))
+      << "the check is reported from the mesh's io lane";
+  EXPECT_TRUE(AppLifecycle::IsForeground());
+}
+
 TEST_F(ProductStackMeshTest, TheSessionBringsTheMeshUpAndStopsItInOrderAcrossAReset) {
   stack_->AddParticipant(first_);
   stack_->AddParticipant(second_);
