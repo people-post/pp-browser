@@ -84,6 +84,31 @@ Roe<std::optional<std::string>> Append(IThreadStore& store, const std::string& g
   return about_us;
 }
 
+Roe<std::optional<std::string>> AppendRemovedUs(IThreadStore& store, const std::string& group_id, const uint64_t epoch,
+                                                const std::string& local_identity, const std::string& told_by) {
+  auto thread = store.FindGroupThread(group_id);
+  if (!thread) {
+    return thread.error();
+  }
+  if (!*thread || local_identity.empty()) {
+    return std::optional<std::string>();
+  }
+  auto detail = GroupMembershipCodec::EncodeMemberRemoved(group_id, local_identity, epoch); // no `by`: not known
+  if (!detail) {
+    return detail.error();
+  }
+  auto line = GroupMembershipCodec::BuildSystemMessage((*thread)->id, GroupMembershipControlType::MemberRemoved,
+                                                       "Member removed", *detail, told_by);
+  if (!line) {
+    return line.error();
+  }
+  if (auto appended = store.AppendMessage(*line); !appended) {
+    return appended.error();
+  }
+  GroupRosterVersion::Bump();
+  return std::optional<std::string>((*thread)->id);
+}
+
 Roe<void> FollowTitle(IThreadStore& store, const std::string& group_id, const std::string& title) {
   auto thread = store.FindGroupThread(group_id);
   if (!thread) {

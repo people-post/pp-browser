@@ -67,7 +67,8 @@ One PR per edge, lowering its allowlist line ([DESIGN § Edges against the order
 - [x] Each capability builds as its own CMake target set and links only what is below it — its folder's targets
       (CR022), whose link closures hold nothing above them.
 - [ ] The namespace and include-path scheme for capabilities ([DESIGN § Open questions](DESIGN.md#open-questions)),
-      renamed in-repo.
+      renamed in-repo. **Deferred, still open:** CR023 put namespaces and an `include/` split off until an actual repo
+      split, and the first one, pp-cpp-core (2026-11-28), kept `pbr::` and the include paths the folders mirror (CR022).
 - [x] Capability folders (CR022), one change each, in the order: people, net, social, delivery,
       pricing, messaging, calls, broadcast, node. Each: `git mv` into `capabilities/<name>/src/`,
       its `CMakeLists.txt` with the CTest label, a changes-filter output and its `-LE` skip in `build.yml`.
@@ -84,28 +85,93 @@ One PR per edge, lowering its allowlist line ([DESIGN § Edges against the order
 
 - [x] Decided where docs live (CR025) and did step 1: the map, `projects/_archive/`, library projects in their
       libraries, a `docs/` per capability folder.
-- [ ] Create pp-specs (public) and move the shared contracts, every `*_vectors.json` (tagged) and the cross-repo
-      programs there, with stubs; pp-browser and pp-relay-apis pin a tag instead of copying vectors.
+- [x] Create pp-specs (public, 2026-11-27) with every `*_vectors.json`, imported byte for byte with a sha256 manifest and
+      tagged (`v1.0.0`); pp-browser reads them at that pin and its copies are gone. pp-cpp-core, pp-cpp-common, -crypto,
+      -mesh and pp-ledger-apps read them at a pin too; the relay keeps its copies held to a pp-specs tag.
+- [ ] Move the shared contracts and the cross-repo programs (this project included) to pp-specs, with stubs. Open;
+      new cross-repo work starts there (node-relay's relay protocol, the node-services program).
 - [ ] Specs and golden vectors for formats with more than one implementation (posts, the account locker, the
       KEM binding) in their own repo; pp-browser and the TS services (app-posts, app-static-api) pin it and
-      test against it instead of copied vectors.
+      test against it instead of copied vectors. **Partly:** the vectors are in pp-specs (`post_vectors.json`,
+      `account_locker_vectors.json`, `kem_binding_vectors.json`); the specs move with the item above; app-posts does
+      not pin pp-specs yet.
 
 ## P4 — The capability repos (when a second app needs them, CR005 / CR027)
 
-Not scheduled. Before it (CR012):
+On demand, not on a schedule. Before it (CR012):
 
 - [x] One pin list per app (`cmake/PpPins.cmake`) and a sibling-build mode (`-DPP_SIBLINGS_DIR=..`, HEAD checked against
       the pin).
 - [x] One home for vendored deps in pp-browser: `third_party/` with its manifest (`UPSTREAM.json`).
-- [ ] The shared home across repos, when a second repo builds the same vendored code.
+- [x] The shared home across repos, when a second repo builds the same vendored code: pp-cpp-core holds what both apps
+      build (curl, zlib, googletest; P4's plan, 2026-11-27); pp-browser's `third_party/` keeps what only it builds.
 
-- [x] pp-node repo-ready in place (CR028): its own config type; `capabilities/product` (the headless product base
-      both apps use); a standalone pp-node build with its CI job.
-- [x] **pp-cpp-core** (people-post, public): base, the shared product base, people, net, node, with their gate,
-      contracts and tests; release; pin in pp-browser and the operator app; pp-browser drops its copy. Created
-      2026-11-28; pinned at v0.1.3 by pp-browser and pp-ledger-apps.
-- [x] The **pp-node** repo (2026-11-28, before NR3's second half, which is built there now): pp-node as its own app, with both its builds (`pp-node` and [node-relay](../node-relay/README.md)'s `pp-node-plus`) and the add-ons, `relay` first, pinning pp-cpp-core for people, net and node; with
-      `packaging/pp-node`, `release-pp-node.yml`, the N-* smokes, the hard lab and `pp_node_closure.sh`). Code, labs and
-      docs moved; its first release (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings.
-- [x] Waiting first (2026-11-22): pp-ledger-apps' operator app needs the relay certificate code (net, with RelayId
-      from base) after release 1 ([CURRENT_STATE § A second app is waiting](CURRENT_STATE.md#a-second-app-is-waiting-2026-11-22)).
+- [x] pp-node repo-ready in place (CR028): its own config type (`NodeConfig`, #809); `capabilities/product` (the headless
+      product base both apps use), pp-node's own loader and its folder `apps/node/`, a standalone pp-node build with its
+      CI job (#811).
+- [x] The ledger role leaves `node` for its own capability, `ledger` (#812), so pp-cpp-core needs no pp-ledger; Asio gone
+      for plain sockets in the base (#814).
+- [x] **pp-cpp-core** (people-post, public, 2026-11-28): base, the shared product base, people, net, node, with their
+      history, gate, contracts and tests; reviewers as pp-browser's (Hongwei, Kenneth, Leo). pp-browser pins it
+      (`cmake/PpCore.cmake`) and dropped its copies, their cmake helpers and the vendored curl, zlib and googletest (#813,
+      #818; v0.1.3 in #822); its own capabilities' table for the standalone builds is `cmake/PpBrowserCapabilities.cmake`.
+- [x] The second app: pp-ledger-apps' operator app takes the relay certificate code (net's, with `RelayId` from base) from
+      pp-cpp-core v0.1.3, read against pp-specs' vectors (its op1, OP008; pp-ledger-apps #31, #32). Not pp-cpp-crypto,
+      which keeps product wire formats in the apps (CR021).
+- [x] The **pp-node** repo (2026-11-28, before NR3's second half, which is built there now): pp-node as its own app, with
+      both its builds (`pp-node` and [node-relay](../node-relay/README.md)'s `pp-node-plus`) and the add-ons, `relay`
+      first, pinning pp-cpp-core for people, net and node; with `packaging/pp-node`, `release-pp-node.yml`, the N-* smokes,
+      the hard lab and `pp_node_closure.sh`. pp-browser builds pp-node from its pin (#831), its labs use the pinned
+      packaging and node scripts (#832), pp-node's docs are its own (#835). Its versions are plain `vX.Y.Z`, continuing
+      pp-browser's `pp-node/v10` line, on `release/X.Y`; pp-browser pins `vX.Y.Z-dev.N` tags on its main.
+- [ ] pp-node's first release (`v10.1.0-rc.1` on `release/10.1`), after its release settings.
+
+## P5 — Layers (CR029)
+
+The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products); #837, #838,
+2026-11-28) mapped onto the code, one move at a time, each in pp-browser (CR004). What each capability holds now: its
+`capabilities/<name>/docs/README.md`.
+
+- [x] **Move 1, content on the records plane:** a `content` capability below delivery, messaging and posts; messaging
+      no longer depends on social. Posts' media is not on it yet (social builds on the base and people only).
+  - [x] 1a: the content store and the attachment cipher (#840).
+  - [x] 1b: the file reference, sealing and relay-file transfer (#843).
+- [x] **Move 2, the profile's session host is the app's** (done 2026-11-30), in the order 2b → 2c → 2a → 2d:
+  - [x] 2b, delivery's runtime (`feature/delivery`): our relays out of the hub (#845), renamed `RelayAccess` (#848); the
+        outbox, control lane, grants and relay inboxes in `DeliveryHost` (#847); reaching peers directly, `PeerAccess`,
+        and the link state, `LinkStatus` (#849).
+  - [x] 2c, the `account` capability: the account and contact workflows (#852); the account's registrations,
+        `ProviderRegistrations`, with `RelayAccess` relays only (#857); our own account, `OwnAccount` (#861); the people
+        we know, `KnownPeople` (#863).
+  - [x] 2a, the session (`ProductStack`): the profile's stores (#864; `Shutdown` runs once, #865); the runtimes (#867);
+        the lifecycle, messaging a participant (#870, which replaced #869); the mesh glue (#871, CR018 step 6).
+  - [x] 2d, what was left (#874): the Brief LLM token's renewal is the session's (`BriefLlmTokenRenewal`); the mesh
+        helpers only the app uses and the foreground's UDP socket check to `feature/product` (CR018 step 7); the session
+        binds the profile's secrets (the DEK registrations stay at messaging's points: their order is load-bearing);
+        messaging's API names no calls (wire names, stored data and texts unchanged); the reachability callback's race
+        fixed.
+- [ ] **Move 3, the `conversation` capability** (above delivery and pricing, below messaging and calls). Its steps so
+      far change no behaviour, wire or stored data.
+  - [x] 3a, the thread model and its ports (`common/thread`; `InMemoryConversationStore`); delivery reaches the threads
+        through its own `IMessageRows` and `IChatTargets` (#878).
+  - [x] 3b, membership: the groups' lib (`lib/conversation`) and workflows (`feature/conversation`), sending through
+        `IGroupMembershipMessaging`, which the hub fills (#881).
+  - [x] 3c, thread-bound keys on `IThreadKeyState` and admission (`RelayGrantPeers`, `StrangerHold`) (#885, in review).
+  - [x] 3d, the receive pipeline's split: its conversation steps (messaging's `RelayReceivePipeline`, the ingest
+        classifier, the membership step). 3d-1: the ingest classifier (`E2eIngestClassifier`) moved from delivery. 3d-2:
+        the steps the control lane and the chats share went down to delivery (`InboundSender`, `InboundCopy`). 3d-3:
+        the membership step (`InboundMembership`, `MembershipOutcome`) and its follow-up
+        (`FollowUpMembershipAfterIngest`) moved from messaging. 3d-4: the timeline step (`ThreadTimelineIngest`: the
+        sync state, the replay windows, the classifier's run and the commits; the tail's rule `AdvanceContiguous` from
+        messaging's chat sync) moved from messaging. 3d-5: the direct and group bodies (`ThreadReceivePipeline`, its
+        outcome `ThreadReceiveOutcome`) moved from messaging, whose `RelayReceivePipeline` routes to it; messaging fills
+        its two ports (`IInboundRowSteps`: `MessageRowSteps`; `IGroupCopyReader`: `GroupE2eCopyReader`).
+  - [ ] 3e, calls' thread resolution and peer-direct blob authorization; move 5 joins it.
+  - [x] Found in move 3's mapping: a peer-direct blob is served from our chat, not one the requester names (#876).
+- [ ] **Move 4, a live-sessions layer:** one session type with publishers and subscribers by role, out of calls;
+      broadcast stops linking calls.
+- [ ] **Move 5, calls resolve their conversation through the conversation layer** (no wire change): with 3e.
+- [ ] **Move 6, a `publication` capability:** the author feed, announcements scoped to the account, audience replies;
+      posts and broadcast on it. When posts need announcements.
+
+Calls can leave once moves 2–5 are done.

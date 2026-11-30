@@ -8,9 +8,16 @@
 # peer's direct thread (PeerThreadLogic). Step 3c: the thread-bound key state, on delivery's pairwise sessions — a
 # private chat's PSK generated, imported, verified and rotated (E011, E020: PskSessionCoordinator, from delivery), a
 # public 1:1 chat's device lock and auto-rekey (E027: PublicPskLockCoordinator, from delivery), the local epoch bump and
-# the compromised chat's pause (D014, D038: EpochBumpCoordinator, from messaging).
+# the compromised chat's pause (D014, D038: EpochBumpCoordinator, from messaging). Step 3d: the ingest classifier, a
+# received message's place in its thread's numbering (D013, D020, D046: E2eIngestClassifier, from delivery); the
+# membership step, a received membership control applied (InboundMembership, from messaging's receive pipeline); the
+# timeline step, a chat copy's place in its thread's numbering committed (ThreadTimelineIngest, from messaging's
+# receive pipeline, with the tail's rule from its chat sync); the direct and group bodies, a chat copy taken into its
+# thread (ThreadReceivePipeline, from messaging's receive pipeline; the app's row steps and group copy reader through
+# IInboundRowSteps and IGroupCopyReader).
 pp_browser_add_lib_library(pp_lib_conversation
   SOURCES
+    E2eIngestClassifier.cpp
     EpochBumpCoordinator.cpp
     GroupChange.cpp
     GroupChangeLines.cpp
@@ -28,10 +35,13 @@ pp_browser_add_lib_library(pp_lib_conversation
     GroupRosterSyncFamily.cpp
     GroupTypes.cpp
     IGroupRosterStore.cpp
+    InboundMembership.cpp
     LiveGroups.cpp
     PeerThreadLogic.cpp
     PskSessionCoordinator.cpp
     PublicPskLockCoordinator.cpp
+    ThreadReceivePipeline.cpp
+    ThreadTimelineIngest.cpp
   PUBLIC_LIBS
     pp_conversation_common
     pp_lib_delivery

@@ -32,6 +32,15 @@ Roe<std::optional<std::string>> Append(IThreadStore& store, const std::string& g
                                        const std::vector<GroupChange>& changes, uint64_t epoch,
                                        const std::string& local_identity);
 
+/**
+ * Our removal's line when the roster we hold no longer lists us and no change about us said so (a newer owner
+ * statement leaves us out: our removal lost or not here yet; G013's removed state): `member_removed` about
+ * `local_identity` naming no remover ("You were removed from the group"), from `told_by` (who signed that roster).
+ * Returns the thread when the line was added, none when the group's chat is gone.
+ */
+Roe<std::optional<std::string>> AppendRemovedUs(IThreadStore& store, const std::string& group_id, uint64_t epoch,
+                                                const std::string& local_identity, const std::string& told_by);
+
 /** The group's chat takes the group's shared title (a rename that counts now, G017); its local name stays. */
 Roe<void> FollowTitle(IThreadStore& store, const std::string& group_id, const std::string& title);
 
