@@ -19,8 +19,11 @@ namespace pbr {
 
 namespace {
 
-/** The `call_id` of a call control message (`payload_json.detail` is itself a JSON string); empty if absent. */
-std::string CallIdOf(const ThreadMessage& control) {
+/**
+ * The live session a lane message is about: its detail's `call_id` (`payload_json.detail` is itself a JSON string);
+ * empty if absent.
+ */
+std::string SessionIdOf(const ThreadMessage& control) {
   const auto payload = TryParseObject(control.payload_json);
   const auto detail = payload ? payload->getString("detail") : std::nullopt;
   const auto detail_json = detail ? TryParseObject(*detail) : std::nullopt;
@@ -33,7 +36,7 @@ int64_t RelayTtlSecondsOf(const ThreadMessage& control) {
   const auto payload = TryParseObject(control.payload_json);
   const std::string type = payload ? payload->getString("control_type").value_or("") : std::string{};
   if (type.rfind("call_", 0) == 0) {
-    return kCallSignalRelayTtlS;
+    return kLiveSessionSignalRelayTtlS;
   }
   if (type == "device_list") {
     return kDeviceListRelayTtlS;
@@ -200,7 +203,7 @@ Roe<void> ControlLane::Send(const std::string& peer_identity, const ThreadMessag
   RelayEnvelope envelope = std::move(*built);
   envelope.relay_wake_urgent = urgent;
   if (urgent) {
-    envelope.relay_wake_hint = SanitizeWakeHint(CallIdOf(control));
+    envelope.relay_wake_hint = SanitizeWakeHint(SessionIdOf(control));
   }
   // Lane messages are useless once no family would take them: the relay drops them then, not after 90 days — but
   // what the peer needs whenever it is back (`keep`: a relay grant) stays the relay's full window.

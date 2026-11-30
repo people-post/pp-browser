@@ -187,8 +187,11 @@ public:
   RelayGrantCoordinator& RelayGrants() { return relay_grants_; }
   /** Where the relay grants are kept (the profile's store); none: none are issued or attached. */
   void SetRelayGrantStore(IRelayGrantStore* store);
-  /** The participants of a call we answered or are in get our relay grant (MR005), off the caller's thread. */
-  void GrantCallPeers(std::vector<std::string> accounts);
+  /**
+   * The participants of a live session (a call) we answered or are in get our relay grant (MR005), off the caller's
+   * thread.
+   */
+  void GrantSessionPeers(std::vector<std::string> accounts);
   /** A grant from `grantor` was kept: what its stranger quota held back is sent at once (the outbox). Any thread. */
   void OnGrantReceived(const std::string& grantor);
   /** A recipient's relays from its kept card, and its newest card fetched when they are stale (multi-relay R2). */
