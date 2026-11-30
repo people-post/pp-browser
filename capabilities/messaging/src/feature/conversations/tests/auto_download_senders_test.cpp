@@ -9,7 +9,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/people/ContactTypes.h"
 
 #include <algorithm>
@@ -138,7 +138,7 @@ protected:
 
   std::filesystem::path dir_;
   std::map<std::string, ContentRef> fields_;
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   std::unique_ptr<ContactsStore> contacts_;
   AttachmentFetchWorkflow workflow_;
   AutoDownloadSenderWatch watch_;

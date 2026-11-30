@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/thread/SyncStateTypes.h"
+#include "common/chat/SyncStateTypes.h"
 
 #include "common/Error.h"
 

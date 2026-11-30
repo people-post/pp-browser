@@ -51,7 +51,7 @@ protected:
 
   std::filesystem::path dir_;
   std::unique_ptr<ContactsStore> contacts_;
-  InMemoryDeliveryStore threads_;
+  InMemoryConversationStore threads_;
   InMemoryGroupRosterStore rosters_{threads_};
   std::unique_ptr<RelayGrantPeers> peers_;
 };

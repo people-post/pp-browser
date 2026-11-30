@@ -9,7 +9,7 @@
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/PskRotateCodec.h"
 #include "lib/delivery/ReactionTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
@@ -69,7 +69,7 @@ protected:
     ASSERT_TRUE(thread);
     thread_ = *thread;
     PeerSessionRecord record;
-    record.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread_);
+    record.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread_));
     record.session_epoch = 1;
     record.master_psk_b64 = Base64Encode(TestMasterPsk());
     record.psk_verified_at = 1;
@@ -128,7 +128,7 @@ protected:
            state.empty_closed_seqs.end();
   }
 
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   InMemoryPeerSessions psk_store_{store_};
   InMemoryGroupRosterStore roster_store_{store_};
   test::TestAccount local_ = test::TestAccount::Make();

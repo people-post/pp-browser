@@ -8,7 +8,7 @@
 #include "common/WorkerPool.h"
 #include "common/Error.h"
 #include "common/Module.h"
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/MessageRecordTypes.h"
 #include "common/chat/IDirectMessageClient.h"
 
 #include <atomic>

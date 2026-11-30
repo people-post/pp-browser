@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/thread/ThreadTypes.h"
+#include "common/chat/RelayEnvelope.h"
 #include "foundation/crypto/SignedReceive.h"
 #include "lib/delivery/TypedSigning.h"
 #include "common/Error.h"

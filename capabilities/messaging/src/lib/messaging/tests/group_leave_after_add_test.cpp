@@ -6,7 +6,7 @@
 #include "lib/messaging/GroupRosterSync.h"
 #include "common/ValueJson.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/tests/GroupChangeTestKit.h"
 
 #include <gtest/gtest.h>
@@ -29,7 +29,7 @@ namespace grs = group_roster_sync;
 
 /** One device: its threads and its roster store. */
 struct Device {
-  InMemoryDeliveryStore threads;
+  InMemoryConversationStore threads;
   std::unique_ptr<InMemoryGroupRosterStore> roster;
 
   Device() {

@@ -381,7 +381,10 @@ feature module includes it (`check_feature_includes.sh`). `GroupMentions` stays 
 ## CR020 — Secure delivery below messaging and realtime
 
 **Date:** 2026-11-01  
-**Status:** accepted (Hongwei, 2026-11-01); amends CR003 / CR008's split; implementation started
+**Status:** accepted (Hongwei, 2026-11-01); amends CR003 / CR008's split; implementation started; amended by
+[CR029](#cr029--two-axes-audience-layers-and-planes-below-thin-products) move 3 (2026-11-30): the threads and their store
+ports (and, in its later steps, membership, thread-bound keys and admission) are the conversation's, above delivery;
+the pairwise sessions, device pairs included, and the records delivery carries stay delivery's
 
 **Context:** Calls include messaging at 26 sites and broadcast at 8, all narrow: thread record types and the
 store port (call history), `SendRelayOptions`, the pairwise PSK session store, pairwise fanout, system
@@ -861,3 +864,22 @@ credential, CR007, on the session's relays and the profile's identity); the mesh
 session binds the profile's secrets (the DEK registrations stay at messaging's points: their order is load-bearing);
 messaging's API names no calls (a participant's *live session*, a *wake for a participant*; wire names, stored data and
 texts unchanged); a dead endpoint call and an unused link gone; the reachability callback's race fixed.
+
+**Move 3, as agreed (Hongwei, 2026-11-30):** a `conversation` capability **above delivery and pricing, below messaging and
+calls** (broadcast through calls). The device-pair sessions stay delivery's (multi-device
+[M024](../multi-device-account/DECISIONS.md#m024--the-control-lane-goes-per-device-a-calls-media-key-rides-the-copy):
+the control lane uses them); the conversation owns the threads and the timeline, thread-bound key state, membership
+(groups), admission, the receive pipeline's conversation steps, calls' thread resolution and peer-direct blob
+authorization. History sync (chat storage D058, D060) stays messaging's for now. In steps: 3a the capability, with
+the thread model and its ports, delivery reaching the threads through narrow ports of its own; 3b membership; 3c
+thread-bound keys and admission; 3d the receive pipeline's split; 3e calls' resolution and blob authorization.
+
+**Move 3 started (2026-11-30):** 3a — `capabilities/conversation` holds `common/thread` (`Thread`, `ThreadKind`, the
+catalog, transcript, memory and sync ports, `IThreadStore`, Thread's JSON) and its store in memory
+(`InMemoryConversationStore`, formerly delivery's `InMemoryDeliveryStore`: threads and peer sessions over shared rows,
+CR024). Delivery keeps the records it carries in `common/chat` (`ThreadMessage`, `MessageDelivery`, `MessageTransport`,
+`DirectChatTarget`, `ThreadChannel`, the peer-direct history and blob requests, the receive watermarks) and reaches
+the threads through two ports of its own the conversation's extend — `IMessageRows` (a send's row, its outcome's
+mark, the reaction cap) and `IChatTargets` (a thread's peer and channel, a send's numbering, the session epoch kept
+in step with the key); the app's SQLite store fills them through `IThreadStore` (no schema change). Delivery's tests
+keep sessions and rows in delivery's own stores in memory. No behaviour or wire change.

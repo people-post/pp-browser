@@ -2,7 +2,7 @@
 // its "did not go out" lines and its outbox record — and nothing else ever is. Run on the app's SQLite store and on the
 // in-memory one the capabilities' tests use, through the IThreadStore port the facade calls.
 #include "lib/delivery/DeliveryNotice.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/storage/SqliteThreadStore.h"
 
 #include "common/Utilities.h"
@@ -28,7 +28,7 @@ protected:
       ASSERT_TRUE(sqlite->SetDek(ByteVector(32, 0x5a)));
       store_ = std::move(sqlite);
     } else {
-      store_ = std::make_unique<InMemoryDeliveryStore>();
+      store_ = std::make_unique<InMemoryConversationStore>();
     }
     Thread thread;
     thread.id = "t1";

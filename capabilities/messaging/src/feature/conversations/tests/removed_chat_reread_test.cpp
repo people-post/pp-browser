@@ -19,7 +19,8 @@
 #include "lib/delivery/ControlLaneEnvelope.h"
 #include "lib/delivery/OutboundMessage.h"
 #include "lib/delivery/ReactionTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/SentCopy.h"
@@ -347,7 +348,7 @@ protected:
   }
 
   std::filesystem::path dir_;
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   IdentityStore identity_;
   InMemoryPeerSessions psk_;
   InMemoryGroupRosterStore roster_;
@@ -361,7 +362,7 @@ protected:
   InMemoryPeerCardStore card_rows_;
   PeerCards cards_;
   AccountKeyResolver keys_;
-  InMemoryDeliveryStore carol_store_;
+  InMemoryConversationStore carol_store_;
   InMemoryPeerSessions carol_psk_;
   LocalIdentity me_;
   test::TestAccount carol_;
@@ -613,7 +614,7 @@ protected:
     return thread && *thread ? std::optional<Thread>(**thread) : std::nullopt;
   }
 
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   InMemoryPeerSessions psk_{store_};
   InMemoryGroupRosterStore roster_{store_};
   std::map<std::string, AccountCard> cards_;

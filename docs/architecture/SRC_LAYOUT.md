@@ -80,8 +80,8 @@ one ([capability-repos](../../projects/capability-repos/DESIGN.md)). Both hold: 
 every capability, and a capability's DTOs under `common/<capability>/` belong to it.
 
 ```
-base (common, foundation) ─► people ─┬─► net ─────┬─► delivery ─► pricing ─┬─► messaging (+ social, media)
-                                     └─► social ──┘                         └─► calls ─► broadcast (+ media)
+base (common, foundation) ─► people ─┬─► net ─────┬─► delivery ─► pricing ─► conversation ─┬─► messaging (+ social, media)
+                                     └─► social ──┘                                       └─► calls ─► broadcast (+ media)
 base ─► media (devices, codecs, the engine)
                              people, net ─► node, relay     app (shell, GUI, AI): anything
 product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node): people, net, node, product
@@ -95,8 +95,9 @@ product (foundation/data, platform, i18n) ─► apps only     node_app (pp-node
 | net | `lib/net`, `domain/registration` |
 | content | `lib/content`, `common/content` — the file reference (`ContentRef`), the content store, the attachment cipher and the relay-file transfer, on the records plane below delivery (CR029) |
 | social | `lib/posts` |
-| delivery | `lib/delivery`, `common/chat`, `common/thread`, `domain/delivery`, `feature/delivery` — sessions, envelopes, codecs, the control lane, the outbox, the records they carry and the store ports (CR020); our relays, the sends and our relay inboxes (CR029 move 2b) |
+| delivery | `lib/delivery`, `common/chat`, `domain/delivery`, `feature/delivery` — sessions (device pairs included), envelopes, codecs, the control lane, the outbox, the records they carry (the message row, a direct chat's target, the tiers) and the narrow ports it keeps them through (`IMessageRows`, `IChatTargets`; CR020); our relays, the sends and our relay inboxes (CR029 move 2b) |
 | pricing | `lib/pricing` |
+| conversation | `common/thread`, `lib/conversation` — the thread model and its store ports (`Thread`, `IThreadCatalog`, `IThreadTranscript`, `IThreadMemory`, `IThreadSync`, `IThreadStore`; the SQLite ones the app's) and its store in memory; above delivery and pricing, below messaging and calls (CR029 move 3) |
 | account | `lib/account`, `feature/account` — the identity and account workflows over people's data that need net and delivery: the account locker, contact refresh, card exchange, profile icons, people search, the account-card locator; below messaging (CR029 move 2c) |
 | media | `lib/media`, `common/media_engine` — devices (`MediaDeviceArbiter`), hardware codecs, the media engine (`MediaEngine`) every realtime feature runs on (CR023 step 2) |
 | messaging | `lib/messaging`, `lib/voice`, `domain/attachments`, `feature/conversations` — chat: stores, inbox, groups, attachments, history, the hub; voice messages |
@@ -128,7 +129,8 @@ Every capability has its folder (the paths in the table above, under `capabiliti
 `platform`, `data`: the build's identity, backends, paths, profiles; CR028). `src/` keeps the desktop's own product
 base (`foundation/data`, `platform`, `i18n`, `product` — its config, platform hooks, catalogs, the product's name) and the app (`app`, `gui`, `common/ui`, `lib/ui`, `lib/ai`,
 `lib/storage`, `lib/scan`, the app's `feature/` modules). The
-`common/` parts of people, delivery and calls build as `pp_people_common`, `pp_delivery_common` and `pp_calls_common`,
+`common/` parts of people, delivery, the conversation and calls build as `pp_people_common`, `pp_delivery_common`,
+`pp_conversation_common` and `pp_calls_common`,
 media's (headers only) as `pp_media_common`; `lib/media` links SDL3 and Opus itself, so a split of media carries those.
 
 - `capabilities/<name>/src/` mirrors `src/`, so include paths do not change. The folder's `CMakeLists.txt`
@@ -154,8 +156,9 @@ media's (headers only) as `pp_media_common`; `lib/media` links SDL3 and Opus its
   [capabilities/calls/README.md](../../capabilities/calls/README.md).
 - A later split into a capability repo (capability-repos CR027: pp-cpp-core, pp-node, each on demand) is a `git subtree split` of the folder.
 - A capability ships ideas, not a database ([CR024](../../projects/capability-repos/DECISIONS.md#cr024--capabilities-own-ideas-the-app-owns-the-database)):
-  its records, its logic, the ports that keep them, and in-memory stores for tests (delivery's
-  `lib/delivery/testing/InMemoryDeliveryStore`). The app owns the database file, every schema and migration, at-rest
+  its records, its logic, the ports that keep them, and in-memory stores for tests (the conversation's
+  `lib/conversation/testing/InMemoryConversationStore`: threads and peer sessions over shared rows; delivery's
+  `lib/delivery/testing/InMemoryDeliveryStores`). The app owns the database file, every schema and migration, at-rest
   encryption and the SQLite implementations, in one storage module, [`src/lib/storage`](../../src/lib/storage/)
   (the profile database, the thread store, rosters, prefs, mentions, peer sessions, the control lane's seen ids,
   people's cards, social's posts), opened by the profile session `ProductStack` (`ProfileData::Open` in messaging's
@@ -217,6 +220,7 @@ crypto
 | `lib/messaging/` | Chat: SQLite/JSON stores, group codecs; the inbound receive engine (`RelayReceivePipeline`: verify, replay, decrypt, membership, control lane; the local keys through a `LocalKeys` port) and the group invite gate (`GroupInviteGate`; the inviter's standing through a port; both filled from people by `LocalKeysFromIdentity`, `GroupInviteStanding`); messaging over people: a peer's Brief route (`PeerBriefRoute`, `ContactRelayRoute`), the name a thread or sender shows (`PeerDisplayResolver`; the directory cache and group titles through `feature/conversations/PeerDisplaySources`), a direct thread's target from a contact (`DirectChatTargetFromContact`), what the AI model is told about people and threads (`ModelFacingJson`); the ports to the relay and to peers (`RelayClients`: `IRelayClient`, peer-direct history and chat blobs) and the relay's message API over HTTP (`HttpRelayClient`, signing with `RelayMessageSignPayload`; mocks in `lib/delivery/testing`); the control lane (`ControlLaneEnvelope`, `SqliteControlLaneSeenStore`); what a send of ours writes and puts on the wire (`OutboundMessage`: the row, the sealed payload, the envelope); what a transcript shows (`TranscriptAssembly`; the GUI draws it); a peer's DM (`PeerThreadLogic`); attachment prepare; chat attachment policy (views, posters, suppression, the RAM plaintext cache) — features wire it to `lib/content` |
 | `lib/calls/` | Call vocabulary (`CallTypes`, `CallLifecycleTypes`), control codec and its system-control family (`CallControlFamily`), session and media-key stores and what a call's rows say (`CallSessionQueries`: who is in it, a peer's roster applied), the media key exchange (`CallMediaKeyExchange`, its control-lane sends through a port), the call-to-media seat (`CallMediaSeat`), the calls on this device and what they show (`LiveCalls`: call state, media Status, path gates), pure path / hop / migration logic (`Call*Logic`, `CallPathPolicy`, `CallPathMobility`, `SoftMigrateLogic`, `PeerCapsLogic`), the adaptation policy (`CallMediaAdaptation`: V024, turned into the engine's `MediaTargets`). No messaging include: messaging carries call control as a system-control family |
 | `lib/broadcast/` | Live broadcast: join tickets, viewer ladders, relay media, broadcast RPC codec; the signed peer-announce feed (`PeerAnnounce*`, `Announce*`) |
+| `lib/conversation/` | The conversation capability's lib (CR029 move 3): so far its store in memory for tests (`InMemoryConversationStore`: threads and peer sessions over shared rows, as the app's SQLite stores; `pp_lib_conversation_testing`); the thread model and its ports are its `common/thread` (`pp_conversation_common`) |
 | `lib/account/` | The account capability's lib (CR029 move 2c): the account-card locator (`ContactLocator`: the QR code and invite link carrying an Account ID, a nickname and the devices; [ACCOUNT_CARD § Locator](../contracts/ACCOUNT_CARD.md#locator-qr-code-invite-link)) |
 | `lib/pricing/` | Initiation billing and payment promises: codecs, stores, lifecycle, and their system-control families (`PricingControlFamilies`) |
 | `lib/posts/` | Public posts ([social-posts](../../projects/social-posts/DESIGN.md)): entries and head statements (`PostEntry`: canonical bytes, hash, sign / verify, chain, fork), kind bodies and protocol limits (`PostBodies`, `PostTypes`), the post store's port (`IPostStore`: entries with forks and stubs, heads, the device's own lane; SQLite in `lib/storage`), the device's writer (`PostAuthor`). Keys come from callers; no lib peers |
@@ -303,6 +307,8 @@ Module map: [`src/gui/README.md`](../../src/gui/README.md).
 | `gui/chat/` | ChatController, its parts (AgentTurnController, ChatMenus, ChatPeerSheet) + screen helpers |
 
 `pp_gui` links `pp_feature_*` (and lib/foundation as needed). Feature must not link or include `gui/`.
+
+**The view library.** `pp_gui_view` holds the `src/gui/` sources whose include closure stays inside `gui/` and `lib/ui/` (gestures, layout, data models, pure rules) and links only the UI engine and the base; `pp_gui` links it. The sources are `PP_GUI_VIEW_SOURCES` in `src/gui/CMakeLists.txt`; the files stay where they are and keep their `gui/…` includes. Their tests live in `src/gui/tests/view/` and build as `pp_browser_gui_view_test`, without the feature layer: `cmake --build build --target pp_browser_gui_view_test`. Two checks keep the list honest: `pp_gui_view_closure_check` (links the whole archive with only its own libraries, so a source that needs `pp_gui` or a feature fails on every platform) and the `gui_view_includes` ctest (`scripts/check/check_gui_view_includes.py`; no include chain into `lib/`, `domain/`, `feature/`). A view file that now needs those layers moves back to `pp_gui`, and its view tests back to `src/gui/tests/`.
 
 Cross-controller wiring (tool registration, tab ticks) lives in `src/app/`. Settings uses only `SettingsCommands` (declared in `feature/settings/`, bound on `SettingsController` from app) — no `BindMessaging`. Contacts/people-picker chat navigation uses injected `ChatSessionPorts` (filled from `ChatController` in app) without reversing the link graph.
 

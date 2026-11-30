@@ -7,7 +7,7 @@
 #include "lib/delivery/ControlLaneEnvelope.h"
 #include "lib/delivery/OutboundMessage.h"
 #include "lib/delivery/ReactionTypes.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/EditMessage.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
@@ -116,7 +116,7 @@ struct FakeOutbox {
  * The in-memory store, counting the full reads of a message's annotation rows (GetAnnotationsForTarget: each row
  * decrypted, in the app's store) and failing the append of message `fail_append_once` once.
  */
-class ProbedStore final : public InMemoryDeliveryStore {
+class ProbedStore final : public InMemoryConversationStore {
 public:
   Roe<std::vector<ThreadMessage>> GetAnnotationsForTarget(const std::string& thread_id,
                                                           const std::string& target_id) const override {
@@ -133,7 +133,7 @@ public:
       fail_append_once.clear();
       return Error("disk full");
     }
-    return InMemoryDeliveryStore::AppendMessage(message);
+    return InMemoryConversationStore::AppendMessage(message);
   }
 
   mutable size_t annotation_reads = 0;
@@ -158,7 +158,7 @@ struct Device {
       probe = made.get();
       store = std::move(made);
     } else {
-      store = std::make_unique<InMemoryDeliveryStore>();
+      store = std::make_unique<InMemoryConversationStore>();
     }
     EXPECT_TRUE(store->SetDek(TestDek(seed)) && store->ListThreads());
     roster = std::make_unique<InMemoryGroupRosterStore>(*store);
@@ -207,11 +207,11 @@ struct Device {
   Roe<RelayEnvelope> Send(const Thread& thread, const Device& peer, const std::string& text,
                           const SendRelayOptions& options = {}) {
     auto appended = AppendOutboundMessage(
-        *store, NewOutboundMessage(thread.id, text, options, util::GenerateUuid(), util::NowUnixMs()));
+        *store, *store, NewOutboundMessage(thread.id, text, options, util::GenerateUuid(), util::NowUnixMs()));
     if (!appended) {
       return appended.error();
     }
-    auto sealed = SealDirectPayload(*appended, thread, account, options, *psk,
+    auto sealed = SealDirectPayload(*appended, DirectChatTargetOf(thread), account, options, *psk,
                                     [&peer](const PeerSessionKey&) -> Roe<ByteVector> { return peer.keys.kem_public; });
     if (!sealed) {
       return sealed.error();
@@ -333,7 +333,7 @@ struct Device {
   test::TestAccount keys;
   std::string account;
   std::map<std::string, AccountCard> cards;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   ProbedStore* probe = nullptr;
   std::unique_ptr<InMemoryGroupRosterStore> roster;
   std::unique_ptr<InMemoryPeerSessions> psk;

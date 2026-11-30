@@ -4,7 +4,7 @@
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/people/PeerSigningKeyStore.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "foundation/crypto/MlDsa.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/messaging/RelayReceivePipeline.h"
@@ -33,7 +33,7 @@ ByteVector TestDek() {
 
 void InstallTestPsk(InMemoryPeerSessions& psk_store, const Thread& thread) {
   PeerSessionRecord record;
-  record.key = E2eRelayPayloadCodec::ChatTargetFromThread(thread);
+  record.key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(thread));
   record.session_epoch = 1;
   record.master_psk_b64 = Base64Encode(TestMasterPsk());
   record.psk_verified_at = 1;
@@ -43,7 +43,7 @@ void InstallTestPsk(InMemoryPeerSessions& psk_store, const Thread& thread) {
 TEST(E2eRelayCryptoTest, EncryptDecryptRoundTrip) {
   const std::filesystem::path data_dir = std::filesystem::temp_directory_path() / "pp_browser_e2e_relay_crypto";
   std::filesystem::remove_all(data_dir);
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   InMemoryPeerSessions psk_store(store);
   ASSERT_TRUE(static_cast<bool>(store.SetDek(TestDek())));
   ASSERT_TRUE(static_cast<bool>(psk_store.SetDek(TestDek())));
@@ -89,7 +89,7 @@ TEST(E2eRelayCryptoTest, EncryptDecryptRoundTrip) {
   ASSERT_TRUE(static_cast<bool>(body_hash_again));
   EXPECT_EQ(*body_hash, *body_hash_again);
 
-  const PeerSessionKey target_key = E2eRelayPayloadCodec::ChatTargetFromThread(*thread);
+  const PeerSessionKey target_key = E2eRelayPayloadCodec::ChatTargetFromThread(DirectChatTargetOf(*thread));
   auto decrypted = E2eRelayPayloadCodec::DecryptEnvelope(envelope, "account:local", target_key, psk_store);
   ASSERT_TRUE(static_cast<bool>(decrypted));
   EXPECT_EQ(decrypted->text, "Hello");
@@ -98,7 +98,7 @@ TEST(E2eRelayCryptoTest, EncryptDecryptRoundTrip) {
 TEST(E2eRelayCryptoTest, ReceivePipelineDecryptsEncryptedEnvelope) {
   const std::filesystem::path data_dir = std::filesystem::temp_directory_path() / "pp_browser_e2e_pipeline_crypto";
   std::filesystem::remove_all(data_dir);
-  InMemoryDeliveryStore store;
+  InMemoryConversationStore store;
   InMemoryPeerSessions psk_store(store);
   ASSERT_TRUE(static_cast<bool>(store.SetDek(TestDek())));
   ASSERT_TRUE(static_cast<bool>(psk_store.SetDek(TestDek())));

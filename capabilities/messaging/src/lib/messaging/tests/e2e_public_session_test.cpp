@@ -7,7 +7,8 @@
 #include "common/chat/RelayStreamKey.h"
 #include "common/chat/SystemControl.h"
 #include "lib/delivery/ControlLaneEnvelope.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
@@ -89,7 +90,7 @@ struct Side {
     roster.reset();
     store.reset();
     const auto data_dir = root / dir;
-    store = std::make_unique<InMemoryDeliveryStore>();
+    store = std::make_unique<InMemoryConversationStore>();
     if (!store->SetDek(TestDek(seed)) || !store->ListThreads()) {
       throw std::runtime_error("store");
     }
@@ -461,7 +462,7 @@ struct Side {
   std::map<std::string, AccountCard> cards;
   std::unordered_map<std::string, std::string> peer_kem;
   SystemControlRegistry controls;
-  std::unique_ptr<InMemoryDeliveryStore> store;
+  std::unique_ptr<InMemoryConversationStore> store;
   std::unique_ptr<InMemoryGroupRosterStore> roster;
   std::unique_ptr<InMemoryPeerSessions> psk;
   std::unique_ptr<InMemoryControlLaneSeenStore> seen;

@@ -1,7 +1,8 @@
 // Peer sessions (CR024): what the rows mean is delivery's (an epoch's key, verification, a key bundle), over any
-// store; the in-memory store keeps a direct thread and its account-level session on one row, as the app's does.
+// store; here delivery's sessions in memory. A direct thread sharing its account-level session's row, as the app's
+// store keeps them, is the conversation's store's (lib/conversation/tests).
 #include "lib/delivery/IPeerSessionStore.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "foundation/crypto/CryptoUtil.h"
 
 #include <gtest/gtest.h>
@@ -37,7 +38,7 @@ PeerSessionRecord Session(const PeerSessionKey& key, uint32_t epoch, const std::
 }
 
 TEST(PeerSessionStoreTest, AnEpochsKeyIsTheCurrentOneOrARetiredOne) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   PeerSessionRecord record = Session(AccountKey(), 3, "current");
   record.retired_psks.push_back({2, "older", 1000});
   ASSERT_TRUE(store.Save(record));
@@ -49,7 +50,7 @@ TEST(PeerSessionStoreTest, AnEpochsKeyIsTheCurrentOneOrARetiredOne) {
 }
 
 TEST(PeerSessionStoreTest, VerifyingNeedsTheSessionAndSticks) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   EXPECT_FALSE(store.MarkPskVerified(AccountKey(), 5)) << "no session to verify";
   ASSERT_TRUE(store.Save(Session(AccountKey(), 1, "k")));
   EXPECT_FALSE(store.IsPskVerified(AccountKey()).value());
@@ -58,7 +59,7 @@ TEST(PeerSessionStoreTest, VerifyingNeedsTheSessionAndSticks) {
 }
 
 TEST(PeerSessionStoreTest, AnImportedBundleIsUnverifiedAndKeepsTheRetiredTail) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   PeerSessionRecord old = Session(AccountKey(), 1, Psk(1));
   old.psk_verified_at = 5;
   ASSERT_TRUE(store.Save(old));
@@ -83,26 +84,8 @@ TEST(PeerSessionStoreTest, AnImportedBundleIsUnverifiedAndKeepsTheRetiredTail) {
   EXPECT_FALSE(store.ImportPskBundle(AccountKey(), bundle)) << "a bundle for another channel";
 }
 
-TEST(PeerSessionStoreTest, ADirectThreadAndItsAccountSessionShareTheEpoch) {
-  InMemoryDeliveryStore store;
-  // The session first (a key arrives before the chat is opened), then the thread joins its row.
-  ASSERT_TRUE(store.Save(Session(AccountKey(), 4, "k")));
-  DirectChatTarget target;
-  target.peer_identity_kind = "account";
-  target.peer_identity_value = "bob";
-  target.channel = ThreadChannel::E2e;
-  auto thread = store.FindOrCreateDirectThread(target, "contact:bob", "Bob");
-  ASSERT_TRUE(thread);
-  EXPECT_EQ(store.GetChatTargetSessionEpoch(thread->id).value(), 4u);
-
-  // And the other way: the thread's epoch moves, the session sees it.
-  ASSERT_TRUE(store.BumpLocalChatTargetEpoch(thread->id));
-  EXPECT_EQ(store.Load(AccountKey()).value()->session_epoch, 5u);
-  EXPECT_EQ(store.Load(AccountKey()).value()->master_psk_b64, std::optional<std::string>("k"));
-}
-
 TEST(PeerSessionStoreTest, ADevicePairNumbersOnItsOwnAndRestartsInANewEpoch) {
-  InMemoryDeliveryStore store;
+  InMemoryPeerSessionStore store;
   EXPECT_FALSE(store.AllocateSenderSeq(DeviceKey())) << "no session to number in";
   EXPECT_FALSE(store.AllocateSenderSeq(AccountKey())) << "the account's numbering is the thread's";
   ASSERT_TRUE(store.Save(Session(DeviceKey(), 1, "d")));
@@ -112,17 +95,6 @@ TEST(PeerSessionStoreTest, ADevicePairNumbersOnItsOwnAndRestartsInANewEpoch) {
   EXPECT_EQ(store.AllocateSenderSeq(DeviceKey()).value(), 3u) << "a save in the same epoch keeps the numbering";
   ASSERT_TRUE(store.Save(Session(DeviceKey(), 2, "d2")));
   EXPECT_EQ(store.AllocateSenderSeq(DeviceKey()).value(), 1u);
-}
-
-TEST(PeerSessionStoreTest, ListHasTheSessionsWithKeysOnly) {
-  InMemoryDeliveryStore store;
-  DirectChatTarget target;
-  target.peer_identity_kind = "account";
-  target.peer_identity_value = "carol";
-  ASSERT_TRUE(store.FindOrCreateDirectThread(target, "contact:carol", "Carol"));
-  ASSERT_TRUE(store.Save(Session(AccountKey(), 1, "k")));
-  ASSERT_TRUE(store.Save(Session(DeviceKey(), 1, "d")));
-  EXPECT_EQ(store.List().value().size(), 2u) << "Carol's thread has no session key";
 }
 
 TEST(ControlLaneSeenStoreTest, AnIdIsSeenOnceUntilForgotten) {

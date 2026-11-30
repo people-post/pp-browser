@@ -49,6 +49,7 @@ pp_browser_add_lib_library(pp_lib_messaging
     PeerDisplayResolver.cpp
   PUBLIC_LIBS
     pp_lib_delivery
+    pp_conversation_common
     pp_lib_content
     pp_lib_people
     pp_lib_net
@@ -64,6 +65,7 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/InMemoryMessagingStores.cpp
     PUBLIC_LIBS
       pp_lib_messaging
-      pp_lib_delivery_testing)
+      pp_lib_delivery_testing
+      pp_lib_conversation_testing)
   add_subdirectory(tests)
 endif()

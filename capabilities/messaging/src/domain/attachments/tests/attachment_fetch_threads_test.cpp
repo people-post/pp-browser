@@ -3,7 +3,7 @@
 // no UI post on that thread. Before, the pump ran the server download inline and its progress posted to the UI
 // while the main thread waited for the io lock: a deadlock the iOS watchdog killed.
 #include "lib/content/testing/InMemoryObjectIndex.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "domain/attachments/AttachmentFetch.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 
@@ -270,7 +270,7 @@ protected:
   std::filesystem::path dir_;
   std::unique_ptr<IdentityStore> identity_;
   std::unique_ptr<ContactsStore> contacts_;
-  InMemoryDeliveryStore store_;
+  InMemoryConversationStore store_;
   std::unique_ptr<AttachmentSuppressionStore> suppression_;
   std::shared_ptr<CasStore> content_;
   HeldPeer peer_;

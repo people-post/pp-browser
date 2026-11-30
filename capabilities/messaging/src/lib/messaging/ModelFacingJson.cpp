@@ -1,6 +1,7 @@
 #include "lib/messaging/ModelFacingJson.h"
 
 #include "common/chat/MessagingJson.h"
+#include "common/thread/ThreadJson.h"
 #include "lib/people/ContactJson.h"
 
 namespace pbr {

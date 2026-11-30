@@ -3,7 +3,7 @@
 // Checking, a chat with no message yet); those are listed, and their chat is a row the Chats list shows.
 #include "lib/messaging/LiveGroups.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/delivery/testing/InMemoryDeliveryStore.h"
+#include "lib/conversation/testing/InMemoryConversationStore.h"
 
 #include <gtest/gtest.h>
 
@@ -57,7 +57,7 @@ protected:
     return ids;
   }
 
-  InMemoryDeliveryStore threads_;
+  InMemoryConversationStore threads_;
   std::unique_ptr<InMemoryGroupRosterStore> roster_;
 };
 
