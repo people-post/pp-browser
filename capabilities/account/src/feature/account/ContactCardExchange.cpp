@@ -5,6 +5,7 @@
 #include "common/directory/KeyCard.h"
 #include "lib/net/OrgBackendClientsImpl.h"
 #include "lib/net/certificate/RelayOrigins.h"
+#include "foundation/error/AppError.h"
 #include "lib/people/AccountCard.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
@@ -55,6 +56,18 @@ ContactCardExchange::ContactCardExchange(ContactsStore& contacts, AccountKeyReso
   redirectLogger("ContactCardExchange");
 }
 
+namespace {
+constexpr int32_t kNoCardYetCode = 1001; // under ErrorCategory::Internal
+}
+
+Error ContactCardExchange::NoCardYet() {
+  return Error::Make(static_cast<int32_t>(ErrorCategory::Internal), kNoCardYetCode, "No card for this contact yet");
+}
+
+bool ContactCardExchange::IsNoCardYet(const Error& error) {
+  return error.category == static_cast<int32_t>(ErrorCategory::Internal) && error.code == kNoCardYetCode;
+}
+
 Roe<ChatContactCardFields> ContactCardExchange::CardFor(const std::string& contact_id) {
   auto found = contacts_.Get(contact_id);
   if (!found) {
@@ -73,7 +86,7 @@ Roe<ChatContactCardFields> ContactCardExchange::CardFor(const std::string& conta
     // Not met yet: the directory's keys, when there is one, are as good as any.
     auto resolved = keys_.Resolve(account_id);
     if (!resolved) {
-      return Error("No card for this contact yet");
+      return NoCardYet();
     }
     kept = std::optional<PeerCardRecord>(std::move(resolved.value()));
   }

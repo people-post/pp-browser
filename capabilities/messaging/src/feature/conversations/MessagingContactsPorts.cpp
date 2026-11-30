@@ -115,6 +115,9 @@ MessagingContactsPorts MakeMessagingContactsPorts(ConversationsHub& hub) {
         });
   };
   ports.add_contact_from_card = [&hub](const ChatContactCardFields& card) -> Roe<Contact> {
+    if (!hub.IsInitialized()) {
+      return Error("Messaging not ready"); // after a lock or shutdown nothing is there to add to
+    }
     return hub.ContactCards().Add(card, util::NowUnixMs());
   };
   ports.share_contact = [&hub](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {

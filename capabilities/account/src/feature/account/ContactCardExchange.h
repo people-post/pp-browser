@@ -32,6 +32,12 @@ public:
   /** The contact card for `contact_id` (its name and its account's card). */
   Roe<ChatContactCardFields> CardFor(const std::string& contact_id);
   /**
+   * CardFor's refusal when no card for the contact is kept or findable yet: the one failure that asking for the
+   * card again can mend. Identified by its code (IsNoCardYet), never by its words.
+   */
+  static Error NoCardYet();
+  static bool IsNoCardYet(const Error& error);
+  /**
    * Checks a received card and keeps it: the account's keys and devices, and a contact — added, or the
    * existing one for that account. The relay hint is the sharer's, unsigned: it is taken for a new contact
    * only, never to reroute one already known.

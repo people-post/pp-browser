@@ -252,8 +252,6 @@ public:
   void AddContactFromLocator(const std::string& text, std::function<void(Roe<ContactCardExchange::LocatorAdded>)> done);
   /** *Add* on a contact card in a chat: checks the card, keeps the account's keys, adds (or finds) the contact. */
   Roe<Contact> AddContactFromCard(const std::string& thread_id, const std::string& message_id);
-  /** The same *Add* for a card already read (its page was opened from a chat; the message may be gone by now). */
-  Roe<Contact> AddContactFromCardFields(const ChatContactCardFields& card);
   /** Whose card `card` is (the Account ID), checked like *Add* checks it but kept nowhere; why not, if it is not good. */
   Roe<std::string> CheckContactCard(const ChatContactCardFields& card);
   /**

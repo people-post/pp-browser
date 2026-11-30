@@ -581,13 +581,6 @@ Roe<Contact> ConversationsFacade::AddContactFromCard(const std::string& thread_i
   return hub_.ContactCards().Add(*fields, util::NowUnixMs());
 }
 
-Roe<Contact> ConversationsFacade::AddContactFromCardFields(const ChatContactCardFields& card) {
-  if (!hub_.IsInitialized()) {
-    return Error("Messaging not ready");
-  }
-  return hub_.ContactCards().Add(card, util::NowUnixMs());
-}
-
 Roe<std::string> ConversationsFacade::CheckContactCard(const ChatContactCardFields& card) {
   return ContactCardExchange::Check(card, util::NowUnixMs());
 }
