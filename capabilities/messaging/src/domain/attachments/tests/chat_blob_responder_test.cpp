@@ -8,6 +8,8 @@
 #include "foundation/crypto/CryptoUtil.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/ChatBlobResponder.h"
+#include "common/chat/MessagingJson.h"
+#include "common/ValueJson.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ChatPayloadValidator.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
@@ -265,6 +267,43 @@ TEST(ChatBlobResponderTest, APushNamingTheSendersOwnThreadIdIsKeptUnderOurs) {
   EXPECT_FALSE(static_cast<bool>(
       LoadPendingAttachmentCiphertext(harness.profile_data_dir, request.thread_id, fields.content_hash)))
       << "nothing is kept under an id that names no chat of ours";
+}
+
+// A request is sent with an empty thread id (our local ids stay ours; the field goes at the next auth version): read
+// off the wire and signed over "", it is served from our chat with the signer.
+TEST(ChatBlobResponderTest, ARequestSentWithNoThreadIdIsServed) {
+  ChatBlobResponderHarness harness("no-thread-id");
+  const auto fields = harness.MakeAttachmentFields();
+  harness.SeedAttachmentMessage(fields);
+  const ByteVector dek = TestDek();
+  ASSERT_TRUE(static_cast<bool>(SaveAttachmentPlaintext(*harness.content, fields.content_hash, fields.mime,
+                                                        harness.plain, fields.filename, dek)));
+  ChatBlobContentSource content;
+  content.private_plaintext = [&](const std::vector<uint8_t>& content_hash) {
+    return LoadAttachmentPlaintext(*harness.content, content_hash, dek);
+  };
+  const auto as_received = [&harness](ChatBlobRequest request) {
+    request.thread_id.clear();
+    auto root = TryParseObject(DumpJson(ChatBlobRequestToJson(harness.Signed(request))));
+    EXPECT_TRUE(root);
+    auto received = ChatBlobRequestFromJson(*root);
+    EXPECT_TRUE(received) << received.error().message;
+    return *received;
+  };
+
+  auto fetched =
+      ChatBlobResponder::ServeFetch(harness.store, as_received(harness.MakeFetchRequest(fields)),
+                                    harness.local_relay_id, harness.profile_data_dir, content, harness.OnItsLink());
+  ASSERT_TRUE(static_cast<bool>(fetched)) << fetched.error().message;
+
+  ContentRef pushed = fields;
+  pushed.content_hash.assign(kAttachmentContentHashSize, 0x7e);
+  const ByteVector ciphertext{'c', 'i', 'p', 'h', 'e', 'r'};
+  auto kept =
+      ChatBlobResponder::ServePush(harness.store, as_received(harness.MakePushRequest(pushed)), harness.local_relay_id,
+                                   harness.profile_data_dir, ciphertext, harness.OnItsLink());
+  ASSERT_TRUE(static_cast<bool>(kept)) << kept.error().message;
+  EXPECT_TRUE(AttachmentPendingCiphertextExists(harness.profile_data_dir, harness.thread.id, pushed.content_hash));
 }
 
 TEST(ChatBlobResponderTest, ServePushAsksTheGateAndAKeptPushIsOnlyWhatTheGateAdmits) {

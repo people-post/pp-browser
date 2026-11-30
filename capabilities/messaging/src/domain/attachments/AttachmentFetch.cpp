@@ -42,8 +42,8 @@ void FetchAttachmentCiphertextFromPeerAsync(const ContentRef& fields, const Atta
     finish(Error("Thread not found"));
     return;
   }
-  auto request = BuildChatBlobRequest(**thread, *context.contacts, *context.identity, ChatBlobOp::Fetch,
-                                      context.thread_id, fields.content_hash);
+  auto request =
+      BuildChatBlobRequest(**thread, *context.contacts, *context.identity, ChatBlobOp::Fetch, fields.content_hash);
   if (!request) {
     finish(request.error());
     return;
