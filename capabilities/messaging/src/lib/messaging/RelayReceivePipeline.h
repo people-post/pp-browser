@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lib/messaging/ControlLaneHold.h"
+#include "lib/messaging/MessageRowSteps.h"
 #include "lib/messaging/SentCopy.h"
 
 #include "common/directory/IContactTrustAccess.h"
@@ -157,7 +158,7 @@ public:
   /** Called after a sender's retract wiped one of their messages here (`original` = the row before). */
   void SetOnMessageRetracted(
       std::function<void(const std::string& thread_id, const ThreadMessage& original)> callback) {
-    on_message_retracted_ = std::move(callback);
+    row_steps_.SetOnMessageRetracted(std::move(callback));
   }
   /**
    * Called after a sender's edit rewrote one of their messages here (`before` / `after` = the row before and after;
@@ -166,14 +167,14 @@ public:
   void SetOnMessageEdited(
       std::function<void(const std::string& thread_id, const ThreadMessage& before, const ThreadMessage& after)>
           callback) {
-    on_message_edited_ = std::move(callback);
+    row_steps_.SetOnMessageEdited(std::move(callback));
   }
   /**
    * Drops a message's queued send (MeshDeliveryOrchestrator::CancelPendingSend): an edit of ours not sent yet is not
    * sent once something received here voids it (our delete or a newer edit, from another of our devices).
    */
   void SetCancelPendingSend(std::function<void(const std::string& message_id)> cancel) {
-    cancel_pending_send_ = std::move(cancel);
+    row_steps_.SetCancelPendingSend(std::move(cancel));
   }
 
   RelayReceiveOutcome ProcessEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
@@ -195,30 +196,6 @@ public:
   bool HoldsControlFrom(const std::string& sender) const;
 
 private:
-  /** A retract from the target's own sender tombstones the target (when it is here already). */
-  void ApplyInboundRetract(const ThreadMessage& persisted, RelayReceiveOutcome& outcome);
-  /** A message whose retract arrived first is stored as a tombstone straight away. */
-  void TombstoneIfRetractedBeforeArrival(ThreadMessage& persisted, RelayReceiveOutcome& outcome);
-  /** The edit rows a message found waiting when it arrived, and the one applied to it ("" none). */
-  struct WaitingEdits {
-    std::vector<ThreadMessage> rows;
-    std::string applied_id;
-  };
-  /**
-   * Before a row is stored (EditMessage.h). An edit: quiet (no unread, preview or notice); refused at once when its
-   * message is here and it does not pass — stored blanked, its text never written. A message: the newest stored edit
-   * of it that passes is applied to it as it is stored; the rows it found are returned, for SettleEdits once it is
-   * stored (none changes before: a message not stored leaves its edits waiting as they were).
-   */
-  std::optional<WaitingEdits> PrepareEdits(ThreadMessage& persisted, RelayReceiveOutcome& outcome);
-  /** After the message PrepareEdits saw was stored: every edit row it found but the applied one is blanked. */
-  void SettleEdits(const std::string& thread_id, const std::optional<WaitingEdits>& waiting);
-  /** After an edit is stored: applied to its message when that is here and it passes; refused ones are blanked. */
-  void ApplyInboundEdit(const ThreadMessage& persisted, RelayReceiveOutcome& outcome);
-  std::function<void(const std::string&, const ThreadMessage&)> on_message_retracted_;
-  std::function<void(const std::string&, const ThreadMessage&, const ThreadMessage&)> on_message_edited_;
-  std::function<void(const std::string&)> cancel_pending_send_;
-
   RelayReceiveOutcome ProcessDirectEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
                                             bool authorized_older_backfill, MessageTransport transport);
   /**
@@ -300,6 +277,10 @@ private:
   IPeerSessionStore& psk_store_;
   LocalKeys local_keys_;
   IGroupRosterStore& group_roster_;
+  /** What messaging does to a row around its append (retracts, edits, the reaction cap), inside a copy's turn. */
+  MessageRowSteps row_steps_;
+  /** Group copies opened (GroupE2ePayloadCodec). */
+  GroupE2eCopyReader group_copies_;
   const SystemControlRegistry* controls_ = nullptr;
   IControlLaneSeenStore* control_lane_seen_ = nullptr;
 

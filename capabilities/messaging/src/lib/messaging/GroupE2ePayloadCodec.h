@@ -3,6 +3,7 @@
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "lib/conversation/GroupCopyState.h"
 #include "lib/conversation/GroupTypes.h"
+#include "lib/conversation/IGroupCopyReader.h"
 #include "common/thread/ThreadTypes.h"
 #include "foundation/crypto/CryptoTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
@@ -38,14 +39,6 @@ struct GroupMemberCopy {
   std::string payload_b64;
   /** The AutoKey key_init opening the pairwise session on this send (none when it had one). */
   std::optional<std::string> key_init_b64;
-};
-
-/** A group copy as its member reads it: the group it names (inside the ciphertext, G018 item 7) and the message. */
-struct GroupCopyRead {
-  std::string group_id;
-  ThreadMessage message;
-  /** The sender's roster as the copy states it (G018 item 5). */
-  GroupCopyState state;
 };
 
 /** A group copy's plaintext, decoded (GroupE2ePayloadCodec::DecodeCopyPlaintext). */
@@ -96,6 +89,16 @@ public:
                                                        const GroupCopyState& state = {});
   /** What a copy's plaintext carries; malformed, another version, a bad id or a bad hash: an error. */
   static Roe<GroupCopyPlaintext> DecodeCopyPlaintext(const std::vector<uint8_t>& plaintext);
+};
+
+/** The conversation's group copy reader (IGroupCopyReader): DecryptForLocalMember. */
+class GroupE2eCopyReader final : public IGroupCopyReader {
+public:
+  Roe<GroupCopyRead> Read(const RelayEnvelope& envelope, const std::string& local_account,
+                          const PeerSessionKey& pair_key, IPeerSessionStore& psk_store, const ByteVector& kem_private,
+                          AutoKeyRead* read) const override {
+    return GroupE2ePayloadCodec::DecryptForLocalMember(envelope, local_account, pair_key, psk_store, kem_private, read);
+  }
 };
 
 } // namespace pbr
