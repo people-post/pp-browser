@@ -1576,6 +1576,65 @@ TEST_F(CallHopPathTest, AReattachedGuestSealsWithTheRotatedKey) {
   AppRuntime::ShutdownUI();
 }
 
+// L015 rewire (SessionMesh::RefreshMeshCapabilities, mesh stop): the stack clears the device's relay deps, then the
+// mesh frees the relay client and wires a new one — while a group call's engine keeps sending on its capture thread.
+// Once the deps are cleared no frame may reach the old client (TSan: the send function read the deps' raw pointer
+// as the owner cleared it, then sent on the freed client).
+TEST_F(CallHopPathTest, TheHopSendsNothingToARelayClientTheMeshLetGo) {
+  AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
+  AppRuntime::InitializeUI();
+
+  const std::string call_id = "call:relay-rewired";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  relay_->started = true;
+  relay_->local_peer_id = "12D3KooWLocalGuest";
+
+  const std::string hop = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->endpoints[hop] = "/ip4/1.2.3.4/tcp/443/p2p/" + hop;
+
+  CallHopPath::MediaRelayDeps deps;
+  deps.relay = relay_.get();
+  deps.dial = dial_.get();
+  deps.prefer_local_as_hop = false;
+  SetRelayDeps(deps);
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = hop;
+  attach.hop_multiaddr = dial_->endpoints[hop];
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+
+  const auto run_until = [](const std::function<bool()>& done, std::chrono::milliseconds budget) {
+    const auto deadline = std::chrono::steady_clock::now() + budget;
+    while (std::chrono::steady_clock::now() < deadline) {
+      AppRuntime::RunUIAndOwnerTasks();
+      if (done()) {
+        return true;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  };
+  ASSERT_TRUE(run_until([&] { return relay_->SentFrames().size() >= 2; }, std::chrono::seconds(10)))
+      << "the engine sends on the hop";
+
+  // The stack lets go of the mesh objects (CallStack::DetachMeshMedia), then the mesh frees the client.
+  SetRelayDeps({});
+  relay_.reset();
+
+  // The mesh wires a new client and the stack rebinds (RebindMeshMedia): the engine's frames go there.
+  relay_ = std::make_unique<FakeMediaRelayClient>();
+  deps.relay = relay_.get();
+  SetRelayDeps(deps);
+  EXPECT_TRUE(run_until([&] { return relay_->SentFrames().size() >= 2; }, std::chrono::seconds(10)))
+      << "the hop sends on the client the mesh wired again";
+
+  media_->Stop();
+  AppRuntime::Shutdown();
+  AppRuntime::ShutdownUI();
+}
+
 // Lab group_fourth_answers_late: on a remote hop, someone who answers after the SoftMigrate fan-out must
 // be told the hop — by the call's owner, once — or they wait out the attach wait and leave.
 class LateJoinerOnRemoteHopTest : public CallHopPathTest {

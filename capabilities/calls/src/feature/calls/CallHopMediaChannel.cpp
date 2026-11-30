@@ -12,8 +12,8 @@
 namespace pbr {
 
 CallHopMediaChannel::CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine,
-                                         const CallHopMediaRelayDeps& relay)
-    : call_id_(std::move(call_id)), engine_(std::move(engine)), relay_(relay) {
+                                         std::shared_ptr<CallHopRelaySend> relay)
+    : call_id_(std::move(call_id)), engine_(std::move(engine)), relay_(std::move(relay)) {
   redirectLogger("CallHopMediaChannel");
 }
 
@@ -101,7 +101,7 @@ std::shared_ptr<SfuKeyRing> CallHopMediaChannel::LiveKeys() const {
 MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
   return [self = shared_from_this(), pub = LocalStreamId(),
           guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaEngine::MediaPacket& pkt) {
-    if (!self->relay_.relay) {
+    if (!self->relay_->Has()) {
       return;
     }
     mesh::MediaDataFrame frame;
@@ -130,7 +130,7 @@ MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
     } else {
       frame.payload = pkt.payload;
     }
-    if (!self->relay_.relay->SendFrame(frame)) {
+    if (!self->relay_->Send(frame)) {
       self->engine_->NoteOutboundDrop();
     }
   };

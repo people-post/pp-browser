@@ -55,7 +55,7 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       ranking_(hops.Ranking()),
       planning_(hops.Planning()) {
   redirectLogger("CallHopPath");
-  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, relay_deps_);
+  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, hops.RelaySend());
 }
 
 void CallHopPath::SetHostPorts(HostPorts ports) {
