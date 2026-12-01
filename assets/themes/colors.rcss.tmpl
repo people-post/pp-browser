@@ -67,6 +67,39 @@ selection {
   background-color: {{x-scrollbar}};
 }
 
+.shell-body--wide .messages scrollbarvertical sliderbar,
+.shell-body--wide .sidebar-sessions scrollbarvertical sliderbar,
+.shell-body--wide .settings-wide-scroll scrollbarvertical sliderbar,
+.shell-body--wide .settings-detail-body scrollbarvertical sliderbar,
+.shell-body--wide .contact-detail-panel scrollbarvertical sliderbar,
+.shell-body--wide .blocked-page scrollbarvertical sliderbar,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical sliderbar,
+.shell-body--wide .people-picker-wide-list scrollbarvertical sliderbar,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical sliderbar {
+  background-color: {{x-scrollbar}};
+}
+
+.shell-body--wide .messages scrollbarvertical sliderbar:hover,
+.shell-body--wide .messages scrollbarvertical sliderbar:active,
+.shell-body--wide .sidebar-sessions scrollbarvertical sliderbar:hover,
+.shell-body--wide .sidebar-sessions scrollbarvertical sliderbar:active,
+.shell-body--wide .settings-wide-scroll scrollbarvertical sliderbar:hover,
+.shell-body--wide .settings-wide-scroll scrollbarvertical sliderbar:active,
+.shell-body--wide .settings-detail-body scrollbarvertical sliderbar:hover,
+.shell-body--wide .settings-detail-body scrollbarvertical sliderbar:active,
+.shell-body--wide .contact-detail-panel scrollbarvertical sliderbar:hover,
+.shell-body--wide .contact-detail-panel scrollbarvertical sliderbar:active,
+.shell-body--wide .blocked-page scrollbarvertical sliderbar:hover,
+.shell-body--wide .blocked-page scrollbarvertical sliderbar:active,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical sliderbar:hover,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical sliderbar:active,
+.shell-body--wide .people-picker-wide-list scrollbarvertical sliderbar:hover,
+.shell-body--wide .people-picker-wide-list scrollbarvertical sliderbar:active,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical sliderbar:hover,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical sliderbar:active {
+  background-color: {{x-scrollbar-hover}};
+}
+
 .chat-form-field selection {
   background-color: {{accent-tint}};
 }
@@ -3210,7 +3243,8 @@ input.checkbox:checked {
 }
 
 .shell-chat-overlay .prompt-emoji-btn .prompt-icon-home-emoji,
-.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji {
+.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji,
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn .prompt-icon-home-emoji {
   background-color: {{x-home-emoji-fill}};
   image-color: {{accent}};
 }
@@ -4903,6 +4937,37 @@ input.checkbox:checked {
 
 .shell-body--wide .chat-search-label {
   color: {{label-3}};
+}
+
+/* The composer's keys under the pointer: the header buttons' soft fill (fill-2), stronger (fill) while pressed; the emoji
+   key's tint gets stronger. Before the live-microphone rule below, which wins while recording; a greyed key shows none. */
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn:hover,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn:hover,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn:hover {
+  background-color: {{fill-2}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn:active,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn:active,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn:active {
+  background-color: {{fill}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn:hover .prompt-icon-home-emoji {
+  background-color: {{x-home-emoji-fill-hover}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn:active .prompt-icon-home-emoji {
+  background-color: {{x-home-emoji-fill-active}};
+}
+
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn.prompt-entry-off:hover,
+.shell-body--wide .prompt-composer--wide .prompt-attach-btn.prompt-entry-off:active,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn.prompt-entry-off:hover,
+.shell-body--wide .prompt-composer--wide .prompt-mic-btn.prompt-entry-off:active,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn.prompt-entry-off:hover,
+.shell-body--wide .prompt-composer--wide .prompt-capture-btn.prompt-entry-off:active {
+  background-color: transparent;
 }
 
 .shell-body--wide .prompt-composer--wide .prompt-voice-live-pill {

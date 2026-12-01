@@ -1,7 +1,7 @@
 #include "lib/messaging/ChatHistoryResponder.h"
 
+#include "lib/conversation/PeerDirectRequestChat.h"
 #include "lib/delivery/PeerRequestAuth.h"
-#include "common/directory/DirectoryJson.h"
 
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ReactionTypes.h"
@@ -129,17 +129,10 @@ Roe<ChatHistoryResponse> ChatHistoryResponder::Serve(IThreadStore& store, IPeerS
     return authorized.error();
   }
 
-  DirectChatTarget target;
-  target.peer_identity_kind = ContactIdKindToString(mesh::ContactIdKind::Account);
-  target.peer_identity_value = request.requester_account_id;
-  target.channel = request.channel;
-
-  auto thread = store.FindDirectThread(target);
-  if (!thread || !*thread) {
-    return Error("Requester is not a chat participant");
-  }
-  if (!ThreadChannelIsE2e((*thread)->channel)) {
-    return Error("History fetch requires E2E direct thread");
+  // The signer's chat with us, as the conversation finds it.
+  auto thread = PeerDirectRequestChat::RequesterDirectThread(store, request.requester_account_id, request.channel);
+  if (!thread) {
+    return thread.error();
   }
 
   size_t limit = request.limit == 0 ? kDefaultTailSyncLimit : request.limit;
@@ -153,7 +146,7 @@ Roe<ChatHistoryResponse> ChatHistoryResponder::Serve(IThreadStore& store, IPeerS
   query.limit = limit + 1;
   query.ascending = request.order != "desc";
 
-  auto rows = store.GetMessagesBySeqRange((*thread)->id, query);
+  auto rows = store.GetMessagesBySeqRange(thread->id, query);
   if (!rows) {
     return rows.error();
   }
@@ -180,7 +173,8 @@ Roe<ChatHistoryResponse> ChatHistoryResponder::Serve(IThreadStore& store, IPeerS
       served.target_message_id = message.id;
       served.payload_json = BuildReactionPayloadJson(kAnnotationTypeRetract, message.id, "");
     }
-    auto envelope = OutboundMessageToEnvelope(served, **thread, request.requester_identity_value, local_account_id,
+    // Addressed to the signer (verified above), never to the body's requester_identity_value, which nothing binds.
+    auto envelope = OutboundMessageToEnvelope(served, *thread, request.requester_account_id, local_account_id,
                                               local_device, psk_store, sign_bytes);
     if (!envelope) {
       if (served.content_type == ChatContentType::Annotation) {

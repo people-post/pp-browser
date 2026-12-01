@@ -3,7 +3,7 @@
 #include "foundation/data/SessionStore.h"
 #include "common/media/CallMediaHealth.h"
 #include "feature/calls/CallUiBackend.h"
-#include "lib/messaging/PeerThreadLogic.h"
+#include "lib/conversation/LiveSessionConversation.h"
 #include "common/Localized.h"
 #include "common/ValueJson.h"
 #include "common/Utilities.h"
@@ -148,25 +148,19 @@ CallFunctionalPorts MakeCallFunctionalPorts(CallUiBackend& backend, Conversation
     if (!hub.IsInitialized()) {
       return;
     }
-    // The chat its caller's messages land in, as the call's own records find it (CallsParticipant).
-    std::string contact_id;
-    std::string title;
-    if (auto contact = hub.Contacts().FindByIdentity(blocked.sender_identity, mesh::ContactIdKind::Account);
-        contact && *contact) {
-      contact_id = (*contact)->id;
-      title = (*contact)->display_name.empty() ? (*contact)->server_nickname : (*contact)->display_name;
-    }
-    auto thread = ResolveDirectThreadForPeer(hub.Store(), blocked.sender_identity, contact_id, title);
-    if (!thread) {
+    // The chat its caller's messages land in, as the call's own records find it (the conversation's resolution).
+    auto resolved = ResolveSessionThread(hub.Store(), hub.Contacts(), blocked.sender_identity, std::nullopt);
+    if (!resolved || !*resolved) {
       return;
     }
-    auto words = RecordBlockedCallLine(hub.Store(), *thread, blocked, util::NowUnixMs());
+    const std::string thread = **resolved;
+    auto words = RecordBlockedCallLine(hub.Store(), thread, blocked, util::NowUnixMs());
     if (!words) {
       return;
     }
     // The list shows the line; no unread, no badge, no sound (not OnInboundMessagePersisted).
     if (*words) {
-      (void)hub.Inbox().UpdatePreview(*thread, **words);
+      (void)hub.Inbox().UpdatePreview(thread, **words);
     }
     hub.Inbox().NotifyThreadChanged();
   };

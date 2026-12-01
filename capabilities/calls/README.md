@@ -1,8 +1,10 @@
 # calls
 
 1:1 and group audio / video calls: the call vocabulary and its store ports (`lib/calls`), the call's sounds
-(`lib/call_audio`), the media legs on the mesh (`domain/call_media`) and the session orchestration and composition
-root (`feature/calls`: `CallStack`, `CallUiBackend`), on media's engine and devices. Delivery carries its signaling;
+(`lib/call_audio`) and the session orchestration and composition root (`feature/calls`: `CallStack`, `CallUiBackend`),
+on media's engine and devices and the live session it shares with broadcast (`capabilities/live`: the leg's health and
+wire names, the media sessions' owner, the media legs on the mesh, `domain/call_media`, and the pure session logic —
+the seat, the path policy, the planners' decisions, the hop's key ring). Delivery carries its signaling;
 it never uses messaging. The first capability made repo-ready ([capability-repos CR023](../../projects/capability-repos/DECISIONS.md#cr023--calls-becomes-repo-ready-first)):
 it builds and tests with only what is below it, and reaches its host only through the ports below.
 
@@ -11,7 +13,7 @@ Docs: [docs/README.md](docs/README.md) (architecture, contracts, projects, decis
 ## What it builds on
 
 The capability order ([DESIGN § Target](../../projects/capability-repos/DESIGN.md#target)): **base, people, net,
-content, delivery, pricing, conversation, media**, and the pinned libraries (pp-cpp-common, -crypto, -amp, -mesh; SDL3 from pp-cpp-ui for
+content, delivery, pricing, conversation, media, live**, and the pinned libraries (pp-cpp-common, -crypto, -amp, -mesh; SDL3 from pp-cpp-ui for
 media's devices; [`cmake/PpPins.cmake`](../../cmake/PpPins.cmake)) and `third_party/` (Opus, curl, zlib, googletest).
 Not messaging, social, broadcast, node, nor anything of the app's (`src/`): no include root, no link. The gate
 (`scripts/check/check_capability_edges.py`) checks the includes and links, the compiler the include roots (CR022), and
@@ -19,12 +21,10 @@ the standalone build the link closure.
 
 | Target | What | Links (besides the base) |
 |--------|------|--------------------------|
-| `pp_calls_common` | the media leg's health and wire names, shared with broadcast and the app | `pp_media_common` |
-| `pp_lib_calls` | the call vocabulary, control codec, store ports, pure path / hop / migration logic | delivery's records, the conversation's thread ports, pricing, sodium |
+| `pp_lib_calls` | the call vocabulary, control codec, store ports, the call's pure hop / migration logic (attach, join, plan, SoftMigrate) | live's common layer and lib (`pp_live_common`, `pp_lib_live`), delivery's records, the conversation's thread ports, pricing, sodium |
 | `pp_lib_calls_testing` | calls' stores in memory (tests only) | `pp_lib_calls` |
 | `pp_lib_call_audio` | the ringtone and ringback | media (`pp_lib_media`) |
-| `pp_domain_call_media` | the media legs on the mesh's links (bundles, failover, frame crypto) | `pp_lib_calls`, `pp_mesh_shared`, `pp_amp_link` |
-| `pp_feature_calls` | sessions, the device, the call stack, the UI backend | media, delivery, pricing, people, `pp_mesh`, `pp_domain_call_media` |
+| `pp_feature_calls` | sessions, the device, the call stack, the UI backend | media, delivery, pricing, people, `pp_mesh`, live's media legs (`pp_domain_call_media`) |
 
 ## Build and test it on its own
 
@@ -55,18 +55,19 @@ composition is `feature/product/CallsParticipant` (with `ProductMesh`, `ProductS
   `lib/calls/testing`.
 - `CallStackDeps`: the chats a call starts from (`IThreadCatalog`), where a summary lands (`IThreadTranscript`), contacts
   (`IContactBook`), this account (`ILocalAccount`), initiation pricing (`IInitiationBillingBook`), the system-control
-  registry call control binds into.
+  registry call control binds into, and the conversation a call belongs to (`ILiveSessionConversation`, the
+  conversation's port, CR029 move 5): the thread an invite lands in, a group's members and standing (pp-browser: the
+  conversation's `LiveSessionConversation` over the profile's stores; tests: its `FakeLiveSessionConversation`).
 
 **Delivery and the mesh** (`CallStackDeps`)
-- `CallDeliveryPorts`: send call control (one peer, many, our own other devices), send a summary into a thread, resolve a
-  peer's or a group's thread and its members and standing, grant call peers our relay, sync the inbox on a wake, note a
-  missed group call.
+- `CallDeliveryPorts`: send call control (one peer, many, our own other devices), send a summary into a thread, grant
+  call peers our relay, sync the inbox on a wake, note a missed group call.
 - The mesh: the current `MeshHost`, its published `MeshConfig`, the neutral mesh objects (`MeshConnectivity`,
   `MeshMediaRelay`, owned by the host and lent), directory and DHT nodes, node reputation, the seed probe, reach
   prefetch, the relay-chosen hook, the address-disclosure gate.
 
 **Runtime**
-- The owner thread calls runs on: `kMediaSessionsOwner` (`common/media/MediaSessionsOwner.h`), which the host registers
+- The owner thread calls runs on: `kMediaSessionsOwner` (live's `common/media/MediaSessionsOwner.h`), which the host registers
   in its `AppRuntimeConfig` (pp-browser: `feature/product/ProductOwners`).
 - Text by key through the base's `Localized` port (the host's catalogs answer); call history rows are codes
   (`CallSummaryRow::Outcome`) the host words.
@@ -94,6 +95,6 @@ composition is `feature/product/CallsParticipant` (with `ProductMesh`, `ProductS
 
 ## Tests
 
-784 tests, label `capability:calls`: units in each folder's `tests/`, and the call stack composed over loopback Amp
+745 tests, label `capability:calls`: units in each folder's `tests/`, and the call stack composed over loopback Amp
 stacks with the conversation's and calls' in-memory stores (`feature/calls/tests`). Tests that check the app's wording of call
 lines stay with the app.

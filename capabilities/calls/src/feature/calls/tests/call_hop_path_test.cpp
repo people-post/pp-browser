@@ -1,7 +1,7 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
@@ -32,6 +32,8 @@
 #include "feature/calls/tests/calls_on_owner.h"
 
 #include <gtest/gtest.h>
+
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -192,6 +194,7 @@ public:
     ++quote_calls;
     last_quote_hop = hop_peer_key;
     last_quote_call_id = request.session_id;
+    last_quote = request;
     if (!quote_ok) {
       return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, quote_error);
     }
@@ -205,10 +208,12 @@ public:
   }
 
   mesh::MediaRelayRoe<mesh::MediaRelayAttachResult> AcceptAndAttach(
-      const std::string& /*hop_peer_key*/, const std::string& /*quote_id*/, const std::string& /*call_id*/,
-      const std::string& /*auth_stub*/, std::function<void(mesh::MediaDataFrame)> /*on_frame*/,
-      int /*timeout_ms*/) override {
+      const std::string& hop_peer_key, const std::string& /*quote_id*/, const std::string& call_id,
+      const std::string& auth, std::function<void(mesh::MediaDataFrame)> /*on_frame*/, int /*timeout_ms*/) override {
     ++attach_calls;
+    last_attach_hop = hop_peer_key;
+    last_attach_session = call_id;
+    last_attach_auth = auth;
     if (!attach_ok) {
       return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, attach_error);
     }
@@ -223,6 +228,9 @@ public:
   }
 
   void StartClientFrameReader() override { ++reader_starts; }
+  double PathPressure() const override { return path_pressure.load(); }
+  /** What PathPressure reports (the hop's drop pressure, V032). */
+  std::atomic<double> path_pressure{0.0};
 
   uint64_t AddClientTransportLostObserver(std::function<void(mesh::MediaRelayClientLoss)> observer) override {
     session_end_observers[next_observer_token] = std::move(observer);
@@ -261,7 +269,16 @@ public:
     return {};
   }
   mesh::MediaRelayRoe<void> Unsubscribe(uint32_t /*stream_id*/, uint16_t /*channel_id*/) override { return {}; }
-  mesh::MediaRelayRoe<void> SendFrame(const mesh::MediaDataFrame& /*frame*/) override { return {}; }
+  mesh::MediaRelayRoe<void> SendFrame(const mesh::MediaDataFrame& frame) override {
+    std::lock_guard lock(sent_mu); // the engine's capture thread sends
+    sent_frames.push_back(frame);
+    return {};
+  }
+  /** The frames sent from `from` on (the engine's capture thread is still sending). */
+  std::vector<mesh::MediaDataFrame> SentFrames(const size_t from = 0) {
+    std::lock_guard lock(sent_mu);
+    return {sent_frames.begin() + static_cast<std::ptrdiff_t>(std::min(from, sent_frames.size())), sent_frames.end()};
+  }
   void Detach() override {
     attached_ = false;
     local_hop_attached_ = false;
@@ -286,12 +303,18 @@ public:
   int reader_starts = 0;
   std::string last_quote_hop;
   std::string last_quote_call_id;
+  mesh::MediaRelayQuoteRequest last_quote;
+  std::string last_attach_hop;
+  std::string last_attach_session;
+  std::string last_attach_auth;
   bool local_hop_attached_ = false;
   std::mutex subscribe_mu;
   std::vector<uint32_t> subscribed_streams;
   /** Where the local hop hands the frames it forwards to us (AttachAsLocalHop). */
   std::function<void(mesh::MediaDataFrame)> frames_to_us;
   std::vector<uint16_t> subscribed_channels;
+  std::mutex sent_mu;
+  std::vector<mesh::MediaDataFrame> sent_frames;
   std::map<uint64_t, std::function<void(mesh::MediaRelayClientLoss)>> session_end_observers;
   uint64_t next_observer_token = 1;
   std::function<void()> before_accept_done;
@@ -1325,6 +1348,62 @@ TEST_F(CallHopPathTest, StartSfuDespiteMigrateGenStampede) {
   EXPECT_GE(relay_->attach_calls, 1);
 }
 
+// A group call asks the relay for a seat that publishes and subscribes: every field of the attach request,
+// pinned (CR029 4d). Up is the call's quote want (audio, + low video when allowed), down that times N-1.
+TEST_F(CallHopPathTest, GroupAttachAsksForAPublishingAndSubscribingSeat) {
+  const std::string call_id = "call:seat-voice";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  topo_->BeginSfuAttachWait(call_id);
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  attach.hop_multiaddr = "/ip4/1.2.3.4/tcp/443/p2p/12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->force_dialable[attach.hop_peer_id] = true; // reachable; its endpoint comes from the request
+
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  ASSERT_TRUE(topo_->IsSfuAttached());
+  EXPECT_EQ(dial_->endpoints[attach.hop_peer_id], attach.hop_multiaddr) << "the request's dial hint";
+  EXPECT_EQ(relay_->last_quote_hop, attach.hop_peer_id);
+  EXPECT_EQ(relay_->last_attach_hop, attach.hop_peer_id);
+  EXPECT_EQ(relay_->last_attach_session, call_id);
+  EXPECT_EQ(relay_->last_attach_auth, call_id);
+  EXPECT_EQ(relay_->last_quote.session_id, call_id);
+  EXPECT_EQ(relay_->last_quote.participants, 3);
+  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000) << "voice: audio's quote (CallMediaAdaptation::kDefaultAudioBps)";
+  EXPECT_EQ(relay_->last_quote.want_down_bps, 2 * 32'000) << "each of the other two";
+  EXPECT_EQ(relay_->last_quote.video_levels, std::vector<uint8_t>{mesh::kDefaultVideoLevel}) << "the mesh's default";
+  EXPECT_EQ(relay_->last_quote.video_parallel, 1);
+}
+
+TEST_F(CallHopPathTest, GroupAttachWithVideoAsksForAudioAndLowVideoEachWay) {
+  const std::string call_id = "call:seat-video";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C", "account:D"}, 1000);
+  auto session = sessions_->LoadSession(call_id);
+  ASSERT_TRUE(session && session->has_value());
+  (*session)->video_allowed = true;
+  ASSERT_TRUE(sessions_->UpsertSession(**session));
+  host_->local_identity = "account:B";
+  topo_->BeginSfuAttachWait(call_id);
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  attach.hop_multiaddr = "/ip4/1.2.3.4/tcp/443/p2p/12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->force_dialable[attach.hop_peer_id] = true;
+
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  EXPECT_EQ(relay_->last_attach_session, call_id);
+  EXPECT_EQ(relay_->last_attach_auth, call_id);
+  EXPECT_EQ(relay_->last_quote.session_id, call_id);
+  EXPECT_EQ(relay_->last_quote.participants, 4);
+  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000 + 250'000) << "audio + low video";
+  EXPECT_EQ(relay_->last_quote.want_down_bps, 3 * (32'000 + 250'000)) << "each of the other three";
+  EXPECT_EQ(relay_->last_quote.video_levels, std::vector<uint8_t>{mesh::kDefaultVideoLevel});
+  EXPECT_EQ(relay_->last_quote.video_parallel, 1);
+}
+
 TEST_F(CallHopPathTest, InboundAnnounceSubscribesWithoutRosterPeer) {
   // Samsung dogfood: SyncSfuSubscriptions peers=1 (roster missing Moto) while Moto TX'd.
   // Peer CallSfuAttach publisher_stream_id must still Subscribe.
@@ -1416,6 +1495,193 @@ TEST_F(CallHopPathTest, GuestReattachOnTransportLost) {
   EXPECT_GT(relay_->reader_starts, 1);
   EXPECT_TRUE(topo_->IsSfuAttached());
 
+  AppRuntime::Shutdown();
+  AppRuntime::ShutdownUI();
+}
+
+// #888: the group path re-judges its adaptation on every liveness tick, not only at an attach, a quote or a camera
+// switch: a change of the path's pressure reaches the engine within a tick or two. (Before, a decision made at the
+// attach held until the next quote, so a passing reading at the attach could keep video off for the whole call.)
+TEST_F(CallHopPathTest, TheLivenessTickReappliesAdaptationWhenThePathChanges) {
+  AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
+  AppRuntime::InitializeUI();
+
+  const std::string call_id = "call:adaptation-tick";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  relay_->started = true;
+  relay_->local_peer_id = "12D3KooWLocalGuest";
+  const std::string hop = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->endpoints[hop] = "/ip4/1.2.3.4/tcp/443/p2p/" + hop;
+  CallHopPath::MediaRelayDeps deps;
+  deps.relay = relay_.get();
+  deps.dial = dial_.get();
+  deps.prefer_local_as_hop = false;
+  SetRelayDeps(std::move(deps));
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = hop;
+  attach.hop_multiaddr = dial_->endpoints[hop];
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  ASSERT_TRUE(topo_->IsSfuAttached());
+  AppRuntime::RunUIAndOwnerTasks();
+  const int64_t clear_bps = media_->HealthSnapshot().opus_target_bps;
+  ASSERT_GT(clear_bps, 0) << "the attach applied the adaptation";
+  const int quotes = relay_->quote_calls;
+
+  relay_->path_pressure = 0.95; // the hop starts dropping: nothing else happens (no quote, no attach, no camera)
+  bool lowered = false;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!lowered && std::chrono::steady_clock::now() < deadline) {
+    AppRuntime::RunUIAndOwnerTasks();
+    lowered = media_->HealthSnapshot().opus_target_bps < clear_bps;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_TRUE(lowered) << "the pressure never reached the engine without a quote";
+  EXPECT_EQ(relay_->quote_calls, quotes) << "it came from the tick, not from a new quote";
+
+  AppRuntime::Shutdown();
+  AppRuntime::ShutdownUI();
+}
+
+// V003 / V067: a guest that reattached seals with the call's key as it rotates. The reattach makes a fresh ring live
+// (the rotations reach it); the engine's send function, built at the first attach, sealed with that attach's ring,
+// so after the previous epoch's grace nobody opened the guest's frames and it was dropped as gone.
+TEST_F(CallHopPathTest, AReattachedGuestSealsWithTheRotatedKey) {
+  AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
+  AppRuntime::InitializeUI();
+
+  const std::string call_id = "call:guest-reattach-rotates";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  relay_->started = true;
+  relay_->local_peer_id = "12D3KooWLocalGuest";
+
+  const std::string hop = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->endpoints[hop] = "/ip4/1.2.3.4/tcp/443/p2p/" + hop;
+
+  CallHopPath::MediaRelayDeps deps;
+  deps.relay = relay_.get();
+  deps.dial = dial_.get();
+  deps.prefer_local_as_hop = false;
+  SetRelayDeps(std::move(deps));
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = hop;
+  attach.hop_multiaddr = dial_->endpoints[hop];
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  ASSERT_TRUE(topo_->IsSfuAttached());
+
+  const auto run_until = [](const std::function<bool()>& done, std::chrono::milliseconds budget) {
+    const auto deadline = std::chrono::steady_clock::now() + budget;
+    while (std::chrono::steady_clock::now() < deadline) {
+      AppRuntime::RunUIAndOwnerTasks();
+      if (done()) {
+        return true;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  };
+
+  // The relay transport goes; the guest reattaches (CompleteGuestReattach starts the frame reader again).
+  const int reader_starts = relay_->reader_starts;
+  relay_->Detach();
+  relay_->FireSessionEnd();
+  ASSERT_TRUE(run_until([&] { return relay_->reader_starts > reader_starts && relay_->IsAttached(); },
+                        std::chrono::seconds(10)))
+      << "the guest reattaches";
+
+  // A member leaves: the key rotates (V003), taken from its minter.
+  auto rotated = keys_->GenerateEpochKey();
+  ASSERT_TRUE(rotated);
+  ASSERT_TRUE(keys_->PutEpochKey(call_id, 2, *rotated));
+  auto session = sessions_->LoadSession(call_id);
+  ASSERT_TRUE(session && session->has_value());
+  (*session)->media_epoch = 2;
+  ASSERT_TRUE(sessions_->UpsertSession(**session));
+  topo_->OnMediaKeyInstalled(call_id, CallMediaKeyOrigin::Taken);
+
+  // Every frame the engine sends from now on opens under epoch 2 (the others hold it; epoch 1 ends with its grace).
+  const size_t from = relay_->SentFrames().size();
+  const auto opens_under_epoch_2 = [&](const mesh::MediaDataFrame& frame) {
+    return static_cast<bool>(mesh::OpenMediaFrame(*rotated, CallMediaSfuContext(call_id), 2, frame));
+  };
+  std::vector<mesh::MediaDataFrame> sent;
+  ASSERT_TRUE(run_until(
+      [&] {
+        sent = relay_->SentFrames(from);
+        return sent.size() >= 5;
+      },
+      std::chrono::seconds(10)))
+      << "the engine keeps sending";
+  // The first may have been sealed on the capture thread just before the rotation landed.
+  EXPECT_TRUE(std::all_of(sent.begin() + 1, sent.end(), opens_under_epoch_2))
+      << std::count_if(sent.begin() + 1, sent.end(), opens_under_epoch_2) << " of " << (sent.size() - 1)
+      << " frames sent after the rotation opened under epoch 2";
+
+  media_->Stop();
+  AppRuntime::Shutdown();
+  AppRuntime::ShutdownUI();
+}
+
+// L015 rewire (SessionMesh::RefreshMeshCapabilities, mesh stop): the stack clears the device's relay deps, then the
+// mesh frees the relay client and wires a new one — while a group call's engine keeps sending on its capture thread.
+// Once the deps are cleared no frame may reach the old client (TSan: the send function read the deps' raw pointer
+// as the owner cleared it, then sent on the freed client).
+TEST_F(CallHopPathTest, TheHopSendsNothingToARelayClientTheMeshLetGo) {
+  AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
+  AppRuntime::InitializeUI();
+
+  const std::string call_id = "call:relay-rewired";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  relay_->started = true;
+  relay_->local_peer_id = "12D3KooWLocalGuest";
+
+  const std::string hop = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->endpoints[hop] = "/ip4/1.2.3.4/tcp/443/p2p/" + hop;
+
+  CallHopPath::MediaRelayDeps deps;
+  deps.relay = relay_.get();
+  deps.dial = dial_.get();
+  deps.prefer_local_as_hop = false;
+  SetRelayDeps(deps);
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = hop;
+  attach.hop_multiaddr = dial_->endpoints[hop];
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+
+  const auto run_until = [](const std::function<bool()>& done, std::chrono::milliseconds budget) {
+    const auto deadline = std::chrono::steady_clock::now() + budget;
+    while (std::chrono::steady_clock::now() < deadline) {
+      AppRuntime::RunUIAndOwnerTasks();
+      if (done()) {
+        return true;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  };
+  ASSERT_TRUE(run_until([&] { return relay_->SentFrames().size() >= 2; }, std::chrono::seconds(10)))
+      << "the engine sends on the hop";
+
+  // The stack lets go of the mesh objects (CallStack::DetachMeshMedia), then the mesh frees the client.
+  SetRelayDeps({});
+  relay_.reset();
+
+  // The mesh wires a new client and the stack rebinds (RebindMeshMedia): the engine's frames go there.
+  relay_ = std::make_unique<FakeMediaRelayClient>();
+  deps.relay = relay_.get();
+  SetRelayDeps(deps);
+  EXPECT_TRUE(run_until([&] { return relay_->SentFrames().size() >= 2; }, std::chrono::seconds(10)))
+      << "the hop sends on the client the mesh wired again";
+
+  media_->Stop();
   AppRuntime::Shutdown();
   AppRuntime::ShutdownUI();
 }

@@ -93,7 +93,7 @@ protected:
     Wire(b_, a_);
     for (auto [self, other] : {std::pair{&a_, &b_}, std::pair{&b_, &a_}}) {
       Thread thread;
-      thread.id = "dm:" + other->side.local_identity; // the stack's resolve_peer_thread
+      thread.id = "dm:" + other->side.local_identity; // the stack's conversation (its fake: "dm:" + peer)
       thread.kind = ThreadKind::Direct;
       thread.title = "Peer";
       thread.peer_identity_value = other->side.local_identity;

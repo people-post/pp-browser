@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 #include "common/thread/ThreadTypes.h"
 
 #include <cstdint>

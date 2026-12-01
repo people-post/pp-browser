@@ -1,8 +1,9 @@
 # The delivery capability (projects/capability-repos CR020, CR022): pairwise and public E2E sessions, envelopes and
-# their codecs, the control lane, the outbox, the relay's message client, and the records they carry (messages,
-# channels, a direct chat's target) with the narrow ports it keeps them through (the threads are the conversation's,
-# CR029 move 3). Messaging and realtime both ride it. Its src/ mirrors the tree it came
-# from ("lib/delivery/…", "common/chat/…"). It uses people, net and the base below them.
+# their codecs, the control lane, the outbox, the relay's message client, a received envelope's sender check and copy
+# (CR029 move 3, step 3d), and the records they carry (messages, channels, a direct chat's target) with the narrow
+# ports it keeps them through (the threads are the conversation's, CR029 move 3). Messaging and realtime both ride it.
+# Its src/ mirrors the tree it came from ("lib/delivery/…", "common/chat/…"). It uses people, net and the base below
+# them.
 pp_browser_capability(delivery)
 include(PpBrowserFeature)
 

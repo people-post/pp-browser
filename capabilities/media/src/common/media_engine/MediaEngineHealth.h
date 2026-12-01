@@ -200,6 +200,8 @@ struct MediaEngineHealth {
   int64_t last_tx_audio_ms = 0;
   uint64_t rx_video_frames = 0;
   uint64_t tx_video_frames = 0;
+  /** Video frames due to go out that adaptation held back (the path could not carry video), this session. */
+  uint64_t tx_video_held = 0;
   /** Frames shown in the self-view (the camera's rate, ~30 fps; video is sent at half of it). */
   uint64_t preview_frames = 0;
   /**

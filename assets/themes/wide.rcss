@@ -668,6 +668,99 @@
   height: 18dp;
 }
 
+/* ---- Scrollbars (desktop): the engine reserves 16dp for a scrollbar that has no slider look, so a long page scrolled with
+   no hint. Transcripts get a 6dp thumb (as the composer's), lists and pages a 3dp one (lists with the A-Z index have no bar: the index is the way around); no arrows, no track, and the
+   bar's colour is in colors.rcss.tmpl. The phone keeps its width-0 rules (.shell-layer-compact / .shell-chat-overlay).
+   Only the sliderbar takes a drag (WidgetScroll), and a press needs something to land on: the sliderbar has transparent
+   side borders (a background is painted inside the borders, so the thumb is the visible rest; the engine rounds border
+   widths to whole dp and rounds a corner only while its radius exceeds the border, so the thumb is square-ended). The
+   window's last 5dp take a press as a resize grip (ShellHost, DesktopWindowChrome) before the UI sees it, so the DRAWN
+   thumb ends 5dp in from its scroller's right edge: a 5dp transparent right border (the grab area runs on to the edge;
+   the part inside the grip takes no press) and no margin. The layout reserves the bar's width: 14dp in a transcript
+   (3 + 6 + 5), 12dp in a list (4 + 3 + 5). The transcript runs up under the 64dp header (top: -64dp), so its bar starts
+   64dp lower: its thumb is never beneath
+   the header. ---- */
+.shell-body--wide .messages scrollbarvertical,
+.shell-body--wide .sidebar-sessions scrollbarvertical,
+.shell-body--wide .settings-wide-scroll scrollbarvertical,
+.shell-body--wide .settings-detail-body scrollbarvertical,
+.shell-body--wide .contact-detail-panel scrollbarvertical,
+.shell-body--wide .blocked-page scrollbarvertical,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical,
+.shell-body--wide .people-picker-wide-list scrollbarvertical,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical {
+  width: 12dp;
+  margin-right: 0;
+  pointer-events: auto;
+}
+
+/* The contacts list has the A-Z index to get around by (wheel and trackpad still scroll), so it has no bar: no opt-in
+   above, so it takes no input (foundation.rcss), and no width. */
+.shell-body--wide .contacts-wide-scroll scrollbarvertical {
+  width: 0dp;
+}
+
+.shell-body--wide .chat-messages-wrap .messages scrollbarvertical {
+  width: 14dp;
+  margin-top: 64dp;
+  margin-bottom: 12dp; /* the track ends level with the composer card's bottom, not at the window's edge */
+}
+
+.shell-body--wide .messages scrollbarvertical sliderbar {
+  width: 6dp;
+  min-height: 24dp;
+  border-left: 3dp transparent;
+  border-right: 5dp transparent;
+}
+
+.shell-body--wide .sidebar-sessions scrollbarvertical sliderbar,
+.shell-body--wide .settings-wide-scroll scrollbarvertical sliderbar,
+.shell-body--wide .settings-detail-body scrollbarvertical sliderbar,
+.shell-body--wide .contact-detail-panel scrollbarvertical sliderbar,
+.shell-body--wide .blocked-page scrollbarvertical sliderbar,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical sliderbar,
+.shell-body--wide .people-picker-wide-list scrollbarvertical sliderbar,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical sliderbar {
+  width: 3dp;
+  min-height: 24dp;
+  border-left: 4dp transparent;
+  border-right: 5dp transparent;
+}
+
+.shell-body--wide .messages scrollbarvertical sliderarrowdec,
+.shell-body--wide .sidebar-sessions scrollbarvertical sliderarrowdec,
+.shell-body--wide .settings-wide-scroll scrollbarvertical sliderarrowdec,
+.shell-body--wide .settings-detail-body scrollbarvertical sliderarrowdec,
+.shell-body--wide .contact-detail-panel scrollbarvertical sliderarrowdec,
+.shell-body--wide .blocked-page scrollbarvertical sliderarrowdec,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical sliderarrowdec,
+.shell-body--wide .people-picker-wide-list scrollbarvertical sliderarrowdec,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical sliderarrowdec,
+.shell-body--wide .messages scrollbarvertical sliderarrowinc,
+.shell-body--wide .sidebar-sessions scrollbarvertical sliderarrowinc,
+.shell-body--wide .settings-wide-scroll scrollbarvertical sliderarrowinc,
+.shell-body--wide .settings-detail-body scrollbarvertical sliderarrowinc,
+.shell-body--wide .contact-detail-panel scrollbarvertical sliderarrowinc,
+.shell-body--wide .blocked-page scrollbarvertical sliderarrowinc,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical sliderarrowinc,
+.shell-body--wide .people-picker-wide-list scrollbarvertical sliderarrowinc,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical sliderarrowinc {
+  width: 0;
+  height: 0;
+}
+
+.shell-body--wide .messages scrollbarvertical slidertrack,
+.shell-body--wide .sidebar-sessions scrollbarvertical slidertrack,
+.shell-body--wide .settings-wide-scroll scrollbarvertical slidertrack,
+.shell-body--wide .settings-detail-body scrollbarvertical slidertrack,
+.shell-body--wide .contact-detail-panel scrollbarvertical slidertrack,
+.shell-body--wide .blocked-page scrollbarvertical slidertrack,
+.shell-body--wide .news-reader-scroll--wide scrollbarvertical slidertrack,
+.shell-body--wide .people-picker-wide-list scrollbarvertical slidertrack,
+.shell-body--wide .people-picker-wide-preview scrollbarvertical slidertrack {
+  background-color: transparent;
+}
+
 /* ---- Composer ---- */
 /* The composer strip (ShellLayoutRml::PaneSlot) floats over the conversation column's bottom edge, the transcript
    running under it; its first child is the phone bars' material (.bar-material, frosted with Transparency on), the
@@ -678,30 +771,31 @@
 
 .shell-body--wide .shell-pane-composer-bar {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 18dp; /* the same inset on both sides keeps the card centred: */
+  right: 18dp; /* the transcript's 14dp scrollbar lane + 4dp, so the strip (it takes presses) and the card stay off the bar */
   bottom: 0;
   z-index: 2;
 }
 
-/* The composer floats: one compact rounded panel 12dp in from the column's left, right and bottom edges (about 64dp:
+/* The composer floats: one compact rounded panel 12dp in from the column's bottom edge and 18dp from its left and right
+   edges (the right one leaves the transcript's scrollbar lane clear, the left one keeps it centred; about 64dp:
    the 44dp input pill with 10dp above and below), the messages scrolling under it and showing round it; the bar behind
    it is clear. The mount (what ChatController::KeepClearOfComposer measures) is the panel plus its 12dp margin; its
-   padding is the panel's 12dp side / 10dp inner space plus that margin. The material is the panel's own surface: inset
-   by the margin, 22dp corners, a hairline, a faint blur-free stacked shadow (a blurred shadow on a repositioned panel
+   padding is the panel's 12dp side / 10dp inner space plus the bottom margin (the 18dp side inset is the strip's own). The
+   material is the panel's own surface: it fills the strip down to that margin, 22dp corners, a hairline, a faint blur-free stacked shadow (a blurred shadow on a repositioned panel
    draws displaced). The reply / edit strip, the status row (attachments, stop), the row and the recording pill all sit
    inside the mount's padding, so inside the panel; the "Enter to send" hint is the input's placeholder. */
 .shell-body--wide .shell-pane-composer-bar > .bar-material {
   top: 0;
-  left: 12dp;
-  right: 12dp;
+  left: 0;
+  right: 0;
   bottom: 12dp;
   border-radius: 22dp;
 }
 
 .shell-body--wide .shell-pane-composer {
   position: relative;
-  padding: 10dp 24dp 22dp 24dp;
+  padding: 10dp 12dp 22dp 12dp;
   box-sizing: border-box;
 }
 
@@ -750,6 +844,12 @@
   min-width: 40dp;
   height: 40dp;
   border-radius: 20dp;
+}
+
+/* The microphone's glyph is 24dp, as large as the emoji key's (it was 18dp, which looked small); the 40dp key is unchanged. */
+.shell-body--wide .prompt-composer--wide .prompt-composer-row .prompt-mic-btn svg {
+  width: 24dp;
+  height: 24dp;
 }
 
 .shell-body--wide .prompt-composer--wide .prompt-composer-pill .prompt-capture-btn {
@@ -2487,6 +2587,9 @@
 }
 
 .shell-body--wide .contacts-wide-scroll {
+  /* Block, as on the phone: the page scrolls as one, so the inner .contacts-list (flex, overflow-y: auto in
+     components.rcss) is as tall as its rows and this is the one scroller the A-Z index drives. */
+  display: block;
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;

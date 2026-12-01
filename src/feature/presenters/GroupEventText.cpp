@@ -2,7 +2,7 @@
 
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/calls/CallControlFamily.h"
-#include "lib/messaging/GroupMembershipCodec.h"
+#include "lib/conversation/GroupMembershipCodec.h"
 
 #include <string_view>
 

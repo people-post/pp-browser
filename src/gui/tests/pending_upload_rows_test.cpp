@@ -8,6 +8,7 @@
 #include "common/chat/MessagingLimits.h"
 #include "gui/chat/ChatScreenState.h"
 #include "gui/chat/ChatTranscriptScroller.h"
+#include "gui/chat/MessageTimeLabel.h"
 #include "gui/chat/PendingUploadRows.h"
 #include "gui/chat/TranscriptRml.h"
 
@@ -15,10 +16,12 @@
 #include <regex>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace pbr {
@@ -26,6 +29,36 @@ namespace {
 
 constexpr int64_t kMinute = 60 * 1000;
 constexpr int64_t kDay = 24 * 60 * kMinute;
+
+/**
+ * `back` before now, but on today's local date (at the day's first moment if `back` reaches past it). A row the test
+ * stamps "now" (a picture being sent) starts a new run on a new day, so a run test whose earlier row fell on yesterday
+ * failed: on a CI Mac at 00:00:01 local. Within a second of midnight it first waits that second out, so the rows the
+ * test makes next are stamped on the same day as this one.
+ */
+int64_t EarlierToday(const int64_t back) {
+  int64_t now = util::NowUnixMs();
+  if (!SameLocalDay(now, now + 1000)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    now = util::NowUnixMs();
+  }
+  const int64_t earlier = now - back;
+  if (SameLocalDay(earlier, now)) {
+    return earlier;
+  }
+  // The day's first millisecond: the earliest moment in (earlier, now] that is still today.
+  int64_t yesterday = earlier;
+  int64_t today = now;
+  while (today - yesterday > 1) {
+    const int64_t mid = yesterday + (today - yesterday) / 2;
+    if (SameLocalDay(mid, now)) {
+      today = mid;
+    } else {
+      yesterday = mid;
+    }
+  }
+  return today;
+}
 
 TranscriptRow Text(const std::string& id, const std::string& sender, const int64_t at_ms, const int64_t order) {
   TranscriptRow row;
@@ -253,7 +286,7 @@ TEST(PendingUploadRowsTest, TheFirstPictureOfTheDayHasItsDateStripAndTheRowsArou
 
 TEST(PendingUploadRowsTest, TheRowBeforeInTheSameRunLosesItsTailAsItWillForTheRealRow) {
   Transcript t;
-  t.store = {Text("mine", kLocalSelfContactId, util::NowUnixMs() - kMinute, 1)};
+  t.store = {Text("mine", kLocalSelfContactId, EarlierToday(kMinute), 1)};
   t.StartPicture();
   t.Sync();
   const MessageDisplayRow* pending = t.Find("pending-upload-1");

@@ -2,7 +2,7 @@
 #include "feature/product/MakeCallFunctionalPorts.h"
 
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/messaging/PeerThreadLogic.h"
+#include "lib/conversation/PeerThreadLogic.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "common/chat/ThreadChannel.h"
 #include "common/ValueJson.h"

@@ -11,7 +11,7 @@
 #include "feature/presenters/SendMark.h"
 #include "feature/presenters/SessionMenu.h"
 #include "lib/delivery/DeliveryNotice.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
 #include "lib/messaging/TranscriptAssembly.h"
 #include "lib/people/PeerDisplayLabel.h"

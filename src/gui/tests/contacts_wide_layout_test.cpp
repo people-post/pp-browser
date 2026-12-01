@@ -469,5 +469,41 @@ TEST_F(ContactsWideLayoutTest, TheWideGroupListIsACentredColumnOfRowsWithTheirSe
   controller_.OnGroupListDismissed();
 }
 
+// Feedback: on the desktop Contacts list a click on a letter of the A-Z index did not take the list to that letter.
+// The real controller and the real wide page; the press goes through the context's mouse events.
+TEST_F(ContactsWideLayoutTest, AClickOnALetterOfTheIndexScrollsTheListToItsSection) {
+  store_.clear();
+  for (char c = 'A'; c <= 'Z'; ++c) {
+    for (int i = 0; i < 3; ++i) {
+      store_.push_back(
+          MakeContact(std::string("c-") + c + std::to_string(i), std::string(1, c) + "name" + std::to_string(i)));
+    }
+  }
+  controller_.Refresh();
+  Load(1280);
+  ui::Element* scroller = One(".contacts-wide-scroll");
+  ASSERT_NE(scroller, nullptr);
+  ui::ElementList all_rows = All(".contacts-row");
+  ASSERT_GT(all_rows.size(), 10u);
+  const Box last = BoxOf(all_rows.back());
+  ASSERT_GT(last.bottom, BoxOf(scroller).bottom) << "the rows have to run past the list's bottom edge";
+  ASSERT_FLOAT_EQ(scroller->Scroll().GetScrollTop(), 0.f);
+  const ui::ElementList letters = All(".contacts-index-letter");
+  ASSERT_GE(letters.size(), 26u); // A-Z and #
+  const Box m = BoxOf(letters[12]);
+  const int x = static_cast<int>((m.left + m.right) / 2.f);
+  const int y = static_cast<int>((m.top + m.bottom) / 2.f);
+  context_->ProcessMouseMove(x, y, 0);
+  context_->Update();
+  context_->ProcessMouseButtonDown(0, 0);
+  context_->Update();
+  context_->ProcessMouseButtonUp(0, 0);
+  context_->Update();
+  context_->Update();
+  const ui::ElementList headers = All(".contacts-section-header");
+  ASSERT_EQ(headers.size(), 26u);
+  EXPECT_NEAR(BoxOf(headers[12]).top, BoxOf(scroller).top, 2.f) << "the M section is at the top of the list";
+}
+
 } // namespace
 } // namespace pbr

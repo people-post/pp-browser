@@ -8,16 +8,17 @@
 #include "lib/calls/CallStores.h"
 #include "common/Error.h"
 #include "common/Module.h"
+#include "common/thread/ILiveSessionConversation.h"
 #include "common/thread/IThreadCatalog.h"
 #include "common/thread/IThreadTranscript.h"
 #include "lib/people/IContactBook.h"
 #include "common/directory/ILocalAccount.h"
 #include "feature/calls/CallDeliveryPorts.h"
-#include "lib/calls/CallPathPolicy.h"
+#include "lib/live/CallPathPolicy.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallMediaPlane.h"
-#include "lib/calls/CallMediaSeat.h"
-#include "lib/calls/CallPathMobility.h"
+#include "lib/live/CallMediaSeat.h"
+#include "lib/live/CallPathMobility.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "feature/calls/CallReads.h"
 #include "feature/calls/CallSessionManager.h"
@@ -65,6 +66,12 @@ struct CallStackDeps {
   IInitiationBillingBook* initiation_billing = nullptr;
   /** Delivery + dial registration; filled from MeshDeliveryOrchestrator without typing it here. */
   CallDeliveryPorts delivery;
+  /**
+   * The conversation a call belongs to (CR029 move 5): the thread an invite lands in, a group's members and
+   * standing (V058 3, V062). The stack keeps it while its sessions live. Null: no thread is resolved and groups are
+   * not checked (tools).
+   */
+  std::shared_ptr<ILiveSessionConversation> conversation;
   /** Where call control is bound as a system-control family (after the session manager is built; unbound with it). */
   SystemControlRegistry* system_controls = nullptr;
 

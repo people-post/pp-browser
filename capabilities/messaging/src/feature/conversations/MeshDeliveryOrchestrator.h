@@ -15,7 +15,7 @@
 #include "lib/messaging/IThreadMentionsStore.h"
 #include "lib/messaging/SentCopy.h"
 #include "lib/delivery/DeliveryNotice.h"
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 #include "lib/people/PeerKemKeyStore.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/people/PeerSigningKeyStore.h"
@@ -26,12 +26,12 @@
 #include "lib/delivery/OutboundMessage.h"
 #include "domain/delivery/AccountCardService.h"
 #include "domain/peers/DirectoryShadowCache.h"
-#include "lib/messaging/EpochBumpCoordinator.h"
+#include "lib/conversation/EpochBumpCoordinator.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/InboundThreadIndex.h"
 #include "common/chat/IDirectMessageClient.h"
-#include "lib/delivery/PskSessionCoordinator.h"
-#include "lib/delivery/PublicPskLockCoordinator.h"
+#include "lib/conversation/PskSessionCoordinator.h"
+#include "lib/conversation/PublicPskLockCoordinator.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "common/chat/SystemControl.h"
 #include "lib/delivery/IControlLaneSeenStore.h"
@@ -41,7 +41,7 @@
 #include "feature/conversations/PeerTransports.h"
 #include "feature/conversations/QueuedResend.h"
 #include "lib/messaging/RelayReceivePipeline.h"
-#include "lib/messaging/GroupInviteGate.h"
+#include "lib/conversation/GroupInviteGate.h"
 #include "mesh/host/MeshPorts.h"
 #include "lib/net/OrgBackendClients.h"
 #include "common/Utilities.h"
@@ -410,8 +410,8 @@ public:
   }
   RelayGrantCoordinator& RelayGrants() { return delivery_.RelayGrants(); }
   void SetRelayGrantStore(IRelayGrantStore* store) { delivery_.SetRelayGrantStore(store); }
-  /** Relay grants for the peers of a participant's live session (delivery's GrantCallPeers). */
-  void GrantSessionPeers(std::vector<std::string> accounts) { delivery_.GrantCallPeers(std::move(accounts)); }
+  /** Relay grants for the peers of a participant's live session (delivery's GrantSessionPeers). */
+  void GrantSessionPeers(std::vector<std::string> accounts) { delivery_.GrantSessionPeers(std::move(accounts)); }
   void OnGrantReceived(const std::string& grantor) { delivery_.OnGrantReceived(grantor); }
   Roe<void> SendControl(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,
                         bool with_card = false) {

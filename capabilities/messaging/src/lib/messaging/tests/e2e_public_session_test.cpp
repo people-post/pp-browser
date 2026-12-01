@@ -14,7 +14,7 @@
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/people/PeerSigningKeyStore.h"
 #include "lib/people/CardKeys.h"
 #include "lib/messaging/RelayReceivePipeline.h"

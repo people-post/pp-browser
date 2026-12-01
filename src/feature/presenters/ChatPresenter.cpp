@@ -1,6 +1,6 @@
 #include "feature/presenters/ChatPresenter.h"
 
-#include "lib/messaging/GroupPermissions.h"
+#include "lib/conversation/GroupPermissions.h"
 
 #include "feature/conversations/ConversationsFacade.h"
 #include "common/Metrics.h"
@@ -22,8 +22,8 @@
 #include "feature/presenters/SessionListText.h"
 #include "foundation/platform/ILocalNotifier.h"
 #include "common/Utilities.h"
-#include "lib/messaging/GroupRosterSync.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupRosterSync.h"
+#include "lib/conversation/GroupTypes.h"
 #include "lib/people/AvatarGlyph.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"

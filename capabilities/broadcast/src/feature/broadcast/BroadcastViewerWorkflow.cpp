@@ -5,6 +5,8 @@
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/live/LiveSession.h"
+#include "domain/call_media/LiveRelayAttach.h"
 
 #include "common/Logger.h"
 #include "common/MeshAlias.h"
@@ -367,18 +369,14 @@ void BroadcastViewerWorkflow::Attach(const std::string& hop) {
   sink_->stream_id = BroadcastPublisherStreamId(target.publisher_peer_id);
   sink_->engine = ports_.engine;
 
-  mesh::MediaRelayAttachRequest request;
-  request.hop_peer_id = hop;
-  request.hop_multiaddr = ports_.hop_multiaddr ? ports_.hop_multiaddr(hop) : std::string();
-  request.session_id = target.join_handle;
-  request.auth = target.join_handle;
-  request.quote.session_id = target.join_handle;
-  request.quote.participants = 1;
-  request.quote.want_up_bps = 0;
-  request.quote.want_down_bps = kAudioDownBps;
+  // A viewer subscribes: down audio and its video level, up nothing.
+  int64_t down_bps = kAudioDownBps;
   if (status_.video_level != 0) {
-    request.quote.want_down_bps += ProfileForVideoLevel(static_cast<uint8_t>(status_.video_level)).target_bps;
+    down_bps += ProfileForVideoLevel(static_cast<uint8_t>(status_.video_level)).target_bps;
   }
+  mesh::MediaRelayAttachRequest request =
+      ToMediaRelayAttachRequest(MakeLiveRelaySeatRequest(LiveRole::Subscriber, target.join_handle, 1, 0, down_bps), hop,
+                                ports_.hop_multiaddr ? ports_.hop_multiaddr(hop) : std::string());
   request.quote.video_levels.clear(); // receive-only: publishes no video (B009)
 
   mesh::MediaRelayAttachHooks hooks;

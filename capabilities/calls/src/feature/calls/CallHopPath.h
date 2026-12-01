@@ -20,8 +20,9 @@
 #include "feature/calls/CallHopRelayDeps.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/OwnerSteps.h"
-#include "lib/calls/CallMediaSeat.h"
-#include "lib/calls/CallHopPlannerLogic.h"
+#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/CallMediaSeat.h"
+#include "lib/live/CallHopPlannerLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 
 #include "common/Error.h"
@@ -410,7 +411,6 @@ private:
   bool OwnsHopAttachFlight(const HopAttach& at) const;
   /** Detach the relay session and report the attach as aborted. */
   Roe<void> AbortHopAttach();
-  MediaEngine::PacketSendFn MakeHopSendFn(const HopAttach& at);
   Roe<void> StartHopMedia(const HopAttach& at);
   void MarkHopAttachLive(const HopAttach& at, bool fresh_start);
   void ReleaseDirectAfterHopAttach(const HopAttach& at);
@@ -505,6 +505,10 @@ private:
   /** Bumped at each stop: a tick armed before it is stale. */
   uint64_t liveness_armed_ = 0;
   uint64_t liveness_timer_ = 0;
+  /** RefreshAdaptation: a pause for path pressure ends only once the path has been steady (re-judged every tick). */
+  CallAdaptationSteadier adaptation_steadier_;
+  /** The last adaptation decision logged ("video=… reason=…"): logged again only when it changes. */
+  std::string adaptation_logged_;
 };
 
 } // namespace pbr

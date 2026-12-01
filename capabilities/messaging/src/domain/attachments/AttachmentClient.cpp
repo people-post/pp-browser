@@ -49,7 +49,7 @@ void TryPeerPushAsync(const PreparedChatAttachment& prepared, IdentityStore& ide
     finish(Error("Peer blob push requires E2E direct thread"));
     return;
   }
-  auto request = BuildChatBlobRequest(*options.thread, *options.contacts, identity, ChatBlobOp::Push, options.thread_id,
+  auto request = BuildChatBlobRequest(*options.thread, *options.contacts, identity, ChatBlobOp::Push,
                                       prepared.fields.content_hash);
   if (!request) {
     finish(request.error());

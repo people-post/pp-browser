@@ -5,8 +5,6 @@
 
 #include <gtest/gtest.h>
 
-#include <set>
-
 namespace pbr {
 namespace {
 
@@ -68,34 +66,11 @@ TEST(ChatSyncLogicTest, WatermarksMove) {
   EXPECT_EQ(state.empty_closed_seqs, (std::vector<uint64_t>{4, 5}));
   EXPECT_EQ(state.phase, PeerSyncPhase::Ok);
 
-  state.phase = PeerSyncPhase::Gap;
-  const std::set<uint64_t> stored{6, 7, 9};
-  EXPECT_TRUE(chat_sync::AdvanceContiguous(state, [&](uint64_t seq) { return stored.count(seq) > 0; }));
-  EXPECT_EQ(state.contiguous_peer_seq, 7u) << "stops at the first missing";
-  EXPECT_EQ(state.phase, PeerSyncPhase::Gap);
-  EXPECT_FALSE(chat_sync::AdvanceContiguous(state, [&](uint64_t seq) { return stored.count(seq) > 0; }));
-  EXPECT_TRUE(chat_sync::AdvanceContiguous(state, [](uint64_t) { return true; }));
-  EXPECT_EQ(state.contiguous_peer_seq, 9u);
-  EXPECT_EQ(state.phase, PeerSyncPhase::Ok);
-
   Thread thread;
   thread.peer_identity_value = "account:p";
   EXPECT_EQ(chat_sync::SeqOwner(thread), "account:p");
   thread.participant_contact_ids = {"contact-1"};
   EXPECT_EQ(chat_sync::SeqOwner(thread), "contact-1");
-}
-
-// T5: a refused message's seq, closed as empty, does not stop the tail when the gap before it fills.
-TEST(ChatSyncLogicTest, AdvanceContiguousPassesASeqClosedAsEmpty) {
-  PeerSyncState state = DefaultPeerSyncState();
-  state.contiguous_peer_seq = 3;
-  state.loaded_max_seq = 6;
-  state.phase = PeerSyncPhase::Gap;
-  state.empty_closed_seqs = {5};
-  const std::set<uint64_t> stored = {4, 6};
-  EXPECT_TRUE(chat_sync::AdvanceContiguous(state, [&](uint64_t seq) { return stored.count(seq) > 0; }));
-  EXPECT_EQ(state.contiguous_peer_seq, 6u);
-  EXPECT_EQ(state.phase, PeerSyncPhase::Ok);
 }
 
 } // namespace

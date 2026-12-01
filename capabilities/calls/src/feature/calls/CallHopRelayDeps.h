@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -99,6 +100,33 @@ struct CallHopMediaRelayDeps {
     ports.work = work;
     return ports;
   }
+};
+
+/**
+ * The relay client as the hops' send functions reach it, on the engine's capture thread. The device (CallHopService)
+ * sets it with the deps, on the calls owner, and the set waits out a frame being handed to the client it replaces: once
+ * the deps are cleared (CallStack::DetachMeshMedia), no frame reaches the client the mesh frees next. Any thread; a
+ * frame holds the lock only while the client takes it (SendFrame posts and returns).
+ */
+class CallHopRelaySend {
+public:
+  void Set(mesh::IMediaRelayClient* relay) {
+    std::lock_guard lock(mu_);
+    relay_ = relay;
+  }
+  bool Has() const {
+    std::lock_guard lock(mu_);
+    return relay_ != nullptr;
+  }
+  /** False: no client now, or the client did not take the frame. */
+  bool Send(const mesh::MediaDataFrame& frame) {
+    std::lock_guard lock(mu_);
+    return relay_ && static_cast<bool>(relay_->SendFrame(frame));
+  }
+
+private:
+  mutable std::mutex mu_;
+  mesh::IMediaRelayClient* relay_ = nullptr;
 };
 
 } // namespace pbr

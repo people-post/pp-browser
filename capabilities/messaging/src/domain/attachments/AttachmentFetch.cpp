@@ -7,6 +7,7 @@
 #include "lib/messaging/AttachmentCache.h"
 #include "domain/attachments/ChatBlobRequest.h"
 #include "common/Logger.h"
+#include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 
 #include <algorithm>
@@ -26,6 +27,12 @@ RelayFileFetchOptions RelayFileOptions(const AttachmentFetchContext& context) {
                                .allow_local_for_test = context.allow_local_cdn_for_test};
 }
 
+void NoteSource(const AttachmentFetchContext& context, const AttachmentFetchSource source) {
+  if (context.source) {
+    context.source->store(source);
+  }
+}
+
 void FetchAttachmentCiphertextFromPeerAsync(const ContentRef& fields, const AttachmentFetchContext& context,
                                             std::function<void(Roe<std::vector<uint8_t>>)> on_done) {
   auto finish = [on_done = std::move(on_done)](Roe<std::vector<uint8_t>> value) {
@@ -42,8 +49,8 @@ void FetchAttachmentCiphertextFromPeerAsync(const ContentRef& fields, const Atta
     finish(Error("Thread not found"));
     return;
   }
-  auto request = BuildChatBlobRequest(**thread, *context.contacts, *context.identity, ChatBlobOp::Fetch,
-                                      context.thread_id, fields.content_hash);
+  auto request =
+      BuildChatBlobRequest(**thread, *context.contacts, *context.identity, ChatBlobOp::Fetch, fields.content_hash);
   if (!request) {
     finish(request.error());
     return;
@@ -56,6 +63,15 @@ void FetchAttachmentCiphertextFromPeerAsync(const ContentRef& fields, const Atta
 }
 
 } // namespace
+
+Error AttachmentFetchNotReadyError() {
+  return AppError::Network(Err::Network::Unreachable, "Attachment fetch: the app is not running");
+}
+
+bool IsAttachmentFetchNotReady(const Error& error) {
+  const Error not_ready = AttachmentFetchNotReadyError();
+  return error.category == not_ready.category && error.code == not_ready.code && error.message == not_ready.message;
+}
 
 bool CanFetchAttachment(const ContentRef& fields, const AttachmentFetchContext& context) {
   if (!fields.url.empty()) {
@@ -85,6 +101,7 @@ void FetchAttachmentCiphertextAsync(const ContentRef& fields, const AttachmentFe
     if (auto pending =
             LoadPendingAttachmentCiphertext(context.profile_data_dir, context.thread_id, fields.content_hash);
         pending) {
+      NoteSource(context, AttachmentFetchSource::Pushed);
       finish(std::vector<uint8_t>(pending->begin(), pending->end()));
       return;
     }
@@ -95,17 +112,37 @@ void FetchAttachmentCiphertextAsync(const ContentRef& fields, const AttachmentFe
   const bool large_with_url = fields.byte_length > kMaxDirectAttachmentBytes && !fields.url.empty();
   if (!large_with_url && context.peer_client && context.store && context.contacts && context.identity &&
       !context.thread_id.empty()) {
-    FetchAttachmentCiphertextFromPeerAsync(fields, context,
-                                           [fields, context, finish](Roe<std::vector<uint8_t>> peer_bytes) {
-                                             if (peer_bytes) {
-                                               finish(std::move(peer_bytes));
-                                               return;
-                                             }
-                                             finish(FetchRelayFileCiphertext(fields, RelayFileOptions(context)));
-                                           });
+    // The peer transport answers on its own thread: the mesh pump, holding the mesh's io lock (B248). There the answer
+    // only posts the rest to a worker: the server download, its progress (which notifies the UI), and on success the
+    // size check, the decrypt and the file work all run on that worker, never on the answering thread.
+    FetchAttachmentCiphertextFromPeerAsync(
+        fields, context, [fields, context, finish](Roe<std::vector<uint8_t>> peer_bytes) mutable {
+          auto rest = [fields, context, finish, peer_bytes = std::move(peer_bytes)]() mutable {
+            if (peer_bytes) {
+              NoteSource(context, AttachmentFetchSource::Peer);
+              finish(std::move(peer_bytes));
+              return;
+            }
+            NoteSource(context, AttachmentFetchSource::Server);
+            finish(FetchRelayFileCiphertext(fields, RelayFileOptions(context)));
+          };
+          if (AppRuntime::IsRunning()) {
+            AppRuntime::PostWorkerBackground(std::move(rest)); // one download at a time: one of the pool's threads
+            return;
+          }
+          if (context.run_peer_answer_inline_for_test) {
+            rest();
+            return;
+          }
+          // A post now would be dropped without a word (start-up, quit): end it here, having asked no server. Peer
+          // bytes that did arrive are dropped with `rest` on purpose: nothing can be decrypted and stored safely now,
+          // so a later look may spend one more of the relay file's downloads to get them again.
+          finish(AttachmentFetchNotReadyError());
+        });
     return;
   }
 
+  NoteSource(context, AttachmentFetchSource::Server);
   finish(FetchRelayFileCiphertext(fields, RelayFileOptions(context)));
 }
 

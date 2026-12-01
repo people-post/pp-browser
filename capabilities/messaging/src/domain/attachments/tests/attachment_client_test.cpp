@@ -2,6 +2,8 @@
 #include "domain/attachments/AttachmentClient.h"
 
 #include "domain/attachments/ChatBlobRequest.h"
+#include "common/chat/MessagingJson.h"
+#include "common/ValueJson.h"
 #include "lib/content/AttachmentContentCipher.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "foundation/crypto/AttachmentContentHash.h"
@@ -43,7 +45,10 @@ public:
 
   bool IsPeerReachable(const std::string&) const override { return reachable; }
   Roe<std::vector<uint8_t>> FetchChatBlob(const ChatBlobRequest&) override { return Error("not used"); }
-  Roe<void> PushChatBlob(const ChatBlobRequest&, const std::vector<uint8_t>& ciphertext) override {
+  /** The last request a push carried, as it goes on the wire. */
+  std::optional<ChatBlobRequest> pushed_request;
+  Roe<void> PushChatBlob(const ChatBlobRequest& request, const std::vector<uint8_t>& ciphertext) override {
+    pushed_request = request;
     ++push_calls;
     pushed_bytes = ciphertext.size();
     if (on_push) {
@@ -98,7 +103,7 @@ protected:
     group_.group_id = "g1";
 
     // The fixture must be a thread the direct path can address, or "falls back" would pass for the wrong reason.
-    const auto request = BuildChatBlobRequest(direct_, *contacts_, *identity_, ChatBlobOp::Push, direct_.id,
+    const auto request = BuildChatBlobRequest(direct_, *contacts_, *identity_, ChatBlobOp::Push,
                                               std::vector<uint8_t>(kAttachmentContentHashSize, 1));
     ASSERT_TRUE(request) << request.error().message;
   }
@@ -132,6 +137,22 @@ protected:
   FakePeerClient peer_;
   std::shared_ptr<MockBlobClient> blob_ = std::make_shared<MockBlobClient>();
 };
+
+// A thread id is local to each device (D056) and the receiver finds its chat from who signed (#876): a direct push
+// carries no thread id of ours (sent empty; the field goes at the next auth version), and a receiver still reads it.
+TEST_F(AttachmentClientTest, ADirectPushCarriesNoThreadIdOfOurs) {
+  auto fields = Upload(1000, Options(direct_));
+  ASSERT_TRUE(fields) << fields.error().message;
+  ASSERT_TRUE(peer_.pushed_request);
+  EXPECT_EQ(peer_.pushed_request->thread_id, "") << "our local thread id stays here";
+
+  auto on_the_wire = TryParseObject(DumpJson(ChatBlobRequestToJson(*peer_.pushed_request)));
+  ASSERT_TRUE(on_the_wire);
+  auto received = ChatBlobRequestFromJson(*on_the_wire);
+  ASSERT_TRUE(received) << received.error().message;
+  EXPECT_EQ(received->thread_id, "");
+  EXPECT_EQ(received->content_hash_hex, peer_.pushed_request->content_hash_hex);
+}
 
 TEST_F(AttachmentClientTest, SmallFileToAReachableContactGoesDirectAndNotToTheServer) {
   auto fields = Upload(1000, Options(direct_));

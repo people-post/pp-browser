@@ -201,7 +201,7 @@ messages and the at-rest store use is the base's (`capabilities/base/src/foundat
 | `PskBundleCodec`, `PskFingerprint`, `AutoKeyEstablishment` | `lib/delivery` | PSK bundles, their fingerprints, `key_init` |
 | `IPeerSessionStore` | `lib/delivery` (SQLite: `lib/storage/SqlitePeerSessionStore`) | PSK + retired epochs + public `key_scope` / conversation KEM on `chat_targets` |
 | `AttachmentContentCipher` | `lib/delivery` | Per-file attachment key and AEAD |
-| `MediaKeyWrap` | `lib/calls` | A broadcast's media key wrapped for a viewer (a call's key rides its lane copy, M024) |
+| `MediaKeyWrap` | `lib/live` | A broadcast's media key wrapped for a viewer (a call's key rides its lane copy, M024) |
 | `MessageCipher` | `foundation/crypto` | AEAD encrypt/decrypt |
 | `EncryptedPayload` | `foundation/crypto` | Blob codec + base64 |
 | `ReplayWindow` | pp-cpp-crypto (`crypto/ReplayWindow.h`) | Seq acceptance helper (D013 classifier is authoritative); in memory, so the classifier starts it at the persisted `contiguous_peer_seq` (`CatchUpTo`) |

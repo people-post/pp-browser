@@ -25,12 +25,17 @@ inline constexpr const char* kFakeRelaySelf = "12D3KooWViewer";
 
 class FakeDial final : public mesh::IDialRegistry {
 public:
-  Roe<void> RegisterEndpoint(const std::string& /*peer_key*/, const std::string& /*multiaddr*/) override { return {}; }
+  Roe<void> RegisterEndpoint(const std::string& peer_key, const std::string& multiaddr) override {
+    registered[peer_key] = multiaddr; // an attach registers its request's dial hint (hop_multiaddr)
+    return {};
+  }
   bool IsDialable(const std::string& /*peer_key*/) const override { return true; }
   std::optional<std::string> PreferredMultiaddr(const std::string& /*peer_key*/) const override { return std::nullopt; }
   void ClearDialBackoff(const std::string& /*peer_key*/) override {}
   void AbortInflightDial(const std::string& /*peer_key*/) override {}
   void ClearPeerCircuitHop(const std::string& /*peer_key*/) override {}
+
+  std::unordered_map<std::string, std::string> registered;
 };
 
 class FakeRelay final : public mesh::IMediaRelayClient {
@@ -40,6 +45,7 @@ public:
   mesh::MediaRelayRoe<mesh::MediaRelayQuote> RequestQuote(const std::string& hop,
                                                           const mesh::MediaRelayQuoteRequest& request,
                                                           int /*timeout_ms*/) override {
+    last_quote_hop = hop;
     last_quote = request;
     // The relay's answer to the video offer (B009), by this hop's policy (none = any level).
     const auto policy = video_policies.find(hop);
@@ -63,11 +69,12 @@ public:
     return mesh::MediaRelayFailure::Of(mesh::MediaRelayErr::Generic, "sync unused");
   }
   void AcceptAndAttachAsync(const std::string& hop, const std::string& /*quote_id*/, const std::string& session_id,
-                            const std::string& /*auth*/, std::function<void(mesh::MediaDataFrame)> on_frame,
+                            const std::string& auth, std::function<void(mesh::MediaDataFrame)> on_frame,
                             std::function<void(mesh::MediaRelayRoe<mesh::MediaRelayAttachResult>)> on_done,
                             int /*timeout_ms*/) override {
     attach_hops.push_back(hop);
     last_session = session_id;
+    last_auth = auth;
     auto complete = [this, hop, on_frame = std::move(on_frame), on_done = std::move(on_done)]() mutable {
       mesh::MediaRelayAttachResult r;
       r.ok = failing_hops.count(hop) == 0;
@@ -135,6 +142,8 @@ public:
   std::function<void()> held;
   std::string attached_hop;
   std::string last_session;
+  std::string last_auth;
+  std::string last_quote_hop;
   mesh::MediaRelayQuoteRequest last_quote;
   std::vector<std::string> attach_hops;
   std::unordered_map<std::string, bool> failing_hops;

@@ -1,10 +1,10 @@
 #include "feature/calls/CallDirectPath.h"
 
-#include "lib/calls/CallDirectPathLogic.h"
+#include "lib/live/CallDirectPathLogic.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
-#include "lib/calls/CallTxOnlyEscalateLogic.h"
-#include "lib/calls/SeedParkOutcome.h"
+#include "lib/live/CallTxOnlyEscalateLogic.h"
+#include "lib/live/SeedParkOutcome.h"
 
 #include "common/Localized.h"
 #include "lib/calls/CallHopAttachLogic.h"

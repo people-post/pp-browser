@@ -2,7 +2,7 @@
 // The same message id, its copy sealed again in the device pair as a first send seals it: the recipient keeps it once
 // (its receive pipeline drops an id it holds), and gets it when the first copy never arrived.
 #include "feature/conversations/QueuedResend.h"
-#include "feature/conversations/StrangerHold.h"
+#include "feature/conversation/StrangerHold.h"
 #include "lib/delivery/DeliveryNotice.h"
 
 #include "common/runtime/AppRuntime.h"
@@ -12,7 +12,7 @@
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "feature/conversations/PeerDisplaySources.h"
-#include "lib/messaging/GroupRosterSync.h"
+#include "lib/conversation/GroupRosterSync.h"
 #include "lib/net/testing/MockOrgBackendClients.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/people/IdentityStore.h"
@@ -33,7 +33,7 @@
 #include "lib/messaging/CopyAsk.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/tests/TestAccount.h"
 
 #include <gtest/gtest.h>
@@ -730,19 +730,6 @@ TEST_F(StoredResendTest, ADevicePairHoleIsAskedAboutOnEveryLaterMessageAndNeverC
 }
 
 // --- B236: a chat held while the recipient has not added us -----------------------------------------------------
-
-TEST(StrangerHoldTest, AHeldLineHoldsOnlyWhileItsProbeIsQueued) {
-  const ThreadMessage line = MakeStrangerHeldRow("t1", "probe", 1);
-  ThreadMessage probe = Ours("probe", MessageDelivery::Pending, 1);
-  EXPECT_TRUE(StrangerHoldActive(line, probe));
-  probe.delivery = MessageDelivery::Relayed; // the grant came, or the quota refreshed: accepted
-  EXPECT_FALSE(StrangerHoldActive(line, probe));
-  probe.delivery = MessageDelivery::Failed; // the outbox gave up: the next send may try
-  EXPECT_FALSE(StrangerHoldActive(line, probe));
-  EXPECT_FALSE(StrangerHoldActive(line, std::nullopt)) << "deleted";
-  EXPECT_FALSE(StrangerHoldActive(line, Ours("other", MessageDelivery::Pending, 1)));
-  EXPECT_FALSE(StrangerHoldActive(Ours("m", MessageDelivery::Pending, 1), probe)) << "not a held line";
-}
 
 const Error kStrangerQuota = AppError::Auth(Err::Auth::StrangerQuota, "stranger_quota_exceeded");
 

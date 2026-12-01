@@ -12,8 +12,8 @@
 namespace pbr {
 
 CallHopMediaChannel::CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine,
-                                         const CallHopMediaRelayDeps& relay)
-    : call_id_(std::move(call_id)), engine_(std::move(engine)), relay_(relay) {
+                                         std::shared_ptr<CallHopRelaySend> relay)
+    : call_id_(std::move(call_id)), engine_(std::move(engine)), relay_(std::move(relay)) {
   redirectLogger("CallHopMediaChannel");
 }
 
@@ -53,16 +53,9 @@ std::function<void(mesh::MediaDataFrame)> CallHopMediaChannel::MakeFrameSink(std
     pkt.instance = frame.instance;
     pkt.capture_ts = frame.capture_ts;
     const int64_t now = util::NowUnixMs();
+    // The newest epoch first; the previous one while the others switch to it. No key: nothing opens it (B003: never
+    // taken in clear).
     const std::vector<SfuKeyRing::Key> open_with = keys->ForOpen(now);
-    if (open_with.empty()) {
-      if (!self->AdmitFrame(frame, /*opened=*/false)) {
-        return;
-      }
-      pkt.payload = std::move(frame.payload);
-      (void)self->engine_->Deliver(pkt);
-      return;
-    }
-    // The newest epoch first; the previous one while the others switch to it.
     Roe<std::vector<uint8_t>> plain = Error("no key opened the frame");
     const std::string context = CallMediaSfuContext(self->call_id_);
     for (const SfuKeyRing::Key& key : open_with) {
@@ -93,10 +86,15 @@ std::function<void(mesh::MediaDataFrame)> CallHopMediaChannel::MakeFrameSink(std
   };
 }
 
-MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn(std::shared_ptr<SfuKeyRing> keys) {
-  return [self = shared_from_this(), pub = LocalStreamId(), keys = std::move(keys),
+std::shared_ptr<SfuKeyRing> CallHopMediaChannel::LiveKeys() const {
+  std::lock_guard lock(mu_);
+  return live_keys_;
+}
+
+MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
+  return [self = shared_from_this(), pub = LocalStreamId(),
           guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaEngine::MediaPacket& pkt) {
-    if (!self->relay_.relay) {
+    if (!self->relay_->Has()) {
       return;
     }
     mesh::MediaDataFrame frame;
@@ -107,18 +105,22 @@ MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn(std::shared_ptr<SfuKey
     frame.mark = pkt.mark;
     frame.instance = pkt.instance;
     frame.capture_ts = pkt.capture_ts;
-    const SfuKeyRing::Key key = keys->Current(util::NowUnixMs()); // V003 / V068: the newest the others hold
-    if (!key.key.empty()) {
-      // Never the same (channel, seq) twice under one instance and epoch: it would repeat a nonce (A029 H2).
-      if (!guard->Admit(pkt.instance, key.epoch, static_cast<uint8_t>(pkt.channel_id), pkt.seq) ||
-          !mesh::SealMediaFrame(key.key, CallMediaSfuContext(self->call_id_), key.epoch, frame, pkt.payload)) {
-        self->engine_->NoteOutboundDrop();
-        return;
-      }
-    } else {
-      frame.payload = pkt.payload;
+    // The live attach's ring, read each frame: a later attach (a guest's reattach) makes its own ring live, and the
+    // rotations reach only that one.
+    const std::shared_ptr<SfuKeyRing> keys = self->LiveKeys();
+    if (!keys) {
+      self->engine_->NoteOutboundDrop();
+      return;
     }
-    if (!self->relay_.relay->SendFrame(frame)) {
+    const SfuKeyRing::Key key = keys->Current(util::NowUnixMs()); // V003 / V068: the newest the others hold
+    // No key: dropped (B003: never sent in clear). Never the same (channel, seq) twice under one instance and epoch:
+    // it would repeat a nonce (A029 H2).
+    if (key.key.empty() || !guard->Admit(pkt.instance, key.epoch, static_cast<uint8_t>(pkt.channel_id), pkt.seq) ||
+        !mesh::SealMediaFrame(key.key, CallMediaSfuContext(self->call_id_), key.epoch, frame, pkt.payload)) {
+      self->engine_->NoteOutboundDrop();
+      return;
+    }
+    if (!self->relay_->Send(frame)) {
       self->engine_->NoteOutboundDrop();
     }
   };

@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 
@@ -56,13 +55,6 @@ bool AuthorizedOlderBackfill(const ChatHistoryRequest& request, const PeerSyncSt
 
 /** The peer has nothing in [min, max] (it answered empty and has nothing after): close it. */
 void CloseEmptyGap(PeerSyncState& state, uint64_t min_seq, uint64_t max_seq);
-
-/**
- * Extend the contiguous run through sequences stored since (`stored(seq)`) or closed as empty (a refused
- * message's, `empty_closed_seqs`), and leave Gap once it
- * reaches the newest loaded message. True when the state changed.
- */
-bool AdvanceContiguous(PeerSyncState& state, const std::function<bool(uint64_t)>& stored);
 
 } // namespace chat_sync
 } // namespace pbr

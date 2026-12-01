@@ -25,8 +25,13 @@ public:
   CallHopService& operator=(const CallHopService&) = delete;
 
   /** The mesh's relay client and hop discovery (rebound on mesh start / stop; hop paths re-read it). */
-  void SetMediaRelayDeps(CallHopMediaRelayDeps deps) { relay_deps_ = std::move(deps); }
+  void SetMediaRelayDeps(CallHopMediaRelayDeps deps) {
+    relay_send_->Set(deps.relay); // before the old client can go: a frame on its way to it is waited out
+    relay_deps_ = std::move(deps);
+  }
   const CallHopMediaRelayDeps& RelayDeps() const { return relay_deps_; }
+  /** The relay client as the hops' send functions reach it (off the owner; follows SetMediaRelayDeps). */
+  const std::shared_ptr<CallHopRelaySend>& RelaySend() const { return relay_send_; }
 
   CallHopRanking& Ranking() { return ranking_; }
   const CallHopRanking& Ranking() const { return ranking_; }
@@ -38,6 +43,7 @@ public:
 
 private:
   CallHopMediaRelayDeps relay_deps_;
+  const std::shared_ptr<CallHopRelaySend> relay_send_ = std::make_shared<CallHopRelaySend>();
   CallHopRanking ranking_;
   CallHopPlanning planning_;
 };

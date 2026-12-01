@@ -292,7 +292,8 @@ ComposerParts PartsOf(ui::ElementDocument* document) {
   return parts;
 }
 
-// The composer floats: one rounded panel 16dp in from the column's left, right and bottom edges; the strip behind it is
+// The composer floats: one rounded panel 12dp in from the column's bottom edge and 18dp from its left and right edges (it
+// leaves the transcript's 14dp scrollbar lane clear, scrollbar_wide_test.cpp); the strip behind it is
 // clear (no band); the panel has a hairline and the blur-free stacked shadow, and is blurred and see-through with
 // Transparency on, solid and unblurred with it off, in both themes. The mount is the panel plus its bottom margin, so the
 // transcript's end spacer (KeepClearOfComposer measures the mount) leaves the newest message above the panel.
@@ -308,8 +309,8 @@ TEST_F(WideFrostLayoutTest, TheComposerIsOneFloatingRoundedPanelInTheColumnsMarg
       const float dp = context_->GetDensityIndependentPixelRatio();
       const auto left = [](ui::Element* e) { return e->GetAbsoluteOffset(ui::BoxArea::Border).x; };
       const auto width = [](ui::Element* e) { return e->GetBox().GetSize(ui::BoxArea::Border).x; };
-      EXPECT_NEAR(left(p.material), left(p.column) + 12.f, 0.5f);
-      EXPECT_NEAR(left(p.material) + width(p.material), left(p.column) + width(p.column) - 12.f, 0.5f);
+      EXPECT_NEAR(left(p.material), left(p.column) + 18.f, 0.5f);
+      EXPECT_NEAR(left(p.material) + width(p.material), left(p.column) + width(p.column) - 18.f, 0.5f);
       EXPECT_NEAR(Bottom(p.material), Bottom(p.column) - 12.f, 0.5f);
       EXPECT_NEAR(Bottom(p.mount), Bottom(p.column), 0.5f);
       EXPECT_NEAR(Height(p.mount), Height(p.material) + 12.f, 0.5f);
