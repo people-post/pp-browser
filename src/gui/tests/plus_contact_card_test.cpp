@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <chrono>
@@ -199,16 +200,26 @@ protected:
   ContactsController controller_;
   ContactShareStage stage_ = ContactShareStage::Card;
   int failures_ = 0;
-  int shares_ = 0;
-  int refreshes_ = 0;
+  std::atomic<int> shares_{0};
+  std::atomic<int> refreshes_{0};
   std::vector<std::string> toasts_;
+
+  /** The share runs on a worker and answers on the UI queue: pump the queue until `done` or a second has passed. */
+  template <typename Done>
+  void PumpUntil(Done done, const int max_ms = 1000) {
+    for (int i = 0; i < max_ms / 5 && !done(); ++i) {
+      AppRuntime::RunUITasks();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    AppRuntime::RunUITasks();
+  }
 };
 
 TEST_F(ContactPageShareTest, ACardThatCouldNotBeHadIsAskedForOnceAndTheShareGoesThrough) {
   failures_ = 1;
   stage_ = ContactShareStage::Card;
   controller_.ShareContactTo("chat-bob", "c-amy", "Bob");
-  AppRuntime::RunUITasks(); // the refresh answers on the UI queue
+  PumpUntil([this]() { return !toasts_.empty(); }); // the share is on a worker, the refresh answers on the UI queue
   EXPECT_EQ(refreshes_, 1);
   EXPECT_EQ(shares_, 2);
   ASSERT_FALSE(toasts_.empty());
@@ -219,7 +230,7 @@ TEST_F(ContactPageShareTest, AFailureToSendIntoTheChatNeverAsksForTheCard) {
   failures_ = 1;
   stage_ = ContactShareStage::Send;
   controller_.ShareContactTo("chat-bob", "c-amy", "Bob");
-  AppRuntime::RunUITasks();
+  PumpUntil([]() { return false; }, 200); // long enough for a worker share and any retry that would follow it
   EXPECT_EQ(refreshes_, 0);
   EXPECT_EQ(shares_, 1);
   for (const std::string& toast : toasts_) {

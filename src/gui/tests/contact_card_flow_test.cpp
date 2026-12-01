@@ -90,6 +90,7 @@ protected:
     };
     presenter_.SetContactCardPortsForTest(std::move(ports));
     presenter_.SetContactCardPostForTest([this](std::function<void()> task) { posted_.push_back(std::move(task)); });
+    presenter_.SetContactCardWorkerPostForTest([](std::function<void()> task) { task(); }); // the share's own thread
 
     ContactCardFlowPorts flow_ports;
     flow_ports.open_picker = [this](PeoplePickerChooseOptions options, PeoplePickerChooseDone done,

@@ -57,15 +57,22 @@ std::string AccountOfContact(const Contact& contact);
  */
 std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, const std::string& thread_id);
 
+/** Runs a task somewhere else than the calling turn (a worker, or the UI queue). */
+using ContactCardPost = std::function<void(std::function<void()>)>;
+
 /**
- * Sends a contact's card once. A failure while GETTING the card (ContactShareStage::Card: none kept yet, the lookup
- * failed) with `refresh_card` set asks for the card again and, if one arrives, sends once more. A failure while
- * SENDING into the chat (the chat is gone, we were removed from the group, messaging is not ready) fails at once, with
- * no asking: another card would change nothing. The stage is the share's own report, never read from the error's
- * words. `done(shared)` exactly once. (The contact page's share and the "+" picker use the same one.)
+ * Sends a contact's card once, off the calling turn: `share` runs on `post_worker` (getting the card can be a blocking
+ * directory request), and everything after it continues on `post_ui` with its result. A failure while GETTING the card
+ * (ContactShareStage::Card: none kept yet, the lookup failed) with `refresh_card` set asks for the card again (`kept`
+ * comes on the UI thread) and, if one arrives, sends once more, again on the worker. A failure while SENDING into the
+ * chat (the chat is gone, we were removed from the group, messaging is not ready) fails at once, with no asking: another
+ * card would change nothing. The stage is the share's own report, never read from the error's words. `done(shared)`
+ * exactly once, on the UI thread. An unset post runs the task at once. (The contact page's share and the "+" picker use
+ * the same one.)
  */
-void ShareContactCardWithRetry(const std::function<ContactShareResult()>& share,
-                               const std::function<void(std::function<void(bool kept)>)>& refresh_card,
+void ShareContactCardWithRetry(std::function<ContactShareResult()> share,
+                               std::function<void(std::function<void(bool kept)>)> refresh_card,
+                               ContactCardPost post_worker, ContactCardPost post_ui,
                                std::function<void(bool shared)> done);
 
 /** How a send of several cards came out. */
@@ -77,13 +84,14 @@ struct ContactCardSendResult {
 };
 
 /**
- * Sends the cards of `contact_ids` into `thread_id`, one card per turn: after each, the next step goes through `post`
- * (the UI queue), so ten lookups and encryptions never hold up one frame. A card that fails is not queued again. The
+ * Sends the cards of `contact_ids` into `thread_id`, one card at a time: each share runs on `post_worker` (the
+ * directory lookup and the encryption never hold up a frame), its result and the next step continue on `post_ui`. A
+ * card that fails is not queued again. The
  * cards go to `thread_id` whatever chat is open meanwhile. `done` once with the count, after the last. `alive` false
  * (the presenter went away, a lock or sign-out) ends the run with no more sends and no word.
  */
 void SendContactCards(const ContactCardPorts& ports, const std::string& thread_id, std::vector<std::string> contact_ids,
-                      std::function<void(std::function<void()>)> post, std::function<bool()> alive,
+                      ContactCardPost post_worker, ContactCardPost post_ui, std::function<bool()> alive,
                       std::function<void(const ContactCardSendResult&)> done);
 
 /** What a tap on a card in a chat opens. */

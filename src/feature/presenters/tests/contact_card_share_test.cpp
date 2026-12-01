@@ -92,6 +92,9 @@ struct FakeCards {
   /** Runs inside each share, with the number of tries so far. */
   std::function<void(size_t)> during_share;
   size_t tries = 0;
+  /** Set by the test while it runs a worker task; each share notes where it ran. */
+  const bool* on_worker = nullptr;
+  std::vector<bool> share_on_worker;
 
   ContactCardPorts Ports() {
     ContactCardPorts ports;
@@ -106,6 +109,7 @@ struct FakeCards {
     ports.send_held = [this](const std::string& id) { return held.count(id) > 0; };
     ports.share = [this](const std::string& thread, const std::string& contact) -> ContactShareResult {
       ++tries;
+      share_on_worker.push_back(on_worker && *on_worker);
       if (during_share) {
         during_share(tries);
       }
@@ -162,19 +166,25 @@ protected:
     club.participant_contact_ids = {"c-bob", "c-amy"};
     cards.threads["club"] = club;
     presenter.SetContactCardPortsForTest(cards.Ports());
+    cards.on_worker = &in_worker;
     presenter.SetContactCardPostForTest([this](std::function<void()> task) { posted.push_back(std::move(task)); });
+    presenter.SetContactCardWorkerPostForTest(
+        [this](std::function<void()> task) { worker_posted.push_back(std::move(task)); });
   }
 
-  /** Runs the posted steps until none is left; returns how many ran. */
+  /** Runs the queued worker tasks and UI turns (worker first) until none is left; returns how many UI turns ran. */
   size_t Drain() {
-    size_t ran = 0;
-    while (!posted.empty()) {
-      auto task = std::move(posted.front());
-      posted.pop_front();
+    size_t ui_ran = 0;
+    while (!posted.empty() || !worker_posted.empty()) {
+      const bool worker = !worker_posted.empty();
+      auto task = std::move(worker ? worker_posted.front() : posted.front());
+      (worker ? worker_posted : posted).pop_front();
+      in_worker = worker;
       task();
-      ++ran;
+      in_worker = false;
+      ui_ran += worker ? 0 : 1;
     }
-    return ran;
+    return ui_ran;
   }
 
   /** Sends `ids` into `thread` through the presenter, one step per posted turn; the result once it has answered. */
@@ -202,6 +212,8 @@ protected:
   ChatPresenter presenter;
   FakeCards cards;
   std::deque<std::function<void()>> posted;
+  std::deque<std::function<void()>> worker_posted;
+  bool in_worker = false;
   std::optional<ContactCardSendResult> last_result;
   size_t last_posts = 0;
 };
@@ -284,28 +296,68 @@ TEST_F(ContactCardShareTest, AGonePresenterEndsTheSendWithoutAWord) {
   cards.during_share = [&alive](const size_t) { alive = false; };
   SendContactCards(
       cards.Ports(), "chat", {"c-amy", "c-zed"}, [](std::function<void()> task) { task(); },
-      [&alive]() { return alive; }, [&result](const ContactCardSendResult& r) { result = r; });
+      [](std::function<void()> task) { task(); }, [&alive]() { return alive; },
+      [&result](const ContactCardSendResult& r) { result = r; });
   EXPECT_FALSE(result.has_value());
   EXPECT_EQ(cards.shared.size(), 1u) << "the card under way went; no more were started";
 }
 
-TEST_F(ContactCardShareTest, EachCardTakesItsOwnTurnAndTheRunEndsWithOneResult) {
+TEST_F(ContactCardShareTest, EachCardIsOneWorkerShareAndTheRunEndsWithOneResult) {
   int results = 0;
   presenter.SendContactCards("chat", {"c-amy", "c-zed", "c-bob"}, [&](const ContactCardSendResult&) { ++results; });
-  EXPECT_EQ(cards.shared.size(), 1u) << "only the first card went in the turn that started it";
+  EXPECT_EQ(cards.shared.size(), 0u) << "nothing of the share runs on the calling (UI) turn";
+  EXPECT_EQ(worker_posted.size(), 1u) << "the first share waits on the worker";
+  EXPECT_TRUE(posted.empty());
   EXPECT_EQ(results, 0);
-  EXPECT_EQ(Drain(), 3u) << "one post after each card, the last one reports";
+  Drain();
   EXPECT_EQ(cards.shared.size(), 3u);
+  EXPECT_EQ(cards.share_on_worker, (std::vector<bool>{true, true, true})) << "every share ran from the worker poster";
   EXPECT_EQ(results, 1) << "exactly one result, so one pill";
 }
 
-TEST_F(ContactCardShareTest, AResetMidRunSendsNothingFurtherAndSaysNothing) {
+TEST_F(ContactCardShareTest, TheContinuationAfterAShareRunsOnTheUiQueue) {
+  int results = 0;
+  presenter.SendContactCards("chat", {"c-amy", "c-bob"}, [&](const ContactCardSendResult&) { ++results; });
+  ASSERT_EQ(worker_posted.size(), 1u);
+  in_worker = true;
+  worker_posted.front()();
+  in_worker = false;
+  worker_posted.pop_front();
+  EXPECT_EQ(cards.shared.size(), 1u);
+  EXPECT_TRUE(worker_posted.empty()) << "the next card is not started from the worker";
+  EXPECT_EQ(posted.size(), 1u) << "the result continues on the UI queue";
+  EXPECT_EQ(results, 0);
+}
+
+TEST_F(ContactCardShareTest, ARefreshRetryRunsTheSecondShareOnTheWorkerToo) {
+  cards.no_card = {"c-amy"};
+  const auto result = Send("chat", {"c-amy"});
+  ASSERT_TRUE(result);
+  EXPECT_EQ(result->sent, 1u);
+  EXPECT_EQ(cards.share_on_worker, (std::vector<bool>{true, true}));
+}
+
+TEST_F(ContactCardShareTest, AResetWhileAWorkerShareIsInFlightSendsNothingFurtherAndSaysNothing) {
   int results = 0;
   presenter.SendContactCards("chat", {"c-amy", "c-zed", "c-bob"}, [&](const ContactCardSendResult&) { ++results; });
-  ASSERT_EQ(cards.shared.size(), 1u);
-  presenter.ResetForNewProfile(); // a lock, a sign-out, messaging gone
+  ASSERT_EQ(worker_posted.size(), 1u);
+  presenter.ResetForNewProfile(); // a lock or sign-out while the first share is queued / running
+  Drain();
+  EXPECT_EQ(cards.shared.size(), 0u) << "the queued share saw the stop and sent nothing";
+  EXPECT_EQ(results, 0);
+}
+
+TEST_F(ContactCardShareTest, AResetAfterTheWorkerShareDropsItsResultAndStartsNoMore) {
+  int results = 0;
+  presenter.SendContactCards("chat", {"c-amy", "c-zed", "c-bob"}, [&](const ContactCardSendResult&) { ++results; });
+  in_worker = true;
+  worker_posted.front()(); // the share finished on the worker
+  in_worker = false;
+  worker_posted.pop_front();
+  presenter.ResetForNewProfile(); // before its result reached the UI
   Drain();
   EXPECT_EQ(cards.shared.size(), 1u);
+  EXPECT_TRUE(worker_posted.empty());
   EXPECT_EQ(results, 0);
 }
 
@@ -315,10 +367,12 @@ TEST_F(ContactCardShareTest, ADestroyedPresenterLeavesTheQueuedStepHarmless) {
     ChatPresenter gone;
     gone.SetContactCardPortsForTest(cards.Ports());
     gone.SetContactCardPostForTest([this](std::function<void()> task) { posted.push_back(std::move(task)); });
+    gone.SetContactCardWorkerPostForTest(
+        [this](std::function<void()> task) { worker_posted.push_back(std::move(task)); });
     gone.SendContactCards("chat", {"c-amy", "c-zed"}, [&](const ContactCardSendResult&) { ++results; });
   }
-  Drain(); // the step posted before the presenter went away runs: it touches nothing
-  EXPECT_EQ(cards.shared.size(), 1u);
+  Drain(); // the task posted before the presenter went away runs: it sees the stop and touches nothing
+  EXPECT_EQ(cards.shared.size(), 0u);
   EXPECT_EQ(results, 0);
 }
 
@@ -358,6 +412,32 @@ TEST(ContactCardPortsWiringTest, TheFacadePortsAreAllSet) {
   EXPECT_TRUE(ports.check_card) << "an unwired check would turn every tapped card into \"not valid\"";
 }
 
+TEST(ContactCardRetryTest, TheShareRunsOnTheWorkerAndTheAnswerOnTheUi) {
+  std::deque<std::function<void()>> worker;
+  std::deque<std::function<void()>> ui;
+  bool on_worker = false;
+  bool share_on_worker = false;
+  std::vector<bool> results;
+  ShareContactCardWithRetry(
+      [&]() {
+        share_on_worker = on_worker;
+        return Sent();
+      },
+      nullptr, [&](std::function<void()> task) { worker.push_back(std::move(task)); },
+      [&](std::function<void()> task) { ui.push_back(std::move(task)); },
+      [&](bool shared) { results.push_back(shared); });
+  EXPECT_TRUE(results.empty());
+  ASSERT_EQ(worker.size(), 1u);
+  on_worker = true;
+  worker.front()();
+  on_worker = false;
+  EXPECT_TRUE(share_on_worker);
+  EXPECT_TRUE(results.empty()) << "the answer waits for the UI queue";
+  ASSERT_EQ(ui.size(), 1u);
+  ui.front()();
+  EXPECT_EQ(results, (std::vector<bool>{true}));
+}
+
 TEST(ContactCardRetryTest, ShareRetriesOnceAfterTheCardArrives) {
   int shares = 0;
   int refreshes = 0;
@@ -371,7 +451,7 @@ TEST(ContactCardRetryTest, ShareRetriesOnceAfterTheCardArrives) {
         ++refreshes;
         kept(true);
       },
-      [&](bool shared) { results.push_back(shared); });
+      nullptr, nullptr, [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(shares, 2);
   EXPECT_EQ(refreshes, 1);
   EXPECT_EQ(results, (std::vector<bool>{true}));
@@ -385,7 +465,7 @@ TEST(ContactCardRetryTest, AnyFailureToGetTheCardAsksOnceWhateverItsWords) {
                               ++refreshes;
                               kept(false);
                             },
-                            [&](bool shared) { results.push_back(shared); });
+                            nullptr, nullptr, [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(refreshes, 1) << "getting the card failed: asked once, as the contact page always did";
   EXPECT_EQ(results, (std::vector<bool>{false}));
 }
@@ -403,7 +483,7 @@ TEST(ContactCardRetryTest, AFailureToSendNeverAsksEvenIfItsWordsSayNoCard) {
         ++refreshes;
         kept(true);
       },
-      [&](bool shared) { results.push_back(shared); });
+      nullptr, nullptr, [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(shares, 1);
   EXPECT_EQ(refreshes, 0) << "decided by where it failed, not by what the error says";
   EXPECT_EQ(results, (std::vector<bool>{false}));
@@ -417,7 +497,8 @@ TEST(ContactCardRetryTest, ShareGivesUpWhenNoCardComes) {
         ++shares;
         return CardMissing("No card for this contact yet");
       },
-      [&](std::function<void(bool)> kept) { kept(false); }, [&](bool shared) { results.push_back(shared); });
+      [&](std::function<void(bool)> kept) { kept(false); }, nullptr, nullptr,
+      [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(shares, 1);
   EXPECT_EQ(results, (std::vector<bool>{false}));
 }
@@ -430,14 +511,14 @@ TEST(ContactCardRetryTest, ShareThatWorksAsksForNothing) {
                               ++refreshes;
                               kept(true);
                             },
-                            [&](bool shared) { results.push_back(shared); });
+                            nullptr, nullptr, [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(refreshes, 0);
   EXPECT_EQ(results, (std::vector<bool>{true}));
 }
 
 TEST(ContactCardRetryTest, ShareWithoutARefreshPathFailsOnce) {
   std::vector<bool> results;
-  ShareContactCardWithRetry([]() { return CardMissing("Messaging not ready"); }, nullptr,
+  ShareContactCardWithRetry([]() { return CardMissing("Messaging not ready"); }, nullptr, nullptr, nullptr,
                             [&](bool shared) { results.push_back(shared); });
   EXPECT_EQ(results, (std::vector<bool>{false}));
 }

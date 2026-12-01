@@ -1860,6 +1860,8 @@ void ChatPresenter::SendContactCards(const std::string& thread_id, std::vector<s
                                      std::function<void(const ContactCardSendResult&)> done) {
   pbr::SendContactCards(
       ContactCardPortsNow(), thread_id, std::move(contact_ids),
+      card_worker_post_ ? card_worker_post_
+                        : [](std::function<void()> task) { AppRuntime::PostWorkerNormal(std::move(task)); },
       card_post_ ? card_post_ : [](std::function<void()> task) { AppRuntime::PostUI(std::move(task)); },
       [alive = std::weak_ptr<int>(alive_), token = std::weak_ptr<int>(card_run_token_)]() {
         return !alive.expired() && !token.expired();

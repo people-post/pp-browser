@@ -550,7 +550,7 @@ public:
   /** The "+" Contact card picker's list for chat `thread_id` (ContactCardCandidates). */
   std::vector<ForwardTarget> ContactCardCandidates(const std::string& thread_id);
   /**
-   * Sends the cards of `contact_ids` into chat `thread_id` (SendContactCards): one per UI turn, whatever chat is
+   * Sends the cards of `contact_ids` into chat `thread_id` (SendContactCards): one at a time, each share on a worker, whatever chat is
    * open meanwhile; `done` once with the count, on the UI thread. A lock, a sign-out or the presenter going ends the
    * send with no more cards and no `done`.
    */
@@ -791,6 +791,9 @@ public:
   void SetContactCardPortsForTest(ContactCardPorts ports) { card_ports_ = std::move(ports); }
   /** Tests: where the next step of a card send is posted (default: the UI queue). */
   void SetContactCardPostForTest(std::function<void(std::function<void()>)> post) { card_post_ = std::move(post); }
+  void SetContactCardWorkerPostForTest(std::function<void(std::function<void()>)> post) {
+    card_worker_post_ = std::move(post);
+  }
 
 private:
   /** A group's list preview: its latest membership line in the transcript's words, else the stored preview. */
@@ -857,6 +860,7 @@ private:
   std::optional<ForwardPorts> forward_ports_;
   std::optional<ContactCardPorts> card_ports_;
   std::function<void(std::function<void()>)> card_post_;
+  std::function<void(std::function<void()>)> card_worker_post_;
   /** A card send holds a weak copy; AbortForward (lock, sign-out, messaging gone) replaces it, which stops every send. */
   std::shared_ptr<int> card_run_token_ = std::make_shared<int>(0);
   ContactCardPorts ContactCardPortsNow();

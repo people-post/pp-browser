@@ -90,25 +90,42 @@ std::vector<ForwardTarget> ContactCardCandidates(const ContactCardPorts& ports, 
   return targets; // unordered: the host orders them (the contacts page's name index lives in lib/ui)
 }
 
-void ShareContactCardWithRetry(const std::function<ContactShareResult()>& share,
-                               const std::function<void(std::function<void(bool kept)>)>& refresh_card,
+void ShareContactCardWithRetry(std::function<ContactShareResult()> share,
+                               std::function<void(std::function<void(bool kept)>)> refresh_card,
+                               ContactCardPost post_worker, ContactCardPost post_ui,
                                std::function<void(bool shared)> done) {
-  const ContactShareResult first = share();
-  if (first) {
-    done(true);
-    return;
+  const ContactCardPost inline_run = [](std::function<void()> task) { task(); };
+  if (!post_worker) {
+    post_worker = inline_run;
   }
-  if (!refresh_card || first.failed_at != ContactShareStage::Card) {
-    done(false);
-    return;
+  if (!post_ui) {
+    post_ui = inline_run;
   }
-  refresh_card([share, done = std::move(done)](const bool kept) {
-    if (!kept) {
-      done(false);
-      return;
-    }
-    done(static_cast<bool>(share()));
-  });
+  // One share on a worker, its result continued on the UI queue. The worker task holds only values.
+  const auto run_share = [share, post_worker, post_ui](std::function<void(ContactShareResult)> then) {
+    post_worker([share, post_ui, then = std::move(then)]() {
+      ContactShareResult result = share();
+      post_ui([then, result = std::move(result)]() { then(result); });
+    });
+  };
+  run_share(
+      [run_share, refresh_card = std::move(refresh_card), done = std::move(done)](const ContactShareResult& first) {
+        if (first) {
+          done(true);
+          return;
+        }
+        if (!refresh_card || first.failed_at != ContactShareStage::Card) {
+          done(false);
+          return;
+        }
+        refresh_card([run_share, done](const bool kept) {
+          if (!kept) {
+            done(false);
+            return;
+          }
+          run_share([done](const ContactShareResult& second) { done(static_cast<bool>(second)); });
+        });
+      });
 }
 
 namespace {
@@ -120,7 +137,8 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
   std::vector<std::string> ids;
   size_t next = 0;
   ContactCardSendResult result;
-  std::function<void(std::function<void()>)> post;
+  ContactCardPost post_worker;
+  ContactCardPost post_ui;
   std::function<bool()> alive;
   std::function<void(const ContactCardSendResult&)> done;
 
@@ -135,14 +153,16 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
       return;
     }
     const std::string contact_id = ids[next++];
-    // Stopped meanwhile (a lock, a sign-out): even the second try after a refresh sends nothing.
-    const auto share = [self = shared_from_this(), contact_id]() -> ContactShareResult {
-      if (!self->Live()) {
+    // Stopped meanwhile (a lock, a sign-out): even the second try after a refresh sends nothing. The worker task holds
+    // only values (the port, the ids, the alive check), never the run or the presenter.
+    const auto share = [share_port = ports.share, thread_id = thread_id, contact_id,
+                        alive = alive]() -> ContactShareResult {
+      if (alive && !alive()) {
         ContactShareResult stopped;
         stopped.message = Error("stopped");
         return stopped;
       }
-      return self->ports.share(self->thread_id, contact_id);
+      return share_port(thread_id, contact_id);
     };
     std::function<void(std::function<void(bool)>)> refresh;
     if (ports.refresh_card) {
@@ -150,10 +170,18 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
         refresh_card(contact_id, std::move(kept));
       };
     }
-    ShareContactCardWithRetry(share, refresh, [self = shared_from_this()](const bool shared) {
+    // Every continuation on the UI queue checks the run is still wanted first: a stopped run says and sends nothing.
+    const ContactCardPost ui = [self = shared_from_this()](std::function<void()> task) {
+      self->post_ui([self, task = std::move(task)]() {
+        if (self->Live()) {
+          task();
+        }
+      });
+    };
+    ShareContactCardWithRetry(share, refresh, post_worker, ui, [self = shared_from_this()](const bool shared) {
       ++(shared ? self->result.sent : self->result.failed);
       // The next card on a later turn of the UI queue.
-      self->post([self]() { self->Step(); });
+      self->post_ui([self]() { self->Step(); });
     });
   }
 };
@@ -161,7 +189,7 @@ struct CardRun : std::enable_shared_from_this<CardRun> {
 } // namespace
 
 void SendContactCards(const ContactCardPorts& ports, const std::string& thread_id, std::vector<std::string> contact_ids,
-                      std::function<void(std::function<void()>)> post, std::function<bool()> alive,
+                      ContactCardPost post_worker, ContactCardPost post_ui, std::function<bool()> alive,
                       std::function<void(const ContactCardSendResult&)> done) {
   ContactCardSendResult none;
   if (!ports.share || thread_id.empty() || contact_ids.empty()) {
@@ -178,7 +206,8 @@ void SendContactCards(const ContactCardPorts& ports, const std::string& thread_i
   run->ports = ports;
   run->thread_id = thread_id;
   run->ids = std::move(contact_ids);
-  run->post = post ? std::move(post) : [](std::function<void()> task) { task(); };
+  run->post_worker = post_worker ? std::move(post_worker) : [](std::function<void()> task) { task(); };
+  run->post_ui = post_ui ? std::move(post_ui) : [](std::function<void()> task) { task(); };
   run->alive = std::move(alive);
   run->done = std::move(done);
   run->Step();

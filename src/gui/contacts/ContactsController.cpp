@@ -2598,13 +2598,17 @@ void ContactsController::ShareContactTo(const std::string& thread_id, const std:
       };
     }
   }
-  ShareContactCardWithRetry(share, refresh_card, [name](const bool shared) {
-    if (shared) {
-      ContactsController::Instance().ShowToast(Tr("contacts.share.sent", {{"name", name}}));
-      return;
-    }
-    UserFeedback::Fail(Tr("contacts.share.not_yet"));
-  });
+  // The directory lookup behind a missing card blocks: the share runs on a worker, the answer comes back on the UI.
+  ShareContactCardWithRetry(
+      share, refresh_card, [](std::function<void()> task) { AppRuntime::PostWorkerNormal(std::move(task)); },
+      [](std::function<void()> task) { AppRuntime::PostUI(std::move(task)); },
+      [name](const bool shared) {
+        if (shared) {
+          ContactsController::Instance().ShowToast(Tr("contacts.share.sent", {{"name", name}}));
+          return;
+        }
+        UserFeedback::Fail(Tr("contacts.share.not_yet"));
+      });
 }
 
 bool ContactsController::SetContactTrust(const std::string& contact_id, const std::string& trust) {
