@@ -133,6 +133,13 @@ public:
   bool OnContextPointer(ui::Context* context, int x, int y);
   /// A double click on an empty text field waits for its release to open the edit menu (tests and the log read this).
   bool HasPendingDoubleClick() const { return pending_double_click_.has_value(); }
+  /// What the double-click path did so far: double clicks heard (real or not) and why the last request was dropped
+  /// ("" once a new one is taken). Tests read it; the DEBUG log says the same.
+  struct DoubleClickTrace {
+    int seen = 0;
+    std::string last_drop;
+  };
+  const DoubleClickTrace& GetDoubleClickTrace() const { return double_click_trace_; }
 
 private:
   /** Bar: the text menu of an input field, one horizontal row placed clear of the field. */
@@ -258,11 +265,13 @@ private:
     ui::ObserverPtr<ui::Element> editor;
     ui::Vector2i position;
     bool touch = false;
-    /// Mouse only: the release came (DoubleClickReleaseListener). A touch is released once no finger is down.
+    /// Mouse only: the primary button's release came (DoubleClickReleaseListener). A touch is released once no finger
+    /// is down.
     bool released = false;
     double since = 0.0;
   };
   std::optional<PendingDoubleClick> pending_double_click_;
+  DoubleClickTrace double_click_trace_;
   /// Set while the menu's Select sends its own double click (SelectWordInEditor): that one never opens a menu.
   bool selecting_word_ = false;
   /// Hears the mouse's release for a pending double click. An object of its own, not the host: the empty-long-press

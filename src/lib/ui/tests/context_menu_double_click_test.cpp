@@ -75,7 +75,8 @@ protected:
         "textarea, input { position: absolute; left: 0; width: 300px; height: 40px; } "
         "#msg { position: absolute; top: 20px; left: 0; width: 400px; height: 40px; } "
         "#draft { top: 100px; } #filled { top: 160px; } #space { top: 220px; } #pin { top: 280px; } "
-        "#disabled { top: 340px; } #readonly { top: 400px; } #ask-ai-input { top: 460px; } "
+        "#disabled { top: 340px; } #readonly { top: 400px; } #ask-ai-input { top: 460px; } #plain { top: 520px; } "
+        "#check { top: 580px; } "
         "#modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; } "
         "button { display: block; width: 80px; height: 40px; } "
         ".context-menu-layer { position: fixed; top: 0; left: 0; right: 0; bottom: 0; } "
@@ -90,6 +91,8 @@ protected:
         "<input id='disabled' type='text' disabled/>"
         "<input id='readonly' type='text' readonly/>"
         "<textarea id='ask-ai-input'></textarea>"
+        "<input id='plain' type='text'/>"
+        "<input id='check' type='checkbox'/>"
         "</body></rml>");
     ASSERT_NE(document_, nullptr);
     document_->Show();
@@ -197,6 +200,17 @@ protected:
     context_->ProcessTouchEnd(finger, 0);
   }
 
+  /** A negative test's control: the same double click on an eligible twin opens the menu, so the feature is there.
+   * Then the menu goes and the double-click window passes. */
+  void ExpectTwinOpensThenSettle(ui::Element* twin) {
+    MouseDoubleClick(twin);
+    EXPECT_TRUE(ContextMenuHost::Instance().IsOpen()) << "control: the eligible twin opens the menu";
+    ContextMenuHost::Instance().Dismiss();
+    Frame(1.0);
+  }
+
+  std::string LastDrop() const { return ContextMenuHost::Instance().GetDoubleClickTrace().last_drop; }
+
   void RightClick(ui::Element* element) {
     const ui::Vector2i at = Centre(element);
     ASSERT_TRUE(ContextMenuHost::Instance().OnContextPointer(context_, at.x, at.y));
@@ -296,8 +310,31 @@ TEST_F(ContextMenuDoubleClickTest, ATouchDoubleTapOnAFocusedEmptyFieldOpensThePh
   EXPECT_TRUE(system_.keyboard_up);
 }
 
+TEST_F(ContextMenuDoubleClickTest, ADoubleTapOnAnUnfocusedEmptyFieldKeepsTheFocusThroughTheMenuAndPaste) {
+  Host().SetCompactLayout(true);
+  ASSERT_NE(context_->GetFocusElement(), draft_);
+  TouchDoubleTap(draft_); // its first tap gives the field the focus
+  ASSERT_TRUE(Host().IsOpen());
+  EXPECT_EQ(MenuLabels(), (std::vector<std::string>{Tr("common.paste"), Tr("common.select"), Tr("common.select_all")}));
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+  for (int i = 0; i < 3; ++i) {
+    Frame();
+  }
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+  ui::Element* paste = MenuItem(Tr("common.paste"));
+  ASSERT_NE(paste, nullptr);
+  TouchTap(paste);
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_EQ(ValueOf(draft_), "pasted words");
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+  EXPECT_TRUE(system_.keyboard_up);
+}
+
 // 3
 TEST_F(ContextMenuDoubleClickTest, ADoubleClickOnAFieldWithTextSelectsAWordAndOpensNoMenu) {
+  ExpectTwinOpensThenSettle(draft_);
   ui::Element* filled = El("filled");
   MouseDoubleClick(filled);
   EXPECT_FALSE(Host().IsOpen());
@@ -313,6 +350,7 @@ TEST_F(ContextMenuDoubleClickTest, ADoubleClickOnAFieldWithTextSelectsAWordAndOp
 }
 
 TEST_F(ContextMenuDoubleClickTest, ADoubleClickOnAFieldHoldingOnlyASpaceOpensNoMenu) {
+  ExpectTwinOpensThenSettle(El("plain"));
   MouseDoubleClick(El("space"));
   EXPECT_FALSE(Host().IsOpen());
   EXPECT_FALSE(Host().HasPendingDoubleClick());
@@ -358,6 +396,7 @@ TEST_F(ContextMenuDoubleClickTest, AFieldFilledBeforeTheReleaseOpensNoMenu) {
   MouseRelease();
   EXPECT_FALSE(Host().IsOpen());
   EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "field no longer empty or no longer eligible");
 }
 
 TEST_F(ContextMenuDoubleClickTest, AFieldRemovedBeforeTheReleaseOpensNoMenuAndDoesNotCrash) {
@@ -371,6 +410,7 @@ TEST_F(ContextMenuDoubleClickTest, AFieldRemovedBeforeTheReleaseOpensNoMenuAndDo
   MouseRelease();
   EXPECT_FALSE(Host().IsOpen());
   EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "field gone");
 }
 
 // 6
@@ -386,6 +426,7 @@ TEST_F(ContextMenuDoubleClickTest, AMenuOpenedDuringTheGestureGetsNoSecondMenuOn
   ASSERT_TRUE(Host().IsOpen());
   MouseRelease();
   EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "another menu is up");
   EXPECT_LE(LayerCount(), 1);
   if (ui::Element* layer = Layer()) {
     EXPECT_FALSE(layer->IsClassSet("context-menu-layer--bar")) << "the text menu opened over the other one";
@@ -403,6 +444,74 @@ TEST_F(ContextMenuDoubleClickTest, ALayerThatCoversTheFieldBeforeTheReleaseGetsN
   MouseRelease();
   EXPECT_FALSE(Host().IsOpen());
   EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "field covered by another layer") << "dropped for another reason than the cover";
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+}
+
+TEST_F(ContextMenuDoubleClickTest, AFocusMovedOffTheFieldBeforeTheReleaseOpensNoMenu) {
+  MouseFirstClick(draft_);
+  MouseSecondPress();
+  ASSERT_TRUE(Host().HasPendingDoubleClick());
+  ASSERT_TRUE(El("plain")->Focus());
+  MouseRelease();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "focus moved off the field");
+}
+
+TEST_F(ContextMenuDoubleClickTest, ARequestWithNoReleaseWithinASecondIsDroppedAndALateReleaseOpensNothing) {
+  MouseFirstClick(draft_);
+  MouseSecondPress();
+  ASSERT_TRUE(Host().HasPendingDoubleClick());
+  Frame(0.9);
+  EXPECT_TRUE(Host().HasPendingDoubleClick()) << "still within the second";
+  Frame(0.2);
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "no release in time");
+  MouseRelease();
+  EXPECT_FALSE(Host().IsOpen());
+}
+
+TEST_F(ContextMenuDoubleClickTest, ASecondaryButtonReleaseDoesNotEndTheDoubleClickPress) {
+  MouseFirstClick(draft_);
+  MouseSecondPress();
+  ASSERT_TRUE(Host().HasPendingDoubleClick());
+  context_->ProcessMouseButtonDown(1, 0);
+  context_->ProcessMouseButtonUp(1, 0);
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen()) << "the primary button is still down";
+  EXPECT_TRUE(Host().HasPendingDoubleClick());
+  MouseRelease();
+  EXPECT_TRUE(Host().IsOpen());
+}
+
+TEST_F(ContextMenuDoubleClickTest, InstallingTwiceStillHearsOneDoubleClickAndOpensOneMenu) {
+  Host().Install(context_);
+  Host().Install(context_);
+  const int seen = Host().GetDoubleClickTrace().seen;
+  MouseDoubleClick(draft_);
+  EXPECT_EQ(Host().GetDoubleClickTrace().seen, seen + 1);
+  ASSERT_TRUE(Host().IsOpen());
+  EXPECT_EQ(LayerCount(), 1);
+  EXPECT_EQ(g_collects, 1) << "one menu built";
+}
+
+TEST_F(ContextMenuDoubleClickTest, AThirdClickRightAfterTheDoubleClickOpensNoSecondMenu) {
+  MouseDoubleClick(draft_);
+  ASSERT_TRUE(Host().IsOpen());
+  const int seen = Host().GetDoubleClickTrace().seen;
+  // The third press, still inside the double-click window and on the same spot.
+  context_->ProcessMouseButtonDown(0, 0);
+  context_->ProcessMouseButtonUp(0, 0);
+  Frame();
+  Frame();
+  EXPECT_EQ(Host().GetDoubleClickTrace().seen, seen) << "a third click is no double click";
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_LE(LayerCount(), 1);
+  // It lands on the menu's scrim (the row sits clear of the field), which closes the menu like any tap outside it.
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
 }
 
 // 7
@@ -500,6 +609,7 @@ TEST_F(ContextMenuDoubleClickTest, SelectsOwnDoubleClickIsIgnoredEvenWithAClickC
 
 // 9
 TEST_F(ContextMenuDoubleClickTest, APasswordFieldGetsNoDoubleClickMenuButKeepsItsRightClickMenu) {
+  ExpectTwinOpensThenSettle(El("plain"));
   ui::Element* pin = El("pin");
   MouseDoubleClick(pin);
   EXPECT_FALSE(Host().IsOpen());
@@ -512,6 +622,7 @@ TEST_F(ContextMenuDoubleClickTest, APasswordFieldGetsNoDoubleClickMenuButKeepsIt
 
 // 10
 TEST_F(ContextMenuDoubleClickTest, ADisabledOrReadOnlyFieldGetsNoDoubleClickMenu) {
+  ExpectTwinOpensThenSettle(El("plain"));
   MouseDoubleClick(El("disabled"));
   EXPECT_FALSE(Host().IsOpen());
   EXPECT_FALSE(Host().HasPendingDoubleClick());
@@ -520,8 +631,16 @@ TEST_F(ContextMenuDoubleClickTest, ADisabledOrReadOnlyFieldGetsNoDoubleClickMenu
   EXPECT_FALSE(Host().HasPendingDoubleClick());
 }
 
+TEST_F(ContextMenuDoubleClickTest, ANonTextInputTypeGetsNoDoubleClickMenu) {
+  ExpectTwinOpensThenSettle(El("plain"));
+  MouseDoubleClick(El("check"));
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
 // 11
 TEST_F(ContextMenuDoubleClickTest, AComposingFieldGetsNoDoubleClickMenu) {
+  ExpectTwinOpensThenSettle(draft_); // the same field, not composing
   MouseFirstClick(draft_);
   draft_->SetPseudoClass("composing", true);
   MouseSecondPress();

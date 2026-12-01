@@ -1165,6 +1165,7 @@ void ContextMenuHost::OnDoubleClick(ui::Event& event) {
   ui::Element* editor = FindTextEditor(target);
   const bool touch = context_ && context_->HasActiveTouch();
   const bool opens = click_count == 2 && !selecting_word_ && DoubleClickOpensMenu(editor);
+  ++double_click_trace_.seen;
   MenuLog().debug << "dblclick target=" << Describe(target) << " click_count=" << click_count << " touch=" << touch
                   << " selecting_word=" << selecting_word_ << " opens_menu=" << opens;
   if (!opens) {
@@ -1178,9 +1179,14 @@ void ContextMenuHost::OnDoubleClick(ui::Event& event) {
   pending.touch = touch;
   pending.since = NowSeconds();
   pending_double_click_ = std::move(pending);
+  double_click_trace_.last_drop.clear();
 }
 
-void ContextMenuHost::DoubleClickReleaseListener::ProcessEvent(ui::Event& /*event*/) {
+void ContextMenuHost::DoubleClickReleaseListener::ProcessEvent(ui::Event& event) {
+  // The engine sends a Mouseup for every button, each with its index in "button": only the primary's ends the press.
+  if (event.GetParameter<int>("button", -1) != 0) {
+    return;
+  }
   auto& pending = Instance().pending_double_click_;
   if (pending && !pending->touch) {
     pending->released = true;
@@ -1194,7 +1200,8 @@ void ContextMenuHost::OpenPendingDoubleClick() {
     if (NowSeconds() - pending.since <= kDoubleClickReleaseWaitS) {
       return; // the press is still down: wait
     }
-    MenuLog().debug << "dblclick menu dropped: no release within " << kDoubleClickReleaseWaitS << "s";
+    double_click_trace_.last_drop = "no release in time";
+    MenuLog().debug << "dblclick menu dropped: " << double_click_trace_.last_drop;
     pending_double_click_.reset();
     return;
   }
@@ -1215,6 +1222,7 @@ void ContextMenuHost::OpenPendingDoubleClick() {
     drop = "field covered by another layer";
   }
   if (drop) {
+    double_click_trace_.last_drop = drop;
     MenuLog().debug << "dblclick menu dropped: " << drop;
     return;
   }
@@ -1223,10 +1231,8 @@ void ContextMenuHost::OpenPendingDoubleClick() {
   show.target = editor;
   show.context = context_;
   show.touch = request.touch;
+  // No focus hold as after a long press: the press is over, and a press on the menu leaves the focus where it is.
   ShowAt(show);
-  if (request.touch) {
-    HoldTypingFocus(editor); // as after a long press
-  }
   MenuLog().debug << "dblclick menu opened: touch=" << request.touch << " field=" << Describe(editor)
                   << " open=" << IsOpen();
 }
