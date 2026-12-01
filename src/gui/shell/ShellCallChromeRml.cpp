@@ -65,9 +65,10 @@ void AppendRosterCards(std::ostringstream& out, const char* rows, const char* ca
          "data-class-avatar-tone-6=\"p.avatar_tone == 6\" "
          "data-class-avatar-tone-7=\"p.avatar_tone == 7\">"
          "<p class=\"avatar-letter\">{{p.avatar_letter}}</p></div>";
-  out << "<img class=\"shell-call-peer-avatar-image\" data-if=\"p.has_avatar && "
-         "((p.is_local && !call_in_progress_local_preview) || (!p.is_local && !p.has_remote_video))\" "
-         "data-attr-src=\"p.avatar_src\"/>";
+  // A photo sits in a round clip frame: the engine does not round an <img>.
+  out << "<div class=\"shell-call-peer-avatar shell-call-peer-avatar--photo\" data-if=\"p.has_avatar && "
+         "((p.is_local && !call_in_progress_local_preview) || (!p.is_local && !p.has_remote_video))\">"
+         "<img class=\"shell-call-peer-avatar-image\" data-attr-src=\"p.avatar_src\"/></div>";
   out << "<p class=\"text-sm shell-call-peer-name\">{{p.name}}</p>";
   out << "<p class=\"text-xs shell-call-peer-stall\" data-if=\"p.guest\">" << Tr("call.guest.label") << "</p>";
   out << "<p class=\"text-xs shell-call-peer-stall\" "
@@ -165,7 +166,9 @@ void AppendAvatar(std::ostringstream& out, const char* size_class, const bool gr
     return;
   }
   if (has_photo) {
-    out << "<img class=\"call-phone-avatar " << size_class << "\" src=\"" << Plain(photo) << "\"/>";
+    // A round clip frame with a plain <img> in it: the engine does not round an <img> itself.
+    out << "<div class=\"call-phone-avatar call-phone-avatar--photo " << size_class
+        << "\"><img class=\"call-phone-avatar-image\" src=\"" << Plain(photo) << "\"/></div>";
     return;
   }
   out << "<div class=\"call-phone-avatar avatar-tone-" << (tone & 7) << " " << size_class << "\">"
@@ -458,8 +461,8 @@ void AppendPhoneTiles(std::ostringstream& out, const char* rows, const char* ext
     out << " data-class-avatar-tone-" << tone << "=\"p.avatar_tone == " << tone << "\"";
   }
   out << "><p class=\"avatar-letter\">{{p.avatar_letter}}</p></div>";
-  out << "<img class=\"call-phone-avatar call-phone-avatar--tile\" data-if=\"p.has_avatar && " << no_video
-      << "\" data-attr-src=\"p.avatar_src\"/>";
+  out << "<div class=\"call-phone-avatar call-phone-avatar--photo call-phone-avatar--tile\" data-if=\"p.has_avatar && "
+      << no_video << "\"><img class=\"call-phone-avatar-image\" data-attr-src=\"p.avatar_src\"/></div>";
   out << "<p class=\"call-phone-tile-note\" "
          "data-if=\"!p.is_local && p.video_enabled && !p.has_remote_video && !p.reconnecting\">"
          "{{call_in_progress_remote_placeholder}}</p>";
@@ -498,8 +501,9 @@ std::string CallRingPhoneRml(const ShellState& state) {
   out << "<div class=\"call-phone-story call-phone-story--ring\" data-if=\"!call_ring_group\">";
   out << "<div class=\"call-phone-pair\">";
   // Us, on the left: our photo, else the letter (before the unlock there is no profile: "You", a neutral tone).
-  out << "<img class=\"call-phone-avatar call-phone-avatar--pair\" data-if=\"call_ring_self_has_avatar\" "
-         "data-attr-src=\"call_ring_self_avatar_src\"/>";
+  out << "<div class=\"call-phone-avatar call-phone-avatar--photo call-phone-avatar--pair\" "
+         "data-if=\"call_ring_self_has_avatar\"><img class=\"call-phone-avatar-image\" "
+         "data-attr-src=\"call_ring_self_avatar_src\"/></div>";
   out << "<div class=\"call-phone-avatar call-phone-avatar--pair\" data-if=\"!call_ring_self_has_avatar\"";
   for (int tone = 0; tone < 8; ++tone) {
     out << " data-class-avatar-tone-" << tone << "=\"call_ring_self_avatar_tone == " << tone << "\"";
@@ -511,9 +515,9 @@ std::string CallRingPhoneRml(const ShellState& state) {
   out << "<div class=\"call-phone-avatar call-phone-avatar--unknown avatar-tone-0 call-phone-avatar--pair\" "
          "data-if=\"call_ring_awaiting_invite || call_ring_caller_unknown\"><svg "
          "src=\"../icons/v2/unknown-caller.svg\" width=\"76\" height=\"76\"></svg></div>";
-  out << "<img class=\"call-phone-avatar call-phone-avatar--pair\" "
-         "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && call_ring_has_avatar\" "
-         "data-attr-src=\"call_ring_avatar_src\"/>";
+  out << "<div class=\"call-phone-avatar call-phone-avatar--photo call-phone-avatar--pair\" "
+         "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && call_ring_has_avatar\">"
+         "<img class=\"call-phone-avatar-image\" data-attr-src=\"call_ring_avatar_src\"/></div>";
   out << "<div class=\"call-phone-avatar call-phone-avatar--pair\" "
          "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && !call_ring_has_avatar\"";
   for (int tone = 0; tone < 8; ++tone) {
@@ -1038,7 +1042,14 @@ std::string CallInProgressRml(const ShellState& state) {
       AppendRosterCards(out, "call_in_progress_roster", "", "data-event-click=\"call_spotlight(p.stream_id)\"", "fit");
       // 1:1 / empty roster: still show a single presence card from title/peer.
       out << "<div class=\"shell-call-peer-card\" data-if=\"call_in_progress_participant_count == 0\">";
-      out << "<div class=\"shell-call-peer-avatar\"></div>";
+      if (call.peer_has_avatar) {
+        out << "<div class=\"shell-call-peer-avatar shell-call-peer-avatar--photo\"><img "
+               "class=\"shell-call-peer-avatar-image\" src=\""
+            << Plain(call.peer_avatar_src.c_str()) << "\"/></div>";
+      } else {
+        out << "<div class=\"shell-call-peer-avatar avatar-tone-" << (call.peer_avatar_tone & 7) << "\">"
+            << "<p class=\"avatar-letter\">" << Plain(call.peer_avatar_letter.c_str()) << "</p></div>";
+      }
       out << "<p class=\"text-sm shell-call-peer-name\">{{call_in_progress_peer_label}}</p>";
       out << "</div>";
       out << "</div>";

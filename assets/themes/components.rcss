@@ -6247,12 +6247,15 @@ call-video-tile {
   font-size: 22dp;
 }
 
+/* A photo avatar: the frame (.shell-call-peer-avatar, sized and rounded like the letter one) clips the <img>, which
+   the engine does not round itself. */
+.shell-call-peer-avatar--photo {
+  overflow: hidden;
+}
+
 .shell-call-peer-avatar-image {
-  width: 56dp;
-  height: 56dp;
-  border-radius: 28dp;
-  margin: 0 auto 10dp auto;
-  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .shell-call-peer-tile {
@@ -6306,8 +6309,7 @@ call-video-tile {
   margin: 0 0 8dp 0;
 }
 
-.shell-call-peer-card--spotlit .shell-call-peer-avatar,
-.shell-call-peer-card--spotlit .shell-call-peer-avatar-image {
+.shell-call-peer-card--spotlit .shell-call-peer-avatar {
   width: 96dp;
   height: 96dp;
   border-radius: 48dp;
@@ -6336,8 +6338,7 @@ call-video-tile {
   margin: 0 0 4dp 0;
 }
 
-.shell-call-peer-card--strip .shell-call-peer-avatar,
-.shell-call-peer-card--strip .shell-call-peer-avatar-image {
+.shell-call-peer-card--strip .shell-call-peer-avatar {
   width: 40dp;
   height: 40dp;
   border-radius: 20dp;
@@ -6714,8 +6715,15 @@ call-video-tile {
   border-radius: 60dp;
 }
 
-.call-phone-avatar--unknown {
+.call-phone-avatar--unknown,
+.call-phone-avatar--photo {
   overflow: hidden;
+}
+
+/* A photo avatar: the frame (.call-phone-avatar + a size class) clips the <img>, which the engine does not round. */
+.call-phone-avatar-image {
+  width: 100%;
+  height: 100%;
 }
 
 .call-phone-avatar--big .avatar-letter {
@@ -7344,10 +7352,8 @@ call-video-tile {
 .call-phone-tile--on-hold call-video-tile,
 .call-phone-tile--reconnecting .call-phone-avatar,
 .shell-call-peer-card--on-hold .shell-call-peer-avatar,
-.shell-call-peer-card--on-hold .shell-call-peer-avatar-image,
 .shell-call-peer-card--on-hold call-video-tile,
-.shell-call-peer-card--reconnecting .shell-call-peer-avatar,
-.shell-call-peer-card--reconnecting .shell-call-peer-avatar-image {
+.shell-call-peer-card--reconnecting .shell-call-peer-avatar {
   opacity: 0.45;
 }
 

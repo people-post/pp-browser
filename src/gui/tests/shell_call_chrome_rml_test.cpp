@@ -90,6 +90,11 @@ TEST(ShellCallChromeRmlTest, TheRingAvatarIsASilhouetteWhileAwaitingThenPhotoOrL
   EXPECT_TRUE(Has(rml, "icons/v2/unknown-caller.svg"));
   EXPECT_TRUE(Has(rml, "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && call_ring_has_avatar\""));
   EXPECT_TRUE(Has(rml, "data-attr-src=\"call_ring_avatar_src\""));
+  EXPECT_TRUE(Has(rml,
+                  "<div class=\"call-phone-avatar call-phone-avatar--photo call-phone-avatar--pair\" "
+                  "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && call_ring_has_avatar\">"
+                  "<img class=\"call-phone-avatar-image\""))
+      << "a photo sits in a round clip frame";
   EXPECT_TRUE(Has(rml, "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && !call_ring_has_avatar\""));
   EXPECT_TRUE(Has(rml, "data-class-avatar-tone-7=\"call_ring_avatar_tone == 7\""));
   EXPECT_TRUE(Has(rml, "{{call_ring_avatar_letter}}"));
