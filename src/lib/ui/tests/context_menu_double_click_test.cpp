@@ -200,11 +200,38 @@ protected:
     context_->ProcessTouchEnd(finger, 0);
   }
 
+  /** One finger tap at a point, a frame while it is down and one after it lifts. */
+  void TapAt(ui::Vector2i at) {
+    const ui::TouchList finger{ui::Touch{1, {static_cast<float>(at.x), static_cast<float>(at.y)}}};
+    context_->ProcessTouchStart(finger, 0);
+    Frame();
+    context_->ProcessTouchEnd(finger, 0);
+    Frame();
+  }
+
+  /** Two taps on `field`, 40 dp apart (far past the engine's 3 dp double-click distance), then a frame. */
+  void TapTwiceApart(ui::Element* field) {
+    const ui::Vector2i centre = Centre(field);
+    TapAt({centre.x - 20, centre.y});
+    TapAt({centre.x + 20, centre.y});
+    Frame();
+  }
+
+  const ContextMenuHost::DoubleClickTrace& Trace() const { return ContextMenuHost::Instance().GetDoubleClickTrace(); }
+
   /** A negative test's control: the same double click on an eligible twin opens the menu, so the feature is there.
    * Then the menu goes and the double-click window passes. */
   void ExpectTwinOpensThenSettle(ui::Element* twin) {
     MouseDoubleClick(twin);
     EXPECT_TRUE(ContextMenuHost::Instance().IsOpen()) << "control: the eligible twin opens the menu";
+    ContextMenuHost::Instance().Dismiss();
+    Frame(1.0);
+  }
+
+  /** The touch control: two taps 40 dp apart on an eligible twin open the menu; then it goes and the window passes. */
+  void ExpectTwinTapsOpenThenSettle(ui::Element* twin) {
+    TapTwiceApart(twin);
+    EXPECT_TRUE(ContextMenuHost::Instance().IsOpen()) << "control: taps on the eligible twin open the menu";
     ContextMenuHost::Instance().Dismiss();
     Frame(1.0);
   }
@@ -665,6 +692,220 @@ TEST_F(ContextMenuDoubleClickTest, TheAskAiFieldsDoubleClickMenuMatchesItsRightC
   RightClick(field);
   ASSERT_TRUE(Host().IsOpen());
   EXPECT_EQ(MenuLabels(), by_double_click);
+}
+
+// Touch double tap matched by field (iPhone / iPad 2026-12-01: "the menu only comes out now and then"): the engine wants
+// the second touch within 3 dp of the first, and a first tap that brings the keyboard up moves the field.
+
+// T1
+TEST_F(ContextMenuDoubleClickTest, TwoTapsFarApartOnTheSameFocusedEmptyFieldOpenThePhoneMenuOnce) {
+  PhoneTyping(draft_);
+  const int opened = Trace().opened;
+  TapTwiceApart(draft_);
+  ASSERT_TRUE(Host().IsOpen());
+  EXPECT_EQ(MenuLabels(), (std::vector<std::string>{Tr("common.paste"), Tr("common.select"), Tr("common.select_all")}));
+  EXPECT_EQ(Trace().last_via, "taps");
+  for (int i = 0; i < 3; ++i) {
+    Frame();
+  }
+  EXPECT_EQ(Trace().opened, opened + 1);
+  EXPECT_EQ(LayerCount(), 1);
+}
+
+// T2
+TEST_F(ContextMenuDoubleClickTest, TheFieldMovedByTheKeyboardBetweenTheTapsStillOpensTheMenu) {
+  Host().SetCompactLayout(true);
+  ASSERT_NE(context_->GetFocusElement(), draft_);
+  TapAt(Centre(draft_));
+  ASSERT_EQ(context_->GetFocusElement(), draft_) << "the first tap focuses the field";
+  // The keyboard came up and lifted the composer: the field moved far from the first tap (to a free spot here).
+  draft_->SetProperty("top", "680px");
+  document_->UpdateDocument();
+  TapAt(Centre(draft_));
+  Frame();
+  ASSERT_TRUE(Host().IsOpen());
+  EXPECT_EQ(Trace().last_via, "taps");
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+}
+
+// T3
+TEST_F(ContextMenuDoubleClickTest, ASecondTapAfterTheDoubleClickTimeOpensNothing) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  Frame(0.6);
+  TapAt({centre.x + 20, centre.y});
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+// T4
+TEST_F(ContextMenuDoubleClickTest, TwoTapsOnTheSameSpotOpenOneMenuThroughTheEngineOnly) {
+  PhoneTyping(draft_);
+  const int opened = Trace().opened;
+  TouchDoubleTap(draft_); // within 3 dp: the engine's own dblclick fires too
+  ASSERT_TRUE(Host().IsOpen());
+  for (int i = 0; i < 3; ++i) {
+    Frame();
+  }
+  EXPECT_EQ(Trace().opened, opened + 1) << "one opened line";
+  EXPECT_EQ(Trace().last_via, "engine");
+  EXPECT_EQ(LayerCount(), 1);
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+// T5
+TEST_F(ContextMenuDoubleClickTest, TapsOnTwoDifferentFieldsOpenNothing) {
+  PhoneTyping(draft_);
+  TapAt(Centre(draft_));
+  TapAt(Centre(El("ask-ai-input")));
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+TEST_F(ContextMenuDoubleClickTest, ATapOnTheFieldThenElsewhereOpensNothing) {
+  PhoneTyping(draft_);
+  TapAt(Centre(draft_));
+  TapAt(Centre(El("msg")));
+  TapAt(Centre(draft_)); // the press elsewhere broke the pair
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+// T6
+TEST_F(ContextMenuDoubleClickTest, TapsOnAFieldWithTextOpenNoMenuAndAnEngineDoubleTapStillSelectsAWord) {
+  ExpectTwinTapsOpenThenSettle(draft_);
+  ui::Element* filled = El("filled");
+  TapTwiceApart(filled);
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  Frame(1.0);
+  TouchDoubleTap(filled);
+  EXPECT_FALSE(Host().IsOpen());
+  int start = 0;
+  int end = 0;
+  ui::String selected;
+  auto* textarea = ui_dynamic_cast<ui::ElementFormControlTextArea*>(filled);
+  ASSERT_NE(textarea, nullptr);
+  textarea->GetSelection(&start, &end, &selected);
+  EXPECT_FALSE(selected.empty()) << "the engine's double tap selected a word as before";
+  EXPECT_EQ(ValueOf(filled), "hello world");
+}
+
+// T7
+TEST_F(ContextMenuDoubleClickTest, TapsOnPasswordDisabledReadOnlyNonTextOrComposingFieldsOpenNothing) {
+  ExpectTwinTapsOpenThenSettle(El("plain"));
+  for (const char* id : {"pin", "disabled", "readonly", "check"}) {
+    TapTwiceApart(El(id));
+    EXPECT_FALSE(Host().IsOpen()) << id;
+    EXPECT_FALSE(Host().HasPendingDoubleClick()) << id;
+    Host().Dismiss();
+    Frame(1.0);
+  }
+  ExpectTwinTapsOpenThenSettle(draft_); // the same field, not composing
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  draft_->SetPseudoClass("composing", true);
+  TapAt({centre.x + 20, centre.y});
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+// T8
+TEST_F(ContextMenuDoubleClickTest, ATapThenAScrollStartingOnTheFieldOpensNothing) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt(centre);
+  const ui::TouchList down{ui::Touch{1, {static_cast<float>(centre.x), static_cast<float>(centre.y)}}};
+  const ui::TouchList moved{ui::Touch{1, {static_cast<float>(centre.x), static_cast<float>(centre.y + 15)}}};
+  context_->ProcessTouchStart(down, 0);
+  Frame();
+  context_->ProcessTouchMove(moved, 0);
+  Frame();
+  context_->ProcessTouchEnd(moved, 0);
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "second touch was no tap") << "the engine's dblclick fired on the scroll's press";
+}
+
+// T9
+TEST_F(ContextMenuDoubleClickTest, ALongPressOnTheEmptyFieldOpensItsMenuAndArmsNoDoubleTap) {
+  PhoneTyping(draft_);
+  const int taps = Trace().taps;
+  const int opened = Trace().opened;
+  const ui::TouchList finger = Finger(draft_);
+  context_->ProcessTouchStart(finger, 0);
+  Frame();
+  Frame(0.6);
+  context_->ProcessTouchEnd(finger, 0);
+  ASSERT_TRUE(Host().IsOpen()) << "the long-press menu";
+  EXPECT_EQ(MenuLabels(), (std::vector<std::string>{Tr("common.paste"), Tr("common.select"), Tr("common.select_all")}));
+  EXPECT_EQ(Trace().taps, taps) << "a long press is no tap";
+  EXPECT_EQ(Trace().opened, opened) << "opened by the long press, not the double-click path";
+  Host().Dismiss();
+  TapAt(Centre(draft_));
+  Frame();
+  EXPECT_FALSE(Host().IsOpen()) << "one tap after the long press is no double tap";
+  EXPECT_EQ(Trace().taps, taps + 1);
+}
+
+// T10
+TEST_F(ContextMenuDoubleClickTest, ThreeQuickTapsOpenOneMenuThatTheThirdTapCloses) {
+  PhoneTyping(draft_);
+  const int opened = Trace().opened;
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  TapAt({centre.x + 20, centre.y});
+  ASSERT_TRUE(Host().IsOpen());
+  TapAt(centre); // lands on the menu's scrim
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_EQ(Trace().opened, opened + 1) << "no second menu";
+  EXPECT_EQ(LayerCount(), 0);
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+}
+
+// T11
+TEST_F(ContextMenuDoubleClickTest, TwoMouseClicksFarApartOnTheSameEmptyFieldOpenNoMenu) {
+  const ui::Vector2i centre = Centre(draft_);
+  context_->ProcessMouseMove(centre.x - 20, centre.y, 0);
+  context_->ProcessMouseButtonDown(0, 0);
+  context_->ProcessMouseButtonUp(0, 0);
+  Frame();
+  context_->ProcessMouseMove(centre.x + 20, centre.y, 0);
+  context_->ProcessMouseButtonDown(0, 0);
+  context_->ProcessMouseButtonUp(0, 0);
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen()) << "the mouse still needs the engine's double click";
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+// T12
+TEST_F(ContextMenuDoubleClickTest, FocusStaysOnTheFieldAfterTheDoubleTapMenuAndPaste) {
+  Host().SetCompactLayout(true);
+  TapTwiceApart(draft_); // the first tap focuses the field
+  ASSERT_TRUE(Host().IsOpen());
+  EXPECT_EQ(Trace().last_via, "taps");
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+  ui::Element* paste = MenuItem(Tr("common.paste"));
+  ASSERT_NE(paste, nullptr);
+  TouchTap(paste);
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_EQ(ValueOf(draft_), "pasted words");
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+  EXPECT_TRUE(system_.keyboard_up);
 }
 
 // 13: a long press on an item without a menu puts up the release guard (the document's Mousedown / Mouseup / Click

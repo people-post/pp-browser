@@ -269,6 +269,13 @@ double ToSeconds(const std::chrono::steady_clock::duration d) {
 
 /// A double click whose press is not released within this long opens nothing.
 constexpr double kDoubleClickReleaseWaitS = 1.0;
+// The engine's own touch rules (ui/dom/Context.cpp, not exported), for the double tap matched by field.
+/// DOUBLE_CLICK_TIME: the second tap's press at most this long after the first's.
+constexpr double kDoubleTapTimeS = 0.5;
+/// TOUCH_SCROLL_SLOP: a finger that moved further than this between press and release scrolled; it did not tap.
+constexpr float kTapSlopDp = 10.f;
+/// TOUCH_LONG_PRESS_TIME: a press held this long is a long press (its own menu), not a tap.
+constexpr double kTapMaxS = 0.5;
 
 logging::Logger& MenuLog() {
   static logging::Logger log = logging::getLogger("ContextMenuHost");
@@ -315,16 +322,22 @@ void ContextMenuHost::ListenForDoubleClicks(ui::Context* context) {
   pending_double_click_.reset();
   if (ui::Element* root = double_click_root_.get()) {
     root->RemoveEventListener(ui::EventId::Dblclick, this, true);
-    root->RemoveEventListener(ui::EventId::Mouseup, &double_click_release_listener_, true);
+    root->RemoveEventListener(ui::EventId::Mousedown, &double_click_gesture_listener_, true);
+    root->RemoveEventListener(ui::EventId::Mouseup, &double_click_gesture_listener_, true);
+    root->RemoveEventListener(ui::EventId::Click, &double_click_gesture_listener_, true);
   }
   double_click_root_ = nullptr;
+  tap_down_.reset();
+  last_tap_.reset();
   ui::Element* root = context ? context->GetRootElement() : nullptr;
   if (!root) {
     return;
   }
   // On the root, every document's parent: documents loaded after Install() are covered too.
   root->AddEventListener(ui::EventId::Dblclick, this, true);
-  root->AddEventListener(ui::EventId::Mouseup, &double_click_release_listener_, true);
+  root->AddEventListener(ui::EventId::Mousedown, &double_click_gesture_listener_, true);
+  root->AddEventListener(ui::EventId::Mouseup, &double_click_gesture_listener_, true);
+  root->AddEventListener(ui::EventId::Click, &double_click_gesture_listener_, true);
   double_click_root_ = root->GetObserverPtr();
 }
 
@@ -1182,15 +1195,99 @@ void ContextMenuHost::OnDoubleClick(ui::Event& event) {
   double_click_trace_.last_drop.clear();
 }
 
-void ContextMenuHost::DoubleClickReleaseListener::ProcessEvent(ui::Event& event) {
-  // The engine sends a Mouseup for every button, each with its index in "button": only the primary's ends the press.
+void ContextMenuHost::DoubleClickGestureListener::ProcessEvent(ui::Event& event) {
+  ContextMenuHost& host = Instance();
+  switch (event.GetId()) {
+    case ui::EventId::Mousedown:
+      host.OnTapDown(event);
+      break;
+    case ui::EventId::Click:
+      host.OnTapClick(event);
+      break;
+    case ui::EventId::Mouseup: {
+      // The engine sends a Mouseup for every button, each with its index in "button": only the primary's ends the press.
+      if (event.GetParameter<int>("button", -1) != 0) {
+        return;
+      }
+      auto& pending = host.pending_double_click_;
+      if (pending && !pending->touch) {
+        pending->released = true;
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void ContextMenuHost::OnTapDown(ui::Event& event) {
   if (event.GetParameter<int>("button", -1) != 0) {
     return;
   }
-  auto& pending = Instance().pending_double_click_;
-  if (pending && !pending->touch) {
-    pending->released = true;
+  tap_down_.reset();
+  // A finger's press: the engine adds the touch before it presses (ProcessTouchStart). A mouse press ends any double
+  // tap; the mouse has the engine's own dblclick.
+  if (!context_ || !context_->HasActiveTouch()) {
+    last_tap_.reset();
+    return;
   }
+  ui::Element* editor = FindTextEditor(event.GetTargetElement());
+  if (!DoubleClickOpensMenu(editor)) {
+    last_tap_.reset(); // a press anywhere else breaks the pair
+    return;
+  }
+  tap_down_ = TapDown{editor->GetObserverPtr(),
+                      NowSeconds(),
+                      {event.GetParameter<int>("mouse_x", 0), event.GetParameter<int>("mouse_y", 0)}};
+}
+
+void ContextMenuHost::OnTapClick(ui::Event& event) {
+  if (!tap_down_) {
+    return;
+  }
+  const TapDown down = std::move(*tap_down_);
+  tap_down_.reset();
+  ui::Element* editor = down.editor.get();
+  // By the click the touch is gone already (ProcessTouchEnd ends it before the release), so the press decided it was a
+  // finger. A tap: released on the same field, before the long-press time, not moved past the scroll slop (a scroll
+  // or a long press can still end in a click).
+  const ui::Vector2i at{event.GetParameter<int>("mouse_x", 0), event.GetParameter<int>("mouse_y", 0)};
+  const float slop = kTapSlopDp * (context_ ? context_->GetDensityIndependentPixelRatio() : 1.f);
+  const float dx = static_cast<float>(at.x - down.position.x);
+  const float dy = static_cast<float>(at.y - down.position.y);
+  const bool tap = editor && FindTextEditor(event.GetTargetElement()) == editor && NowSeconds() - down.at < kTapMaxS &&
+                   dx * dx + dy * dy <= slop * slop;
+  if (!tap) {
+    last_tap_.reset();
+    return;
+  }
+  ++double_click_trace_.taps;
+  if (pending_double_click_ && pending_double_click_->touch && pending_double_click_->editor.get() == editor) {
+    pending_double_click_->tap_confirmed = true; // the engine's dblclick for this touch: it was a tap
+  }
+  const bool second = last_tap_ && last_tap_->editor.get() == editor && down.at - last_tap_->down_at < kDoubleTapTimeS;
+  if (!second) {
+    last_tap_ = Tap{editor->GetObserverPtr(), down.at};
+    return;
+  }
+  last_tap_.reset();
+  MenuLog().debug << "double tap target=" << Describe(editor)
+                  << " engine_request=" << pending_double_click_.has_value();
+  if (pending_double_click_) {
+    return; // the taps were close enough for the engine's own dblclick: that request stands, one menu
+  }
+  if (!DoubleClickOpensMenu(editor)) {
+    return;
+  }
+  PendingDoubleClick pending;
+  pending.editor = editor->GetObserverPtr();
+  pending.position = at;
+  pending.touch = true;
+  pending.via_taps = true;
+  pending.tap_confirmed = true;
+  pending.since = NowSeconds();
+  pending_double_click_ = std::move(pending);
+  double_click_trace_.last_drop.clear();
 }
 
 void ContextMenuHost::OpenPendingDoubleClick() {
@@ -1201,7 +1298,8 @@ void ContextMenuHost::OpenPendingDoubleClick() {
       return; // the press is still down: wait
     }
     double_click_trace_.last_drop = "no release in time";
-    MenuLog().debug << "dblclick menu dropped: " << double_click_trace_.last_drop;
+    MenuLog().info << "dblclick menu dropped: " << double_click_trace_.last_drop << " touch=" << pending.touch
+                   << " via=" << (pending.via_taps ? "taps" : "engine");
     pending_double_click_.reset();
     return;
   }
@@ -1213,6 +1311,8 @@ void ContextMenuHost::OpenPendingDoubleClick() {
     drop = "field gone";
   } else if (!DoubleClickOpensMenu(editor)) {
     drop = "field no longer empty or no longer eligible";
+  } else if (request.touch && !request.tap_confirmed) {
+    drop = "second touch was no tap";
   } else if (IsOpen() || dismiss_pending_ || pending_show_) {
     drop = "another menu is up";
   } else if (context_->GetFocusElement() != editor) {
@@ -1223,7 +1323,8 @@ void ContextMenuHost::OpenPendingDoubleClick() {
   }
   if (drop) {
     double_click_trace_.last_drop = drop;
-    MenuLog().debug << "dblclick menu dropped: " << drop;
+    MenuLog().info << "dblclick menu dropped: " << drop << " touch=" << request.touch
+                   << " via=" << (request.via_taps ? "taps" : "engine");
     return;
   }
   ContextMenuRequest show;
@@ -1233,8 +1334,12 @@ void ContextMenuHost::OpenPendingDoubleClick() {
   show.touch = request.touch;
   // No focus hold as after a long press: the press is over, and a press on the menu leaves the focus where it is.
   ShowAt(show);
-  MenuLog().debug << "dblclick menu opened: touch=" << request.touch << " field=" << Describe(editor)
-                  << " open=" << IsOpen();
+  if (IsOpen()) {
+    ++double_click_trace_.opened;
+  }
+  double_click_trace_.last_via = request.via_taps ? "taps" : "engine";
+  MenuLog().info << "dblclick menu opened: touch=" << request.touch << " via=" << double_click_trace_.last_via
+                 << " field=" << Describe(editor) << " open=" << IsOpen();
 }
 
 bool ContextMenuHost::HandleDismiss() {
