@@ -5,6 +5,7 @@ Ordering and checkboxes only. **Status:** [CURRENT_STATE.md](CURRENT_STATE.md). 
 ```
 ar0 (docs) ── ar1 (hearing + invariants) ──┬── ar2 (fault matrix, gtest) ──┐
                                             └── ar3 (AudioSession split + emulator) ── ar4 (lab OS events) ── ar5 (random sequences)
+ar2 + ar3 ── ar7 (the call reconciles its devices, AR006; with B233 step 2)
 ar6 (device check list) runs alongside from ar1; promotion to docs/ at the end of each phase
 ```
 
@@ -70,6 +71,18 @@ ar2 and ar3 can run in parallel once ar1 is in. ar3 is the delicate phase (AR004
 - [ ] Nightly in the lab beside chaos / soak; a bounded in-process run in gtest
 
 **Exit:** a nightly run of N sequences, failures triaged into scenarios.
+
+## ar7 — The call reconciles its devices (AR006)
+
+Needs ar2's fault backend and ar3's emulator to test it; lands with B233 step 2 (it changes how devices are opened and configured).
+
+- [ ] Wanted vs observed per call (DESIGN § Device reconciliation): the mic's signal (exact-zero frames), the OS's route and session settings read back (iOS; Android through the host, with an `AudioDeviceCallback`)
+- [ ] The reconcile step on the call's tick and on every OS notice; paused during an interruption or a route change in flight
+- [ ] Repairs with backoff; Android counts a route done only when the OS reports it
+- [ ] The call screen's lines when a device stays wrong (I2); `device.reconcile` metric
+- [ ] Cases: every set-once finding (DESIGN § Findings) red before, green after, against I1 / I2
+
+**Exit:** each set-once finding is a green case; a device report says what was wanted, observed and repaired.
 
 ## ar6 — Device check list (alongside)
 
