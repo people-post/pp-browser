@@ -37,6 +37,69 @@ TEST(CallMediaAdaptationTest, PathPressureDropsVideo) {
   EXPECT_FALSE(d.publish_video_lo);
 }
 
+// #888: adaptation is re-judged every second, so a pause for path pressure needs the path steady before video comes
+// back; anything else applies at once.
+CallAdaptationDecision VideoOn() {
+  CallAdaptationInput in;
+  in.per_user_up_bps = 600'000;
+  in.camera_user_wants = true;
+  return CallMediaAdaptation::Evaluate(in);
+}
+
+CallAdaptationDecision PressureDrop() {
+  CallAdaptationInput in;
+  in.per_user_up_bps = 600'000;
+  in.camera_user_wants = true;
+  in.path_pressure = 0.9;
+  return CallMediaAdaptation::Evaluate(in);
+}
+
+CallAdaptationDecision CameraOff() {
+  CallAdaptationInput in;
+  in.per_user_up_bps = 600'000;
+  in.camera_user_wants = false;
+  return CallMediaAdaptation::Evaluate(in);
+}
+
+TEST(CallAdaptationSteadierTest, VideoComesOnAtOnceWhenNothingHeldItOff) {
+  CallAdaptationSteadier steadier;
+  EXPECT_FALSE(steadier.Step(CameraOff(), 0).video_fits);
+  EXPECT_TRUE(steadier.Step(VideoOn(), 1'000).video_fits) << "the camera turned on: no wait";
+}
+
+TEST(CallAdaptationSteadierTest, APauseForPressureHoldsUntilThePathHasBeenSteady) {
+  CallAdaptationSteadier steadier;
+  ASSERT_TRUE(steadier.Step(VideoOn(), 0).video_fits);
+  const CallAdaptationDecision dropped = steadier.Step(PressureDrop(), 1'000);
+  EXPECT_FALSE(dropped.video_fits) << "a drop applies at once";
+  EXPECT_EQ(dropped.reason, "path_pressure_drop_video");
+  const CallAdaptationDecision settling = steadier.Step(VideoOn(), 2'000);
+  EXPECT_FALSE(settling.video_fits);
+  EXPECT_FALSE(settling.publish_video_lo);
+  EXPECT_EQ(settling.target_video_lo_bps, 0);
+  EXPECT_EQ(settling.reason, "path_pressure_settling");
+  EXPECT_TRUE(settling.publish_audio) << "audio is not held";
+  EXPECT_FALSE(steadier.Step(VideoOn(), 2'000 + CallAdaptationSteadier::kSteadyMs - 1).video_fits);
+  EXPECT_TRUE(steadier.Step(VideoOn(), 2'000 + CallAdaptationSteadier::kSteadyMs).video_fits);
+}
+
+TEST(CallAdaptationSteadierTest, PressureBackAboveTheLineStartsTheWaitAgain) {
+  CallAdaptationSteadier steadier;
+  (void)steadier.Step(PressureDrop(), 0);
+  (void)steadier.Step(VideoOn(), 1'000);
+  (void)steadier.Step(PressureDrop(), 2'500); // a path near the line: not steady
+  EXPECT_FALSE(steadier.Step(VideoOn(), 3'000).video_fits);
+  EXPECT_FALSE(steadier.Step(VideoOn(), 3'000 + CallAdaptationSteadier::kSteadyMs - 1).video_fits);
+  EXPECT_TRUE(steadier.Step(VideoOn(), 3'000 + CallAdaptationSteadier::kSteadyMs).video_fits);
+}
+
+TEST(CallAdaptationSteadierTest, OffForAnotherReasonEndsTheHold) {
+  CallAdaptationSteadier steadier;
+  (void)steadier.Step(PressureDrop(), 0);
+  EXPECT_FALSE(steadier.Step(CameraOff(), 500).video_fits) << "the camera turned off";
+  EXPECT_TRUE(steadier.Step(VideoOn(), 600).video_fits) << "turned on again on a clear path: no wait";
+}
+
 TEST(CallMediaAdaptationTest, VideoHiOnlyWhenAllowed) {
   CallAdaptationInput in;
   in.per_user_up_bps = 3'000'000;

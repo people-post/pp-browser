@@ -41,6 +41,28 @@ struct CallAdaptationDecision {
   int64_t target_video_lo_bps = 0;
   int64_t target_video_hi_bps = 0;
   std::string reason;
+  /** The camera is wanted but the path's pressure is too high for video (reason path_pressure_drop_video). */
+  bool pressure_dropped_video = false;
+};
+
+/**
+ * A call re-judges its adaptation every second (the hop path's liveness tick), so a pause decided on a passing
+ * reading never sticks for the whole call (#888). A pause for path pressure holds until the pressure has stayed below
+ * kCallPressurePoor for kSteadyMs, so a path near the line does not turn video on and off every second; any other
+ * change (the camera, the budget, a pause for pressure) applies at once.
+ */
+class CallAdaptationSteadier {
+public:
+  static constexpr int64_t kSteadyMs = 3'000;
+
+  /** `next`: Evaluate's decision now. Returns the one to apply: `next`, or `next` with video still held off. */
+  CallAdaptationDecision Step(const CallAdaptationDecision& next, int64_t now_ms);
+
+private:
+  /** Video is off for path pressure and has not been steady below it for kSteadyMs yet. */
+  bool held_for_pressure_ = false;
+  /** When the path came back under the line while held (0: not yet). */
+  int64_t clear_since_ms_ = 0;
 };
 
 /**

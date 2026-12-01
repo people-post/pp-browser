@@ -32,6 +32,8 @@
 #include "feature/calls/tests/calls_on_owner.h"
 
 #include <gtest/gtest.h>
+
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
@@ -226,6 +228,9 @@ public:
   }
 
   void StartClientFrameReader() override { ++reader_starts; }
+  double PathPressure() const override { return path_pressure.load(); }
+  /** What PathPressure reports (the hop's drop pressure, V032). */
+  std::atomic<double> path_pressure{0.0};
 
   uint64_t AddClientTransportLostObserver(std::function<void(mesh::MediaRelayClientLoss)> observer) override {
     session_end_observers[next_observer_token] = std::move(observer);
@@ -1489,6 +1494,52 @@ TEST_F(CallHopPathTest, GuestReattachOnTransportLost) {
   EXPECT_GT(relay_->quote_calls, quotes_after_first);
   EXPECT_GT(relay_->reader_starts, 1);
   EXPECT_TRUE(topo_->IsSfuAttached());
+
+  AppRuntime::Shutdown();
+  AppRuntime::ShutdownUI();
+}
+
+// #888: the group path re-judges its adaptation on every liveness tick, not only at an attach, a quote or a camera
+// switch: a change of the path's pressure reaches the engine within a tick or two. (Before, a decision made at the
+// attach held until the next quote, so a passing reading at the attach could keep video off for the whole call.)
+TEST_F(CallHopPathTest, TheLivenessTickReappliesAdaptationWhenThePathChanges) {
+  AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
+  AppRuntime::InitializeUI();
+
+  const std::string call_id = "call:adaptation-tick";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:B";
+  relay_->started = true;
+  relay_->local_peer_id = "12D3KooWLocalGuest";
+  const std::string hop = "12D3KooWCmqCKgBL47m25WzUgiAPayf3GqKiRosmPvAqp2MQUFYR";
+  dial_->endpoints[hop] = "/ip4/1.2.3.4/tcp/443/p2p/" + hop;
+  CallHopPath::MediaRelayDeps deps;
+  deps.relay = relay_.get();
+  deps.dial = dial_.get();
+  deps.prefer_local_as_hop = false;
+  SetRelayDeps(std::move(deps));
+
+  CallSfuAttachDetail attach;
+  attach.call_id = call_id;
+  attach.hop_peer_id = hop;
+  attach.hop_multiaddr = dial_->endpoints[hop];
+  ASSERT_TRUE(AttachToHop(call_id, attach));
+  ASSERT_TRUE(topo_->IsSfuAttached());
+  AppRuntime::RunUIAndOwnerTasks();
+  const int64_t clear_bps = media_->HealthSnapshot().opus_target_bps;
+  ASSERT_GT(clear_bps, 0) << "the attach applied the adaptation";
+  const int quotes = relay_->quote_calls;
+
+  relay_->path_pressure = 0.95; // the hop starts dropping: nothing else happens (no quote, no attach, no camera)
+  bool lowered = false;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!lowered && std::chrono::steady_clock::now() < deadline) {
+    AppRuntime::RunUIAndOwnerTasks();
+    lowered = media_->HealthSnapshot().opus_target_bps < clear_bps;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_TRUE(lowered) << "the pressure never reached the engine without a quote";
+  EXPECT_EQ(relay_->quote_calls, quotes) << "it came from the tick, not from a new quote";
 
   AppRuntime::Shutdown();
   AppRuntime::ShutdownUI();

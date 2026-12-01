@@ -391,7 +391,18 @@ void CallHopPath::RefreshAdaptation(const std::string& call_id, bool camera_user
   }
   in.path_pressure = pressure;
   engine_->NoteUplinkBudget(sfu_.last_quote_a_up_bps);
-  engine_->ApplyTargets(CallMediaAdaptation::ToMediaTargets(CallMediaAdaptation::Evaluate(in)));
+  const CallAdaptationDecision decision =
+      adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), util::NowUnixMs());
+  // Logged when it changes, with what it was judged on: a call whose video stopped says why (#888).
+  const std::string logged =
+      std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
+  if (logged != adaptation_logged_) {
+    adaptation_logged_ = logged;
+    log().info << "adaptation " << logged << " camera=" << camera_user_wants << " video_allowed=" << video_allowed
+               << " muted=" << in.muted << " pressure=" << pressure << " up_bps=" << in.per_user_up_bps
+               << " call_id=" << call_id;
+  }
+  engine_->ApplyTargets(CallMediaAdaptation::ToMediaTargets(decision));
 }
 
 CallHopHealth CallHopPath::HopHealth() const {
@@ -471,6 +482,9 @@ void CallHopPath::OnLivenessTick() {
   const ParticipantLivenessSample sample = LivenessSample();
   const ParticipantLivenessStep step = liveness_.Step(sample);
   ScheduleLivenessTick();
+  // Re-judged every tick, not only at an attach, a quote or a camera switch: a pause decided on a passing reading
+  // (the path's pressure while the call moved to the hop) would otherwise hold for the rest of the call (#888).
+  RefreshAdaptation(call_id_);
   for (const std::string& identity : step.left) {
     OnParticipantGone(call_id_, identity); // out of the call some other way (a roster, a removal): their stream goes
   }

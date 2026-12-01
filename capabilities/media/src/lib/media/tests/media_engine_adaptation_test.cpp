@@ -1,5 +1,7 @@
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaDeviceArbiter.h"
+#include "common/Logger.h"
+#include "common/Metrics.h"
 
 #include <gtest/gtest.h>
 
@@ -157,6 +159,78 @@ TEST(MediaEngineAdaptationTest, EachSelfViewFrameIsAnnouncedAndIsASentFrame) {
   EXPECT_GE(previews + 1, sent) << "every sent frame is shown";
   engine.Stop();
   (void)engine.WaitForRetiredSessions(3s);
+}
+
+/** `video.tx` metric lines (the Metrics channel keeps its handlers: one capture for the whole binary). */
+struct VideoTxCapture : logging::Handler {
+  void emit(logging::Level, const std::string&, const std::string& message) override {
+    if (message.find("event=video.tx ") != std::string::npos) {
+      std::lock_guard lock(mutex);
+      lines.push_back(message);
+    }
+  }
+  std::vector<std::string> Take() {
+    std::lock_guard lock(mutex);
+    return std::exchange(lines, {});
+  }
+  std::mutex mutex;
+  std::vector<std::string> lines;
+};
+
+VideoTxCapture& VideoTxLines() {
+  static const std::shared_ptr<VideoTxCapture> capture = [] {
+    auto made = std::make_shared<VideoTxCapture>();
+    MetricsLog().addHandler(made);
+    return made;
+  }();
+  return *capture;
+}
+
+int64_t Field(const std::string& line, const std::string& key) {
+  const std::string needle = " " + key + "=";
+  const size_t at = line.find(needle);
+  return at == std::string::npos ? -1 : std::stoll(line.substr(at + needle.size()));
+}
+
+// #888: the sending side says what its video did as the session stops (`video.tx`), so a stream nobody received is
+// told apart from one never sent: the frames and keyframes sent, and those adaptation held back.
+TEST(MediaEngineAdaptationTest, TheVideoSendIsReportedAsTheSessionStops) {
+  (void)VideoTxLines().Take();
+  EncodeLog encodes;
+  MediaDeviceArbiter devices(std::make_unique<FrameBackend>());
+  MediaEngine engine(devices);
+  engine.SetVideoCodecFactoryForTest(
+      [&encodes]() -> std::unique_ptr<IVideoCodec> { return std::make_unique<RecordingCodec>(encodes); });
+  auto started = engine.StartDuplex("video-tx-call", [](const MediaEngine::MediaPacket&) {});
+  ASSERT_TRUE(started) << (started ? "" : started.error().message);
+  ASSERT_TRUE(engine.SetCameraEnabled(true, 0));
+  ASSERT_TRUE(WaitFor([&] { return encodes.Count() >= 3; })) << "the camera never sent video";
+
+  MediaTargets weak;
+  weak.send_video = false;
+  engine.ApplyTargets(weak);
+  ASSERT_TRUE(WaitFor([&] { return engine.HealthSnapshot().tx_video_held >= 2; })) << "nothing was held back";
+  engine.Stop();
+  (void)engine.WaitForRetiredSessions(3s);
+
+  const std::vector<std::string> lines = VideoTxLines().Take();
+  ASSERT_EQ(lines.size(), 1u) << "one line for the session";
+  EXPECT_EQ(Field(lines[0], "frames"), static_cast<int64_t>(encodes.Count())) << lines[0];
+  EXPECT_GE(Field(lines[0], "keyframes"), 1) << lines[0];
+  EXPECT_GE(Field(lines[0], "held"), 2) << lines[0];
+  EXPECT_EQ(Field(lines[0], "unsent"), 0) << lines[0];
+}
+
+// A session that never had a camera frame to send says nothing of video.
+TEST(MediaEngineAdaptationTest, AVoiceSessionHasNoVideoSendLine) {
+  (void)VideoTxLines().Take();
+  MediaDeviceArbiter devices(std::make_unique<FrameBackend>());
+  MediaEngine engine(devices);
+  auto started = engine.StartDuplex("voice-call", [](const MediaEngine::MediaPacket&) {});
+  ASSERT_TRUE(started) << (started ? "" : started.error().message);
+  engine.Stop();
+  (void)engine.WaitForRetiredSessions(3s);
+  EXPECT_TRUE(VideoTxLines().Take().empty());
 }
 
 } // namespace
