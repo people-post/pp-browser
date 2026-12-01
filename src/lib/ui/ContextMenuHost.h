@@ -131,6 +131,19 @@ public:
 
   void OnLongPress(ui::Vector2i position, ui::Element* target);
   bool OnContextPointer(ui::Context* context, int x, int y);
+  /// A double click on an empty text field waits for its release to open the edit menu (tests and the log read this).
+  bool HasPendingDoubleClick() const { return pending_double_click_.has_value(); }
+  /// What the double-click path did so far: double clicks heard (real or not), touch taps on an eligible field, menus
+  /// opened and by which path ("engine" = the engine's dblclick, "taps" = two taps on the same field), and why the last
+  /// request was dropped ("" once a new one is taken). Tests read it; the log says the same.
+  struct DoubleClickTrace {
+    int seen = 0;
+    int taps = 0;
+    int opened = 0;
+    std::string last_via;
+    std::string last_drop;
+  };
+  const DoubleClickTrace& GetDoubleClickTrace() const { return double_click_trace_; }
 
 private:
   /** Bar: the text menu of an input field, one horizontal row placed clear of the field. */
@@ -167,6 +180,23 @@ private:
   /// A long press on an item that has no menu: the lift is no tap (no click, no focus move). Ended in Update().
   void SwallowEmptyLongPressRelease(ui::Element* target);
   void ReleaseGuardEnd();
+  /// A double click opens the edit menu only on a text field that is empty by its own value, not a password field,
+  /// not disabled or read-only and not composing (IME); every other field keeps only long press / right-click.
+  bool DoubleClickOpensMenu(ui::Element* editor) const;
+  /// A real double click (click_count 2) on such a field: remembered, opened from Update() after the release.
+  void OnDoubleClick(ui::Event& event);
+  /// Update(): opens the remembered double click's menu once its press is released, or drops it.
+  void OpenPendingDoubleClick();
+  /// Touch double tap by field, not by point: the engine wants the second touch within 3 dp of the first, which a
+  /// fingertip rarely meets, and a first tap that brings the keyboard up moves the field. A press: is it a finger on an
+  /// eligible field?
+  void OnTapDown(ui::Event& event);
+  /// The press's release (whatever element it lands on): a tap when short and not moved past the scroll slop on the
+  /// screen; two such taps on one field within the double-click time ask for the menu like a double click.
+  void OnTapRelease(ui::Event& event);
+  /// A double tap given up before it became a request: the trace's last_drop and one INFO line.
+  void IgnoreTap(const char* reason);
+  void ListenForDoubleClicks(ui::Context* context);
 
   ui::Context* context_ = nullptr;
   ui::Context* menu_context_ = nullptr;
@@ -243,6 +273,56 @@ private:
   std::function<bool(ui::Element* editor)> paste_interceptor_;
   std::vector<ContextMenuAction> active_actions_;
   std::vector<std::function<std::vector<ContextMenuAction>(const ContextMenuRequest&)>> providers_;
+  /// A double click on an empty text field (DoubleClickOpensMenu), opened from Update() once the press is released.
+  struct PendingDoubleClick {
+    ui::ObserverPtr<ui::Element> editor;
+    ui::Vector2i position;
+    bool touch = false;
+    /// Mouse only: the primary button's release came (DoubleClickGestureListener). A touch is released once no finger
+    /// is down.
+    bool released = false;
+    double since = 0.0;
+    /// Asked for by two taps on the field (OnTapClick) rather than the engine's dblclick.
+    bool via_taps = false;
+    /// Touch: the second touch ended as a tap on the field (not a scroll or a long press). A touch request opens only then.
+    bool tap_confirmed = false;
+  };
+  std::optional<PendingDoubleClick> pending_double_click_;
+  /// Open-time cover check: a mouse request hit-tests its click's point; a touch request the field's centre where it is
+  /// now (it may have slid with the keyboard since the tap). True when that point reaches the field.
+  bool HitTestReachesField(ui::Element* editor, const PendingDoubleClick& request) const;
+  DoubleClickTrace double_click_trace_;
+  /// Set while the menu's Select sends its own double click (SelectWordInEditor): that one never opens a menu.
+  bool selecting_word_ = false;
+  /// A finger press on an eligible field, waiting for its click (OnTapDown / OnTapClick).
+  struct TapDown {
+    ui::ObserverPtr<ui::Element> editor;
+    double at = 0.0;
+    ui::Vector2i position;
+    /// The second press of a pair (same field as the last tap, within the double-click time).
+    bool second = false;
+  };
+  std::optional<TapDown> tap_down_;
+  /// The last tap on an eligible field: the first half of a double tap.
+  struct Tap {
+    ui::ObserverPtr<ui::Element> editor;
+    double down_at = 0.0;
+  };
+  std::optional<Tap> last_tap_;
+  /// Hears presses, releases and clicks for the double-click path (the mouse's release of a pending double click, and
+  /// the taps of a double tap). An object of its own, not the host: the empty-long-press release guard adds and removes
+  /// the host's own Mousedown / Mouseup / Click listeners and returns early from ProcessEvent on them.
+  class DoubleClickGestureListener : public ui::EventListener {
+  public:
+    explicit DoubleClickGestureListener(ContextMenuHost* host) : host_(host) {}
+    void ProcessEvent(ui::Event& event) override;
+
+  private:
+    ContextMenuHost* host_;
+  };
+  DoubleClickGestureListener double_click_gesture_listener_{this};
+  /// The context's root element the double-click listeners are on (every document's parent).
+  ui::ObserverPtr<ui::Element> double_click_root_;
 };
 
 } // namespace pbr
