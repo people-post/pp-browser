@@ -908,6 +908,157 @@ TEST_F(ContextMenuDoubleClickTest, FocusStaysOnTheFieldAfterTheDoubleTapMenuAndP
   EXPECT_TRUE(system_.keyboard_up);
 }
 
+// The field slides while the keyboard rises (review of 32b29d4c0): the second tap often comes mid-slide.
+
+/** A finger press at `at`, with a frame while it is down; ReleaseAt lifts it (no frame after). */
+static ui::TouchList FingerAt(ui::Vector2i at) {
+  return ui::TouchList{ui::Touch{1, {static_cast<float>(at.x), static_cast<float>(at.y)}}};
+}
+
+// R-a
+TEST_F(ContextMenuDoubleClickTest, TheFieldMovingBetweenTheSecondPressAndReleaseIsStillATap) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  const ui::Vector2i second{centre.x + 20, centre.y};
+  context_->ProcessTouchStart(FingerAt(second), 0);
+  Frame();
+  draft_->SetProperty("top", "680px"); // slid away under the still finger
+  document_->UpdateDocument();
+  context_->ProcessTouchEnd(FingerAt(second), 0); // the release lands on the body now
+  Frame();
+  Frame();
+  ASSERT_TRUE(Host().IsOpen()) << Trace().last_drop;
+  EXPECT_EQ(Trace().last_via, "taps");
+  EXPECT_EQ(context_->GetFocusElement(), draft_);
+}
+
+// R-b
+TEST_F(ContextMenuDoubleClickTest, ATouchRequestChecksTheFieldWhereItIsNowNotTheTapPoint) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  draft_->SetProperty("top", "680px"); // still sliding when the menu would open
+  document_->UpdateDocument();
+  Frame();
+  ASSERT_TRUE(Host().IsOpen()) << Trace().last_drop;
+  EXPECT_NE(Trace().last_drop, "field covered by another layer");
+}
+
+TEST_F(ContextMenuDoubleClickTest, ALayerOverTheFieldsCurrentBoxStillDropsATouchRequest) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  draft_->SetProperty("top", "680px");
+  ui::ElementPtr modal = document_->CreateElement("div");
+  modal->SetAttribute("id", "modal");
+  document_->AppendChild(std::move(modal));
+  document_->UpdateDocument();
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_EQ(LastDrop(), "field covered by another layer");
+}
+
+// R-c
+TEST_F(ContextMenuDoubleClickTest, ComposingAtTheSecondPressButClearedBeforeTheOpenStillOpens) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  draft_->SetPseudoClass("composing", true); // the IME marks the field right after the focus
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  draft_->SetPseudoClass("composing", false);
+  Frame();
+  ASSERT_TRUE(Host().IsOpen()) << Trace().last_drop;
+  EXPECT_EQ(Trace().last_via, "taps");
+}
+
+TEST_F(ContextMenuDoubleClickTest, ComposingStillSetAtTheOpenDropsTheRequestWithItsReason) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  draft_->SetPseudoClass("composing", true);
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "field no longer empty or no longer eligible");
+}
+
+TEST_F(ContextMenuDoubleClickTest, DisabledAtTheSecondPressButClearedBeforeTheOpenStillOpens) {
+  ui::Element* plain = El("plain");
+  Host().SetCompactLayout(true);
+  const ui::Vector2i centre = Centre(plain);
+  TapAt({centre.x - 20, centre.y}); // focuses the field
+  ASSERT_EQ(context_->GetFocusElement(), plain);
+  plain->SetAttribute("disabled", "");
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  plain->RemoveAttribute("disabled");
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+// R-d
+TEST_F(ContextMenuDoubleClickTest, APressWhoseReleaseNeverCameExpiresAndAFreshDoubleTapWorks) {
+  PhoneTyping(draft_);
+  const ui::TouchList finger = Finger(draft_);
+  context_->ProcessTouchStart(finger, 0);
+  Frame();
+  Frame(0.6);                           // past the tap time: the press is no tap any more
+  context_->ProcessTouchCancel(finger); // the engine's cancel: a bare release
+  Frame(1.0);
+  EXPECT_FALSE(Host().IsOpen());
+  TapTwiceApart(draft_);
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+TEST_F(ContextMenuDoubleClickTest, ASecondPressHeldPastTheTapTimeIsIgnoredWithItsReason) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  Frame(0.6);
+  EXPECT_EQ(LastDrop(), "second touch held too long (long press)") << "expired in Update() while still down";
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  Frame();
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+}
+
+// R-e
+TEST_F(ContextMenuDoubleClickTest, ASecondTouchThatTravelsPastTheSlopIsNoTapAndSaysSo) {
+  PhoneTyping(draft_);
+  const int opened = Trace().opened;
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  const ui::Vector2i press{centre.x + 20, centre.y};
+  const ui::Vector2i release{centre.x + 20, centre.y + 15};
+  context_->ProcessTouchStart(FingerAt(press), 0);
+  Frame();
+  context_->ProcessTouchMove(FingerAt(release), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt(release), 0);
+  Frame();
+  Frame();
+  // A drag of the caret opens the engine's own edit menu on the lift (the long-press callback, as before this work);
+  // the double-tap path opens nothing.
+  EXPECT_EQ(Trace().opened, opened);
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(LastDrop(), "second touch moved past the slop (scroll)");
+}
+
 // 13: a long press on an item without a menu puts up the release guard (the document's Mousedown / Mouseup / Click
 // listened by the host itself); it must not stand in the double click's way.
 class ContextMenuDoubleClickGuardTest : public ContextMenuDoubleClickTest {

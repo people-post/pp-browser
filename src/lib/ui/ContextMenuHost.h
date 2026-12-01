@@ -191,9 +191,11 @@ private:
   /// fingertip rarely meets, and a first tap that brings the keyboard up moves the field. A press: is it a finger on an
   /// eligible field?
   void OnTapDown(ui::Event& event);
-  /// The press's click: a tap (short, not moved past the scroll slop) on the same field; two such taps on one field
-  /// within the double-click time ask for the menu like a double click.
-  void OnTapClick(ui::Event& event);
+  /// The press's release (whatever element it lands on): a tap when short and not moved past the scroll slop on the
+  /// screen; two such taps on one field within the double-click time ask for the menu like a double click.
+  void OnTapRelease(ui::Event& event);
+  /// A double tap given up before it became a request: the trace's last_drop and one INFO line.
+  void IgnoreTap(const char* reason);
   void ListenForDoubleClicks(ui::Context* context);
 
   ui::Context* context_ = nullptr;
@@ -286,6 +288,9 @@ private:
     bool tap_confirmed = false;
   };
   std::optional<PendingDoubleClick> pending_double_click_;
+  /// Open-time cover check: a mouse request hit-tests its click's point; a touch request the field's centre where it is
+  /// now (it may have slid with the keyboard since the tap). True when that point reaches the field.
+  bool HitTestReachesField(ui::Element* editor, const PendingDoubleClick& request) const;
   DoubleClickTrace double_click_trace_;
   /// Set while the menu's Select sends its own double click (SelectWordInEditor): that one never opens a menu.
   bool selecting_word_ = false;
@@ -294,6 +299,8 @@ private:
     ui::ObserverPtr<ui::Element> editor;
     double at = 0.0;
     ui::Vector2i position;
+    /// The second press of a pair (same field as the last tap, within the double-click time).
+    bool second = false;
   };
   std::optional<TapDown> tap_down_;
   /// The last tap on an eligible field: the first half of a double tap.
@@ -307,9 +314,13 @@ private:
   /// the host's own Mousedown / Mouseup / Click listeners and returns early from ProcessEvent on them.
   class DoubleClickGestureListener : public ui::EventListener {
   public:
+    explicit DoubleClickGestureListener(ContextMenuHost* host) : host_(host) {}
     void ProcessEvent(ui::Event& event) override;
+
+  private:
+    ContextMenuHost* host_;
   };
-  DoubleClickGestureListener double_click_gesture_listener_;
+  DoubleClickGestureListener double_click_gesture_listener_{this};
   /// The context's root element the double-click listeners are on (every document's parent).
   ui::ObserverPtr<ui::Element> double_click_root_;
 };

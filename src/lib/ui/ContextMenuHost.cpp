@@ -324,7 +324,6 @@ void ContextMenuHost::ListenForDoubleClicks(ui::Context* context) {
     root->RemoveEventListener(ui::EventId::Dblclick, this, true);
     root->RemoveEventListener(ui::EventId::Mousedown, &double_click_gesture_listener_, true);
     root->RemoveEventListener(ui::EventId::Mouseup, &double_click_gesture_listener_, true);
-    root->RemoveEventListener(ui::EventId::Click, &double_click_gesture_listener_, true);
   }
   double_click_root_ = nullptr;
   tap_down_.reset();
@@ -337,7 +336,6 @@ void ContextMenuHost::ListenForDoubleClicks(ui::Context* context) {
   root->AddEventListener(ui::EventId::Dblclick, this, true);
   root->AddEventListener(ui::EventId::Mousedown, &double_click_gesture_listener_, true);
   root->AddEventListener(ui::EventId::Mouseup, &double_click_gesture_listener_, true);
-  root->AddEventListener(ui::EventId::Click, &double_click_gesture_listener_, true);
   double_click_root_ = root->GetObserverPtr();
 }
 
@@ -1146,6 +1144,14 @@ void ContextMenuHost::Update() {
   if (const auto again = std::exchange(reopen_request_, std::nullopt)) {
     ShowAt(*again);
   }
+  // A finger press whose release never came (the engine dropped the touch): it is no tap any more.
+  if (tap_down_ && NowSeconds() - tap_down_->at >= kTapMaxS) {
+    if (tap_down_->second) {
+      last_tap_.reset();
+      IgnoreTap("second touch held too long (long press)");
+    }
+    tap_down_.reset();
+  }
   if (pending_double_click_) {
     OpenPendingDoubleClick();
   }
@@ -1196,20 +1202,20 @@ void ContextMenuHost::OnDoubleClick(ui::Event& event) {
 }
 
 void ContextMenuHost::DoubleClickGestureListener::ProcessEvent(ui::Event& event) {
-  ContextMenuHost& host = Instance();
+  if (!host_) {
+    return;
+  }
+  // The engine sends a Mousedown / Mouseup for every button, each with its index in "button": only the primary counts.
+  if (event.GetParameter<int>("button", -1) != 0) {
+    return;
+  }
   switch (event.GetId()) {
     case ui::EventId::Mousedown:
-      host.OnTapDown(event);
-      break;
-    case ui::EventId::Click:
-      host.OnTapClick(event);
+      host_->OnTapDown(event);
       break;
     case ui::EventId::Mouseup: {
-      // The engine sends a Mouseup for every button, each with its index in "button": only the primary's ends the press.
-      if (event.GetParameter<int>("button", -1) != 0) {
-        return;
-      }
-      auto& pending = host.pending_double_click_;
+      host_->OnTapRelease(event);
+      auto& pending = host_->pending_double_click_;
       if (pending && !pending->touch) {
         pending->released = true;
       }
@@ -1220,54 +1226,92 @@ void ContextMenuHost::DoubleClickGestureListener::ProcessEvent(ui::Event& event)
   }
 }
 
+void ContextMenuHost::IgnoreTap(const char* reason) {
+  double_click_trace_.last_drop = reason;
+  MenuLog().info << "dblclick tap ignored: " << reason;
+}
+
 void ContextMenuHost::OnTapDown(ui::Event& event) {
-  if (event.GetParameter<int>("button", -1) != 0) {
-    return;
-  }
   tap_down_.reset();
   // A finger's press: the engine adds the touch before it presses (ProcessTouchStart). A mouse press ends any double
   // tap; the mouse has the engine's own dblclick.
   if (!context_ || !context_->HasActiveTouch()) {
-    last_tap_.reset();
+    if (last_tap_) {
+      last_tap_.reset();
+      IgnoreTap("a mouse press broke the pair");
+    }
     return;
   }
+  const double now = NowSeconds();
+  const ui::Vector2i at{event.GetParameter<int>("mouse_x", 0), event.GetParameter<int>("mouse_y", 0)};
   ui::Element* editor = FindTextEditor(event.GetTargetElement());
-  if (!DoubleClickOpensMenu(editor)) {
-    last_tap_.reset(); // a press anywhere else breaks the pair
+  if (last_tap_) {
+    ui::Element* first = last_tap_->editor.get();
+    if (editor && editor == first && now - last_tap_->down_at < kDoubleTapTimeS) {
+      // The second press of a pair, taken whatever the field's state just now (the IME may set :composing right after
+      // the focus, a binding may flip disabled): whether it may open is decided when the menu would open.
+      tap_down_ = TapDown{editor->GetObserverPtr(), now, at, /*second=*/true};
+      return;
+    }
+    last_tap_.reset();
+    if (!editor) {
+      MenuLog().debug << "double tap pair ended: press outside a field";
+    } else if (editor != first) {
+      IgnoreTap(first ? "second tap on another field" : "first tap's field gone");
+    } else {
+      IgnoreTap("second tap too late");
+    }
+  }
+  if (!editor) {
     return;
   }
-  tap_down_ = TapDown{editor->GetObserverPtr(),
-                      NowSeconds(),
-                      {event.GetParameter<int>("mouse_x", 0), event.GetParameter<int>("mouse_y", 0)}};
+  // A first tap counts only on a field that may open the menu now (an empty one): a tap on a field with text is
+  // every ordinary tap, and arms nothing.
+  if (!DoubleClickOpensMenu(editor)) {
+    MenuLog().debug << "tap on " << Describe(editor) << " arms no double tap (field not eligible)";
+    return;
+  }
+  tap_down_ = TapDown{editor->GetObserverPtr(), now, at, /*second=*/false};
 }
 
-void ContextMenuHost::OnTapClick(ui::Event& event) {
+void ContextMenuHost::OnTapRelease(ui::Event& event) {
   if (!tap_down_) {
     return;
   }
   const TapDown down = std::move(*tap_down_);
   tap_down_.reset();
   ui::Element* editor = down.editor.get();
-  // By the click the touch is gone already (ProcessTouchEnd ends it before the release), so the press decided it was a
-  // finger. A tap: released on the same field, before the long-press time, not moved past the scroll slop (a scroll
-  // or a long press can still end in a click).
+  // Decided from the press, not from where the release lands: while the keyboard rises the field slides under a still
+  // finger, and the release (and its click, if any) can resolve to another element. A tap: the field still there, the
+  // release within the long-press time, the finger moved no further than the scroll slop on the screen.
   const ui::Vector2i at{event.GetParameter<int>("mouse_x", 0), event.GetParameter<int>("mouse_y", 0)};
   const float slop = kTapSlopDp * (context_ ? context_->GetDensityIndependentPixelRatio() : 1.f);
   const float dx = static_cast<float>(at.x - down.position.x);
   const float dy = static_cast<float>(at.y - down.position.y);
-  const bool tap = editor && FindTextEditor(event.GetTargetElement()) == editor && NowSeconds() - down.at < kTapMaxS &&
-                   dx * dx + dy * dy <= slop * slop;
-  if (!tap) {
+  const char* not_tap = nullptr;
+  if (!editor || !editor->GetOwnerDocument()) {
+    not_tap = "field gone before the second release";
+  } else if (NowSeconds() - down.at >= kTapMaxS) {
+    not_tap = "second touch held too long (long press)";
+  } else if (dx * dx + dy * dy > slop * slop) {
+    not_tap = "second touch moved past the slop (scroll)";
+  }
+  if (not_tap) {
     last_tap_.reset();
+    if (down.second) {
+      IgnoreTap(not_tap); // an engine request for this touch stays unconfirmed: dropped as "second touch was no tap"
+    } else {
+      MenuLog().debug << "touch on " << Describe(editor) << " was no tap";
+    }
     return;
   }
   ++double_click_trace_.taps;
   if (pending_double_click_ && pending_double_click_->touch && pending_double_click_->editor.get() == editor) {
     pending_double_click_->tap_confirmed = true; // the engine's dblclick for this touch: it was a tap
   }
-  const bool second = last_tap_ && last_tap_->editor.get() == editor && down.at - last_tap_->down_at < kDoubleTapTimeS;
-  if (!second) {
+  if (!down.second) {
     last_tap_ = Tap{editor->GetObserverPtr(), down.at};
+    MenuLog().debug << "first tap on " << Describe(editor);
     return;
   }
   last_tap_.reset();
@@ -1275,9 +1319,6 @@ void ContextMenuHost::OnTapClick(ui::Event& event) {
                   << " engine_request=" << pending_double_click_.has_value();
   if (pending_double_click_) {
     return; // the taps were close enough for the engine's own dblclick: that request stands, one menu
-  }
-  if (!DoubleClickOpensMenu(editor)) {
-    return;
   }
   PendingDoubleClick pending;
   pending.editor = editor->GetObserverPtr();
@@ -1317,8 +1358,7 @@ void ContextMenuHost::OpenPendingDoubleClick() {
     drop = "another menu is up";
   } else if (context_->GetFocusElement() != editor) {
     drop = "focus moved off the field";
-  } else if (FindTextEditor(context_->GetElementAtPoint(
-                 {static_cast<float>(request.position.x), static_cast<float>(request.position.y)})) != editor) {
+  } else if (!HitTestReachesField(editor, request)) {
     drop = "field covered by another layer";
   }
   if (drop) {
@@ -1340,6 +1380,18 @@ void ContextMenuHost::OpenPendingDoubleClick() {
   double_click_trace_.last_via = request.via_taps ? "taps" : "engine";
   MenuLog().info << "dblclick menu opened: touch=" << request.touch << " via=" << double_click_trace_.last_via
                  << " field=" << Describe(editor) << " open=" << IsOpen();
+}
+
+bool ContextMenuHost::HitTestReachesField(ui::Element* editor, const PendingDoubleClick& request) const {
+  ui::Vector2f point(static_cast<float>(request.position.x), static_cast<float>(request.position.y));
+  if (request.touch) {
+    // Not the tap's point: the field may still be sliding up with the keyboard, and the touch menu (a row by the field,
+    // or the sheet) does not need the point. The field's own centre, where it is now.
+    const ui::Vector2f offset = editor->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = editor->GetBox().GetSize(ui::BoxArea::Border);
+    point = {offset.x + size.x * 0.5f, offset.y + size.y * 0.5f};
+  }
+  return FindTextEditor(context_->GetElementAtPoint(point)) == editor;
 }
 
 bool ContextMenuHost::HandleDismiss() {
