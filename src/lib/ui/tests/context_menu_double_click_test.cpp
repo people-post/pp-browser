@@ -121,6 +121,7 @@ protected:
     host.SetAnchorResolver(nullptr);
     host.SetTextMenuOverride(nullptr);
     host.SetCompactLayout(false);
+    host.SetBottomInsetDp(0);
     host.Install(nullptr);
     if (context_) {
       ui::RemoveContext("context-menu-double-click-test");
@@ -234,6 +235,17 @@ protected:
     EXPECT_TRUE(ContextMenuHost::Instance().IsOpen()) << "control: taps on the eligible twin open the menu";
     ContextMenuHost::Instance().Dismiss();
     Frame(1.0);
+  }
+
+  /** An empty textarea from 300px down, 1000px tall, last in the document (over the fixture's other fields). */
+  ui::Element* AppendTallField() {
+    ui::ElementPtr field = document_->CreateElement("textarea");
+    field->SetAttribute("id", "tall");
+    field->SetProperty("top", "300px");
+    field->SetProperty("height", "1000px");
+    ui::Element* tall = document_->AppendChild(std::move(field));
+    document_->UpdateDocument();
+    return tall;
   }
 
   std::string LastDrop() const { return ContextMenuHost::Instance().GetDoubleClickTrace().last_drop; }
@@ -1057,6 +1069,133 @@ TEST_F(ContextMenuDoubleClickTest, ASecondTouchThatTravelsPastTheSlopIsNoTapAndS
   EXPECT_EQ(Trace().opened, opened);
   EXPECT_FALSE(Host().HasPendingDoubleClick());
   EXPECT_EQ(LastDrop(), "second touch moved past the slop (scroll)");
+}
+
+// /code-review of f65c6185d.
+
+// 1: the visible part of a tall field
+TEST_F(ContextMenuDoubleClickTest, ATallFieldRunningOffTheWindowOpensFromItsVisiblePart) {
+  ui::Element* tall = AppendTallField(); // its centre is at the window's bottom edge
+  PhoneTyping(tall);
+  TapAt({130, 350});
+  TapAt({170, 350});
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+TEST_F(ContextMenuDoubleClickTest, ATallFieldRunningUnderTheKeyboardOpensFromItsVisiblePart) {
+  ui::Element* tall = AppendTallField(); // its centre at 800px
+  // What lies under the keyboard's inset (bottom chrome): over the field's centre.
+  ui::ElementPtr bar = document_->CreateElement("div");
+  bar->SetProperty("position", "fixed");
+  bar->SetProperty("left", "0px");
+  bar->SetProperty("right", "0px");
+  bar->SetProperty("top", "500px");
+  bar->SetProperty("bottom", "0px");
+  document_->AppendChild(std::move(bar));
+  document_->UpdateDocument();
+  PhoneTyping(tall);
+  Host().SetBottomInsetDp(300); // the keyboard's top at 500px
+  TapAt({130, 350});
+  TapAt({170, 350});
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+TEST_F(ContextMenuDoubleClickTest, ATallFieldClippedByItsBoxOpensFromItsVisiblePart) {
+  // A box showing 300..500px of a 1000px field (a scrolled pane): the field's own centre is outside it.
+  ui::ElementPtr box = document_->CreateElement("div");
+  box->SetProperty("position", "absolute");
+  box->SetProperty("left", "0px");
+  box->SetProperty("top", "300px");
+  box->SetProperty("width", "300px");
+  box->SetProperty("height", "200px");
+  box->SetProperty("overflow", "hidden");
+  ui::Element* clip = document_->AppendChild(std::move(box));
+  ui::ElementPtr field = document_->CreateElement("textarea");
+  field->SetProperty("top", "0px");
+  field->SetProperty("height", "1000px");
+  ui::Element* tall = clip->AppendChild(std::move(field));
+  document_->UpdateDocument();
+  PhoneTyping(tall);
+  TapAt({130, 350});
+  TapAt({170, 350});
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+TEST_F(ContextMenuDoubleClickTest, AFieldWhollyUnderTheKeyboardAtTheOpenIsDroppedAsNotVisible) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  TapAt({centre.x - 20, centre.y});
+  context_->ProcessTouchStart(FingerAt({centre.x + 20, centre.y}), 0);
+  Frame();
+  context_->ProcessTouchEnd(FingerAt({centre.x + 20, centre.y}), 0);
+  Host().SetBottomInsetDp(750); // the keyboard's top at 50px, above the field
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_EQ(LastDrop(), "field not visible");
+}
+
+// 2: a close double tap (the engine's dblclick fires too) on a field composing / disabled at the second press
+TEST_F(ContextMenuDoubleClickTest, ComposingAtTheSecondPressOfACloseDoubleTapClearedBeforeTheOpenStillOpens) {
+  PhoneTyping(draft_);
+  const ui::TouchList finger = Finger(draft_);
+  context_->ProcessTouchStart(finger, 0);
+  context_->ProcessTouchEnd(finger, 0);
+  Frame();
+  draft_->SetPseudoClass("composing", true);
+  context_->ProcessTouchStart(finger, 0);
+  Frame();
+  context_->ProcessTouchEnd(finger, 0);
+  draft_->SetPseudoClass("composing", false);
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+TEST_F(ContextMenuDoubleClickTest, DisabledAtTheSecondPressOfACloseDoubleTapClearedBeforeTheOpenStillOpens) {
+  ui::Element* plain = El("plain");
+  Host().SetCompactLayout(true);
+  const ui::TouchList finger = Finger(plain);
+  context_->ProcessTouchStart(finger, 0);
+  context_->ProcessTouchEnd(finger, 0);
+  Frame();
+  ASSERT_EQ(context_->GetFocusElement(), plain);
+  plain->SetAttribute("disabled", "");
+  context_->ProcessTouchStart(finger, 0);
+  Frame();
+  context_->ProcessTouchEnd(finger, 0);
+  plain->RemoveAttribute("disabled");
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+TEST_F(ContextMenuDoubleClickTest, AFirstPressOnAFieldComposingAtThatMomentStillPairs) {
+  PhoneTyping(draft_);
+  const ui::Vector2i centre = Centre(draft_);
+  draft_->SetPseudoClass("composing", true);
+  TapAt({centre.x - 20, centre.y});
+  draft_->SetPseudoClass("composing", false);
+  TapAt({centre.x + 20, centre.y});
+  Frame();
+  EXPECT_TRUE(Host().IsOpen()) << Trace().last_drop;
+}
+
+// 4: a first press held past the tap time pairs with nothing
+TEST_F(ContextMenuDoubleClickTest, AFirstPressHeldPastTheTapTimeCannotPairWithTheNextTap) {
+  PhoneTyping(draft_);
+  const int opened = Trace().opened;
+  const ui::Vector2i centre = Centre(draft_);
+  context_->ProcessTouchStart(FingerAt(centre), 0);
+  Frame();
+  Frame(0.6);
+  context_->ProcessTouchEnd(FingerAt(centre), 0); // the long press's own menu opens, as before
+  Host().Dismiss();
+  TapAt(centre); // within 0.5 s of the release
+  Frame();
+  EXPECT_FALSE(Host().IsOpen());
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
+  EXPECT_EQ(Trace().opened, opened);
 }
 
 // 13: a long press on an item without a menu puts up the release guard (the document's Mousedown / Mouseup / Click
