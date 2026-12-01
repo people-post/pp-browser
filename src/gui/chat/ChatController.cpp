@@ -1073,7 +1073,7 @@ void ChatController::MakeSendFixPorts() {
     reconnect_account_(std::move(done));
   };
   ports.poll_ok_pending = [this]() { return recovery_.CurrentState() != RegistrationRecovery::State::Ok; };
-  ports.now_ms = []() { return util::NowUnixMs(); };
+  ports.now_ms = []() { return util::MonotonicNowMs(); };
   ports.progress = [](const std::string& text) { UserFeedback::Note(text); };
   ports.say = [this](const std::string& text) { ShowToast(text); };
   send_fix_.SetPorts(std::move(ports));
@@ -2688,7 +2688,7 @@ void ChatController::RefreshHomeBrief() {
   }
   // A widget the user removed is not fetched.
   if (!ShouldFetchHomeBrief(HomeLayout().Kept(kHomeWidgetBrief), home_brief_fetching_, home_brief_failed_ms_,
-                            home_brief_, feed, now_ms)) {
+                            home_brief_, feed, now_ms, util::MonotonicNowMs())) {
     return;
   }
   home_brief_fetching_ = true;
@@ -2726,7 +2726,7 @@ void ChatController::RefreshHomeBrief() {
           return; // another profile is open now
         }
         if (!fetched.first) {
-          home_brief_failed_ms_ = util::NowUnixMs();
+          home_brief_failed_ms_ = util::MonotonicNowMs();
           return;
         }
         home_brief_failed_ms_ = 0;
@@ -3109,7 +3109,7 @@ void ChatController::ShowPick(const uint64_t serial) {
   if (!picks_.IsCurrent(serial) || picks_.State().showing) {
     return;
   }
-  picks_.Show(serial, util::NowUnixMs());
+  picks_.Show(serial, util::MonotonicNowMs());
   RefreshPickOverlay();
   // The second line after kPickSlowMs, only for this pick and only while its overlay still shows.
   AppRuntime::ScheduleCoordinatorOneShot(std::chrono::milliseconds(kPickSlowMs),
@@ -3157,7 +3157,7 @@ void ChatController::AbandonPick() {
 
 void ChatController::RefreshPickOverlay() {
   const PickOverlay overlay = PickOverlayOf(picks_.State(), ActiveThreadId(), /*choice_shown=*/picture_send_.IsOpen(),
-                                            /*bubble_built=*/false, util::NowUnixMs());
+                                            /*bubble_built=*/false, util::MonotonicNowMs());
   const bool busy = overlay != PickOverlay::Hidden;
   const bool slow = overlay == PickOverlay::TwoLines;
   if (chat_.picking_busy != busy || chat_.picking_busy_slow != slow) {
@@ -7264,7 +7264,7 @@ ChatController::ComposerEscape ChatController::OnComposerEscape() {
     mentions_.Close(); // the `@` picker first; the draft keeps its `@`
     return ComposerEscape::Handled;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   const std::string thread_id = ActiveThreadId();
   const EscapeAction action =
       DecideEscape(now, last_escape_ms_, agent_.HasQueued(thread_id), agent_.Busy().BusyIn(thread_id));
@@ -7381,9 +7381,10 @@ void ChatController::WireMessagingBindings() {
     // A muted thread still counts as unread in the list; it just does not notify — unless the message
     // mentions us (G015), and then once a minute per group at most.
     const std::optional<ThreadLocalPrefs> prefs = presenter_.PrefsOf(thread_id);
-    const int64_t now_ms = util::NowUnixMs();
+    const int64_t now_ms = util::NowUnixMs(); // wall: the stored muted_until
     const bool muted = prefs && ThreadIsMuted(prefs->muted_until, now_ms);
-    if (!NoticeAlerts(muted, prefs && prefs->mute_mentions, mentions_us, muted_mention_alert_ms_[thread_id], now_ms)) {
+    if (!NoticeAlerts(muted, prefs && prefs->mute_mentions, mentions_us, muted_mention_alert_ms_[thread_id],
+                      util::MonotonicNowMs())) {
       return;
     }
     // A stranger's first message arrives before the directory answered, so the title would be a bare

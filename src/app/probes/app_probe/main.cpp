@@ -305,7 +305,7 @@ public:
       // A background message notice, decided as ChatController does (muted chats: mentions only, G015).
       facade_->SetOnBackgroundUnread([this](std::string, std::string, std::string thread_id, bool mentions_us) {
         const std::optional<ThreadLocalPrefs> prefs = chats_.PrefsOf(thread_id);
-        const int64_t now_ms = util::NowUnixMs();
+        const int64_t now_ms = util::NowUnixMs(); // wall: the stored muted_until
         const bool muted = prefs && ThreadIsMuted(prefs->muted_until, now_ms);
         Object event;
         event.set("event", "notice");
@@ -313,7 +313,7 @@ public:
         event.set("thread", thread_id);
         event.set("mentions_us", mentions_us);
         event.set("alerts", NoticeAlerts(muted, prefs && prefs->mute_mentions, mentions_us,
-                                         mention_alert_ms_[thread_id], now_ms));
+                                         mention_alert_ms_[thread_id], util::MonotonicNowMs()));
         Emit(event);
       });
       Object event;
@@ -1846,9 +1846,9 @@ private:
             return request_id.error();
           }
           // The answer, or none once the joiner stops waiting (group_link_join::kAnswerTimeoutMs).
-          const int64_t until = util::NowUnixMs() + group_link_join::kAnswerTimeoutMs + 5'000;
+          const int64_t until = util::MonotonicNowMs() + group_link_join::kAnswerTimeoutMs + 5'000;
           std::optional<GroupJoinState> state = facade_->JoinByLinkState(*request_id);
-          while (state && state->phase == GroupJoinState::Phase::Asking && util::NowUnixMs() < until) {
+          while (state && state->phase == GroupJoinState::Phase::Asking && util::MonotonicNowMs() < until) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             state = facade_->JoinByLinkState(*request_id);
           }
@@ -2104,7 +2104,7 @@ private:
   /** The chats list, as ChatController shows it. */
   ChatPresenter chats_;
   /** Per chat, its last mention alert while muted (NoticeAlerts' rate limit). */
-  std::map<std::string, int64_t> mention_alert_ms_;
+  std::map<std::string, int64_t> mention_alert_ms_; // util::MonotonicNowMs
   std::string last_kind_ = "none";
   std::string last_line_;
   std::string last_error_;

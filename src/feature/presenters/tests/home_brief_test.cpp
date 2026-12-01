@@ -79,17 +79,20 @@ TEST(HomeBriefTest, SkipsHeadlinesWithoutAPageToOpen) {
 TEST(HomeBriefTest, FetchesOnlyWhenOnStaleIdleAndNotJustFailed) {
   const HomeBriefCache stale = CacheOf("cn", kNow - 25 * kHour, 3);
   const HomeBriefCache fresh = CacheOf("cn", kNow - kHour, 3);
-  EXPECT_TRUE(ShouldFetchHomeBrief(true, false, 0, stale, "cn", kNow));
-  EXPECT_TRUE(ShouldFetchHomeBrief(true, false, 0, HomeBriefCache{}, "cn", kNow)) << "first open";
-  EXPECT_FALSE(ShouldFetchHomeBrief(true, false, 0, fresh, "cn", kNow)) << "fetched under a day ago";
-  EXPECT_FALSE(ShouldFetchHomeBrief(true, true, 0, stale, "cn", kNow)) << "one fetch at a time";
-  EXPECT_FALSE(ShouldFetchHomeBrief(true, false, kNow - 60'000, stale, "cn", kNow)) << "failed a minute ago";
-  EXPECT_TRUE(ShouldFetchHomeBrief(true, false, kNow - kHomeBriefRetryMs, stale, "cn", kNow));
+  constexpr int64_t kMono = 5'000'000; // the failed try's clock (util::MonotonicNowMs)
+  EXPECT_TRUE(ShouldFetchHomeBrief(true, false, 0, stale, "cn", kNow, kMono));
+  EXPECT_TRUE(ShouldFetchHomeBrief(true, false, 0, HomeBriefCache{}, "cn", kNow, kMono)) << "first open";
+  EXPECT_FALSE(ShouldFetchHomeBrief(true, false, 0, fresh, "cn", kNow, kMono)) << "fetched under a day ago";
+  EXPECT_FALSE(ShouldFetchHomeBrief(true, true, 0, stale, "cn", kNow, kMono)) << "one fetch at a time";
+  EXPECT_FALSE(ShouldFetchHomeBrief(true, false, kMono - 60'000, stale, "cn", kNow, kMono)) << "failed a minute ago";
+  EXPECT_TRUE(ShouldFetchHomeBrief(true, false, kMono - kHomeBriefRetryMs, stale, "cn", kNow, kMono));
+  EXPECT_FALSE(ShouldFetchHomeBrief(true, false, kMono - 60'000, stale, "cn", kNow + kHomeBriefRetryMs, kMono))
+      << "the wall clock jumped on: the retry still waits";
 }
 
 TEST(HomeBriefTest, ARemovedWidgetIsNeverFetched) {
-  EXPECT_FALSE(ShouldFetchHomeBrief(false, false, 0, HomeBriefCache{}, "cn", kNow));
-  EXPECT_FALSE(ShouldFetchHomeBrief(false, false, 0, CacheOf("cn", kNow - 10 * kHour, 3), "cn", kNow));
+  EXPECT_FALSE(ShouldFetchHomeBrief(false, false, 0, HomeBriefCache{}, "cn", kNow, 1));
+  EXPECT_FALSE(ShouldFetchHomeBrief(false, false, 0, CacheOf("cn", kNow - 10 * kHour, 3), "cn", kNow, 1));
 }
 
 TEST(HomeBriefTest, TheCacheRoundTripsInTheProfileDirectory) {

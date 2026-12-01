@@ -96,8 +96,9 @@ void BriefLlmTokenRenewal::RenewSoon() {
   if (!MessagingReady() || Stopping()) {
     return;
   }
-  const int64_t now_ms = util::NowUnixMs();
-  if (now_ms < next_try_ms_.load(std::memory_order_relaxed)) {
+  const int64_t now_ms = util::NowUnixMs();       // wall: the stored token's expiry
+  const int64_t mono_ms = util::MonotonicNowMs(); // monotonic: the retry backoff
+  if (mono_ms < next_try_ms_.load(std::memory_order_relaxed)) {
     return;
   }
   IdentityStore* const store = Identity();
@@ -118,7 +119,7 @@ void BriefLlmTokenRenewal::RenewSoon() {
         next_try_ms_.store(0, std::memory_order_relaxed);
       } else {
         log().warning << "Brief LLM token not renewed: " << renewed.error().message;
-        next_try_ms_.store(util::NowUnixMs() + kRetryMs, std::memory_order_relaxed);
+        next_try_ms_.store(util::MonotonicNowMs() + kRetryMs, std::memory_order_relaxed);
       }
     }
     renewing_.store(false);

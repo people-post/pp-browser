@@ -201,6 +201,7 @@ protected:
     turn_host_.store.Initialize(BootstrapResult{});
     host_.now = &now_;
     panel_.SetClockForTest([this] { return now_; });
+    panel_.SetMonotonicClockForTest([this] { return now_; }); // both clocks move together here
     ui::SetRenderInterface(&render_);
     initialized_ = ui::Initialise();
     ASSERT_TRUE(initialized_);

@@ -31,6 +31,7 @@ struct ParkedApproval {
   std::vector<std::string> tools_executed;
   std::vector<PlannedToolCall> offered_tools;
   ParkedApprovalState state = ParkedApprovalState::Pending;
+  /** When it was parked (util::MonotonicNowMs; in memory only): its 30-minute lifetime. */
   int64_t created_at_ms = 0;
   AgentTurnMode turn_mode = AgentTurnMode::Conversation;
 };
