@@ -55,6 +55,7 @@ CallAdaptationDecision CallMediaAdaptation::Evaluate(const CallAdaptationInput& 
     }
   } else if (in.camera_user_wants && !path_ok) {
     out.reason = "path_pressure_drop_video";
+    out.pressure_dropped_video = true;
   } else if (in.camera_user_wants) {
     out.reason = "uplink_too_low_for_video";
   }
@@ -67,6 +68,38 @@ CallAdaptationDecision CallMediaAdaptation::Evaluate(const CallAdaptationInput& 
 
   out.video_fits = out.publish_video_lo || out.publish_video_hi;
   return out;
+}
+
+CallAdaptationDecision CallAdaptationSteadier::Step(const CallAdaptationDecision& next, const int64_t now_ms) {
+  if (next.pressure_dropped_video) {
+    held_for_pressure_ = true;
+    clear_since_ms_ = 0;
+    return next;
+  }
+  if (!held_for_pressure_) {
+    return next;
+  }
+  if (!next.video_fits) {
+    held_for_pressure_ = false; // off for another reason (the camera, the budget): that one is judged afresh
+    clear_since_ms_ = 0;
+    return next;
+  }
+  if (clear_since_ms_ == 0) {
+    clear_since_ms_ = now_ms;
+  }
+  if (now_ms - clear_since_ms_ >= kSteadyMs) {
+    held_for_pressure_ = false;
+    clear_since_ms_ = 0;
+    return next;
+  }
+  CallAdaptationDecision held = next;
+  held.publish_video_lo = false;
+  held.publish_video_hi = false;
+  held.target_video_lo_bps = 0;
+  held.target_video_hi_bps = 0;
+  held.video_fits = false;
+  held.reason = "path_pressure_settling";
+  return held;
 }
 
 MediaTargets CallMediaAdaptation::ToMediaTargets(const CallAdaptationDecision& decision) {
