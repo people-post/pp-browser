@@ -1,4 +1,4 @@
-# Agent guide for pp-browser
+# Agent guide for pp-dude
 
 This document orients coding agents working in this repository.
 
@@ -19,7 +19,7 @@ This document orients coding agents working in this repository.
 
 ## Architecture
 
-pp-browser is a native AI-oriented UI shell:
+pp-dude is a native AI-oriented UI shell:
 
 - **SDL3 + OpenGL3** — product window host in `src/foundation/platform/ui/`; reusable Platform_SDL / Renderer_GL3 in [`pp-cpp-ui`](https://github.com/people-post/pp-cpp-ui)
 - **First-party UI engine** — layout via FetchContent / sibling [`pp-cpp-ui`](https://github.com/people-post/pp-cpp-ui) (`ui::` / `#include <ui/…>`; RmlUi-derived)
@@ -37,7 +37,7 @@ We **own and modify** the engine in sibling [`pp-cpp-ui`](https://github.com/peo
 - Document integration notes in [docs/architecture/RMLUI_UPSTREAM.md](docs/architecture/RMLUI_UPSTREAM.md).
 - App-specific host/overlays stay in [`src/foundation/platform/ui/`](src/foundation/platform/ui/); product shell (theme/catalogs) in [`src/lib/ui/`](src/lib/ui/); reusable SDL/GL backend lives in pp-cpp-ui `src/platform` + `src/render`.
 
-### Fork features (pp-browser)
+### Fork features (pp-dude)
 
 | Feature | Location (in pp-cpp-ui) | Usage |
 |---------|----------|--------|

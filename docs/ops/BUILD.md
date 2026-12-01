@@ -1,4 +1,4 @@
-# Building pp-browser
+# Building pp-dude
 
 **Tier:** ops
 

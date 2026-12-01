@@ -4,7 +4,7 @@ include(ProductBranding)
 set(CPACK_PACKAGE_NAME "${PP_BROWSER_PRODUCT_SLUG}")
 set(CPACK_PACKAGE_VENDOR "${PP_BROWSER_PRODUCT_SLUG}")
 set(CPACK_PACKAGE_VERSION "${PP_BROWSER_RELEASE_VERSION}")
-set(CPACK_PACKAGE_CONTACT "https://github.com/people-post/pp-browser")
+set(CPACK_PACKAGE_CONTACT "https://github.com/people-post/pp-dude")
 
 if(WIN32)
   set(CPACK_GENERATOR "NSIS")

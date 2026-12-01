@@ -52,5 +52,5 @@ the user moved closer; zoom hunting (below) addresses it and awaits device confi
   driver change.
 - The native fixes shipped in pp-cpp-ui `v0.6.0` ([PR #22](https://github.com/people-post/pp-cpp-ui/pull/22));
   the browser pin is that tag, so FetchContent builds (CI, no sibling checkout) carry the fix.
-- Browser delivery: [PR #392](https://github.com/people-post/pp-browser/pull/392).
+- Browser delivery: [PR #392](https://github.com/people-post/pp-dude/pull/392).
   No production deployment was performed.

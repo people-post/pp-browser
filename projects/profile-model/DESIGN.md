@@ -9,7 +9,7 @@ for the backend it runs. Three things follow that are wrong:
 
 - **A profile can lose its owner.** Reset my data writes the manifest again without a backend, and whichever build
   starts next claims it; a folder named after a key can then not be made for that key again, and the app exits at
-  launch ([#733](https://github.com/people-post/pp-browser/issues/733); the same by a backend switch before a restart,
+  launch ([#733](https://github.com/people-post/pp-dude/issues/733); the same by a backend switch before a restart,
   INVENTORY § E 3).
 - **An account cannot span backends,** although it is the user's own key (multi-relay MR001) and its relays are its own
   list (MR002). A profile keeps one home backend (PM012); the relay list is what spreads an account across

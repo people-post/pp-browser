@@ -658,7 +658,7 @@ Unauthenticated public GET (directory-style; no identity unlock required):
   "min_client_version": "0.3.0",
   "latest_client_version": "0.4.2",
   "min_protocol_gen": 1,
-  "upgrade_url": "https://github.com/people-post/pp-browser/releases",
+  "upgrade_url": "https://github.com/people-post/pp-dude/releases",
   "message": ""
 }
 ```

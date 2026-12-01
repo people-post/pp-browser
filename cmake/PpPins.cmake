@@ -1,4 +1,4 @@
-# pp-browser's pin list: every people-post library this tree builds against, at one release tag each, in one place
+# pp-dude's pin list: every people-post library this tree builds against, at one release tag each, in one place
 # (projects/capability-repos CR012; DESIGN rule 4: the app owns the version set). Both apps built here read it:
 # pp-browser and pp-node (the column says which needs which). A repo with its own apps (a capabilities repo,
 # pp-ledger-apps) keeps a list of its own beside a copy of cmake/PpFetchPin.cmake.
