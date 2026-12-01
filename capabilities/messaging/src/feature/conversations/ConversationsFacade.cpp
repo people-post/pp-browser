@@ -1196,6 +1196,10 @@ void ConversationsFacade::RequestAttachmentDownload(const std::string& thread_id
   hub_.RequestAttachmentDownload(thread_id, message_id);
 }
 
+void ConversationsFacade::CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id) {
+  hub_.CancelAttachmentDownload(thread_id, message_id);
+}
+
 void ConversationsFacade::ListStoredAttachmentsAsync(std::function<void(std::vector<StoredAttachmentItem>)> done) {
   AppRuntime::PostWorkerAndReplyOnUI<std::vector<StoredAttachmentItem>>(
       WorkerLane::Normal,
@@ -1287,6 +1291,19 @@ void ConversationsFacade::CancelGridThumbnails(const uint64_t page_generation) {
 void ConversationsFacade::SetOnChatPreviewDone(
     std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback) {
   hub_.SetOnChatPreviewDone(std::move(callback));
+}
+
+void ConversationsFacade::SetOnAttachmentProgress(
+    std::function<void(const std::map<std::string, int>& percents)> callback) {
+  hub_.SetOnAttachmentProgress(std::move(callback));
+}
+
+int ConversationsFacade::AttachmentProgressForKey(const std::string& key) const {
+  return hub_.AttachmentProgressForKey(key);
+}
+
+bool ConversationsFacade::TakeAttachmentChange() {
+  return hub_.TakeAttachmentChange();
 }
 
 void ConversationsFacade::CancelChatPreviews() {

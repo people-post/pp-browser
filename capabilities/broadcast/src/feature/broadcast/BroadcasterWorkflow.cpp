@@ -3,6 +3,8 @@
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/live/LiveSession.h"
+#include "domain/call_media/LiveRelayAttach.h"
 
 #include "common/Logger.h"
 #include "common/MeshAlias.h"
@@ -269,27 +271,25 @@ void BroadcasterWorkflow::AttachNext(const std::string& why) {
   const std::string hop = hops_[next_hop_++];
   SetPhase(status_.phase == Phase::Recovering ? Phase::Recovering : Phase::Attaching, hop);
 
-  mesh::MediaRelayAttachRequest request;
-  request.hop_peer_id = hop;
-  request.hop_multiaddr = ports_.hop_multiaddr ? ports_.hop_multiaddr(hop) : std::string();
-  request.session_id = status_.join_handle;
-  request.auth = status_.join_handle;
-  request.quote.session_id = status_.join_handle;
-  request.quote.participants = 1;
-  request.quote.want_up_bps = kAudioUpBps;
-  request.quote.want_down_bps = 0;
-  // B009 offer: the levels this device can produce (none when audio only); the relay answers.
-  request.quote.video_levels.clear();
+  // A broadcaster publishes: up audio and its top video level, down nothing.
+  int64_t up_bps = kAudioUpBps;
   if (video_wanted_) {
-    request.quote.video_levels = ports_.video_offer.levels;
-    request.quote.video_parallel = ports_.video_offer.parallel;
     uint8_t top = 0;
     for (const uint8_t level : ports_.video_offer.levels) {
       top = std::max(top, level);
     }
     if (top != 0) {
-      request.quote.want_up_bps += ProfileForVideoLevel(top).target_bps;
+      up_bps += ProfileForVideoLevel(top).target_bps;
     }
+  }
+  mesh::MediaRelayAttachRequest request =
+      ToMediaRelayAttachRequest(MakeLiveRelaySeatRequest(LiveRole::Publisher, status_.join_handle, 1, up_bps, 0), hop,
+                                ports_.hop_multiaddr ? ports_.hop_multiaddr(hop) : std::string());
+  // B009 offer: the levels this device can produce (none when audio only); the relay answers.
+  request.quote.video_levels.clear();
+  if (video_wanted_) {
+    request.quote.video_levels = ports_.video_offer.levels;
+    request.quote.video_parallel = ports_.video_offer.parallel;
   }
 
   mesh::MediaRelayAttachHooks hooks;

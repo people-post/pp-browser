@@ -10,8 +10,8 @@
 #include "domain/attachments/StoredAttachments.h"
 #include "lib/messaging/AttachmentLimits.h"
 #include "lib/messaging/OutgoingAttachment.h"
-#include "lib/messaging/GroupTypes.h"
-#include "feature/conversations/GroupInviteLinkWorkflow.h"
+#include "lib/conversation/GroupTypes.h"
+#include "feature/conversation/GroupInviteLinkWorkflow.h"
 #include "feature/delivery/RelayRegistrationSignal.h"
 #include "common/thread/IThreadStore.h"
 #include "lib/delivery/SendRelayOptions.h"
@@ -33,14 +33,14 @@
 #include "feature/conversations/ActionNotice.h"
 #include "feature/account/ContactCardExchange.h"
 #include "feature/conversations/ContactShareResult.h"
-#include "feature/conversations/GroupInviteBatch.h"
+#include "feature/conversation/GroupInviteBatch.h"
 #include "feature/conversations/AgentInboundPorts.h"
 #include "feature/conversations/ChatSyncWorkflow.h"
 #include "feature/conversations/MessageRouter.h"
 #include "feature/conversations/MessagingUiPorts.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
 #include "feature/conversations/PeerDisplaySources.h"
-#include "lib/delivery/PskSessionCoordinator.h"
+#include "lib/conversation/PskSessionCoordinator.h"
 #include "mesh/reachability/Reachability.h"
 
 #include <cstdint>
@@ -442,6 +442,8 @@ public:
   Roe<BlobQuotaRecoveryPlan> PlanRelayQuotaRecovery(const Error& quota_error);
   Roe<void> DeleteRelayFileById(const std::string& blob_id);
   void RequestAttachmentDownload(const std::string& thread_id, const std::string& message_id);
+  /** A tap on a download's ring: it stops and becomes a Download row. */
+  void CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id);
   /**
    * Me → Storage → Manage storage. Each runs on a worker and calls `done` on the UI thread: the attachments this
    * device holds, one per (chat, hash); the bytes deleting `items` would free; the delete itself (see
@@ -470,6 +472,12 @@ public:
    */
   void SetOnChatPreviewDone(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback);
+  /** Download percents moved and nothing else (see ConversationsHub::SetOnAttachmentProgress). UI thread. */
+  void SetOnAttachmentProgress(std::function<void(const std::map<std::string, int>& percents)> callback);
+  /** The percent of the download with the key (AttachmentFetchWorkflow::JobKeyFor) now; -1 when waiting or none. */
+  int AttachmentProgressForKey(const std::string& key) const;
+  /** True once after an attachment download changed state since the last call (chat.sync_slow's `cause`). */
+  bool TakeAttachmentChange();
   /** The chat page was left: its preview requests not started yet are dropped. */
   void CancelChatPreviews();
   /** Send bytes the picker already prepared (a shrunk picture, an original with its location removed). */

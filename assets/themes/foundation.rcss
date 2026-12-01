@@ -6,6 +6,12 @@ body {
   padding: 24dp;
 }
 
+/* Scrollbars are inert unless a rule opts in with pointer-events: auto; the phone scrolls by touch. */
+scrollbarvertical,
+scrollbarhorizontal {
+  pointer-events: none;
+}
+
 .text {
   display: block;
   margin-top: 0;

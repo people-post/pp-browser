@@ -66,7 +66,10 @@ check_absent "common must not include feature/" \
 # or an edge against the order, may not. The pairs come from the capability gate, the one home of the order.
 ALLOWED_LIB_EDGES=$(python3 "$ROOT/scripts/check/check_capability_edges.py" --lib-edges)
 
-DOMAIN_MODULES=(people messaging calls broadcast pricing content posts net media ai ui)
+# Every lib peer (src/lib/ and capabilities/*/src/lib/; people and net from pp-cpp-core): a peer missing here is
+# neither checked nor checked against.
+DOMAIN_MODULES=(people net content posts delivery pricing conversation account media live messaging voice calls call_audio
+  broadcast ai ui scan storage)
 
 is_allowed_lib_edge() {
   local edge="$1"
@@ -108,7 +111,7 @@ scan_lib_peer_includes() {
         echo "  src/common/ or wire in feature/."
         FAIL=1
       fi
-    done < <(rg -n '#include "(base|lib)/(people|messaging|calls|broadcast|pricing|content|posts|net|media|ai|ui)/' "$file" || true)
+    done < <(rg -n '#include "(base|lib)/('"$(IFS='|'; echo "${DOMAIN_MODULES[*]}")"')/' "$file" || true)
   done < <(find "$root_dir" \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' -o -name '*.cc' -o -name '*.mm' \) \
     ! -path '*/tests/*' -print0)
 }

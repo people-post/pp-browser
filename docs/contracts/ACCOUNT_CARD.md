@@ -426,7 +426,7 @@ and every member of a group we are in (`RelayGrantPeers`). Calls grant too, cont
 call** grants the caller and anyone already joined in it, and **someone joining a call we are in** is
 granted when it says so itself (its accept to our call, or its own `call_roster` naming it joined while we
 are; a roster's word about third parties grants nobody) — so each side of every pair in a call grants the
-other (`GrantCallPeers`). A call's signaling is more than a stranger's three sends an hour, and a call grown
+other (calls' `GrantCallPeers`, delivery's `GrantSessionPeers`). A call's signaling is more than a stranger's three sends an hour, and a call grown
 past contacts (Alice calls Bob, then adds Carol, whom Bob does not know) needs Bob and Carol to reach each
 other. These are ordinary 30-day grants, but only a contact's or a member's is renewed; a blocked account
 gets none from a call either. Before an answer, a stranger's invite (and a resend) fits the stranger quota,

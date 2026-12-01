@@ -1,5 +1,5 @@
-<!-- The composer in the wide layout (mockup 50-desktop-main.html page 2): paperclip and emoji lead the row, then the one-line
-     pill (a label over it is the "Enter to send" hint), then the microphone (Send once there is text). Same data model and events as composer.rml;
+<!-- The composer in the wide layout (mockup 50-desktop-main.html page 2): the paperclip leads the row, then the one-line
+     pill (a label over it is the "Enter to send" hint), then the emoji key (the phone's), then the microphone (Send once there is text). Same data model and events as composer.rml;
      the microphone is a click-to-record toggle here (no hold-to-talk bar, no voice mode). Mounted instead
      of composer.rml by ViewCatalog::KeyForLayout in the wide pane. Styles: assets/themes/wide.rcss. -->
 <!-- The bar above the box: the message being replied to, or "Edit message" while one of ours is edited (a pencil before
@@ -86,10 +86,6 @@
             title="{{i18n:chat.attach_file}}">
       <svg src="../icons/v2/plus-bold.svg" width="20" height="20"></svg>
     </button>
-    <button class="prompt-emoji-btn" type="button" data-if="!voice_recording && !voice_finishing" data-event-click="open_emoji_insert()"
-            data-attrif-disabled="composer_input_disabled" title="{{i18n:chat.insert_emoji}}">
-      <svg src="../icons/v2/emoji.svg" width="20" height="20"></svg>
-    </button>
     <div class="prompt-composer-pill" data-if="!voice_recording && !voice_finishing">
       <textarea id="draft-input" class="prompt-composer-input" rows="1" max-rows="5"
                 maxlength="65536"
@@ -113,6 +109,11 @@
       <span class="prompt-voice-hint" data-if="!voice_finishing && voice_countdown">{{voice_hint}}</span>
       <span class="prompt-voice-bar-sending" data-if="voice_finishing">{{i18n:chat.attachment.sending}}</span>
     </div>
+    <!-- The emoji key follows the field, as on the phone (composer.rml): the same round accent-tinted key. -->
+    <button class="prompt-emoji-btn" type="button" data-if="!voice_recording && !voice_finishing" data-event-click="open_emoji_insert()"
+            data-attrif-disabled="composer_input_disabled" title="{{i18n:chat.insert_emoji}}">
+      <svg class="prompt-icon-home-emoji" src="../icons/v2/emoji-round.svg" width="24" height="24"></svg>
+    </button>
     <button class="prompt-voice-cancel-x" type="button" data-if="voice_recording && !voice_finishing"
             data-event-click="voice_cancel()" title="{{i18n:common.cancel}}">
       <svg src="../icons/close.svg" width="12" height="12" crop-to-content="true"></svg>

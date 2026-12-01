@@ -61,6 +61,7 @@ protected:
     p.relay.dial = &dial_;
     p.engine = &engine_;
     p.video_offer = video_offer_;
+    p.hop_multiaddr = hop_multiaddr_;
     return p;
   }
 
@@ -107,6 +108,8 @@ protected:
   OwnerTasks tasks_{owner_};
   /** What this "device" can produce (B009); tests rebuild the workflow to change it. */
   mesh::MediaRelayVideoOffer video_offer_{{mesh::kDefaultVideoLevel}, 1};
+  /** The hops' dial hints (none: the mesh finds its way); tests rebuild the workflow to set it. */
+  std::function<std::string(const std::string&)> hop_multiaddr_;
   void RebuildWithOffer(mesh::MediaRelayVideoOffer offer) {
     video_offer_ = std::move(offer);
     workflow_ = std::make_unique<BroadcasterWorkflow>(Ports());
@@ -172,6 +175,49 @@ TEST_F(BroadcasterWorkflowTest, DesktopPublishesTheLevelTheRelayCarries) {
   const auto live = LiveTips();
   ASSERT_EQ(live.size(), 1u);
   EXPECT_EQ(live[0].video_levels, std::vector<int>{2});
+}
+
+// A broadcaster asks the relay for a publisher's seat: every field of the attach request, pinned (CR029 4d).
+TEST_F(BroadcasterWorkflowTest, AttachAsksForAPublishersSeatAudioOnly) {
+  hop_multiaddr_ = [](const std::string& hop) { return "/ip4/10.0.0.9/tcp/4001/p2p/" + hop; };
+  RebuildWithOffer(video_offer_);
+  ASSERT_TRUE(workflow_->GoLive({"topic", kProgram, {"hop1"}}));
+  Drain();
+  const auto status = workflow_->CurrentStatus();
+  ASSERT_EQ(status.phase, Phase::Live) << status.error;
+  const std::string join = "live:" + std::string(kProgram) + ":1";
+  ASSERT_EQ(status.join_handle, join);
+  EXPECT_EQ(relay_.last_quote_hop, "hop1");
+  EXPECT_EQ(relay_.attach_hops, std::vector<std::string>{"hop1"});
+  EXPECT_EQ(dial_.registered["hop1"], "/ip4/10.0.0.9/tcp/4001/p2p/hop1") << "the request's dial hint";
+  EXPECT_EQ(relay_.last_session, join);
+  EXPECT_EQ(relay_.last_auth, join);
+  EXPECT_EQ(relay_.last_quote.session_id, join);
+  EXPECT_EQ(relay_.last_quote.participants, 1);
+  EXPECT_EQ(relay_.last_quote.want_up_bps, 64000) << "audio's uplink";
+  EXPECT_EQ(relay_.last_quote.want_down_bps, 0) << "a publisher receives nothing";
+  EXPECT_TRUE(relay_.last_quote.video_levels.empty()) << "audio only: no video offer";
+  EXPECT_EQ(relay_.last_quote.video_parallel, 1);
+}
+
+TEST_F(BroadcasterWorkflowTest, AttachAsksForAPublishersSeatWithItsTopVideoLevel) {
+  RebuildWithOffer({{1, 2}, 2});
+  BroadcastLiveRequest request{"topic", kProgram, {"hop1"}};
+  request.video = true;
+  ASSERT_TRUE(workflow_->GoLive(request));
+  Drain();
+  const auto status = workflow_->CurrentStatus();
+  ASSERT_EQ(status.phase, Phase::Live) << status.error;
+  EXPECT_EQ(relay_.last_quote_hop, "hop1");
+  EXPECT_TRUE(dial_.registered.empty()) << "no dial hint: none registered";
+  EXPECT_EQ(relay_.last_session, status.join_handle);
+  EXPECT_EQ(relay_.last_auth, status.join_handle);
+  EXPECT_EQ(relay_.last_quote.session_id, status.join_handle);
+  EXPECT_EQ(relay_.last_quote.participants, 1);
+  EXPECT_EQ(relay_.last_quote.want_up_bps, 64000 + 1'200'000) << "audio + the top level's (2: 720p)";
+  EXPECT_EQ(relay_.last_quote.want_down_bps, 0);
+  EXPECT_EQ(relay_.last_quote.video_levels, (std::vector<uint8_t>{1, 2})) << "the device's offer";
+  EXPECT_EQ(relay_.last_quote.video_parallel, 2);
 }
 
 TEST_F(BroadcasterWorkflowTest, PhoneOnAHighLevelRelayPublishesItsOwnLevel) {

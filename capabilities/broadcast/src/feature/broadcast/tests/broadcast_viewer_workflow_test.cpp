@@ -67,6 +67,8 @@ protected:
         MakeOwnerOutbox<ViewerEvent>(tasks_, [this](ViewerEvent& event) { workflow_->Handle(event); }));
   }
   int preferred_video_level_ = mesh::kDefaultVideoLevel;
+  /** The hops' dial hints (none: the mesh finds its way); set before PreferVideoLevel rebuilds the workflow. */
+  std::function<std::string(const std::string&)> hop_multiaddr_;
 
   BroadcastViewerPorts Ports() {
     BroadcastViewerPorts p;
@@ -120,6 +122,7 @@ protected:
     p.engine = &engine_;
     p.now_ms = []() { return kNow; };
     p.preferred_video_level = preferred_video_level_;
+    p.hop_multiaddr = hop_multiaddr_;
     return p;
   }
 
@@ -229,6 +232,49 @@ TEST_F(BroadcastViewerWorkflowTest, WatchesThePublishedVideoLevelNearestItsPrefe
                                                                               {stream, mesh::VideoChannel(2)}}));
   EXPECT_GT(relay_.last_quote.want_down_bps, 64000) << "the quote asks for the video's downlink too";
   EXPECT_TRUE(relay_.last_quote.video_levels.empty()) << "a viewer publishes nothing";
+}
+
+// A viewer asks the relay for a subscriber's seat: every field of the attach request, pinned (CR029 4d).
+TEST_F(BroadcastViewerWorkflowTest, AttachAsksForASubscribersSeatAudioOnly) {
+  hop_multiaddr_ = [](const std::string& hop) { return "/ip4/10.0.0.9/tcp/4001/p2p/" + hop; };
+  PreferVideoLevel(2);
+  admission_.emplace("hop1", Admit("hop1"));
+  ASSERT_TRUE(workflow_->Watch(Target({"hop1"})));
+  Drain();
+  ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Listening) << workflow_->CurrentStatus().error;
+  ASSERT_EQ(workflow_->CurrentStatus().video_level, 0);
+  EXPECT_EQ(relay_.last_quote_hop, "hop1");
+  EXPECT_EQ(relay_.attach_hops, std::vector<std::string>{"hop1"});
+  EXPECT_EQ(dial_.registered["hop1"], "/ip4/10.0.0.9/tcp/4001/p2p/hop1") << "the request's dial hint";
+  EXPECT_EQ(relay_.last_session, kJoin);
+  EXPECT_EQ(relay_.last_auth, kJoin);
+  EXPECT_EQ(relay_.last_quote.session_id, kJoin);
+  EXPECT_EQ(relay_.last_quote.participants, 1);
+  EXPECT_EQ(relay_.last_quote.want_up_bps, 0) << "a subscriber sends nothing";
+  EXPECT_EQ(relay_.last_quote.want_down_bps, 64000) << "audio's downlink";
+  EXPECT_TRUE(relay_.last_quote.video_levels.empty()) << "a viewer publishes nothing";
+  EXPECT_EQ(relay_.last_quote.video_parallel, 1);
+}
+
+TEST_F(BroadcastViewerWorkflowTest, AttachAsksForASubscribersSeatWithItsVideoLevel) {
+  PreferVideoLevel(2);
+  admission_.emplace("hop1", Admit("hop1"));
+  auto target = Target({"hop1"});
+  target.video_levels = {1, 2};
+  ASSERT_TRUE(workflow_->Watch(target));
+  Drain();
+  ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Listening) << workflow_->CurrentStatus().error;
+  ASSERT_EQ(workflow_->CurrentStatus().video_level, 2);
+  EXPECT_EQ(relay_.last_quote_hop, "hop1");
+  EXPECT_TRUE(dial_.registered.empty()) << "no dial hint: none registered";
+  EXPECT_EQ(relay_.last_session, kJoin);
+  EXPECT_EQ(relay_.last_auth, kJoin);
+  EXPECT_EQ(relay_.last_quote.session_id, kJoin);
+  EXPECT_EQ(relay_.last_quote.participants, 1);
+  EXPECT_EQ(relay_.last_quote.want_up_bps, 0);
+  EXPECT_EQ(relay_.last_quote.want_down_bps, 64000 + 1'200'000) << "audio + its level's (2: 720p)";
+  EXPECT_TRUE(relay_.last_quote.video_levels.empty());
+  EXPECT_EQ(relay_.last_quote.video_parallel, 1);
 }
 
 TEST_F(BroadcastViewerWorkflowTest, AudioOnlyProgramSubscribesAudioOnly) {

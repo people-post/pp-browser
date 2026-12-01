@@ -790,6 +790,7 @@ select selectbox option {
 /* Without a sized scrollbar, text past the visible rows scrolls away with no hint. */
 .prompt-composer-input scrollbarvertical {
   width: 6dp;
+  pointer-events: auto;
 }
 
 .prompt-composer-input scrollbarvertical sliderbar {
@@ -13344,6 +13345,17 @@ input.checkbox {
   line-height: 16dp;
 }
 
+/* A download, in the not-ready card (DEV/PLAN-attachment-auto-continue-and-cheap-progress.md C): the upload's disc and
+   ring above (the same classes), in a row of their own in the middle of the card. The percent under the disc has the
+   same height at 0% and at 100%, so the card never changes size while it downloads. */
+.chat-download-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 8dp 0 6dp 0;
+}
+
 /* After a failure: give the picture up. A 44dp target in the corner, a 28dp dark disc with the 20dp ✕ inside it. */
 .chat-pending-discard {
   position: absolute;
@@ -13771,7 +13783,8 @@ input.checkbox {
 }
 
 .shell-chat-overlay .prompt-emoji-btn .prompt-icon-home-emoji,
-.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji {
+.ask-ai .prompt-emoji-btn .prompt-icon-home-emoji,
+.shell-body--wide .prompt-composer--wide .prompt-emoji-btn .prompt-icon-home-emoji {
   display: block;
   width: 32dp;
   height: 32dp;

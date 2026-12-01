@@ -4,10 +4,11 @@
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "mesh/types/MediaChannel.h"
-#include "lib/calls/CallMediaPlannerSelectLogic.h"
-#include "lib/calls/CallHopPlannerLogic.h"
+#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/CallHopPlannerLogic.h"
 
-#include "lib/calls/CallMediaAdaptation.h"
+#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveSession.h"
 #include "lib/calls/CallHopPlan.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "common/Localized.h"
@@ -19,6 +20,7 @@
 #include "mesh/types/MeshHopDial.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
+#include "domain/call_media/LiveRelayAttach.h"
 
 #include <algorithm>
 #include <atomic>
@@ -33,8 +35,8 @@
 #include <unordered_set>
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
-#include "feature/calls/SfuKeyRing.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/SfuKeyRing.h"
+#include "lib/live/CallMediaSeat.h"
 #include "lib/pricing/InitiationPricing.h"
 #include "lib/calls/SoftMigrateLogic.h"
 #include <functional>
@@ -53,7 +55,7 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       ranking_(hops.Ranking()),
       planning_(hops.Planning()) {
   redirectLogger("CallHopPath");
-  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, relay_deps_);
+  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, hops.RelaySend());
 }
 
 void CallHopPath::SetHostPorts(HostPorts ports) {
@@ -389,7 +391,18 @@ void CallHopPath::RefreshAdaptation(const std::string& call_id, bool camera_user
   }
   in.path_pressure = pressure;
   engine_->NoteUplinkBudget(sfu_.last_quote_a_up_bps);
-  engine_->ApplyTargets(CallMediaAdaptation::ToMediaTargets(CallMediaAdaptation::Evaluate(in)));
+  const CallAdaptationDecision decision =
+      adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), util::NowUnixMs());
+  // Logged when it changes, with what it was judged on: a call whose video stopped says why (#888).
+  const std::string logged =
+      std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
+  if (logged != adaptation_logged_) {
+    adaptation_logged_ = logged;
+    log().info << "adaptation " << logged << " camera=" << camera_user_wants << " video_allowed=" << video_allowed
+               << " muted=" << in.muted << " pressure=" << pressure << " up_bps=" << in.per_user_up_bps
+               << " call_id=" << call_id;
+  }
+  engine_->ApplyTargets(CallMediaAdaptation::ToMediaTargets(decision));
 }
 
 CallHopHealth CallHopPath::HopHealth() const {
@@ -469,6 +482,9 @@ void CallHopPath::OnLivenessTick() {
   const ParticipantLivenessSample sample = LivenessSample();
   const ParticipantLivenessStep step = liveness_.Step(sample);
   ScheduleLivenessTick();
+  // Re-judged every tick, not only at an attach, a quote or a camera switch: a pause decided on a passing reading
+  // (the path's pressure while the call moved to the hop) would otherwise hold for the rest of the call (#888).
+  RefreshAdaptation(call_id_);
   for (const std::string& identity : step.left) {
     OnParticipantGone(call_id_, identity); // out of the call some other way (a roster, a removal): their stream goes
   }
@@ -2148,23 +2164,20 @@ mesh::MediaRelayAttachPorts CallHopPath::RelayAttachPorts() const {
 
 mesh::MediaRelayAttachRequest CallHopPath::MakeRelayAttachRequest(const std::string& call_id,
                                                                   const CallSfuAttachDetail& attach) const {
-  mesh::MediaRelayAttachRequest request;
-  request.hop_peer_id = attach.hop_peer_id;
-  request.hop_multiaddr = attach.hop_multiaddr;
-  request.session_id = call_id;
-  request.auth = call_id;
-  request.quote.session_id = call_id;
   auto joined = sessions_.CountJoined(call_id);
-  request.quote.participants = joined ? static_cast<int>(*joined) : 2;
+  const int participants = joined ? static_cast<int>(*joined) : 2;
   const bool video_allowed = [&]() {
     if (auto session = sessions_.LoadSession(call_id); session && session->has_value()) {
       return (*session)->video_allowed;
     }
     return false;
   }();
-  request.quote.want_up_bps = CallMediaAdaptation::QuoteWantUpBps(video_allowed);
-  request.quote.want_down_bps = request.quote.want_up_bps * std::max(1, request.quote.participants - 1);
-  return request;
+  // Everyone in a group call publishes and subscribes: up its own media, down everyone else's.
+  const int64_t up_bps = CallMediaAdaptation::QuoteWantUpBps(video_allowed);
+  const int64_t down_bps = up_bps * std::max(1, participants - 1);
+  return ToMediaRelayAttachRequest(
+      MakeLiveRelaySeatRequest(LiveRole::PublisherAndSubscriber, call_id, participants, up_bps, down_bps),
+      attach.hop_peer_id, attach.hop_multiaddr);
 }
 
 std::function<Roe<void>(const mesh::MediaRelayQuote&)> CallHopPath::RelayQuotePricingGate() {
@@ -2507,10 +2520,6 @@ bool CallHopPath::OwnsHopAttachFlight(const HopAttach& at) const {
          (attach_wait_.waiting && at.call_id == call_id_);
 }
 
-MediaEngine::PacketSendFn CallHopPath::MakeHopSendFn(const HopAttach& at) {
-  return channel_->MakeSendFn(at.keys);
-}
-
 Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
   const std::string& call_id = at.call_id;
   if (!at.self_hop) {
@@ -2524,7 +2533,7 @@ Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
     return Error("no live call for media " + call_id);
   }
   // Takes the seat's hold for this call, starts (or send-swaps) the engine, marks the seat on Hop.
-  if (auto started = call_media->StartEngine(CallMediaPath::Hop, MakeHopSendFn(at)); !started) {
+  if (auto started = call_media->StartEngine(CallMediaPath::Hop, channel_->MakeSendFn()); !started) {
     log().info << "AttachLocalToSfu aborted at StartDuplex (" << started.error().message << ") call_id=" << call_id;
     relay_deps_.relay->Detach();
     sfu_.SetAttached(false);

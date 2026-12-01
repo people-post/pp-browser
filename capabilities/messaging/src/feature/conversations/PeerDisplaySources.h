@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/messaging/IGroupRosterStore.h"
+#include "lib/conversation/IGroupRosterStore.h"
 #include "lib/messaging/PeerDisplayResolver.h"
 #include "domain/peers/DirectoryShadowCache.h"
 

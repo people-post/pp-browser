@@ -33,7 +33,7 @@ enum class SiblingNotice {
   DeviceList,
   /** A sent message's copy (M021 d3): history for a sibling that may be off for days. Kept the full window. */
   SentCopy,
-  /** A family's lane signaling (a call taken here): fresh only, kept by its tier (kCallSignalRelayTtlS for a call). */
+  /** A family's lane signaling (a call taken here): fresh only, kept by its tier (kLiveSessionSignalRelayTtlS for a live session's). */
   Signal,
 };
 
@@ -59,7 +59,7 @@ public:
    * peer at once, the platform's most urgent push (an incoming call's). Our account card rides it only when a device it
    * addresses may not hold it (ControlLaneCarriesCard: one this device has not sent the card yet, a device just
    * linked to the peer's account too): `with_card` (or `urgent`) when the caller knows it may not. The relay keeps
-   * it by tier (a call's kCallSignalRelayTtlS, a device list's kDeviceListRelayTtlS, else kControlLaneRelayTtlMs), or its
+   * it by tier (a call's kLiveSessionSignalRelayTtlS, a device list's kDeviceListRelayTtlS, else kControlLaneRelayTtlMs), or its
    * full window with `keep` (state the peer needs whenever it is back).
    */
   Roe<void> Send(const std::string& peer_identity, const ThreadMessage& control, bool urgent = false,

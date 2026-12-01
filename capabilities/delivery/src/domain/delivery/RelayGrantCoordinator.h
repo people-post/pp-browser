@@ -40,7 +40,7 @@ class IdentityStore;
  *   every six hours (not on a send: an ask is a stranger's send too, and the relay allows strangers few). When a grant
  *   arrives, sends to its grantor held back by the stranger quota go at once.
  * - **Calls:** answering a call grants the caller; joining one, or someone joining a call we are in, grants each
- *   participant we are in it with (GrantCallPeers), so a call with a stranger, or a call grown past contacts, is not
+ *   participant we are in it with (GrantSessionPeers), so a call with a stranger, or a call grown past contacts, is not
  *   held to the stranger quota. These are ordinary 30-day grants, but nobody renews them: only a contact or a group
  *   member is renewed (EnsureGranted). A blocked account gets none.
  * - Self-sends need none.
@@ -72,10 +72,10 @@ public:
   /** Grant each of `accounts` that is a granted peer and holds no current grant of ours: issue, or renew. Blocking. */
   void EnsureGranted(const std::vector<std::string>& accounts);
   /**
-   * Grant each of `accounts`, the participants of a call we answered or are in, that holds no current grant of ours
-   * and is not blocked (whether or not it is a granted peer). Blocking.
+   * Grant each of `accounts`, the participants of a live session (a call) we answered or are in, that holds no current
+   * grant of ours and is not blocked (whether or not it is a granted peer). Blocking.
    */
-  void GrantCallPeers(const std::vector<std::string>& accounts);
+  void GrantSessionPeers(const std::vector<std::string>& accounts);
   /** Stop renewing the grant to `account` (blocked, removed from our groups); the one it holds runs out. */
   void Stop(const std::string& account);
   /** An envelope from `account` verified: it is online, so an unconfirmed grant goes again and a missing one is asked for. */

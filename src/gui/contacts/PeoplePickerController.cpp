@@ -1,7 +1,7 @@
 #include <stdexcept>
 #include "gui/contacts/PeoplePickerController.h"
 
-#include "lib/messaging/GroupPermissions.h"
+#include "lib/conversation/GroupPermissions.h"
 
 #include "common/thread/ThreadRecordTypes.h"
 
@@ -11,7 +11,7 @@
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "lib/people/ContactJson.h"
 #include "lib/people/ContactTypes.h"

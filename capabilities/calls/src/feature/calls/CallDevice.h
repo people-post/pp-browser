@@ -4,7 +4,7 @@
 #include "lib/media/MediaEngine.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/calls/CallMediaError.h"
+#include "lib/live/CallMediaError.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "feature/calls/CallReads.h"
 #include "feature/calls/CallMeshGlue.h"
@@ -17,6 +17,7 @@
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "feature/calls/CallControlClient.h"
 #include "feature/calls/CallDeliveryPorts.h"
+#include "common/thread/ILiveSessionConversation.h"
 #include "mesh/reach/PeerMediaRelayCaps.h"
 #include "lib/people/PeerAccountBook.h"
 #include "feature/calls/CallInitiationBilling.h"
@@ -24,7 +25,7 @@
 #include "feature/calls/CallReachSignals.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
-#include "lib/calls/CallMediaSeat.h"
+#include "lib/live/CallMediaSeat.h"
 #include "feature/calls/CallDirectPathDeps.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallDirectPathQueries.h"
@@ -65,7 +66,8 @@ public:
 
   CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
              const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
-             ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, MediaEngine& media);
+             ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, ILiveSessionConversation* conversation,
+             MediaEngine& media);
 
   // --- The parts (CallSessionManager drives them) ----------------------------------------------
   const ICallSessionReader& Sessions() const { return sessions_; }
@@ -266,6 +268,8 @@ private:
   const CallReads& reads_;
   ICallMediaKeyStore& media_keys_;
   CallDeliveryPorts delivery_;
+  /** The conversation a call belongs to (the stack's; null: no thread resolved, groups not checked). */
+  ILiveSessionConversation* conversation_;
   MediaEngine& media_;
   /** Before live_calls_ and the calls' media (they hold it: ports / media resources). */
   CallMediaSeat seat_;

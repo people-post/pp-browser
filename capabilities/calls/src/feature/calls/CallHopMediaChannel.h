@@ -2,7 +2,7 @@
 
 #include "feature/calls/CallEngine.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "feature/calls/SfuKeyRing.h"
+#include "lib/live/SfuKeyRing.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/media/MediaEngine.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
@@ -32,7 +32,7 @@ namespace pbr {
  */
 class CallHopMediaChannel : public Module, public std::enable_shared_from_this<CallHopMediaChannel> {
 public:
-  CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine, const CallHopMediaRelayDeps& relay);
+  CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine, std::shared_ptr<CallHopRelaySend> relay);
 
   // --- Keys (V003) ----------------------------------------------------------------------------
   /** A committed attach's ring takes the call's later rotations. */
@@ -52,8 +52,11 @@ public:
    */
   std::function<void(mesh::MediaDataFrame)> MakeFrameSink(std::shared_ptr<SfuKeyRing> keys,
                                                           std::shared_ptr<std::atomic<bool>> ready);
-  /** The engine's packets → sealed with the ring's newest key → the relay, as our publisher stream. */
-  MediaEngine::PacketSendFn MakeSendFn(std::shared_ptr<SfuKeyRing> keys);
+  /**
+   * The engine's packets → sealed with the live ring's newest key → the relay, as our publisher stream. The ring is
+   * read per frame: an attach made live later (a guest's reattach) seals from then on without a new send function.
+   */
+  MediaEngine::PacketSendFn MakeSendFn();
 
   // --- Publisher streams ------------------------------------------------------------------------
   uint32_t LocalStreamId() const { return local_stream_id_.load(); }
@@ -77,11 +80,13 @@ public:
 private:
   /** I/O threads: whether a frame of its stream goes on; notes a fresh one that `opened` under the call's key. */
   bool AdmitFrame(const mesh::MediaDataFrame& frame, bool opened);
+  /** The committed attach's ring (null before the first). */
+  std::shared_ptr<SfuKeyRing> LiveKeys() const;
 
   const std::string call_id_;
   const std::shared_ptr<CallEngine> engine_;
-  /** The device's relay deps (CallHopService), which outlive every call's path. */
-  const CallHopMediaRelayDeps& relay_;
+  /** The device's relay client as senders reach it (CallHopService::RelaySend). */
+  const std::shared_ptr<CallHopRelaySend> relay_;
   mutable std::mutex mu_;
   std::shared_ptr<SfuKeyRing> live_keys_;
   std::atomic<uint32_t> local_stream_id_{0};

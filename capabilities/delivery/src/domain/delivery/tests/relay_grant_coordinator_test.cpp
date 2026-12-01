@@ -209,7 +209,7 @@ TEST_F(RelayGrantCoordinatorTest, AGrantedPeerGetsAGrantOfOursOverTheLaneAndOnly
 // also a contact or a group member.
 TEST_F(RelayGrantCoordinatorTest, ACallsPeopleAreGrantedOnceNeverIfBlockedAndNotRenewed) {
   grants_->SetBlockedPeer([](const std::string& account) { return account == "account:blocked"; });
-  grants_->GrantCallPeers({bob_.account_id, "account:blocked", me_});
+  grants_->GrantSessionPeers({bob_.account_id, "account:blocked", me_});
   auto issued = grant_store_.IssuedTo(bob_.account_id);
   ASSERT_TRUE(issued && *issued) << "Bob is no contact, but he is in our call";
   EXPECT_TRUE(CheckRelayGrant((*issued)->grant, me_, bob_.account_id, me_key_, now_.load()));
@@ -218,7 +218,7 @@ TEST_F(RelayGrantCoordinatorTest, ACallsPeopleAreGrantedOnceNeverIfBlockedAndNot
   EXPECT_FALSE(grant_store_.IssuedTo("account:blocked").value()) << "a blocked account gets none";
   EXPECT_FALSE(grant_store_.IssuedTo(me_).value());
 
-  grants_->GrantCallPeers({bob_.account_id});
+  grants_->GrantSessionPeers({bob_.account_id});
   EXPECT_EQ(Settled(bob_.account_id), 1) << "the grant it holds is current: none again";
 
   now_ += 21 * kDayMs;

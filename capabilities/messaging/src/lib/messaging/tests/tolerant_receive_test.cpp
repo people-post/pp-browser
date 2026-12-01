@@ -12,7 +12,7 @@
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 #include "lib/messaging/RelayReceivePipeline.h"
-#include "lib/messaging/testing/InMemoryMessagingStores.h"
+#include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/tests/TestAccount.h"
 #include "common/chat/MessagingJson.h"
 #include "common/chat/MessagingLimits.h"
@@ -21,12 +21,31 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace pbr {
 namespace {
+
+/** The store in memory, with a hook run once inside the next HasMessageId (after its answer is read). */
+class HookedStore : public InMemoryConversationStore {
+public:
+  Roe<bool> HasMessageId(const std::string& thread_id, const std::string& message_id) const override {
+    auto has = InMemoryConversationStore::HasMessageId(thread_id, message_id);
+    if (hook) {
+      std::function<void()> once = std::move(hook);
+      hook = nullptr;
+      once();
+    }
+    return has;
+  }
+
+  mutable std::function<void()> hook;
+};
 
 constexpr const char* kPeer = "account:peer";
 
@@ -128,7 +147,7 @@ protected:
            state.empty_closed_seqs.end();
   }
 
-  InMemoryConversationStore store_;
+  HookedStore store_;
   InMemoryPeerSessions psk_store_{store_};
   InMemoryGroupRosterStore roster_store_{store_};
   test::TestAccount local_ = test::TestAccount::Make();
@@ -439,6 +458,38 @@ TEST_F(NewerEnvelopeTest, ItsSeqIsClosedAndItShowsAsUpdateToView) {
 
   EXPECT_EQ(pipeline_->ProcessEnvelope(Newer(2), local_.account_id).decision, IngestDecision::BenignDuplicate);
   EXPECT_EQ(Rows().size(), 3u) << "one row, however often it comes (poll, history, link)";
+}
+
+// Two copies of one newer envelope (two relays, or a relay and a peer link) on two workers: the second is taken
+// between the first's duplicate check and its row when that check is outside the timeline's turn (else after it).
+// One "update to view" row: the store keeps one row per message id, so the later append is refused.
+TEST_F(NewerEnvelopeTest, TwoCopiesTakenTogetherShowOneRow) {
+  ASSERT_EQ(pipeline_->ProcessEnvelope(TextEnvelope(1, "one"), local_.account_id).decision,
+            IngestDecision::AcceptBootstrap);
+  const RelayEnvelope copy = Newer(2);
+  std::mutex* turn = pipeline_->Timeline().Turn().mutex(); // taken and released at once: only its address
+  RelayReceiveOutcome other;
+  bool taken_inside = false;
+  store_.hook = [&]() {
+    std::thread worker([&]() {
+      if (!turn->try_lock()) {
+        return; // the first copy is in its turn: this one would wait for it
+      }
+      turn->unlock();
+      other = pipeline_->ProcessEnvelope(copy, local_.account_id);
+      taken_inside = true;
+    });
+    worker.join();
+  };
+  const RelayReceiveOutcome first = pipeline_->ProcessEnvelope(copy, local_.account_id);
+  EXPECT_FALSE(store_.hook) << "the hook ran";
+  if (!taken_inside) {
+    other = pipeline_->ProcessEnvelope(copy, local_.account_id);
+  }
+  EXPECT_EQ(Rows().size(), 2u) << "one update-to-view row (taken inside: " << taken_inside << ")";
+  EXPECT_NE(first.persisted, other.persisted) << "one copy shows it, the other finds it shown";
+  EXPECT_EQ(Sync().contiguous_peer_seq, 2u);
+  EXPECT_TRUE(Closed(Sync(), 2));
 }
 
 // The stall INVENTORY § 2.1 names: later messages came first and the thread sat in Gap, repairing for good.

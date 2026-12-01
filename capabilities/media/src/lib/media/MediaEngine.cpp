@@ -450,6 +450,13 @@ struct MediaEngine::Impl {
   std::atomic<int64_t> last_tx_audio_ms{0};
   std::atomic<uint64_t> rx_video_frames{0};
   std::atomic<uint64_t> tx_video_frames{0};
+  /**
+   * The video send, this session (the `video.tx` line): keyframes among tx_video_frames; frames due to go out that
+   * adaptation held back; frames that did not go out for want of an encoder, an encoded frame or a send path.
+   */
+  std::atomic<uint64_t> tx_video_keyframes{0};
+  std::atomic<uint64_t> tx_video_held{0};
+  std::atomic<uint64_t> tx_video_unsent{0};
   /** Frames shown in the self-view, and the encoder's time per frame (sum, count, slowest), this session. */
   std::atomic<uint64_t> preview_frames{0};
   std::atomic<int64_t> encode_us_total{0};
@@ -2053,9 +2060,11 @@ struct MediaEngine::Impl {
     }
     if (!adaptation_send_video.load(std::memory_order_relaxed)) {
       need_keyframe = true; // the path cannot carry video now: nothing goes out; a keyframe starts it again
+      tx_video_held.fetch_add(1, std::memory_order_relaxed);
       return;
     }
     if (!video_codec || !video_codec->HasEncoder()) {
+      tx_video_unsent.fetch_add(1, std::memory_order_relaxed);
       return;
     }
     video_stage.Set(MediaThreadStage::Encode);
@@ -2063,6 +2072,7 @@ struct MediaEngine::Impl {
     auto encoded = video_codec->Encode(i420, need_keyframe);
     NoteEncodeTime(std::chrono::steady_clock::now() - encode_started);
     if (!encoded || encoded->annex_b.empty()) {
+      tx_video_unsent.fetch_add(1, std::memory_order_relaxed);
       return;
     }
     need_keyframe = false;
@@ -2075,6 +2085,7 @@ struct MediaEngine::Impl {
       }
     }
     if (!send_fn) {
+      tx_video_unsent.fetch_add(1, std::memory_order_relaxed);
       return;
     }
     MediaPacket pkt;
@@ -2088,8 +2099,12 @@ struct MediaEngine::Impl {
       video_stage.Set(MediaThreadStage::Send);
       std::lock_guard send_lock(packet_send_call_mu);
       if (!retired.load(std::memory_order_acquire)) { // a retired session never sends (Retire drains)
+        const bool keyframe = pkt.mark != 0;
         (*send_fn)(pkt);
         tx_video_frames.fetch_add(1, std::memory_order_relaxed);
+        if (keyframe) {
+          tx_video_keyframes.fetch_add(1, std::memory_order_relaxed);
+        }
       }
     } catch (...) {
     }
@@ -2521,6 +2536,25 @@ struct MediaEngine::Impl {
    * on its own thread) and reports nothing. Never waits on a media thread or a device. Returns
    * whether anything ran (an idle session has nothing to clean up).
    */
+  /**
+   * Under `mutex`, as the session stops: what this session's video send did (`video.tx`), when the camera gave it
+   * anything to send. With `video.rx` on the other side, a stream nobody received is told apart from one never sent.
+   */
+  void EmitVideoSendLocked() const {
+    const uint64_t sent = tx_video_frames.load(std::memory_order_relaxed);
+    const uint64_t held = tx_video_held.load(std::memory_order_relaxed);
+    const uint64_t unsent = tx_video_unsent.load(std::memory_order_relaxed);
+    if (sent + held + unsent == 0) {
+      return;
+    }
+    MetricsLine("video.tx")
+        .Add("frames", static_cast<int64_t>(sent))
+        .Add("keyframes", static_cast<int64_t>(tx_video_keyframes.load(std::memory_order_relaxed)))
+        .Add("held", static_cast<int64_t>(held))
+        .Add("unsent", static_cast<int64_t>(unsent))
+        .Emit();
+  }
+
   /** Under `mutex`, as the session stops: one metrics line per remote video stream (Send diagnostics carries it). */
   void EmitVideoArrivalsLocked() const {
     for (const auto& [stream_id, stats] : video_arrivals) {
@@ -2546,6 +2580,7 @@ struct MediaEngine::Impl {
                          video_thread.joinable() || keeper_thread.joinable();
     if (running) {
       EngineLog().info << "media stop begin session=" << session_id;
+      EmitVideoSendLocked();
       EmitVideoArrivalsLocked();
     }
     active = false;
@@ -2949,6 +2984,7 @@ MediaEngineHealth MediaEngine::HealthSnapshot() const {
   h.last_tx_audio_ms = impl->last_tx_audio_ms.load(std::memory_order_relaxed);
   h.rx_video_frames = impl->rx_video_frames.load(std::memory_order_relaxed);
   h.tx_video_frames = impl->tx_video_frames.load(std::memory_order_relaxed);
+  h.tx_video_held = impl->tx_video_held.load(std::memory_order_relaxed);
   h.preview_frames = impl->preview_frames.load(std::memory_order_relaxed);
   if (impl->video_running.load(std::memory_order_relaxed)) {
     h.video_stage = impl->video_stage.Name();

@@ -5,7 +5,7 @@
 
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/media/AudioSession.h"
-#include "lib/calls/CallMediaAdaptation.h"
+#include "lib/live/CallMediaAdaptation.h"
 #include "lib/media/IMediaView.h"
 #include "lib/media/CameraCaptureOrientation.h"
 #include "lib/media/DeviceVitals.h"
@@ -49,7 +49,7 @@
 #include "foundation/product/DevTools.h"
 #include "gui/CallMetricsTracker.h"
 #include "lib/ui/CallConflictCopy.h"
-#include "lib/calls/CallMediaErrorText.h"
+#include "lib/live/CallMediaErrorText.h"
 #include "lib/ui/PaymentFeedback.h"
 #include "gui/contacts/PeoplePickerNotifyPorts.h"
 #include "CallVideoTileRenderer.h"

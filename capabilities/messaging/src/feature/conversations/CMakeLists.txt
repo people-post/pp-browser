@@ -3,9 +3,6 @@ pp_browser_add_feature_library(pp_feature_conversations
     GroupMentions.cpp
     ChatSyncWorkflow.cpp
     ContactActionDispatcher.cpp
-    GroupInviteBatch.cpp
-    GroupMembershipWorkflow.cpp
-    GroupInviteLinkWorkflow.cpp
     InboxController.cpp
     MessageRouter.cpp
     ConversationsHub.cpp
@@ -15,14 +12,13 @@ pp_browser_add_feature_library(pp_feature_conversations
     MessagingCompatPorts.cpp
     MeshDeliveryOrchestrator.cpp
     QueuedResend.cpp
-    StrangerHold.cpp
     PeerTransports.cpp
     AmpChatHistoryTransport.cpp
-    RelayGrantPeers.cpp
     ProfileData.cpp
     SessionRuntimes.cpp
   PUBLIC_LIBS
     pp_feature_account
+    pp_feature_conversation
     pp_feature_delivery
     pp_domain_registration
     pp_domain_peers

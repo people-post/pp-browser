@@ -49,7 +49,8 @@ bool PendingUploadRows::Apply(PendingUploadStep step) {
     }
     return false;
   }
-  return Apply(Upload().row_id, [&step](const PendingUpload&) { return step; });
+  const std::string id = Upload().row_id; // a copy: the step may drop the item the id lives in
+  return Apply(id, [&step](const PendingUpload&) { return step; });
 }
 
 bool PendingUploadRows::Apply(const std::string& id, const Event& event) {

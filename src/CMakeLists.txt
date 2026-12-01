@@ -18,6 +18,7 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/pricing ${CMAKE_BINARY_DIR}/ca
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/conversation ${CMAKE_BINARY_DIR}/capabilities/conversation)
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/account ${CMAKE_BINARY_DIR}/capabilities/account)
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/media ${CMAKE_BINARY_DIR}/capabilities/media)
+add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/live ${CMAKE_BINARY_DIR}/capabilities/live)
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/messaging ${CMAKE_BINARY_DIR}/capabilities/messaging)
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/calls ${CMAKE_BINARY_DIR}/capabilities/calls)
 add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/broadcast ${CMAKE_BINARY_DIR}/capabilities/broadcast)

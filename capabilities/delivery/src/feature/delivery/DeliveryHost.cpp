@@ -265,12 +265,12 @@ void DeliveryHost::SetRelayGrantStore(IRelayGrantStore* store) {
   relay_grants_.SetStore(store);
 }
 
-void DeliveryHost::GrantCallPeers(std::vector<std::string> accounts) {
+void DeliveryHost::GrantSessionPeers(std::vector<std::string> accounts) {
   if (accounts.empty()) {
     return;
   }
   // Signing and the lane sends block: not on the calls loop.
-  AppRuntime::PostWorkerNormal([this, accounts = std::move(accounts)]() { relay_grants_.GrantCallPeers(accounts); });
+  AppRuntime::PostWorkerNormal([this, accounts = std::move(accounts)]() { relay_grants_.GrantSessionPeers(accounts); });
 }
 
 void DeliveryHost::OnGrantReceived(const std::string& grantor) {

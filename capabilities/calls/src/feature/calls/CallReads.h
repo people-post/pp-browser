@@ -2,6 +2,7 @@
 
 #include "common/Error.h"
 #include "common/directory/ILocalAccount.h"
+#include "common/thread/ILiveSessionConversation.h"
 #include "common/thread/IThreadCatalog.h"
 #include "lib/calls/CallGuests.h"
 #include "lib/calls/CallTypes.h"
@@ -11,7 +12,6 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 #include "common/PbrCompat.h"
@@ -26,12 +26,12 @@ namespace pbr {
  */
 class CallReads {
 public:
-  using GroupMembersFn = std::function<std::optional<std::set<std::string>>(const std::string& group_id)>;
-
-  /** `group_members` empty: membership unknown (every group counts as ours). `billing` may be null. */
+  /**
+   * `conversation`: a group's members and standing (CR029 move 5); null: neither is checked (every group counts as
+   * ours, guests unchecked). `billing` may be null. Both outlive this.
+   */
   CallReads(const ICallSessionReader& sessions, const ILocalAccount& account, const IThreadCatalog& threads,
-            GroupMembersFn group_members, const IInitiationBillingBook* billing,
-            CallGroupStandingFn group_standing = {});
+            const ILiveSessionConversation* conversation, const IInitiationBillingBook* billing);
 
   /** This device's account id. */
   Roe<std::string> LocalIdentity() const;
@@ -50,8 +50,8 @@ public:
   bool InGroup(const std::string& group_id, const std::string& identity) const;
   /** V062: `account`'s standing in `group_id`; none when this device holds no roster for it (or it is not checked). */
   std::optional<CallGroupStanding> StandingIn(const std::string& group_id, const std::string& account) const;
-  /** V062: guests are checked here (the standing port is bound; tools and tests may leave it unset). */
-  bool ChecksGuests() const { return static_cast<bool>(group_standing_); }
+  /** V062: guests are checked here (the conversation is bound; tools may leave it unset). */
+  bool ChecksGuests() const { return conversation_ != nullptr; }
 
   Roe<std::optional<std::string>> PeerIdentityForCall(const std::string& call_id) const;
   Roe<std::optional<CallParticipantMedia>> PeerMediaForCall(const std::string& call_id) const;
@@ -71,9 +71,8 @@ private:
   const ICallSessionReader& sessions_;
   const ILocalAccount& account_;
   const IThreadCatalog& threads_;
-  GroupMembersFn group_members_;
+  const ILiveSessionConversation* conversation_;
   const IInitiationBillingBook* billing_;
-  CallGroupStandingFn group_standing_;
   std::function<bool()> dev_fail_active_read_;
 };
 

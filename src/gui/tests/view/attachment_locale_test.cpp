@@ -35,7 +35,7 @@ const std::vector<Key>& AttachmentKeys() {
       {"chat.attachment.uploading", {}},
       {"chat.attachment.uploading_percent", {"{percent}"}},
       {"chat.attachment.uploading_stay", {"{percent}"}},
-      {"chat.attachment.downloading_percent", {"{percent}"}},
+      {"chat.attachment.cancel_download", {}},
       {"chat.attachment.send_failed", {}},
       {"chat.attachment.pick_again", {}},
       {"chat.attachment.retry", {}},

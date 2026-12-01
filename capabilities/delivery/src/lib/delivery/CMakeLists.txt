@@ -1,7 +1,7 @@
 # Secure delivery (projects/capability-repos CR020): pairwise and public E2E sessions (their key derivation, AAD,
-# PSK bundles and fingerprints, auto key establishment), envelopes and their
-# signing, the record payload codecs, the control lane's envelopes, the relay's message client — what
-# messaging and realtime both ride. Below messaging and calls in the capability order.
+# PSK bundles and fingerprints, auto key establishment), envelopes and their signing, the record payload codecs, the
+# control lane's envelopes, the relay's message client, a received envelope's sender check and copy (InboundSender,
+# InboundCopy) — what messaging and realtime both ride. Below messaging and calls in the capability order.
 pp_browser_add_lib_library(pp_lib_delivery
   SOURCES
     AutoKeyEstablishment.cpp
@@ -15,18 +15,17 @@ pp_browser_add_lib_library(pp_lib_delivery
     ControlLaneEnvelope.cpp
     DeliveryNotice.cpp
     DirectChatTargetFromContact.cpp
-    E2eIngestClassifier.cpp
     E2ePublicSessionLogic.cpp
     E2eRelayPayloadCodec.cpp
     EnvelopeSigner.cpp
     HttpRelayClient.cpp
+    InboundCopy.cpp
+    InboundSender.cpp
     OurRelaysDirectory.cpp
     OutboundMessage.cpp
     PairwiseFanoutLogic.cpp
     PeerRequestAuth.cpp
     PskRotateCodec.cpp
-    PskSessionCoordinator.cpp
-    PublicPskLockCoordinator.cpp
     RecentPeerWarmth.cpp
     RelayGrantNotice.cpp
     RelayHealth.cpp

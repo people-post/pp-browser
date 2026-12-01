@@ -111,7 +111,7 @@
 #include "common/Utilities.h"
 #include "common/StartupTiming.h"
 #include "foundation/platform/ui/RmlUi_Backend.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "lib/people/AvatarGlyph.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/ContactTypes.h"
@@ -1127,6 +1127,13 @@ void ChatController::BindConversationsFacade(ConversationsFacade* facade) {
     facade_->SetOnRelayRegistrationSignal(
         [this](const RelayRegistrationSignal signal) { OnRelayRegistrationSignal(signal); });
     // A picture's preview came (or cannot come): only the rows showing its placeholder are redrawn (B203).
+    // Download percents moved: only the rings of those downloads are redrawn (no rows built, no store read).
+    facade_->SetOnAttachmentProgress(
+        [this, alive = std::weak_ptr<int>(chat_window_alive_)](const std::map<std::string, int>& percents) {
+          if (alive.lock()) {
+            DrawDownloadProgress(percents);
+          }
+        });
     facade_->SetOnChatPreviewDone([this, alive = std::weak_ptr<int>(chat_window_alive_)](
                                       const std::string& thread_id, const std::vector<uint8_t>& hash, const bool made) {
       if (alive.lock()) {
@@ -5019,6 +5026,7 @@ std::vector<MessageDisplayRow> ChatController::BuildMessageRows(const std::strin
   if (!facade_) {
     return {};
   }
+  const auto build_started = std::chrono::steady_clock::now();
   TranscriptFacts facts = facade_->TranscriptFactsFor();
   facts.voice_supported = VoiceMessagesSupported();
   facts.thread_is_group = chat_.thread_is_group;
@@ -5054,6 +5062,16 @@ std::vector<MessageDisplayRow> ChatController::BuildMessageRows(const std::strin
                         voice_max_seconds = facts.voice_max_seconds](const ThreadMessage& message) {
       TranscriptAttachmentView view = drawn(message);
       RememberDrawnAttachment(message, view, voice_bubbles, voice_max_seconds);
+      return view;
+    };
+  }
+  if (facts.attachment) {
+    // chat.sync_slow: how much of the build the attachment views take.
+    facts.attachment = [this, view_of = std::move(facts.attachment)](const ThreadMessage& message) {
+      const auto started = std::chrono::steady_clock::now();
+      TranscriptAttachmentView view = view_of(message);
+      attachment_view_ns_ +=
+          std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count();
       return view;
     };
   }
@@ -5093,6 +5111,8 @@ std::vector<MessageDisplayRow> ChatController::BuildMessageRows(const std::strin
   MarkReadNewsItems(rows, thread_id, news_texts);
   ArmSendMarkRedraw(next_mark_change);
   TellResentTurnedRed(thread_id, red_ids);
+  row_build_ns_ +=
+      std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - build_started).count();
   return rows;
 }
 
@@ -5494,6 +5514,7 @@ void ChatController::RetryAttachmentDownload(const std::string& message_id) {
     return;
   }
   facade_->RetryAttachmentDownload(ActiveThreadId(), message_id);
+  ShowDownloadCard(message_id);
 }
 
 void ChatController::DownloadAttachment(const std::string& message_id) {
@@ -5501,6 +5522,49 @@ void ChatController::DownloadAttachment(const std::string& message_id) {
     return;
   }
   facade_->RequestAttachmentDownload(ActiveThreadId(), message_id);
+  ShowDownloadCard(message_id);
+}
+
+void ChatController::CancelAttachmentDownload(const std::string& message_id) {
+  if (!messaging_ready_ || !facade_ || message_id.empty()) {
+    return;
+  }
+  facade_->CancelAttachmentDownload(ActiveThreadId(), message_id);
+  ShowDownloadCard(message_id);
+}
+
+std::optional<DownloadRings::CardState> ChatController::DownloadCardState(const std::string& message_id) {
+  if (!facade_) {
+    return std::nullopt;
+  }
+  auto message = facade_->GetMessage(ActiveThreadId(), message_id); // the one message, not the transcript
+  const TranscriptFacts facts = facade_->TranscriptFactsFor();
+  if (!message || !*message || !facts.attachment) {
+    return std::nullopt;
+  }
+  const TranscriptAttachmentView view = facts.attachment(**message);
+  return DownloadRings::CardState{view.state, view.download_percent};
+}
+
+void ChatController::ShowDownloadCard(const std::string& message_id) {
+  // Called from a tap handler, i.e. inside the click's dispatch, and the tapped button lives in the markup the redraw
+  // replaces: drawing here frees the button's data-event controller while it still runs (a use-after-free). So only
+  // note the tap; the posted task runs in the same loop turn once ProcessEvents has returned (Application::Run:
+  // ProcessEvents, RunUITasks, then layout and the frame), so the card still changes before the next frame is drawn.
+  if (!download_rings_.NoteTapped(message_id)) {
+    return; // a draw is already posted for this dispatch
+  }
+  AppRuntime::PostUI([this, alive = std::weak_ptr<int>(chat_window_alive_)]() {
+    if (!alive.lock()) {
+      return; // the controller is gone
+    }
+    // Not showing (or no document): the notes are dropped, the rows are drawn from the true state when the chat is shown.
+    const bool showing = messaging_ready_ && ChatShowing() && context_ && context_->GetNumDocuments() > 0;
+    // A tap shows its result on its own card(s) now, whatever the full sync does and whenever it comes (the state change
+    // still reaches it: it draws the rows from the true state and RedrawCards then makes sure of this card).
+    (void)download_rings_.ShowNoted(showing ? context_->GetDocument(0) : nullptr,
+                                    [this](const std::string& id) { return DownloadCardState(id); });
+  });
 }
 
 void ChatController::UpdatePeerLinkChrome() {
@@ -5543,6 +5607,9 @@ void ChatController::SyncDisplayFromThread() {
     return;
   }
   const auto sync_started = std::chrono::steady_clock::now();
+  row_build_ns_ = 0;
+  attachment_view_ns_ = 0;
+  const bool attachment_cause = facade_->TakeAttachmentChange(); // read and cleared: the next sync starts afresh
   const std::string thread_id = ActiveThreadId();
   const bool thread_changed = scroller_.BeginDisplaySync(thread_id, FirstScreenMessages(active->kind));
   if (thread_changed) {
@@ -5614,13 +5681,16 @@ void ChatController::SyncDisplayFromThread() {
     // chat.previews: from the open (the sync started then) until the placeholders drawn now have their previews.
     previews_probe_.Start(PicturePlaceholderHashes(chat_.messages), sync_started, UiFrameStats::SlowFrames());
   }
-  SyncPictureTextures(); // rows gone (deleted, another chat, trimmed): their pictures' textures go
+  SyncPictureTextures();          // rows gone (deleted, another chat, trimmed): their pictures' textures go
+  download_rings_.FullSyncDone(); // rings drawn directly since the last sync are drawn again after the layout
   if (sync_ms >= kSlowDisplaySyncMs) {
-    MetricsLine("chat.sync_slow")
-        .Add("ms", static_cast<int64_t>(sync_ms))
-        .Add("backfill_ms", backfill_ms) // the whole-thread attachment check, when it ran in this sync
-        .Add("rows", static_cast<int64_t>(chat_.messages.size()))
-        .Add("thread_changed", thread_changed)
+    ChatSyncSlowLine({.ms = static_cast<int64_t>(sync_ms),
+                      .backfill_ms = backfill_ms,
+                      .build_ms = row_build_ns_ / 1'000'000,
+                      .attachment_ms = attachment_view_ns_ / 1'000'000,
+                      .rows = static_cast<int64_t>(chat_.messages.size()),
+                      .thread_changed = thread_changed,
+                      .attachment_cause = attachment_cause})
         .Emit();
   }
 }
@@ -7838,6 +7908,13 @@ bool ChatController::Setup(ui::Context* context) {
                                  }
                                  DownloadAttachment(message_id);
                                }));
+        ctor.BindEventCallback("cancel_attachment_download",
+                               DataEvent<std::string>([this](const std::string& message_id) {
+                                 if (IsPendingUploadRowId(message_id)) {
+                                   return;
+                                 }
+                                 CancelAttachmentDownload(message_id);
+                               }));
         ctor.BindEventCallback("retry_attachment", DataEvent<std::string>([this](const std::string& message_id) {
                                  if (IsPendingUploadRowId(message_id)) {
                                    return;
@@ -8385,6 +8462,13 @@ void ChatController::RedrawPreviews() {
   }
 }
 
+void ChatController::DrawDownloadProgress(const std::map<std::string, int>& percents) {
+  if (!messaging_ready_ || !ChatShowing() || !context_ || context_->GetNumDocuments() == 0) {
+    return; // not showing: the rows are drawn from the true state when the chat is shown
+  }
+  (void)download_rings_.Apply(context_->GetDocument(0), percents);
+}
+
 void ChatController::FinishPreviewsProbe() {
   if (!previews_probe_.Active()) {
     return;
@@ -8476,6 +8560,13 @@ void ChatController::AfterLayout() {
     if (ui::Element* el = context_->GetDocument(0)->GetElementById(id)) {
       el->Focus();
     }
+  }
+  if (download_rings_.RedrawDue() && facade_ && context_ && context_->GetNumDocuments() > 0) {
+    // The rows of the sync before this layout are on the screen: the rings drawn directly show the true value again.
+    download_rings_.Redraw(context_->GetDocument(0),
+                           [this](const std::string& key) { return facade_->AttachmentProgressForKey(key); });
+    download_rings_.RedrawCards(context_->GetDocument(0),
+                                [this](const std::string& message_id) { return DownloadCardState(message_id); });
   }
   SyncComposerOverlay();
   scroller_.ApplyPolicy();

@@ -413,9 +413,8 @@ void CallStack::BuildSessionsOnOwner(const CallStackDeps& deps) {
     return;
   }
   deps_ = deps;
-  reads_ =
-      std::make_unique<CallReads>(*call_session_store_, *deps_.account, *deps_.threads, deps_.delivery.group_members,
-                                  deps_.initiation_billing, deps_.delivery.group_standing);
+  reads_ = std::make_unique<CallReads>(*call_session_store_, *deps_.account, *deps_.threads, deps_.conversation.get(),
+                                       deps_.initiation_billing);
   {
     std::lock_guard lock(dev_fail_call_read_mu_);
     if (dev_fail_call_read_) {
@@ -424,7 +423,7 @@ void CallStack::BuildSessionsOnOwner(const CallStackDeps& deps) {
   }
   call_device_ = std::make_unique<CallDevice>(*deps_.threads, *deps_.transcript, *deps_.contacts, *deps_.account,
                                               *call_session_store_, *reads_, *call_media_keys_, deps_.delivery,
-                                              *call_media_engine_);
+                                              deps_.conversation.get(), *call_media_engine_);
   call_sessions_ = std::make_unique<CallSessionManager>(*call_device_);
   call_device_->SetInitiationBillingStore(deps_.initiation_billing);
   BindSessionOutbox();

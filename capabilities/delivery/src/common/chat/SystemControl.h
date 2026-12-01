@@ -35,9 +35,10 @@ inline constexpr int64_t kControlLaneRelayTtlMs = 61 * 60 * 1000;
 
 /**
  * `ttl_s` tiers of the shortest-lived lane records. Fixed values, not exact ones: the relay sees the field, so an
- * exact value would fingerprint the sender. Call signaling is stale after two minutes; a device list waits a day.
+ * exact value would fingerprint the sender. A live session's signaling (a call's: the `call_` control types) is stale
+ * after two minutes; a device list waits a day.
  */
-inline constexpr int64_t kCallSignalRelayTtlS = 120;
+inline constexpr int64_t kLiveSessionSignalRelayTtlS = 120;
 inline constexpr int64_t kDeviceListRelayTtlS = 7 * 24 * 60 * 60;
 
 /**

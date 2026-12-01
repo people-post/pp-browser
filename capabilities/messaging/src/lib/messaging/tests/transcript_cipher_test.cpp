@@ -1,7 +1,7 @@
 #include "foundation/crypto/CryptoConstants.h"
 #include "lib/messaging/TranscriptBodyCodec.h"
 #include "lib/messaging/TranscriptCipher.h"
-#include "lib/messaging/GroupMembershipCodec.h"
+#include "lib/conversation/GroupMembershipCodec.h"
 #include "lib/messaging/EditMessage.h"
 
 #include <gtest/gtest.h>

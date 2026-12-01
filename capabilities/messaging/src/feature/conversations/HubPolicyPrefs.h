@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/messaging/AttachmentDownloadPolicy.h"
-#include "lib/messaging/GroupTypes.h"
+#include "lib/conversation/GroupTypes.h"
 #include "mesh/types/AddressDisclosure.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"

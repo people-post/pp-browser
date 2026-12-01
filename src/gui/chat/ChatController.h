@@ -20,6 +20,7 @@
 #include "foundation/runtime/BackgroundActivity.h"
 #include "gui/chat/AttachmentPreparing.h"
 #include "gui/chat/CameraCaptureFlow.h"
+#include "gui/chat/DownloadRings.h"
 #include "gui/chat/OutgoingAttachmentPrep.h"
 #include "gui/chat/PendingUploadRows.h"
 #include "gui/chat/PictureSendController.h"
@@ -646,6 +647,8 @@ private:
   /** A tap on a contact card in the transcript: the person's page, or why there is none (the presenter decides). */
   void OpenContactCard(const std::string& message_id);
   void DownloadAttachment(const std::string& message_id);
+  /** A tap on a download's ring (cancel_attachment_download): it stops and becomes a Download row. */
+  void CancelAttachmentDownload(const std::string& message_id);
   void RetryAttachmentDownload(const std::string& message_id);
   void SyncComposerInputState() override;
   void DeleteMessageForMe(const std::string& message_id) override;
@@ -1114,6 +1117,9 @@ private:
     std::chrono::steady_clock::time_point built_at{};
   };
   ChatOpenProbe open_probe_;
+  /** Time spent in BuildMessageRows (and in the attachment views inside it) since the display sync began (chat.sync_slow). */
+  int64_t row_build_ns_ = 0;
+  int64_t attachment_view_ns_ = 0;
   /** The chat page was on screen at the last Update; leaving it (Back, another tab, no thread) starts the 5 s wait. */
   bool chat_showing_ = false;
   /** `*_turn` tells a stale timer firing from the armed one; `chat_window_alive_` keeps one from a destroyed controller. */
@@ -1137,9 +1143,16 @@ private:
   bool vault_locked_seen_ = false;
   /** B203: previews arriving are drawn into their rows at most every 250 ms, only the picture clips replaced. */
   PreviewRedrawBatcher preview_batcher_;
+  /** The download rings of the open chat: progress redraws them in place; after a full sync the drawn ones are redrawn. */
+  DownloadRings download_rings_;
   std::unordered_set<std::string> previews_failed_;
   void OnChatPreviewDone(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made);
   void RedrawPreviews();
+  /** The tapped message's download card(s) show the workflow's current state now (DownloadRings::ShowTapped). */
+  void ShowDownloadCard(const std::string& message_id);
+  std::optional<DownloadRings::CardState> DownloadCardState(const std::string& message_id);
+  /** Download percents moved (JobKeyFor key -> percent): the rings of those keys in the open chat are redrawn. */
+  void DrawDownloadProgress(const std::map<std::string, int>& percents);
   /** chat.previews: the open's placeholders until their previews are drawn (or the chat is left). */
   ChatPreviewsProbe previews_probe_;
   void FinishPreviewsProbe();

@@ -5,11 +5,8 @@
 #include "foundation/crypto/CryptoTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "common/Error.h"
-#include "lib/calls/CallGuests.h"
 
 #include <functional>
-#include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,14 +38,6 @@ struct CallDeliveryPorts {
   std::function<pp::Roe<ThreadMessage>(const std::string& thread_id, const std::string& text,
                                        const SendRelayOptions& options)>
       send_to_thread;
-  /** This device's DM with a peer: the private E2E one when there is one, else the public (made if missing). */
-  std::function<pp::Roe<std::string>(const std::string& peer_identity)> resolve_peer_thread;
-  /** This device's thread for a group; none when it has none. */
-  std::function<std::optional<std::string>(const std::string& group_id)> resolve_group_thread;
-  /** Who is in a group now (identities); none when this device does not know the group. */
-  std::function<std::optional<std::set<std::string>>(const std::string& group_id)> group_members;
-  /** V062: where an account stands in a group (none: this device holds no roster for it). Unset: not checked. */
-  CallGroupStandingFn group_standing;
   /**
    * The people of a call we answered or are in: they get our relay grant (multi-relay MR005), so their signaling to
    * us is a contact's on our relay, not a stranger's held to its small quota. Any thread; returns at once. Unset: none.
