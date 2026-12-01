@@ -9,6 +9,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Sync with pbr::kProductBundleName / kProductSlug in src/foundation/product/ProductBranding.h
 PRODUCT_BUNDLE_NAME="${PP_BROWSER_PRODUCT_BUNDLE_NAME:-PP}"
 PRODUCT_SLUG="${PP_BROWSER_PRODUCT_SLUG:-pp-browser}"
+# IPA file names follow the distribution name; the entitlements file keeps the slug.
+DIST_NAME="${PP_BROWSER_DIST_NAME:-pp-dude}"
 DEFAULT_ENTITLEMENTS="${ROOT}/packaging/ios/${PRODUCT_SLUG}.entitlements"
 # Match ios_build.sh layout (override with IOS_OUT_DIR / IOS_DIST_DIR).
 IOS_OUT_DIR="${IOS_OUT_DIR:-${ROOT}/out-ios}"
@@ -66,7 +68,7 @@ TestFlight IPA:
   source packaging/ios/signing.env   # with IOS_EXPORT_METHOD=app-store + Distribution vars
   CMAKE_BUILD_TYPE=Release ./scripts/platform/ios_build.sh device
   ./scripts/platform/ios_sign.sh export-ipa out-ios/install/PP.app
-  ./scripts/platform/ios_sign.sh upload-ipa out-ios/dist/pp-browser.ipa
+  ./scripts/platform/ios_sign.sh upload-ipa out-ios/dist/pp-dude.ipa
 EOF
 }
 
@@ -537,7 +539,7 @@ cmd_export_ipa() {
   cmd_sign_app "$app_path"
 
   local payload_dir
-  payload_dir="$(mktemp -d "${TMPDIR:-/tmp}/${PRODUCT_SLUG}-ipa.XXXXXX")"
+  payload_dir="$(mktemp -d "${TMPDIR:-/tmp}/${DIST_NAME}-ipa.XXXXXX")"
   mkdir -p "${payload_dir}/Payload"
   ditto "$app_path" "${payload_dir}/Payload/$(basename "$app_path")"
 
@@ -545,11 +547,11 @@ cmd_export_ipa() {
   short_ver="${PP_BROWSER_VERSION:-}"
   build_ver="${PP_BROWSER_BUILD_NUMBER:-${PP_BROWSER_RELEASE_VERSION:-}}"
   if [[ -n "$short_ver" && -n "$build_ver" ]]; then
-    ipa_name="${PRODUCT_SLUG}-${short_ver}-${build_ver}.ipa"
+    ipa_name="${DIST_NAME}-${short_ver}-${build_ver}.ipa"
   elif [[ -n "$short_ver" ]]; then
-    ipa_name="${PRODUCT_SLUG}-${short_ver}.ipa"
+    ipa_name="${DIST_NAME}-${short_ver}.ipa"
   else
-    ipa_name="${PRODUCT_SLUG}.ipa"
+    ipa_name="${DIST_NAME}.ipa"
   fi
 
   log "Creating IPA from ${app_path}"
@@ -557,9 +559,9 @@ cmd_export_ipa() {
   mkdir -p "${IOS_DIST_DIR}"
   mv "${payload_dir}/${ipa_name}" "${IOS_DIST_DIR}/${ipa_name}"
   # Stable symlink for upload scripts / docs.
-  ln -sfn "${ipa_name}" "${IOS_DIST_DIR}/${PRODUCT_SLUG}.ipa"
+  ln -sfn "${ipa_name}" "${IOS_DIST_DIR}/${DIST_NAME}.ipa"
   log "Wrote ${IOS_DIST_DIR}/${ipa_name}"
-  log "Also: ${IOS_DIST_DIR}/${PRODUCT_SLUG}.ipa → ${ipa_name}"
+  log "Also: ${IOS_DIST_DIR}/${DIST_NAME}.ipa → ${ipa_name}"
   rm -rf "$payload_dir"
 }
 

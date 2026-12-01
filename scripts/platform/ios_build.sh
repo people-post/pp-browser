@@ -34,7 +34,7 @@ Commands:
   run-sim           Boot a simulator if needed, install PP.app, and launch
   run-device         Sign (if configured) and install+launch on a connected iPhone
   ipa               Release device build + install + export TestFlight IPA
-  upload-ipa        Upload out-ios/dist/pp-browser.ipa (or path) to App Store Connect
+  upload-ipa        Upload out-ios/dist/pp-dude.ipa (or path) to App Store Connect
   xcode             Configure with -G Xcode (open in Xcode for debugging)
   clean             Remove out-ios/ (and legacy build-ios-* / install-ios / dist-ios)
 
@@ -512,7 +512,7 @@ cmd_upload_ipa() {
   require_macos
   load_signing_env
   require_asc_ios_sdk
-  local ipa="${1:-${IOS_DIST_DIR}/pp-browser.ipa}"
+  local ipa="${1:-${IOS_DIST_DIR}/pp-dude.ipa}"
   if [[ ! -f "$ipa" ]]; then
     echo "error: IPA not found: ${ipa}" >&2
     echo "hint: run ./scripts/platform/ios_build.sh ipa first" >&2
@@ -573,7 +573,7 @@ main() {
       IOS_PLATFORM_EXPLICIT=1
       GENERATOR=Xcode
       configure_ios
-      echo "==> Open $(build_dir)/pp-browser.xcodeproj in Xcode (if generated)"
+      echo "==> Open $(build_dir)/pp-dude.xcodeproj in Xcode (if generated)"
       ;;
     clean)
       cmd_clean

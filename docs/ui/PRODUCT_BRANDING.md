@@ -10,11 +10,14 @@ User-visible product identity for the AI-centric browsing shell.
 | Layer | Name | Examples |
 |-------|------|----------|
 | **User-visible** | **PP** | Window title, locales `app.name`, User-Agent, `CFBundleDisplayName` / `CFBundleName`, **`PP.app`** folder, DMG volume name, NSIS display/shortcuts labeled PP, Android launcher label |
-| **Internal** | **pp-browser** | Repo, CMake target, config/data dirs, wire/protocol/crypto domains, reverse-DNS IDs, signing App IDs, AUMID, CPack package/file names (`pp-browser-<ver>-…`), log tags, process/binary name on desktop |
+| **Distribution** | **pp-dude** | Repo, CMake target and project, executable (`pp-dude` / `pp-dude.exe`), CPack package and file names (`pp-dude-<ver>-…`), CI artifact and release names |
+| **Internal** | **pp-browser** | Config/data dirs, log files and tags, wire/protocol/crypto domains, reverse-DNS IDs, signing App IDs, entitlements file names, AUMID — stable identifiers, kept across the repo rename |
 
 **`PP.app` vs identifiers:** the on-disk / Finder bundle folder is **`PP.app`**. Only `CFBundleIdentifier` and related signing IDs use the `pp-browser` scheme.
 
-**Search tip:** `PP` is too short to grep reliably. Use `kProductName` / `PP_BROWSER_PRODUCT_NAME` for the marketing name; use `kProductSlug` / `pp-browser` for internal identity.
+`PP_BROWSER_DIST_NAME` (`pp-dude`) names the executable and packages; `PP_BROWSER_PRODUCT_SLUG` / `kProductSlug` (`pp-browser`) stays the runtime identity. The two are independent.
+
+**Search tip:** `PP` is too short to grep reliably. Use `kProductName` / `PP_BROWSER_PRODUCT_NAME` for the marketing name; use `kProductSlug` / `pp-browser` for internal identity and `pp-dude` for the repo and executable.
 
 ### Platform identifiers
 
@@ -32,7 +35,7 @@ C++ — [`src/foundation/product/ProductBranding.h`](../../src/foundation/produc
 ```cpp
 kProductName       = "PP"           // user-visible (marketing)
 kProductBundleName = "PP"           // macOS/iOS .app folder + bundle executable
-kProductSlug       = "pp-browser"   // internal repo / artifact slug
+kProductSlug       = "pp-browser"   // runtime identity slug (paths, logs, protocols)
 kProductLogTag     = "pp-browser"   // logcat / os_log / stderr dev prefix
 kProductTagline    = "The internet, rendered for you."
 kProductAumid      = "dev.pp-browser.app"
@@ -43,6 +46,7 @@ CMake — [`cmake/ProductBranding.cmake`](../../cmake/ProductBranding.cmake) (ke
 
 - `PP_BROWSER_PRODUCT_NAME` → `kProductName`
 - `PP_BROWSER_PRODUCT_SLUG` → `kProductSlug`
+- `PP_BROWSER_DIST_NAME` → executable, CPack and artifact names only (no C++ counterpart)
 
 Plists under `packaging/*/Info.plist` hardcode **PP** for bundle display strings; update when `kProductName` changes.
 
@@ -74,11 +78,11 @@ Exploratory alternates live under [`design/branding/icon-candidates/`](../../des
 | Locales `app.name` / `app.tagline` | PP + tagline (EN, zh-Hans) |
 | macOS bundle (packaged) | `PP.app`, id `dev.pp-browser.app` |
 | iOS bundle | `PP.app`, display name PP, id `dev.pp-browser.ios` |
-| Windows CPack / NSIS | Display name PP; artifact `pp-browser-<ver>-windows-x64.exe` |
-| macOS CPack DMG | Volume name PP; artifact `pp-browser-<ver>-macos.dmg` |
+| Windows CPack / NSIS | Display name PP; artifact `pp-dude-<ver>-windows-x64.exe` |
+| macOS CPack DMG | Volume name PP; artifact `pp-dude-<ver>-macos.dmg` |
 | Android launcher | PP (`strings.xml`); id `dev.pp_browser.app` |
 | Dev logs | `kProductLogTag` (`pp-browser`) — `adb logcat -s pp-browser:W` |
-| README | PP as product name; pp-browser as repo / internal slug |
+| README | PP as product name; pp-dude as repo name; pp-browser as internal slug |
 
 ### Advanced / technical copy (keep pp-browser)
 
@@ -86,7 +90,6 @@ Exploratory alternates live under [`design/branding/icon-candidates/`](../../des
 |---------|---------|
 | Firewall help | “Allow PP (pp-browser) in your OS firewall…” |
 | Wire / paste formats | `pp-browser-psk-bundle-v1`, `pp-browser-link-offer:` / `pp-browser-link-reply:` (LINK_DEVICE.md) |
-| Process name (Task Manager / `ps`) | `pp-browser` / `pp-browser.exe` |
 | Config paths | `~/.config/pp-browser`, … |
 
 ---
@@ -95,9 +98,6 @@ Exploratory alternates live under [`design/branding/icon-candidates/`](../../des
 
 | Area | Notes |
 |------|--------|
-| CMake target `pp-browser` | Scripts, CI, and docs reference it |
 | Config/data dirs | See [DATA_LAYOUT.md](../contracts/DATA_LAYOUT.md) |
 | Crypto / signing domains | On-disk / clipboard / API |
-| GitHub repo name | Org/process; not a product rename |
-| Release artifact filenames | `pp-browser-<version>-…` |
 | Entitlements files | `packaging/*/pp-browser.entitlements` |
