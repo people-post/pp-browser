@@ -54,8 +54,8 @@ void AppendRosterCards(std::ostringstream& out, const char* rows, const char* ca
   out << "<call-video-tile class=\"shell-call-peer-tile\" tile=\"peer\" data-attr-stream=\"p.stream_id\" fit=\""
       << tile_fit << "\" data-if=\"!p.is_local && p.has_remote_video\"></call-video-tile>";
   out << "<div class=\"shell-call-peer-avatar\" "
-         "data-if=\"(p.is_local && !call_in_progress_local_preview) || "
-         "(!p.is_local && !p.has_remote_video && !p.has_avatar)\" "
+         "data-if=\"!p.has_avatar && ((p.is_local && !call_in_progress_local_preview) || "
+         "(!p.is_local && !p.has_remote_video))\" "
          "data-class-avatar-tone-0=\"p.avatar_tone == 0\" "
          "data-class-avatar-tone-1=\"p.avatar_tone == 1\" "
          "data-class-avatar-tone-2=\"p.avatar_tone == 2\" "

@@ -11,7 +11,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
+#include <map>
 #include <regex>
 #include <sstream>
 #include <string>
@@ -57,6 +59,88 @@ std::string Frame(const std::string& rml, const std::string& marker, const size_
   frame = std::regex_replace(frame, std::regex("data-attr-src=\"[^\"]*\""), "src=\"photo.png\"");
   return frame;
 }
+
+/** The data-if expression of the first element whose opening tag has `marker`. */
+std::string Condition(const std::string& rml, const std::string& marker) {
+  const size_t at = rml.find(marker);
+  if (at == std::string::npos) {
+    return {};
+  }
+  const size_t open = rml.rfind('<', at);
+  const size_t close = rml.find('>', at);
+  const std::string tag = rml.substr(open, close - open);
+  const size_t key = tag.find("data-if=\"");
+  if (key == std::string::npos) {
+    return {};
+  }
+  const size_t from = key + 9;
+  return tag.substr(from, tag.find('"', from) - from);
+}
+
+/** Evaluates a data-if made of identifiers, `!`, `&&`, `||` and parentheses (what the call chrome uses). */
+class Cond {
+public:
+  Cond(const std::string& text, const std::map<std::string, bool>& vars) : text_(text), vars_(vars) {}
+  bool Value() {
+    pos_ = 0;
+    return Or();
+  }
+
+private:
+  void Skip() {
+    while (pos_ < text_.size() && text_[pos_] == ' ') {
+      ++pos_;
+    }
+  }
+  bool Eat(const char* token) {
+    Skip();
+    const std::string t = token;
+    if (text_.compare(pos_, t.size(), t) == 0) {
+      pos_ += t.size();
+      return true;
+    }
+    return false;
+  }
+  bool Or() {
+    bool v = And();
+    while (Eat("||")) {
+      const bool rhs = And();
+      v = v || rhs;
+    }
+    return v;
+  }
+  bool And() {
+    bool v = Not();
+    while (Eat("&&")) {
+      const bool rhs = Not();
+      v = v && rhs;
+    }
+    return v;
+  }
+  bool Not() {
+    if (Eat("!")) {
+      return !Not();
+    }
+    if (Eat("(")) {
+      const bool v = Or();
+      Eat(")");
+      return v;
+    }
+    Skip();
+    const size_t start = pos_;
+    while (pos_ < text_.size() &&
+           (std::isalnum(static_cast<unsigned char>(text_[pos_])) || text_[pos_] == '_' || text_[pos_] == '.')) {
+      ++pos_;
+    }
+    const std::string name = text_.substr(start, pos_ - start);
+    const auto it = vars_.find(name);
+    EXPECT_NE(it, vars_.end()) << "unknown variable " << name << " in " << text_;
+    return it != vars_.end() && it->second;
+  }
+  std::string text_;
+  std::map<std::string, bool> vars_;
+  size_t pos_ = 0;
+};
 
 class CallAvatarLayoutTest : public testing::Test {
 protected:
@@ -191,6 +275,115 @@ TEST_F(CallAvatarLayoutTest, TheDesktopOneToOneCardShowsThePeersPhotoInARoundFra
   state.call_in_progress.peer_avatar_tone = 3;
   const std::string letter = CallInProgressRml(state);
   EXPECT_NE(letter.find("shell-call-peer-avatar avatar-tone-3\"><p class=\"avatar-letter\">B</p>"), std::string::npos);
+}
+
+// The letter and the photo of one participant are alternatives: never both (a local user with a photo and the camera
+// off used to get both frames stacked), and exactly one while no video fills the card.
+TEST_F(CallAvatarLayoutTest, ARosterCardShowsExactlyOneOfLetterAndPhotoOnTheDesktop) {
+  ShellState state = PhonePage(true);
+  state.layout_mode = LayoutMode::Expanded;
+  const std::string rml = CallInProgressRml(state);
+  const std::string letter = Condition(rml, "class=\"shell-call-peer-avatar\" ");
+  const std::string photo = Condition(rml, "shell-call-peer-avatar--photo\" data-if=");
+  ASSERT_FALSE(letter.empty());
+  ASSERT_FALSE(photo.empty());
+  for (const bool local : {true, false}) {
+    for (const bool has : {true, false}) {
+      for (const bool video : {true, false}) { // the local preview, or the remote video
+        const std::map<std::string, bool> vars = {{"p.is_local", local},
+                                                  {"p.has_avatar", has},
+                                                  {"p.has_remote_video", !local && video},
+                                                  {"call_in_progress_local_preview", local && video}};
+        const bool l = Cond(letter, vars).Value();
+        const bool ph = Cond(photo, vars).Value();
+        EXPECT_FALSE(l && ph) << "local=" << local << " photo=" << has << " video=" << video;
+        EXPECT_EQ(l || ph, !video) << "local=" << local << " photo=" << has << " video=" << video;
+        EXPECT_EQ(ph, !video && has);
+      }
+    }
+  }
+}
+
+TEST_F(CallAvatarLayoutTest, APhoneTileShowsExactlyOneOfSilhouetteLetterAndPhoto) {
+  const std::string rml = CallInProgressRml(PhonePage(true));
+  const std::string unknown = Condition(rml, "call-phone-avatar--unknown avatar-tone-0 call-phone-avatar--tile");
+  const std::string letter = Condition(rml, "class=\"call-phone-avatar call-phone-avatar--tile\"");
+  const std::string photo = Condition(rml, "call-phone-avatar--photo call-phone-avatar--tile");
+  ASSERT_FALSE(unknown.empty());
+  ASSERT_FALSE(letter.empty());
+  ASSERT_FALSE(photo.empty());
+  for (const bool local : {true, false}) {
+    for (const bool has : {true, false}) {
+      for (const bool is_unknown : {true, false}) {
+        if (has && is_unknown) {
+          continue; // CallRosterCache: avatar_unknown = caller.unknown && !has_avatar
+        }
+        for (const bool video : {true, false}) {
+          const std::map<std::string, bool> vars = {{"p.is_local", local},
+                                                    {"p.has_avatar", has},
+                                                    {"p.avatar_unknown", is_unknown},
+                                                    {"p.has_remote_video", !local && video},
+                                                    {"call_in_progress_local_preview", local && video}};
+          const int shown = static_cast<int>(Cond(unknown, vars).Value()) +
+                            static_cast<int>(Cond(letter, vars).Value()) + static_cast<int>(Cond(photo, vars).Value());
+          EXPECT_EQ(shown, video ? 0 : 1) << "local=" << local << " photo=" << has << " unknown=" << is_unknown;
+        }
+      }
+    }
+  }
+}
+
+TEST_F(CallAvatarLayoutTest, TheRingAvatarsAreAlternativesToo) {
+  ShellState state;
+  state.layout_mode = LayoutMode::Compact;
+  state.call_ring.active = true;
+  const std::string rml = CallRingRml(state);
+  const std::string self_photo = Condition(rml, "call-phone-avatar--photo call-phone-avatar--pair");
+  const std::string self_letter = Condition(rml, "call-phone-avatar--pair\" data-if=\"!call_ring_self_has_avatar");
+  EXPECT_EQ(self_photo, "call_ring_self_has_avatar");
+  EXPECT_EQ(self_letter, "!call_ring_self_has_avatar");
+  const std::string unknown = Condition(rml, "call-phone-avatar--unknown avatar-tone-0 call-phone-avatar--pair");
+  const std::string photo =
+      Condition(rml, "call-phone-avatar--photo call-phone-avatar--pair\" data-if=\"!call_ring_awaiting");
+  const std::string letter = Condition(
+      rml,
+      "call-phone-avatar--pair\" data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && !call_ring_has");
+  for (const bool awaiting : {true, false}) {
+    for (const bool stranger : {true, false}) {
+      for (const bool has : {true, false}) {
+        const std::map<std::string, bool> vars = {{"call_ring_awaiting_invite", awaiting},
+                                                  {"call_ring_caller_unknown", stranger},
+                                                  {"call_ring_has_avatar", has}};
+        EXPECT_EQ(static_cast<int>(Cond(unknown, vars).Value()) + static_cast<int>(Cond(photo, vars).Value()) +
+                      static_cast<int>(Cond(letter, vars).Value()),
+                  1);
+      }
+    }
+  }
+}
+
+// A held or reconnecting card dims its avatar: `opacity` is an inherited property in this engine (ui
+// StyleSheetSpecification.cpp: RegisterProperty(Opacity, "opacity", "1", inherited = true)) and the <img> paints with
+// its own computed opacity (widgets/ElementImage.cpp), so the dimmed frame dims the photo inside it.
+TEST_F(CallAvatarLayoutTest, ADimmedFrameDimsThePhotoInsideIt) {
+  ShellState state = PhonePage(true);
+  const std::string tile = Frame(CallInProgressRml(state), "call-phone-avatar--photo call-phone-avatar--tile");
+  state.layout_mode = LayoutMode::Expanded;
+  const std::string card = Frame(CallInProgressRml(state), "shell-call-peer-avatar--photo\" data-if=\"p.has_avatar");
+  ASSERT_FALSE(tile.empty());
+  ASSERT_FALSE(card.empty());
+  const auto photo_opacity = [&](const std::string& wrapper_class, const std::string& frame) {
+    Show("<div class=\"" + wrapper_class + "\">" + frame + "</div>");
+    ui::ElementList imgs;
+    document->GetElementsByTagName(imgs, "img");
+    return imgs.empty() ? -1.f : imgs[0]->GetComputedValues().opacity();
+  };
+  EXPECT_FLOAT_EQ(photo_opacity("shell-call-peer-card", card), 1.f);
+  EXPECT_FLOAT_EQ(photo_opacity("shell-call-peer-card shell-call-peer-card--on-hold", card), 0.45f);
+  EXPECT_FLOAT_EQ(photo_opacity("shell-call-peer-card shell-call-peer-card--reconnecting", card), 0.45f);
+  EXPECT_FLOAT_EQ(photo_opacity("call-phone-tile", tile), 1.f);
+  EXPECT_FLOAT_EQ(photo_opacity("call-phone-tile call-phone-tile--on-hold", tile), 0.45f);
+  EXPECT_FLOAT_EQ(photo_opacity("call-phone-tile call-phone-tile--reconnecting", tile), 0.45f);
 }
 
 } // namespace
