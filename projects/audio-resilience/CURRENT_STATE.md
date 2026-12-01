@@ -1,6 +1,6 @@
 # Audio resilience — current state
 
-**As of:** 2026-11-29
+**As of:** 2026-12-01
 
 Design written ([DESIGN.md](DESIGN.md), AR001–AR005); the direction (AR001) agreed with Hongwei 2026-11-20. **No phase started**: work begins once the ongoing projects are done. Next: review of the matrix, the invariants' times and the emulator's rules (ar0's last box), then ar1.
 
@@ -18,3 +18,4 @@ Design written ([DESIGN.md](DESIGN.md), AR001–AR005); the direction (AR001) ag
 | CallKit for calls placed or answered in the app | Not started; a product decision for [p2p-av-calls](../p2p-av-calls/) |
 | The 2026-11-19 device's log | Not collected |
 | The mic gap after a failed voice-pair attempt (DESIGN § Findings) | Recorded 2026-11-29; the test that showed it waits for the kept mic now; the engine fix waits for ar2 (B233 pins those functions) |
+| Set-once audio state (DESIGN § Findings, 2026-12-01): six findings and their decision logs | Recorded; the logs are in; fixes wait for ar2 (B233) |

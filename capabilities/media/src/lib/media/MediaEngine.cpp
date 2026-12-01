@@ -907,6 +907,10 @@ struct MediaEngine::Impl {
   /** A route change waiting for the capture thread is dropped (stop path, a new capture loop). */
   void DropPendingRoute() {
     std::lock_guard lock(route_mu);
+    if (pending_route) {
+      // A speaker tap the capture thread had not run yet: it never reaches the OS (the screen falls back to the route).
+      EngineLog().info << "audio route change dropped before it ran";
+    }
     pending_route = nullptr;
     route_state.store(static_cast<int>(IMediaView::AudioRouteChange::None), std::memory_order_release);
   }
@@ -925,6 +929,10 @@ struct MediaEngine::Impl {
     std::lock_guard lock(g_audio_session_mu);
     ++g_audio_session_gen;
     AudioSession::ActivateForVoip();
+    // What the call wants and what the route is after it (the route push itself is ActivateForVoip's decision).
+    if (const std::string route = AudioSession::RouteStateForLog(); !route.empty()) {
+      EngineLog().info << "audio session active gen=" << g_audio_session_gen << " " << route;
+    }
   }
   static uint64_t SessionGeneration() {
     std::lock_guard lock(g_audio_session_mu);
@@ -3058,13 +3066,16 @@ void MediaEngine::RequestAudioRouteChange(std::function<void()> apply) {
   {
     std::lock_guard lock(impl->route_mu);
     if (impl->capture_running.load(std::memory_order_acquire)) {
+      const bool replaced = static_cast<bool>(impl->pending_route);
       impl->pending_route = std::move(apply); // only the latest intent
+      EngineLog().info << "audio route change queued for the capture thread" << (replaced ? " (replaces one)" : "");
       int idle = static_cast<int>(AudioRouteChange::None);
       (void)impl->route_state.compare_exchange_strong(idle, static_cast<int>(AudioRouteChange::Queued),
                                                       std::memory_order_acq_rel);
       return;
     }
   }
+  EngineLog().info << "audio route change applied at once (nothing captures)";
   apply(); // nothing captures: no recording stream for the OS to take
 }
 
