@@ -31,7 +31,7 @@ CallSystemUiBridge::~CallSystemUiBridge() {
 }
 
 int64_t CallSystemUiBridge::Now() const {
-  return actions_.now_ms ? actions_.now_ms() : util::NowUnixMs();
+  return actions_.now_ms ? actions_.now_ms() : util::MonotonicNowMs();
 }
 
 bool CallSystemUiBridge::ChoiceLive(const int64_t at_ms) const {

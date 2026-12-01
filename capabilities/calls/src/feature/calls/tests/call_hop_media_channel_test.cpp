@@ -62,7 +62,7 @@ TEST_F(CallHopMediaChannelTest, ARotationReachesOnlyALiveRing) {
   channel_->MakeLive(keys);
   ASSERT_TRUE(channel_->HasLiveKeys());
   channel_->InstallKey(2, ByteVector(32, 0x22));
-  EXPECT_EQ(keys->Current(util::NowUnixMs()).epoch, 2u) << "the committed attach's ring takes the rotation";
+  EXPECT_EQ(keys->Current(util::MonotonicNowMs()).epoch, 2u) << "the committed attach's ring takes the rotation";
 }
 
 // --- B003: no cleartext media path ----------------------------------------------------------------------
@@ -120,7 +120,7 @@ TEST_F(CallHopMediaChannelTest, NoKeyNothingIsSent) {
   send(AudioPacket(1));
   EXPECT_TRUE(relay.sent.empty()) << "a packet with no key to seal it is dropped, never sent in clear";
 
-  keys->Install(1, ByteVector(32, 0x11), util::NowUnixMs());
+  keys->Install(1, ByteVector(32, 0x11), util::MonotonicNowMs());
   send(AudioPacket(2));
   ASSERT_EQ(relay.sent.size(), 1u);
   EXPECT_TRUE(mesh::OpenMediaFrame(ByteVector(32, 0x11), CallMediaSfuContext("call:hop"), 1, relay.sent[0]))
@@ -213,12 +213,12 @@ TEST_F(HopFrameLivenessTest, AFrameOfAStreamLetGoThatDoesNotOpenIsStillNoted) {
 
 TEST_F(HopFrameLivenessTest, AFrameUnderOurNewEpochTellsTheHeldRotationItsSenderHoldsIt) {
   const ByteVector rotated(32, 0x22);
-  keys_->Install(2, rotated, util::NowUnixMs(), {11});
-  EXPECT_EQ(keys_->Current(util::NowUnixMs()).epoch, 1u) << "stream 11 has not shown it holds epoch 2";
+  keys_->Install(2, rotated, util::MonotonicNowMs(), {11});
+  EXPECT_EQ(keys_->Current(util::MonotonicNowMs()).epoch, 1u) << "stream 11 has not shown it holds epoch 2";
   Arrives(Sealed(5, key_)); // still the old epoch: it says nothing
-  EXPECT_EQ(keys_->Current(util::NowUnixMs()).epoch, 1u);
+  EXPECT_EQ(keys_->Current(util::MonotonicNowMs()).epoch, 1u);
   Arrives(Sealed(6, rotated, 11, 2));
-  EXPECT_EQ(keys_->Current(util::NowUnixMs()).epoch, 2u);
+  EXPECT_EQ(keys_->Current(util::MonotonicNowMs()).epoch, 2u);
   EXPECT_EQ(channel_->UnopenedFrames(), 0u) << "both epochs opened";
 }
 

@@ -374,6 +374,7 @@ const CallMediaScreen& CallMediaFrame::Finish(const CallScreen& screen, const Ca
   story.quality = health.network_quality; // a closed microphone is not a bad line: the bars follow the network
   story.quality_bars = health.quality_bars;
   story.now_ms = facts.now_ms;
+  story.wall_ms = facts.wall_ms;
   StepStory(story, screen.status == Status::Reconnecting || d.reconnect);
 
   // What the page says of the hint (DEV/PLAN-call-failed-redial.md 9-10): one-way audio counts from when the steps went.
@@ -436,7 +437,8 @@ const CallMediaScreen& CallMediaFrame::Finish(const CallScreen& screen, const Ca
   return view_;
 }
 
-const CallMediaScreen& CallMediaFrame::StepAnswering(const CallScreen& screen, const int64_t now_ms) {
+const CallMediaScreen& CallMediaFrame::StepAnswering(const CallScreen& screen, const int64_t now_ms,
+                                                     const int64_t wall_ms) {
   view_ = {};
   view_.call_id = screen.ring_call_id;
   view_.now_ms = now_ms;
@@ -448,6 +450,7 @@ const CallMediaScreen& CallMediaFrame::StepAnswering(const CallScreen& screen, c
   story.group = screen.ring_group;
   story.path_kind = "";
   story.now_ms = now_ms;
+  story.wall_ms = wall_ms;
   StepStory(story, false);
   return view_;
 }

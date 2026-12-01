@@ -43,7 +43,7 @@ struct DirectHealthInput {
   int64_t stream_gone_ms = 0;
   bool has_call = false;
   size_t n_joined = 0;
-  /** When the engine started (Unix ms; 0: unknown). */
+  /** When the engine started (MediaEngine::StartedAtMs, util::MonotonicNowMs; 0: unknown). */
   int64_t started_at_ms = 0;
   int64_t now_ms = 0;
   int64_t timeout_ms = 0;

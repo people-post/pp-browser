@@ -135,11 +135,11 @@ struct CallScreen {
   bool media_connected = false;
   /** Media was live at some point in this call. */
   bool was_connected = false;
-  /** WaitingForOthers: when this device leaves by itself (0: not waiting). */
+  /** WaitingForOthers: when this device leaves by itself, util::MonotonicNowMs (0: not waiting). */
   int64_t alone_until_ms = 0;
   Status status = Status::Calling;
   std::string activity;
-  /** The call timer (Connected / Reconnecting); 0: none. */
+  /** The call timer (Connected / Reconnecting), util::MonotonicNowMs; 0: none. */
   int64_t connected_at_ms = 0;
   Hint hint = Hint::None;
   bool hint_missing_mic = false;

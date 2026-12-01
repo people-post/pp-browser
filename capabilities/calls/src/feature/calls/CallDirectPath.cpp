@@ -875,7 +875,7 @@ void CallDirectPath::CommitDirectConnected(const std::string& call_id) {
   }
   ClearMediaFailure();
   if (direct_connected_at_ms_ <= 0) {
-    direct_connected_at_ms_ = util::NowUnixMs();
+    direct_connected_at_ms_ = util::MonotonicNowMs();
   }
   reports_.Emit(direct_report::Connected{call_id});
   ApplyPathPolicyToTransport(call_id);
@@ -987,7 +987,7 @@ void CallDirectPath::PollMeshConnectHealth() {
       }
     }
     in.started_at_ms = engine_->StartedAtMs();
-    in.now_ms = util::NowUnixMs();
+    in.now_ms = util::MonotonicNowMs();
     in.timeout_ms = kMeshConnectTimeoutMs;
     if (in.direct_was_connected && !in.direct_ready) {
       if (stream_gone_since_ms_ == 0) {
@@ -1045,7 +1045,7 @@ void CallDirectPath::MaybeEscalateTxOnlyDirect() {
   in.rx_audio_frames = snap.rx_audio_frames;
   in.tx_audio_frames = snap.tx_audio_frames;
   in.direct_connected_at_ms = direct_connected_at_ms_;
-  in.now_ms = util::NowUnixMs();
+  in.now_ms = util::MonotonicNowMs();
   in.peer_nonempty = !peer.empty();
   if (!ShouldEscalateTxOnlyDirect(in)) {
     return;

@@ -89,7 +89,7 @@ void WaitUntilToneHoldsReleased(std::chrono::milliseconds timeout = std::chrono:
 void NoteRouteChanged();
 /** The call is over: forget the last route change, so the next call does not see it (B231). Any thread. */
 void ClearRouteChange();
-/** When NoteRouteChanged last ran (util::NowUnixMs; 0: never). A call's quality reads it (B231). Any thread. */
+/** When NoteRouteChanged last ran (util::MonotonicNowMs; 0: never). A call's quality reads it (B231). Any thread. */
 int64_t LastRouteChangeMs();
 
 /**

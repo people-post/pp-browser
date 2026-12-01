@@ -196,6 +196,7 @@ struct MediaEngineHealth {
   uint64_t jitter_late_drops = 0;
   uint64_t rx_audio_frames = 0;
   uint64_t tx_audio_frames = 0;
+  /** When audio last came in / went out (util::MonotonicNowMs, as last_rx_video_ms and the streams'; 0: never). */
   int64_t last_rx_audio_ms = 0;
   int64_t last_tx_audio_ms = 0;
   uint64_t rx_video_frames = 0;

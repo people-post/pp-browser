@@ -112,8 +112,8 @@ const CallStoryView& CallConnectStory::Step(const CallStoryInput& in) {
       answered_ = true;
       answered_ms_ = now;
     }
-    view_.events.push_back(
-        {.kind = view_.outgoing ? CallStoryEvent::Kind::Placed : CallStoryEvent::Kind::Answered, .wall_ms = now});
+    view_.events.push_back({.kind = view_.outgoing ? CallStoryEvent::Kind::Placed : CallStoryEvent::Kind::Answered,
+                            .wall_ms = in.wall_ms});
     if (in.media_connected) {
       // Already live at first sight (the app came back to a running call): how long it took is not known, so no
       // result line and no times relative to a start this device did not see.
@@ -125,8 +125,8 @@ const CallStoryView& CallConnectStory::Step(const CallStoryInput& in) {
       view_.stage = CallConnectStory::kStageDone;
       done_ms_ = now - kListHoldMs;
       view_.route = CallRouteFromPathKind(in.path_kind);
-      view_.events.push_back({.kind = CallStoryEvent::Kind::Connected, .route = view_.route, .wall_ms = now});
-      view_.events.push_back({.kind = CallStoryEvent::Kind::Encrypted, .wall_ms = now});
+      view_.events.push_back({.kind = CallStoryEvent::Kind::Connected, .route = view_.route, .wall_ms = in.wall_ms});
+      view_.events.push_back({.kind = CallStoryEvent::Kind::Encrypted, .wall_ms = in.wall_ms});
     }
   }
 
@@ -137,7 +137,8 @@ const CallStoryView& CallConnectStory::Step(const CallStoryInput& in) {
     answered_ = true;
     answered_ms_ = now;
     if (!in.group) {
-      view_.events.push_back({.kind = CallStoryEvent::Kind::PeerAnswered, .at_ms = now - began_ms_, .wall_ms = now});
+      view_.events.push_back(
+          {.kind = CallStoryEvent::Kind::PeerAnswered, .at_ms = now - began_ms_, .wall_ms = in.wall_ms});
     }
   }
 
@@ -146,9 +147,11 @@ const CallStoryView& CallConnectStory::Step(const CallStoryInput& in) {
     connected_ms_ = now;
     // The path is only worth reading now (before media it is empty or a default "direct").
     view_.route = CallRouteFromPathKind(in.path_kind);
-    view_.events.push_back(
-        {.kind = CallStoryEvent::Kind::Connected, .at_ms = now - began_ms_, .route = view_.route, .wall_ms = now});
-    view_.events.push_back({.kind = CallStoryEvent::Kind::Encrypted, .at_ms = now - began_ms_, .wall_ms = now});
+    view_.events.push_back({.kind = CallStoryEvent::Kind::Connected,
+                            .at_ms = now - began_ms_,
+                            .route = view_.route,
+                            .wall_ms = in.wall_ms});
+    view_.events.push_back({.kind = CallStoryEvent::Kind::Encrypted, .at_ms = now - began_ms_, .wall_ms = in.wall_ms});
     if (!in.group) {
       view_.result_shown = true;
       view_.result_route = view_.route;
@@ -208,7 +211,7 @@ const CallStoryView& CallConnectStory::Step(const CallStoryInput& in) {
                                 .at_ms = now - began_ms_,
                                 .call_ms = now - connected_ms_,
                                 .route = route,
-                                .wall_ms = now});
+                                .wall_ms = in.wall_ms});
         Raise(CallStoryNotice::Closer, now);
       }
       if (route != CallRoute::Unknown) {

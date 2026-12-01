@@ -729,7 +729,7 @@ struct MediaEngine::Impl {
   };
 
   void NoteVideoRefreshNeeded(uint32_t stream_id) {
-    const int64_t now = util::NowUnixMs();
+    const int64_t now = util::MonotonicNowMs();
     std::lock_guard lock(video_refresh_mu);
     auto it = last_video_refresh_note_ms.find(stream_id);
     if (it != last_video_refresh_note_ms.end() && now - it->second < 2000) {
@@ -746,7 +746,7 @@ struct MediaEngine::Impl {
 
   void StoreRemoteFrame(uint32_t stream_id, VideoFrameRgba&& frame) {
     PremultiplyRgbaInPlace(frame.rgba);
-    const int64_t now = util::NowUnixMs();
+    const int64_t now = util::MonotonicNowMs();
     std::lock_guard lock(video_frame_mutex);
     remote_video_frame.width = frame.width;
     remote_video_frame.height = frame.height;
@@ -1144,7 +1144,7 @@ struct MediaEngine::Impl {
                 ApplySoftGain(mix, kVoicePlayoutGain);
               }
               SmoothLevel(remote_output_level, FramePeakLevel(mix.data(), kFrameSamples));
-              remote_level_ms.store(util::NowUnixMs(), std::memory_order_relaxed);
+              remote_level_ms.store(util::MonotonicNowMs(), std::memory_order_relaxed);
               (void)out->Write(mix.data(), kFrameBytes);
             } else if (out) {
               // Silent frame keeps the device clock fed while all streams are priming.
@@ -1498,7 +1498,7 @@ struct MediaEngine::Impl {
       std::vector<int16_t> pending;
       pending.reserve(static_cast<size_t>(kPacketSamples) * 2);
       std::vector<unsigned char> opus_buf(4000);
-      int64_t last_capture_pcm_ms = util::NowUnixMs();
+      int64_t last_capture_pcm_ms = util::MonotonicNowMs();
       // Opus encoders are not thread-safe: bitrate changes (ApplyTargets, any thread) are
       // applied here, on the thread that encodes, right before the next frame.
       OpusEncoder* bitrate_enc = nullptr;
@@ -1539,7 +1539,7 @@ struct MediaEngine::Impl {
           EngineLog().info << "audio reopen deferred: the OS has the audio session";
         }
         if (!os_has_session && audio_waiting.load(std::memory_order_acquire)) {
-          const int64_t now = util::NowUnixMs();
+          const int64_t now = util::MonotonicNowMs();
           if (now - last_audio_retry_ms >= kDeviceRetryPoll.count() && WaitedAudioGrantable()) {
             last_audio_retry_ms = now;
             // All of it again (not just the missing half), so a duplex call can get its voice pair.
@@ -1554,7 +1554,7 @@ struct MediaEngine::Impl {
             if (auto audio = EnsureAudioLeases(/*reopen=*/false); !audio) {
               SDL_Log("MediaEngine: audio devices: %s", audio.error().message.c_str());
             }
-            last_capture_pcm_ms = util::NowUnixMs();
+            last_capture_pcm_ms = util::MonotonicNowMs();
             capture_opened_ms = last_capture_pcm_ms;
             pcm_since_open = false;
           } else if (now - last_audio_retry_ms >= kDeviceRetryPoll.count()) {
@@ -1565,7 +1565,7 @@ struct MediaEngine::Impl {
           pending.clear();
           capture_stage.Set(MediaThreadStage::OpenDevices);
           if (RunPendingRouteChange()) {
-            last_capture_pcm_ms = util::NowUnixMs();
+            last_capture_pcm_ms = util::MonotonicNowMs();
             capture_opened_ms = last_capture_pcm_ms;
             pcm_since_open = false;
           }
@@ -1579,7 +1579,7 @@ struct MediaEngine::Impl {
           const AudioResetResult result = ResetAudioAndReacquire();
           if (result == AudioResetResult::Ok) {
             reset_ran = true;
-            reset_ok_ms = util::NowUnixMs();
+            reset_ok_ms = util::MonotonicNowMs();
           } else if (result == AudioResetResult::Stuck || result == AudioResetResult::Unsupported ||
                      ++reset_misses >= kMaxAudioResetMisses) {
             // Never again in this call (a stuck rebuild: never again in this process, SdlAudioResetSupported).
@@ -1588,10 +1588,10 @@ struct MediaEngine::Impl {
             EngineLog().warning << "capture lost: no audio rebuild left to try (" << AudioResetResultName(result)
                                 << ")";
           } else {
-            last_reset_miss_ms = util::NowUnixMs();
+            last_reset_miss_ms = util::MonotonicNowMs();
           }
           audio_reopen_requested.store(false, std::memory_order_release);
-          last_capture_pcm_ms = util::NowUnixMs();
+          last_capture_pcm_ms = util::MonotonicNowMs();
           capture_opened_ms = last_capture_pcm_ms;
           pcm_since_open = false;
           reopens_without_pcm = 1;
@@ -1614,7 +1614,7 @@ struct MediaEngine::Impl {
           if (retry_voice && !(mic_lease && mic_lease->IsVoiceDuplex())) {
             audio_reopen_retry_voice.store(true, std::memory_order_release);
           }
-          last_capture_pcm_ms = util::NowUnixMs();
+          last_capture_pcm_ms = util::MonotonicNowMs();
           capture_opened_ms = last_capture_pcm_ms;
           pcm_since_open = false;
         }
@@ -1644,7 +1644,7 @@ struct MediaEngine::Impl {
         }
         if (!capturing) {
           // Playback-only: this thread only owns the devices (open / reopen) — nothing to encode.
-          if (util::NowUnixMs() - remote_level_ms.load(std::memory_order_relaxed) > 40) {
+          if (util::MonotonicNowMs() - remote_level_ms.load(std::memory_order_relaxed) > 40) {
             SmoothLevel(remote_output_level, 0.f);
           }
           std::this_thread::sleep_for(std::chrono::milliseconds(kFrameMs));
@@ -1660,7 +1660,7 @@ struct MediaEngine::Impl {
           if (got > 0) {
             const size_t samples = static_cast<size_t>(got) / sizeof(int16_t);
             pending.insert(pending.end(), chunk, chunk + samples);
-            last_capture_pcm_ms = util::NowUnixMs();
+            last_capture_pcm_ms = util::MonotonicNowMs();
             if (!pcm_since_open) {
               pcm_since_open = true;
               if (reset_ok_ms > 0) {
@@ -1680,7 +1680,7 @@ struct MediaEngine::Impl {
             }
           }
           if (pending.size() < static_cast<size_t>(kPacketSamples)) {
-            const int64_t now = util::NowUnixMs();
+            const int64_t now = util::MonotonicNowMs();
             // Wedged capture (got<=0 after AAudio disconnect) used to spin without TX —
             // peers saw "Your mic isn't sending". After ~500ms, encode silence and reopen (voice
             // processing: only once it had time to warm up — CaptureStarvePolicy).
@@ -1757,7 +1757,7 @@ struct MediaEngine::Impl {
 #ifdef PP_BROWSER_CALL_DENOISE
               if (!vpio_on) { // voice processing suppresses noise itself
                 denoise.Process(pcm.data(), pcm.size());
-                const int64_t now_ms = util::NowUnixMs();
+                const int64_t now_ms = util::MonotonicNowMs();
                 if (now_ms - last_denoise_log_ms >= 5000) {
                   last_denoise_log_ms = now_ms;
                   SDL_Log("MediaEngine: noise_floor_dbfs=%.1f", denoise.last_noise_floor_dbfs());
@@ -1772,7 +1772,7 @@ struct MediaEngine::Impl {
           SmoothLevel(local_input_level, 0.f);
           paced_silence_frame = true;
           if (!can_send) {
-            const int64_t now = util::NowUnixMs();
+            const int64_t now = util::MonotonicNowMs();
             if (now - remote_level_ms.load(std::memory_order_relaxed) > 40) {
               SmoothLevel(remote_output_level, 0.f);
             }
@@ -1781,7 +1781,7 @@ struct MediaEngine::Impl {
           }
         }
         {
-          const int64_t now = util::NowUnixMs();
+          const int64_t now = util::MonotonicNowMs();
           if (now - remote_level_ms.load(std::memory_order_relaxed) > 40) {
             SmoothLevel(remote_output_level, 0.f);
           }
@@ -1839,7 +1839,7 @@ struct MediaEngine::Impl {
     pkt.capture_ts = tx_audio_clock.Stamp(first_sample_ms, kPacketMs);
     send(pkt);
     tx_audio_frames.fetch_add(1, std::memory_order_relaxed);
-    last_tx_audio_ms.store(util::NowUnixMs(), std::memory_order_relaxed);
+    last_tx_audio_ms.store(util::MonotonicNowMs(), std::memory_order_relaxed);
   }
 
   /** One packet of encoded silence, from an encoder of the keeper's own (Opus encoders are not thread-safe). */
@@ -2280,9 +2280,9 @@ struct MediaEngine::Impl {
       return;
     }
     // Decoded at playout (packet-level jitter buffer: FEC on a gap needs the next packet).
-    const int64_t recv_ms = util::NowUnixMs();
-    // Monotonic clock for the jitter estimator (AudioPacket.recv_ms): a wall-clock (NTP) step
-    // would otherwise look like packet lateness (M6). rx_age / health still compare wall clock.
+    const int64_t recv_ms = util::MonotonicNowMs();
+    // Steady clock for the jitter estimator (AudioPacket.recv_ms): a wall-clock (NTP) step
+    // would otherwise look like packet lateness (M6). rx_age / health compare MonotonicNowMs (recv_ms).
     const int64_t recv_mono_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count();
@@ -2849,7 +2849,7 @@ Roe<void> MediaEngine::Start(const std::string& session_id, const SessionSpec sp
     impl->packet_send = spec.capture ? std::move(next_send) : nullptr;
     impl->session_id = session_id;
     impl->active = true;
-    impl->started_at_ms.store(util::NowUnixMs(), std::memory_order_relaxed);
+    impl->started_at_ms.store(util::MonotonicNowMs(), std::memory_order_relaxed);
     impl->ApplyStateLocked("connected");
     impl->StartCaptureLoop(); // device owner for both halves; encodes only when capturing
     if (spec.capture) {
@@ -3244,7 +3244,7 @@ bool MediaEngine::IsRemoteVideoStalling() const {
   if (last <= 0) {
     return false;
   }
-  const int64_t age = util::NowUnixMs() - last;
+  const int64_t age = util::MonotonicNowMs() - last;
   return age >= kRemoteVideoStallSoftMs && age < kRemoteVideoStallHardMs;
 }
 
@@ -3254,7 +3254,7 @@ bool MediaEngine::IsRemoteVideoLive(const int64_t within_ms) const {
     return false;
   }
   const int64_t last = impl->last_remote_video_ms.load(std::memory_order_relaxed);
-  return last > 0 && util::NowUnixMs() - last < within_ms;
+  return last > 0 && util::MonotonicNowMs() - last < within_ms;
 }
 
 bool MediaEngine::EverHadRemoteVideo() const {
@@ -3272,7 +3272,7 @@ void MediaEngine::RefreshRemoteVideoHealth() {
   if (!impl->active.load()) {
     return;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   std::string state;
   {
     Impl::TimedGetterLock lock(*impl, "RefreshRemoteVideoHealth");

@@ -441,7 +441,7 @@ void CallPresenter::Refresh() {
     FillGuests(next, *backend, active_group_id_, local);
     AnnounceGuests(next);
     AnnounceLostConnections(screen_, next);
-    FillGroupInvite(next, util::NowUnixMs());
+    FillGroupInvite(next, util::MonotonicNowMs());
     MaybeAutoCamera(*backend, next);
   } else if (engine.open && !Leaving(engine.call_id)) {
     // The store shows no call (a failed read) while the engine is still in one: the mic may be open, so its screen
@@ -453,7 +453,7 @@ void CallPresenter::Refresh() {
     ringing_call_id_.clear();
     ring_shown_ = false;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs(); // the call's times on screen (alone, media, live) are all monotonic
   // The screen's call went away by itself only when nothing replaced it and the stack is not still in it
   // (a ring over it, a declined ring, a merged call keep or replace it).
   const bool went_away =
@@ -823,7 +823,7 @@ void CallPresenter::StepMedia(CallUiBackend& backend, const CallScreen& next, co
       return;
     }
     case CallScreen::Kind::Answering:
-      media_frame_.StepAnswering(next, now);
+      media_frame_.StepAnswering(next, now, util::NowUnixMs());
       return;
     case CallScreen::Kind::Ringing:
       return; // a ring over the call: its media frame waits (the in-call chrome is hidden meanwhile)
@@ -847,6 +847,7 @@ CallMediaFacts CallPresenter::ReadMediaFacts(CallUiBackend& backend, const CallS
   CallMediaFacts f;
   f.call_id = s.call_id;
   f.now_ms = now;
+  f.wall_ms = util::NowUnixMs(); // only the story's time of day
   f.mic_not_open_hint = AudioSession::MicNotOpenHintApplies();
   if (auto allowed = backend.VideoAllowedForCall(s.call_id); allowed && allowed->has_value()) {
     f.video_allowed = **allowed;
@@ -1781,7 +1782,8 @@ void CallPresenter::ToggleSpeaker() {
   BindToMessaging();
   auto* backend = Backend();
   const bool on = !SpeakerShownOn();
-  speaker_toggled_ms_ = util::NowUnixMs(); // the route change refills the jitter buffer: no weak-signal flash (B231)
+  speaker_toggled_ms_ =
+      util::MonotonicNowMs(); // the route change refills the jitter buffer: no weak-signal flash (B231)
   // Speaker = route only (not mute). Android: with media up the route changes around the mic — the engine closes it,
   // the route changes, it reopens — or the OS disconnects the open recording stream and SDL never gives it back.
   const bool reopen =
@@ -1789,7 +1791,7 @@ void CallPresenter::ToggleSpeaker() {
   const CallSpeakerTapPlan plan =
       PlanCallSpeakerTap(reopen, reopen && dev_route_reorder_skip_ && dev_route_reorder_skip_());
   if (plan.around_the_mic) {
-    speaker_tap_ = CallSpeakerTap{.on = on, .at_ms = util::NowUnixMs()};
+    speaker_tap_ = CallSpeakerTap{.on = on, .at_ms = util::MonotonicNowMs()};
     backend->Media().RequestAudioRouteChange([on]() { AudioSession::SetSpeakerphoneOn(on); });
   } else {
     speaker_tap_.reset();
@@ -1809,7 +1811,7 @@ bool CallPresenter::SpeakerShownOn() const {
   const IMediaView::AudioRouteChange state =
       engine ? backend->Media().AudioRouteChangeState() : IMediaView::AudioRouteChange::None;
   const bool reopening = engine && backend->Media().AudioDevicesReopening();
-  return CallSpeakerButtonOn(speaker_tap_, state, reopening, util::NowUnixMs(), AudioSession::IsSpeakerphoneOn());
+  return CallSpeakerButtonOn(speaker_tap_, state, reopening, util::MonotonicNowMs(), AudioSession::IsSpeakerphoneOn());
 }
 
 void CallPresenter::SetDevRouteReorderSkip(std::function<bool()> skip) {

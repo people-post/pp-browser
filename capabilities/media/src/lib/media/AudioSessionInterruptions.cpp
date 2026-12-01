@@ -28,7 +28,7 @@ std::atomic<int64_t> g_route_changed_ms{0};
 } // namespace
 
 void NoteRouteChanged() {
-  g_route_changed_ms.store(util::NowUnixMs());
+  g_route_changed_ms.store(util::MonotonicNowMs());
 }
 
 void ClearRouteChange() {

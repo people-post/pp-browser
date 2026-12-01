@@ -20,7 +20,10 @@ namespace pbr {
  */
 struct CallMediaFacts {
   std::string call_id;
+  /** util::MonotonicNowMs, as every time below (the engine's, the call's live-since, the route change). */
   int64_t now_ms = 0;
+  /** The same moment on the wall clock (util::NowUnixMs): only the time of day the story's events show. */
+  int64_t wall_ms = 0;
 
   // --- The call (CallUiBackend).
   /** VideoAllowedForCall: none when it is not known or could not be read. */
@@ -35,7 +38,7 @@ struct CallMediaFacts {
   bool direct_connect_failed = false;
   bool awaiting_sfu_recovery = false;
   bool on_hop = false;
-  /** When the call first went live (0: never): the call timer's start. */
+  /** When the call first went live (0: never): the call timer's start (now_ms's clock). */
   int64_t live_since_ms = 0;
 
   // --- The 1:1 peer's roster row (PeerMediaForCall; none before the peer is known).
@@ -255,8 +258,8 @@ public:
   const CallMediaScreen& Step(const CallScreen& screen, const CallMediaFacts& facts);
   /** The same with the media health given (the UI demo's made-up one; tests). */
   const CallMediaScreen& Step(const CallScreen& screen, const CallMediaFacts& facts, const CallMediaHealthView& health);
-  /** Answering (no media yet): only the story and the capsule step. */
-  const CallMediaScreen& StepAnswering(const CallScreen& screen, int64_t now_ms);
+  /** Answering (no media yet): only the story and the capsule step (`now_ms` monotonic, `wall_ms` its time of day). */
+  const CallMediaScreen& StepAnswering(const CallScreen& screen, int64_t now_ms, int64_t wall_ms);
   /** No call: everything starts over. */
   void Reset();
 

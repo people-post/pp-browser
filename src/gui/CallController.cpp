@@ -115,15 +115,15 @@ CallController::CallController()
     }
   };
   callbacks.on_ring_started = [this](const std::string& call_id, const bool video) {
-    const int64_t now = util::NowUnixMs();
+    const int64_t now = util::MonotonicNowMs();
     EmitMetrics(metrics_.NoteRing(call_id, video, now, Vitals(now)));
   };
   callbacks.on_outbound_started = [this](const std::string& call_id, const bool video) {
-    const int64_t now = util::NowUnixMs();
+    const int64_t now = util::MonotonicNowMs();
     EmitMetrics(metrics_.NoteOutbound(call_id, video, now, Vitals(now)));
   };
   callbacks.on_accept = [this](const std::string& call_id, const bool voice_only) {
-    metrics_.NoteAccept(call_id, voice_only, util::NowUnixMs());
+    metrics_.NoteAccept(call_id, voice_only, util::MonotonicNowMs());
   };
   callbacks.on_decline = [this](const std::string& call_id) { metrics_.NoteDecline(call_id); };
   callbacks.confirm_end_current_call = [](std::function<void(bool)> answer) {
@@ -241,7 +241,7 @@ void CallController::SyncScreenAwake() {
   facts.placed_here = screen.kind == CallScreen::Kind::InCall && screen.placed_here;
   SyncProximityScreenOff(CallWantsProximityScreenOff(facts));
   screen_awake_reason_ = CallScreenAwakeReason(facts);
-  if (screen_awake_.Set(CallWantsScreenOn(facts), util::NowUnixMs())) {
+  if (screen_awake_.Set(CallWantsScreenOn(facts), util::MonotonicNowMs())) {
     MetricsLine("screen.keep_on")
         .Add("on", screen_awake_.On())
         .Pick("reason", screen_awake_reason_, kScreenAwakeReasons)
@@ -250,7 +250,7 @@ void CallController::SyncScreenAwake() {
 }
 
 void CallController::SyncProximityScreenOff(const bool want) {
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   if (want != proximity_wanted_) {
     proximity_wanted_ = want;
     proximity_next_ms_ = now + kProximityRecheckMs;
@@ -328,7 +328,7 @@ void CallController::SyncLocalHold() {
                     // background (a VoIP push while locked): the OS's own answer is the other half.
                     .visible = !mobile || (AppLifecycle::IsVisible() && os::AppShownNow()),
                     .open_needs_active = Platform::Detect() == PlatformKind::IOS,
-                    .now_ms = util::NowUnixMs(),
+                    .now_ms = util::MonotonicNowMs(),
                     .mono_ms = PlatformLifecycleEvents::MonoMs()});
 }
 
@@ -675,14 +675,14 @@ void CallController::BindToMessaging() {
 
 void CallController::Tick() {
   if constexpr (kUiDemoBuild) {
-    if (RenderDemoScene(util::NowUnixMs())) {
+    if (RenderDemoScene(util::MonotonicNowMs())) {
       return; // the demo app's scripted call (PP_DEMO_CALL) stands in for the presenter
     }
   }
   presenter_.Tick();     // expired rings; the in-call screen (Calling… / timer / levels) every frame
   GuardCallUiAttach();   // after the refresh: a call the screen still lost is the guard's
   StepWakePlaceholder(); // before the ring's pulse / ringtone below: it may start or end the ring page
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   // The phone ring page has no pulse of its own (no dirty, no forced frame), but its pair's spark is an RCSS animation
   // that runs continuously while the page is up, so the 1:1 phone ring page redraws at the display rate (at most the
   // ring's 60 s; the owner accepted that cost).
@@ -1311,7 +1311,7 @@ void CallController::ShowNotice(const CallNotice& notice) {
       if (notice.conflict) {
         // V064: over a call, the alert says who is calling and which call answering ends, as the ring does.
         const CallConflictCopy copy = MakeCallConflictCopy(
-            true, ConflictNames(PeerLabelFor(notice.identity), true, notice.ending, util::NowUnixMs()));
+            true, ConflictNames(PeerLabelFor(notice.identity), true, notice.ending, util::MonotonicNowMs()));
         ILocalNotifier::Instance().NotifyIncoming(copy.title, copy.hint, "");
         return;
       }
@@ -1361,7 +1361,7 @@ void CallController::OfferCallBack(const CallScreen::EndingCall& ended) {
 void CallController::Render() {
   phone_layout_ = shell_call_chrome_.phone_layout && shell_call_chrome_.phone_layout();
   const CallScreen& screen = presenter_.Screen();
-  const int64_t now_ms = util::NowUnixMs(); // one clock for everything this render words
+  const int64_t now_ms = util::MonotonicNowMs(); // one clock for everything this render words (the call's times)
   // Visible, not foreground: an overlay (the system's own call screen, Control Center) makes iOS resign the app
   // active, which is not a reason to move a ring to the system screen.
   system_call_screen_.Sync(screen, presenter_.ActiveCallId(), AppLifecycle::IsVisible());
@@ -2235,7 +2235,7 @@ void CallController::ShowCallDetails() {
   }
   const CallMediaScreen& frame = presenter_.MediaScreen();
   const bool diagnostics = call_ports_.call_diagnostics_enabled && call_ports_.call_diagnostics_enabled();
-  const std::string body = FormatCallDetailsText(frame.health, util::NowUnixMs(), diagnostics, DetailsCopy(frame));
+  const std::string body = FormatCallDetailsText(frame.health, util::MonotonicNowMs(), diagnostics, DetailsCopy(frame));
   UserFeedback::Confirm(
       Tr("call.details.title"), body,
       [body](const bool ok) {
@@ -2326,7 +2326,7 @@ bool CallController::RenderDemoScene(const int64_t now_ms) {
       ringtone_.Stop();
       return true;
     case CallScreen::Kind::Answering:
-      RenderAnswering(f.screen, demo_media_.StepAnswering(f.screen, now_ms), now_ms);
+      RenderAnswering(f.screen, demo_media_.StepAnswering(f.screen, now_ms, util::NowUnixMs()), now_ms);
       ringtone_.Stop();
       return true;
     case CallScreen::Kind::InCall:
@@ -2341,7 +2341,9 @@ bool CallController::RenderDemoScene(const int64_t now_ms) {
 void CallController::RenderDemoInCall(const DemoCallFrame& f, const int64_t now_ms) {
   ClearRing();
   // The scene's made-up media through the presenter's own decisions (status line, hold, reconnect, story).
-  const CallMediaScreen& frame = demo_media_.Step(f.screen, DemoCallMediaFacts(f, now_ms), DemoCallHealth(f));
+  CallMediaFacts facts = DemoCallMediaFacts(f, now_ms);
+  facts.wall_ms = util::NowUnixMs(); // the story's time of day
+  const CallMediaScreen& frame = demo_media_.Step(f.screen, facts, DemoCallHealth(f));
   FillInCallFromScreen(f.screen, now_ms);
   in_call_.stage_visible = f.video_stage;
   in_call_.show_camera = true;

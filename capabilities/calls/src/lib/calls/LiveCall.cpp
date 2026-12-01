@@ -369,7 +369,7 @@ void LiveCalls::SetStatus(LiveCall& call, const CallMediaStatus next, const char
     progress.reached_live = true;
     progress.key_pending = false;
     if (progress.live_since_ms == 0) {
-      progress.live_since_ms = util::NowUnixMs();
+      progress.live_since_ms = util::MonotonicNowMs();
     }
   } else if (next == CallMediaStatus::Failed) {
     progress.reached_live = false;
@@ -520,7 +520,6 @@ LiveCall& LiveCalls::Admit(const std::string& call_id, const LiveCallOrigin orig
   call.instance_ = next_instance_++;
   call.origin_ = origin;
   call.state_ = state;
-  call.admitted_at_ms_ = util::NowUnixMs();
   for (const std::string& peer : peers) {
     if (!peer.empty() && std::find(call.peers_.begin(), call.peers_.end(), peer) == call.peers_.end()) {
       call.peers_.push_back(peer);

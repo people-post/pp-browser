@@ -53,7 +53,10 @@ struct CallStoryInput {
   std::string path_kind;
   CallPathQuality quality = CallPathQuality::Good;
   int quality_bars = 4;
+  /** util::MonotonicNowMs: every time the story measures. */
   int64_t now_ms = 0;
+  /** The same moment on the wall clock (util::NowUnixMs): only the time of day its events show (`wall_ms`). */
+  int64_t wall_ms = 0;
 };
 
 /** One line of the "how this call got through" timeline. */

@@ -235,7 +235,7 @@ public:
 
   bool IsActive() const override;
   std::string ActiveSessionId() const override;
-  /** Wall time when StartDuplex succeeded (0 if inactive). */
+  /** When StartDuplex succeeded, util::MonotonicNowMs (0 if inactive). */
   int64_t StartedAtMs() const;
   /** False when mic open failed (silence sent); used for permission hints. */
   bool HasLocalCapture() const override;
