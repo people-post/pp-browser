@@ -1,4 +1,5 @@
 #include "feature/conversations/InboxController.h"
+#include "feature/account/ContactCardExchange.h"
 #include "feature/conversation/StrangerHold.h"
 #include "lib/delivery/DeliveryNotice.h"
 #include "lib/people/ProfileIconCache.h"
@@ -87,6 +88,10 @@ Roe<Thread> InboxController::OpenThread(const std::string& thread_id) {
     return Error("Thread not found");
   }
 
+  if (active_thread_id_ != thread_id) {
+    std::lock_guard<std::mutex> lock(checked_cards_mu_);
+    checked_cards_.clear();
+  }
   active_thread_id_ = thread_id;
   KeepListed(thread_id); // a chat the user opened is theirs, even before anything is said in it
   MarkThreadRead(thread_id);
@@ -763,9 +768,31 @@ TranscriptFacts InboxController::Facts() const {
     }
     return ProfileIconLocalPathForIdentity(profile_data_dir_, contacts_, contact_id);
   };
+  facts.card_account = [this](const std::string& message_id, const ChatContactCardFields& card) {
+    return CheckedCardAccount(message_id, card);
+  };
   facts.control_line = [this](const ThreadMessage& message) { return ControlLine(message); };
   facts.attachment = [this](const ThreadMessage& message) { return AttachmentView(message); };
   return facts;
+}
+
+std::string InboxController::CheckedCardAccount(const std::string& message_id,
+                                                const ChatContactCardFields& card) const {
+  {
+    std::lock_guard<std::mutex> lock(checked_cards_mu_);
+    if (const auto found = checked_cards_.find(message_id); found != checked_cards_.end()) {
+      return found->second;
+    }
+  }
+  // Outside the lock: a signature check. A message's card never changes, so two draws racing give the same answer.
+  auto account = check_card_ ? check_card_(card) : ContactCardExchange::Check(card, util::NowUnixMs());
+  std::string checked = account ? *account : std::string();
+  std::lock_guard<std::mutex> lock(checked_cards_mu_);
+  if (checked_cards_.size() >= kMaxCheckedCards) {
+    checked_cards_.clear();
+  }
+  checked_cards_[message_id] = checked;
+  return checked;
 }
 
 std::optional<std::string> InboxController::ControlLine(const ThreadMessage& message) const {

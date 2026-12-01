@@ -183,16 +183,27 @@ TEST_F(TranscriptContactCardTest, TheCardShowsTheNameAndCaptionButNeverTheAccoun
   EXPECT_NE(rml.find("chat-attachment-clock"), std::string::npos) << "the time slot sits in the card, as a file card's";
 }
 
-// The photo and colour are looked up by the account the card's own keys name, not by a top-level claim.
-TEST_F(TranscriptContactCardTest, ThePhotoIsLookedUpByTheAccountOfTheCardsKeysAndOfNothingElse) {
+// The photo and colour come only from a card that passes the check (facts.card_account): the account it names, nobody
+// for a card that fails or when nothing checks.
+TEST_F(TranscriptContactCardTest, OnlyACardThatPassesTheCheckGetsAPhotoAndAColourByItsAccount) {
   auto facts = inbox_->Facts();
   std::vector<std::string> asked;
+  std::vector<std::string> seeded;
   facts.sender_icon = [&asked](const std::string& id) {
     asked.push_back(id);
     return std::string();
   };
-  const auto render = [&](const std::string& id, const std::string& card_json) {
-    ChatContactCardFields card{.display_name = "Alice", .card_json = card_json};
+  facts.sender_stable_id = [&seeded](const std::string& id) {
+    seeded.push_back(id);
+    return id;
+  };
+  facts.card_account = [](const std::string& message_id, const ChatContactCardFields&) {
+    return message_id == "card-acct-pass" ? std::string("acct-checked") : std::string();
+  };
+  const auto render = [&](const std::string& id) {
+    // The JSON claims an account at its top level and in its keys: neither is read, only the checked answer is.
+    ChatContactCardFields card{.display_name = "Alice",
+                               .card_json = R"({"account_id":"acct-claimed","signing_public_key_b64":"a"})"};
     ThreadMessage message;
     message.id = id;
     message.thread_id = "thread-card";
@@ -203,17 +214,42 @@ TEST_F(TranscriptContactCardTest, ThePhotoIsLookedUpByTheAccountOfTheCardsKeysAn
     EXPECT_TRUE(store_->AppendMessage(message));
     RenderTranscript(inbox_->BuildTranscript("thread-card"), facts);
   };
-  // A key card names its account in its keys: that account is the one asked about, whatever else the JSON claims.
-  render("card-acct-1", R"({"account_id":"acct-keys","signing_public_key_b64":"a","kem_public_key_b64":"b",)"
-                        R"("kem_binding_b64":"c","nickname":"claimed-nick"})");
-  ASSERT_FALSE(asked.empty());
-  EXPECT_EQ(asked.back(), "acct-keys");
-  // A card that does not parse names no one: no lookup at all, even though its top level claims an account.
-  asked.clear();
-  render("card-acct-2", R"({"account_id":"acct-claimed","card_signature_b64":"not a signature"})");
+  render("card-acct-fail");
+  EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-checked"), 0);
+  EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-claimed"), 0) << "a failed card gets no photo lookup";
+  EXPECT_EQ(std::count(seeded.begin(), seeded.end(), "acct-claimed"), 0);
+  render("card-acct-pass");
+  EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-checked"), 1) << "the checked account's photo is looked up";
+  EXPECT_EQ(std::count(seeded.begin(), seeded.end(), "acct-checked"), 1) << "and its colour used";
   EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-claimed"), 0);
-  render("card-acct-3", R"({"account_id":"acct-claimed"})");
-  EXPECT_EQ(std::count(asked.begin(), asked.end(), "acct-claimed"), 0);
+}
+
+// Nothing checking at all (no facts.card_account) is a card that fails: the neutral look.
+TEST_F(TranscriptContactCardTest, WithNoCheckTheCardGetsTheInitialOnTheDefaultColour) {
+  auto facts = inbox_->Facts();
+  facts.card_account = nullptr;
+  int asked = 0;
+  facts.sender_icon = [&asked](const std::string&) {
+    ++asked;
+    return std::string();
+  };
+  ChatContactCardFields card{.display_name = "Alice", .card_json = R"({"account_id":"acct-claimed"})"};
+  ThreadMessage message;
+  message.id = "card-nocheck";
+  message.thread_id = "thread-card";
+  message.sender_contact_id = "account:peer";
+  message.content_type = ChatContentType::ContactCard;
+  message.payload_json = ChatPayloadCodec::ContactCardFieldsToJson(card);
+  message.timestamp = util::NowUnixMs();
+  ASSERT_TRUE(store_->AppendMessage(message));
+  std::string rml;
+  for (const MessageDisplayRow& row : RenderTranscript(inbox_->BuildTranscript("thread-card"), facts)) {
+    if (std::string(row.message_id.c_str()) == "card-nocheck") {
+      rml = row.content_rml.c_str();
+    }
+  }
+  EXPECT_EQ(asked, 0);
+  EXPECT_NE(rml.find("<p class=\"chat-contact-avatar-letter\">A</p>"), std::string::npos) << rml;
 }
 
 TEST_F(TranscriptContactCardTest, TheNameIsEscaped) {

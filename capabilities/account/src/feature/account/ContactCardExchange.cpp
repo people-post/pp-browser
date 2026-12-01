@@ -143,25 +143,6 @@ Roe<std::string> ContactCardExchange::Check(const ChatContactCardFields& card, i
   return key_card->account_id;
 }
 
-std::optional<std::string> ContactCardExchange::AccountIdOf(const ChatContactCardFields& card) {
-  const auto json = TryParseObject(card.card_json);
-  if (!json) {
-    return std::nullopt;
-  }
-  if (json->contains("card_signature_b64")) {
-    auto account_card = AccountCardFromJson(*json);
-    if (!account_card || account_card->keys.account_id.empty()) {
-      return std::nullopt;
-    }
-    return account_card->keys.account_id;
-  }
-  auto key_card = KeyCardFromJson(*json);
-  if (!key_card || key_card->account_id.empty()) {
-    return std::nullopt;
-  }
-  return key_card->account_id;
-}
-
 void ContactCardExchange::FetchFromDevices(std::vector<std::string> devices, const std::string& account_id,
                                            std::function<void(bool kept)> done) {
   if (devices.empty() || !fetch_card_) {

@@ -514,6 +514,32 @@ TEST(InboxControllerUnreadTest, SenderIconResolvesANonContactAccountThroughTheId
   EXPECT_TRUE(facts.sender_icon("account:nobody").empty());
 }
 
+// A contact card's photo and colour come only from a card that passes the check, which runs once per message.
+TEST(InboxControllerUnreadTest, ACardIsCheckedOncePerMessageAndTheAnswerKept) {
+  InboxTestEnv env("card_check_once");
+  int checks = 0;
+  env.inbox->SetCardCheckForTest([&checks](const ChatContactCardFields& card) -> Roe<std::string> {
+    ++checks;
+    if (card.display_name == "Forger") {
+      return Error("contact card: bad signature");
+    }
+    return std::string("account:real");
+  });
+  const TranscriptFacts facts = env.inbox->Facts();
+  ASSERT_TRUE(facts.card_account);
+  ChatContactCardFields good;
+  good.display_name = "Alice";
+  ChatContactCardFields forged;
+  forged.display_name = "Forger";
+  EXPECT_EQ(facts.card_account("m-good", good), "account:real");
+  EXPECT_EQ(facts.card_account("m-good", good), "account:real");
+  EXPECT_EQ(facts.card_account("m-good", good), "account:real");
+  EXPECT_EQ(checks, 1) << "repeated draws of one message check once";
+  EXPECT_TRUE(facts.card_account("m-forged", forged).empty()) << "a card that fails names nobody";
+  EXPECT_TRUE(facts.card_account("m-forged", forged).empty());
+  EXPECT_EQ(checks, 2) << "a failure is kept too";
+}
+
 // ---- Editing a sent message (DEV/PLAN-message-edit.md): what follows on this device ----
 
 namespace {

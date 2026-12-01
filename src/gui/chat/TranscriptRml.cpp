@@ -702,11 +702,12 @@ std::string ContactCardRml(const ThreadMessage& message, const TranscriptFacts& 
   auto fields = ChatPayloadCodec::DecodeContactCardJson(message.payload_json);
   std::string name =
       fields ? fields->display_name : (message.text.empty() ? Tr("chat.card.contact_fallback") : message.text);
-  // The account its own keys name (as a tap's check derives it, minus the signature check, which belongs to the tap):
-  // only the photo and the colour are looked up by it. An unreadable card has none: no photo, the default colour.
+  // The account of a card that passes the same check a tap makes (facts.card_account, once per message): only the photo
+  // and the colour are looked up by it. A card that is unreadable, unchecked or fails has none: no photo, the default
+  // colour, so a forged card never borrows a real person's face.
   std::string account_id;
   if (fields) {
-    account_id = ContactCardExchange::AccountIdOf(*fields).value_or("");
+    account_id = facts.card_account ? facts.card_account(message.id, *fields) : std::string();
     if (name.empty()) {
       if (auto card = TryParseObject(fields->card_json)) {
         name = card->getString("nickname").value_or("");

@@ -43,12 +43,6 @@ public:
    * checks it with this before it opens anyone's page; adding still goes through Add, which checks again.
    */
   static Roe<std::string> Check(const ChatContactCardFields& card, int64_t now_ms);
-  /**
-   * The Account ID the card's own keys name, the way Check derives it (the parsed account card's, else the key card's)
-   * but with no signature or binding check: for drawing a card (their photo, their colour), never for trusting one. None
-   * when the card does not parse. A top-level `account_id` the card JSON happens to carry is never read.
-   */
-  static std::optional<std::string> AccountIdOf(const ChatContactCardFields& card);
 
   /** Asks device `peer_id` for `account_id`'s card over Amp (AccountCardService::Fetch); `done` once, any thread. */
   using CardFetcher = std::function<void(const std::string& peer_id, const std::string& account_id,

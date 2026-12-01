@@ -110,33 +110,15 @@ TEST_F(ContactCardExchangeTest, CheckingACardNamesItsAccountAndKeepsNothing) {
       << "and makes no contact";
 }
 
-TEST_F(ContactCardExchangeTest, DrawingACardTakesTheAccountFromTheParsedCardAsCheckDoes) {
+TEST_F(ContactCardExchangeTest, ATamperedOrRewrittenCardDoesNotPassCheck) {
   const AccountCard card = SignedCard(bob_, test::Devices({"QmBobPhone"}));
-  const ChatContactCardFields shared = Shared(DumpJson(AccountCardToJson(card)));
-  auto checked = ContactCardExchange::Check(shared, kNow);
-  ASSERT_TRUE(checked) << checked.error().message;
-  EXPECT_EQ(ContactCardExchange::AccountIdOf(shared), bob_.account_id);
-  EXPECT_EQ(*ContactCardExchange::AccountIdOf(shared), *checked) << "the same account Check gives";
-  // Drawing only parses: a card whose devices were tampered with still names its account (Check refuses it, and a tap
-  // on it opens nothing).
   AccountCard tampered = SignedCard(bob_, test::Devices({"QmBobPhone"}));
   tampered.devices.push_back(test::NamedDevice("QmMallory").Entry());
-  const ChatContactCardFields bad = Shared(DumpJson(AccountCardToJson(tampered)));
-  EXPECT_EQ(ContactCardExchange::AccountIdOf(bad), bob_.account_id);
-  EXPECT_FALSE(ContactCardExchange::Check(bad, kNow));
-  // A card whose account field was rewritten names that account when parsed, and Check refuses it: the keys do not hash
-  // to it.
+  EXPECT_FALSE(ContactCardExchange::Check(Shared(DumpJson(AccountCardToJson(tampered))), kNow));
+  // A card whose account field was rewritten: the keys do not hash to it.
   Object rewritten = AccountCardToJson(card);
   rewritten.set("account_id", std::string("someone-else"));
-  const ChatContactCardFields forged = Shared(DumpJson(rewritten));
-  EXPECT_EQ(ContactCardExchange::AccountIdOf(forged), "someone-else");
-  EXPECT_FALSE(ContactCardExchange::Check(forged, kNow));
-}
-
-TEST_F(ContactCardExchangeTest, DrawingACardThatDoesNotParseNamesNobody) {
-  EXPECT_FALSE(ContactCardExchange::AccountIdOf(Shared("not json")));
-  EXPECT_FALSE(ContactCardExchange::AccountIdOf(Shared(R"({"account_id":"claimed"})")));
-  EXPECT_FALSE(ContactCardExchange::AccountIdOf(Shared(R"({"account_id":"claimed","card_signature_b64":"x"})")));
+  EXPECT_FALSE(ContactCardExchange::Check(Shared(DumpJson(rewritten)), kNow));
 }
 
 TEST_F(ContactCardExchangeTest, CheckingAForgedOrBrokenCardRefusesIt) {
