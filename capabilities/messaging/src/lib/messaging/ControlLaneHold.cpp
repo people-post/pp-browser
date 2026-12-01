@@ -5,11 +5,11 @@
 
 namespace pbr {
 
-bool ControlLaneHold::Hold(const std::string& sender, RelayEnvelope envelope, const int64_t held_since_ms,
+bool ControlLaneHold::Hold(const std::string& sender, RelayEnvelope envelope, const ControlHoldStart since,
                            const int64_t now_ms, ControlLaneHoldDrops* drops) {
   ControlLaneHoldDrops dropped;
   DropExpired(now_ms, dropped);
-  const bool in_time = now_ms - held_since_ms <= kControlLaneHoldMaxMs;
+  const bool in_time = now_ms - since.mono_ms <= kControlLaneHoldMaxMs;
   const bool held_already = std::any_of(entries_.begin(), entries_.end(), [&](const Entry& entry) {
     return entry.sender == sender && entry.held.envelope.message_id == envelope.message_id;
   });
@@ -22,7 +22,7 @@ bool ControlLaneHold::Hold(const std::string& sender, RelayEnvelope envelope, co
       DropOldest(nullptr);
       ++dropped.over_total;
     }
-    entries_.push_back(Entry{sender, HeldControlEnvelope{std::move(envelope), held_since_ms}});
+    entries_.push_back(Entry{sender, HeldControlEnvelope{std::move(envelope), since}});
   }
   if (drops) {
     *drops = dropped;
@@ -44,7 +44,7 @@ std::vector<HeldControlEnvelope> ControlLaneHold::Take(const std::string& sender
     }
   }
   std::stable_sort(taken.begin(), taken.end(), [](const HeldControlEnvelope& a, const HeldControlEnvelope& b) {
-    return a.held_since_ms < b.held_since_ms;
+    return a.since.mono_ms < b.since.mono_ms;
   });
   if (drops) {
     *drops = dropped;
@@ -66,7 +66,7 @@ void ControlLaneHold::DropExpired(const int64_t now_ms, ControlLaneHoldDrops& dr
   const auto before = entries_.size();
   entries_.erase(std::remove_if(entries_.begin(), entries_.end(),
                                 [now_ms](const Entry& entry) {
-                                  return now_ms - entry.held.held_since_ms > kControlLaneHoldMaxMs;
+                                  return now_ms - entry.held.since.mono_ms > kControlLaneHoldMaxMs;
                                 }),
                  entries_.end());
   drops.expired += before - entries_.size();
@@ -78,7 +78,7 @@ void ControlLaneHold::DropOldest(const std::string* sender) {
     if (sender && it->sender != *sender) {
       continue;
     }
-    if (oldest == entries_.end() || it->held.held_since_ms < oldest->held.held_since_ms) {
+    if (oldest == entries_.end() || it->held.since.mono_ms < oldest->held.since.mono_ms) {
       oldest = it;
     }
   }
@@ -87,14 +87,14 @@ void ControlLaneHold::DropOldest(const std::string* sender) {
   }
 }
 
-RelayEnvelope AgedByHold(RelayEnvelope envelope, const int64_t held_since_ms, const int64_t now_ms) {
-  const int64_t waited = std::max<int64_t>(0, now_ms - held_since_ms);
+RelayEnvelope AgedByHold(RelayEnvelope envelope, const ControlHoldStart since, const int64_t mono_now_ms) {
+  const int64_t waited = std::max<int64_t>(0, mono_now_ms - since.mono_ms);
   if (envelope.relay_created_at_ms && envelope.relay_server_time_ms) {
     *envelope.relay_server_time_ms += waited;
   } else {
     // Through a link: no relay time of its own; the wait here is how long it was on its way.
-    envelope.relay_created_at_ms = held_since_ms;
-    envelope.relay_server_time_ms = held_since_ms + waited;
+    envelope.relay_created_at_ms = since.at_ms;
+    envelope.relay_server_time_ms = since.at_ms + waited;
   }
   return envelope;
 }

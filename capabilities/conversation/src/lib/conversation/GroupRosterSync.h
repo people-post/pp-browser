@@ -222,7 +222,10 @@ GroupCopyState CopyState(IGroupRosterStore& roster, const std::string& group_id)
  */
 bool NeedsCatchUp(const GroupCopyState& ours, const GroupCopyState& theirs);
 
-/** Ask at most once per group per kCatchUpGapMs, however many copies a burst brings. Thread-safe. */
+/**
+ * Ask at most once per group per kCatchUpGapMs (on util::MonotonicNowMs), however many copies a burst brings.
+ * Thread-safe.
+ */
 class CatchUpLimiter {
 public:
   static constexpr int64_t kCatchUpGapMs = 30'000;

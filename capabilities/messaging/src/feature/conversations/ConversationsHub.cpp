@@ -1665,7 +1665,7 @@ void ConversationsHub::InvalidateRelayRegistrationSignals() {
 
 void ConversationsHub::CheckBlobSpace(const bool after_quota_error) {
   const std::shared_ptr<IBlobClient> blob = BlobClient();
-  if (!blob_space_monitor_.ShouldCheck(util::NowUnixMs(), after_quota_error) || !blob) {
+  if (!blob_space_monitor_.ShouldCheck(util::MonotonicNowMs(), after_quota_error) || !blob) {
     return;
   }
   auto identity = Identity().Get();
@@ -1744,7 +1744,7 @@ void ConversationsHub::SendAttachmentAsync(const std::string& thread_id, Outgoin
     finish(AttachmentTooLargeError(max_bytes));
     return;
   }
-  if (!attachment_send_limiter_.TryAcquire(util::NowUnixMs(), limits.send_max_per_minute)) {
+  if (!attachment_send_limiter_.TryAcquire(util::MonotonicNowMs(), limits.send_max_per_minute)) {
     finish(AppError::Blob(Err::Blob::RateLimited, "Attachment send pace exceeded"));
     return;
   }
@@ -1755,7 +1755,7 @@ void ConversationsHub::SendAttachmentAsync(const std::string& thread_id, Outgoin
   job->kind = active.kind;
   job->store = store;
   job->dek = Attachments().CopyDek();
-  job->started_ms = util::NowUnixMs();
+  job->started_ms = util::MonotonicNowMs();
   job->bytes = attachment.bytes.size();
   // The bytes live until the ciphertext is staged on disk (below): the upload streams from that file, and the
   // sent copy in the content store is then rebuilt from it, so a large file is not held twice while it uploads.
@@ -1872,7 +1872,7 @@ void ConversationsHub::ResumeAttachmentNow(const std::string& thread_id, const s
   job->store = store;
   job->record_id = record_id;
   job->dek = dek;
-  job->started_ms = util::NowUnixMs();
+  job->started_ms = util::MonotonicNowMs();
   job->bytes = record->fields.byte_length;
 
   ChatAttachmentUploadOptions upload_opts;
@@ -1956,7 +1956,7 @@ void ConversationsHub::CleanStaleAttachmentFiles() {
 
 void ConversationsHub::FinishAttachmentSend(const std::shared_ptr<AttachmentSendJob>& job, Roe<ContentRef> fields,
                                             const std::function<void(Roe<ThreadMessage>)>& finish) {
-  const auto elapsed = [&]() { return util::NowUnixMs() - job->started_ms; };
+  const auto elapsed = [&]() { return util::MonotonicNowMs() - job->started_ms; };
   if (!fields) {
     EmitAttachmentTransferMetric("send", job->bytes, elapsed(), false);
     if (IsBlobQuotaError(fields.error())) {

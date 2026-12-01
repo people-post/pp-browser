@@ -1392,10 +1392,10 @@ std::optional<std::string> ConversationsFacade::AttachmentLocalPathForMessage(co
     return existing;
   }
   // Opening decrypts the stored copy into the session view: its time, memory and failure are measured.
-  const int64_t open_started_ms = util::NowUnixMs();
+  const int64_t open_started_ms = util::MonotonicNowMs();
   auto view = hub_.Attachments().EnsureLocalViewPath(thread_id, fields->content_hash, fields->mime, fields->filename);
   const bool ok = view && !view->empty();
-  EmitAttachmentTransferMetric("open", fields->byte_length, util::NowUnixMs() - open_started_ms, ok);
+  EmitAttachmentTransferMetric("open", fields->byte_length, util::MonotonicNowMs() - open_started_ms, ok);
   if (!ok) {
     return std::nullopt;
   }

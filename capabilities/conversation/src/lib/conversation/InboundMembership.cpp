@@ -269,7 +269,7 @@ void InboundMembership::KeepBundleCards(ThreadMessage& message, const GroupMembe
 void InboundMembership::NoteCopyState(const std::string& group_id, const GroupCopyState& theirs,
                                       const std::string& sender, MembershipOutcome& outcome) {
   const GroupCopyState ours = group_roster_sync::CopyState(group_roster_, group_id);
-  if (!group_roster_sync::NeedsCatchUp(ours, theirs) || !catch_up_limiter_.Allow(group_id, util::NowUnixMs())) {
+  if (!group_roster_sync::NeedsCatchUp(ours, theirs) || !catch_up_limiter_.Allow(group_id, util::MonotonicNowMs())) {
     return;
   }
   log().info << "group copy from " << sender << " holds a newer roster (statement " << theirs.statement_epoch

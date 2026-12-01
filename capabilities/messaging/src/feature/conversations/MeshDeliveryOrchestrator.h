@@ -596,7 +596,7 @@ private:
     std::string thread_id;
     ThreadMessage message;
     std::string local_account;
-    int64_t held_at_ms = 0;
+    int64_t held_at_ms = 0; // util::MonotonicNowMs
   };
   IThreadMentionsStore* mentions_ = nullptr;
   /** How long a suspected missing copy waits for the message to come another way before it is asked for. */
@@ -624,7 +624,7 @@ private:
    */
   void ReplayHeldControl(const std::string& account);
   static constexpr int64_t kShowCardGapMs = 10 * 60 * 1000;
-  std::map<std::string, int64_t> cards_shown_; // account → when last told (under card_asks_mutex_)
+  std::map<std::string, int64_t> cards_shown_; // account → when last told, monotonic (under card_asks_mutex_)
   Roe<void> ResendDirectCopy(const Thread& thread, const ThreadMessage& message, const std::string& asker,
                              const AccountCardDevice& device);
   Roe<void> ResendGroupCopy(const Thread& thread, const ThreadMessage& message, const std::string& asker,
@@ -633,8 +633,8 @@ private:
   std::vector<HeldMention> held_mentions_;
   bool InboundMentionsUs(const std::string& thread_id, const ThreadMessage& message, const std::string& local_account);
   mutable std::mutex receive_failure_mutex_;
-  std::unordered_map<std::string, int64_t> receive_failure_last_ms_;
-  PeerUpdateMarks peer_update_marks_; // under receive_failure_mutex_
+  std::unordered_map<std::string, int64_t> receive_failure_last_ms_; // util::MonotonicNowMs
+  PeerUpdateMarks peer_update_marks_;                                // under receive_failure_mutex_
   /** Our key card for an envelope carrying a key_init (none when the identity is not ready). */
   /** Our account card as envelopes carry it (with a key_init); none when it cannot be issued. */
   std::optional<Object> OwnCardJson();
@@ -657,8 +657,13 @@ private:
   std::function<void()> on_sibling_notice_;
   std::function<void()> on_own_devices_changed_;
   AccountCardService card_service_;
-  /** When this orchestrator was made: a row written since is sent by its own send, never by ResumeQueuedSends. */
+  /**
+   * When this orchestrator was made: a row written since (its stored time, so the wall clock) is sent by its own send,
+   * never by ResumeQueuedSends. `created_mono_ms_`: the same moment on the monotonic clock, the start SendStartedMs
+   * gives a row waiting for that resume (the outbox's start times are monotonic).
+   */
   const int64_t created_ms_ = util::NowUnixMs();
+  const int64_t created_mono_ms_ = util::MonotonicNowMs();
   /** Tests: each sent-copy handed to our siblings (MirrorToSiblings), before the device check. */
   std::function<void(const ThreadMessage& sent, const SentCopyTarget& target)> on_mirror_for_test_;
   /** ResumeQueuedSends ran (or is running) in this process: the first inbox sync with a relay starts it. */

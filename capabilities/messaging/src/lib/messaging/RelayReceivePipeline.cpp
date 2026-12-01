@@ -130,12 +130,12 @@ bool RelayReceivePipeline::HoldsControlFrom(const std::string& sender) const {
 
 std::vector<RelayReceivePipeline::HeldControlReplay> RelayReceivePipeline::ReplayHeldControl(
     const std::string& sender, const std::string& local_account_id) {
-  const int64_t now_ms = util::NowUnixMs();
+  const int64_t mono_ms = util::MonotonicNowMs();
   std::vector<HeldControlEnvelope> held;
   ControlLaneHoldDrops drops;
   {
     std::lock_guard lock(control_hold_mutex_);
-    held = control_hold_.Take(sender, now_ms, &drops);
+    held = control_hold_.Take(sender, mono_ms, &drops);
   }
   if (drops.expired > 0) {
     log().info << "control lane: " << drops.expired << " held message(s) waited past " << kControlLaneHoldMaxMs
@@ -145,8 +145,8 @@ std::vector<RelayReceivePipeline::HeldControlReplay> RelayReceivePipeline::Repla
   replayed.reserve(held.size());
   for (HeldControlEnvelope& entry : held) {
     log().info << "control lane: checking again message_id=" << entry.envelope.message_id << " sender=" << sender
-               << " held_ms=" << (now_ms - entry.held_since_ms);
-    RelayReceiveOutcome outcome = ProcessControlEnvelope(entry.envelope, local_account_id, entry.held_since_ms);
+               << " held_ms=" << (mono_ms - entry.since.mono_ms);
+    RelayReceiveOutcome outcome = ProcessControlEnvelope(entry.envelope, local_account_id, entry.since);
     replayed.push_back(HeldControlReplay{std::move(entry.envelope), std::move(outcome)});
   }
   return replayed;
@@ -167,11 +167,11 @@ bool ControlLaneFresh(const RelayEnvelope& envelope, const int64_t max_age_ms, c
 
 RelayReceiveOutcome RelayReceivePipeline::ProcessControlEnvelope(const RelayEnvelope& received,
                                                                  const std::string& local_account_id,
-                                                                 const std::optional<int64_t> held_since_ms) {
+                                                                 const std::optional<ControlHoldStart> held_since) {
   // Checked again after a wait for the sender's card: the wait counts in its age (ControlLaneHold).
   std::optional<RelayEnvelope> aged;
-  if (held_since_ms) {
-    aged = AgedByHold(received, *held_since_ms, util::NowUnixMs());
+  if (held_since) {
+    aged = AgedByHold(received, *held_since, util::MonotonicNowMs());
   }
   const RelayEnvelope& envelope = aged ? *aged : received;
   RelayReceiveOutcome outcome;
@@ -196,7 +196,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessControlEnvelope(const RelayEnve
   if (envelope.sender_contact_id == local_account_id) {
     // A sibling's notice (M022): the account card it carries — the device list — is what counts, taken once
     // the envelope verifies with it (SetOnSenderCard). Nothing else to apply.
-    outcome.sender_verified = CheckControlSender(received, inbound_target, held_since_ms, outcome);
+    outcome.sender_verified = CheckControlSender(received, inbound_target, held_since, outcome);
     outcome.from_sibling = outcome.sender_verified;
     outcome.decision = IngestDecision::SilentDiscard;
     if (outcome.sender_verified) {
@@ -204,7 +204,7 @@ RelayReceiveOutcome RelayReceivePipeline::ProcessControlEnvelope(const RelayEnve
     }
     return outcome;
   }
-  if (!CheckControlSender(received, inbound_target, held_since_ms, outcome)) {
+  if (!CheckControlSender(received, inbound_target, held_since, outcome)) {
     return outcome;
   }
   outcome.sender_verified = true;
@@ -280,7 +280,7 @@ constexpr ShareWord kCopyDevice = "device";
 } // namespace
 
 bool RelayReceivePipeline::CheckControlSender(const RelayEnvelope& envelope, const DirectChatTarget& target,
-                                              const std::optional<int64_t> held_since_ms,
+                                              const std::optional<ControlHoldStart> held_since,
                                               RelayReceiveOutcome& outcome) {
   const SenderSignatureCheck check = sender_.Check(envelope, target);
   if (check.result == SenderSignatureCheck::Result::Verified) {
@@ -290,18 +290,21 @@ bool RelayReceivePipeline::CheckControlSender(const RelayEnvelope& envelope, con
   // checked again once a card is kept. A signature that does not verify will not verify later.
   const bool wants_card = check.result == SenderSignatureCheck::Result::NoCard ||
                           check.result == SenderSignatureCheck::Result::DeviceNotOnCard;
-  outcome.held_for_card = wants_card && HoldForCard(envelope, held_since_ms);
+  outcome.held_for_card = wants_card && HoldForCard(envelope, held_since);
   ReportUnverifiedControl(envelope, check, outcome.held_for_card);
   return false;
 }
 
-bool RelayReceivePipeline::HoldForCard(const RelayEnvelope& envelope, const std::optional<int64_t> held_since_ms) {
-  const int64_t now_ms = util::NowUnixMs();
+bool RelayReceivePipeline::HoldForCard(const RelayEnvelope& envelope,
+                                       const std::optional<ControlHoldStart> held_since) {
+  // A first hold starts now, on both clocks: the wait is timed on the monotonic one (ControlHoldStart).
+  const int64_t mono_ms = util::MonotonicNowMs();
+  const ControlHoldStart since = held_since.value_or(ControlHoldStart{.mono_ms = mono_ms, .at_ms = util::NowUnixMs()});
   ControlLaneHoldDrops drops;
   bool held = false;
   {
     std::lock_guard lock(control_hold_mutex_);
-    held = control_hold_.Hold(envelope.sender_contact_id, envelope, held_since_ms.value_or(now_ms), now_ms, &drops);
+    held = control_hold_.Hold(envelope.sender_contact_id, envelope, since, mono_ms, &drops);
   }
   if (drops.expired + drops.over_sender + drops.over_total > 0) {
     log().info << "control lane: held messages dropped expired=" << drops.expired
