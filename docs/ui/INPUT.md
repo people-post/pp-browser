@@ -75,6 +75,7 @@ On touch devices (`SDL_HINT_TOUCH_MOUSE_EVENTS=0`), finger events map to `Contex
 
 - Tap places the caret via `WidgetTextInput` (touch still synthesizes mouse down).
 - Long press opens the edit menu (Copy / Paste / Select All).
+- Double-tap on an **empty** field opens the same edit menu (see [Context menu](#context-menu)); with text in it the double-tap selects a word. The second tap must land where the first did (engine rule: same element, < 0.5 s, < 3 dp), so on a phone this works once the field has the focus and the keyboard is up.
 
 **Compact chat overlay / drill-down:**
 
@@ -115,6 +116,7 @@ Implementation: [`TouchSimOverlay`](src/foundation/platform/ui/host/TouchSimOver
 
 - Desktop: right-click → `SdlAppEvents` → `ContextMenuHost::OnContextPointer`.
 - Mobile: `Context::SetTouchLongPressCallback` → `ContextMenuHost::OnLongPress`.
+- Double click / double tap on an **empty** text field (desktop and phone): the same menu as right-click (desktop) / long press (phone). The host listens for `dblclick` on the document (capture); a real one carries `click_count=2` (the menu's own Select sends one without it, and is also ignored while it runs). The field must be empty by its own value (a single space counts as text), and not `type="password"`, `disabled`, `readonly` or `:composing` (IME) — those keep only long press / right-click. With text in the field nothing changes: the engine selects a word. The menu does not open inside the double click's dispatch: the request waits until the press is released (touch: `Context::HasActiveTouch()` false; mouse: a document `mouseup`, heard by a separate listener object so the empty-long-press release guard cannot remove it) and opens from `ContextMenuHost::Update()`, after the gesture's `click`. It is dropped if the field is gone, no longer qualifies, is covered by another layer, another menu is up, or no release comes within 1 s. Each real double click and each open / drop writes one DEBUG line (`ContextMenuHost` logger; tag, id and flags only, never the field's text).
 - Dismiss: scrim tap, action chosen, Escape / system back (via `ShellHost::HandleDismiss`).
 - Menu actions run on **mousedown** (capture phase) so child `#text` nodes do not block item hits.
 - Copy uses text **snapshotted when the menu opens**, because the subsequent menu-item mousedown would otherwise clear selection before the action runs.

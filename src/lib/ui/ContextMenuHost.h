@@ -131,6 +131,8 @@ public:
 
   void OnLongPress(ui::Vector2i position, ui::Element* target);
   bool OnContextPointer(ui::Context* context, int x, int y);
+  /// A double click on an empty text field waits for its release to open the edit menu (tests and the log read this).
+  bool HasPendingDoubleClick() const { return pending_double_click_.has_value(); }
 
 private:
   /** Bar: the text menu of an input field, one horizontal row placed clear of the field. */
@@ -243,6 +245,15 @@ private:
   std::function<bool(ui::Element* editor)> paste_interceptor_;
   std::vector<ContextMenuAction> active_actions_;
   std::vector<std::function<std::vector<ContextMenuAction>(const ContextMenuRequest&)>> providers_;
+  /// A double click on an empty text field (DoubleClickOpensMenu), opened from Update() once the press is released.
+  struct PendingDoubleClick {
+    ui::ObserverPtr<ui::Element> editor;
+    ui::Vector2i position;
+    bool touch = false;
+    bool released = false;
+    double since = 0.0;
+  };
+  std::optional<PendingDoubleClick> pending_double_click_;
 };
 
 } // namespace pbr
