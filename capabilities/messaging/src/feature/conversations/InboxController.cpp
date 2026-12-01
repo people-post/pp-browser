@@ -788,6 +788,20 @@ TranscriptAttachmentView InboxController::AttachmentView(const ThreadMessage& me
                                                            : DefaultAttachmentLimits().max_receive_bytes;
   // Rendering never decrypts a large file: its plaintext view is made by an explicit Open (on a worker).
   view.on_demand = fields->byte_length > kMaxDirectAttachmentBytes;
+  // The state first: a card that is not downloaded draws from its state and percent alone (TranscriptRml reads no path
+  // for it), so it looks for no view, poster or header on disk. Drawn for every loaded row on every refresh, that is
+  // the file work of every row that is still coming.
+  std::optional<AttachmentFetchWorkflow::DownloadState> state;
+  if (attachment_downloads_) {
+    state = attachment_downloads_->StateFor(message.thread_id, *fields);
+    if (*state != AttachmentFetchWorkflow::DownloadState::Ready) {
+      view.state = *state;
+      view.download_percent = attachment_downloads_->ProgressPercent(message.thread_id, fields->content_hash);
+      // Every not-ready card has it: the card is found by it when a tap redraws it (TranscriptRml::DownloadStateRml).
+      view.download_key = attachment_downloads_->JobKeyFor(message.thread_id, fields->content_hash);
+      return view;
+    }
+  }
   if (!view.on_demand && AttachmentAllowsInlinePrivateView(fields->mime, fields->byte_length, max_receive_bytes)) {
     if (attachment_downloads_) {
       if (auto local = attachment_downloads_->EnsureLocalViewPath(message.thread_id, fields->content_hash, fields->mime,
@@ -868,7 +882,7 @@ TranscriptAttachmentView InboxController::AttachmentView(const ThreadMessage& me
     }
   }
   if (attachment_downloads_) {
-    view.state = attachment_downloads_->StateFor(message.thread_id, *fields);
+    view.state = *state; // Ready: the others returned above
     view.download_percent = attachment_downloads_->ProgressPercent(message.thread_id, fields->content_hash);
     if (wants_preview && view.state == AttachmentFetchWorkflow::DownloadState::Ready) {
       // Made on a worker, never here; only these rows are drawn again when it is done (the chat-preview callback).

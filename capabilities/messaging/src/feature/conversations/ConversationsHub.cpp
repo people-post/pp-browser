@@ -546,6 +546,11 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
       listener->OnContactsChanged();
     }
     own_account_.PublishAccountLockerSoon();
+    AppRuntime::PostUI([this]() {
+      if (!shutdown_requested_.load(std::memory_order_acquire)) {
+        DropDownloadsOfGoneContacts(); // every way of removing or blocking a contact ends in this store
+      }
+    });
     SweepRelayGrantsSoon(); // a contact added gets a grant; one blocked, none renewed
     std::function<void()> on_contacts_changed;
     {
@@ -556,6 +561,7 @@ Roe<void> ConversationsHub::Initialize(const HubSettings& settings, ProfileData&
       on_contacts_changed();
     }
   });
+  auto_download_senders_.Reset(*contacts_);
   OpenOurRelays(settings);
 
   InstallOrgBackendClients(settings);
@@ -1230,6 +1236,16 @@ void ConversationsHub::SetOnGridThumbnailReady(
     std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)> callback) {
   std::lock_guard lock(storage_callbacks_mu_);
   on_grid_thumbnail_ready_ = std::move(callback);
+}
+
+void ConversationsHub::SetOnAttachmentProgress(
+    std::function<void(const std::map<std::string, int>& percents)> callback) {
+  std::lock_guard lock(storage_callbacks_mu_);
+  on_attachment_progress_ = std::move(callback);
+}
+
+int ConversationsHub::AttachmentProgressForKey(const std::string& key) const {
+  return attachment_downloads_ ? attachment_downloads_->ProgressPercentForKey(key) : -1;
 }
 
 void ConversationsHub::SetOnChatPreviewDone(
@@ -2067,19 +2083,34 @@ void ConversationsHub::WireAttachmentDownloads() {
     }));
   }
   // Bound to the hub's run: a report still queued when it shuts down (or goes) never reaches it.
-  attachment_downloads_->SetOnChanged(storage_callbacks_lifetime_.Bind([this]() {
-    if (mesh_messaging_) {
-      mesh_messaging_->NotifyMessagesChanged();
-    }
-    std::function<void()> callback;
-    {
-      std::lock_guard lock(storage_callbacks_mu_);
-      callback = on_stored_attachments_changed_;
-    }
-    if (callback) {
-      AppRuntime::PostUI(storage_callbacks_lifetime_.Bind(std::move(callback)));
-    }
-  }));
+  attachment_downloads_->SetOnChanged(
+      storage_callbacks_lifetime_.Bind([this](const AttachmentFetchWorkflow::Change& change) {
+        if (change.progress_only) {
+          // Only percents moved: the open chat redraws the rings of these downloads and nothing else (no messages-changed
+          // refresh, no stored-attachments recount).
+          std::function<void(const std::map<std::string, int>&)> callback;
+          {
+            std::lock_guard lock(storage_callbacks_mu_);
+            callback = on_attachment_progress_;
+          }
+          if (callback) {
+            callback(change.progress);
+          }
+          return;
+        }
+        attachment_change_pending_.store(true);
+        if (mesh_messaging_) {
+          mesh_messaging_->NotifyMessagesChanged();
+        }
+        std::function<void()> callback;
+        {
+          std::lock_guard lock(storage_callbacks_mu_);
+          callback = on_stored_attachments_changed_;
+        }
+        if (callback) {
+          AppRuntime::PostUI(storage_callbacks_lifetime_.Bind(std::move(callback)));
+        }
+      }));
   // A grid cell's thumbnail: only that cell is refreshed (no chat re-render, no recount of the storage lists).
   attachment_downloads_->SetOnGridThumbnailReady(
       storage_callbacks_lifetime_.Bind([this](const std::string& thread_id, const std::vector<uint8_t>& content_hash) {
@@ -2136,6 +2167,21 @@ void ConversationsHub::RequestAttachmentDownload(const std::string& thread_id, c
     return;
   }
   Attachments().RequestDownload(thread_id, message_id, Store());
+}
+
+void ConversationsHub::CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id) {
+  if (!IsInitialized() || thread_id.empty() || message_id.empty()) {
+    return;
+  }
+  auto message = Store().GetMessage(thread_id, message_id);
+  if (!message || !*message || (*message)->content_type != ChatContentType::Attachment) {
+    return;
+  }
+  auto fields = ChatPayloadCodec::DecodeAttachmentJson((*message)->payload_json);
+  if (!fields) {
+    return;
+  }
+  Attachments().CancelDownload(Attachments().JobKeyFor(thread_id, fields->content_hash));
 }
 
 std::vector<StoredAttachmentItem> ConversationsHub::ListStoredAttachments() {
@@ -2677,6 +2723,11 @@ void ConversationsHub::Shutdown() {
   attachment_network_timer_armed_.store(false);
   link_status_.Stop();                             // the status line's Unknown timer of this run
   storage_callbacks_lifetime_.InvalidateAndWait(); // the attachment change reports of this run (rewired at Initialize)
+  if (attachment_downloads_) {
+    // The workflow outlives the run (rewired at the next Initialize) and is let go by the secrets before their ClearDek:
+    // its wake stops here and the downloads queued by themselves go (a tapped or running one goes on as before).
+    attachment_downloads_->CancelAutomaticDownloads();
+  }
   transfer_lane_.Shutdown(); // aborts a transfer at its next progress tick and joins both lane threads
   AppLifecycle::RemoveListener(lifecycle_background_id_);
   AppLifecycle::RemoveListener(lifecycle_foreground_id_);
@@ -2894,6 +2945,58 @@ void ConversationsHub::SetOnOwnDevicesChanged(std::function<void()> callback) {
 
 void ConversationsHub::SetDeviceRemovedWatch(std::function<void()> callback) {
   own_account_.SetDeviceRemovedWatch(std::move(callback));
+}
+
+std::unordered_set<std::string> AutoDownloadSenders(const std::vector<Contact>& contacts) {
+  std::unordered_set<std::string> senders;
+  for (const Contact& contact : contacts) {
+    if (contact.trust == TrustLevel::Blocked) {
+      continue;
+    }
+    senders.insert(contact.id);
+    if (auto account = ContactAccountId(contact)) {
+      senders.insert(*account); // what a received message names its sender by
+    }
+  }
+  return senders;
+}
+
+std::vector<std::string> SendersNoLongerAutoDownloaded(const std::unordered_set<std::string>& before,
+                                                       const std::unordered_set<std::string>& after) {
+  std::vector<std::string> gone;
+  for (const std::string& sender : before) {
+    if (!after.contains(sender)) {
+      gone.push_back(sender);
+    }
+  }
+  return gone;
+}
+
+void AutoDownloadSenderWatch::Reset(const ContactsStore& contacts) {
+  senders_.reset(); // never another run's (or account's) senders
+  if (auto listed = contacts.List()) {
+    senders_ = AutoDownloadSenders(*listed);
+  }
+}
+
+void AutoDownloadSenderWatch::OnContactsChanged(const ContactsStore& contacts, AttachmentFetchWorkflow* downloads) {
+  auto listed = contacts.List();
+  if (!listed) {
+    return;
+  }
+  std::unordered_set<std::string> now = AutoDownloadSenders(*listed);
+  if (senders_ && downloads) {
+    for (const std::string& sender : SendersNoLongerAutoDownloaded(*senders_, now)) {
+      downloads->CancelQueuedFromSender(sender);
+    }
+  }
+  senders_ = std::move(now);
+}
+
+void ConversationsHub::DropDownloadsOfGoneContacts() {
+  if (contacts_) {
+    auto_download_senders_.OnContactsChanged(*contacts_, attachment_downloads_.get());
+  }
 }
 
 void ConversationsHub::SetOnContactsChanged(std::function<void()> callback) {

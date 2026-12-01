@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -530,6 +531,118 @@ TEST_F(InboxPicturePreviewTest, TheOpenPathIsTheFullPictureWhateverTheBubbleShow
   ASSERT_FALSE(view.inline_image_ok) << "a file card";
   EXPECT_EQ(view.local_path, open_path("m2"));
   EXPECT_NE(open_path("m2"), PreviewOf("m2"));
+}
+
+// --- A card that is not downloaded costs no file work (B2) ----------------------------------------------------------
+
+/**
+ * What the card draws from, field by field: the profile dir is written "<dir>" so it reads the same on every run, and
+ * the separators are written "/" so it reads the same on Windows.
+ */
+std::string Describe(const TranscriptAttachmentView& view, const std::string& dir) {
+  const auto plain = [&dir](std::string path) {
+    const size_t at = path.find(dir);
+    if (at != std::string::npos) {
+      path.replace(at, dir.size(), "<dir>");
+    }
+    std::replace(path.begin(), path.end(), '\\', '/');
+    return path;
+  };
+  return "state=" + std::to_string(static_cast<int>(view.state)) + " local=" + plain(view.local_path) +
+         " poster=" + plain(view.poster_path) + " title=" + view.audio_title + " artist=" + view.audio_artist +
+         " duration=" + std::to_string(view.audio_duration_ms) + " inline_ok=" + std::to_string(view.inline_image_ok) +
+         " w=" + std::to_string(view.image_width) + " h=" + std::to_string(view.image_height) +
+         " placeholder=" + std::to_string(view.picture_placeholder) + " on_demand=" + std::to_string(view.on_demand) +
+         " percent=" + std::to_string(view.download_percent) + " key=" + view.download_key;
+}
+
+class InboxCheapViewTest : public InboxPicturePreviewTest {
+protected:
+  /** A file the sender declares that is nowhere on this device: its card is the download card. */
+  ThreadMessage NotThere(const std::string& id, const std::string& mime, const std::string& name,
+                         const uint64_t bytes) {
+    ContentRef fields;
+    fields.url = "https://cdn.example/" + id;
+    fields.mime = mime;
+    fields.filename = name;
+    fields.byte_length = bytes;
+    fields.content_hash.assign(32, static_cast<uint8_t>(id.back()));
+    fields.content_key.assign(kSessionKeySize, 1);
+    fields.blob_nonce.assign(kAeadNonceSize, 2);
+    ThreadMessage message;
+    message.id = id;
+    message.thread_id = "t1";
+    message.content_type = ChatContentType::Attachment;
+    message.payload_json = ChatPayloadCodec::AttachmentFieldsToJson(fields);
+    return message;
+  }
+  std::string Shown(const ThreadMessage& message) { return Describe(Draw(message), data_dir_.string()); }
+};
+
+TEST_F(InboxCheapViewTest, ARowThatIsNotDownloadedLooksForNoFileAndDrawsTheSameCard) {
+  downloads_->SetDownloadPolicy(AttachmentDownloadPolicy::OnDemand);
+  const ThreadMessage waits = NotThere("w1", "image/png", "pic.png", 50'000);
+  const ThreadMessage large = NotThere("w2", "application/pdf", "big.pdf", uint64_t{1} << 40);
+  const ThreadMessage video = NotThere("w3", "video/mp4", "clip.mp4", 50'000);
+  const ThreadMessage sound = NotThere("w4", "audio/mpeg", "song.mp3", 50'000);
+  const uint64_t before = AttachmentFileLookupCount();
+  const std::string pending = Shown(waits);
+  const std::string too_large = Shown(large);
+  const std::string pending_video = Shown(video);
+  const std::string pending_sound = Shown(sound);
+  EXPECT_EQ(AttachmentFileLookupCount(), before) << "no view, poster or header is looked for";
+  // Every card that is not downloaded carries its file's key: a tap on it finds the cards of the file by it.
+  EXPECT_EQ(pending,
+            "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3131313131313131313131313131313131313131313131313131313131313131");
+  EXPECT_EQ(too_large,
+            "state=4 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=1 percent=-1 "
+            "key=t1|3232323232323232323232323232323232323232323232323232323232323232");
+  EXPECT_EQ(pending_video,
+            "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3333333333333333333333333333333333333333333333333333333333333333");
+  EXPECT_EQ(pending_sound,
+            "state=1 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3434343434343434343434343434343434343434343434343434343434343434");
+  downloads_->SetDownloadPolicy(AttachmentDownloadPolicy::Smart);
+  const ThreadMessage coming = NotThere("w5", "image/png", "pic.png", 50'000);
+  const uint64_t before_coming = AttachmentFileLookupCount();
+  const std::string downloading = Shown(coming);
+  EXPECT_EQ(AttachmentFileLookupCount(), before_coming);
+  EXPECT_EQ(downloading,
+            "state=2 local= poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 "
+            "key=t1|3535353535353535353535353535353535353535353535353535353535353535");
+}
+
+TEST_F(InboxCheapViewTest, ARowThatIsReadyIsDrawnFieldForFieldAsBefore) {
+  const ThreadMessage small = Stored("r1", PngHeader(300, 200));
+  const ThreadMessage preview = Stored("r2", PngHeader(1000, 800));
+  const ThreadMessage huge_header = Stored("r3", PngHeader(30000, 30000));
+  const ThreadMessage pdf =
+      Stored("r4", std::vector<uint8_t>{'%', 'P', 'D', 'F', '-', '1', '.', '4'}, "application/pdf");
+  const ThreadMessage text_file = Stored("r5", std::vector<uint8_t>(200, 'a'), "text/plain");
+  const uint64_t before = AttachmentFileLookupCount();
+  const std::string a = Shown(small);
+  EXPECT_GT(AttachmentFileLookupCount(), before) << "a ready row still finds its file";
+  EXPECT_EQ(
+      a,
+      "state=0 local=<dir>/threads/t1/blobs_view/aa59caeb49359844e05f995bb1e019c7c654f588aae32757eaec49d7bd209fd9.png "
+      "poster= title= artist= duration=0 inline_ok=1 w=300 h=200 placeholder=0 on_demand=0 percent=-1 key=");
+  EXPECT_EQ(Shown(preview),
+            "state=0 local= poster= title= artist= duration=0 inline_ok=1 w=1000 h=800 placeholder=1 on_demand=0 "
+            "percent=-1 key=");
+  EXPECT_EQ(
+      Shown(huge_header),
+      "state=0 local=<dir>/threads/t1/blobs_view/d3c2f54c2f9063de6872edd03ef6ee3b1b460e5d1e92012cc6269c696d5e9073.png "
+      "poster= title= artist= duration=0 inline_ok=0 w=30000 h=30000 placeholder=0 on_demand=0 percent=-1 key=");
+  EXPECT_EQ(
+      Shown(pdf),
+      "state=0 local=<dir>/threads/t1/blobs_view/d74c084f44451ec30c6c4f88b1c772a5256a456ba0acef41b5899dad7ff77c3b.pdf "
+      "poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 key=");
+  EXPECT_EQ(
+      Shown(text_file),
+      "state=0 local=<dir>/threads/t1/blobs_view/44426c3ecc9ec05567f4362bc4693f0f47cd32ff78b09b30bea526564a9b2bd6.txt "
+      "poster= title= artist= duration=0 inline_ok=1 w=0 h=0 placeholder=0 on_demand=0 percent=-1 key=");
 }
 
 } // namespace

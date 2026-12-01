@@ -93,6 +93,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -104,8 +105,33 @@
 
 namespace pbr {
 
+class AttachmentFetchWorkflow;
 class IPeerSessionStore;
 class ProfileSecretsEngine;
+
+/**
+ * The senders whose files download by themselves: every listed contact not blocked, by its id and its account id. A
+ * sender in an earlier set and not in a later one was removed or blocked: its queued automatic downloads go
+ * (AttachmentFetchWorkflow::CancelQueuedFromSender).
+ */
+std::unordered_set<std::string> AutoDownloadSenders(const std::vector<Contact>& contacts);
+std::vector<std::string> SendersNoLongerAutoDownloaded(const std::unordered_set<std::string>& before,
+                                                       const std::unordered_set<std::string>& after);
+
+/**
+ * The hub's look at who sends files that download by themselves (UI thread): taken at Initialize and again after every
+ * contacts change; a sender removed or blocked in between has its queued automatic downloads dropped.
+ */
+class AutoDownloadSenderWatch {
+public:
+  /** The senders now. A contacts list that cannot be read leaves none known: the next change then drops nothing. */
+  void Reset(const ContactsStore& contacts);
+  /** After a contacts change (a list that cannot be read changes nothing). */
+  void OnContactsChanged(const ContactsStore& contacts, AttachmentFetchWorkflow* downloads);
+
+private:
+  std::optional<std::unordered_set<std::string>> senders_;
+};
 
 /**
  * App-only messaging composition root (also known as ConversationsCore).
@@ -510,6 +536,8 @@ public:
   /** One file of a confirmed quota recovery (`/blob/delete`). */
   Roe<void> DeleteRelayFileById(const std::string& blob_id);
   void RequestAttachmentDownload(const std::string& thread_id, const std::string& message_id);
+  /** A tap on a download's ring: it stops and becomes a Download row (AttachmentFetchWorkflow::CancelDownload). */
+  void CancelAttachmentDownload(const std::string& thread_id, const std::string& message_id);
   /** Me → Storage → Manage storage (AttachmentFetchWorkflow): blocking, call on a worker. */
   std::vector<StoredAttachmentItem> ListStoredAttachments();
   uint64_t ReleasableAttachmentBytes(const std::vector<StoredAttachmentRef>& items);
@@ -527,9 +555,18 @@ public:
   /** Me → Storage: the thumbnail of a grid cell (RequestGridThumbnail) was made. Called on the UI thread. */
   void SetOnGridThumbnailReady(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)> callback);
+  /**
+   * The chat: download percents moved and nothing else did (JobKeyFor key -> percent, -1 waiting). Called on the UI
+   * thread instead of the messages-changed callback.
+   */
+  void SetOnAttachmentProgress(std::function<void(const std::map<std::string, int>& percents)> callback);
+  /** The percent of the download with JobKeyFor's `key` now (-1: waiting or none). */
+  int AttachmentProgressForKey(const std::string& key) const;
   /** The chat: a picture's preview was made (`made`) or cannot be made. Called on the UI thread. */
   void SetOnChatPreviewDone(
       std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)> callback);
+  /** True once after an attachment download changed since the last call: the next chat sync's cause (metrics only). */
+  bool TakeAttachmentChange() { return attachment_change_pending_.exchange(false); }
   /** The chat page was left: its preview requests not started yet go (AttachmentFetchWorkflow::CancelChatPreviews). */
   void CancelChatPreviews();
   /**
@@ -777,6 +814,8 @@ private:
   HubLifecycleListener* Listener() const { return listener_.load(std::memory_order_acquire); }
   /** The running mesh (the owner's), or null. Any thread. */
   mesh::MeshHost* MeshHostOrNull() const;
+  /** A contact removed or blocked since the last look: its queued automatic downloads go. UI thread. */
+  void DropDownloadsOfGoneContacts();
   void NotifyMessagingBuilt();
   void NotifyPolicyPrefs(const PolicyPrefs& prefs);
   /**
@@ -911,6 +950,8 @@ private:
   KnownPeople::Ports KnownPeoplePorts();
   std::mutex contacts_changed_mu_;
   std::function<void()> on_contacts_changed_;
+  /** UI thread: who sends files that download by themselves, at the last contacts change (taken at Initialize). */
+  AutoDownloadSenderWatch auto_download_senders_;
   /** My relays' ports that are the account's (the main device, apply, the preferred registration, the announce). */
   MyRelaysWorkflow::Ports MyRelaysPorts();
   /**
@@ -1006,6 +1047,8 @@ private:
   /** Me → Storage's callbacks: set on the UI thread, read (copied under the lock) where a change is reported. */
   std::mutex storage_callbacks_mu_;
   std::function<void()> on_stored_attachments_changed_;
+  std::atomic<bool> attachment_change_pending_{false};
+  std::function<void(const std::map<std::string, int>& percents)> on_attachment_progress_;
   std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash)> on_grid_thumbnail_ready_;
   std::function<void(const std::string& thread_id, const std::vector<uint8_t>& content_hash, bool made)>
       on_chat_preview_done_;

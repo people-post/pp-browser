@@ -275,16 +275,16 @@ TEST_F(AutoDownloadByNetworkTest, AFileHeldBackForTheNetworkComesByItselfWhenItI
 }
 
 TEST_F(AutoDownloadByNetworkTest, OnlyFilesHeldBackForTheNetworkComeBack) {
-  AttachmentLimits limits = workflow_.Limits();
-  limits.auto_download_all_max_bytes_per_minute = 1'000'000; // a large file is over the minute at once
-  workflow_.SetLimits(limits);
+  auto disk = std::make_shared<std::atomic<uint64_t>>(2'000'000'000); // the workflow keeps the provider
+  workflow_.SetDiskUsageProvider([disk] { return disk->load(); });
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::AlwaysAuto);
 
-  // Held back by the limits on an allowed network.
+  // Held back by a full store on an allowed network (over the minute it would wait queued instead).
   workflow_.SetAutoAllowedOnNetwork(true);
   ContentRef throttled;
   workflow_.EnqueueFromMessage("t1", Message("throttled", kLarge, &throttled));
   EXPECT_EQ(StateOf(throttled), State::Pending);
+  disk->store(0);
 
   // Held back for the network, then its thread deleted.
   workflow_.SetAutoAllowedOnNetwork(false);
@@ -493,7 +493,7 @@ TEST_F(AutoDownloadByNetworkTest, ASoundFilesTagsAreReadOnceOnAWorkerAndForgotte
     out << "not really a sound file";
   }
   std::atomic<int> changed{0};
-  workflow_.SetOnChanged([&changed]() { ++changed; });
+  workflow_.SetOnChanged([&changed](const AttachmentFetchWorkflow::Change&) { ++changed; });
   EXPECT_FALSE(workflow_.AudioTags("t1", hash).has_value()) << "nothing read yet";
   workflow_.RequestAudioTags("t1", hash, view.string());
   workflow_.RequestAudioTags("t1", hash, view.string()); // a re-render while it is being read

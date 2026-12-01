@@ -80,6 +80,7 @@ pp_browser_add_feature_library(pp_gui
     chat/ChatTranscriptScroller.cpp
     chat/ActionNoticeText.cpp
     chat/DeliveryNoticeText.cpp
+    chat/DownloadRings.cpp
     chat/MessagingReadyTasks.cpp
     chat/OutgoingAttachmentPrep.cpp
     chat/PendingUploadRows.cpp

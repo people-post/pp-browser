@@ -15,6 +15,7 @@
 #include "foundation/crypto/CryptoUtil.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstring>
@@ -78,8 +79,11 @@ std::string AttachmentFilename(const std::vector<uint8_t>& content_hash, const s
   return AttachmentHashHex(content_hash) + "." + ext;
 }
 
+std::atomic<uint64_t> g_file_lookups{0};
+
 std::filesystem::path FindBlobFile(const std::filesystem::path& root, const std::vector<uint8_t>& content_hash,
                                    const std::string& mime, const std::string& filename) {
+  g_file_lookups.fetch_add(1, std::memory_order_relaxed);
   if (!std::filesystem::exists(root)) {
     return {};
   }
@@ -623,8 +627,13 @@ std::string AttachmentPosterPath(const std::string& profile_dir, const std::stri
       .string();
 }
 
+uint64_t AttachmentFileLookupCount() {
+  return g_file_lookups.load(std::memory_order_relaxed);
+}
+
 bool AttachmentPosterExists(const std::string& profile_dir, const std::string& thread_id,
                             const std::vector<uint8_t>& content_hash) {
+  g_file_lookups.fetch_add(1, std::memory_order_relaxed);
   const std::string path = AttachmentPosterPath(profile_dir, thread_id, content_hash);
   if (path.empty()) {
     return false;
