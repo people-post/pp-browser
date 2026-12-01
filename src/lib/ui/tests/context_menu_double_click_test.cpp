@@ -1,5 +1,7 @@
 #include "lib/ui/ContextMenuHost.h"
 
+#include "foundation/i18n/LocalizationService.h"
+
 #include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>
 #include <ui/dom/Context.h>
@@ -217,7 +219,7 @@ protected:
     return static_cast<int>(layers.size());
   }
 
-  /** The labels of the open menu's rows, in order (the test runs without the locale files: a label is its key). */
+  /** The labels of the open menu's rows, in order: Tr(key), the key itself or its text once another test in this program has loaded the locale files. */
   std::vector<std::string> MenuLabels() {
     std::vector<std::string> labels;
     ui::Element* layer = Layer();
@@ -264,7 +266,9 @@ protected:
   ui::Element* draft_ = nullptr;
 };
 
-ContextMenuHost& Host() { return ContextMenuHost::Instance(); }
+ContextMenuHost& Host() {
+  return ContextMenuHost::Instance();
+}
 
 // 1
 TEST_F(ContextMenuDoubleClickTest, ADesktopDoubleClickOnAnEmptyFieldOpensTheRightClickMenu) {
@@ -273,7 +277,7 @@ TEST_F(ContextMenuDoubleClickTest, ADesktopDoubleClickOnAnEmptyFieldOpensTheRigh
   ASSERT_NE(Layer(), nullptr);
   EXPECT_TRUE(Layer()->IsClassSet("context-menu-layer--bar")) << "a text field's menu is the row above the field";
   const std::vector<std::string> by_double_click = MenuLabels();
-  EXPECT_EQ(by_double_click, (std::vector<std::string>{"common.paste", "common.select_all"}));
+  EXPECT_EQ(by_double_click, (std::vector<std::string>{Tr("common.paste"), Tr("common.select_all")}));
 
   Host().Dismiss();
   RightClick(draft_);
@@ -286,7 +290,7 @@ TEST_F(ContextMenuDoubleClickTest, ATouchDoubleTapOnAFocusedEmptyFieldOpensThePh
   PhoneTyping(draft_);
   TouchDoubleTap(draft_);
   ASSERT_TRUE(Host().IsOpen());
-  EXPECT_EQ(MenuLabels(), (std::vector<std::string>{"common.paste", "common.select", "common.select_all"}))
+  EXPECT_EQ(MenuLabels(), (std::vector<std::string>{Tr("common.paste"), Tr("common.select"), Tr("common.select_all")}))
       << "the phone's two-step menu: the request was a touch";
   EXPECT_EQ(context_->GetFocusElement(), draft_);
   EXPECT_TRUE(system_.keyboard_up);
@@ -406,7 +410,7 @@ TEST_F(ContextMenuDoubleClickTest, PasteFromTheDoubleTapMenuPutsTheClipboardText
   PhoneTyping(draft_);
   TouchDoubleTap(draft_);
   ASSERT_TRUE(Host().IsOpen());
-  ui::Element* paste = MenuItem("common.paste");
+  ui::Element* paste = MenuItem(Tr("common.paste"));
   ASSERT_NE(paste, nullptr);
   TouchTap(paste);
   Frame();
@@ -420,7 +424,7 @@ TEST_F(ContextMenuDoubleClickTest, PasteFromTheDoubleTapMenuPutsTheClipboardText
 TEST_F(ContextMenuDoubleClickTest, PasteFromTheDoubleClickMenuPutsTheClipboardTextInTheField) {
   MouseDoubleClick(draft_);
   ASSERT_TRUE(Host().IsOpen());
-  ui::Element* paste = MenuItem("common.paste");
+  ui::Element* paste = MenuItem(Tr("common.paste"));
   ASSERT_NE(paste, nullptr);
   MouseTap(paste);
   Frame();
@@ -445,7 +449,7 @@ TEST_F(ContextMenuDoubleClickTest, SelectInTheEmptyFieldMenuOnlyReopensTheMenuOn
   TouchDoubleTap(draft_);
   ASSERT_TRUE(Host().IsOpen());
   const int opened = g_collects;
-  ui::Element* select = MenuItem("common.select");
+  ui::Element* select = MenuItem(Tr("common.select"));
   ASSERT_NE(select, nullptr);
   TouchTap(select);
   EXPECT_FALSE(Host().HasPendingDoubleClick()) << "Select's own double click was taken for the user's";
@@ -471,8 +475,11 @@ public:
     parameters["mouse_x"] = 150;
     parameters["mouse_y"] = 120;
     event.GetTargetElement()->DispatchEvent(ui::EventId::Dblclick, parameters);
+    // Read at once: Select reopens its own menu next frame, and that alone would drop a request taken by mistake.
+    pending_after = ContextMenuHost::Instance().HasPendingDoubleClick();
   }
   int redispatched = 0;
+  bool pending_after = false;
 };
 } // namespace
 
@@ -480,14 +487,15 @@ TEST_F(ContextMenuDoubleClickTest, SelectsOwnDoubleClickIsIgnoredEvenWithAClickC
   PhoneTyping(draft_);
   TouchDoubleTap(draft_);
   ASSERT_TRUE(Host().IsOpen());
+  ui::Element* select = MenuItem(Tr("common.select"));
+  ASSERT_NE(select, nullptr);
   Redispatcher redispatcher;
   draft_->AddEventListener(ui::EventId::Dblclick, &redispatcher);
-  ui::Element* select = MenuItem("common.select");
-  ASSERT_NE(select, nullptr);
   TouchTap(select);
+  draft_->RemoveEventListener(ui::EventId::Dblclick, &redispatcher); // before any check: it lives on this stack
   EXPECT_EQ(redispatcher.redispatched, 1);
-  EXPECT_FALSE(Host().HasPendingDoubleClick()) << "selecting_word_ let a double click through";
-  draft_->RemoveEventListener(ui::EventId::Dblclick, &redispatcher);
+  EXPECT_FALSE(redispatcher.pending_after) << "selecting_word_ let a double click through";
+  EXPECT_FALSE(Host().HasPendingDoubleClick());
 }
 
 // 9

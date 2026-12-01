@@ -169,6 +169,14 @@ private:
   /// A long press on an item that has no menu: the lift is no tap (no click, no focus move). Ended in Update().
   void SwallowEmptyLongPressRelease(ui::Element* target);
   void ReleaseGuardEnd();
+  /// A double click opens the edit menu only on a text field that is empty by its own value, not a password field,
+  /// not disabled or read-only and not composing (IME); every other field keeps only long press / right-click.
+  bool DoubleClickOpensMenu(ui::Element* editor) const;
+  /// A real double click (click_count 2) on such a field: remembered, opened from Update() after the release.
+  void OnDoubleClick(ui::Event& event);
+  /// Update(): opens the remembered double click's menu once its press is released, or drops it.
+  void OpenPendingDoubleClick();
+  void ListenForDoubleClicks(ui::Context* context);
 
   ui::Context* context_ = nullptr;
   ui::Context* menu_context_ = nullptr;
@@ -250,10 +258,22 @@ private:
     ui::ObserverPtr<ui::Element> editor;
     ui::Vector2i position;
     bool touch = false;
+    /// Mouse only: the release came (DoubleClickReleaseListener). A touch is released once no finger is down.
     bool released = false;
     double since = 0.0;
   };
   std::optional<PendingDoubleClick> pending_double_click_;
+  /// Set while the menu's Select sends its own double click (SelectWordInEditor): that one never opens a menu.
+  bool selecting_word_ = false;
+  /// Hears the mouse's release for a pending double click. An object of its own, not the host: the empty-long-press
+  /// release guard adds and removes the host's own Mouseup listener and returns early from ProcessEvent on Mouseup.
+  class DoubleClickReleaseListener : public ui::EventListener {
+  public:
+    void ProcessEvent(ui::Event& event) override;
+  };
+  DoubleClickReleaseListener double_click_release_listener_;
+  /// The context's root element the double-click listeners are on (every document's parent).
+  ui::ObserverPtr<ui::Element> double_click_root_;
 };
 
 } // namespace pbr

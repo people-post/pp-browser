@@ -1,5 +1,6 @@
 #include "lib/ui/ContextMenuHost.h"
 
+#include "common/Logger.h"
 #include "common/ui/RmlEscape.h"
 
 #include "foundation/i18n/LocalizationService.h"
@@ -7,6 +8,7 @@
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
 #include <ui/dom/ElementDocument.h>
+#include <ui/widgets/ElementFormControl.h>
 #include <ui/widgets/ElementFormControlInput.h>
 #include <ui/widgets/ElementFormControlTextArea.h>
 #include <ui/dom/Event.h>
@@ -265,6 +267,31 @@ double ToSeconds(const std::chrono::steady_clock::duration d) {
   return std::chrono::duration<double>(d).count();
 }
 
+/// A double click whose press is not released within this long opens nothing.
+constexpr double kDoubleClickReleaseWaitS = 1.0;
+
+logging::Logger& MenuLog() {
+  static logging::Logger log = logging::getLogger("ContextMenuHost");
+  return log;
+}
+
+double NowSeconds() {
+  ui::SystemInterface* system = ui::GetSystemInterface();
+  return system ? system->GetElapsedTime() : 0.0;
+}
+
+/// "textarea#draft": what the log says of an element (never its text).
+std::string Describe(ui::Element* element) {
+  if (!element) {
+    return "none";
+  }
+  std::string out = element->GetTagName();
+  if (!element->GetId().empty()) {
+    out += "#" + element->GetId();
+  }
+  return out;
+}
+
 } // namespace
 
 ContextMenuHost& ContextMenuHost::Instance() {
@@ -274,6 +301,7 @@ ContextMenuHost& ContextMenuHost::Instance() {
 
 void ContextMenuHost::Install(ui::Context* context) {
   context_ = context;
+  ListenForDoubleClicks(context_);
   if (!context_) {
     return;
   }
@@ -281,6 +309,23 @@ void ContextMenuHost::Install(ui::Context* context) {
   context_->SetTouchLongPressSelectsText(false);
   context_->SetTouchLongPressCallback(
       [](ui::Vector2i position, ui::Element* target) { ContextMenuHost::Instance().OnLongPress(position, target); });
+}
+
+void ContextMenuHost::ListenForDoubleClicks(ui::Context* context) {
+  pending_double_click_.reset();
+  if (ui::Element* root = double_click_root_.get()) {
+    root->RemoveEventListener(ui::EventId::Dblclick, this, true);
+    root->RemoveEventListener(ui::EventId::Mouseup, &double_click_release_listener_, true);
+  }
+  double_click_root_ = nullptr;
+  ui::Element* root = context ? context->GetRootElement() : nullptr;
+  if (!root) {
+    return;
+  }
+  // On the root, every document's parent: documents loaded after Install() are covered too.
+  root->AddEventListener(ui::EventId::Dblclick, this, true);
+  root->AddEventListener(ui::EventId::Mouseup, &double_click_release_listener_, true);
+  double_click_root_ = root->GetObserverPtr();
 }
 
 void ContextMenuHost::SetCompactLayout(bool compact) {
@@ -460,7 +505,10 @@ std::vector<ContextMenuAction> ContextMenuHost::BuildTextActions() const {
       const ContextMenuRequest again{last_position_, target, context, true};
       actions.push_back({"paste", Tr("common.paste"), nullptr, paste_run});
       actions.push_back({"select", Tr("common.select"), nullptr, [editor, again]() {
+                           // Its double click is the menu's own, not the user's: it opens no menu.
+                           Instance().selecting_word_ = true;
                            SelectWordInEditor(editor);
+                           Instance().selecting_word_ = false;
                            Instance().reopen_request_ = again;
                          }});
       actions.push_back({"select_all", Tr("common.select_all"), nullptr, [editor, again]() {
@@ -1085,6 +1133,102 @@ void ContextMenuHost::Update() {
   if (const auto again = std::exchange(reopen_request_, std::nullopt)) {
     ShowAt(*again);
   }
+  if (pending_double_click_) {
+    OpenPendingDoubleClick();
+  }
+}
+
+bool ContextMenuHost::DoubleClickOpensMenu(ui::Element* editor) const {
+  if (!editor || FindTextEditor(editor) != editor) {
+    return false;
+  }
+  if (editor->GetTagName() == "input") {
+    // The engine's own input types other than text (an unknown type is a text field there).
+    const ui::String type = editor->GetAttribute<ui::String>("type", "text");
+    if (type == "password" || type == "radio" || type == "checkbox" || type == "range" || type == "submit" ||
+        type == "button") {
+      return false;
+    }
+  }
+  if (editor->HasAttribute("disabled") || editor->HasAttribute("readonly") || editor->IsPseudoClassSet("composing")) {
+    return false;
+  }
+  // The element's own value: a bound model value lags behind what was typed (and behind IME text).
+  auto* control = ui_dynamic_cast<ui::ElementFormControl*>(editor);
+  return control && control->GetValue().empty();
+}
+
+void ContextMenuHost::OnDoubleClick(ui::Event& event) {
+  // The menu's Select sends a double click with no parameters; a real one carries click_count 2.
+  const int click_count = event.GetParameter<int>("click_count", 0);
+  ui::Element* target = event.GetTargetElement();
+  ui::Element* editor = FindTextEditor(target);
+  const bool touch = context_ && context_->HasActiveTouch();
+  const bool opens = click_count == 2 && !selecting_word_ && DoubleClickOpensMenu(editor);
+  MenuLog().debug << "dblclick target=" << Describe(target) << " click_count=" << click_count << " touch=" << touch
+                  << " selecting_word=" << selecting_word_ << " opens_menu=" << opens;
+  if (!opens) {
+    return; // the engine selects a word as ever
+  }
+  // Not opened here: the press is still being dispatched (its mouseup and click follow), and a layer put up inside a
+  // pointer dispatch is the use-after-free this host defers everything for. Update() opens it after the release.
+  PendingDoubleClick pending;
+  pending.editor = editor->GetObserverPtr();
+  pending.position = {event.GetParameter<int>("mouse_x", 0), event.GetParameter<int>("mouse_y", 0)};
+  pending.touch = touch;
+  pending.since = NowSeconds();
+  pending_double_click_ = std::move(pending);
+}
+
+void ContextMenuHost::DoubleClickReleaseListener::ProcessEvent(ui::Event& /*event*/) {
+  auto& pending = Instance().pending_double_click_;
+  if (pending && !pending->touch) {
+    pending->released = true;
+  }
+}
+
+void ContextMenuHost::OpenPendingDoubleClick() {
+  const PendingDoubleClick& pending = *pending_double_click_;
+  const bool released = pending.touch ? !(context_ && context_->HasActiveTouch()) : pending.released;
+  if (!released) {
+    if (NowSeconds() - pending.since <= kDoubleClickReleaseWaitS) {
+      return; // the press is still down: wait
+    }
+    MenuLog().debug << "dblclick menu dropped: no release within " << kDoubleClickReleaseWaitS << "s";
+    pending_double_click_.reset();
+    return;
+  }
+  const PendingDoubleClick request = std::move(*pending_double_click_);
+  pending_double_click_.reset();
+  ui::Element* editor = request.editor.get();
+  const char* drop = nullptr;
+  if (!context_ || !editor || !editor->GetOwnerDocument()) {
+    drop = "field gone";
+  } else if (!DoubleClickOpensMenu(editor)) {
+    drop = "field no longer empty or no longer eligible";
+  } else if (IsOpen() || dismiss_pending_ || pending_show_) {
+    drop = "another menu is up";
+  } else if (context_->GetFocusElement() != editor) {
+    drop = "focus moved off the field";
+  } else if (FindTextEditor(context_->GetElementAtPoint(
+                 {static_cast<float>(request.position.x), static_cast<float>(request.position.y)})) != editor) {
+    drop = "field covered by another layer";
+  }
+  if (drop) {
+    MenuLog().debug << "dblclick menu dropped: " << drop;
+    return;
+  }
+  ContextMenuRequest show;
+  show.position = request.position;
+  show.target = editor;
+  show.context = context_;
+  show.touch = request.touch;
+  ShowAt(show);
+  if (request.touch) {
+    HoldTypingFocus(editor); // as after a long press
+  }
+  MenuLog().debug << "dblclick menu opened: touch=" << request.touch << " field=" << Describe(editor)
+                  << " open=" << IsOpen();
 }
 
 bool ContextMenuHost::HandleDismiss() {
@@ -1317,6 +1461,10 @@ bool ContextMenuHost::HandleSheetEvent(ui::Event& event) {
 }
 
 void ContextMenuHost::ProcessEvent(ui::Event& event) {
+  if (event.GetId() == ui::EventId::Dblclick) {
+    OnDoubleClick(event);
+    return;
+  }
   if (release_guard_document_) {
     switch (event.GetId()) {
       case ui::EventId::Mousedown:
