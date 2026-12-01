@@ -51,3 +51,16 @@ Prefix **AR**. Status lives in [CURRENT_STATE.md](CURRENT_STATE.md); spec in [DE
 **Status:** Proposed  
 **Decision:** Order the work so value lands before the delicate part: the hearing check (B1), the cross-call ledger (B2) and the fault backend (B3) first — they need no change to `AudioSession_Ios.mm` — then the emulator (B4), then lab OS events and random sequences (B5, B6). [PHASES.md](PHASES.md) follows this.  
 **Rationale:** B1–B3 already cover I3, I4, I5 and the device-fault half of the matrix, and they are the safety net for AR004's split.
+
+---
+
+## AR006 — A call reconciles its devices
+
+**Date:** 2026-12-01  
+**Status:** Proposed (Hongwei asked for it, 2026-12-01)  
+**Context:** Phones report a mic that does not record and a speaker choice that is not in effect, with hardware that works; #888 showed the same for video (a pause decided at the hop attach held for the whole call). The 2026-12-01 inventory ([DESIGN § Findings](DESIGN.md#findings-to-feed-in)) found the common shape: a call decides its device state once, at an event (start, attach, activation, a tap), and nothing compares it with what the OS has afterwards, so anything that changes it later (another holder's session rewrite, a route change, an OS reset, a dropped tap) stays wrong until the call ends.  
+**Decision:** A call keeps what it **wants** of its devices (mic recording, the output route, camera on, video sent) apart from what it **observes** — measured by effect (capture frames and whether they hold any signal, the OS's current route and session settings, camera frames, frames sent), never by our own flags — and reconciles them: on its one-second tick and on every OS notice (route change, interruption end, app active, focus back, device added or removed), a mismatch is logged, repaired once, and retried with backoff; repeated failure is shown to the person. Nothing is re-applied blindly, and nothing is done while the OS owns the audio (an interruption) ([DESIGN § Device reconciliation](DESIGN.md#device-reconciliation-ar006)).  
+**Rationale:** The findings are many paths to one gap; fixing each path leaves the next one open, as with the invariants (AR001). Observing effects catches the cases nobody listed (an OS that resets a mode, a backend that rewrites a category), and acting only on a mismatch keeps the repairs from causing glitches of their own (re-pushing an unchanged route kills an AAudio capture on some phones). It is what I1 (recovery) and I2 (honesty) ask for. #892 is its first piece for video (adaptation re-judged every tick).  
+**Alternatives rejected:** Fix each finding where it is (the class stays open; each fix needs its own trigger). Re-apply everything on a timer (glitches audio, and fights the OS and the user's choices in the system's UI). Leave recovery to the user (the call looks fine while the far side hears nothing; I2).  
+**Scope:** a change to how the call opens and configures devices, so it lands with B233 step 2, as ar7 after the fault backend (ar2) and the emulator (ar3) that test it. This widens the project from testing the class to also fixing it (README § Scope).
+

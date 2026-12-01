@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <string>
 
 namespace pbr {
 
@@ -133,6 +134,12 @@ void NotifyHostResumed();
 
 /** True when the OS exposes earpiece vs loudspeaker routing. */
 bool SupportsSpeakerToggle();
+/**
+ * The speaker route as this session sees it, for a log line (empty where there is none): what the call wants, and what
+ * the OS was last set to or reports. MediaEngine logs it after each activation, so a call that came out on the wrong
+ * route says what was wanted and what was routed (#888 follow-up).
+ */
+std::string RouteStateForLog();
 /** The live session's speaker choice. */
 bool IsSpeakerphoneOn();
 /**

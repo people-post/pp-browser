@@ -24,6 +24,10 @@ bool IsSpeakerphoneOn() {
   return false;
 }
 
+std::string RouteStateForLog() {
+  return {};
+}
+
 void SetSpeakerphoneOn(bool /*on*/) {}
 
 void ForgetSpeakerChoice() {}
