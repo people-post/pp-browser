@@ -87,7 +87,7 @@ private:
   std::mutex mutex_;
   AmpAccountCardTransport* transport_ = nullptr;
   struct Asking {
-    int64_t next_allowed_ms = 0;
+    int64_t next_allowed_ms = 0; // util::MonotonicNowMs
     int tries = 0;
   };
   std::unordered_map<std::string, Asking> asking_;

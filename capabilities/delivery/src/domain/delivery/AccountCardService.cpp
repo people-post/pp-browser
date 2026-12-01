@@ -202,7 +202,7 @@ void AccountCardService::NoteDevice(const std::string& account_id, const std::st
   if (std::find(known.begin(), known.end(), peer_id) != known.end()) {
     return;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   {
     std::lock_guard lock(mutex_);
     Asking& asking = asking_[peer_id];
@@ -224,7 +224,7 @@ void AccountCardService::NoteDevice(const std::string& account_id, const std::st
         {
           std::lock_guard lock(mutex_);
           Asking& asking = asking_[peer_id];
-          const int64_t after = util::NowUnixMs();
+          const int64_t after = util::MonotonicNowMs();
           if (outcome == Outcome::NotReached && ++asking.tries < kMaxTries) {
             asking.next_allowed_ms = after + kRetryAfterMs;
             retry = true;

@@ -29,7 +29,7 @@ void NoteReachIn(RelayHealth& health, const std::string& origin, const Error* er
   if (!error || ClassifyPeopleLookupError(*error) == PeopleLookupFailure::NotFound) {
     health.NoteOk(origin);
   } else if (ClassifyPeopleLookupError(*error) == PeopleLookupFailure::DirectoryUnreachable) {
-    health.NoteFailed(origin, util::NowUnixMs());
+    health.NoteFailed(origin, util::MonotonicNowMs());
   }
 }
 
@@ -138,7 +138,7 @@ std::vector<const OurRelaysDirectory::Source*> OurRelaysDirectory::LookupOrder()
     origins.push_back(source.origin);
   }
   std::vector<const Source*> order;
-  for (const std::string& origin : health_->Order(origins, util::NowUnixMs())) {
+  for (const std::string& origin : health_->Order(origins, util::MonotonicNowMs())) {
     for (const Source& source : sources_) {
       if (source.origin == origin) {
         order.push_back(&source);

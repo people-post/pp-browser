@@ -62,7 +62,10 @@ public:
   void SetBlockedPeer(std::function<bool(const std::string& account_id)> blocked);
   /** Called with the grantor once a grant from it is kept (the outbox sends what the stranger quota held back). */
   void SetOnGrantReceived(std::function<void(const std::string& grantor)> on_received);
+  /** The wall clock (Unix ms) a grant's issue, expiry and renewal are judged on. */
   void SetClockForTest(std::function<int64_t()> now) { now_ = std::move(now); }
+  /** The monotonic clock (util::MonotonicNowMs) the in-memory rate windows count on (Due, lacking_since_). */
+  void SetMonotonicClockForTest(std::function<int64_t()> now) { mono_now_ = std::move(now); }
 
   /** For the relay client: the grant to attach, the refusal to meet, our key (HttpRelayClient). */
   RelaySendHooks SendHooks();
@@ -106,7 +109,10 @@ public:
   bool NeedsNewerApp(const std::string& account) const;
 
 private:
+  /** Wall clock: a grant's issued_at / expires_at and its checks. */
   int64_t Now() const;
+  /** Monotonic clock: the rate windows below; never compared with a grant's times. */
+  int64_t MonoNow() const;
   bool Granted(const std::string& account) const;
   bool Blocked(const std::string& account) const;
   /** Issue to each of `accounts` passing `wanted` that holds no current grant of ours, and send them. */
@@ -130,8 +136,9 @@ private:
   std::function<bool(const std::string&)> granted_;
   std::function<bool(const std::string&)> blocked_;
   std::function<int64_t()> now_;
+  std::function<int64_t()> mono_now_;
   mutable std::mutex mutex_;
-  /** Per account: when we last asked it for a grant, sent it ours again, looked at it on hearing from it. */
+  /** Per account (MonoNow): when we last asked it for a grant, sent it ours again, looked at it on hearing from it. */
   std::unordered_map<std::string, int64_t> asked_at_;
   std::unordered_map<std::string, int64_t> resent_at_;
   /** Per grantee: when its grant last went again for a new device (NoteNewDevices). */

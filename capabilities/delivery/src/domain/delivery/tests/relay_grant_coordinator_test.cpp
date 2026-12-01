@@ -119,6 +119,7 @@ protected:
       return granted_.contains(account);
     });
     grants_->SetClockForTest([this]() { return now_.load(); });
+    grants_->SetMonotonicClockForTest([this]() { return mono_.load(); });
     ASSERT_TRUE(account_keys_->AddKeyCard(bob_.Card(), "test")) << "Bob's key, as its card brought it";
   }
 
@@ -176,7 +177,13 @@ protected:
   std::unique_ptr<RelayGrantCoordinator> grants_;
   std::mutex mu_;
   std::set<std::string> granted_;
+  /** Time passing: the wall clock (a grant's times) and the monotonic one (the rate windows) move together. */
+  void Advance(const int64_t ms) {
+    now_ += ms;
+    mono_ += ms;
+  }
   std::atomic<int64_t> now_{1761235200000};
+  std::atomic<int64_t> mono_{5'000'000};
   test::TestAccount bob_ = test::TestAccount::Make();
 };
 
@@ -198,7 +205,7 @@ TEST_F(RelayGrantCoordinatorTest, AGrantedPeerGetsAGrantOfOursOverTheLaneAndOnly
   EXPECT_EQ(Settled(bob_.account_id), 1) << "not due: no new grant";
   EXPECT_EQ(grant_store_.IssuedTo(bob_.account_id).value()->grant, grant);
 
-  now_ += 21 * kDayMs; // less than ten days left
+  Advance(21 * kDayMs); // less than ten days left
   grants_->EnsureGranted({bob_.account_id});
   EXPECT_EQ(Settled(bob_.account_id), 2) << "renewed before it ran out";
   EXPECT_GT(grant_store_.IssuedTo(bob_.account_id).value()->grant.issued_at, grant.issued_at);
@@ -221,14 +228,14 @@ TEST_F(RelayGrantCoordinatorTest, ACallsPeopleAreGrantedOnceNeverIfBlockedAndNot
   grants_->GrantSessionPeers({bob_.account_id});
   EXPECT_EQ(Settled(bob_.account_id), 1) << "the grant it holds is current: none again";
 
-  now_ += 21 * kDayMs;
+  Advance(21 * kDayMs);
   grants_->EnsureGranted({bob_.account_id});
   EXPECT_EQ(Settled(bob_.account_id), 1) << "not a contact or a member: not renewed";
   ASSERT_TRUE(
       static_cast<bool>(grants_->OnNotice(relay_grant::Notice{.kind = relay_grant::NoticeKind::Ask}, bob_.account_id)));
   EXPECT_EQ(Settled(bob_.account_id), 2) << "asked: the same grant again while it lasts";
   EXPECT_EQ(grant_store_.IssuedTo(bob_.account_id).value()->grant, (*issued)->grant);
-  now_ += 10 * kDayMs; // run out
+  Advance(10 * kDayMs); // run out
   ASSERT_TRUE(
       static_cast<bool>(grants_->OnNotice(relay_grant::Notice{.kind = relay_grant::NoticeKind::Ask}, bob_.account_id)));
   EXPECT_EQ(Settled(bob_.account_id), 2) << "run out: a call's grant is not renewed on an ask";
@@ -244,7 +251,7 @@ TEST_F(RelayGrantCoordinatorTest, AStoppedPeerIsNotRenewed) {
   }
   grants_->Stop(bob_.account_id);
   EXPECT_FALSE(grant_store_.IssuedTo(bob_.account_id).value());
-  now_ += 25 * kDayMs;
+  Advance(25 * kDayMs);
   grants_->EnsureGranted({bob_.account_id});
   grants_->NoteHeardFrom(bob_.account_id);
   ASSERT_TRUE(
@@ -299,17 +306,17 @@ TEST_F(RelayGrantCoordinatorTest, NoUsableGrantFromAGrantedPeerIsAskedForOnlyWhe
   EXPECT_EQ(Settled(bob_.account_id), 0) << "a send does not ask";
   grants_->NoteHeardFrom(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 0) << "just added us: its grant may be on its way";
-  now_ += 11LL * 60 * 1000;
+  Advance(11LL * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   EXPECT_TRUE(SentTo(bob_.account_id, 1)) << "lacked for minutes: asked";
-  now_ += 11LL * 60 * 1000;
+  Advance(11LL * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 1) << "not again so soon";
-  now_ += 7LL * 60 * 60 * 1000;
+  Advance(7LL * 60 * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 2);
   grants_->NoteHeardFrom("account:stranger");
-  now_ += 11LL * 60 * 1000;
+  Advance(11LL * 60 * 1000);
   grants_->NoteHeardFrom("account:stranger");
   EXPECT_EQ(Settled("account:stranger"), 0) << "a stranger is not asked";
 }
@@ -339,7 +346,7 @@ TEST_F(RelayGrantCoordinatorTest, AGrantANewerAppWroteIsNoneAndItsGrantorIsNotAs
   EXPECT_EQ(Settled(bob_.account_id), 0) << "nothing acked";
 
   grants_->NoteHeardFrom(bob_.account_id);
-  now_ += 11LL * 60 * 1000;
+  Advance(11LL * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   grants_->GrantRefused(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 0) << "lacking it long, or refused: not asked for again";
@@ -421,7 +428,7 @@ TEST_F(RelayGrantCoordinatorTest, AnUnconfirmedGrantGoesAgainWhenItsGranteeIsHea
   ASSERT_TRUE(grant_store_.PutReceived(BobsGrant(now_.load()))); // we hold Bob's: nothing to ask for
   grants_->EnsureGranted({bob_.account_id});
   ASSERT_TRUE(SentTo(bob_.account_id, 1));
-  now_ += 2LL * 60 * 60 * 1000;
+  Advance(2LL * 60 * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   EXPECT_TRUE(SentTo(bob_.account_id, 2)) << "Bob is online: ours again, unconfirmed";
 
@@ -429,7 +436,7 @@ TEST_F(RelayGrantCoordinatorTest, AnUnconfirmedGrantGoesAgainWhenItsGranteeIsHea
   ASSERT_TRUE(static_cast<bool>(grants_->OnNotice(
       relay_grant::Notice{.kind = relay_grant::NoticeKind::Ack, .issued_at = issued_at}, bob_.account_id)));
   EXPECT_TRUE(grant_store_.IssuedTo(bob_.account_id).value()->confirmed);
-  now_ += 2LL * 60 * 60 * 1000;
+  Advance(2LL * 60 * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 2) << "confirmed: not sent again";
 }
@@ -441,7 +448,7 @@ TEST_F(RelayGrantCoordinatorTest, AConfirmedGrantGoesAgainWhenItsGranteeHasANewD
   ASSERT_TRUE(grant_store_.PutReceived(BobsGrant(now_.load()))); // we hold Bob's: nothing to ask for
   grants_->EnsureGranted({bob_.account_id});
   ASSERT_TRUE(SentTo(bob_.account_id, 1));
-  now_ += 2LL * 60 * 60 * 1000;
+  Advance(2LL * 60 * 60 * 1000);
   grants_->NoteHeardFrom(bob_.account_id);
   ASSERT_TRUE(SentTo(bob_.account_id, 2)) << "unconfirmed: sent again a moment ago";
   const int64_t issued_at = grant_store_.IssuedTo(bob_.account_id).value()->grant.issued_at;
@@ -453,15 +460,36 @@ TEST_F(RelayGrantCoordinatorTest, AConfirmedGrantGoesAgainWhenItsGranteeHasANewD
   EXPECT_EQ(grant_store_.IssuedTo(bob_.account_id).value()->grant.issued_at, issued_at) << "not a new grant";
   grants_->NoteNewDevices(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 3) << "a burst of card updates sends it once";
-  now_ += 2LL * 60 * 1000;
+  Advance(2LL * 60 * 1000);
   grants_->NoteNewDevices(bob_.account_id);
   EXPECT_TRUE(SentTo(bob_.account_id, 4));
 
   grants_->NoteNewDevices("account:stranger");
   grants_->NoteNewDevices(me_);
-  now_ += 31 * kDayMs; // ours ran out
+  Advance(31 * kDayMs); // ours ran out
   grants_->NoteNewDevices(bob_.account_id);
   EXPECT_EQ(Settled(bob_.account_id), 4) << "nothing issued to them, or nothing left to send";
+}
+
+// #896: the rate windows count on the monotonic clock: a wall clock set back (or forward) neither holds a due resend
+// back nor lets one through early.
+TEST_F(RelayGrantCoordinatorTest, ItsRateWindowsDoNotMoveWithTheWallClock) {
+  Grant(bob_.account_id);
+  ASSERT_TRUE(grant_store_.PutReceived(BobsGrant(now_.load()))); // we hold Bob's: nothing to ask for
+  grants_->EnsureGranted({bob_.account_id});
+  ASSERT_TRUE(SentTo(bob_.account_id, 1));
+  const int64_t issued_at = grant_store_.IssuedTo(bob_.account_id).value()->grant.issued_at;
+  ASSERT_TRUE(static_cast<bool>(grants_->OnNotice(
+      relay_grant::Notice{.kind = relay_grant::NoticeKind::Ack, .issued_at = issued_at}, bob_.account_id)));
+  grants_->NoteNewDevices(bob_.account_id);
+  ASSERT_TRUE(SentTo(bob_.account_id, 2));
+  now_ += 2LL * 60 * 1000; // the wall clock jumps; no time passed
+  grants_->NoteNewDevices(bob_.account_id);
+  EXPECT_EQ(Settled(bob_.account_id), 2) << "not again so soon, whatever the wall clock says";
+  now_ -= kDayMs; // set back a day
+  mono_ += 2LL * 60 * 1000;
+  grants_->NoteNewDevices(bob_.account_id);
+  EXPECT_TRUE(SentTo(bob_.account_id, 3)) << "a minute and more passed: due";
 }
 
 TEST_F(RelayGrantCoordinatorTest, AnAskFromAGrantedPeerIsAnsweredWithAGrant) {
