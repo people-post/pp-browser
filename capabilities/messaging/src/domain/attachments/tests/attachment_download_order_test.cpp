@@ -318,27 +318,28 @@ TEST_F(DownloadOrderTest, ThirtyOwnDeviceFilesAllStartAMinuteAtATimeAndNoneIsThr
   EXPECT_EQ(Wakes(), 0u) << "nothing waits any more";
 }
 
-// The budget wake is a gated one-shot timer: a reset or quit during its minute drops it unseen. The next kick after
-// its deadline (a rewire, a network change, a new file) takes it as lost and sets another; one before it does not.
-TEST_F(DownloadOrderTest, ALostBudgetWakeIsSetAgainByTheNextKickAfterItsDeadline) {
+// The budget wake is a gated one-shot timer: a reset during its minute drops it unseen (it is of an older teardown
+// epoch). A kick in the same epoch sets none more, however late it is; the next kick after a reset sets another at once.
+TEST_F(DownloadOrderTest, ABudgetWakeLostToAResetIsSetAgainByTheNextKick) {
   std::vector<std::string> names;
   for (int i = 0; i < 30; ++i) {
     names.push_back("s" + std::to_string(i));
     workflow_.EnqueueFromMessage("t1", File(names.back(), kOwn));
   }
   ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
-  ASSERT_TRUE(WaitFor([&] { return Wakes() == 1u; })) << "the first wake (never run: lost to a reset)";
+  ASSERT_TRUE(WaitFor([&] { return Wakes() == 1u; })) << "the first wake (never run: lost to the reset below)";
 
-  now_ms_ += 30'000;
-  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // a kick before the deadline
+  now_ms_ += 90'000; // later than the wake was due: it is only late (the app in the background), not lost
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // a kick in the same epoch
   ASSERT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::seconds(5)));
+  EXPECT_GE(CountIn(names, State::Ready), 10u);
+  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 20u; })) << "the kick drains what the minute allows";
   EXPECT_EQ(Wakes(), 1u) << "the wake may still come: none more";
-  EXPECT_EQ(CountIn(names, State::Ready), 10u);
 
-  now_ms_ += 32'000; // past the lost wake's deadline: the minute has also moved on
-  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // what a rewire does
-  ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 20u; }));
-  ASSERT_TRUE(WaitFor([&] { return Wakes() == 2u; })) << "a new wake for the last ten";
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(5))); // a reset: the wake is of the epoch before
+  AppRuntime::ReopenAfterTeardown();
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // what a rewire does; no time passed
+  ASSERT_TRUE(WaitFor([&] { return Wakes() == 2u; })) << "a new wake for the last ten, at once";
   {
     std::lock_guard lock(mutex_);
     wakes_.erase(wakes_.begin()); // the lost one
@@ -441,13 +442,21 @@ TEST_F(DownloadOrderTest, TheOwnDevicesFloorHoldsWhileSomeoneWaitsForTheMinute) 
   ASSERT_TRUE(AllReady(alice));
 }
 
-// The budget wake lost to a reset while someone else's files wait: the next kick after its deadline sets another.
-TEST_F(DownloadOrderTest, ALostWakeForSomeoneElsesFilesIsSetAgainByTheNextKick) {
+// The budget wake lost to a reset while someone else's files wait: the next kick sets another, which brings them.
+TEST_F(DownloadOrderTest, AWakeLostToAResetForSomeoneElsesFilesIsSetAgainByTheNextKick) {
   const std::vector<std::string> names = Burst("a", "alice", 20);
   ASSERT_TRUE(WaitFor([&] { return CountIn(names, State::Ready) == 10u; }));
-  ASSERT_TRUE(WakeSet()) << "never run: lost to a reset";
-  now_ms_ += 62'000;
+  ASSERT_TRUE(WakeSet()) << "never run: lost to the reset below";
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(5)));
+  AppRuntime::ReopenAfterTeardown();
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::Smart); // what a rewire does
+  ASSERT_TRUE(WaitFor([&] { return Wakes() == 2u; }));
+  {
+    std::lock_guard lock(mutex_);
+    wakes_.erase(wakes_.begin()); // the lost one
+  }
+  now_ms_ += 60'000;
+  RunWake();
   ASSERT_TRUE(AllReady(names));
 }
 
