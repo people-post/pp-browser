@@ -50,7 +50,8 @@ public:
 
   /**
    * `own_account_id` returns "" while there is no registered account; `own_device_count` how many devices the
-   * account's own card lists (0 when unknown or signed out); `now_ms` is a clock.
+   * account's own card lists (0 when unknown or signed out); `now_ms` is a clock for its gaps (production:
+   * util::MonotonicNowMs).
    */
   OwnProfileIconSync(std::string profile_dir, mesh::IDirectoryClient& directory,
                      std::function<std::string()> own_account_id, std::function<size_t()> own_device_count,

@@ -113,6 +113,7 @@ private:
   /** The locator's relay as it may be used here: none when it is not on a public host and that is not allowed. */
   RelayAddress UsableLocatorRelay(const RelayAddress& relay);
   std::mutex refetch_mutex_;
+  /** On util::MonotonicNowMs, as LastAsk::at_ms (0: never). */
   std::unordered_map<std::string, int64_t> last_refetch_ms_;
   struct LastAsk {
     int64_t at_ms = 0;

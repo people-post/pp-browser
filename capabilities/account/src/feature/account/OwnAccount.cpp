@@ -98,7 +98,7 @@ void OwnAccount::Open(const std::string& profile_data_dir) {
       [](const std::string& profile_dir, const std::string& key, const mesh::ProfileIconRef& icon) {
         return FetchProfileIcon(profile_dir, key, icon);
       },
-      []() { return util::NowUnixMs(); });
+      []() { return util::MonotonicNowMs(); });
 }
 
 void OwnAccount::Close() {

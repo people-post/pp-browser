@@ -259,7 +259,7 @@ void ContactCardExchange::RefreshIfMissing(const Contact& contact, std::function
     done(false);
     return;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   {
     std::lock_guard lock(refetch_mutex_);
     int64_t& last = last_refetch_ms_[account_id];
@@ -288,7 +288,7 @@ void ContactCardExchange::AskDevices(const Contact& contact, std::function<void(
     done(DeviceAsk::NoDevice);
     return;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::MonotonicNowMs();
   std::optional<DeviceAsk> just_asked;
   {
     std::lock_guard lock(refetch_mutex_);

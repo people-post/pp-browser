@@ -179,11 +179,12 @@ TEST_F(ProviderRegistrationsTest, OnlyARegistrationWeBelieveCurrentIsHealedAndTh
   const auto lines = CapturedLines();
   Ready();
   const int64_t now = util::NowUnixMs();
-  registrations_.HealPreferredRegistration(now);
+  const int64_t mono = 5'000'000; // the backoff's clock (util::MonotonicNowMs)
+  registrations_.HealPreferredRegistration(now, mono);
   EXPECT_TRUE(lines->Text().empty()) << "not registered: nothing to make again";
 
   RegisteredThere();
-  registrations_.HealPreferredRegistration(now);
+  registrations_.HealPreferredRegistration(now, mono);
   EXPECT_NE(lines->Text().find("the preferred relay no longer holds our registration; registering again"),
             std::string::npos);
   EXPECT_NE(lines->Text().find("registering again on the preferred relay failed: registration not configured"),
@@ -191,9 +192,9 @@ TEST_F(ProviderRegistrationsTest, OnlyARegistrationWeBelieveCurrentIsHealedAndTh
   EXPECT_TRUE(identity_->Get().value().registered) << "a failed heal keeps what we hold";
 
   lines->Clear();
-  registrations_.HealPreferredRegistration(now + 1000);
-  EXPECT_TRUE(lines->Text().empty()) << "lost again soon after: after the backoff";
-  registrations_.HealPreferredRegistration(now + 1000 + RegistrationLossBackoff::kFirstMs);
+  registrations_.HealPreferredRegistration(now - 24LL * 60 * 60 * 1000, mono + 1000);
+  EXPECT_TRUE(lines->Text().empty()) << "lost again soon after: after the backoff (the wall clock set back: no matter)";
+  registrations_.HealPreferredRegistration(now, mono + 1000 + RegistrationLossBackoff::kFirstMs);
   EXPECT_NE(lines->Text().find("registering again"), std::string::npos) << "the backoff passed";
 }
 
