@@ -6,16 +6,36 @@
 #include "lib/media/MediaHost.h"
 #include "lib/media/MicEndpoints.h"
 #include "lib/media/SpeakerRouteRules.h"
+#include "common/Logger.h"
 
 #include <atomic>
 #include <mutex>
 #include <optional>
+#include <string>
 
 #include <SDL3/SDL.h>
 
 namespace pbr {
 namespace AudioSession {
 namespace {
+
+/** The app's file log (SDL_Log reaches logcat only): the session's decisions and what the host answered. */
+logging::Logger& SessionLog() {
+  static logging::Logger log = logging::getLogger("AudioSession");
+  return log;
+}
+
+const char* RoutedWord(const RoutedSpeaker routed) {
+  switch (routed) {
+    case RoutedSpeaker::On:
+      return "speaker";
+    case RoutedSpeaker::Off:
+      return "earpiece";
+    case RoutedSpeaker::Unknown:
+      break;
+  }
+  return "unknown";
+}
 
 /** The call's speaker choice: default earpiece; kept across Deactivate (a media rebuild), cleared when the call ends. */
 std::atomic<bool> g_speakerphone{false};
@@ -38,9 +58,14 @@ RoutedSpeaker g_routed = RoutedSpeaker::Unknown;
  */
 void RouteSpeakerLocked(bool on) {
   const MediaHost host = CurrentMediaHost();
-  if (host.set_speakerphone && host.set_speakerphone(on)) {
+  const RoutedSpeaker before = g_routed;
+  const bool took = host.set_speakerphone && host.set_speakerphone(on);
+  if (took) {
     g_routed = on ? RoutedSpeaker::On : RoutedSpeaker::Off;
   }
+  // "host_took" is only that the host's call returned: whether the OS routed is in its own log (logcat).
+  SessionLog().info << "AudioSession route asked speaker=" << (on ? 1 : 0) << " host_took=" << (took ? 1 : 0)
+                    << " routed " << RoutedWord(before) << "->" << RoutedWord(g_routed);
 }
 
 void ApplySpeakerphoneLocked(bool on) {
@@ -50,9 +75,8 @@ void ApplySpeakerphoneLocked(bool on) {
 
 void ApplyVoipModeLocked(bool active) {
   const MediaHost host = CurrentMediaHost();
-  if (host.set_call_audio_mode) {
-    (void)host.set_call_audio_mode(active);
-  }
+  const bool took = host.set_call_audio_mode && host.set_call_audio_mode(active);
+  SessionLog().info << "AudioSession call audio mode " << (active ? "on" : "off") << " host_took=" << (took ? 1 : 0);
 }
 
 /**
@@ -75,11 +99,11 @@ void RestoreCallRouteLocked() {
 bool TakeFocusStepLocked(const AudioFocusInterruption::Step step) {
   switch (step) {
     case AudioFocusInterruption::Step::Begin:
-      SDL_Log("AudioSession: call audio focus lost — interrupted");
+      SessionLog().info << "AudioSession call audio focus lost: interrupted";
       NotifyInterruptionBegan();
       return false;
     case AudioFocusInterruption::Step::RestoreAndEnd:
-      SDL_Log("AudioSession: call audio focus back — restoring the route, resuming");
+      SessionLog().info << "AudioSession call audio focus back: restoring the route, resuming";
       RestoreCallRouteLocked();
       return true;
     case AudioFocusInterruption::Step::None:
@@ -101,7 +125,8 @@ void RetakeFocusIfLost(const char* why) {
     }
     const MediaHost host = CurrentMediaHost();
     const bool granted = host.retake_call_audio_focus ? host.retake_call_audio_focus().value_or(false) : false;
-    SDL_Log("AudioSession: call audio focus asked again (%s): %s", why, granted ? "granted" : "not yet");
+    SessionLog().info << "AudioSession call audio focus asked again (" << why
+                      << "): " << (granted ? "granted" : "not yet");
     ended = TakeFocusStepLocked(g_focus.OnRetake(granted, IsInterrupted()));
   }
   if (ended) {
@@ -171,8 +196,16 @@ bool IsSpeakerphoneOn() {
   return g_speakerphone.load();
 }
 
+std::string RouteStateForLog() {
+  std::lock_guard lock(g_route_mu);
+  return std::string("speaker_wanted=") + (g_speakerphone.load() ? "1" : "0") + " routed=" + RoutedWord(g_routed) +
+         " session_active=" + (g_session_active.load() ? "1" : "0");
+}
+
 void SetSpeakerphoneOn(bool on) {
   g_speakerphone.store(on);
+  SessionLog().info << "AudioSession speaker choice=" << (on ? 1 : 0)
+                    << (g_session_active.load() ? " (routing now)" : " (kept for the next activation)");
   if (g_session_active.load()) {
     RetakeFocusIfLost("speaker"); // the user is back at the call: a focus lost for good is asked for again
     ApplySpeakerphoneLocked(on);
@@ -184,7 +217,11 @@ void ForgetSpeakerChoice() {
   // Back to the earpiece now only when no mic is open (RouteBackWhenChoiceForgotten). With the call's mic still open
   // (its engine closes it on the retire thread) Deactivate routes back after that close, or the next activation does.
   std::lock_guard lock(g_route_mu);
-  if (RouteBackWhenChoiceForgotten(g_session_active.load(), AnyMicEndpointOpen())) {
+  const bool now = RouteBackWhenChoiceForgotten(g_session_active.load(), AnyMicEndpointOpen());
+  SessionLog().info << "AudioSession speaker choice forgotten: "
+                    << (now ? "earpiece now" : "earpiece at the next close or activation")
+                    << " routed=" << RoutedWord(g_routed);
+  if (now) {
     RouteSpeakerLocked(false);
   }
 }
@@ -224,7 +261,10 @@ void ApplyCaptureAudioHints() {
   // Stock SDL 3.4.16 (B35): "Communications" role → AAUDIO_USAGE_VOICE_COMMUNICATION; input
   // preset 7 = VOICE_COMMUNICATION engages the OEM AEC/NS. Speaker-only tablets keep MEDIA
   // usage (paired with MODE_NORMAL in the host's call mode; IN_COMMUNICATION+MEDIA is whisper-quiet).
-  if (SupportsSpeakerToggle()) {
+  const bool communications = SupportsSpeakerToggle();
+  SessionLog().info << "AudioSession capture hints " << (communications ? "communications (preset 7)" : "media")
+                    << " earpiece_known=" << (g_has_earpiece.load() >= 0 ? 1 : 0);
+  if (communications) {
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Communications");
     SDL_SetHint(SDL_HINT_ANDROID_AAUDIO_INPUT_PRESET, "7");
   } else {

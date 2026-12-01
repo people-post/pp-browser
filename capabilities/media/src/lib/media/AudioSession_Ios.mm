@@ -258,6 +258,8 @@ AppState AppStateFromUIKit(const UIApplicationState state) {
   return AppState::Unknown;
 }
 
+void LogRoute(const char* where); // below: the session's route and category, for a log line
+
 /**
  * Once, at the first live session: an interruption that begins marks the session interrupted (NotifyInterruptionBegan)
  * and starts the retry chain (iOS does not always send an end: Siri sends none); its end, a media-services reset, the
@@ -318,10 +320,16 @@ void InstallInterruptionObservers() {
                       }
                       const ShareWord reason_word = RouteChangeReasonWord(reason);
                       const ShareWord output = OutputPortWord();
+                      AVAudioSession* session = [AVAudioSession sharedInstance];
+                      // The call's choice beside what the OS has now (its category too: another holder may have
+                      // rewritten it), so a route that is not the choice shows in one line.
                       SessionLog().info << "AudioSession route change reason=" << reason_word.view()
                                         << " output=" << output.view() << " interrupted=" << (IsInterrupted() ? 1 : 0)
                                         << " use=" << (call ? "call" : "voice_playback")
-                                        << " outputs=" << OutputsForLog();
+                                        << " outputs=" << OutputsForLog()
+                                        << " speaker_flag=" << (g_speakerphone.load() ? 1 : 0)
+                                        << " category=" << Utf8(session.category)
+                                        << " options=" << static_cast<unsigned long>(session.categoryOptions);
                       MetricsLine("audio.route")
                           .Add("reason", reason_word)
                           .Add("output", output)
@@ -337,6 +345,9 @@ void InstallInterruptionObservers() {
                     usingBlock:^(NSNotification*) {
                       g_app_state.store(AppState::Active);
                       if (!IsInterrupted()) {
+                        if (g_session_active.load()) {
+                          LogRoute("app active"); // back in a call that saw no interruption: what the OS has now
+                        }
                         return;
                       }
                       if (kRetryOnly) {
@@ -426,8 +437,11 @@ void ApplyRoute(bool speaker_on) {
   NSError* error = nil;
   const AVAudioSessionPortOverride port =
       speaker_on ? AVAudioSessionPortOverrideSpeaker : AVAudioSessionPortOverrideNone;
-  [session overrideOutputAudioPort:port error:&error];
-  (void)error;
+  if (![session overrideOutputAudioPort:port error:&error]) {
+    // Not taken: the output stays what the category gives (an earpiece choice may come out of the loudspeaker).
+    SessionLog().warning << "AudioSession route override failed speaker=" << (speaker_on ? 1 : 0)
+                         << " code=" << (error != nil ? static_cast<long>(error.code) : 0L);
+  }
 }
 
 /**
@@ -895,6 +909,11 @@ bool IsSpeakerphoneOn() {
   return g_speakerphone.load();
 }
 
+std::string RouteStateForLog() {
+  return std::string("speaker_wanted=") + (g_speakerphone.load() ? "1" : "0") +
+         " output=" + std::string(OutputPortWord().view());
+}
+
 void SetSpeakerphoneOn(bool on) {
   g_speakerphone.store(on);
   if (!g_session_active.load()) {
@@ -907,11 +926,15 @@ void SetSpeakerphoneOn(bool on) {
   if (on) {
     options |= AVAudioSessionCategoryOptionDefaultToSpeaker;
   }
-  [session setCategory:AVAudioSessionCategoryPlayAndRecord withOptions:options error:&error];
-  [session setMode:ModeForRoute(on) error:&error];
+  if (![session setCategory:AVAudioSessionCategoryPlayAndRecord withOptions:options error:&error]) {
+    LogConfigureFailure("speaker category", error);
+  }
+  NSError* mode_error = nil;
+  if (![session setMode:ModeForRoute(on) error:&mode_error]) {
+    LogConfigureFailure("speaker mode", mode_error);
+  }
   ApplyRoute(on);
   LogRoute("SetSpeakerphoneOn");
-  (void)error;
 }
 
 void ForgetSpeakerChoice() {

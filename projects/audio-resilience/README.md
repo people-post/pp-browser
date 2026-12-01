@@ -23,6 +23,7 @@ Nothing in our tests would have caught it. The lab's 127 scenarios cover the net
 | The five invariants as checks, in gtest and in the app lab | Automating real phones (device farms, XCUITest) |
 | A device backend that injects faults at open / read / write / close | Video and the camera (a later round may reuse the matrix) |
 | An emulator of the phone's audio system (iOS session, Android audio focus) behind a seam in `AudioSession` | Changing iOS behaviour itself; CallKit for calls placed in the app (a product change, tracked apart) |
+| The call's device reconciliation ([AR006](DECISIONS.md#ar006--a-call-reconciles-its-devices), proposed): the fix of the set-once findings, with B233 step 2 | |
 | Lab commands for OS events; seeded random sequences in the lab nightly | Desktop audio devices beyond what the fault backend models |
 | A short device check list for what only a phone can show | |
 

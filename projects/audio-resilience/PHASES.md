@@ -5,6 +5,7 @@ Ordering and checkboxes only. **Status:** [CURRENT_STATE.md](CURRENT_STATE.md). 
 ```
 ar0 (docs) ── ar1 (hearing + invariants) ──┬── ar2 (fault matrix, gtest) ──┐
                                             └── ar3 (AudioSession split + emulator) ── ar4 (lab OS events) ── ar5 (random sequences)
+ar2 + ar3 ── ar7 (the call reconciles its devices, AR006; with B233 step 2)
 ar6 (device check list) runs alongside from ar1; promotion to docs/ at the end of each phase
 ```
 
@@ -36,6 +37,7 @@ ar2 and ar3 can run in parallel once ar1 is in. ar3 is the delicate phase (AR004
 - [ ] Scriptable fault backend: per kind (mic, speaker, voice pair) × operation (open, read, write, close) × behaviour (fail, hang until let go, silence, slow) × from step
 - [ ] Matrix D6 × M3–M7 × {separate devices, voice pair}, each against I3, I4, I5
 - [ ] The mic gap (DESIGN § Findings): a second mic session starts between a failed voice-pair attempt and the plain mic lease; the session that started first keeps the mic. Decide its fix with B233 step 2
+- [ ] The set-once cases (DESIGN § Findings, 2026-12-01): the Android route bookkeeping, a mic feeding silence, a ringtone over a call rewriting the iOS session, the override after a route change, a dropped speaker tap, the return to the app. Each a case against I1 / I2; decide their fix with B233 step 2
 - [ ] Bring in `media_engine_redial_test` (I4: an ended call's stuck thread) and decide fix 1 (`LetGo`, draft [#680](https://github.com/people-post/pp-browser/pull/680)) with the matrix's results in hand
 - [ ] Each red case: a finding row in DESIGN, then its fix in the owning project
 
@@ -69,6 +71,18 @@ ar2 and ar3 can run in parallel once ar1 is in. ar3 is the delicate phase (AR004
 - [ ] Nightly in the lab beside chaos / soak; a bounded in-process run in gtest
 
 **Exit:** a nightly run of N sequences, failures triaged into scenarios.
+
+## ar7 — The call reconciles its devices (AR006)
+
+Needs ar2's fault backend and ar3's emulator to test it; lands with B233 step 2 (it changes how devices are opened and configured).
+
+- [ ] Wanted vs observed per call (DESIGN § Device reconciliation): the mic's signal (exact-zero frames), the OS's route and session settings read back (iOS; Android through the host, with an `AudioDeviceCallback`)
+- [ ] The reconcile step on the call's tick and on every OS notice; paused during an interruption or a route change in flight
+- [ ] Repairs with backoff; Android counts a route done only when the OS reports it
+- [ ] The call screen's lines when a device stays wrong (I2); `device.reconcile` metric
+- [ ] Cases: every set-once finding (DESIGN § Findings) red before, green after, against I1 / I2
+
+**Exit:** each set-once finding is a green case; a device report says what was wanted, observed and repaired.
 
 ## ar6 — Device check list (alongside)
 
