@@ -198,6 +198,52 @@ Android rules (focus loss transient / for good, no focus back after a loss for g
 | Two real app stacks over the real relay; lifecycle and suspension; UI honesty (I2) | app lab (B1, B2, B5, B6), Docker |
 | Whether the model is right (R4–R7) and real hardware | device check list (ar6), by hand |
 
+## Device reconciliation (AR006)
+
+Proposed 2026-12-01. A call keeps what it wants of its devices apart from what it observes, and closes the gap.
+
+**Wanted** (the call owns it; only the person or the call's own logic changes it):
+
+| Device | Wanted | Changed by |
+|--------|--------|-----------|
+| Mic | recording, unless muted | mute, the call's start and end |
+| Output route | the person's choice (earpiece or speaker), or the headset / Bluetooth device when one is connected | the speaker tap, a device connecting or going, the system's own UI (CallKit, Control Center): taken as the person's new choice, not reverted |
+| Camera | on or off | the camera tap, a give-up (L016) |
+| Video sent | the adaptation's decision (#892) | path pressure, the budget, the camera |
+
+**Observed** (by effect, never by the flag we set):
+
+| Device | Observed as | Today |
+|--------|-------------|-------|
+| Mic | capture frames arriving, and whether they hold any signal: a stream of exact zeros for 2 s is "silent", not "working" (a real mic in a quiet room is never exactly zero; mute is wanted, not observed) | arriving only (`got > 0`) |
+| Output route | iOS: `currentRoute.outputs` and the session's category / mode / options. Android: `getCommunicationDevice()` and the audio mode, read back through the host | not read back; Android records what it asked for |
+| Camera | frames from the lease | yes (the waiting camera, L016) |
+| Video sent | `video.tx` frames against the decision | from #892 |
+
+**When:** on the call's one-second tick (the path's liveness tick), and at once on every OS notice: a route change, an interruption's end, the app active again, audio focus back, a device added or removed (Android: an `AudioDeviceCallback`, not registered today).
+
+**Paused:** while the OS owns the audio (an interruption: a phone call, Siri, another app's media), while a route change or an audio rebuild is in flight, and before the call's devices first opened. A pause ends with the notice that ends it, and the next step compares again.
+
+**Repairs** (one per mismatch, then backoff 1 s, 2 s, 4 s … up to 30 s; a success or a change of what is wanted resets it):
+
+| Mismatch | Repair |
+|----------|--------|
+| Route is not the wanted one | re-apply the route (iOS `overrideOutputAudioPort`; Android `setCommunicationDevice`), and count it done only when the OS reports it (Android today counts the call, not the result) |
+| Session settings rewritten (iOS category / mode / options) | re-apply the call's session settings (`ActivateForVoip`'s configure), not a deactivate / activate cycle |
+| Mic silent or starved | re-apply the session, then reopen the capture (the existing reopen path) if it is still silent at the next step |
+| Camera wanted, no frames | the existing waiting camera (L016); unchanged |
+| Video decided on, not sent | log only (a symptom of one of the above, or of the encoder) |
+
+**Honest** (I2): a mismatch still there after 3 repairs (or 10 s) is shown on the call screen ("Microphone isn't working", "Speaker isn't available", "Camera isn't available") and goes on being retried at the backoff's cap; the line clears when it is mended.
+
+**Told in logs and metrics:** each mismatch, once when it starts and once when it ends: `reconcile <device> wanted=… observed=… action=… attempt=n` (file log); `device.reconcile` with the device, the outcome (`mended`, `gave_up`) and how long it lasted (fixed words, no names).
+
+**Never:** re-apply on a timer without a mismatch (re-pushing an unchanged route kills an AAudio capture on some phones); act on our own flags as if they were observations; fight the system's UI (a route the person chose there becomes the choice).
+
+**Which findings it closes:** the Android route bookkeeping (route read back), the silent mic (signal observed), the ringtone's session rewrite and the override after a route change (settings and route observed on every route change), the dropped tap (the wanted route stays wanted; the next step applies it), the return to the app (the app-active notice compares), #888 (video re-judged, #892).
+
+**Tested by:** B3 (a mic that gives silence, a route that fails, a stream that stops), B4 (the emulator's rules: another holder rewrites the category, R10; an override lasts until the next route change; Android resets a mode), against I1 (mended within the times fixed in ar1) and I2 (shown when not).
+
 ## Findings to feed in
 
 Found while looking into 2026-11-19; recorded here so the tests cover them. None is decided by this project.
@@ -221,6 +267,7 @@ Found while looking into 2026-11-19; recorded here so the tests cover them. None
 
 ## Open questions
 
+- AR006: the silence window (2 s of exact zeros) on voice-processing paths that may gate their output; the repair budget (3 tries / 10 s) against I1's time; how CallKit reports a route the person chose on the system screen.
 - I1's 3 s and I2's 2 s: right for a phone in the background coming back? Fix in ar1 from what the code can promise.
 - Where the hearing check's tone sits so voice processing (echo cancellation, AGC) and Opus do not remove it — on the desktop path there is no voice processing; on a device the check is by ear (ar6).
 - Whether B4's split is one change or several (activation first, then resume, then CallKit), given how delicate `AudioSession_Ios.mm` is (its fixes so far: B174, B217, B230).
