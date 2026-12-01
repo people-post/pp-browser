@@ -2,7 +2,7 @@
 
 **Tier:** ops
 
-How to connect an **Apple Developer Program** account to pp-browser / **PP** for signed, notarized macOS releases. User-visible product is **PP** (`PP.app`); signing / reverse-DNS ID is **`dev.pp-browser.app`** ([PRODUCT_BRANDING.md](../ui/PRODUCT_BRANDING.md)).
+How to connect an **Apple Developer Program** account to pp-dude / **PP** for signed, notarized macOS releases. User-visible product is **PP** (`PP.app`); signing / reverse-DNS ID is **`dev.pp-browser.app`** ([PRODUCT_BRANDING.md](../ui/PRODUCT_BRANDING.md)).
 
 **Related:** [RELEASE.md](RELEASE.md) (tagging and artifacts), [BUILD.md](BUILD.md), [PRODUCT_BRANDING.md](../ui/PRODUCT_BRANDING.md), [PLATFORMS.md](../architecture/PLATFORMS.md).
 
@@ -14,7 +14,7 @@ How to connect an **Apple Developer Program** account to pp-browser / **PP** for
 |------|-------------------|
 | macOS app bundle | `PP.app` |
 | Bundle ID | `dev.pp-browser.app` ([`src/app/CMakeLists.txt`](../../src/app/CMakeLists.txt)) |
-| Release artifact | `pp-browser-<version>-macos.dmg` (CPack DragNDrop; volume name PP) |
+| Release artifact | `pp-dude-<version>-macos.dmg` (CPack DragNDrop; volume name PP) |
 | Entitlements | [`packaging/macos/pp-browser.entitlements`](../../packaging/macos/pp-browser.entitlements) |
 | Signing script | [`scripts/platform/macos_sign_and_notarize.sh`](../../scripts/platform/macos_sign_and_notarize.sh) |
 | Local env template | [`packaging/macos/signing.env.example`](../../packaging/macos/signing.env.example) |
@@ -181,7 +181,7 @@ Open the DMG, drag PP to Applications, launch without right-click → Open.
 ./scripts/platform/macos_sign_and_notarize.sh staple     <PP.app|file.dmg>
 
 # Convenience (after cpack, when dmg path is known):
-./scripts/platform/macos_sign_and_notarize.sh release install/PP.app build/pp-browser-0.1.0-macos.dmg
+./scripts/platform/macos_sign_and_notarize.sh release install/PP.app build/pp-dude-0.1.0-macos.dmg
 ```
 
 ---

@@ -182,7 +182,7 @@ TEST_F(ClientCompatControllerTest, TheOrgRelaysUpgradeRequiredHoldsTheCardUpWith
   ASSERT_TRUE(upgrade_hook_) << "the controller listens to the org relay's 426";
   int announced = 0;
   controller_.BindSoftUpdateChanged([&announced]() { ++announced; });
-  relay_->doc.upgrade_url = "https://github.com/people-post/pp-browser/releases";
+  relay_->doc.upgrade_url = "https://github.com/people-post/pp-dude/releases";
   relay_->doc.upgrade_urls = {{Platform::OsName(), "https://apps.apple.com/app/id123"}};
   relay_->doc.message = "Relay 1.0 is live";
   upgrade_hook_(); // a relay call's thread: handled on the UI thread

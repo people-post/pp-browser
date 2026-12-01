@@ -6,7 +6,7 @@
 namespace pbr {
 namespace {
 
-const std::string kFallback = "https://github.com/people-post/pp-browser/releases";
+const std::string kFallback = "https://github.com/people-post/pp-dude/releases";
 
 ClientCompatDocument Doc(const std::string& generic = {}, const std::map<std::string, std::string>& per_platform = {}) {
   ClientCompatDocument doc;
@@ -45,16 +45,16 @@ TEST(UpdateLinkTest, APlaceholderGivesNoButtonOnPhonesAndLinuxAndTheReleasesPage
 
 TEST(UpdateLinkTest, AnotherSpellingOfTheReleasesPageIsTheFallbackToo) {
   for (const char* variant :
-       {"HTTPS://GitHub.com/people-post/pp-browser/releases", "https://github.com/people-post/pp-browser/releases/",
-        "https://GITHUB.COM/people-post/pp-browser/releases//"}) {
+       {"HTTPS://GitHub.com/people-post/pp-dude/releases", "https://github.com/people-post/pp-dude/releases/",
+        "https://GITHUB.COM/people-post/pp-dude/releases//"}) {
     const ClientCompatDocument doc = Doc(variant);
     for (const char* platform : {"ios", "android", "linux"}) {
       EXPECT_EQ(UsableUpdateLink(doc, platform, kFallback), "") << variant << " on " << platform;
     }
     EXPECT_EQ(UsableUpdateLink(doc, "macos", kFallback), variant);
   }
-  EXPECT_EQ(UsableUpdateLink(Doc("https://github.com/people-post/pp-browser/releases/tag/v1"), "ios", kFallback),
-            "https://github.com/people-post/pp-browser/releases/tag/v1")
+  EXPECT_EQ(UsableUpdateLink(Doc("https://github.com/people-post/pp-dude/releases/tag/v1"), "ios", kFallback),
+            "https://github.com/people-post/pp-dude/releases/tag/v1")
       << "a different page on the same site is not the fallback";
 }
 

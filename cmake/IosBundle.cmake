@@ -1,4 +1,4 @@
-# iOS .app bundle metadata and asset staging (pp-browser repo, PP product name).
+# iOS .app bundle metadata and asset staging (pp-dude repo, PP product name).
 
 set(PP_BROWSER_IOS_BUNDLE_ID "dev.pp-browser.ios" CACHE STRING "iOS CFBundleIdentifier")
 set(PP_BROWSER_IOS_BUNDLE_NAME "${PP_BROWSER_PRODUCT_NAME}" CACHE STRING

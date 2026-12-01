@@ -44,7 +44,7 @@ Local example:
   cmake --install build --prefix install
   $(basename "$0") sign-app install/${PRODUCT_BUNDLE_NAME}.app
   (cd build && cpack -G DragNDrop)
-  $(basename "$0") release install/${PRODUCT_BUNDLE_NAME}.app build/pp-browser-0.1.0-macos.dmg
+  $(basename "$0") release install/${PRODUCT_BUNDLE_NAME}.app build/pp-dude-0.1.0-macos.dmg
 EOF
 }
 

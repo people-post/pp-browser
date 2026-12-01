@@ -94,7 +94,7 @@ same release issue.
 
 ```bash
 git fetch origin && git checkout --detach origin/release/app-1.1
-git tag -a v1.1.1-rc.1 -m "pp-browser 1.1.1 rc.1"
+git tag -a v1.1.1-rc.1 -m "pp-dude 1.1.1 rc.1"
 git push origin v1.1.1-rc.1
 ```
 

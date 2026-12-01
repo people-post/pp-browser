@@ -49,7 +49,7 @@ Tag a candidate on the branch's tip and push it:
 
 ```bash
 git fetch origin && git checkout --detach origin/release/app-1.1
-git tag -a v1.1.0-rc.1 -m "pp-browser 1.1.0 rc.1"          # pp-node: pp-node/v10.0.0-rc.1, "pp-node 10.0.0 rc.1"
+git tag -a v1.1.0-rc.1 -m "pp-dude 1.1.0 rc.1"          # pp-node: pp-node/v10.0.0-rc.1, "pp-node 10.0.0 rc.1"
 git push origin v1.1.0-rc.1
 gh run list --workflow release.yml --branch v1.1.0-rc.1 --limit 1      # pp-node: release-pp-node.yml
 gh run watch <run id> --exit-status
@@ -58,7 +58,7 @@ gh run watch <run id> --exit-status
 **What the run does.** App ([`release.yml`](../../../.github/workflows/release.yml)): `guard` checks the tag form and
 that the commit is on `release/app-1.1`; then macOS DMG, Windows installer, Android APK, and the TestFlight upload
 ([`ios-testflight.yml`](../../../.github/workflows/ios-testflight.yml)), all built once with version 1.1.0; when all
-pass, the GitHub prerelease `pp-browser v1.1.0-rc.1`. pp-node
+pass, the GitHub prerelease `pp-dude v1.1.0-rc.1`. pp-node
 ([`release-pp-node.yml`](https://github.com/people-post/pp-node/blob/main/.github/workflows/release.yml)): the image
 `ghcr.io/people-post/pp-node:10.0.0-rc.1`, the L0 smoke on it, then the prerelease with the tarball.
 
@@ -69,7 +69,7 @@ pass, the GitHub prerelease `pp-browser v1.1.0-rc.1`. pp-node
 | The prerelease and its files | `gh release view v1.1.0-rc.1` (DMG, EXE, APK); pp-node: `gh release view pp-node/v10.0.0-rc.1` |
 | The TestFlight build number | `git fetch --tags origin && git tag --points-at 'v1.1.0-rc.1^{commit}' --list 'rc-build/*'` gives `rc-build/<n>`: TestFlight shows `1.1.0 (<n>)` (several when candidates share a commit: the highest is the newest) |
 | The pp-node image | `docker buildx imagetools inspect ghcr.io/people-post/pp-node:10.0.0-rc.1` |
-| The files, locally | `gh release download v1.1.0-rc.1 --dir rc1`; the IPA is the run's artifact `pp-browser-ios-1.1.0-<n>` (14 days): `gh run download <run id>` |
+| The files, locally | `gh release download v1.1.0-rc.1 --dir rc1`; the IPA is the run's artifact `pp-dude-ios-1.1.0-<n>` (14 days): `gh run download <run id>` |
 
 Then in App Store Connect, once the build is processed: answer export compliance if asked
 ([APP_STORE_EXPORT_COMPLIANCE.md](../APP_STORE_EXPORT_COMPLIANCE.md)) and enable `1.1.0 (<n>)` under TestFlight →
@@ -106,7 +106,7 @@ Tag the commit of the candidate that passed. Nothing is rebuilt: the `promote` j
 
 ```bash
 commit=$(git rev-parse 'v1.1.0-rc.3^{commit}')
-git tag -a v1.1.0 "$commit" -m "pp-browser 1.1.0"          # pp-node: pp-node/v10.0.0 on pp-node/v10.0.0-rc.<n>'s commit
+git tag -a v1.1.0 "$commit" -m "pp-dude 1.1.0"          # pp-node: pp-node/v10.0.0 on pp-node/v10.0.0-rc.<n>'s commit
 git push origin v1.1.0
 gh run list --workflow release.yml --branch v1.1.0 --limit 1
 gh run watch <run id> --exit-status
@@ -133,7 +133,7 @@ review through the App Store Connect and Play APIs and tags `vX.Y.Z` itself
    passed, nothing else) → Version Release: phased release on (step 7) → Add for Review → submit. Tag `v1.1.0` now
    (step 5).
 3. **Android:** not yet: a Play upload (the APK's `versionCode` is fixed at 1); the APK is on the GitHub release.
-4. **Desktop:** the GitHub release `pp-browser v1.1.0` is the download.
+4. **Desktop:** the GitHub release `pp-dude v1.1.0` is the download.
 
 Verify: App Store Connect shows the version "Waiting for Review" with build `<n>`.
 

@@ -34,6 +34,6 @@ pp-node fleet rollback and environment resets after that (Leo's).
 
 ## Before using one
 
-The commands assume a pp-browser checkout with every tag (`git fetch --tags origin`) and `gh` signed in with write
-access to `people-post/pp-browser`. Release mechanics (tag forms, what each workflow does, artifacts):
+The commands assume a pp-dude checkout with every tag (`git fetch --tags origin`) and `gh` signed in with write
+access to `people-post/pp-dude`. Release mechanics (tag forms, what each workflow does, artifacts):
 [RELEASE.md](../RELEASE.md).

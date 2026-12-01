@@ -1,7 +1,7 @@
 # Cross-network dogfood B25–B31 (PR #214)
 
-**Source:** [PR #214](https://github.com/people-post/pp-browser/pull/214) (Kenneth, 2026-09-23).  
-**Client follow-up:** [PR #215](https://github.com/people-post/pp-browser/pull/215).  
+**Source:** [PR #214](https://github.com/people-post/pp-dude/pull/214) (Kenneth, 2026-09-23).  
+**Client follow-up:** [PR #215](https://github.com/people-post/pp-dude/pull/215).  
 **Test matrix:** phone on CN cellular ↔ Mac home Wi‑Fi; develop `5acdb51e3`, amp v2.1.8 / ui v0.3.1.
 
 | Id | Summary | Status |

@@ -1,4 +1,4 @@
-# Review guide for pp-browser
+# Review guide for pp-dude
 
 Read by code reviewers, human or automated, before commenting on a pull request. Keep it short; project
 facts live in [AGENTS.md](AGENTS.md) and [docs/](docs/README.md).

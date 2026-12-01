@@ -15,7 +15,7 @@ cannot be taken back from phones, so the work is to stop it spreading, ship the 
 
 ## 1. Open the incident issue
 
-[New issue → Incident](https://github.com/people-post/pp-browser/issues/new?template=incident.md) (label `incident`),
+[New issue → Incident](https://github.com/people-post/pp-dude/issues/new?template=incident.md) (label `incident`),
 titled `Incident: <what broke>`. Fill in as you go: severity, affected versions, the runbook (this page), who decided,
 who was told, the timeline in UTC with each workflow run linked.
 
