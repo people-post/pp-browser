@@ -44,7 +44,7 @@ wire's names and keep every include path but `lib/live/`'s. [live-sessions LS003
 end of its S5, and the wire does not change. Its tests pin the values it puts on the wire byte for byte (the stream
 ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
 
-Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveSession`). The roles
+Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveRole`, `LiveSession.h` until live-sessions S3 gave that name to the session). The roles
 (`LiveRole`): a **publisher** sends the session's media and receives none of it (a broadcaster), a **subscriber**
 receives and sends none (a broadcast's viewer), a **publisher and subscriber** does both (everyone in a group call).
 The seat a role asks for (`LiveRelaySeatRequest`, from `MakeLiveRelaySeatRequest`): the relay's session id (a call's

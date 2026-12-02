@@ -8,7 +8,7 @@
 #include "lib/live/CallHopPlannerLogic.h"
 
 #include "lib/live/CallMediaAdaptation.h"
-#include "lib/live/LiveSession.h"
+#include "lib/live/LiveRole.h"
 #include "lib/calls/CallHopPlan.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "common/Localized.h"

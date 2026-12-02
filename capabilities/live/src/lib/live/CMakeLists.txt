@@ -6,8 +6,8 @@
 # CallPathMobility), adaptation (CallMediaAdaptation), the direct and hop planners' decisions (CallDirectPlannerLogic,
 # CallDirectPathLogic, CallHopPlannerLogic, CallMediaPlannerSelectLogic, CallTxOnlyEscalateLogic, SeedParkOutcome),
 # the leg's errors and their words (CallMediaError, CallMediaErrorText) and the hop's epoch key ring (SfuKeyRing). Step
-# 4d: the session's roles and the seat it asks a media relay for (LiveSession). On the base and media's common only, so
-# headless configures build it too.
+# 4d: the session's roles and the seat it asks a media relay for (LiveRole; LiveSession.h until live-sessions S3). On
+# the base and media's common only, so headless configures build it too.
 pp_browser_add_lib_library(pp_lib_live
   SOURCES
     CallDirectPathLogic.cpp
@@ -20,7 +20,7 @@ pp_browser_add_lib_library(pp_lib_live
     CallMobility.cpp
     CallPathMobility.cpp
     CallPathPolicy.cpp
-    LiveSession.cpp
+    LiveRole.cpp
     MediaKeyWrap.cpp
     SfuKeyRing.cpp
   PUBLIC_LIBS

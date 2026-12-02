@@ -6,7 +6,7 @@
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
 #include "lib/broadcast/BroadcastRecovery.h"
-#include "lib/live/LiveSession.h"
+#include "lib/live/LiveRole.h"
 #include "domain/call_media/LiveRelayAttach.h"
 
 #include "common/Logger.h"

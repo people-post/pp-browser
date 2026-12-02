@@ -13,7 +13,7 @@ keeps behaviour, wire and stored data unchanged; the code moves only after a sim
 ## Where we are
 
 Move 4 (CR029, "Move 4, as agreed") gave `live` the vocabulary and the pure logic: roles and the relay seat request
-(`lib/live/LiveSession`), the key ring (`SfuKeyRing`), the planners' tables, the path policy, the seat
+(`lib/live/LiveSession`, `LiveRole.h` since S3), the key ring (`SfuKeyRing`), the planners' tables, the path policy, the seat
 (`CallMediaSeat`), and the pair leg's transport (`domain/call_media`: `CallMediaAmpTransport`,
 `CallMediaLegCoordinator`, about 3500 lines, the bundles on the mesh's io lane). The stateful paths stayed in calls:
 
