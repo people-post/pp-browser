@@ -823,7 +823,7 @@ Roe<ByteVector> OwnAccount::SealLinkReply(const std::string& scanned_or_pasted) 
   if (!reply) {
     return reply.error();
   }
-  ExpectDeviceJoin(now + kLinkWindowMs);
+  ExpectDeviceJoin(kLinkWindowMs);
   log().info << "Link: sealed a reply for a new device (code " << LinkConfirmationCode(*offer) << ")";
   return reply;
 }
@@ -914,9 +914,9 @@ Roe<void> OwnAccount::KeepLinkedAccountCard(const AccountCard& card) {
   return {};
 }
 
-void OwnAccount::ExpectDeviceJoin(const int64_t until_ms) {
+void OwnAccount::ExpectDeviceJoin(const int64_t window_ms) {
   if (OwnCards* const own = Own()) {
-    own->ExpectJoin(until_ms);
+    own->ExpectJoinFor(window_ms);
   }
 }
 
