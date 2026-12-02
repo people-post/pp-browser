@@ -26,6 +26,12 @@
 +8200 A frames B:49
 +8200 B frames A:49
 +8200 net A-B direct up
++9280 A migrate call:sim-pair direct
++9280 A reached B direct
++9300 B migrated call:sim-pair direct
++9300 B path changed
++9320 A migrated call:sim-pair direct
++14320 A standby call:sim-pair relayed
 +18200 A frames B:250
 +18200 A stopped sending
 +18200 B frames A:250
