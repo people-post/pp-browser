@@ -15,7 +15,9 @@ std::string ReadFile(const std::string& relative) {
   std::ifstream in(std::string(PP_SOURCE_DIR) + "/" + relative, std::ios::binary);
   std::ostringstream out;
   out << in.rdbuf();
-  return out.str();
+  std::string text = out.str();
+  std::erase(text, '\r'); // a Windows checkout has CRLF line ends: the "\n}\n" cuts below must still match
+  return text;
 }
 
 TEST(SessionCallRowsWiringTest, TheListIsBuiltAndRefreshedThroughTheSameMarkingFunction) {
