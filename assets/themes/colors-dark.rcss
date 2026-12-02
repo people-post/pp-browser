@@ -1375,7 +1375,7 @@ select selectbox option:hover {
 .ai-dot svg,
 .ai-look-art svg,
 .home-xmas-snow svg,
-svg.home-xmas-cap,
+.home-xmas-cap svg,
 .home-xmas-act svg {
   image-color: #ffffff;
 }
