@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <random>
 #include <string>
 
@@ -20,6 +21,10 @@ constexpr const char* kLogoId = "home-logo";
 constexpr const char* kMascotClass = "home-logo--mascot";
 constexpr const char* kSceneClass = "home-logo--xmas";
 constexpr const char* kMascotId = "home-mascot";
+/** The composer's mount on the AI Home (home.rml); the snow cap sits on its composer (components.rcss). */
+constexpr const char* kComposerMountId = "home-composer-mount";
+constexpr const char* kComposerMountClass = "home-composer-mount--xmas";
+constexpr const char* kCapClass = "home-xmas-cap";
 /** The Christmas look (MascotLook.h HolidayLooks). */
 constexpr char kChristmas = 'h';
 /** Falling flakes round the Christmas mascot (components.rcss .home-xmas-flake-1 ... -9). */
@@ -33,7 +38,7 @@ constexpr const char* kActRunClass = "home-xmas-act--run";
 /** Frames come every few milliseconds while the act plays (its keyframes run); a gap this long means the app was away. */
 constexpr int64_t kActGapMs = 1000;
 /** Gifts tossed during the hops, sparkles round the flash, snow puffs behind the hooves (components.rcss). */
-constexpr int kGifts = 5;
+constexpr int kGifts = 7; // four boxes, a teddy bear, a little tree, a bell (mockup v20)
 constexpr int kSparks = 10;
 constexpr int kPuffs = 5;
 
@@ -86,21 +91,26 @@ std::string ShellHomeMascot::MascotRml(const char look, const bool scene, const 
     classes += squeezed ? " home-mascot--hidden" : " home-mascot--live";
   }
   std::string rml = "<div id=\"home-mascot\" class=\"" + classes + "\">" + MascotFigureRml(parts) + "</div>";
-  if (christmas_scene && squeezed) {
-    // Squeezed by the keyboard: the mascot is hidden, so its glow and snow go too; the cap stays on the composer.
-    rml += "<svg class=\"home-xmas-cap\" src=\"../icons/mascot/h-snowcap.svg\"></svg>";
-  } else if (christmas_scene) {
-    // The glow before the mascot (behind it), the snow and the cap after it (in front).
+  if (christmas_scene && !squeezed) {
+    // The glow before the mascot (behind it), the snow after it (in front). Squeezed by the keyboard, the mascot is
+    // hidden and these go too. The snow cap is the composer's (CapRml, SyncCap).
     std::string snow = "<div class=\"home-xmas-snow\">";
     for (int i = 1; i <= kFlakes; ++i) {
       snow += "<svg class=\"home-xmas-flake home-xmas-flake-" + std::to_string(i) +
               "\" src=\"../icons/mascot/h-flake.svg\"></svg>";
     }
     snow += "</div>";
-    rml = "<div class=\"home-xmas-glow\"></div>" + rml + snow +
-          "<svg class=\"home-xmas-cap\" src=\"../icons/mascot/h-snowcap.svg\"></svg>";
+    rml = "<div class=\"home-xmas-glow\"></div>" + rml + snow;
   }
   return rml;
+}
+
+std::string ShellHomeMascot::CapRml() {
+  return "<div class=\"home-xmas-cap-mid\"><svg class=\"home-xmas-cap-strip\" src=\"../icons/mascot/h-cap-strip.svg\">"
+         "</svg></div>"
+         "<svg class=\"home-xmas-cap-left\" src=\"../icons/mascot/h-cap-end.svg\"></svg>"
+         "<svg class=\"home-xmas-cap-right\" src=\"../icons/mascot/h-cap-end.svg\"></svg>"
+         "<svg class=\"home-xmas-cap-heap\" src=\"../icons/mascot/h-cap-heap.svg\"></svg>";
 }
 
 std::string ShellHomeMascot::ActBackRml() {
@@ -183,6 +193,10 @@ void ShellHomeMascot::Attach(ui::Element* logo) {
 void ShellHomeMascot::Detach() {
   StopAct();
   if (logo_) {
+    mounted_scene_ = false;
+    SyncCap(); // the composer's cap goes with the scene
+  }
+  if (logo_) {
     removing_ = true; // RemoveEventListener calls OnDetach back
     logo_->RemoveEventListener(ui::EventId::Click, this);
     removing_ = false;
@@ -195,19 +209,54 @@ void ShellHomeMascot::Detach() {
   model_ = HomeMascotModel{};
 }
 
+ui::Element* ShellHomeMascot::Mount() const {
+  ui::ElementDocument* document = logo_ ? logo_->GetOwnerDocument() : nullptr;
+  return document ? document->GetElementById(kComposerMountId) : nullptr;
+}
+
+ui::Element* ShellHomeMascot::Cap() const {
+  ui::Element* mount = Mount();
+  for (int i = 0; mount && i < mount->GetNumChildren(); ++i) {
+    if (mount->GetChild(i)->IsClassSet(kCapClass)) {
+      return mount->GetChild(i);
+    }
+  }
+  return nullptr;
+}
+
+void ShellHomeMascot::SyncCap() {
+  ui::Element* mount = Mount();
+  if (!mount) {
+    return;
+  }
+  ui::Element* cap = Cap();
+  if (mounted_scene_ && !cap) {
+    // (Again after the composer is mounted anew: that replaces the mount's children.)
+    if (ui::ElementDocument* document = mount->GetOwnerDocument()) {
+      ui::ElementPtr fresh = document->CreateElement("div");
+      fresh->SetClass(kCapClass, true);
+      fresh->SetInnerRML(CapRml().c_str());
+      mount->AppendChild(std::move(fresh));
+    }
+  } else if (!mounted_scene_ && cap) {
+    mount->RemoveChild(cap);
+  }
+  mount->SetClass(kComposerMountClass, mounted_scene_);
+}
+
 bool ShellHomeMascot::Squeezed() {
   if (!mounted_scene_) {
     return false; // decided once the scene is in and laid out
   }
   ui::Element* mascot = logo_->GetElementById(kMascotId);
-  ui::ElementList caps;
-  logo_->GetElementsByClassName(caps, "home-xmas-cap");
-  if (!mascot || caps.empty() || mascot->GetOffsetHeight() <= 0.f || caps[0]->GetOffsetHeight() <= 0.f) {
+  ui::Element* cap = Cap();
+  if (!mascot || !cap || mascot->GetOffsetHeight() <= 0.f || cap->GetOffsetHeight() <= 0.f) {
     return mounted_squeezed_; // not laid out yet: keep what is mounted
   }
-  // Layout boxes (no transforms): the mascot stands on the cap; three quarters down the cap is inside the field.
+  // Layout boxes (no transforms): the mascot stands on the cap, whose middle (20 of its 40) is the composer's top edge;
+  // past 25.5 of 40 the mascot would stand in the field.
   const float mascot_bottom = mascot->GetAbsoluteTop() + mascot->GetOffsetHeight();
-  const float field_line = caps[0]->GetAbsoluteTop() + caps[0]->GetOffsetHeight() * 0.75f;
+  const float field_line = cap->GetAbsoluteTop() + cap->GetOffsetHeight() * 0.64f;
   return mascot_bottom > field_line;
 }
 
@@ -230,6 +279,7 @@ void ShellHomeMascot::StartAct(const int64_t now) {
   act_front_ = logo_->AppendChild(std::move(front));        // in front of the snow and the cap
   logo_->SetClass(kActClass, true);
   act_playing_ = true;
+  PlaceScene();
   act_start_ms_ = now;
   act_seen_ms_ = now;
   act_run_ = true;
@@ -249,6 +299,66 @@ void ShellHomeMascot::StopAct() {
   act_front_ = nullptr;
   act_playing_ = false;
   act_run_ = false;
+}
+
+namespace {
+/** Sets an inline length in px, only when it moved (a change re-lays the element out). */
+void SetPx(ui::Element* element, const char* name, const float px) {
+  const ui::Property* now = element->GetLocalProperty(name);
+  if (!now || now->unit != ui::Unit::PX || std::abs(now->Get<float>() - px) > 0.25f) {
+    element->SetProperty(name, std::to_string(px) + "px");
+  }
+}
+/** Sets `auto`, only when it is not already (the stylesheet gives a length). */
+void SetAuto(ui::Element* element, const char* name) {
+  const ui::Property* now = element->GetLocalProperty(name);
+  if (!now || now->ToString() != "auto") {
+    element->SetProperty(name, "auto");
+  }
+}
+} // namespace
+
+void ShellHomeMascot::PlaceScene() {
+  // From the layout (no transforms): the composer (the cap spans it exactly) and where the mascot really stands. The
+  // heap goes under the mascot's middle; the act's stages span the composer column, 230dp over the mascot's top down to
+  // the cap's bottom, with their centre on the mascot's middle (the defaults in components.rcss assume the phone).
+  ui::Element* mascot = logo_ ? logo_->GetElementById(kMascotId) : nullptr;
+  ui::Element* cap = Cap();
+  if (!mascot || !cap || mascot->GetOffsetWidth() <= 0.f || cap->GetOffsetWidth() <= 0.f) {
+    return;
+  }
+  const float dp = logo_->GetContext() ? logo_->GetContext()->GetDensityIndependentPixelRatio() : 1.f;
+  const ui::Vector2f m = mascot->GetAbsoluteOffset(ui::BoxArea::Border);
+  const float mascot_x = m.x + mascot->GetOffsetWidth() / 2.f;
+  const ui::Vector2f c = cap->GetAbsoluteOffset(ui::BoxArea::Border);
+  ui::ElementList heaps;
+  cap->GetElementsByClassName(heaps, "home-xmas-cap-heap");
+  if (!heaps.empty()) {
+    SetPx(heaps[0], "margin-left", 0.f);
+    SetPx(heaps[0], "left", mascot_x - c.x - 45.f * dp);
+  }
+  if (!act_playing_) {
+    return;
+  }
+  const ui::Vector2f l = logo_->GetAbsoluteOffset(ui::BoxArea::Padding);
+  const float top = m.y - 230.f * dp;
+  for (ui::Element* stage : {act_back_, act_front_}) {
+    if (!stage) {
+      continue;
+    }
+    SetAuto(stage, "right");
+    SetAuto(stage, "bottom");
+    SetPx(stage, "left", c.x - l.x);
+    SetPx(stage, "width", cap->GetOffsetWidth());
+    SetPx(stage, "top", top - l.y);
+    SetPx(stage, "height", c.y + cap->GetOffsetHeight() - top);
+    ui::ElementList anchors;
+    stage->GetElementsByClassName(anchors, "xmas-centre");
+    stage->GetElementsByClassName(anchors, "xmas-team");
+    for (ui::Element* anchor : anchors) {
+      SetPx(anchor, "left", mascot_x - c.x);
+    }
+  }
 }
 
 void ShellHomeMascot::SyncActRun(const int64_t now) {
@@ -282,6 +392,7 @@ void ShellHomeMascot::Sync(const bool force_classes) {
     applied_class_.clear();
     model_ = HomeMascotModel{};
   }
+  SyncCap();
   if (mounted_look_ == 0 || PartsFor(mounted_look_) == kChristmas) {
     return; // the static icon, or the Christmas look, whose only motion is its scene's
   }
@@ -327,6 +438,9 @@ void ShellHomeMascot::Update(ui::Context* context) {
   if (act_playing_) {
     act_seen_ms_ = now;
     SyncActRun(now);
+  }
+  if (mounted_scene_) {
+    PlaceScene();
   }
   seed_ = seed_ * 1664525u + 1013904223u;
   const uint32_t roll = seed_ >> 8;

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate the Christmas sleigh act (look `h`, DEV/PLAN-mascot-look-packs.md P0) for the AI Home.
+"""Generate the Christmas sleigh act and snow cap (look `h`, DEV/PLAN-mascot-look-packs.md P0) for the AI Home.
 
-Source: the approved mockup pp-marketing app-animation/2026-12-christmas/mockup-v14.html and its generator
-build_v14.py. This script carries that timeline (O, M(t), A(t) = M(t) + O, the keyframe lists team, pp, ppbody,
+Source: the approved mockup pp-marketing app-animation/2026-12-christmas/mockup-v20.html and its generator
+build_v20.py (with part-legcss-v20.txt). This script carries that timeline (O, M(t), A(t) = M(t) + O, the keyframe lists team, pp, ppbody,
 hatwag, spray, trail, g1..g5, flash, spk, the deer gallop) and the reindeer / sleigh / gift artwork over to RmlUi:
 
   * the artwork, one SVG per independently moving piece, into assets/icons/mascot/h-act-*.svg (RmlUi draws an
@@ -55,7 +55,7 @@ T = round(A(12.4) + 0.26, 2)  # 18.5 s
 K = 3.84  # dp per cqw
 CX = 51.3  # the mascot's centre, cqw
 TOP = 105.6  # the mascot's top at rest, cqw
-TEAM_W = 90 * K  # the team's box, dp (viewBox 0 -40 760 300)
+TEAM_W = 45 * K  # the team's box, dp (viewBox 0 -40 760 300): half size from the start (v20)
 TEAM_U = TEAM_W / 760  # dp per team unit
 
 
@@ -100,8 +100,51 @@ HIND_SHIN = '<path d="M-3.4 0 L-2.4 40 L2.6 40 L3.4 0 Z" fill="{c}"/><path d="M-
 FRONT_THIGH = 'M-7 -4 C-9 12 -7 28 -4 40 L4 40 C6 28 8 12 7 -4 Z'
 FRONT_SHIN = '<path d="M-3 0 L-2.2 42 L2.4 42 L3 0 Z" fill="{c}"/><path d="M-4 41 L5 41 L6 47 L-4 47 Z" fill="#15100a"/>'
 SPARK = 'M0 -9 C1 -2 2 -1 9 0 C2 1 1 2 0 9 C-1 2 -2 1 -9 0 C-2 -1 -1 -2 0 -9 Z'
-GIFTS = [('#2bb0c0', '#e9b949', 6.3, 30), ('#c8213a', '#f3d27a', 6.55, 63), ('#e9b949', '#c8213a', 7.0, 22),
-         ('#3d7be0', '#f3d27a', 7.25, 71), ('#2f9e6e', '#e9b949', 7.8, 37)]
+# What flies out (v20): four gift boxes, a teddy bear, a little snowy tree and a bell; they land a bit messy (tilted, one
+# box on its side, the bell fallen, one box on another). (art, act time tossed, landing left cqw, top cqw, tilt, width cqw)
+GIFT = lambda c, r: (f'<rect x="5" y="16" width="30" height="21" rx="3" fill="{c}"/>'
+                     f'<rect x="2" y="11" width="36" height="8" rx="2.5" fill="{c}" stroke="#000000" '
+                     f'stroke-opacity=".12" stroke-width="1"/><rect x="17.5" y="11" width="5" height="26" fill="{r}"/>'
+                     f'<path d="M20 11 Q12 2 9 7 Q8 12 20 11 Q28 2 31 7 Q32 12 20 11" fill="{r}"/>')
+BEAR = ('<g fill="#a5692f"><circle cx="11" cy="9" r="5"/><circle cx="29" cy="9" r="5"/><ellipse cx="20" cy="29" rx="12" '
+        'ry="10"/><circle cx="20" cy="15" r="10"/><circle cx="9" cy="35" r="4.5"/><circle cx="31" cy="35" r="4.5"/></g>'
+        '<g fill="#e4b98a"><circle cx="11" cy="9" r="2.4"/><circle cx="29" cy="9" r="2.4"/><ellipse cx="20" cy="30" '
+        'rx="7" ry="6"/><ellipse cx="20" cy="18.5" rx="4.6" ry="3.4"/></g><circle cx="16" cy="13" r="1.5" '
+        'fill="#2a1a0e"/><circle cx="24" cy="13" r="1.5" fill="#2a1a0e"/><ellipse cx="20" cy="17.2" rx="1.8" ry="1.3" '
+        'fill="#2a1a0e"/><path d="M13 22 Q20 26 27 22" fill="none" stroke="#c8213a" stroke-width="3" '
+        'stroke-linecap="round"/>')
+TREE = ('<ellipse cx="20" cy="38.6" rx="9" ry="1.4" fill="#000000" fill-opacity=".12"/>'
+        '<rect x="17.6" y="32" width="4.8" height="6" rx="1" fill="#7a4b26"/>'
+        '<path d="M5.5 33.5 Q20 37.5 34.5 33.5 L27.5 22.5 Q20 24.8 12.5 22.5 Z" fill="#1b6b4b"/>'
+        '<path d="M8.5 25 Q20 28.4 31.5 25 L25.6 15.6 Q20 17.6 14.4 15.6 Z" fill="#228357"/>'
+        '<path d="M11.8 17.6 Q20 20 28.2 17.6 L20 4.6 Z" fill="#2c9e68"/>'
+        '<path d="M5.5 33.5 Q8 32 10 33.6 Q13 32.2 15.5 34.4 Q18.5 33 20.5 34.8 Q23 33.2 25.5 34.4 Q28 32.4 30.5 33.6 '
+        'Q32.6 32.2 34.5 33.5 Q20 36.6 5.5 33.5 Z" fill="#ffffff"/>'
+        '<path d="M8.5 25 Q11 23.8 13 25.4 Q16 24.2 18.5 26.2 Q21.5 24.8 24 26 Q26.6 24.2 29 25.4 Q30.6 24.4 31.5 25 '
+        'Q20 27.8 8.5 25 Z" fill="#ffffff"/>'
+        '<path d="M11.8 17.6 Q14 16.6 16 18 Q18.5 16.8 20.5 18.6 Q22.8 17 25 18.2 Q26.8 16.9 28.2 17.6 Q20 19.6 11.8 17.6 '
+        'Z" fill="#ffffff"/>'
+        '<path d="M10 30 Q20 32.5 30.5 28.6 M12 22.2 Q20 24.6 28.4 21.2 M15 14.4 Q20 16 25.4 13.6" fill="none" '
+        'stroke="#f2c14e" stroke-width="1.1"/>'
+        '<g><circle cx="13.5" cy="30" r="1.9" fill="#e23b4e"/><circle cx="24.5" cy="30.6" r="1.9" fill="#3a86e8"/>'
+        '<circle cx="19" cy="22.8" r="1.8" fill="#f2c14e"/><circle cx="26" cy="21.6" r="1.7" fill="#e23b4e"/>'
+        '<circle cx="15.2" cy="21.4" r="1.6" fill="#9b59d0"/><circle cx="21.5" cy="14.4" r="1.5" fill="#3a86e8"/></g>'
+        '<g fill="#ffffff" opacity=".75"><circle cx="13" cy="29.4" r=".6"/><circle cx="24" cy="30" r=".6"/>'
+        '<circle cx="18.5" cy="22.2" r=".55"/><circle cx="25.5" cy="21" r=".5"/></g>'
+        '<circle cx="20" cy="4.2" r="4.2" fill="#ffe28a" opacity=".45"/>'
+        '<path d="M20 .2 l1.5 3 3.3 .5 -2.4 2.3 .6 3.3 -3 -1.6 -3 1.6 .6 -3.3 -2.4 -2.3 3.3 -.5z" fill="#ffd34d" '
+        'stroke="#e7a51d" stroke-width=".7"/>')
+BELL = ('<path d="M20 9 C12 9 10 16 10 23 C10 28 7 30 6 32 L34 32 C33 30 30 28 30 23 C30 16 28 9 20 9 Z" '
+        'fill="#e9b949" stroke="#b8902c" stroke-width="1.5"/><circle cx="20" cy="34" r="3.2" fill="#b8902c"/>'
+        '<path d="M14 8 Q20 2 26 8 Q20 6 14 8 Z" fill="#c8213a"/><path d="M20 7 L13 3 L14 9 Z M20 7 L27 3 L26 9 Z" '
+        'fill="#c8213a"/><path d="M14 16 Q16 12 20 12" fill="none" stroke="#ffffff" stroke-width="1.6" opacity=".6"/>')
+GIFTS = [(GIFT('#2bb0c0', '#e9b949'), 6.3, 24, 121.8, -9, 7.5),
+         (BEAR, 6.45, 15, 120.4, -7, 7.2),
+         (GIFT('#c8213a', '#f3d27a'), 6.55, 65, 121.8, 7, 7.5),
+         (TREE, 7.0, 73.5, 119.6, 5, 7.2),
+         (GIFT('#e9b949', '#c8213a'), 7.25, 25.6, 117.2, 13, 7.0),
+         (BELL, 7.8, 33.5, 123.2, 38, 5.2),
+         (GIFT('#3d7be0', '#f3d27a'), 7.95, 57.5, 122.4, 90, 6.6)]
 
 
 def svg(view_box, body):
@@ -172,12 +215,80 @@ ART = {
     "h-act-spark-gold.svg": svg("-10 -10 20 20", f'<path d="{SPARK}" fill="#ffd34d" stroke="#e8b33a" '
                                                  'stroke-width=".6"/>'),
 }
-for i, (c, r, _, _) in enumerate(GIFTS, 1):
-    ART[f"h-act-gift-{i}.svg"] = svg("0 0 40 40", (
-        f'<rect x="5" y="16" width="30" height="21" rx="3" fill="{c}"/><rect x="2" y="11" width="36" height="8" '
-        f'rx="2.5" fill="{c}" stroke="#000000" stroke-opacity=".12" stroke-width="1"/><rect x="17.5" y="11" '
-        f'width="5" height="26" fill="{r}"/><path d="M20 11 Q12 2 9 7 Q8 12 20 11 Q28 2 31 7 Q32 12 20 11" '
-        f'fill="{r}"/>'))
+# The snow cap on the composer's top edge (ShellHomeMascot puts it into #home-composer-mount; components.rcss
+# .home-xmas-cap): built from pieces so it is the composer's width at any width and nothing is stretched. 1 unit = 1dp;
+# every piece is 40 high with the composer's top edge at y 20; one gradient in the same space, so the pieces meet. The
+# left end drapes over the composer's 20dp rounded corner (the right end is it mirrored), the middle strip repeats every
+# 80 with its drips (clipped to the width between the ends), and the heap the mascot stands on is centred under it.
+CAP_DEFS = ('<defs><linearGradient id="capG" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="40">'
+            '<stop offset="0" stop-color="#ffffff"/><stop offset=".47" stop-color="#f4f9fd"/>'
+            '<stop offset=".85" stop-color="#deebf6"/></linearGradient></defs>')
+CAP_LINE = 'fill="none" stroke="#cddcea" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"'
+CAP_TILE = 80
+CAP_STRIP = 960
+CAP_DRIPS = [(14, 7, 2.2), (37, 4, 1.6), (58, 9, 2.6)]  # x in the tile, length (at most 9: clear of the text), half width
+
+
+def cap_strip():
+    top = f"M0 14.3 L{CAP_STRIP} 14.3"  # level, so it meets the ends wherever the width cuts it
+    bottom = ""
+    drips = sorted(((x0 + x, l, w) for x0 in range(0, CAP_STRIP, CAP_TILE) for x, l, w in CAP_DRIPS), reverse=True)
+    for x, l, w in drips:
+        bottom += (f" L{f(x + w)} 21 C{f(x + w)} {f(21 + l * .7)} {f(x + w * .5)} {21 + l} {x} {21 + l}"
+                   f" C{f(x - w * .5)} {21 + l} {f(x - w)} {f(21 + l * .7)} {f(x - w)} 21")
+    fill = f'<path d="{top} L{CAP_STRIP} 21{bottom} L0 21 Z" fill="url(#capG)"/>'
+    line = f'<path d="{top}" {CAP_LINE}/><path d="M{CAP_STRIP} 21{bottom} L0 21" {CAP_LINE}/>'
+    shine = ''.join(f'<path d="M{x0 + 6} 16.2 C{x0 + 26} 15.6 {x0 + 50} 15.8 {x0 + 70} 16.2" fill="none" '
+                    f'stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>'
+                    f'<circle cx="{x0 + 31}" cy="15.4" r=".8" fill="#ffffff"/>'
+                    f'<circle cx="{x0 + 66}" cy="17.6" r=".7" fill="#bcd6ee" opacity=".8"/>'
+                    for x0 in range(0, CAP_STRIP, CAP_TILE))
+    return svg(f"0 0 {CAP_STRIP} 40", CAP_DEFS + fill + line + shine)
+
+
+ART["h-cap-strip.svg"] = cap_strip()
+def cap_end():
+    """The left end: a band of snow that follows the composer's rounded top-left corner (its 20dp radius: centre 20,40),
+    from the straight edge round to about 158 degrees, thinning as it goes down the side, with drips hanging from the
+    curve. The inner edge runs just inside the composer's border (radius 19), so no straight overhang shows."""
+    import math
+    cx, cy = 20, 40
+
+    def at(deg, r):
+        return cx + r * math.cos(math.radians(deg)), cy - r * math.sin(math.radians(deg))
+
+    outer_r = lambda d: 25.7 - (d - 90) / 68 * 4.7
+    degs = list(range(90, 159, 4)) + [158]
+    outer = " ".join(f"L{f(at(d, outer_r(d))[0])} {f(at(d, outer_r(d))[1])}" for d in degs)
+    tip_o, tip_i = at(158, outer_r(158)), at(158, 19)
+    tip_c = at(166, 20.2)  # round the tip
+    inner = " ".join(f"L{f(at(d, 19)[0])} {f(at(d, 19)[1])}" for d in reversed(degs[:-1]))
+    edge = (f"M24 14.3 L20 14.3 {outer} Q{f(tip_c[0])} {f(tip_c[1])} {f(tip_i[0])} {f(tip_i[1])} {inner} L20 21 L24 21")
+    drips = ""
+    for deg, l, w in ((118, 5, 1.8), (140, 4, 1.5)):
+        x, y = at(deg, 19)
+        drips += (f'<path d="M{f(x - w)} {f(y - .8)} C{f(x - w)} {f(y + l * .7)} {f(x - w * .5)} {f(y + l)} {f(x)} '
+                  f'{f(y + l)} C{f(x + w * .5)} {f(y + l)} {f(x + w)} {f(y + l * .7)} {f(x + w)} {f(y - .8)} Z" '
+                  f'fill="url(#capG)" stroke="#cddcea" stroke-width=".8"/>')
+    shine = " ".join(f"{'M' if i == 0 else 'L'}{f(at(d, 23.6)[0])} {f(at(d, 23.6)[1])}"
+                     for i, d in enumerate(range(92, 131, 4)))
+    return svg("0 0 24 40", CAP_DEFS + drips + f'<path d="{edge} Z" fill="url(#capG)"/>' +
+               f'<path d="{edge}" {CAP_LINE}/>' +
+               f'<path d="M24 16.3 L20 16.3 {shine.replace("M", "L", 1)}" fill="none" stroke="#ffffff" '
+               'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>')
+
+
+ART["h-cap-end.svg"] = cap_end()
+_HEAP_TOP = "M0 14.6 C14 14.4 24 11.6 31 7.2 C37 3.4 53 3.4 59 7.2 C66 11.6 76 14.4 90 14.6"
+ART["h-cap-heap.svg"] = svg("0 0 90 40", CAP_DEFS + (
+    f'<path d="{_HEAP_TOP} L90 19 L0 19 Z" fill="url(#capG)"/><path d="{_HEAP_TOP}" {CAP_LINE}/>'
+    '<path d="M33 6.6 C41 3.2 49 3.2 57 6.6" fill="none" stroke="#ffffff" stroke-width="2.4" '
+    'stroke-linecap="round"/><circle cx="45" cy="4.4" r="1" fill="#ffffff"/>'
+    '<circle cx="24" cy="12.4" r=".8" fill="#ffffff"/><circle cx="66" cy="12.6" r=".7" fill="#bcd6ee" '
+    'opacity=".8"/>'))
+
+for i, (art, _, _, _, _, _) in enumerate(GIFTS, 1):
+    ART[f"h-act-gift-{i}.svg"] = svg("0 0 40 40", art)
 
 
 # ---------------------------------------------------------------------------------------------------- keyframes
@@ -194,15 +305,15 @@ def team_rules():
         # when the animation starts, and the stage's elements have no size yet then.
         return {"left": f"{f(p)}%", "transform": f"translateX({f(q)}dp)"}
 
-    left = [((0, O), tx(-50, -360)), (A(2.5), tx(0, X(30))), ((A(3.2), A(3.7)), tx(0, X(26))), (A(4.4), tx(0, X(29))),
-            ((A(5.1), A(8.1)), tx(0, X(31))), ((A(11.0), T), tx(50, 10))]
+    # v20: half size from the start, no shrinking on the leap; it leaves up-right scaling to .7
+    left = [((0, O), tx(-50, -TEAM_W - 20)), (A(2.5), tx(0, X(36))), ((A(3.2), A(8.1)), tx(0, X(32))),
+            ((A(11.0), T), tx(50, 10))]
     ty = lambda c: {"transform": f"translateY({f(Y(c))}dp)"}
-    top = [((0, O), ty(84)), (A(1.0), ty(90)), (A(1.7), ty(88)), ((A(2.5), A(3.2), A(3.7)), ty(91)), (A(4.4), ty(88)),
-           ((A(5.1), A(8.1)), ty(86)), ((A(11.0), T), ty(62))]
+    top = [((0, O), ty(100)), (A(1.0), ty(104)), (A(1.7), ty(102)), ((A(2.5), A(3.2), A(8.1)), ty(103)),
+           ((A(11.0), T), ty(88))]
     rs = lambda r, s=1: {"transform": f"rotate({f(r)}deg) scale({f(s)})"}
     turn = [((0, O), rs(-3)), (A(1.0), rs(-2)), (A(1.7), rs(-3)), (A(2.5), rs(3.5)), (A(2.85), rs(-1.5)),
-            ((A(3.2), A(3.7)), rs(0)), (A(4.4), rs(0, .84)), ((A(5.1), A(8.1)), rs(0, .72)), (A(8.8), rs(-4, .7)),
-            ((A(11.0), T), rs(-8, .5))]
+            ((A(3.2), A(8.1)), rs(0)), (A(8.8), rs(-4)), ((A(11.0), T), rs(-8, .7))]
     return [keyframes("xmas-act-team-x", left), keyframes("xmas-act-team-y", top), keyframes("xmas-act-team", turn)]
 
 
@@ -214,7 +325,7 @@ def mascot_rules():
     pp = keyframes("xmas-act-pp", [
         (0, {"transform": rest, "opacity": "1"}), (.72, {"opacity": "1"}),
         (.9, {"transform": box(43.3, 94, 16), "opacity": "0"}), (A(3.7) - .03, {"opacity": "0"}),
-        (A(3.7), {"transform": box(30.7, 93.5, 22.5), "opacity": "1"}), (A(4.4), {"transform": box(33.5, 60, 29)}),
+        (A(3.7), {"transform": box(34.4, 103.6, 11.25), "opacity": "1"}), (A(4.4), {"transform": box(36.5, 80, 19)}),
         ((A(5.1), T), {"transform": rest, "opacity": "1"})])
     shine = keyframes("xmas-act-shine", [(0, {"filter": "brightness(1)"}), (.72, {"filter": "brightness(1.8)"}),
                                          (.9, {"filter": "brightness(2.3)"})], total=.9)
@@ -223,9 +334,9 @@ def mascot_rules():
         # y in % of the 96dp figure, written in dp (a transform's percentages are fixed when the animation starts)
         return {"transform": f"rotate({f(r)}deg) translateY({f(y * .96)}dp) scale({f(sx)}, {f(sy)})"}
 
+    # v20: one spin round the middle on the leap (-180 at the top, -360 landing), no crouch before, no squash after
     body = keyframes("xmas-act-body", [
-        ((0, O, A(3.2)), b()), (A(3.7), b(0, 0, 1.12, .86)), (A(4.4), b(-200)), (A(5.1), b(-360)),
-        (A(5.3), b(-360, 0, 1.16, .84)), (A(5.8), b(-360, 0, .94, 1.07)), (A(6.15), b(-360)),
+        ((0, O, A(3.7)), b()), (A(4.4), b(-180)), ((A(5.1), A(6.15)), b(-360)),
         (A(6.5), b(-366, -10, .96, 1.05)), (A(6.85), b(-360, 0, 1.08, .93)), (A(7.2), b(-354, -10, .96, 1.05)),
         (A(7.55), b(-360, 0, 1.08, .93)), (A(7.9), b(-366, -10, .96, 1.05)), (A(8.25), b(-360, 0, 1.06, .95)),
         ((A(8.6), A(10.9)), b(-360)), (A(11.4), b(-370, -6)), (A(11.9), b(-350)), ((A(12.4), T), b(-360))])
@@ -233,10 +344,8 @@ def mascot_rules():
     hat = keyframes("xmas-act-hat", [
         ((0, A(3.5)), r(0)), (A(4.4), r(-20)), (A(5.25), r(14)), (A(5.95), r(-6)), (A(6.5), r(8)), (A(7.2), r(-8)),
         (A(7.9), r(8)), (A(8.6), r(0)), (A(11.0), r(6)), (A(11.7), r(-5)), ((A(12.4), T), r(0))])
-    rider = keyframes("xmas-act-rider", [
-        ((0, .92), {"opacity": "0", "transform": "translateY(0dp)"}), (1.0, {"opacity": "1"}),
-        (A(3.2), {"transform": "translateY(0dp)"}), (A(3.7), {"opacity": "1", "transform": f"translateY({f(1.3 * K)}dp)"}),
-        ((A(3.7) + .03, T), {"opacity": "0", "transform": f"translateY({f(1.3 * K)}dp)"})])
+    rider = keyframes("xmas-act-rider", [((0, .92), {"opacity": "0"}), ((1.0, A(3.7)), {"opacity": "1"}),
+                                         ((A(3.7) + .03, T), {"opacity": "0"})])
     return [pp, shine, body, hat, rider]
 
 
@@ -252,9 +361,10 @@ def sleigh_fx_rules():
 
 def gift_rules():
     out = []
-    for i, (_, _, t0, x) in enumerate(GIFTS, 1):
+    for i, (_, t0, x, y, tilt, _) in enumerate(GIFTS, 1):
         sgn = -1 if x < 47 else 1
         mid = (47 + x) / 2
+        spin = 360 * sgn + tilt
 
         def g(left, top, rot, sx=1, sy=None):
             sy = sx if sy is None else sy
@@ -264,11 +374,11 @@ def gift_rules():
         out.append(keyframes(f"xmas-act-gift-{i}", [
             ((0, act(t0 - .02)), {"opacity": "0", "transform": g(47, 104, 0, .5)}), (act(t0), {"opacity": "1"}),
             (act(t0 + .35), {"transform": g(mid, 80, 170 * sgn)}),
-            (act(t0 + .7), {"transform": g(x, 121.8, 350 * sgn, 1.08, .9)}),
-            (act(t0 + .9), {"transform": g(x, 117, 360 * sgn)}),
-            (act(t0 + 1.1), {"opacity": "1", "transform": g(x, 121.8, 360 * sgn)}),
-            (act(11.2 + i * .15), {"opacity": "1", "transform": g(x, 121.8, 360 * sgn)}),
-            ((act(11.65 + i * .15), T), {"opacity": "0", "transform": g(x, 118, 360 * sgn, 1.6)})]))
+            (act(t0 + .7), {"transform": g(x, y, spin - 10 * sgn, 1.08, .9)}),
+            (act(t0 + .9), {"transform": g(x, y - 3.5, spin + 6 * sgn)}),
+            (act(t0 + 1.1), {"opacity": "1", "transform": g(x, y, spin)}),
+            (act(t0 + 3.1), {"opacity": "1", "transform": g(x, y, spin)}),  # about 2.5 s on the snow
+            ((act(t0 + 3.5), T), {"opacity": "0", "transform": g(x, y - 3, spin, 1.6)})]))
     return out
 
 
@@ -289,43 +399,43 @@ def magic_rules():
 
 
 GALLOP = """@keyframes xmas-act-thf {
-  0% { transform: rotate(-40deg); }
-  35% { transform: rotate(6deg); }
-  62% { transform: rotate(32deg); }
-  82% { transform: rotate(4deg); }
-  100% { transform: rotate(-40deg); }
+  0% { transform: rotate(-28deg); }
+  35% { transform: rotate(4deg); }
+  62% { transform: rotate(22deg); }
+  82% { transform: rotate(3deg); }
+  100% { transform: rotate(-28deg); }
 }
 @keyframes xmas-act-shf {
   0%, 30% { transform: rotate(0deg); }
-  55% { transform: rotate(18deg); }
-  72% { transform: rotate(100deg); }
-  88% { transform: rotate(45deg); }
+  55% { transform: rotate(13deg); }
+  72% { transform: rotate(70deg); }
+  88% { transform: rotate(31deg); }
   100% { transform: rotate(0deg); }
 }
 @keyframes xmas-act-thh {
-  0% { transform: rotate(30deg); }
-  25% { transform: rotate(-12deg); }
-  50% { transform: rotate(-34deg); }
-  75% { transform: rotate(-6deg); }
-  100% { transform: rotate(30deg); }
+  0% { transform: rotate(21deg); }
+  25% { transform: rotate(-8deg); }
+  50% { transform: rotate(-24deg); }
+  75% { transform: rotate(-4deg); }
+  100% { transform: rotate(21deg); }
 }
 @keyframes xmas-act-shh {
   0% { transform: rotate(0deg); }
-  15% { transform: rotate(-75deg); }
-  40% { transform: rotate(-35deg); }
+  15% { transform: rotate(-52deg); }
+  40% { transform: rotate(-24deg); }
   60%, 100% { transform: rotate(0deg); }
 }
 @keyframes xmas-act-bob {
   0%, 100% { transform: translateY(0dp); }
-  50% { transform: translateY(-7dp); }
+  50% { transform: translateY(-5dp); }
 }
 @keyframes xmas-act-shadow {
   0%, 100% { transform: scaleX(1); opacity: 1; }
   50% { transform: scaleX(0.8); opacity: 0.55; }
 }
 @keyframes xmas-act-nod {
-  0%, 100% { transform: rotate(-3deg); }
-  50% { transform: rotate(4deg); }
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(3deg); }
 }
 @keyframes xmas-act-tail {
   0%, 100% { transform: rotate(0deg); }
@@ -355,7 +465,7 @@ def piece_rules():
         # the real mascot: vanish, then leap from the sleigh back to the logo, hop and toss the gifts
         rule(".home-logo--act .home-mascot.ai-dot--look-h", transform_origin="0 0",
              animation=f"{t} sine-in-out xmas-act-pp"),
-        rule(".home-logo--act .home-mascot--live.ai-dot--look-h .ai-dot-figure", transform_origin="50% 100%",
+        rule(".home-logo--act .home-mascot--live.ai-dot--look-h .ai-dot-figure", transform_origin="50% 55%",
              animation=f"{t} sine-in-out xmas-act-body, 0.9s sine-in-out xmas-act-shine"),
         # the hat's wag (both mascots), about 30% / 90% of the hat's own box
         rule(".home-logo--act .ai-dot--look-h .ai-dot-hat", transform_origin="22% 41%",
@@ -378,10 +488,10 @@ def piece_rules():
         rule(".xmas-spray", **box(250, 237, 70, 53, "0dp 53dp"), opacity="0",
              animation=f"{t} quadratic-out xmas-act-spray"),
         # the mascot riding in the sleigh, between its back and its front panel (the same figure as the logo's)
-        rule(".home-xmas-act .ai-dot.xmas-rider", display="block", left=f"{f(4.7 * K)}dp", top=f"{f(1.2 * K)}dp",
-             width=f"{f(22.5 * K)}dp", height=f"{f(22.5 * K)}dp", opacity="0", pointer_events="none",
+        rule(".home-xmas-act .ai-dot.xmas-rider", display="block", left=f"{f(2.4 * K)}dp", top=f"{f(0.6 * K)}dp",
+             width=f"{f(11.25 * K)}dp", height=f"{f(11.25 * K)}dp", opacity="0", pointer_events="none",
              animation=f"{t} linear xmas-act-rider"),
-        rule(".xmas-rider .ai-dot-figure", transform_origin="50% 100%", animation=f"{t} sine-in-out xmas-act-body"),
+        rule(".xmas-rider .ai-dot-figure", transform_origin="50% 55%", animation=f"{t} sine-in-out xmas-act-body"),
         rule(".xmas-rider .ai-dot-eyes-front, .xmas-rider .ai-dot-eyes-back",
              animation="4.8s linear infinite home-xmas-blink"),
         # trailing stars where the sleigh comes in
@@ -414,17 +524,17 @@ def piece_rules():
     # (ShellHomeMascot sets home-xmas-act--run while the sleigh comes in and while it leaves)
     for d, ph in ((1, -.13), (2, 0)):
         deer = f".xmas-deer-{d}"
-        R.append(rule(f"{deer} .xmas-deer-head", animation=f"0.58s {f(ph)}s sine-in-out infinite xmas-act-nod"))
+        R.append(rule(f"{deer} .xmas-deer-head", animation=f"1.25s {f(ph)}s sine-in-out infinite xmas-act-nod"))
         R.append(rule(f"{deer} .xmas-deer-tail", animation="0.58s sine-in-out infinite xmas-act-tail"))
         R.append(rule(f".home-xmas-act--run {deer} .xmas-deer-bob",
-                      animation=f"0.58s {f(ph)}s sine-in-out infinite xmas-act-bob"))
+                      animation=f"{STRIDE}s {f(ph)}s sine-in-out infinite xmas-act-bob"))
         R.append(rule(f".home-xmas-act--run {deer} .xmas-deer-shadow",
-                      animation=f"0.58s {f(ph)}s sine-in-out infinite xmas-act-shadow"))
+                      animation=f"{STRIDE}s {f(ph)}s sine-in-out infinite xmas-act-shadow"))
         for side, lag in (("near", 0), ("far", -.08)):
             for part, kf in (("thigh-front", "thf"), ("shin-front", "shf"), ("thigh-hind", "thh"),
                              ("shin-hind", "shh")):
                 R.append(rule(f".home-xmas-act--run {deer} .xmas-{part}.xmas-{side}",
-                              animation=f"0.58s {f(ph + lag)}s linear infinite xmas-act-{kf}"))
+                              animation=f"{STRIDE}s {f(ph + lag)}s linear infinite xmas-act-{kf}"))
     for i, (cx, cy, r, delay) in enumerate(PUFFS, 1):
         R.append(rule(f".xmas-puff-{i}", **box(cx - r, cy + 40 - r, 2 * r, 2 * r, "50% 50%")))
         R.append(rule(f".home-xmas-act--run .xmas-puff-{i}",
@@ -437,13 +547,15 @@ def piece_rules():
         R.append(rule(f".xmas-spark-{i}", left=f"{f(-2 * K)}dp", top=f"{f(230 + Y(103) - 2 * K)}dp",
                       width=f"{f(w * K)}dp", height=f"{f(w * K)}dp", opacity="0",
                       animation=f"1.6s cubic-out xmas-act-spark-{i}"))
-    R.append(rule(".xmas-gift", left=f"{f(X(47))}dp", top=f"{f(230 + Y(104))}dp",
-                  width=f"{f(7.5 * K)}dp", height=f"{f(7.5 * K)}dp", opacity="0", transform_origin="50% 60%"))
-    for i in range(1, len(GIFTS) + 1):
-        R.append(rule(f".xmas-gift-{i}", animation=f"{t} sine-in-out xmas-act-gift-{i}"))
+    R.append(rule(".xmas-gift", left=f"{f(X(47))}dp", top=f"{f(230 + Y(104))}dp", opacity="0",
+                  transform_origin="50% 60%"))
+    for i, (_, _, _, _, _, w) in enumerate(GIFTS, 1):
+        R.append(rule(f".xmas-gift-{i}", width=f"{f(w * K)}dp", height=f"{f(w * K)}dp",
+                      animation=f"{t} sine-in-out xmas-act-gift-{i}"))
     return R
 
 
+STRIDE = 0.95  # v20: a slower gallop (0.58 s before), the swings about 30% smaller
 PUFFS = [(582, 227, 7, 0), (572, 230, 5, -.27), (398, 221, 6, -.14), (388, 224, 4, -.4), (20, 240, 7, -.2)]
 
 
