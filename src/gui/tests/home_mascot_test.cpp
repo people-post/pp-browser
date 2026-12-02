@@ -556,11 +556,11 @@ TEST_F(ShellHomeMascotTest, ChristmasOnTheHomeOnScreenSnowsAndBlinksAndLeavingTa
   context->Update();
   EXPECT_EQ(context->GetNextUpdateDelay(), 0.0) << "snowing: the context draws every frame";
 
-  // A tap does nothing yet (the sleigh act is phase 2), and the tap still stops at the logo.
-  logo->DispatchEvent(ui::EventId::Click, {});
+  // No random action on the Christmas look; nothing plays until a tap.
+  EXPECT_FALSE(mascot.ActPlaying());
   EXPECT_FALSE(document->GetElementById("home-mascot")->IsClassSet("ai-dot--poke"));
 
-  // Another tab, a sheet, the keyboard or the background: the scene leaves the DOM; the hat stays on.
+  // Another tab, a sheet or the background: the scene leaves the DOM; the hat stays on.
   mascot.SetOnScreen(false);
   mascot.Update(context);
   flakes.clear();
@@ -588,6 +588,253 @@ TEST_F(ShellHomeMascotTest, ChristmasOnTheHomeOnScreenSnowsAndBlinksAndLeavingTa
   flakes.clear();
   document->GetElementsByClassName(flakes, "home-xmas-flake");
   EXPECT_EQ(flakes.size(), 9u);
+}
+
+// The fixture's page has no height of its own, so its flex column squeezes the logo to nothing; on the app's page it
+// keeps its height unless the keyboard takes the room. These tests keep it unless a test takes it away.
+void GivePageHeight(ui::ElementDocument* document) {
+  document->GetElementById("home-logo")->SetProperty("flex-shrink", "0");
+}
+
+int CountClass(ui::ElementDocument* document, const char* name) {
+  ui::ElementList found;
+  document->GetElementsByClassName(found, name);
+  return static_cast<int>(found.size());
+}
+
+// The sleigh act (phase 2): a tap plays it once; it never starts by itself; taps while it plays are ignored; it ends
+// on the still scene and can be played again.
+TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStillScene) {
+  GivePageHeight(document);
+  context->Update();
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 21);
+  mascot.SetNowForTest(1000);
+  mascot.SetOnScreen(true);
+  for (int i = 0; i < 3; ++i) {
+    context->Update();
+    mascot.Update(context);
+  }
+  ui::Element* logo = document->GetElementById("home-logo");
+  EXPECT_FALSE(mascot.ActPlaying()) << "no autoplay on opening the AI Home";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+  EXPECT_FALSE(logo->IsClassSet("home-logo--act"));
+
+  logo->DispatchEvent(ui::EventId::Click, {});
+  EXPECT_TRUE(mascot.ActPlaying());
+  EXPECT_TRUE(logo->IsClassSet("home-logo--act"));
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 2) << "the stage behind the mascot and the one in front";
+  EXPECT_EQ(CountClass(document, "xmas-deer"), 2);
+  EXPECT_EQ(CountClass(document, "xmas-rider"), 1);
+  EXPECT_EQ(CountClass(document, "xmas-gift"), 5);
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9) << "the snow keeps falling";
+  ASSERT_NE(document->GetElementById("home-mascot"), nullptr);
+  EXPECT_TRUE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--live"));
+  ui::ElementList backs;
+  document->GetElementsByClassName(backs, "home-xmas-act--back");
+  ASSERT_EQ(backs.size(), 1u);
+  EXPECT_EQ(backs[0]->GetNextSibling(), document->GetElementById("home-mascot")) << "the team is behind the mascot";
+  EXPECT_TRUE(backs[0]->IsClassSet("home-xmas-act--run")) << "the reindeer gallop in";
+  EXPECT_EQ(logo->GetLastChild()->IsClassSet("home-xmas-act--front"), true) << "the gifts are over the snow cap";
+  const auto next = mascot.MsUntilNext();
+  ASSERT_TRUE(next.has_value());
+  EXPECT_EQ(*next, ShellHomeMascot::kRunUntilMs);
+  context->Update();
+  EXPECT_EQ(context->GetNextUpdateDelay(), 0.0) << "playing: the context draws every frame";
+
+  // The keyframes parse and run (RmlUi advances at most 0.1 s per update): 3 s in, the rider is in the sleigh, the team
+  // is on its way in, and the logo's mascot is gone (it vanished; it comes back leaping from the sleigh).
+  for (int i = 0; i < 30; ++i) {
+    clock.now += 0.1;
+    context->Update();
+  }
+  ui::ElementList riders;
+  document->GetElementsByClassName(riders, "xmas-rider");
+  ASSERT_EQ(riders.size(), 1u);
+  EXPECT_GT(riders[0]->GetProperty<float>("opacity"), 0.9f);
+  EXPECT_LT(document->GetElementById("home-mascot")->GetProperty<float>("opacity"), 0.1f);
+  ui::ElementList teams;
+  document->GetElementsByClassName(teams, "xmas-team-x");
+  ASSERT_EQ(teams.size(), 1u);
+  EXPECT_NE(teams[0]->GetProperty("transform")->ToString().find("translateX"), std::string::npos);
+
+  // A second tap while it plays changes nothing.
+  logo->DispatchEvent(ui::EventId::Click, {});
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 2);
+  EXPECT_EQ(CountClass(document, "xmas-rider"), 1);
+
+  // The reindeer stand still while the sleigh waits, and run again when it leaves.
+  const int64_t at[] = {7000, 13000, 17000, 25000};
+  const bool runs[] = {false, true, false, false};
+  for (int i = 0; i < 4; ++i) {
+    for (int64_t t = 1000; t <= 1000 + at[i]; t += 500) { // frames keep coming while it plays
+      mascot.SetNowForTest(t);
+      mascot.Update(context);
+    }
+    ui::ElementList stages;
+    document->GetElementsByClassName(stages, "home-xmas-act--back");
+    ASSERT_EQ(stages.size(), 1u);
+    EXPECT_EQ(stages[0]->IsClassSet("home-xmas-act--run"), runs[i]) << at[i];
+  }
+
+  // At its end: no act element or class is left, the still scene is.
+  for (int64_t t = 26000; t < 1000 + ShellHomeMascot::kActMs + 500; t += 500) {
+    mascot.SetNowForTest(t);
+    mascot.Update(context);
+  }
+  EXPECT_FALSE(mascot.ActPlaying());
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+  EXPECT_EQ(CountClass(document, "xmas-rider"), 0);
+  EXPECT_FALSE(logo->IsClassSet("home-logo--act"));
+  EXPECT_TRUE(logo->IsClassSet("home-logo--xmas"));
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9);
+  EXPECT_EQ(CountClass(document, "home-xmas-cap"), 1);
+  EXPECT_FALSE(mascot.MsUntilNext().has_value());
+
+  // Another tap plays it again.
+  logo->DispatchEvent(ui::EventId::Click, {});
+  EXPECT_TRUE(mascot.ActPlaying());
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 2);
+}
+
+TEST_F(ShellHomeMascotTest, LeavingTheHomeMidActResetsItAndALaterTapReplays) {
+  GivePageHeight(document);
+  context->Update();
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 22);
+  mascot.SetNowForTest(5000);
+  mascot.SetOnScreen(true);
+  mascot.Update(context);
+  ui::Element* logo = document->GetElementById("home-logo");
+  logo->DispatchEvent(ui::EventId::Click, {});
+  ASSERT_TRUE(mascot.ActPlaying());
+  mascot.SetNowForTest(8000);
+  mascot.Update(context);
+
+  mascot.SetOnScreen(false); // another tab, a sheet, or the app sent to the background
+  mascot.Update(context);
+  EXPECT_FALSE(mascot.ActPlaying()) << "the playing flag is cleared";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+  EXPECT_EQ(CountClass(document, "xmas-gift"), 0);
+  EXPECT_FALSE(logo->IsClassSet("home-logo--act"));
+  context->Update();
+  context->Update();
+  EXPECT_TRUE(std::isinf(context->GetNextUpdateDelay())) << "nothing animates off the Home";
+
+  mascot.SetOnScreen(true);
+  mascot.SetNowForTest(9000);
+  mascot.Update(context);
+  EXPECT_FALSE(mascot.ActPlaying()) << "back on the Home: the still scene, no replay by itself";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9);
+  document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
+  EXPECT_TRUE(mascot.ActPlaying()) << "a tap plays it again from the start";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 2);
+}
+
+TEST_F(ShellHomeMascotTest, AnActInterruptedByTheAppGoingAwayIsNotResumed) {
+  GivePageHeight(document);
+  context->Update();
+  // A suspended app runs no Update: the first frame after a long gap stops the act instead of carrying on mid-way.
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 23);
+  mascot.SetNowForTest(1000);
+  mascot.SetOnScreen(true);
+  mascot.Update(context);
+  document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
+  ASSERT_TRUE(mascot.ActPlaying());
+  mascot.SetNowForTest(4000);
+  mascot.Update(context);
+  EXPECT_FALSE(mascot.ActPlaying());
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9) << "the still scene is back";
+}
+
+TEST(HomeSceneTest, TheKeyboardKeepsTheChristmasSceneAndOnlyPagesSheetsAndTheBackgroundTakeIt) {
+  AiDotScene scene;
+  scene.enabled = false; // the floating dot's own settings do not matter
+  scene.phone = false;   // any layout
+  EXPECT_TRUE(ShellHomeMascot::SceneOnScreen(true, scene, true));
+  scene.keyboard_up = true;
+  EXPECT_TRUE(ShellHomeMascot::SceneOnScreen(true, scene, true)) << "typing in the composer keeps the scene";
+  EXPECT_FALSE(ShellHomeMascot::SceneOnScreen(false, scene, true)) << "another page";
+  EXPECT_FALSE(ShellHomeMascot::SceneOnScreen(true, scene, false)) << "the app in the background";
+  AiDotScene sheet;
+  sheet.layer_open = true;
+  EXPECT_FALSE(ShellHomeMascot::SceneOnScreen(true, sheet, true)) << "a sheet over the Home";
+  AiDotScene cover;
+  cover.cover = true;
+  EXPECT_FALSE(ShellHomeMascot::SceneOnScreen(true, cover, true));
+}
+
+TEST_F(ShellHomeMascotTest, AColumnSqueezedByTheKeyboardHidesTheMascotButKeepsTheSnowCap) {
+  GivePageHeight(document);
+  context->Update();
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 24);
+  mascot.SetNowForTest(1000);
+  mascot.SetOnScreen(true);
+  mascot.Update(context);
+  context->Update();
+  mascot.Update(context);
+  ui::Element* logo = document->GetElementById("home-logo");
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9) << "room enough: the whole scene";
+  EXPECT_FALSE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--hidden"));
+
+  logo->SetProperty("height", "40dp"); // the keyboard took the height: the logo box shrinks (flex)
+  for (int i = 0; i < 3; ++i) {
+    context->Update();
+    mascot.Update(context);
+  }
+  EXPECT_TRUE(logo->IsClassSet("home-logo--xmas"));
+  EXPECT_EQ(CountClass(document, "home-xmas-cap"), 1) << "the snow cap stays on the composer";
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 0) << "the hidden mascot's snow goes";
+  EXPECT_EQ(CountClass(document, "home-xmas-glow"), 0) << "and its glow";
+  ASSERT_NE(document->GetElementById("home-mascot"), nullptr);
+  EXPECT_TRUE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--hidden"));
+  EXPECT_FALSE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--live"));
+  logo->DispatchEvent(ui::EventId::Click, {});
+  EXPECT_FALSE(mascot.ActPlaying()) << "no act for a hidden mascot";
+
+  logo->RemoveProperty("height"); // the keyboard went down
+  for (int i = 0; i < 3; ++i) {
+    context->Update();
+    mascot.Update(context);
+  }
+  EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9);
+  EXPECT_EQ(CountClass(document, "home-xmas-glow"), 1);
+  EXPECT_TRUE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--live"));
+}
+
+TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
+  const std::string back = ShellHomeMascot::ActBackRml();
+  const std::string front = ShellHomeMascot::ActFrontRml();
+  EXPECT_EQ(back.find("id=\""), std::string::npos) << "the rider is a copy: no second #home-mascot";
+  EXPECT_NE(back.find("h-hat.svg"), std::string::npos) << "the rider wears the hat";
+  EXPECT_LT(back.find("xmas-sleigh-back"), back.find("xmas-rider")) << "the rider sits behind the front panel";
+  EXPECT_LT(back.find("xmas-rider"), back.find("xmas-sleigh-front"));
+  const std::regex src("src=\"\\.\\./(icons/mascot/[a-z0-9-]+\\.svg)\"");
+  std::set<std::string> files;
+  for (const std::string& rml : {back, front}) {
+    for (std::sregex_iterator it(rml.begin(), rml.end(), src), end; it != end; ++it) {
+      files.insert((*it)[1].str());
+    }
+  }
+  EXPECT_GE(files.size(), 25u);
+  for (const std::string& file : files) {
+    EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/" + file).good()) << file;
+  }
+  const std::string rcss = ReadAsset("themes/components.rcss");
+  for (const char* rule : {".home-xmas-act {", "@keyframes xmas-act-team-x", "@keyframes xmas-act-pp", ".xmas-gift-5 {",
+                           ".xmas-spark-10 {", ".xmas-puff-5 {", ".xmas-deer-2 {", "@keyframes xmas-act-thf"}) {
+    EXPECT_NE(rcss.find(rule), std::string::npos) << rule;
+  }
+  EXPECT_NE(ReadAsset("themes/wide.rcss").find(".shell-body--wide .home-logo--xmas .home-xmas-act {"),
+            std::string::npos)
+      << "the desktop's stage is its column";
+  // Every act length in C++ matches the keyframes' (30.24 s in the generated rules).
+  EXPECT_NE(rcss.find("30.24s sine-in-out xmas-act-pp"), std::string::npos);
+  EXPECT_EQ(ShellHomeMascot::kActMs, 30240);
 }
 
 TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {
