@@ -9,4 +9,5 @@ pp_browser_add_lib_folder_tests(
   EXTRA_SOURCES ${_pp_media_extra_tests}
   # The limit this platform's build should have (set where its RemoteVideoLimit_* file is registered).
   PRIVATE_DEFINITIONS PP_EXPECTED_REMOTE_VIDEO_LIMIT=${_pp_expected_remote_video_limit}
+    PP_MEDIA_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
   LINK_LIBS "$<$<PLATFORM_ID:Darwin>:-framework Foundation>")
