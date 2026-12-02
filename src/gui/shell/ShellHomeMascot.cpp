@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <random>
 #include <string>
 
@@ -37,7 +38,7 @@ constexpr const char* kActRunClass = "home-xmas-act--run";
 /** Frames come every few milliseconds while the act plays (its keyframes run); a gap this long means the app was away. */
 constexpr int64_t kActGapMs = 1000;
 /** Gifts tossed during the hops, sparkles round the flash, snow puffs behind the hooves (components.rcss). */
-constexpr int kGifts = 5;
+constexpr int kGifts = 7; // four boxes, a teddy bear, a little tree, a bell (mockup v20)
 constexpr int kSparks = 10;
 constexpr int kPuffs = 5;
 
@@ -278,6 +279,7 @@ void ShellHomeMascot::StartAct(const int64_t now) {
   act_front_ = logo_->AppendChild(std::move(front));        // in front of the snow and the cap
   logo_->SetClass(kActClass, true);
   act_playing_ = true;
+  PlaceScene();
   act_start_ms_ = now;
   act_seen_ms_ = now;
   act_run_ = true;
@@ -297,6 +299,66 @@ void ShellHomeMascot::StopAct() {
   act_front_ = nullptr;
   act_playing_ = false;
   act_run_ = false;
+}
+
+namespace {
+/** Sets an inline length in px, only when it moved (a change re-lays the element out). */
+void SetPx(ui::Element* element, const char* name, const float px) {
+  const ui::Property* now = element->GetLocalProperty(name);
+  if (!now || now->unit != ui::Unit::PX || std::abs(now->Get<float>() - px) > 0.25f) {
+    element->SetProperty(name, std::to_string(px) + "px");
+  }
+}
+/** Sets `auto`, only when it is not already (the stylesheet gives a length). */
+void SetAuto(ui::Element* element, const char* name) {
+  const ui::Property* now = element->GetLocalProperty(name);
+  if (!now || now->ToString() != "auto") {
+    element->SetProperty(name, "auto");
+  }
+}
+} // namespace
+
+void ShellHomeMascot::PlaceScene() {
+  // From the layout (no transforms): the composer (the cap spans it exactly) and where the mascot really stands. The
+  // heap goes under the mascot's middle; the act's stages span the composer column, 230dp over the mascot's top down to
+  // the cap's bottom, with their centre on the mascot's middle (the defaults in components.rcss assume the phone).
+  ui::Element* mascot = logo_ ? logo_->GetElementById(kMascotId) : nullptr;
+  ui::Element* cap = Cap();
+  if (!mascot || !cap || mascot->GetOffsetWidth() <= 0.f || cap->GetOffsetWidth() <= 0.f) {
+    return;
+  }
+  const float dp = logo_->GetContext() ? logo_->GetContext()->GetDensityIndependentPixelRatio() : 1.f;
+  const ui::Vector2f m = mascot->GetAbsoluteOffset(ui::BoxArea::Border);
+  const float mascot_x = m.x + mascot->GetOffsetWidth() / 2.f;
+  const ui::Vector2f c = cap->GetAbsoluteOffset(ui::BoxArea::Border);
+  ui::ElementList heaps;
+  cap->GetElementsByClassName(heaps, "home-xmas-cap-heap");
+  if (!heaps.empty()) {
+    SetPx(heaps[0], "margin-left", 0.f);
+    SetPx(heaps[0], "left", mascot_x - c.x - 45.f * dp);
+  }
+  if (!act_playing_) {
+    return;
+  }
+  const ui::Vector2f l = logo_->GetAbsoluteOffset(ui::BoxArea::Padding);
+  const float top = m.y - 230.f * dp;
+  for (ui::Element* stage : {act_back_, act_front_}) {
+    if (!stage) {
+      continue;
+    }
+    SetAuto(stage, "right");
+    SetAuto(stage, "bottom");
+    SetPx(stage, "left", c.x - l.x);
+    SetPx(stage, "width", cap->GetOffsetWidth());
+    SetPx(stage, "top", top - l.y);
+    SetPx(stage, "height", c.y + cap->GetOffsetHeight() - top);
+    ui::ElementList anchors;
+    stage->GetElementsByClassName(anchors, "xmas-centre");
+    stage->GetElementsByClassName(anchors, "xmas-team");
+    for (ui::Element* anchor : anchors) {
+      SetPx(anchor, "left", mascot_x - c.x);
+    }
+  }
 }
 
 void ShellHomeMascot::SyncActRun(const int64_t now) {
@@ -376,6 +438,9 @@ void ShellHomeMascot::Update(ui::Context* context) {
   if (act_playing_) {
     act_seen_ms_ = now;
     SyncActRun(now);
+  }
+  if (mounted_scene_) {
+    PlaceScene();
   }
   seed_ = seed_ * 1664525u + 1013904223u;
   const uint32_t roll = seed_ >> 8;

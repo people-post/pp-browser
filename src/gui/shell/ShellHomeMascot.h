@@ -126,6 +126,8 @@ private:
   ui::Element* Cap() const;
   /** The cap in the composer's mount while the scene is mounted, out of it otherwise (and again after a remount). */
   void SyncCap();
+  /** Puts the heap under the mascot's middle and, while the act plays, its stages on the composer column (layout). */
+  void PlaceScene();
   void StartAct(int64_t now);
   /** Takes the act's elements and class out (safe when nothing plays). */
   void StopAct();
