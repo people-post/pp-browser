@@ -221,6 +221,12 @@ public:
    *  out of coverage comes back without its network moving. */
   static constexpr std::chrono::milliseconds kGuestSfuSlowRetry{3000};
 
+  /**
+   * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
+   * function the engine gets (`MakeSendFn`) and reads what the channel opened. Never used by the product.
+   */
+  std::shared_ptr<CallHopMediaChannel> MediaChannelForTest() const { return channel_; }
+
 private:
   void ReportSfuAttachFailedToInitiator(const std::string& call_id, const std::string& failed_hop,
                                         const std::string& error);

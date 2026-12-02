@@ -1,0 +1,32 @@
++0 A report changed
++0 A report changed
++0 A report media-attempted
++0 A report media-attempted
++40 A dialed B
++40 A hello call:sim-pair to B direct
++40 A report key-resend-wanted
++60 B connected
++60 B hello-in call:sim-pair from A
++60 B pair live call:sim-pair direct
++80 A pair live call:sim-pair direct
++80 A report changed
++80 A report changed
++80 A report connected
++80 A report connected
++80 A sending
++80 B sending
++5200 A reached B relayed
++5200 A standby call:sim-pair relayed
++6200 A failover call:sim-pair relayed
++6200 A frames B:153
++6200 B failover call:sim-pair relayed
++6200 B frames A:153
++6200 B path changed
++6200 net A-B direct down
++8200 A frames B:49
++8200 B frames A:49
++8200 net A-B direct up
++18200 A frames B:250
++18200 A stopped sending
++18200 B frames A:250
++18200 B stopped sending

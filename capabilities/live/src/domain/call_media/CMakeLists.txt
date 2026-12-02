@@ -20,5 +20,20 @@ pp_browser_add_domain_library(pp_domain_call_media
     pp_amp_link)
 
 if(PP_BROWSER_BUILD_TESTS)
+  # pp_live_testing (live-sessions S2, LS004): the deterministic fake-network simulator live's and calls' tests run the
+  # paths on — a manual clock and queue (LiveSim), links with delay, loss, reorder and roaming (SimNet), a media relay
+  # and its client (SimRelay), the pair transport with the mesh's dial and circuit reach and NAT kinds (SimPair), the
+  # engine port's 40 ms sender (SimEngine). Test binaries only; headless, on what this module links.
+  pp_browser_add_domain_library(pp_live_testing
+    SOURCES
+      testing/LiveSim.cpp
+      testing/SimEngine.cpp
+      testing/SimGolden.cpp
+      testing/SimNet.cpp
+      testing/SimPair.cpp
+      testing/SimRelay.cpp
+      testing/SimTrace.cpp
+    PUBLIC_LIBS
+      pp_domain_call_media)
   add_subdirectory(tests)
 endif()

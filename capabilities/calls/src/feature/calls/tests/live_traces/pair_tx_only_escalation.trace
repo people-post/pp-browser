@@ -1,0 +1,30 @@
++0 A report changed
++0 A report changed
++0 A report media-attempted
++0 A report media-attempted
++40 A dialed B
++40 A hello call:sim-pair to B direct
++40 A report key-resend-wanted
++60 B connected
++60 B hello-in call:sim-pair from A
++60 B pair live call:sim-pair direct
++80 A pair live call:sim-pair direct
++80 A report changed
++80 A report changed
++80 A report connected
++80 A report connected
++80 A sending
++2080 A frames none
++2080 A report progress DegradedTxOnly
++2080 B frames A:50
++2200 A migrate call:sim-pair relayed
++2200 A reached B relayed
++2230 B migrated call:sim-pair relayed
++2230 B path changed
++2260 A migrated call:sim-pair relayed
++2260 A report connected
++2260 B sending
++4260 A frames B:50
++4260 A stopped sending
++4260 B frames A:54
++4260 B stopped sending
