@@ -1,7 +1,5 @@
 #include "lib/delivery/RelayMailboxClient.h"
 
-#include "lib/delivery/HttpRelayTransport.h"
-
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
 #include "foundation/error/AppError.h"
@@ -135,13 +133,6 @@ TEST_F(RelayMailboxClientTest, ARefusalIsReadFromTheAnswerWhicheverBindingCarrie
   ASSERT_FALSE(polled);
   EXPECT_TRUE(IsRelayUserNotRegistered(polled.error()));
   EXPECT_EQ(audience_->refused, std::vector<std::string>{"not_registered"}) << "the audience hears it (MR007)";
-}
-
-TEST(HttpRelayTransportTest, NoRelayAndAnOpWithoutAPathAreRefusedBeforeAnyRequest) {
-  auto none = HttpRelayTransport("").Call(relay_op::kSend, Object{});
-  ASSERT_FALSE(none);
-  EXPECT_EQ(AppError::CategoryOf(none.error()), ErrorCategory::Config);
-  EXPECT_FALSE(HttpRelayTransport("https://relay.example.test").Call("watch", Object{})) << "watch is Amp's only";
 }
 
 } // namespace

@@ -2,7 +2,7 @@
 
 #include "common/directory/RelayGrant.h"
 #include "lib/delivery/RelayClients.h"
-#include "lib/delivery/RelayTransport.h"
+#include "lib/net/RelayTransport.h"
 #include "lib/net/OrgBackendClients.h"
 #include "lib/net/RelayAudience.h"
 
