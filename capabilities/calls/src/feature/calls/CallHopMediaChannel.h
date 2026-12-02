@@ -3,7 +3,7 @@
 #include "feature/calls/CallEngine.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "lib/live/SfuKeyRing.h"
-#include "lib/calls/CallParticipantLiveness.h"
+#include "lib/live/ParticipantLiveness.h"
 #include "common/media_engine/MediaPacket.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 #include "amp/L1/Clock.h"

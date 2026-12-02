@@ -1,6 +1,4 @@
-#include "lib/calls/CallParticipantLiveness.h"
-
-#include "lib/calls/CallSessionLogic.h"
+#include "lib/live/ParticipantLiveness.h"
 
 #include <algorithm>
 #include <limits>
@@ -57,7 +55,7 @@ bool ParticipantLivenessWatch::MayBeQuietTogether(const ParticipantLivenessSampl
     latest = std::max(latest, peer.last_frame_ms);
     ++heard;
   }
-  return heard >= 2 && latest - earliest <= kParticipantsQuietTogetherMs;
+  return heard >= 2 && latest - earliest <= windows_.quiet_together_ms;
 }
 
 ParticipantLivenessStep ParticipantLivenessWatch::Step(const ParticipantLivenessSample& sample) {
@@ -68,11 +66,11 @@ ParticipantLivenessStep ParticipantLivenessWatch::Step(const ParticipantLiveness
   if (sample.peers_known) {
     TakeLeft(sample.peers, step);
   }
-  if (live_since_ms_ > 0 && gap >= kParticipantGoneMs) {
+  if (live_since_ms_ > 0 && gap >= windows_.gone_ms) {
     // We sent nothing for as long as the others wait: they have taken us as gone (and the key moved on).
     Pause(now, sample.our_media_live, step);
     step.away_too_long = true;
-  } else if (!sample.our_media_live || !sample.peers_known || gap > CallSessionLogic::kAppSleptGapMs || gap < 0) {
+  } else if (!sample.our_media_live || !sample.peers_known || gap > windows_.slept_gap_ms || gap < 0) {
     Pause(now, sample.our_media_live && sample.peers_known, step);
   } else {
     StepLive(sample, step);
@@ -118,11 +116,11 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
     const bool heard = peer.last_frame_ms > 0;
     // Never across a pause of ours: the clock counts from our side going live at the earliest.
     const int64_t silent_ms = now - std::max(heard ? peer.last_frame_ms : first, live_since_ms_);
-    if (silent_ms >= (heard ? kParticipantGoneMs : kParticipantNeverHeardGoneMs)) {
+    if (silent_ms >= (heard ? windows_.gone_ms : windows_.never_heard_gone_ms)) {
       step.gone.push_back(peer.identity);
       gone_.insert(peer.identity);
       quiet.push_back(peer.identity);
-    } else if (heard && silent_ms >= kParticipantQuietMs && !may_be_us) {
+    } else if (heard && silent_ms >= windows_.quiet_ms && !may_be_us) {
       quiet.push_back(peer.identity);
     }
   }
@@ -136,13 +134,13 @@ bool ParticipantLivenessWatch::StepCutOff(const ParticipantLivenessSample& sampl
     latest = std::max(latest, peer.last_frame_ms);
   }
   const int64_t opened_since = std::max(latest, live_since_ms_);
-  if (now - opened_since < kParticipantQuietMs) {
+  if (now - opened_since < windows_.quiet_ms) {
     ClearCutOff(); // frames open: we are in the call
     return SetCutOff(false, step);
   }
   // Frames that come and do not open: the others are there, sealing with a key we lack.
   const bool unopened = sample.last_unopened_ms > 0 && sample.last_unopened_ms >= live_since_ms_ &&
-                        now - sample.last_unopened_ms < kParticipantQuietMs;
+                        now - sample.last_unopened_ms < windows_.quiet_ms;
   shut_out_since_ms_ = unopened ? (shut_out_since_ms_ > 0 ? shut_out_since_ms_ : now) : 0;
   const bool shut_out = shut_out_since_ms_ > 0;
   // Two or more stopping at once: our network, far likelier than theirs going in the same moment.
@@ -154,7 +152,8 @@ bool ParticipantLivenessWatch::StepCutOff(const ParticipantLivenessSample& sampl
     return SetCutOff(StepRejoinWait(now, shut_out, step), step);
   }
   // The others take us as gone at their own window (as we would them), and then the key moves on without us.
-  if ((shut_out && now - shut_out_since_ms_ >= kShutOutMs) || (together && now - opened_since >= kParticipantGoneMs)) {
+  if ((shut_out && now - shut_out_since_ms_ >= windows_.shut_out_ms) ||
+      (together && now - opened_since >= windows_.gone_ms)) {
     AskRejoin(now, step);
   }
   return SetCutOff(true, step);
@@ -162,7 +161,7 @@ bool ParticipantLivenessWatch::StepCutOff(const ParticipantLivenessSample& sampl
 
 bool ParticipantLivenessWatch::StepRejoinWait(const int64_t now_ms, const bool shut_out,
                                               ParticipantLivenessStep& step) {
-  if (now_ms - rejoin_asked_ms_ < kRejoinWaitMs) {
+  if (now_ms - rejoin_asked_ms_ < windows_.rejoin_wait_ms) {
     return true;
   }
   if (!shut_out) {
@@ -171,7 +170,7 @@ bool ParticipantLivenessWatch::StepRejoinWait(const int64_t now_ms, const bool s
     rejoin_asked_ms_ = 0;
     return false;
   }
-  if (rejoin_asks_ < kRejoinAsksMax) {
+  if (rejoin_asks_ < windows_.rejoin_asks_max) {
     AskRejoin(now_ms, step); // the others are there (their frames come): ask again
   } else if (!disconnected_said_) {
     disconnected_said_ = true;

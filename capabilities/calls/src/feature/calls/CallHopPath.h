@@ -511,7 +511,7 @@ private:
   void WatchRelayLoss();
   void UnwatchRelayLoss();
 
-  // --- V067: each participant's liveness (the rule: lib/calls CallParticipantLiveness) ---------------
+  // --- V067: each participant's liveness (the windows: lib/calls CallParticipantLiveness; the clocks: lib/live) ---
   /** From the first live attach until the call's media stops, the watch steps every kParticipantLivenessStepMs. */
   void StartLivenessWatch();
   void StopLivenessWatch();
@@ -521,7 +521,7 @@ private:
   bool StepCutOffReports(const ParticipantLivenessStep& step, bool our_media_live);
   /** Our side, and when each joined participant's stream last brought a fresh frame. */
   ParticipantLivenessSample LivenessSample() const;
-  ParticipantLivenessWatch liveness_;
+  ParticipantLivenessWatch liveness_{CallLivenessWindows()};
   bool liveness_watching_ = false;
   /** Bumped at each stop: a tick armed before it is stale. */
   uint64_t liveness_armed_ = 0;
