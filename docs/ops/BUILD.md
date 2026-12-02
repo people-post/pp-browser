@@ -350,3 +350,7 @@ A separate app with fixed fake data (12 contacts, 10 direct chats, 2 groups, 1 A
 - iOS simulator: bundle id `dev.pp-browser.ios.uidemo`, name "PP Demo"; it lives next to the real app with its own data. The fixed unlock PIN is `123456`.
 - Android: `cd android && PP_BROWSER_DEV_TOOLS=1 ./gradlew assembleRelease -PppBrowserUiDemo=true -PppBrowserAbiFilters=arm64-v8a` (application id suffix `.uidemo`; `PP_API_URL_*` are not passed). `assets/demo/` is packed only in this build.
 - The pictures are made by `python3 scripts/ui/gen_demo_images.py` into [`assets/demo/`](../../assets/demo/).
+
+### Holiday mascot date (test builds only)
+
+`-DPP_DEV_MASCOT_DATE=YYYY-MM-DD` bakes in the date the assistant mascot takes its look from, the same as `config.json`'s `dev_mascot_date` ([CONFIGURATION.md](CONFIGURATION.md); the config key still wins when set). It switches that override on by itself, so a test install without `PP_BROWSER_DEV_TOOLS` (the iPhone dev install) can show a holiday look before its day, e.g. `2026-12-21` for Christmas. **Test builds only, never in release builds** (TestFlight, store, packaged release). CMake refuses a value that is not `YYYY-MM-DD`; only the app target is rebuilt when it changes.

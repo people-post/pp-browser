@@ -180,11 +180,15 @@ std::optional<MascotDate> ParseMascotDate(const std::string_view iso) {
   return MascotDate{year, month, day};
 }
 
-std::optional<MascotDate> MascotDateOverride(const std::string_view config_value, const bool dev_build) {
-  if (!dev_build) {
+std::optional<MascotDate> MascotDateOverride(const std::string_view config_value, const bool dev_build,
+                                             const std::string_view build_default) {
+  if (!dev_build && build_default.empty()) {
     return std::nullopt;
   }
-  return ParseMascotDate(config_value);
+  if (std::optional<MascotDate> date = ParseMascotDate(config_value)) {
+    return date;
+  }
+  return ParseMascotDate(build_default);
 }
 
 void SetMascotDateOverride(const std::optional<MascotDate> date) {

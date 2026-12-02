@@ -229,6 +229,13 @@ int64_t MsSinceStartup() {
       .count();
 }
 
+/** CMake PP_DEV_MASCOT_DATE (test builds only, docs/ops/BUILD.md): the mascot's baked-in date override, or empty. */
+#ifdef PP_DEV_MASCOT_DATE
+constexpr const char* kDevMascotDate = PP_DEV_MASCOT_DATE;
+#else
+constexpr const char* kDevMascotDate = "";
+#endif
+
 /** PP_DEBUG_CALL_TAP / PP_DEBUG_MASCOT_ACT (development aids, see CONFIGURATION.md): the delay in ms, or -1 when unset /
  * not a number. */
 int64_t DebugDelayMs(const char* name) {
@@ -3030,8 +3037,9 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
     (void)store_.SaveProfilePrefs(prefs);
   });
   // Developer builds only: config.json's `dev_mascot_date` pretends today is that day for the mascot's look (a holiday
-  // look seen before its day); the others ignore it.
-  SetMascotDateOverride(MascotDateOverride(bootstrap.config.dev_mascot_date, kDevToolsBuild));
+  // look seen before its day); the others ignore it. A test build may bake a date in (CMake PP_DEV_MASCOT_DATE, never
+  // set for release builds); the config key still wins.
+  SetMascotDateOverride(MascotDateOverride(bootstrap.config.dev_mascot_date, kDevToolsBuild, kDevMascotDate));
   // Phone AI dot (DESIGN-pp-ui §8.14): on / look / size follow Me → AI assistant through ConfigApplyBridge; where it rests
   // is written here after a drag. A tap opens the ask-AI panel; it keeps off Me → Account & security.
   shell_->SetAiDot(bootstrap.profile_prefs.ai_dot_shown, bootstrap.profile_prefs.ai_dot_look,

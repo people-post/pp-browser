@@ -156,6 +156,15 @@ if(PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL "")
   add_compile_definitions(PP_BROWSER_DEV_TOOLS=1)
 endif()
 
+# Test builds only: the mascot's look taken from this date (YYYY-MM-DD), baked in, as config.json's dev_mascot_date
+# does (the key still wins); it enables that override by itself, for test installs without PP_BROWSER_DEV_TOOLS. Never
+# set for release, TestFlight or store builds. Only the app target sees it (src/app/CMakeLists.txt).
+set(PP_DEV_MASCOT_DATE "" CACHE STRING "Test builds only: the date (YYYY-MM-DD) the mascot's look is taken from")
+if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL ""
+   AND NOT PP_DEV_MASCOT_DATE MATCHES "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$")
+  message(FATAL_ERROR "PP_DEV_MASCOT_DATE must be YYYY-MM-DD (got '${PP_DEV_MASCOT_DATE}')")
+endif()
+
 include(UiDemo) # after PP_BROWSER_DEV_TOOLS and the PP_API_URL_* settings it checks
 
 add_subdirectory(src)

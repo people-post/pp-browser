@@ -145,6 +145,17 @@ TEST(MascotLookTest, TheConfigDateOverrideIsReadOnlyInDeveloperBuilds) {
   SetMascotDateOverride(std::nullopt);
 }
 
+TEST(MascotLookTest, ABakedInTestDateEnablesTheOverrideAndTheConfigKeyStillWins) {
+  // CMake PP_DEV_MASCOT_DATE: a test build without the developer pages still gets the override.
+  ASSERT_TRUE(MascotDateOverride("", false, "2026-12-21").has_value());
+  EXPECT_EQ(MascotDateOverride("", false, "2026-12-21")->day, 21);
+  ASSERT_TRUE(MascotDateOverride("2026-12-24", false, "2026-12-21").has_value());
+  EXPECT_EQ(MascotDateOverride("2026-12-24", false, "2026-12-21")->day, 24) << "the config key wins";
+  EXPECT_EQ(MascotDateOverride("soon", true, "2026-12-21")->day, 21) << "a bad key falls back to the baked-in date";
+  EXPECT_FALSE(MascotDateOverride("2026-12-24", false, "").has_value()) << "nothing baked in: a release build";
+  EXPECT_FALSE(MascotDateOverride("", true, "").has_value());
+}
+
 TEST(HomeMascotModelTest, ItIsStillUntilTappedThenPokesAndPlaysOneRandomActionAndStops) {
   HomeMascotModel model;
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
