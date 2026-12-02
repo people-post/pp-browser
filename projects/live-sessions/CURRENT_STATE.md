@@ -48,7 +48,7 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    (it used to be every 500 ms forever, and an outage of every hop ended the show at once); the viewer recovers the
    same way and stops after 30 s without media ("stream interrupted"). Both broadcast traces changed with it;
    `BroadcastRecoveryTest` pins the rule on the simulator.
-5. **Next:** S3 on `refactor/live-s3` ([PHASES § S3](PHASES.md#s3--legs-and-the-data-plane-in-live)): `feature/live` in the gates, the neutral engine port with `LiveEngineHandle`, `LiveSession`, `LiveFrameChannel` (done), then `LiveRelaySeat` and `LivePairLeg`, `LiveDevice` — every refactor with S2's traces and pins unchanged (a behaviour change only in its own `fix` / `feat` commit, its trace diffs explained).
+5. **Next:** S3 on `refactor/live-s3` ([PHASES § S3](PHASES.md#s3--legs-and-the-data-plane-in-live)): `feature/live` in the gates, the neutral engine port with `LiveEngineHandle`, `LiveSession`, `LiveFrameChannel`, `LiveRelaySeat` (done), then `LivePairLeg`, `LiveDevice` — every refactor with S2's traces and pins unchanged (a behaviour change only in its own `fix` / `feat` commit, its trace diffs explained).
 
 ## Waiting on
 

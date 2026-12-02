@@ -95,6 +95,12 @@ mesh::MediaRelayRoe<mesh::MediaRelayAttachResult> SimRelay::OnAttach(SimRelayCli
   return result;
 }
 
+bool SimRelay::Subscribed(const std::string& client_peer_id, const uint32_t stream_id,
+                          const uint16_t channel_id) const {
+  const auto it = seats_.find(client_peer_id);
+  return it != seats_.end() && it->second.subscriptions.contains({stream_id, channel_id});
+}
+
 void SimRelay::OnSubscribe(const std::string& from, uint32_t stream_id, uint16_t channel_id, bool subscribe) {
   auto it = seats_.find(from);
   if (it == seats_.end()) {

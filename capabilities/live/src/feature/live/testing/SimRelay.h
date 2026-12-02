@@ -65,6 +65,8 @@ public:
   // --- What it holds --------------------------------------------------------------------------------
   /** Seated client PeerIds in `session_id`, in seat order. */
   std::vector<std::string> SeatsOf(const std::string& session_id) const;
+  /** `client_peer_id`'s seat takes `stream_id`'s `channel_id` (it subscribed to it). */
+  bool Subscribed(const std::string& client_peer_id, uint32_t stream_id, uint16_t channel_id) const;
   uint64_t FramesForwarded() const { return forwarded_; }
   /** Frames that reached it from a client without a seat, or for a stream nobody wanted. */
   uint64_t FramesDropped() const { return dropped_; }

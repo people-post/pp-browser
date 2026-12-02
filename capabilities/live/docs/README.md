@@ -108,6 +108,16 @@ out, and a closed port takes nothing (rule 4); no key, no frame (rule 5). What t
 fresh frame, the frames no key opened — is counted in the channel for the owner. Its tests (`live_frame_channel_test`,
 headless) carry the hop's sealed-frame pin and a race of both data threads against the owner's changes.
 
+A session's seat on a media relay is `LiveRelaySeat`: the mechanism of taking and keeping it — the seat request in a
+role (`Request`: `MakeLiveRelaySeatRequest` made the mesh's at one hop), the attach through the mesh's
+`AttachToMediaRelayAsync`, the relay client's frame reader, the subscriptions to the others' streams, and the watch for
+the client's transport loss (a stale watch's loss is dropped). Passive: the relay's answers come back as its events
+(`LiveRelaySeatEvent`) through its owner's outbox and the owner hands each back to it; an attach's completion is a
+callback run only then, on the owner. Which relay, when to attach, move or reattach, the reattach loop and its backoff
+(S4's path manager), the quote's payment gate (S4, `ILivePolicy::AcceptQuote`) and the announce to the others (S5, the
+products' signals) stay with its owner — today calls' group path. Its tests (`live_relay_seat_test`) run it on the
+simulator's relay.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

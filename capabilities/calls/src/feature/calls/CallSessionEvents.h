@@ -1,5 +1,6 @@
 #pragma once
 
+#include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/calls/CallTypes.h"
@@ -118,20 +119,11 @@ struct GuestReattachRetry {
 struct Continue {
   uint64_t id = 0;
 };
-/** The media relay answered an attach (from its I/O thread); `id` names the attach awaiting it. */
-struct RelayAttached {
-  uint64_t id = 0;
-  bool ok = false;
-  int64_t a_up_bps = 0;
-  std::string error;
-};
-
 } // namespace hop_migrate_event
 
-using HopMigrateEvent =
-    std::variant<hop_migrate_event::RefanOutPickedHop, hop_migrate_event::ReleaseDirectAfterAttach,
-                 hop_migrate_event::ReleaseDirectWhenHopHeard, hop_migrate_event::GuestReattachRetry,
-                 hop_migrate_event::Continue, hop_migrate_event::RelayAttached>;
+using HopMigrateEvent = std::variant<hop_migrate_event::RefanOutPickedHop, hop_migrate_event::ReleaseDirectAfterAttach,
+                                     hop_migrate_event::ReleaseDirectWhenHopHeard,
+                                     hop_migrate_event::GuestReattachRetry, hop_migrate_event::Continue>;
 
 /** V050 hop planning's own events. */
 namespace planning_event {
@@ -152,10 +144,6 @@ using PlanningEvent = std::variant<planning_event::ProbeAnswered>;
 /** The topology controller's own events. */
 namespace hop_path_event {
 
-/** The media relay client's transport died (from the relay's thread); `watch` names that relay watch. */
-struct RelayTransportLost {
-  uint64_t watch = 0;
-};
 /** The attach-wait deadline armed as `armed` came. */
 struct AttachWaitDeadline {
   std::string call_id;
@@ -185,9 +173,10 @@ struct LivenessTick {
 
 } // namespace hop_path_event
 
-using HopPathEvent = std::variant<hop_path_event::RelayTransportLost, hop_path_event::AttachWaitDeadline,
-                                  hop_path_event::ReannouncePublisher, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
+/** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
+using HopPathEvent =
+    std::variant<LiveRelaySeatEvent, hop_path_event::AttachWaitDeadline, hop_path_event::ReannouncePublisher,
+                 hop_path_event::RefuseGuest, hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */

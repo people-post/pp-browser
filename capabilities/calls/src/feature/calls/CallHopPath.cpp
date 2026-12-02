@@ -74,8 +74,8 @@ CallHopPath::~CallHopPath() {
 
 void CallHopPath::OnRelayDepsChanged() {
   channel_->SetSendPort(hops_.RelayPort()); // the old client's port closed with the swap: frames go to the new one
-  UnwatchRelayLoss();                       // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
-  WatchRelayLoss();
+  relay_seat_.UnwatchLoss();                // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
+  relay_seat_.WatchLoss();
   // The deps changed under a live hop call (a mesh stop and start): the old client's session went while we were not
   // watching, so its loss never reached us. A client with no session now is a lost session: reattach as for one (the
   // same attempts, backoff and give-up). A client still attached (the same client, its session kept) is left alone.
@@ -85,31 +85,7 @@ void CallHopPath::OnRelayDepsChanged() {
 }
 
 void CallHopPath::UnwatchRelay() {
-  UnwatchRelayLoss();
-}
-
-void CallHopPath::WatchRelayLoss() {
-  if (!relay_deps_.relay) {
-    return;
-  }
-  relay_loss_observer_ = relay_deps_.relay->AddClientTransportLostObserver(
-      [outbox = outbox_, watch = ++relay_watch_](mesh::MediaRelayClientLoss loss) {
-        // Only a dead transport means reattach: our own hop migrations and leaves replace / detach
-        // the session too. (Another feature taking the client is the call + broadcast case — see
-        // media-client-layers PHASES "Allow call + broadcast at once".)
-        if (loss != mesh::MediaRelayClientLoss::TransportLost) {
-          return;
-        }
-        outbox.Emit(hop_path_event::RelayTransportLost{watch}); // edge: the relay's thread only reports
-      });
-}
-
-void CallHopPath::UnwatchRelayLoss() {
-  if (relay_deps_.relay && relay_loss_observer_ != 0) {
-    relay_deps_.relay->RemoveClientTransportLostObserver(relay_loss_observer_);
-  }
-  relay_loss_observer_ = 0;
-  ++relay_watch_; // a loss the old relay reported is stale
+  relay_seat_.UnwatchLoss();
 }
 
 void CallHopPath::SetMediaKeyStore(ICallMediaKeyStore* keys) {
@@ -287,7 +263,7 @@ void CallHopPath::OnMediaStopped(const std::string& call_id) {
     seat_ports->cancel_attach_for_call(call_id);
   }
   if (sfu_.attached && relay_deps_.relay) {
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
   }
   sfu_.SetAttached(false);
   ReleaseMigrateFlight();
@@ -702,8 +678,7 @@ void CallHopPath::SubscribePublisherStream(uint32_t stream_id) {
     return;
   }
   // Calls send one video level (the default): audio + that video channel.
-  (void)relay_deps_.relay->Subscribe(stream_id, mesh::kMediaChannelAudio);
-  (void)relay_deps_.relay->Subscribe(stream_id, mesh::VideoChannel(mesh::kDefaultVideoLevel));
+  relay_seat_.Subscribe(stream_id, mesh::VideoChannel(mesh::kDefaultVideoLevel));
   MaybeRequestPublisherKeyframe(stream_id);
 }
 
@@ -1240,7 +1215,7 @@ bool CallHopPath::LeaveHopForOwnerMove(const std::string& call_id, const CallSfu
   log().info << "OnInboundSfuAttach owner moved the group " << flight_.attached_hop_peer_id << " → "
              << attach.hop_peer_id << " call_id=" << call_id;
   if (relay_deps_.relay) {
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
   }
   sfu_.SetAttached(false);
   flight_.attached_hop_peer_id.clear();
@@ -1546,10 +1521,9 @@ bool CallHopPath::ForThisCall(const std::string& call_id, const char* what) cons
 
 void CallHopPath::SetOutbox(OwnerOutbox<HopPathEvent> outbox) {
   outbox_ = std::move(outbox);
-  if (relay_loss_observer_ != 0) {
-    UnwatchRelayLoss(); // its observer holds the outbox it was given: watch again with this one
-    WatchRelayLoss();
-  }
+  // A watch running is taken again with this outbox (its observer holds the one it was given).
+  relay_seat_.SetOutbox(
+      outbox_.For<LiveRelaySeatEvent>([](LiveRelaySeatEvent event) { return HopPathEvent{std::move(event)}; }));
   migrate_outbox_ = outbox_.For<HopMigrateEvent>([](HopMigrateEvent event) { return HopPathEvent{std::move(event)}; });
 }
 
@@ -1557,10 +1531,8 @@ void CallHopPath::Handle(HopPathEvent& event) {
   std::visit(
       [this](auto& e) {
         using E = std::decay_t<decltype(e)>;
-        if constexpr (std::is_same_v<E, hop_path_event::RelayTransportLost>) {
-          if (e.watch == relay_watch_) {
-            OnGuestSfuTransportLost();
-          }
+        if constexpr (std::is_same_v<E, LiveRelaySeatEvent>) {
+          HandleSeatEvent(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::AttachWaitDeadline>) {
           if (e.armed == attach_wait_.armed) {
             attach_wait_.timer_id = 0;
@@ -2000,7 +1972,7 @@ bool CallHopPath::SettleRepickOnCurrentHop(HopPick& pick, const std::string& pre
              << " leaving_prefer_local=" << (in.local_hop_attached ? 1 : 0);
   reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.switching_media_path")});
   reports_.Emit(hop_report::Changed{call_id_});
-  relay_deps_.relay->Detach();
+  relay_seat_.Detach();
   sfu_.SetAttached(false);
   flight_.attached_hop_peer_id.clear();
   flight_.attaching_hop_peer_id.clear();
@@ -2168,10 +2140,6 @@ void CallHopPath::FanOutPickedHop(const std::string& call_id, const CallSfuAttac
                         hop_migrate_event::RefanOutPickedHop{call_id, *encoded, local_identity, attach.hop_peer_id});
 }
 
-mesh::MediaRelayAttachPorts CallHopPath::RelayAttachPorts() const {
-  return relay_deps_.AttachPorts();
-}
-
 mesh::MediaRelayAttachRequest CallHopPath::MakeRelayAttachRequest(const std::string& call_id,
                                                                   const CallSfuAttachDetail& attach) const {
   auto joined = sessions_.CountJoined(call_id);
@@ -2185,9 +2153,8 @@ mesh::MediaRelayAttachRequest CallHopPath::MakeRelayAttachRequest(const std::str
   // Everyone in a group call publishes and subscribes: up its own media, down everyone else's.
   const int64_t up_bps = CallMediaAdaptation::QuoteWantUpBps(video_allowed);
   const int64_t down_bps = up_bps * std::max(1, participants - 1);
-  return ToMediaRelayAttachRequest(
-      MakeLiveRelaySeatRequest(LiveRole::PublisherAndSubscriber, call_id, participants, up_bps, down_bps),
-      attach.hop_peer_id, attach.hop_multiaddr);
+  return LiveRelaySeat::Request(LiveRole::PublisherAndSubscriber, call_id, participants, up_bps, down_bps,
+                                attach.hop_peer_id, attach.hop_multiaddr);
 }
 
 std::function<Roe<void>(const mesh::MediaRelayQuote&)> CallHopPath::RelayQuotePricingGate() {
@@ -2402,11 +2369,7 @@ void CallHopPath::AttachThroughRelay(HopAttach at, std::function<void(Roe<void>)
   mesh::MediaRelayAttachHooks hooks;
   hooks.accept_quote = RelayQuotePricingGate();
   hooks.on_frame = MakeHopFrameSink(at);
-  const mesh::MediaRelayAttachRequest request = MakeRelayAttachRequest(at.call_id, at.attach);
-  // The commit (StartDuplex, adaptation, seat, planner) is owner state: the relay's answer — success
-  // or failure — comes back as an event, never run on its I/O thread.
-  const uint64_t id = StoreAttach(std::move(at), std::move(on_done), /*guest=*/false);
-  mesh::AttachToMediaRelayAsync(RelayAttachPorts(), request, std::move(hooks), RelayAttachReporter(id));
+  AttachThroughSeat(std::move(at), std::move(hooks), std::move(on_done), /*guest=*/false);
 }
 
 // --- attach (completion, UI) ----------------------------------------------------------------------
@@ -2485,7 +2448,7 @@ void CallHopPath::ApplyQuoteAdaptation(int64_t a_up_bps) {
 }
 
 Roe<void> CallHopPath::AbortHopAttach() {
-  relay_deps_.relay->Detach();
+  relay_seat_.Detach();
   return Error("attach aborted");
 }
 
@@ -2495,7 +2458,7 @@ Roe<void> CallHopPath::CheckHopAttachStillWanted(const HopAttach& at) {
   const std::string& call_id = at.call_id;
   if (seat_ports->IsBound() && !seat_ports->allows_path_op(seat_ports->acquire(call_id))) {
     log().info << "AttachLocalToSfu aborted (seat token rejected) call_id=" << call_id;
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
     return Error("media seat token rejected for hop path");
   }
   // V048: hop arming is authority — never StartDuplex when Direct*; cancel gen must still match
@@ -2533,19 +2496,19 @@ bool CallHopPath::OwnsHopAttachFlight(const HopAttach& at) const {
 Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
   const std::string& call_id = at.call_id;
   if (!at.self_hop) {
-    relay_deps_.relay->StartClientFrameReader();
+    relay_seat_.StartReading();
     log().info << "AttachLocalToSfu StartClientFrameReader call_id=" << call_id;
   }
   log().info << "AttachLocalToSfu StartDuplex call_id=" << call_id << " pub_stream=" << channel_->LocalStreamId();
   CallMedia* call_media = host_.call_media ? host_.call_media(call_id) : nullptr;
   if (!call_media) {
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
     return Error("no live call for media " + call_id);
   }
   // Takes the seat's hold for this call, starts (or send-swaps) the engine, marks the seat on Hop.
   if (auto started = call_media->StartEngine(CallMediaPath::Hop, channel_->MakeSendFn()); !started) {
     log().info << "AttachLocalToSfu aborted at StartDuplex (" << started.error().message << ") call_id=" << call_id;
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
     sfu_.SetAttached(false);
     return started.error();
   }
@@ -2553,7 +2516,7 @@ Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
     log().info << "AttachLocalToSfu aborted after StartDuplex (call inactive) call_id=" << call_id
                << " gen_want=" << at.gen_at_start
                << " gen_have=" << flight_.migrate_generation.load(std::memory_order_acquire);
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
     call_media->StopEngine("hop attach aborted: call inactive");
     sfu_.SetAttached(false);
     return Error("attach aborted");
@@ -2610,8 +2573,6 @@ void CallHopPath::HandleMigrateEvent(HopMigrateEvent& event) {
           OnGuestReattachRetry(e);
         } else if constexpr (std::is_same_v<E, hop_migrate_event::Continue>) {
           steps_.Run(e.id);
-        } else if constexpr (std::is_same_v<E, hop_migrate_event::RelayAttached>) {
-          OnRelayAttached(e);
         } else {
           static_assert(!sizeof(E), "handle every HopMigrateEvent");
         }
@@ -2619,42 +2580,39 @@ void CallHopPath::HandleMigrateEvent(HopMigrateEvent& event) {
       event);
 }
 
-uint64_t CallHopPath::StoreAttach(HopAttach at, std::function<void(Roe<void>)> on_done, const bool guest) {
-  const uint64_t id = ++next_attach_;
-  attaches_.emplace(id, PendingAttach{std::make_shared<HopAttach>(std::move(at)), std::move(on_done), guest});
-  return id;
+void CallHopPath::AttachThroughSeat(HopAttach at, mesh::MediaRelayAttachHooks hooks,
+                                    std::function<void(Roe<void>)> on_done, const bool guest) {
+  const mesh::MediaRelayAttachRequest request = MakeRelayAttachRequest(at.call_id, at.attach);
+  // The commit (StartDuplex, adaptation, seat, planner) is owner state: the relay's answer — success or failure — comes
+  // back as the seat's event, never run on its I/O thread.
+  relay_seat_.Attach(request, std::move(hooks),
+                     [this, pending = std::make_shared<HopAttach>(std::move(at)), on_done = std::move(on_done),
+                      guest](const live_seat_event::Attached& answer) {
+                       if (!answer.ok) {
+                         on_done(Error(answer.error));
+                         return;
+                       }
+                       // Calls owner: the commit runs StartDuplex / adaptation and moves seat and planner state.
+                       on_done(guest ? CompleteGuestReattach(*pending, answer.a_up_bps)
+                                     : CompleteHopAttach(*pending, answer.a_up_bps));
+                     });
 }
 
-std::function<void(mesh::MediaRelayRoe<mesh::MediaRelayAttached>)> CallHopPath::RelayAttachReporter(
-    const uint64_t id) const {
-  // Edge: the relay answers on its I/O thread — it only reports.
-  return [outbox = migrate_outbox_, id](mesh::MediaRelayRoe<mesh::MediaRelayAttached> attached) {
-    hop_migrate_event::RelayAttached answer;
-    answer.id = id;
-    answer.ok = static_cast<bool>(attached);
-    if (attached) {
-      answer.a_up_bps = attached->a_up_bps;
-    } else {
-      answer.error = attached.error().message;
-    }
-    outbox.Emit(std::move(answer));
-  };
-}
-
-void CallHopPath::OnRelayAttached(const hop_migrate_event::RelayAttached& answer) {
-  auto it = attaches_.find(answer.id);
-  if (it == attaches_.end()) {
-    return;
-  }
-  PendingAttach pending = std::move(it->second);
-  attaches_.erase(it);
-  if (!answer.ok) {
-    pending.on_done(Error(answer.error));
-    return;
-  }
-  // Calls owner: the commit runs StartDuplex / adaptation and moves seat and planner state (CALLS.md).
-  pending.on_done(pending.guest ? CompleteGuestReattach(*pending.at, answer.a_up_bps)
-                                : CompleteHopAttach(*pending.at, answer.a_up_bps));
+void CallHopPath::HandleSeatEvent(LiveRelaySeatEvent& event) {
+  std::visit(
+      [this](auto& e) {
+        using E = std::decay_t<decltype(e)>;
+        if constexpr (std::is_same_v<E, live_seat_event::Attached>) {
+          relay_seat_.OnAttached(e);
+        } else if constexpr (std::is_same_v<E, live_seat_event::TransportLost>) {
+          if (relay_seat_.IsCurrent(e)) {
+            OnGuestSfuTransportLost();
+          }
+        } else {
+          static_assert(!sizeof(E), "handle every LiveRelaySeatEvent");
+        }
+      },
+      event);
 }
 
 void CallHopPath::RefanOutPickedHop(const hop_migrate_event::RefanOutPickedHop& again) {
@@ -2886,21 +2844,19 @@ void CallHopPath::StartGuestReattach(const std::string& call_id, const CallSfuAt
   hooks.accept_quote = RelayQuotePricingGate();
   hooks.still_wanted = [this, gen = at.gen_at_start]() { return IsMigrateGenerationCurrent(gen); };
   hooks.on_frame = MakeHopFrameSink(at);
-  const mesh::MediaRelayAttachRequest request = MakeRelayAttachRequest(call_id, at.attach);
-  const uint64_t id = StoreAttach(std::move(at), std::move(on_done), /*guest=*/true);
-  mesh::AttachToMediaRelayAsync(RelayAttachPorts(), request, std::move(hooks), RelayAttachReporter(id));
+  AttachThroughSeat(std::move(at), std::move(hooks), std::move(on_done), /*guest=*/true);
 }
 
 Roe<void> CallHopPath::CompleteGuestReattach(const HopAttach& at, int64_t a_up_bps) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   if (!IsMigrateGenerationCurrent(at.gen_at_start)) {
-    relay_deps_.relay->Detach();
+    relay_seat_.Detach();
     return Error("reattach aborted");
   }
   if (channel_->LocalStreamId() == 0) {
     channel_->SetLocalStreamId(PublisherStreamIdForLocal());
   }
-  relay_deps_.relay->StartClientFrameReader();
+  relay_seat_.StartReading();
   sfu_.last_quote_a_up_bps = a_up_bps;
   guest_.active_attach = at.attach;
   guest_.active = true;

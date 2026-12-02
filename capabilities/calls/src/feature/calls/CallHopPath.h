@@ -436,9 +436,14 @@ private:
   void MarkHopAttachLive(const HopAttach& at, bool fresh_start);
   void ReleaseDirectAfterHopAttach(const HopAttach& at);
   void RefanOutPickedHop(const hop_migrate_event::RefanOutPickedHop& again);
-  uint64_t StoreAttach(HopAttach at, std::function<void(Roe<void>)> on_done, bool guest);
-  std::function<void(mesh::MediaRelayRoe<mesh::MediaRelayAttached>)> RelayAttachReporter(uint64_t id) const;
-  void OnRelayAttached(const hop_migrate_event::RelayAttached& answer);
+  /**
+   * Attach `at` through the relay seat; the answer (on the owner) commits it — `CompleteGuestReattach` for a guest's
+   * reattach, else `CompleteHopAttach` — or fails `on_done`.
+   */
+  void AttachThroughSeat(HopAttach at, mesh::MediaRelayAttachHooks hooks, std::function<void(Roe<void>)> on_done,
+                         bool guest);
+  /** The relay seat's events, back from the queue: an attach's answer to it, a current transport loss to recovery. */
+  void HandleSeatEvent(LiveRelaySeatEvent& event);
   void ReleaseDirectWhenHopHeard(const hop_migrate_event::ReleaseDirectWhenHopHeard& wait);
   void ReleaseDirectSettled(const hop_migrate_event::ReleaseDirectAfterAttach& release);
   void ReleaseDirectFor(const std::string& call_id);
@@ -446,8 +451,6 @@ private:
   void StartGuestReattach(const std::string& call_id, const CallSfuAttachDetail& attach_in,
                           std::function<void(Roe<void>)> on_done);
   Roe<void> CompleteGuestReattach(const HopAttach& at, int64_t a_up_bps);
-  /** media_relay attach mechanism (pp-cpp-mesh MediaRelayAttach) over this workflow's relay deps. */
-  mesh::MediaRelayAttachPorts RelayAttachPorts() const;
   /** Call policy for a relay attach: session id / auth = call id; quote sized by roster + video. */
   mesh::MediaRelayAttachRequest MakeRelayAttachRequest(const std::string& call_id,
                                                        const CallSfuAttachDetail& attach) const;
@@ -455,14 +458,6 @@ private:
 
   /** The move-to-hop / attach flows' follow-ups (their events; steps share `steps_`). */
   OwnerOutbox<HopMigrateEvent> migrate_outbox_;
-  /** Relay attaches waiting for the relay's answer. */
-  struct PendingAttach {
-    std::shared_ptr<HopAttach> at; // HopAttach is private to the .cpp
-    std::function<void(Roe<void>)> on_done;
-    bool guest = false;
-  };
-  std::unordered_map<uint64_t, PendingAttach> attaches_;
-  uint64_t next_attach_ = 0;
 
   /** `call_id` is this path's call; else logs `what` and says no (a mis-routed call). */
   bool ForThisCall(const std::string& call_id, const char* what) const;
@@ -486,15 +481,15 @@ private:
   CallHopPlanning& planning_;
   /** The path's clock (monotonic ms; any thread may read it). */
   const pp::adp::Clock& clock_;
-  // Relay session-end observer on relay_deps_.relay; the token drops notices queued before an
-  // unwatch or our destruction.
-  /** Names the current relay watch: a loss reported by an earlier one is stale. */
-  uint64_t relay_watch_ = 0;
+  /**
+   * The call's seat on its hop (live-sessions S3: live's LiveRelaySeat): the attach, the frame reader, the
+   * subscriptions and the transport-loss watch, on the device's relay client (read each time from the deps).
+   */
+  LiveRelaySeat relay_seat_{[this]() { return relay_deps_.AttachPorts(); }};
   OwnerOutbox<HopPathEvent> outbox_;
   OwnerOutbox<HopReport> reports_;
   /** Finish steps waiting for their Continue event. */
   OwnerSteps steps_;
-  uint64_t relay_loss_observer_ = 0;
 
   /** Coordinator timers (attach-wait deadline, publisher re-announce) drop once we are gone. */
   /**
@@ -509,9 +504,6 @@ private:
   std::map<std::string, std::string> hop_hint_repicked_;
   /** V050: a joined remote this device invited whose CallAccept has not arrived yet. */
   bool AwaitsOwnInviteeAccept(const std::string& call_id, const std::string& local_identity) const;
-
-  void WatchRelayLoss();
-  void UnwatchRelayLoss();
 
   // --- V067: each participant's liveness (the windows: lib/calls CallParticipantLiveness; the clocks: lib/live) ---
   /** From the first live attach until the call's media stops, the watch steps every kParticipantLivenessStepMs. */
