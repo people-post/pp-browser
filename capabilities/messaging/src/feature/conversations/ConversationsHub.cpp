@@ -33,7 +33,7 @@
 #include "feature/account/ContactCardExchange.h"
 #include "feature/account/ContactRefreshWorkflow.h"
 #include "lib/delivery/PeerRequestAuth.h"
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "lib/people/PeerCards.h"
 
 #include "feature/delivery/PushDeviceCoordinator.h"

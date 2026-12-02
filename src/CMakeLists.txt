@@ -25,6 +25,7 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/broadcast ${CMAKE_BINARY_DIR}/
 add_subdirectory(${PP_CPP_CORE_DIR}/capabilities/node ${CMAKE_BINARY_DIR}/capabilities/node)
 # pp-node's add-on and ledger capabilities (cmake/PpNode.cmake), for the node built here.
 add_subdirectory(${PP_NODE_DIR}/capabilities/relay ${CMAKE_BINARY_DIR}/capabilities/relay)
+add_subdirectory(${PP_NODE_DIR}/capabilities/mailbox ${CMAKE_BINARY_DIR}/capabilities/mailbox)
 add_subdirectory(${PP_NODE_DIR}/capabilities/ledger ${CMAKE_BINARY_DIR}/capabilities/ledger)
 add_subdirectory(lib)
 

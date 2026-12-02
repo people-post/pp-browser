@@ -1,5 +1,5 @@
 #include "lib/delivery/HttpRelayClient.h"
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "foundation/tls/RelayClientHeader.h"
 
 #include "common/Diag.h"

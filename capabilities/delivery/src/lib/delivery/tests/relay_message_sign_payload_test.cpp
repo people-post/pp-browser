@@ -1,4 +1,4 @@
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "lib/delivery/RelayMessageSignPayload.h"
 #include "foundation/crypto/CryptoUtil.h"
 #include "foundation/crypto/MlDsa.h"

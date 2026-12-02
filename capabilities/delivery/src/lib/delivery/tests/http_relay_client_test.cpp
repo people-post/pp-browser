@@ -8,7 +8,7 @@
 #include "lib/net/testing/FakeRelaySigner.h"
 #include "foundation/error/AppError.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "lib/delivery/RelayMessageSignPayload.h"
 
 #include <gtest/gtest.h>

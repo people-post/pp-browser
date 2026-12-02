@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Module.h"
-#include "common/chat/RelayGrant.h"
+#include "common/directory/RelayGrant.h"
 #include "common/chat/SystemControl.h"
 #include "lib/delivery/HttpRelayClient.h"
 #include "lib/delivery/IRelayGrantStore.h"

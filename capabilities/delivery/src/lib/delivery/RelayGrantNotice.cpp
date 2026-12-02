@@ -2,7 +2,7 @@
 
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "foundation/error/AppError.h"
 
 namespace pbr {
