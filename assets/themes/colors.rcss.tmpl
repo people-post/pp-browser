@@ -3737,6 +3737,11 @@ input.checkbox:checked {
   decorator: linear-gradient(to bottom, {{x-dock-fade}}, {{x-bar}});
 }
 
+/* The Christmas look's soft glow behind the AI Home mascot (components.rcss .home-xmas-glow; mockup-v14.html's halo). */
+.home-xmas-glow {
+  decorator: radial-gradient(circle, {{x-xmas-glow}} 0%, {{x-xmas-glow-mid}} 42%, {{x-xmas-glow-edge}} 70%);
+}
+
 .shell-bottom-chrome--home,
 .shell-bottom-chrome--home.shell-bottom-chrome--frost {
   background-color: {{x-bar}};

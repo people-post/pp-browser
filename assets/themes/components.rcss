@@ -3682,6 +3682,37 @@ select selectbox option {
   display: block;
 }
 
+/* The Christmas look `h` (DEV/PLAN-mascot-look-packs.md P0, the mockup pp-marketing app-animation/2026-12-christmas
+   mockup-v14.html): look B's artwork with a Santa hat (h-hat.svg, on the front bubble), chosen only by the date table
+   (MascotLook.h HolidayLooks). Its only motions are the mockup's still-scene ones: a double blink and a little wiggle
+   with a hop (its `wait` keyframes); the floating dot plays them as its Blink and Sway (AiDotModel, the same lengths),
+   the AI Home's mascot loops them while the Home is on screen (ShellHomeMascot, home-mascot--live below). */
+@keyframes ai-dot-blink-h {
+  0% { transform: scaleY(1); }
+  20% { transform: scaleY(0.08); }
+  40% { transform: scaleY(1); }
+  60% { transform: scaleY(0.08); }
+  80% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes ai-dot-wiggle-h {
+  0% { transform: translateY(0%) rotate(0deg); }
+  25% { transform: translateY(0%) rotate(-7deg); }
+  50% { transform: translateY(0%) rotate(6deg); }
+  75% { transform: translateY(-6%) rotate(-2deg); }
+  100% { transform: translateY(0%) rotate(0deg); }
+}
+
+.ai-dot--look-h.ai-dot--blink .ai-dot-eyes-front,
+.ai-dot--look-h.ai-dot--blink .ai-dot-eyes-back {
+  animation: 0.65s linear ai-dot-blink-h;
+}
+
+.ai-dot--look-h.ai-dot--sway .ai-dot-figure {
+  animation: 1.56s sine-in-out ai-dot-wiggle-h;
+}
+
 .shell-banner {
   display: flex;
   flex-direction: row;
@@ -15941,6 +15972,194 @@ textarea:composing ~ .prompt-composer-label,
   .shell-layer-compact .home-landing--minimal .home-landing-inner {
     padding-bottom: 24dp;
   }
+}
+
+/* The Christmas scene on the AI Home (look `h`, DEV/PLAN-mascot-look-packs.md P0; mockup-v14.html's still scene):
+   ShellHomeMascot puts it into #home-logo, around the mascot, only while the Home is the page on screen with nothing over
+   it and the app in front (home-logo--xmas); anywhere else the elements are gone, not hidden (data-if only hides), so
+   nothing animates and nothing asks for frames. Behind the mascot a soft pale-blue glow (a radial-gradient decorator,
+   colors.rcss.tmpl); in front of it a ring of nine falling flakes (the mockup clips them to a faded circle with
+   mask-image, which RmlUi has not: here each flake falls only along its own chord of that circle and fades in and out);
+   on the composer's top edge a snow cap with small drips (h-snowcap.svg), the mascot standing on its middle. The mascot
+   blinks twice every 4.8 s and wiggles with a hop every 9 s, the mockup's endless loops (home-mascot--live). The logo box
+   lets the scene spill over it (the glow and the flakes above, the cap down over the composer's edge). Sizes in dp, the
+   glow and the snow centred 38dp over the mascot's middle; all of it is narrower than the composer column. */
+/* (Selectors one class stronger than the phone's and the desktop's logo rules they override.) */
+.home-landing--minimal .home-logo.home-logo--mascot.home-logo--xmas {
+  position: relative;
+  overflow: visible;
+}
+
+.home-landing--minimal .home-logo--mascot.home-logo--xmas .home-mascot.ai-dot.ai-dot--look-h {
+  margin-top: 28dp;
+}
+
+.home-xmas-glow {
+  position: absolute;
+  left: 50%;
+  top: -62dp;
+  width: 200dp;
+  height: 200dp;
+  margin-left: -100dp;
+  pointer-events: none;
+}
+
+.home-xmas-snow {
+  position: absolute;
+  left: 50%;
+  top: -50dp;
+  width: 176dp;
+  height: 176dp;
+  margin-left: -88dp;
+  pointer-events: none;
+}
+
+.home-xmas-flake {
+  position: absolute;
+  opacity: 0;
+}
+
+/* The cap's base line (y 20 of its 34) lies on the composer's top edge: 12dp under the logo box on phones (its 4dp
+   margin and the column's 8dp gap), and the cap is as wide as the composer (the phone's mount pads it 40dp each side). */
+.home-xmas-cap {
+  position: absolute;
+  left: 40dp;
+  right: 40dp;
+  bottom: -26dp;
+  height: 34dp;
+  z-index: 1;
+  pointer-events: none;
+}
+
+@media (max-height: 599dp) {
+  .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-cap {
+    bottom: -32dp;
+  }
+}
+
+@keyframes home-xmas-fall-long {
+  0% { transform: translate(0dp, 0dp) rotate(0deg); opacity: 0; }
+  20% { transform: translate(3.2dp, 32dp) rotate(48deg); opacity: 1; }
+  50% { transform: translate(8dp, 80dp) rotate(120deg); opacity: 1; }
+  75% { transform: translate(4dp, 120dp) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(0dp, 160dp) rotate(240deg); opacity: 0; }
+}
+
+@keyframes home-xmas-fall-mid {
+  0% { transform: translate(0dp, 0dp) rotate(0deg); opacity: 0; }
+  20% { transform: translate(-2.4dp, 27.2dp) rotate(48deg); opacity: 1; }
+  50% { transform: translate(-6dp, 68dp) rotate(120deg); opacity: 1; }
+  75% { transform: translate(-3dp, 102dp) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(0dp, 136dp) rotate(240deg); opacity: 0; }
+}
+
+@keyframes home-xmas-fall-short {
+  0% { transform: translate(0dp, 0dp) rotate(0deg); opacity: 0; }
+  20% { transform: translate(2dp, 20dp) rotate(48deg); opacity: 1; }
+  50% { transform: translate(5dp, 50dp) rotate(120deg); opacity: 1; }
+  75% { transform: translate(2.5dp, 75dp) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(0dp, 100dp) rotate(240deg); opacity: 0; }
+}
+
+.home-xmas-flake-1 {
+  left: 23.5dp;
+  top: 33.5dp;
+  width: 9dp;
+  height: 9dp;
+  animation: 3.6s -0.5s linear infinite home-xmas-fall-short;
+}
+
+.home-xmas-flake-2 {
+  left: 40dp;
+  top: 14dp;
+  width: 12dp;
+  height: 12dp;
+  animation: 4.4s -2.1s linear infinite home-xmas-fall-mid;
+}
+
+.home-xmas-flake-3 {
+  left: 61dp;
+  top: 3dp;
+  width: 10dp;
+  height: 10dp;
+  animation: 4.0s -3.3s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-4 {
+  left: 75.5dp;
+  top: 1.5dp;
+  width: 13dp;
+  height: 13dp;
+  animation: 4.8s -1.0s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-5 {
+  left: 93.5dp;
+  top: 3.5dp;
+  width: 9dp;
+  height: 9dp;
+  animation: 3.4s -2.6s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-6 {
+  left: 108.5dp;
+  top: 2.5dp;
+  width: 11dp;
+  height: 11dp;
+  animation: 4.6s -4.0s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-7 {
+  left: 127dp;
+  top: 15dp;
+  width: 10dp;
+  height: 10dp;
+  animation: 3.8s -0.2s linear infinite home-xmas-fall-mid;
+}
+
+.home-xmas-flake-8 {
+  left: 142dp;
+  top: 32dp;
+  width: 12dp;
+  height: 12dp;
+  animation: 4.2s -1.7s linear infinite home-xmas-fall-short;
+}
+
+.home-xmas-flake-9 {
+  left: 118dp;
+  top: 16dp;
+  width: 8dp;
+  height: 8dp;
+  animation: 5.0s -3.7s linear infinite home-xmas-fall-mid;
+}
+
+@keyframes home-xmas-blink {
+  0% { transform: scaleY(1); }
+  88% { transform: scaleY(1); }
+  90% { transform: scaleY(0.08); }
+  92% { transform: scaleY(1); }
+  94% { transform: scaleY(0.08); }
+  96% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes home-xmas-wait {
+  0% { transform: translateY(0%) rotate(0deg); }
+  78% { transform: translateY(0%) rotate(0deg); }
+  81% { transform: translateY(0%) rotate(-7deg); }
+  84% { transform: translateY(0%) rotate(6deg); }
+  87% { transform: translateY(-6%) rotate(-2deg); }
+  90% { transform: translateY(0%) rotate(0deg); }
+  100% { transform: translateY(0%) rotate(0deg); }
+}
+
+.home-mascot--live.ai-dot--look-h .ai-dot-figure {
+  animation: 9s sine-in-out infinite home-xmas-wait;
+}
+
+.home-mascot--live.ai-dot--look-h .ai-dot-eyes-front,
+.home-mascot--live.ai-dot--look-h .ai-dot-eyes-back {
+  animation: 4.8s linear infinite home-xmas-blink;
 }
 
 /* The field on the Home root is two lines tall; its placeholder label is the "what can I do for you" line (the draft
