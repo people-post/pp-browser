@@ -135,8 +135,13 @@ TEST(MemberPageRowsTest, TheStrangerPageFromAChatHasItsOwnTitleAndOneLine) {
       << "'Member info' only for a group member";
   EXPECT_NE(rml.find("data-if=\"!selected.member_preview || selected.member_from_dm\">{{i18n:contacts.info}}"),
             std::string::npos);
-  EXPECT_NE(rml.find("data-if=\"selected.member_from_dm\">{{i18n:contacts.dm_not_contact}}"), std::string::npos);
-  EXPECT_NE(rml.find("data-if=\"!selected.member_from_dm\">{{i18n:contacts.member_not_contact}}"), std::string::npos);
+  // A page opened from a contact card says the same "not in your contacts yet", never "in this group".
+  EXPECT_NE(
+      rml.find("data-if=\"selected.member_from_dm || selected.member_from_card\">{{i18n:contacts.dm_not_contact}}"),
+      std::string::npos);
+  EXPECT_NE(rml.find("data-if=\"!selected.member_from_dm && !selected.member_from_card\">"
+                     "{{i18n:contacts.member_not_contact}}"),
+            std::string::npos);
   EXPECT_NE(rml.find("data-if=\"!selected.can_message\">{{i18n:contacts.cant_message_yet}}"), std::string::npos)
       << "can_message is true on the chat's page, so this line stays hidden there";
   for (const char* file : {"locales/en.json", "locales/zh-Hans.json"}) {

@@ -1,5 +1,6 @@
 #include <stdexcept>
 #include "gui/contacts/ContactsController.h"
+#include "feature/presenters/ContactCardShare.h"
 #include "foundation/data/SessionStore.h"
 #include "foundation/platform/DeploymentProfile.h"
 #include "foundation/product/DevTools.h"
@@ -642,6 +643,8 @@ bool ContactsController::RegisterModel(ui::Context* context) {
           detail_handle.RegisterMember("threads", &ContactDetail::threads);
           detail_handle.RegisterMember("member_preview", &ContactDetail::member_preview);
           detail_handle.RegisterMember("member_from_dm", &ContactDetail::member_from_dm);
+          detail_handle.RegisterMember("member_from_card", &ContactDetail::member_from_card);
+          detail_handle.RegisterMember("member_same_name", &ContactDetail::member_same_name);
           detail_handle.RegisterMember("starred", &ContactDetail::starred);
           detail_handle.RegisterMember("can_share_account", &ContactDetail::can_share_account);
           detail_handle.RegisterMember("can_share_qr", &ContactDetail::can_share_qr);
@@ -1122,6 +1125,11 @@ void ContactsController::AddMemberContactCallback(ui::DataModelHandle /*model*/,
   if (!controller.selected_.member_preview) {
     return;
   }
+  if (controller.selected_.member_from_card) {
+    // Opened from a contact card: the card in hand makes the contact (it holds the keys; no directory is asked).
+    controller.OnAddMemberFromCard();
+    return;
+  }
   if (controller.selected_.member_from_dm && controller.add_stranger_) {
     // From their 1:1 chat: the chat menu's own Add (the local directory copy; the chat goes to the new contact).
     controller.OnAddMemberFromChat();
@@ -1338,6 +1346,20 @@ void ContactsController::OnShowMemberSheet(const std::string& account_id, const 
   OpenContactDetailSheet();
   DirtyAll();
   NotifySurfaceChanged();
+}
+
+void ContactsController::OnShowCardSheet(const std::string& account_id, const ChatContactCardFields& card,
+                                         const std::string& same_name_contact) {
+  OnShowMemberSheet(account_id, card.display_name, /*icon_src=*/"", /*from_dm=*/false);
+  if (!selected_.member_preview || selected_.member_account != account_id.c_str()) {
+    return; // not opened (no account)
+  }
+  selected_.member_from_card = true;
+  selected_.member_card_json = card.card_json;
+  selected_.member_card_name = card.display_name;
+  selected_.member_same_name =
+      same_name_contact.empty() ? "" : Tr("contacts.member.same_name", {{"name", same_name_contact}}).c_str();
+  DirtyAll();
 }
 
 void ContactsController::RefreshMemberIcon(const std::function<std::string(const std::string&)>& icon_for) {
@@ -2383,6 +2405,35 @@ void ContactsController::OnAddMemberFromChat() {
   NotifySurfaceChanged();
 }
 
+void ContactsController::OnAddMemberFromCard() {
+  if (!selected_.member_preview || !selected_.member_from_card || selected_.member_card_json.empty() ||
+      !contacts_ports_.add_contact_from_card) {
+    return;
+  }
+  const ChatContactCardFields card{.display_name = selected_.member_card_name, .card_json = selected_.member_card_json};
+  auto created = contacts_ports_.add_contact_from_card(card);
+  if (!created) {
+    log().info << "add from a contact card failed: " << created.error().message;
+    // A card that does not check out is refused outright: nothing is added by another way on its word.
+    if (!contacts_ports_.check_contact_card || !contacts_ports_.check_contact_card(card)) {
+      ShowToast(Tr("chat.card.invalid"));
+      return;
+    }
+    // It checks out, so the store refused it for another reason (this device already knows a newer card of theirs, or
+    // messaging is down): the usual add by Account ID (what a group member's page does) takes over, and it says so
+    // itself if it fails too.
+    AddContactByQuery(selected_.member_account.c_str());
+    return;
+  }
+  if (contacts_ports_.register_contact_direct_endpoints) {
+    contacts_ports_.register_contact_direct_endpoints(*created);
+  }
+  ShowPersonPage(created->id); // they are a contact now: the page turns into their own
+  NotifySurfaceChanged();
+  const std::string name = created->display_name.empty() ? card.display_name : created->display_name;
+  ShowToast(Tr("contacts.added", {{"name", name}}).c_str());
+}
+
 void ContactsController::OnBlockMember() {
   // Only from a person's own 1:1 chat: a group member's page has no Block (it would make a 1:1 chat out of nothing).
   if (!selected_.member_preview || !selected_.member_from_dm || selected_.member_account.empty() || !block_stranger_) {
@@ -2518,26 +2569,6 @@ void ContactsController::OnShareContact(const ui::Vector2i position) {
   ContextMenuHost::Instance().ShowActions(position, std::move(actions), {}, Tr("common.share"));
 }
 
-void ContactsController::ShareContactCard(const std::function<Roe<void>()>& share,
-                                          const std::function<void(std::function<void(bool kept)>)>& refresh_card,
-                                          std::function<void(bool shared)> done) {
-  if (share()) {
-    done(true);
-    return;
-  }
-  if (!refresh_card) {
-    done(false);
-    return;
-  }
-  refresh_card([share, done = std::move(done)](const bool kept) {
-    if (!kept) {
-      done(false);
-      return;
-    }
-    done(static_cast<bool>(share()));
-  });
-}
-
 // The card a share sends is the contact's signed keys; a contact added while its devices were out of reach (and
 // not in the directory) has none on this device yet (#409). Ask for it once, then say so in plain words.
 void ContactsController::ShareContactTo(const std::string& thread_id, const std::string& contact_id,
@@ -2549,7 +2580,7 @@ void ContactsController::ShareContactTo(const std::string& thread_id, const std:
     ShowToast(Tr("chat.send.held")); // B236: that chat sends nothing until they add us
     return;
   }
-  const auto share = [share = contacts_ports_.share_contact, thread_id, contact_id]() {
+  const auto share = [share = contacts_ports_.share_contact, thread_id, contact_id]() -> ContactShareResult {
     auto sent = share(thread_id, contact_id);
     if (!sent) {
       ContactsController::Instance().log().info << "share contact: " << sent.error().message;
@@ -2567,13 +2598,17 @@ void ContactsController::ShareContactTo(const std::string& thread_id, const std:
       };
     }
   }
-  ShareContactCard(share, refresh_card, [name](const bool shared) {
-    if (shared) {
-      ContactsController::Instance().ShowToast(Tr("contacts.share.sent", {{"name", name}}));
-      return;
-    }
-    UserFeedback::Fail(Tr("contacts.share.not_yet"));
-  });
+  // The directory lookup behind a missing card blocks: the share runs on a worker, the answer comes back on the UI.
+  ShareContactCardWithRetry(
+      share, refresh_card, [](std::function<void()> task) { AppRuntime::PostWorkerNormal(std::move(task)); },
+      [](std::function<void()> task) { AppRuntime::PostUI(std::move(task)); },
+      [name](const bool shared) {
+        if (shared) {
+          ContactsController::Instance().ShowToast(Tr("contacts.share.sent", {{"name", name}}));
+          return;
+        }
+        UserFeedback::Fail(Tr("contacts.share.not_yet"));
+      });
 }
 
 bool ContactsController::SetContactTrust(const std::string& contact_id, const std::string& trust) {

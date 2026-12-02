@@ -1795,6 +1795,37 @@ constexpr size_t kForwardSendsPerBatch = 10;
 
 } // namespace
 
+ContactCardPorts FacadeContactCardPorts(ConversationsFacade* facade) {
+  ContactCardPorts ports;
+  ports.active_thread = [facade]() { return facade->ActiveThreadId(); };
+  ports.contacts = [facade]() {
+    auto contacts = facade->SearchLocalContacts("");
+    return contacts ? *contacts : std::vector<Contact>();
+  };
+  ports.thread = [facade](const std::string& thread_id) -> std::optional<Thread> {
+    auto found = facade->GetThread(thread_id);
+    return found && *found ? std::optional<Thread>(**found) : std::nullopt;
+  };
+  ports.my_account = [facade]() { return MyAccountOf(facade); };
+  ports.support_account = [facade]() { return facade->SupportAccountId(); };
+  ports.send_held = [facade](const std::string& thread_id) { return facade->ChatSendHeld(thread_id); };
+  ports.share = [facade](const std::string& thread_id, const std::string& contact_id) {
+    return facade->ShareContactStaged(thread_id, contact_id);
+  };
+  ports.refresh_card = [facade](const std::string& contact_id, std::function<void(bool)> done) {
+    // The answer comes on a worker or I/O thread; the retry belongs on the UI thread.
+    facade->RefreshContactCard(
+        contact_id, [done = std::move(done)](const bool kept) { AppRuntime::PostUI([done, kept]() { done(kept); }); });
+  };
+  ports.get_message = [facade](const std::string& thread_id,
+                               const std::string& message_id) -> std::optional<ThreadMessage> {
+    auto found = facade->GetMessage(thread_id, message_id);
+    return found && found->has_value() ? std::optional<ThreadMessage>(**found) : std::nullopt;
+  };
+  ports.check_card = [facade](const ChatContactCardFields& card) { return facade->CheckContactCard(card); };
+  return ports;
+}
+
 const ForwardPorts& ChatPresenter::ForwardPortsNow() {
   static const ForwardPorts kNone;
   if (forward_ports_) {
@@ -1807,6 +1838,44 @@ const ForwardPorts& ChatPresenter::ForwardPortsNow() {
     facade_ports_ = FacadeForwardPorts(facade_);
   }
   return *facade_ports_;
+}
+
+ContactCardPorts ChatPresenter::ContactCardPortsNow() {
+  if (card_ports_) {
+    return *card_ports_;
+  }
+  return facade_ ? FacadeContactCardPorts(facade_) : ContactCardPorts();
+}
+
+bool ChatPresenter::ContactCardSendHeld(const std::string& thread_id) {
+  const ContactCardPorts ports = ContactCardPortsNow();
+  return ports.send_held && ports.send_held(thread_id);
+}
+
+std::vector<ForwardTarget> ChatPresenter::ContactCardCandidates(const std::string& thread_id) {
+  return pbr::ContactCardCandidates(ContactCardPortsNow(), thread_id);
+}
+
+void ChatPresenter::SendContactCards(const std::string& thread_id, std::vector<std::string> contact_ids,
+                                     std::function<void(const ContactCardSendResult&)> done) {
+  pbr::SendContactCards(
+      ContactCardPortsNow(), thread_id, std::move(contact_ids),
+      card_worker_post_ ? card_worker_post_
+                        : [](std::function<void()> task) { AppRuntime::PostWorkerNormal(std::move(task)); },
+      card_post_ ? card_post_ : [](std::function<void()> task) { AppRuntime::PostUI(std::move(task)); },
+      [alive = std::weak_ptr<int>(alive_), token = std::weak_ptr<int>(card_run_token_)]() {
+        return !alive.expired() && !token.expired();
+      },
+      std::move(done));
+}
+
+ContactCardOpen ChatPresenter::OpenContactCard(const std::string& message_id) {
+  const ContactCardPorts ports = ContactCardPortsNow();
+  const std::string thread_id = ports.active_thread ? ports.active_thread() : std::string();
+  if (thread_id.empty() || message_id.empty()) {
+    return {};
+  }
+  return InspectContactCard(ports, thread_id, message_id);
 }
 
 std::vector<ForwardTarget> ChatPresenter::ForwardTargets() {
@@ -2147,6 +2216,7 @@ void ChatPresenter::NoteForwardSourceGone(const std::string& thread_id) {
 }
 
 void ChatPresenter::AbortForward() {
+  AbortContactCardSend();     // a contact-card send under way sends no more cards
   forward_selection_.Clear(); // a lock, a sign-out, messaging gone: the choosing goes too
   StopForwardRun(ForwardStop::Interrupted);
 }

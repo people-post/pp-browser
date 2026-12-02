@@ -731,13 +731,17 @@ TEST(AttachIntakeSourcePinTest, TheComputersPickersGoOnlyThroughOpenAttachPrevie
   EXPECT_NE(file.find("picked(OutgoingPickSource::File, ArmPick())"), std::string::npos) << "the phone's file pick";
 }
 
-// Kenneth 2026-11-27: on a computer the one dialog already picks pictures and files together, so "+" opens it at once;
-// the menu with separate "picture" and "file" entries is built for phones and tablets only.
-TEST(AttachIntakeSourcePinTest, OnAComputerPlusOpensTheOneMultiSelectDialogAndNeverBuildsThePictureFileMenu) {
+// Kenneth 2026-11-27: on a computer the one dialog already picks pictures and files together; the menu with separate
+// "picture" and "file" entries is built for phones and tablets only. Kenneth 2026-11-29: "+" is now a small menu of
+// File (which opens that dialog) and Contact card (ComputerAttachActions, run-time tests in plus_contact_card_test.cpp).
+TEST(AttachIntakeSourcePinTest, OnAComputerPlusOpensTheFileAndCardMenuAndNeverBuildsThePictureFileMenu) {
   const std::string attach = Body(Controller(), "void ChatController::OnAttachFile(");
   ASSERT_FALSE(attach.empty());
-  const size_t computer = attach.find("if (!Platform::IsMobile()) {\n    pick_file()();\n    return;\n  }");
-  ASSERT_NE(computer, std::string::npos) << "a computer goes straight to the file dialog (pick_file's computer branch)";
+  const size_t computer = attach.find(
+      "if (!Platform::IsMobile()) {\n    if (!ev) {\n      pick_file()();\n      return;\n    }\n"
+      "    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(\n"
+      "        ev->GetCurrentElement(), ComputerAttachActions(pick_file(), open_card), {}, /*above=*/true);");
+  ASSERT_NE(computer, std::string::npos) << "a computer gets the File / Contact card menu, its File being pick_file";
   // Everything that builds a menu comes after that early return, so a computer never reaches it.
   for (const char* menu :
        {"wide_actions", "std::vector<ContextMenuAction> actions;", "ShowActionsAbove(",

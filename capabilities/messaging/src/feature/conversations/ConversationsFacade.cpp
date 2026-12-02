@@ -548,6 +548,11 @@ Roe<ThreadMessage> ConversationsFacade::ShareContact(const std::string& thread_i
   return hub_.ShareContact(thread_id, contact_id);
 }
 
+ContactShareResult ConversationsFacade::ShareContactStaged(const std::string& thread_id,
+                                                           const std::string& contact_id) {
+  return hub_.ShareContactStaged(thread_id, contact_id);
+}
+
 Roe<std::string> ConversationsFacade::OwnContactLocator() {
   return hub_.OwnContactLocator();
 }
@@ -579,6 +584,19 @@ Roe<Contact> ConversationsFacade::AddContactFromCard(const std::string& thread_i
     return fields.error();
   }
   return hub_.ContactCards().Add(*fields, util::NowUnixMs());
+}
+
+Roe<std::string> ConversationsFacade::CheckContactCard(const ChatContactCardFields& card) {
+  return ContactCardExchange::Check(card, util::NowUnixMs());
+}
+
+void ConversationsFacade::RefreshContactCard(const std::string& contact_id, std::function<void(bool kept)> done) {
+  auto contact = hub_.IsInitialized() ? GetContact(contact_id) : Roe<std::optional<Contact>>(std::optional<Contact>());
+  if (!contact || !*contact) {
+    done(false);
+    return;
+  }
+  hub_.ContactCards().RefreshIfMissing(**contact, std::move(done));
 }
 
 Roe<ThreadMessage> ConversationsFacade::SendReaction(const std::string& thread_id, const std::string& target_message_id,

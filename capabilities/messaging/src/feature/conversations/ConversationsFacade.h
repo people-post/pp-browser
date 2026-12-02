@@ -32,6 +32,7 @@
 #include "common/Error.h"
 #include "feature/conversations/ActionNotice.h"
 #include "feature/account/ContactCardExchange.h"
+#include "feature/conversations/ContactShareResult.h"
 #include "feature/conversation/GroupInviteBatch.h"
 #include "feature/conversations/AgentInboundPorts.h"
 #include "feature/conversations/ChatSyncWorkflow.h"
@@ -246,6 +247,8 @@ public:
   std::optional<IThreadMentionsStore::Mention> LatestMention();
   /** Share contact `contact_id` into a chat as a contact card (ACCOUNT_CARD.md): its account's card, its name. */
   Roe<ThreadMessage> ShareContact(const std::string& thread_id, const std::string& contact_id);
+  /** The same, saying where it stopped (see ContactShareResult). */
+  ContactShareResult ShareContactStaged(const std::string& thread_id, const std::string& contact_id);
   /** This account's locator, for a QR code or an invite line. */
   Roe<std::string> OwnContactLocator();
   /**
@@ -255,6 +258,13 @@ public:
   void AddContactFromLocator(const std::string& text, std::function<void(Roe<ContactCardExchange::LocatorAdded>)> done);
   /** *Add* on a contact card in a chat: checks the card, keeps the account's keys, adds (or finds) the contact. */
   Roe<Contact> AddContactFromCard(const std::string& thread_id, const std::string& message_id);
+  /** Whose card `card` is (the Account ID), checked like *Add* checks it but kept nowhere; why not, if it is not good. */
+  Roe<std::string> CheckContactCard(const ChatContactCardFields& card);
+  /**
+   * The contact's account card is asked for again when none is kept (#409), `done(kept)` once, on any thread. Nothing
+   * is asked, and `done(false)`, when the contact is gone.
+   */
+  void RefreshContactCard(const std::string& contact_id, std::function<void(bool kept)> done);
   Roe<ThreadMessage> SendReaction(const std::string& thread_id, const std::string& target_message_id,
                                   const std::string& emoji);
   Roe<ThreadMessage> ClearReaction(const std::string& thread_id, const std::string& target_message_id,

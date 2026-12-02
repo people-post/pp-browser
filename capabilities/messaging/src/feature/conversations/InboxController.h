@@ -3,6 +3,7 @@
 #include "common/chat/SystemControl.h"
 
 #include "common/Module.h"
+#include "common/chat/ChatPayloadTypes.h"
 #include "lib/messaging/IThreadMentionsStore.h"
 #include "lib/people/ContactsStore.h"
 #include "lib/messaging/TranscriptAssembly.h"
@@ -88,6 +89,12 @@ struct TranscriptFacts {
   std::function<std::string(const std::string& contact_id)> sender_icon;
   /** The id a sender's letter-avatar colour is seeded with (the person's account id when known). */
   std::function<std::string(const std::string& contact_id)> sender_stable_id;
+  /**
+   * The Account ID of a contact card message that passes the check a tap makes (ContactCardExchange::Check), else empty.
+   * Checked once per message and kept (InboxController); the bubble's photo and colour come only from a card that
+   * passes. Unset: no card passes.
+   */
+  std::function<std::string(const std::string& message_id, const ChatContactCardFields& card)> card_account;
   /** A feature's control message line, names included; none: the message's own text. */
   std::function<std::optional<std::string>(const ThreadMessage&)> control_line;
   std::function<TranscriptAttachmentView(const ThreadMessage&)> attachment;
@@ -145,6 +152,9 @@ public:
   void SetGroupMembership(GroupMembershipWorkflow* groups);
   /** The system-control families features bind: how their messages show (hidden, worded). Not owned. */
   void SetSystemControls(const SystemControlRegistry* controls) { controls_ = controls; }
+  void SetCardCheckForTest(std::function<Roe<std::string>(const ChatContactCardFields&)> check) {
+    check_card_ = std::move(check);
+  }
 
   /** The chats the user has (a direct chat made only by a group's events is left out until it is theirs). */
   Roe<std::vector<Thread>> ListThreads();
@@ -267,6 +277,17 @@ private:
     int height = 0;
   };
   mutable std::unordered_map<std::string, InlineImageFacts> inline_image_ok_;
+  /**
+   * Contact card messages already checked: message id -> the checked Account ID, empty for a card that failed. Checked on
+   * the first draw of a message, forgotten when the open chat changes and whenever it passes kMaxCheckedCards (so it
+   * never outgrows one chat's visible cards by much).
+   */
+  mutable std::mutex checked_cards_mu_;
+  mutable std::unordered_map<std::string, std::string> checked_cards_;
+  static constexpr size_t kMaxCheckedCards = 256;
+  /** The check itself; ContactCardExchange::Check unless a test says otherwise. */
+  std::function<Roe<std::string>(const ChatContactCardFields&)> check_card_;
+  std::string CheckedCardAccount(const std::string& message_id, const ChatContactCardFields& card) const;
   std::string active_thread_id_;
   /**
    * Held around each read-modify-write of one thread row here (GetThread ... UpsertThread): the ingest threads add

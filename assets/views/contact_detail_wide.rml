@@ -85,8 +85,11 @@
           <span class="cd-row-body"><span class="cd-row-text">{{i18n:contacts.block}}</span></span>
         </button>
       </div>
-      <p class="cd-footnote cd-footnote--center" data-if="selected.member_from_dm">{{i18n:contacts.dm_not_contact}}</p>
-      <p class="cd-footnote cd-footnote--center" data-if="!selected.member_from_dm">{{i18n:contacts.member_not_contact}}</p>
+      <p class="cd-footnote cd-footnote--center" data-if="selected.member_from_dm || selected.member_from_card">{{i18n:contacts.dm_not_contact}}</p>
+      <p class="cd-footnote cd-footnote--center" data-if="!selected.member_from_dm && !selected.member_from_card">{{i18n:contacts.member_not_contact}}</p>
+      <!-- Opened from a contact card in a chat: the name is the sender's word for them, and a saved contact may share it. -->
+      <p class="cd-footnote cd-footnote--center" data-if="selected.member_from_card">{{i18n:contacts.member.from_card}}</p>
+      <p class="cd-footnote cd-footnote--center" data-if="selected.member_same_name != ''">{{selected.member_same_name}}</p>
       <p class="cd-footnote cd-footnote--center" data-if="!selected.can_message">{{i18n:contacts.cant_message_yet}}</p>
     </div>
     <div data-if="!selected.member_preview">

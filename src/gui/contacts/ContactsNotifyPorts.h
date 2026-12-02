@@ -1,5 +1,7 @@
 #pragma once
 
+#include "common/chat/ChatPayloadTypes.h"
+
 #include <functional>
 #include <string>
 
@@ -53,6 +55,13 @@ struct ContactsNotifyPorts {
    */
   std::function<void(const std::string& account_id, const std::string& name, const std::string& icon_src, bool from_dm)>
       show_member_sheet;
+  /**
+   * A tap on a contact card in a chat, the person not yet a contact: their member page carrying the card (Add uses it).
+   * `same_name_contact` is a saved contact's name when one has the card's name, else empty.
+   */
+  std::function<void(const std::string& account_id, const ChatContactCardFields& card,
+                     const std::string& same_name_contact)>
+      show_card_sheet;
   /**
    * Right after select_contact_sheet / show_member_sheet from a group: the owner's admin card for that person on the
    * sheet. Opening any person's page clears it first, so only the owner's tap from that group shows one.

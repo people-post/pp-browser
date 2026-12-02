@@ -13,6 +13,8 @@
 #include "gui/RecoveryReminder.h"
 #include "gui/UpdateCard.h"
 #include "gui/chat/ApprovalCard.h"
+#include "gui/chat/AttachCardMenu.h"
+#include "gui/chat/ContactCardFlow.h"
 #include "gui/chat/AttachMenuRules.h"
 
 #include "gui/chat/ActionNoticeText.h"
@@ -658,6 +660,37 @@ ChatController::ChatController()
     }
   };
   forward_flow_ = std::make_unique<ForwardFlow>(presenter_, std::move(forward_ports));
+
+  ContactCardFlowPorts card_ports;
+  card_ports.open_picker = [this](PeoplePickerChooseOptions options, PeoplePickerChooseDone done,
+                                  std::function<void()> cancel) {
+    if (people_picker_notify_.open_choose_targets) {
+      people_picker_notify_.open_choose_targets(std::move(options), std::move(done), std::move(cancel));
+    } else if (cancel) {
+      cancel();
+    }
+  };
+  card_ports.close_picker = [this]() {
+    if (people_picker_notify_.close_choose_targets) {
+      people_picker_notify_.close_choose_targets();
+    }
+  };
+  card_ports.pill = [this](const std::string& message) { ShowToast(message); };
+  card_ports.problem = [](const std::string& message) { UserFeedback::Fail(message); };
+  card_ports.chat_title = [this]() { return std::string(chat_.thread_title.c_str()); };
+  card_ports.show_contact = [this](const std::string& contact_id) {
+    // Over the chat as a page sheet on phones, the desktop's pane (as a tap on a group member).
+    if (contacts_notify_.select_contact_sheet) {
+      contacts_notify_.select_contact_sheet(contact_id);
+    }
+  };
+  card_ports.show_card_page = [this](const std::string& account_id, const ChatContactCardFields& card,
+                                     const std::string& same_name_contact) {
+    if (contacts_notify_.show_card_sheet) {
+      contacts_notify_.show_card_sheet(account_id, card, same_name_contact);
+    }
+  };
+  card_flow_ = std::make_unique<ContactCardFlow>(presenter_, std::move(card_ports));
   presenter_.SetForwardAttachmentBusy([this]() { return AttachmentBusy(); });
   // A call's controls sit under a full-screen layer: no forward with uploads starts during a call.
   presenter_.SetForwardCallActive([this]() { return ChromeSnapshot().call_in_progress; });
@@ -902,6 +935,7 @@ void ChatController::RunWhenRegistrationIdle(std::function<void(std::function<vo
 
 void ChatController::OnMessagingTornDownForRegistration() {
   forward_flow_->Stop(); // a forward still sending must not call into the messaging that was just torn down
+  card_flow_->Stop();    // nor a contact-card send, nor its picker
   if (ready_tasks_) {
     ready_tasks_->OnMessagingTornDown();
   }
@@ -1994,6 +2028,7 @@ void ChatController::OnProfileDataReset() {
   mesh_ready_ = false;
   // profile.db is recreated: nothing read from the old one may be written back into the new one.
   forward_flow_->Stop(); // a forward stops, its picker closes, before the presenter forgets the profile
+  card_flow_->Stop();    // and the contact-card picker and send
   presenter_.ResetForNewProfile();
   drafts_ = ThreadDrafts{}; // unsent text of the old profile must not reach the new one
   quotes_.clear();
@@ -3339,20 +3374,29 @@ void ChatController::OnAttachFile(ui::Event* ev) {
     };
   };
 
+  // "Contact card": the picker of saved contacts; what is picked goes into this chat.
+  const auto open_card = [this, thread_id]() { OpenContactCardPicker(thread_id); };
+
   // A phone's chat (Kenneth 2026-11-07): the bold plus opens the Home composer's floating card over it, Camera / Photos /
   // File, each the chat's own path (the camera capture, the library with the send-smaller choice, the file picker).
   if (ev && Platform::IsMobile() && ChromeSnapshot().layout_mode == LayoutMode::Compact) {
-    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(
-        ev->GetCurrentElement(),
-        AgentTurnController::HomeAttachActions([this]() { OnAttachCapture(nullptr); }, pick_photo_or_video(),
-                                               pick_file()),
-        {}, /*above=*/true);
+    std::vector<ContextMenuAction> phone_actions = AgentTurnController::HomeAttachActions(
+        [this]() { OnAttachCapture(nullptr); }, pick_photo_or_video(), pick_file());
+    phone_actions.push_back(ContactCardAttachAction(open_card));
+    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(ev->GetCurrentElement(), std::move(phone_actions), {},
+                                                              /*above=*/true);
     return;
   }
-  // A computer (Kenneth 2026-11-27): the system dialog already picks pictures and files together, so "+" opens it at
-  // once: several files, up to nine, into the send-preview page. No menu asking "picture or file" first.
+  // A computer (Kenneth 2026-11-27 / 2026-11-29): the system dialog already picks pictures and files together, so
+  // "File" opens it: several files, up to nine, into the send-preview page. No menu asking "picture or file"; "+" is
+  // a small menu of File and Contact card.
   if (!Platform::IsMobile()) {
-    pick_file()();
+    if (!ev) {
+      pick_file()();
+      return;
+    }
+    ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(
+        ev->GetCurrentElement(), ComputerAttachActions(pick_file(), open_card), {}, /*above=*/true);
     return;
   }
   // The wide layout (an iPad window): the same "+" and the same choices as the phone's card, those that apply
@@ -3366,6 +3410,7 @@ void ChatController::OnAttachFile(ui::Event* ev) {
     wide_actions.push_back(
         {"home_attach_photo", Tr("home.attach.photo"), nullptr, pick_photo_or_video(), "../icons/v2/photo.svg"});
     wide_actions.push_back({"home_attach_file", Tr("chat.attach.file"), nullptr, pick_file(), "../icons/v2/file.svg"});
+    wide_actions.push_back(ContactCardAttachAction(open_card));
     ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(ev->GetCurrentElement(), std::move(wide_actions), {},
                                                               /*above=*/true);
     return;
@@ -3373,6 +3418,7 @@ void ChatController::OnAttachFile(ui::Event* ev) {
   std::vector<ContextMenuAction> actions;
   actions.push_back({"attach_photo", Tr("chat.attach.photo"), nullptr, pick_photo_or_video(), "../icons/v2/photo.svg"});
   actions.push_back({"attach_file", Tr("chat.attach.file"), nullptr, pick_file(), "../icons/v2/file.svg"});
+  actions.push_back(ContactCardAttachAction(open_card));
   actions.push_back(AttachCancelAction());
   ContextMenuHost::Instance().ShowActionsAbove(ui::Vector2i(attach_menu_x_, attach_menu_y_), std::move(actions), {},
                                                Tr("chat.attach.title"));
@@ -5249,6 +5295,20 @@ void ChatController::OpenGroupSender(const std::string& message_id) {
   if (people_picker_notify_.offer_group_admin) {
     people_picker_notify_.offer_group_admin(facade_->ActiveThreadId(), sender);
   }
+}
+
+void ChatController::OpenContactCardPicker(const std::string& thread_id) {
+  if (!messaging_ready_ || !facade_) {
+    return;
+  }
+  card_flow_->OpenPicker(thread_id);
+}
+
+void ChatController::OpenContactCard(const std::string& message_id) {
+  if (!messaging_ready_ || !facade_) {
+    return;
+  }
+  card_flow_->OpenCard(message_id);
 }
 
 void ChatController::OpenPicture(const std::string& message_id) {
@@ -7825,6 +7885,12 @@ bool ChatController::Setup(ui::Context* context) {
                                  }
                                  OpenGroupSender(message_id);
                                }));
+        ctor.BindEventCallback("open_contact_card", DataEvent<std::string>([this](const std::string& message_id) {
+                                 if (IsPendingUploadRowId(message_id)) {
+                                   return;
+                                 }
+                                 OpenContactCard(message_id);
+                               }));
         ctor.BindEventCallback("open_attachment", DataEvent<std::string>([this](const std::string& message_id) {
                                  if (IsPendingUploadRowId(message_id)) {
                                    return;
@@ -8149,6 +8215,7 @@ void ChatController::Update() {
     if (!vault_locked_seen_) {
       vault_locked_seen_ = true;
       forward_flow_->Stop(); // locking clears the keys a send needs: no send after it, and the picker goes
+      card_flow_->Stop();    // so does the contact-card picker
       ChatPictureTextures::Locked locked = picture_textures_.DropAllForLock(chat_.messages);
       if (locked.rows_changed) {
         DirtyChatTurns();

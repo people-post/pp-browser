@@ -1334,6 +1334,17 @@
   opacity: 0.8;
 }
 
+.shell-body--wide .chat-file-card.chat-contact-card {
+  min-width: 160dp;
+}
+
+.shell-body--wide .chat-file-card .chat-contact-name {
+  max-height: 20dp;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
 .shell-body--wide .bubble-tail-host {
   position: relative;
 }

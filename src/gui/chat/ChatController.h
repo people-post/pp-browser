@@ -38,6 +38,7 @@
 #include "gui/chat/VoicePlayback.h"
 #include "gui/chat/ChatMentionPicker.h"
 #include "gui/chat/ChatMenus.h"
+#include "gui/chat/ContactCardFlow.h"
 #include "gui/chat/ForwardFlow.h"
 #include "gui/chat/ForwardProgressController.h"
 #include "gui/chat/ChatPeerSheet.h"
@@ -638,6 +639,13 @@ private:
   void OpenPicture(const std::string& message_id);
   /** Group chats: a tap on a member's avatar or name opens their page over the chat (contact or not). */
   void OpenGroupSender(const std::string& message_id);
+  /**
+   * The "+" menu's Contact card: the picker (several contacts can be ticked) for chat `thread_id`; Send sends each one's
+   * card at once, no second question (DEV/PLAN-plus-share-contact-card.md). One pill says how it went.
+   */
+  void OpenContactCardPicker(const std::string& thread_id);
+  /** A tap on a contact card in the transcript: the person's page, or why there is none (the presenter decides). */
+  void OpenContactCard(const std::string& message_id);
   void DownloadAttachment(const std::string& message_id);
   /** A tap on a download's ring (cancel_attachment_download): it stops and becomes a Download row. */
   void CancelAttachmentDownload(const std::string& message_id);
@@ -1164,6 +1172,7 @@ private:
   AgentTurnController agent_{*this, chat_, chat_links_, widgets_, working_set_, shell_feedback_};
   /** Forwarding text and contact cards, from the menu's Forward to the pill; made in the constructor (it needs `this`). */
   std::unique_ptr<ForwardFlow> forward_flow_;
+  std::unique_ptr<ContactCardFlow> card_flow_;
   /** The "Forwarding 2/7" page of a forward with attachments; the flow opens, draws and closes it. */
   ForwardProgressController forward_progress_;
   /** The phone really went to the background (PlatformLifecycleEvents; focus loss is not it): a forward stops. */

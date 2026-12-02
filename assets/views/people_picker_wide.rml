@@ -58,7 +58,8 @@
     <button class="btn btn-secondary people-picker-wide-cancel" type="button"
             data-event-click="cancel_picker()">{{i18n:common.cancel}}</button>
     <button class="btn btn-primary people-picker-wide-send" type="button" data-if="show_cta"
-            data-event-click="confirm_picker()" data-attrif-disabled="!cta_enabled">
+            data-event-click="confirm_picker()" data-class-people-picker-cta--off="choose_mode && !cta_enabled"
+            data-attrif-disabled="!cta_enabled">
       <span>{{cta_label}}</span>
     </button>
   </div>

@@ -7,6 +7,7 @@
 #include "feature/account/PeopleSearch.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
+#include "common/Utilities.h"
 
 #include <algorithm>
 #include <memory>
@@ -113,11 +114,17 @@ MessagingContactsPorts MakeMessagingContactsPorts(ConversationsHub& hub) {
           added(contact.id); // the page shows the person now; the card may take seconds
         });
   };
-  ports.share_contact = [&hub](const std::string& thread_id, const std::string& contact_id) -> Roe<void> {
-    if (auto sent = hub.ShareContact(thread_id, contact_id); !sent) {
-      return sent.error();
+  ports.add_contact_from_card = [&hub](const ChatContactCardFields& card) -> Roe<Contact> {
+    if (!hub.IsInitialized()) {
+      return Error("Messaging not ready"); // after a lock or shutdown nothing is there to add to
     }
-    return {};
+    return hub.ContactCards().Add(card, util::NowUnixMs());
+  };
+  ports.check_contact_card = [](const ChatContactCardFields& card) {
+    return ContactCardExchange::Check(card, util::NowUnixMs());
+  };
+  ports.share_contact = [&hub](const std::string& thread_id, const std::string& contact_id) {
+    return hub.ShareContactStaged(thread_id, contact_id);
   };
   ports.send_held = [&hub](const std::string& thread_id) {
     return hub.IsMessagingReady() && hub.MeshMessaging().ChatSendHeld(thread_id);

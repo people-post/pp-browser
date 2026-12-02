@@ -61,7 +61,11 @@ protected:
       const auto it = contacts_.find(id);
       return it == contacts_.end() ? std::optional<Contact>{} : std::optional<Contact>{it->second};
     };
-    ports.share_contact = [](const std::string&, const std::string&) -> Roe<void> { return {}; };
+    ports.share_contact = [](const std::string&, const std::string&) {
+      ContactShareResult sent;
+      sent.message = ThreadMessage{};
+      return sent;
+    };
     controller_.BindContactsPorts(ports);
     ShellNavigationPorts nav;
     nav.push_layer = [this](const PaneSpec&) { return ++pushed_; };

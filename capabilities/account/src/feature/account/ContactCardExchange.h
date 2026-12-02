@@ -37,6 +37,12 @@ public:
    * only, never to reroute one already known.
    */
   Roe<Contact> Add(const ChatContactCardFields& card, int64_t now_ms);
+  /**
+   * Whose card a received one is, read the way Add reads it (the typed keys and the account's signature, the key
+   * binding, the devices) but kept nowhere: the Account ID, or why the card is not good. A tap on a card in a chat
+   * checks it with this before it opens anyone's page; adding still goes through Add, which checks again.
+   */
+  static Roe<std::string> Check(const ChatContactCardFields& card, int64_t now_ms);
 
   /** Asks device `peer_id` for `account_id`'s card over Amp (AccountCardService::Fetch); `done` once, any thread. */
   using CardFetcher = std::function<void(const std::string& peer_id, const std::string& account_id,
