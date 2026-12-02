@@ -84,7 +84,8 @@ TEST_F(PairTraceTest, ConnectCircuit) {
 
 TEST_F(PairTraceTest, LinkDropAndQuietRebind) {
   // K011: the call's path goes with no standby, but the peer is still Connected on a relayed link (another use of it):
-  // the offerer moves the call there at once and nobody hears Reconnecting.
+  // the offerer moves the call there at once and nobody hears Reconnecting. On the relay, its upgrade punch (3 s later)
+  // takes the call back onto the direct path once that is up again.
   net_.Connect("A", "B", SimLinkSpec{30, 0, 0}, SimPathKind::Relayed);
   ConnectAndTalk();
   sim_.Advance(1'000);
@@ -141,7 +142,8 @@ TEST_F(PairTraceTest, ReanchorAfterAnAddressChange) {
 
 TEST_F(PairTraceTest, RelayedStandbyAndItsFailover) {
   // K003 / K013: a direct call gets a relayed standby from its offerer 5 s in; when the direct path goes the call is
-  // on the standby at once, both ends, no Reconnecting.
+  // on the standby at once, both ends, no Reconnecting; the offerer's upgrade punch (3 s later) takes it back onto the
+  // direct path once that is up again, and a relayed standby is kept behind it.
   net_.Connect("A", "B", SimLinkSpec{30, 0, 0}, SimPathKind::Relayed);
   ConnectAndTalk();
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == CallMediaLinkKind::Relayed; }, 10'000))

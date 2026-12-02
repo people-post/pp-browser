@@ -131,11 +131,13 @@ private:
  * `path down` / `rebind` in the trace); else both ends report `on_path_lost` and keep the bundle for the reconnect
  * window (K014): a `MigrateTo` onto a path that is up brings it back (`on_path_changed` both ends), the window running
  * out fails it (`on_failed`, Dropped). A `Detach` reads at the peer as a lost path, `HangUp` as the
- * peer's end (`on_remote_ended`).
+ * peer's end (`on_remote_ended`). A direct link that comes up under a call on the relay (a dial or punch landed: the
+ * path's `Associated` change) takes the call: the offerer migrates onto it when `SetAutoMigrateToDirect` allows.
  *
  * Not modelled: the media key's sealing (the real leg seals inside the transport: frames here are the payload as
- * given), glare, auto-migration to direct, active-silence failover, heartbeats, the link counters. A send from any
- * thread but the simulation's (a real engine's capture thread) is counted and dropped.
+ * given), glare, the auto-migration's backoff and its memory of the direct link the call left, active-silence
+ * failover, heartbeats, the link counters. A send from any thread but the simulation's (a real engine's capture
+ * thread) is counted and dropped.
  */
 class SimPairTransport final : public ICallMediaTransport {
 public:
@@ -214,6 +216,8 @@ private:
   void LoseBundle(const std::string& call_id);
   /** K011: the path went, another link to the peer is up: the offerer moves onto it; the loss waits a second. */
   void RebindQuietly(const std::string& call_id, SimPathKind other);
+  /** A reach landed on the `kind` path to the call's peer: the auto-migration onto a direct link. */
+  void OnAssociated(const std::string& call_id, SimPathKind kind);
   void Note(const std::string& what);
 
   SimNet& net_;

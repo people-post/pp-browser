@@ -166,6 +166,32 @@ TEST_F(CallHopMediaChannelTest, ItsSealedFrameIsTheOnePinned) {
   relay_->Set(nullptr);
 }
 
+TEST_F(CallHopMediaChannelTest, ASendWithNoRelayClientIsACountedDrop) {
+  // S0 (#890): the device's relay deps cleared under the call (a mesh stop) — every send the engine makes meanwhile is
+  // a counted drop, as one the client refuses is. The engine runs the call (its own sends go elsewhere).
+  ASSERT_TRUE(engine_.StartDuplex("call:hop", [](const MediaEngine::MediaPacket& /*pkt*/) {}));
+  channel_->SetLocalStreamId(7);
+  auto keys = std::make_shared<SfuKeyRing>();
+  keys->Install(1, ByteVector(32, 0x11), util::MonotonicNowMs());
+  channel_->MakeLive(keys);
+  const MediaEngine::PacketSendFn send = channel_->MakeSendFn();
+  const uint64_t before = engine_.HealthSnapshot().outbound_drops;
+  for (uint32_t seq = 1; seq <= 5; ++seq) {
+    send(AudioPacket(seq));
+  }
+  EXPECT_EQ(engine_.HealthSnapshot().outbound_drops - before, 5u) << "no client: each send counted";
+
+  SentFramesRelay relay;
+  relay_->Set(&relay);
+  send(AudioPacket(6));
+  ASSERT_EQ(relay.sent.size(), 1u);
+  relay_->Set(nullptr); // the deps change again
+  send(AudioPacket(7));
+  send(AudioPacket(8));
+  EXPECT_EQ(engine_.HealthSnapshot().outbound_drops - before, 7u);
+  EXPECT_EQ(relay.sent.size(), 1u);
+}
+
 TEST_F(CallHopMediaChannelTest, NoKeyNoFrameIsTaken) {
   // The engine runs the call: a frame it takes shows as a remote stream.
   ASSERT_TRUE(engine_.StartDuplex("call:hop", [](const MediaEngine::MediaPacket& /*pkt*/) {}));

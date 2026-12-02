@@ -115,7 +115,10 @@ public:
   void SetCarriesMediaFlag(std::shared_ptr<std::atomic<bool>> flag) { sfu_.carries_media = std::move(flag); }
   /** The device's relay deps are about to change: stop watching the relay client (it is still alive). */
   void UnwatchRelay() override;
-  /** The device's relay deps changed (mesh start / stop): watch the relay client again. */
+  /**
+   * The device's relay deps changed (mesh start / stop): watch the relay client again. Under a live hop call, a client
+   * with no session for it is a lost session: the guest reattach starts (OnGuestSfuTransportLost).
+   */
   void OnRelayDepsChanged() override;
   /** Required for SFU E2E AEAD (V032). */
   void SetMediaKeyStore(ICallMediaKeyStore* keys);

@@ -1,6 +1,6 @@
 # Live sessions — current state
 
-**Updated:** 2026-12-01  
+**Updated:** 2026-12-02  
 **Phase:** S2 — the simulator and the pins (LS004). S0 (#890) and S1 (#903, LS001–LS006 accepted 2026-12-01) are
 done; the clocks are injected (#904). No path code has moved yet.
 
@@ -16,22 +16,26 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    (`broadcast_live_traces_test`); where they live and how to regenerate them: [DESIGN § The fake-network
    simulator](DESIGN.md#the-fake-network-simulator-s2). Left: the byte pins (path signals' JSON, sealed frames, the
    control codec, the timing constants), and the scenarios PHASES S2 lists as not traced yet.
-3. **What the traces show of today's paths** (pinned as they are; each a question before S4 moves the logic):
-   - After a mesh stop and start under a hop call (the device's deps change: unwatch, rewire, watch), the hop path
-     never reattaches through the new relay client: the old session's loss came while it was unwatched, and
-     `OnRelayDepsChanged` only watches again. It keeps sealing into a client with no session (counted drops) until
-     V067's cut-off asks to rejoin 30 s later (`hop_mesh_rewire`).
-   - With no relay client at all (deps cleared), `CallHopMediaChannel`'s send function returns before
-     `NoteOutboundDrop`: those frames are dropped uncounted, though S0 pinned "a send after the relay deps change is a
-     counted drop" (`hop_mesh_rewire`: 13 counted of 25 in the first second).
-   - After a failover onto the relayed standby, or a K011 rebind onto a relayed link, nothing re-arms the direct
-     upgrade (only a connect, a network change or a policy change do): the call stays relayed unless the
-     transport's own auto-migrate finds a direct link someone else built (`pair_relayed_standby_failover`,
-     `pair_link_drop_quiet_rebind`).
+3. **What the traces show of today's paths** (pinned as they are; each a question before S4 moves the logic). Three
+   fixed on 2026-12-02 (Hongwei agreed), each with its golden diff explained in its commit:
+   - ~~After a mesh stop and start under a hop call the hop path never reattached~~ — fixed (`5f504d6bb`):
+     `OnRelayDepsChanged` takes a relay client with no session for a live hop call as a lost session and starts the
+     guest reattach (same attempts, backoff, give-up); a rewire that keeps the client and its session does nothing.
+     `hop_mesh_rewire` now reattaches at the rewire and the call never goes quiet.
+   - ~~With no relay client at all, `CallHopMediaChannel`'s send function dropped frames uncounted~~ — fixed
+     (`0447deebd`): a counted drop, as S0 pinned (`hop_mesh_rewire`: 15 counted, the 12 of the stopped half second
+     included).
+   - ~~After a failover onto the relayed standby, or a K011 rebind onto a relayed link, nothing re-armed the direct
+     upgrade~~ — fixed (`ba93cf42b`): a live call's move onto a relayed link starts the upgrade punches over, as a
+     network change does (`pair_relayed_standby_failover`, `pair_link_drop_quiet_rebind`: back on direct 3 s after,
+     a relayed standby behind it). The simulator's pair transport now models the auto-migration onto a direct link
+     that lands (`840ba4028`).
+   - Open: a re-anchor from Reconnecting onto a relayed link, and the TX-only escalation onto a circuit, still do not
+     arm the upgrade (left as they were: the escalation's direct link is the one that failed).
    - Smaller: the first connect reports `connected` twice and `media-attempted` twice; an owner's attach fans out
      `call_sfu_attach` twice at once and again 2 s later; a voice-only call asks each publisher for a keyframe
      (`call_video_refresh`) on first subscribe.
-4. **Next:** the byte pins (#906); the fixes for what the traces show (Hongwei agreed 2026-12-02: the hop reattach after a mesh rewire, the uncounted drops, re-arming the direct upgrade; broadcast's recovery rule); then S3.
+4. **Next:** the byte pins (#906); broadcast's recovery rule (agreed 2026-12-02 with the three fixes above); then S3.
 
 ## Waiting on
 

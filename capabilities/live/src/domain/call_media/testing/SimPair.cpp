@@ -553,6 +553,10 @@ void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind
   if (!bundle || change == SimPathChange::Up) {
     return;
   }
+  if (change == SimPathChange::Associated) {
+    OnAssociated(call_id, kind);
+    return;
+  }
   if (kind != bundle->kind) {
     if (bundle->standby != CallMediaLinkKind::Unknown && PathOf(bundle->standby) == kind) {
       bundle->standby = CallMediaLinkKind::Unknown; // the standby went with its path
@@ -578,6 +582,17 @@ void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind
     return;
   }
   LoseBundle(call_id);
+}
+
+void SimPairTransport::OnAssociated(const std::string& call_id, SimPathKind kind) {
+  // The leg's auto-migration: a direct link to the peer came up (a dial or a punch landed) under a call on the relay —
+  // the offerer (the glare winner) moves the call onto it when the pair's policy lets it (SetAutoMigrateToDirect).
+  const Bundle* bundle = Find(call_id);
+  if (kind != SimPathKind::Direct || !bundle || call_id != active_call_ || bundle->state != State::Live ||
+      bundle->kind != SimPathKind::Relayed || !bundle->params.offerer || !auto_migrate_to_direct_) {
+    return;
+  }
+  MigrateTo(CallMediaLinkKind::Direct, nullptr);
 }
 
 void SimPairTransport::RebindQuietly(const std::string& call_id, SimPathKind other) {

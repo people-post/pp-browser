@@ -508,6 +508,10 @@ void CallDirectPath::Handle(DirectPathEvent& event) {
 void CallDirectPath::OnPathChanged(const std::string& call_id, const CallMediaLinkKind kind) {
   log().info << "call-media path migrated call_id=" << call_id
              << " path=" << (kind == CallMediaLinkKind::Relayed ? "circuit" : "direct");
+  // A live call moved onto a relayed link: a failover onto its relayed standby (K003 / K013) or a quiet rebind (K011).
+  // (A reconnect's re-anchor and the TX-only escalation come from other phases.)
+  const bool relayed_from_live =
+      kind == CallMediaLinkKind::Relayed && direct_planner_phase_ == CallDirectPlannerPhase::Live;
   if (kind == CallMediaLinkKind::Direct) {
     CancelDirectUpgrade();
     ArmRelayStandby(call_id); // after a failover onto a direct standby, keep a relay behind it
@@ -519,6 +523,11 @@ void CallDirectPath::OnPathChanged(const std::string& call_id, const CallMediaLi
     reach_kind_ = mesh::PeerLinkKind::Relayed;
   }
   Apply(CallDirectPlannerEvent::PathMigrated, call_id);
+  if (relayed_from_live) {
+    // A relayed call, Live: its upgrade punches start over, as on a network change (k3, K012).
+    CancelDirectUpgrade();
+    ArmDirectUpgrade(call_id);
+  }
 }
 
 void CallDirectPath::CancelDirectHealthTimer() {

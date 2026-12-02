@@ -94,6 +94,7 @@ MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
   return [self = shared_from_this(), pub = LocalStreamId(),
           guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaEngine::MediaPacket& pkt) {
     if (!self->relay_->Has()) {
+      self->engine_->NoteOutboundDrop(); // the relay deps changed (S0): a counted drop
       return;
     }
     mesh::MediaDataFrame frame;

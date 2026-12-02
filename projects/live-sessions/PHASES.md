@@ -41,10 +41,10 @@ before shows as silence, which is the right failure. **Size:** S (≈150 lines w
       K013), TX-only escalation, Pair → Hop at the third join (V050), relay full and the one re-pick, guest reattach
       with a rotation in between (bug 1), mesh rewire while sending (bug 2), V067 quiet / gone / shut out / asleep,
       V068 hold; broadcaster relay loss and re-attach, viewer re-admission; broadcast never migrates or rotates.
-      Not traced yet: what the simulator does not model (the pair leg's sealing, glare, the transport's auto-migrate
-      to direct, active-silence failover, heartbeats and link counters, this device as the hop, relay-side
-      subscription limits), the broadcaster's own frames (sent on the engine's capture thread until S3's engine
-      port), and a mobility class flip mid-call (modelled, not written).
+      Not traced yet: what the simulator does not model (the pair leg's sealing, glare, the auto-migrate's backoff
+      and its memory of the direct link a call left, active-silence failover, heartbeats and link counters, this
+      device as the hop, relay-side subscription limits), the broadcaster's own frames (sent on the engine's capture
+      thread until S3's engine port), and a mobility class flip mid-call (modelled, not written).
 - [ ] Byte pins for every path signal's JSON (`call_sfu_attach`, `call_sfu_attach_failed`, `call_hop_refuse`,
       `call_media_key`, `call_caps_update`, `call_punch_offer` / `_answer`, `call_connect_give_up`, `call_video_refresh`),
       a sealed hop frame and a sealed pair frame for fixed inputs, the call-media control codec's messages; the
