@@ -1,9 +1,16 @@
 #include "domain/call_media/testing/SimTrace.h"
 
+#include <algorithm>
+#include <tuple>
 #include <utility>
 
 namespace pbr::live_testing {
 namespace {
+
+bool Skipped(const std::string& what, const std::vector<std::string>& skip) {
+  return std::any_of(skip.begin(), skip.end(),
+                     [&](const std::string& prefix) { return what.compare(0, prefix.size(), prefix) == 0; });
+}
 
 bool StartsWith(const std::string& text, const std::string& prefix) {
   return text.compare(0, prefix.size(), prefix) == 0;
@@ -53,6 +60,23 @@ std::string SimTrace::TextWithout(const std::vector<std::string>& skip) const {
     if (!skipped) {
       out += LineText(line);
     }
+  }
+  return out;
+}
+
+std::string SimTrace::GoldenText(const std::vector<std::string>& skip) const {
+  std::vector<SimTraceLine> kept;
+  for (const SimTraceLine& line : lines_) {
+    if (!Skipped(line.what, skip)) {
+      kept.push_back(line);
+    }
+  }
+  std::stable_sort(kept.begin(), kept.end(), [](const SimTraceLine& a, const SimTraceLine& b) {
+    return std::tie(a.at_ms, a.who, a.what) < std::tie(b.at_ms, b.who, b.what);
+  });
+  std::string out;
+  for (const SimTraceLine& line : kept) {
+    out += LineText(line);
   }
   return out;
 }

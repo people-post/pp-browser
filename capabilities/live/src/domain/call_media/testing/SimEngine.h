@@ -89,6 +89,12 @@ public:
   /** The seqs from `sender`, in the order they came (a reorder shows here). */
   std::vector<uint32_t> SeqsFrom(const std::string& sender) const;
   uint64_t Unopened() const { return unopened_; }
+  /**
+   * Adds to the trace what came since the last tally (or the start): `frames <sender>:<n> ...` (senders in name order,
+   * `frames none` when nothing came), and ` unopened:<n>` when frames did not open — the frames-delivered level of a
+   * golden trace, which a lost frame or a reorder inside the window leaves alone (only a count would show it).
+   */
+  void Tally();
 
 private:
   LiveSim& sim_;
@@ -96,6 +102,8 @@ private:
   std::map<std::string, std::vector<uint32_t>> seqs_;
   size_t total_ = 0;
   uint64_t unopened_ = 0;
+  std::map<std::string, size_t> tallied_;
+  uint64_t unopened_tallied_ = 0;
 };
 
 /**

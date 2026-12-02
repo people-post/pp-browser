@@ -28,6 +28,7 @@ if(PP_BROWSER_BUILD_TESTS)
     SOURCES
       testing/LiveSim.cpp
       testing/SimEngine.cpp
+      testing/SimGolden.cpp
       testing/SimNet.cpp
       testing/SimPair.cpp
       testing/SimRelay.cpp

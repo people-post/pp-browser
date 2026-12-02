@@ -27,8 +27,9 @@ struct SimMeshTiming {
 /**
  * One device's dial registry in the simulation (`mesh::IDialRegistry`, what a reach and a relay attach dial through).
  * Connected means the SimNet holds an association on that path (both ends see it); a dial associates the Direct path
- * after a round trip when it is up and the NAT is Open, and fails at `dial_timeout_ms` otherwise. Callbacks run on the
- * simulation's lane, as the real ones run on the mesh's io lane.
+ * after a round trip when it is up and the NAT is Open, and fails at `dial_timeout_ms` otherwise (`dialed <peer>` /
+ * `dial <key> timed out` in the trace). Callbacks run on the simulation's lane, as the real ones run on the mesh's io
+ * lane.
  */
 class SimDial final : public mesh::IDialRegistry {
 public:
@@ -69,7 +70,8 @@ private:
  * One device's circuit / punch reach in the simulation (`mesh::ICircuitHopReach`). A circuit associates the pair's
  * Relayed path (when the test made one: `SimNet::Connect(a, b, spec, SimPathKind::Relayed)`); a punch associates the
  * Direct path unless the NAT is CircuitOnly. Each takes two round trips; what cannot succeed fails at
- * `reach_timeout_ms`. "Circuit, then punch", as the interface says.
+ * `reach_timeout_ms` (`reached <peer> <path>` / `reach <key> <how> failed` in the trace). "Circuit, then punch", as the
+ * interface says.
  */
 class SimCircuitReach final : public mesh::ICircuitHopReach {
 public:
@@ -124,9 +126,11 @@ private:
  * bundle hands them to `on_media` (each `frame-in` in the trace).
  *
  * The leg's own recovery, as far as it is modelled: when the bundle's path goes down (or an end moves), a standby
- * (`AddStandby`) takes over at once (`on_path_changed`), else both ends report `on_path_lost` and keep the bundle for
- * the reconnect window (K014): a `MigrateTo` onto a path that is up brings it back (`on_path_changed` both ends), the
- * window running out fails it (`on_failed`, Dropped). A `Detach` reads at the peer as a lost path, `HangUp` as the
+ * (`AddStandby`) takes over at once (`on_path_changed`); with no standby but another link to the peer still up, the
+ * offerer moves the call onto it at once and both ends hold `on_path_lost` for a second (K011's quiet rebind,
+ * `path down` / `rebind` in the trace); else both ends report `on_path_lost` and keep the bundle for the reconnect
+ * window (K014): a `MigrateTo` onto a path that is up brings it back (`on_path_changed` both ends), the window running
+ * out fails it (`on_failed`, Dropped). A `Detach` reads at the peer as a lost path, `HangUp` as the
  * peer's end (`on_remote_ended`).
  *
  * Not modelled: the media key's sealing (the real leg seals inside the transport: frames here are the payload as
@@ -135,6 +139,8 @@ private:
  */
 class SimPairTransport final : public ICallMediaTransport {
 public:
+  /** K011: how long a lost path waits for the quiet rebind before it reports `on_path_lost`. */
+  static constexpr int64_t kQuietRebindHoldMs = 1000;
   /** `reconnect_window_ms`: K014's window (kCallMediaReconnectWindowMs in the product). */
   SimPairTransport(SimNet& net, SimPairs& pairs, std::string name, int64_t reconnect_window_ms = 30'000);
   ~SimPairTransport() override;
@@ -206,6 +212,8 @@ private:
   void OnMigrated(const std::string& call_id, SimPathKind kind);
   void OnPeerClosed(const std::string& call_id, bool bye);
   void LoseBundle(const std::string& call_id);
+  /** K011: the path went, another link to the peer is up: the offerer moves onto it; the loss waits a second. */
+  void RebindQuietly(const std::string& call_id, SimPathKind other);
   void Note(const std::string& what);
 
   SimNet& net_;

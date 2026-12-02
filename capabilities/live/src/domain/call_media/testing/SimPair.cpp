@@ -94,15 +94,19 @@ void SimDial::EnsureAssociation(const std::string& peer_key, mesh::IChatPeerLink
   }
   const bool reachable =
       !peer.empty() && net_.LinkUp(name_, peer, SimPathKind::Direct) && net_.NatBetween(name_, peer) == SimNat::Open;
+  std::weak_ptr<bool> alive = alive_;
   if (!reachable) {
-    lane->PostAfter(std::chrono::milliseconds(timing_.dial_timeout_ms), [on_done = std::move(on_done)]() {
-      if (on_done) {
-        on_done(LinkFailure::Of(LinkErr::DialTimeout, "sim: dial timed out"));
-      }
-    });
+    lane->PostAfter(std::chrono::milliseconds(timing_.dial_timeout_ms),
+                    [this, alive, peer_key, on_done = std::move(on_done)]() {
+                      if (alive.lock()) {
+                        net_.Sim().Note(name_, "dial " + peer_key + " timed out");
+                      }
+                      if (on_done) {
+                        on_done(LinkFailure::Of(LinkErr::DialTimeout, "sim: dial timed out"));
+                      }
+                    });
     return;
   }
-  std::weak_ptr<bool> alive = alive_;
   lane->PostAfter(std::chrono::milliseconds(RoundTrip(net_, name_, peer, SimPathKind::Direct)),
                   [this, alive, peer, on_done = std::move(on_done)]() {
                     if (!alive.lock()) {
@@ -216,18 +220,23 @@ void SimCircuitReach::Reach(const std::string& peer_key, Way way, mesh::CircuitR
   const bool punch = !peer.empty() && way != Way::CircuitOnly && net_.LinkUp(name_, peer, SimPathKind::Direct) &&
                      net_.NatBetween(name_, peer) != SimNat::CircuitOnly;
   auto lane = net_.Sim().Lane();
+  std::weak_ptr<bool> alive = alive_;
   if (!circuit && !punch) {
     const mesh::CircuitReachErr code =
         way == Way::PunchOnly ? mesh::CircuitReachErr::PunchFailed : mesh::CircuitReachErr::NotConnected;
-    lane->PostAfter(std::chrono::milliseconds(timing_.reach_timeout_ms), [code, on_done = std::move(on_done)]() {
-      if (on_done) {
-        on_done(mesh::CircuitReachFailure::Of(code, "sim: peer not reached"));
-      }
-    });
+    const char* how = way == Way::PunchOnly ? "punch" : way == Way::CircuitOnly ? "circuit" : "circuit/punch";
+    lane->PostAfter(std::chrono::milliseconds(timing_.reach_timeout_ms),
+                    [this, alive, peer_key, how, code, on_done = std::move(on_done)]() {
+                      if (alive.lock()) {
+                        net_.Sim().Note(name_, std::string("reach ") + peer_key + " " + how + " failed");
+                      }
+                      if (on_done) {
+                        on_done(mesh::CircuitReachFailure::Of(code, "sim: peer not reached"));
+                      }
+                    });
     return;
   }
   const SimPathKind kind = circuit ? SimPathKind::Relayed : SimPathKind::Direct;
-  std::weak_ptr<bool> alive = alive_;
   lane->PostAfter(std::chrono::milliseconds(2 * RoundTrip(net_, name_, peer, kind)),
                   [this, alive, peer, kind, on_done = std::move(on_done)]() {
                     if (!alive.lock()) {
@@ -563,7 +572,48 @@ void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind
     }
     return;
   }
+  const SimPathKind other = bundle->kind == SimPathKind::Direct ? SimPathKind::Relayed : SimPathKind::Direct;
+  if (net_.Associated(name_, bundle->peer, other)) {
+    RebindQuietly(call_id, other);
+    return;
+  }
   LoseBundle(call_id);
+}
+
+void SimPairTransport::RebindQuietly(const std::string& call_id, SimPathKind other) {
+  Bundle* bundle = Find(call_id);
+  bundle->state = State::Lost;
+  bundle->generation = ++generation_;
+  const uint64_t generation = bundle->generation;
+  Note(std::string("path down ") + call_id + " (holding 1 s)");
+  std::weak_ptr<bool> alive = alive_;
+  net_.Sim().Step(kQuietRebindHoldMs, [this, alive, call_id, generation]() {
+    if (!alive.lock()) {
+      return;
+    }
+    Bundle* held = Find(call_id);
+    if (held && held->generation == generation && held->state == State::Lost) {
+      LoseBundle(call_id);
+    }
+  });
+  if (!bundle->params.offerer) {
+    return; // the offerer (the glare winner) moves the call
+  }
+  Note(std::string("rebind ") + call_id + " " + SimPathKindName(other));
+  const std::string peer = bundle->peer;
+  const std::string from = name_;
+  SimPairs* pairs = &pairs_;
+  SimNet* net = &net_;
+  net_.Send(name_, peer, other, /*reliable=*/true, [this, alive, pairs, net, peer, from, call_id, other]() {
+    if (SimPairTransport* answerer = pairs->Find(peer)) {
+      answerer->OnMigrated(call_id, other);
+    }
+    net->Send(peer, from, other, /*reliable=*/true, [this, alive, call_id, other]() {
+      if (alive.lock()) {
+        OnMigrated(call_id, other);
+      }
+    });
+  });
 }
 
 void SimPairTransport::LoseBundle(const std::string& call_id) {

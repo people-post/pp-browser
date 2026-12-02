@@ -35,6 +35,12 @@ public:
   std::string Text() const;
   /** Text() of the lines whose `what` starts with none of `skip` (e.g. drop per-frame lines for a coarser trace). */
   std::string TextWithout(const std::vector<std::string>& skip) const;
+  /**
+   * What a golden trace holds: `TextWithout(skip)` with the lines of each millisecond in a fixed order (by who, then
+   * what) instead of the order they ran in — two things that happen at the same manual time are one step apart on the
+   * owner, and which ran first is not behaviour (DESIGN § Risks and pins: traces not too tight).
+   */
+  std::string GoldenText(const std::vector<std::string>& skip) const;
   void Clear() { lines_.clear(); }
 
 private:

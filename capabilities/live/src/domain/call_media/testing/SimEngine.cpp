@@ -137,6 +137,25 @@ std::vector<uint32_t> SimReceiver::SeqsFrom(const std::string& sender) const {
   return it == seqs_.end() ? std::vector<uint32_t>{} : it->second;
 }
 
+void SimReceiver::Tally() {
+  std::string what = "frames";
+  for (const auto& [sender, seqs] : seqs_) {
+    const size_t before = tallied_[sender];
+    if (seqs.size() > before) {
+      what += " " + sender + ":" + std::to_string(seqs.size() - before);
+    }
+    tallied_[sender] = seqs.size();
+  }
+  if (what == "frames") {
+    what += " none";
+  }
+  if (unopened_ > unopened_tallied_) {
+    what += " unopened:" + std::to_string(unopened_ - unopened_tallied_);
+    unopened_tallied_ = unopened_;
+  }
+  sim_.Note(who_, what);
+}
+
 // --- SimAppRuntime -----------------------------------------------------------------------------------------------
 
 SimAppRuntime::SimAppRuntime(LiveSim& sim) : sim_(sim) {
