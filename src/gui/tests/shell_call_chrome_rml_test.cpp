@@ -589,19 +589,46 @@ TEST(ShellCallChromeRmlTest, WithNoCallSlotTheWideCardFloatsAtTheWindowsTop) {
   EXPECT_TRUE(Has(rml, "call_leave()"));
 }
 
-// "More" holds add people, make a group and flip the camera; it is on the card only when one of them is offered.
+// "More" holds make a group and flip the camera; it is on the card only when one of them is offered. Add people is
+// its own key (the phone's person-plus), never inside More.
 TEST(ShellCallChromeRmlTest, TheWideCardsMoreKeyIsThereOnlyWithSomethingInIt) {
   ShellState state = WideCall();
   EXPECT_FALSE(Has(CallLiveSlotRml(state, false), "call_more()"));
-  for (const int which : {0, 1, 2}) {
+  for (const int which : {0, 1}) {
     ShellState offered = state;
-    offered.call_in_progress.show_invite = which == 0;
-    offered.call_in_progress.show_make_group = which == 1;
-    offered.call_in_progress.show_flip = which == 2;
+    offered.call_in_progress.show_make_group = which == 0;
+    offered.call_in_progress.show_flip = which == 1;
     const std::string rml = CallLiveSlotRml(offered, false);
     EXPECT_TRUE(Has(rml, "call_more()")) << which;
     EXPECT_LT(rml.find("call_camera()"), rml.find("call_more()")) << "after the camera";
     EXPECT_LT(rml.find("call_more()"), rml.find("call_leave()")) << "before End";
+    // The More key's three dots keep their own square box (cropped to content they are stretched into bars).
+    const size_t more = rml.find("call_more()");
+    const size_t icon = rml.find("<svg", more);
+    EXPECT_NE(rml.find("icons/more.svg", icon), std::string::npos);
+    EXPECT_EQ(rml.substr(icon, rml.find("</svg>", icon) - icon).find("crop-to-content"), std::string::npos);
+  }
+  ShellState inviteOnly = state;
+  inviteOnly.call_in_progress.show_invite = true;
+  EXPECT_FALSE(Has(CallLiveSlotRml(inviteOnly, false), "call_more()"));
+}
+
+TEST(ShellCallChromeRmlTest, TheWideCardAndPictureHaveAnAddPeopleKeyWhenInvitingIsPossible) {
+  ShellState state = WideCall();
+  for (const bool picture : {false, true}) {
+    EXPECT_FALSE(Has(CallLiveSlotRml(state, picture), "call_invite()")) << picture;
+    ShellState offered = state;
+    offered.call_in_progress.show_invite = true;
+    offered.call_in_progress.show_make_group = true;
+    const std::string rml = CallLiveSlotRml(offered, picture);
+    const size_t key = rml.find("call_invite()");
+    ASSERT_NE(key, std::string::npos) << picture;
+    const size_t icon = rml.find("<svg", key);
+    EXPECT_LT(icon, rml.find("</div>", key));
+    EXPECT_EQ(rml.compare(icon, 40, "<svg src=\"../icons/v2/user-plus.svg\" wid"), 0) << picture;
+    EXPECT_LT(rml.find("call_camera()"), key) << "after the camera";
+    EXPECT_LT(key, rml.find("call_more()")) << "before More";
+    EXPECT_LT(rml.find("call_more()"), rml.find("call_leave()"));
   }
 }
 

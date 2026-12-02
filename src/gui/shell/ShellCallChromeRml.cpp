@@ -996,14 +996,14 @@ void AppendLiveKey(std::ostringstream& out, const std::string& id, const char* e
       << "<p class=\"call-live-key-label\">" << label << "</p></div>";
 }
 
-/** "More" has something in it: add people, make a group, flip the camera (ShellHost::CallMore builds the menu). */
+/** "More" has something in it: make a group, flip the camera (ShellHost::CallMore builds the menu). Add people is its own key. */
 bool CallHasMore(const CallInProgressState& call) {
-  return !call.failed_kept && (call.show_invite || call.show_make_group || call.show_flip);
+  return !call.failed_kept && (call.show_make_group || call.show_flip);
 }
 
 /**
  * The wide card's / picture bar's keys, left to right (mockup call-desktop-2026-12-02, 通话卡): Show video (when it
- * applies), Mute, Speaker (where there is an earpiece to switch from), Camera, More, Try again (a call that could not
+ * applies), Mute, Speaker (where there is an earpiece to switch from), Camera, Add people, More, Try again (a call that could not
  * connect), and End, the one red key, always the right-most (Cancel while it still rings the others, Leave in a group).
  * The kept failed page has nothing to mute: Call again and Close only.
  */
@@ -1030,8 +1030,15 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
                         "</span><span data-if=\"call_in_progress_camera_on\">" + Tr("call.control.camera_off") +
                         "</span>");
     }
+    if (call.show_invite) {
+      // The phone's add-people icon (a square drawing: its own box, not cropped).
+      AppendLiveKey(out, prefix + "invite", "call_invite()", nullptr, "src=\"../icons/v2/user-plus.svg\"",
+                    Tr("call.card.add_people"), "", false);
+    }
     if (CallHasMore(call)) {
-      AppendLiveKey(out, prefix + "more", "call_more()", nullptr, "src=\"../icons/more.svg\"", Tr("call.card.more"));
+      // Three dots: cropped to their content they are stretched into three tall bars, so keep the square box.
+      AppendLiveKey(out, prefix + "more", "call_more()", nullptr, "src=\"../icons/more.svg\"", Tr("call.card.more"), "",
+                    false);
     }
   }
   if (call.show_retry) {

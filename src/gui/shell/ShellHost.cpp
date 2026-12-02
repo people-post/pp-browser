@@ -4444,9 +4444,6 @@ void ShellHost::CallCardOpen(ui::Event& event) {
 void ShellHost::CallMore(ui::Event& event) {
   const CallInProgressState& call = state_.call_in_progress;
   std::vector<ContextMenuAction> actions;
-  if (call.show_invite) {
-    actions.push_back({"call_more_invite", Tr("call.card.add_people"), nullptr, [this]() { CallInvite(); }});
-  }
   if (call.show_make_group) {
     actions.push_back({"call_more_make_group", Tr("call.make_group"), nullptr, [this]() {
                          if (call_actions_.make_group_from_call) {
