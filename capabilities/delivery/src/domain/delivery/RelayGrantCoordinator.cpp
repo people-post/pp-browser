@@ -5,7 +5,7 @@
 #include "foundation/error/AppError.h"
 #include "domain/delivery/ControlLane.h"
 #include "domain/peers/AccountKeyResolver.h"
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "lib/people/ContactIdentity.h"
 #include "lib/people/IdentityStore.h"
 

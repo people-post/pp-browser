@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/chat/RelayGrant.h"
+#include "common/directory/RelayGrant.h"
 #include "lib/delivery/RelayClients.h"
 #include "lib/net/OrgBackendClients.h"
 #include "lib/net/RelayAudience.h"

@@ -30,7 +30,6 @@ pp_browser_add_lib_library(pp_lib_delivery
     RelayGrantNotice.cpp
     RelayHealth.cpp
     RelaySendCoordinator.cpp
-    RelayGrantSigner.cpp
     RelayMessageSignPayload.cpp
     RelayWirePayload.cpp
     IPeerSessionStore.cpp

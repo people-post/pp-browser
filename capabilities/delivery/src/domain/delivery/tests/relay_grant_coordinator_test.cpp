@@ -6,7 +6,7 @@
 #include "domain/peers/AccountKeyResolver.h"
 #include "domain/peers/OwnCards.h"
 #include "lib/delivery/RelayClients.h"
-#include "lib/delivery/RelayGrantSigner.h"
+#include "lib/people/RelayGrantSigner.h"
 #include "lib/people/CardKeys.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
 #include "lib/people/IdentityStore.h"
