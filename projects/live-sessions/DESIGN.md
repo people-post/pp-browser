@@ -307,7 +307,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 |---|---|
 | A move changes behaviour nobody notices until a phone does | S2's golden traces, run before and after every step; the compose tests (`call_group_stack_compose_test`, `call_dual_stack_compose_test`, broadcast's three-node test) |
 | A wire byte moves | Byte pins: the path signals' JSON (`call_sfu_attach*`, `call_hop_refuse`, `call_media_key`, `call_caps_update`, `call_punch_*`, `call_connect_give_up`, `call_video_refresh`), the seat request (4d), stream ids and seal contexts (4a), a sealed frame for a fixed key / epoch / seq, the call-media control codec |
-| A timing moves | Constants pinned: V067 3 s / 30 s / 75 s, V068 3 s hold and grace, guest reattach (3 quick at 400 ms × n, then 3 s), K008 cadences, broadcast's 3 consecutive losses |
+| A timing moves | Constants pinned: V067 3 s / 30 s / 75 s, V068 3 s hold and grace, guest reattach (3 quick at 400 ms × n, then 3 s), K008 cadences, broadcast's recovery ([B010](../peer-scoped-broadcast/DECISIONS.md#b010--relay-loss-recovery-only-end-ends-a-show-a-viewer-stops-after-30-s-without-media): 0.5, 1, 2, 4 s then 5 s, steps start over after 30 s stable, viewer stops after 30 s without media) |
 | The simulator is not the network | S6 waits for the lab on real NATs (Leo's pp-lab runner): B-HARD-GROUP-CALL-NAT, B-HARD-BCAST-NAT, the COLD phases |
 | Broadcast inherits a call habit (rotation, migration) | `MayMigrate` false and no rotation for Tree, pinned by a simulator scenario (B001, B004) |
 | One relay client session per mesh host (L013) | `LiveDevice` arbitrates it as today; a call and a show at once stay refused with a reason |

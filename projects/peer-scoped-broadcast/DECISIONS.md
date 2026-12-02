@@ -2,7 +2,7 @@
 
 **Status:** Active (project ADRs). Promote wire outcomes to `docs/contracts/` when shipped.  
 **Design:** [DESIGN.md](DESIGN.md) · **Media scale:** [MEDIA_TREE.md](MEDIA_TREE.md) · **Program:** [PROGRAM.md](PROGRAM.md)  
-**ADRs:** B001–B008
+**ADRs:** B001–B010
 
 ---
 
@@ -103,3 +103,54 @@
 
 **Rationale:** Relays that carry only some levels stay simple (no per-viewer layer switching) and let operators provision high-level relays separately; the one-target publisher and the automatic answer keep the user's choice to "which relay", never "which levels". Phases: [PHASES § V — Video levels](PHASES.md#v--video-levels-b009).
 
+---
+
+## B010 — Relay-loss recovery: only End ends a show; a viewer stops after 30 s without media
+
+**Date:** 2026-12-02
+**Status:** Accepted (Hongwei, 2026-12-02).
+**Context:** Both workflows (`BroadcasterWorkflow`, `BroadcastViewerWorkflow` in `capabilities/broadcast/src/feature/broadcast/`)
+allowed 3 consecutive losses and backed off 500 ms × n, but set the count back to 0 the moment the show was Live (the
+watch Listening) again, so a show whose relay dropped it right after each re-attach was retried every 500 ms forever;
+and a recovery pass that no hop accepted (the broadcaster's `AttachNext` past its last hop, the viewer's ladder giving
+up) failed the show at once: a few seconds of outage ended it. The live-sessions S2 traces and pins (#906, #908)
+showed both.
+**Decision:** The same recovery for the broadcaster (a pass: re-attach over its hops, same hop first) and the viewer (a
+pass: a re-admission through the ladder):
+1. **The broadcaster never ends a show on its own because of relay loss.** It stays Recovering and retries its pass
+   for as long as it takes; only its own End ends the show. Its other failures stay as they were: capture failing, the
+   first Live tip not published, the relay client held by a call.
+2. **Back-off:** the waits before successive passes are 0.5, 1, 2, 4 s, then 5 s each. A pass that fails on every hop
+   and a loss shortly after a successful pass both take the next step.
+3. **Flapping:** the steps start over (0.5 s) only once the show has been Live (the watch Listening) for **30 s** since
+   its last recovery; a loss inside that window continues from the current step, so a relay that keeps dropping the
+   show is retried ever more slowly. The workflow arms a timer on its owner's clock when it is back after a recovery;
+   a loss cancels it. No clock read: the simulator and the tests run it on their manual clocks.
+4. **The viewer** recovers the same way and gives up after **30 s without media** since the loss (armed at the loss,
+   cancelled once listening again) — calls' reconnect window, after which calls take a participant as gone
+   ([V067](../p2p-av-calls/DECISIONS.md#v067--every-participant-sends-every-40-ms-each-device-watches-each-participant),
+   `kParticipantGoneMs` = `kCallMediaReconnectWindowMs`, K008). It fails as before (Failed, `Status::error`), with
+   "stream interrupted: no media for 30 s": what an app shows as "Stream interrupted" with Retry (watching the tip
+   again). Other viewer failures stay as they were.
+5. Going live and the first admission are not retried: they fail at once as before.
+
+The constants are named once, in `lib/broadcast/BroadcastRecovery.h`: `kBroadcastRecoveryBackoffSteps` (0.5, 1, 2,
+4 s), `kBroadcastRecoveryBackoffCap` (5 s), `kBroadcastRecoveryStableWindow` (30 s), `kBroadcastViewerGiveUp` (30 s,
+calls' `kCallMediaReconnectWindowMs`).
+**Rationale:** Ending a show is the broadcaster's decision, not a timer's: a broadcaster whose network is gone for a
+minute wants the show back when it returns, and viewers have their own give-up. The two failure kinds are kept apart:
+a relay that is unstable (drops the show again and again) is retried ever more slowly by the steps and the 30 s window,
+an outage (no hop at all) by the same capped retries without a budget. A viewer cannot wait forever on a publisher
+that may have gone, so it takes the window calls already use for "gone". This is broadcast's policy:
+[L009](../media-client-layers/DECISIONS.md#l009--relay-attach-is-a-stateless-capability-recovery-stays-with-each-feature)
+kept recovery with each feature, and [live-sessions LS001](../live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)
+moves the *mechanism* into live while the *choices* (how many tries, how long to wait, whether to move) stay the
+product's; when S6 moves broadcast onto live's engine, broadcast's `ILivePolicy` answers with this rule. Placement
+after a loss stays [B007](#b007--recursive-whitelist-ladder-discovery-admit-or-redirect)'s ladder, and a show still
+never migrates ([B001](#b001--broadcast-is-not-a-large-group-call)).
+**Alternatives:** A shared budget of 3 losses and failed passes in a row, 500 ms × n, reset after 30 s Live (the first
+version of this entry, rejected by Hongwei 2026-12-02): a 3 s outage ended the show, and it mixed "the relay is
+unstable" with "the network is gone". Reset on reaching Live (as built) — retries a flapping relay every 500 ms forever.
+Give the broadcaster a give-up too — a timer would end a show its broadcaster still wants.
+**Pins:** `BroadcastRecoveryTest` (on the simulator, `broadcast_live_traces_test.cpp`) and `TheLossBudgetIsPinned` in
+both workflow tests; the two broadcast golden traces changed with it.

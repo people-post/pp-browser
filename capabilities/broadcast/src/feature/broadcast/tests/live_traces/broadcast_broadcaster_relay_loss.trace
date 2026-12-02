@@ -18,14 +18,14 @@
 +7100 P phase Recovering hop=relay
 +7100 P session lost
 +7100 relay gone
-+7600 P phase Recovering hop=relay
-+12600 P phase Recovering hop=relay2
-+12625 relay2 quote q1 P
-+12675 relay2 seat P live:show-1:1
-+12700 P attached relay2 live:show-1:1
-+12700 P phase Live hop=relay2
-+12700 P put key show-1 epoch 1 hop=relay2
-+12700 P tip live hop=relay2
++8100 P phase Recovering hop=relay
++13100 P phase Recovering hop=relay2
++13125 relay2 quote q1 P
++13175 relay2 seat P live:show-1:1
++13200 P attached relay2 live:show-1:1
++13200 P phase Live hop=relay2
++13200 P put key show-1 epoch 1 hop=relay2
++13200 P tip live hop=relay2
 +17100 P clear key show-1
 +17100 P detach
 +17100 P phase Idle

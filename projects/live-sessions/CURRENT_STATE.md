@@ -35,7 +35,14 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    - Smaller: the first connect reports `connected` twice and `media-attempted` twice; an owner's attach fans out
      `call_sfu_attach` twice at once and again 2 s later; a voice-only call asks each publisher for a keyframe
      (`call_video_refresh`) on first subscribe.
-4. **Next:** the byte pins (#906); broadcast's recovery rule (agreed 2026-12-02 with the three fixes above); then S3.
+4. **Broadcast's recovery — fixed** (`fix/broadcast-recovery`,
+   [B010](../peer-scoped-broadcast/DECISIONS.md#b010--relay-loss-recovery-only-end-ends-a-show-a-viewer-stops-after-30-s-without-media), accepted
+   2026-12-02): the broadcaster never ends a show on relay loss (Recovering, retries after 0.5, 1, 2, 4 s, then every
+   5 s; only End ends it); the steps start over only after 30 s Live, so a flapping relay is retried ever more slowly
+   (it used to be every 500 ms forever, and an outage of every hop ended the show at once); the viewer recovers the
+   same way and stops after 30 s without media ("stream interrupted"). Both broadcast traces changed with it;
+   `BroadcastRecoveryTest` pins the rule on the simulator.
+5. **Next:** the byte pins (#906); then S3.
 
 ## Waiting on
 
