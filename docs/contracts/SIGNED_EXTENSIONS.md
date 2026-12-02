@@ -59,6 +59,14 @@ type      = bit 15 (0x8000): critical (must understand); bits 0–14: the id. 0x
 - At most **4 KiB** of entries per object (headers and values; the u64 length not counted).
 - Refused as malformed (step 2 of [the receiver's order](#the-receivers-order)): an invalid type, unsorted, a
   duplicate, a length past the end, 1–5 bytes left over, over 4 KiB, or (area form) bytes after the area.
+- **Which refusal, when bytes break more than one rule**: every reader checks in this order, so it names the same one
+  (pp-cpp-common's `ExtArea`; pp-specs' `ext_area_vectors.json` holds the cases):
+  1. Area form: the u64 length cut short → `length_past_end`; the u64 above 4 KiB → `too_large`, before it is compared
+     with what is left; the u64 past the input → `length_past_end`. Entries alone (`ext_b64`): over 4 KiB → `too_large`.
+  2. Then each entry: room for its 6-byte header (1–5 bytes left → `bytes_left_over`), a valid type (`invalid_type`),
+     strictly above the previous type (`duplicate`, `unsorted`), then its length (`length_past_end`).
+  3. A whole-buffer decode with bytes after the area → `bytes_left_over`.
+- A **zero-length value** is valid.
 - **JSON objects** carry the entries alone (no u64 length) as **`ext_b64`**, standard base64. Absent means empty, and
   `""` reads as absent; writers leave it out when empty. The signed bytes hold the decoded entries, so the JSON
   spelling never matters.
