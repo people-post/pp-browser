@@ -1,6 +1,6 @@
 #pragma once
 
-// Messaging's ports to the relay and to peers: the relay's message API (HttpRelayClient) and peer-direct
+// Messaging's ports to the relay and to peers: the relay's mailbox calls (RelayMailboxClient) and peer-direct
 // history and chat blobs over Amp (domain/delivery, domain/attachments).
 
 #include "common/Error.h"
