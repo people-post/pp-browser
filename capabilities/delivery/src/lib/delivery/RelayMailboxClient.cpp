@@ -1,6 +1,5 @@
-#include "lib/delivery/HttpRelayClient.h"
+#include "lib/delivery/RelayMailboxClient.h"
 #include "lib/people/RelayGrantSigner.h"
-#include "foundation/tls/RelayClientHeader.h"
 
 #include "common/Diag.h"
 #include "common/Utilities.h"
@@ -11,7 +10,6 @@
 #include "foundation/error/AppError.h"
 #include "lib/delivery/RelayMessageSignPayload.h"
 #include "lib/people/CardKeys.h"
-#include "lib/net/HttpClient.h"
 
 #include "common/Logger.h"
 #include "common/PbrCompat.h"
@@ -44,7 +42,7 @@ Error RelayHttpStatusError(const ShareWord action, long status_code, const std::
   } else if (!body.empty()) {
     detail += " body=" + TruncateForLog(body, 200);
   }
-  logging::getLogger("HttpRelayClient").warning << detail;
+  logging::getLogger("RelayMailboxClient").warning << detail;
   // A 4xx (but a timeout or a rate limit) is the relay refusing this request: final, not a hiccup.
   const bool refused = status_code >= 400 && status_code < 500 && status_code != 408 && status_code != 429;
   return AppError::Network(refused ? Err::Network::HttpRejected : Err::Network::HttpError, detail);
@@ -99,24 +97,23 @@ bool IsRelayUserNotRegistered(const Error& error) {
          error.code == static_cast<int32_t>(Err::Auth::NotRegistered);
 }
 
-Roe<SignedRelayCommand> HttpRelayClient::Sign(const int64_t timestamp, const RelayCommandBytes& build) const {
+Roe<SignedRelayCommand> RelayMailboxClient::Sign(const int64_t timestamp, const RelayCommandBytes& build) const {
   return SignRelayCommand(audience_.get(), auth_signer_, timestamp, build);
 }
 
-HttpRelayClient::HttpRelayClient(std::string base_url, bool public_only)
-    : base_url_(std::move(base_url)), public_only_(public_only) {}
+RelayMailboxClient::RelayMailboxClient(std::shared_ptr<IRelayTransport> transport) : transport_(std::move(transport)) {}
 
-void HttpRelayClient::SetSendHooks(RelaySendHooks hooks) {
+void RelayMailboxClient::SetSendHooks(RelaySendHooks hooks) {
   std::lock_guard lock(hooks_mutex_);
   send_hooks_ = std::move(hooks);
 }
 
-RelaySendHooks HttpRelayClient::SendHooks() const {
+RelaySendHooks RelayMailboxClient::SendHooks() const {
   std::lock_guard lock(hooks_mutex_);
   return send_hooks_;
 }
 
-Roe<void> HttpRelayClient::PostSend(RelayWireSendRecord& record, const RelayEnvelope& envelope, SendRetry& retry) {
+Roe<void> RelayMailboxClient::PostSend(RelayWireSendRecord& record, const RelayEnvelope& envelope, SendRetry& retry) {
   retry = SendRetry::None;
   const int64_t timestamp = util::NowUnixMs();
   auto signed_send = Sign(timestamp, [&record, timestamp](const std::string& audience, const pp::ExtArea& ext) {
@@ -130,26 +127,23 @@ Roe<void> HttpRelayClient::PostSend(RelayWireSendRecord& record, const RelayEnve
   record.timestamp = signed_send->timestamp;
   record.signature = signed_send->signature;
 
-  const std::string url = base_url_ + "/v1/messages";
   Object send_body = RelayWireSendRecordToJson(record);
   WriteExtB64(send_body, signed_send->ext); // the area it signed (SIGNED_FORMATS § 2.8)
   if (record.grant) {
     send_body.set("grant", RelayGrantToJson(*record.grant)); // grant v2 (SIGNED_FORMATS § 2.4)
   }
-  const auto response =
-      HttpClient::Post(url, DumpJson(send_body), WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                       kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
+  const auto answer = transport_->Call(relay_op::kSend, send_body);
+  if (!answer) {
+    return answer.error();
   }
-  const long status = response.value().status_code;
+  const long status = answer->status;
   if (status >= 200 && status < 300) {
     return {};
   }
-  const std::string& body = response.value().body;
+  const std::string& body = answer->body;
   const std::string code = RelayRefusalCode(body);
   // Which recipient the relay refused (a group fan-out sends one envelope per member).
-  logging::getLogger("HttpRelayClient").warning
+  logging::getLogger("RelayMailboxClient").warning
       << "relay send refused status=" << status << " code=" << code << " recipient=" << record.recipient_account_id
       << " route=" << envelope.route.kind << " grant=" << (record.grant ? "yes" : "no");
   if (status == 401 && code == "sender_key_required" && record.sender_public_key_b64.empty()) {
@@ -160,10 +154,7 @@ Roe<void> HttpRelayClient::PostSend(RelayWireSendRecord& record, const RelayEnve
   return RelaySendRefusal(audience_.get(), status, code, body);
 }
 
-Roe<void> HttpRelayClient::Send(const RelayEnvelope& envelope) {
-  if (base_url_.empty()) {
-    return AppError::Config(Err::Config::MissingKey, "Relay base_url not configured");
-  }
+Roe<void> RelayMailboxClient::Send(const RelayEnvelope& envelope) {
   auto record = RelayWireSendRecordFromEnvelope(envelope);
   if (!record) {
     return record.error();
@@ -199,10 +190,7 @@ Roe<void> HttpRelayClient::Send(const RelayEnvelope& envelope) {
   return Error("Relay send: refused after its retries");
 }
 
-Roe<RelayPollResult> HttpRelayClient::PollInbox(const std::string& requester_account_id, const std::string& cursor) {
-  if (base_url_.empty()) {
-    return Error("Relay base_url not configured");
-  }
+Roe<RelayPollResult> RelayMailboxClient::PollInbox(const std::string& requester_account_id, const std::string& cursor) {
   const int64_t timestamp = util::NowUnixMs();
   auto signed_poll = Sign(timestamp, [&](const std::string& audience, const pp::ExtArea& ext) {
     return BuildRelayApiPollInboxSignBytes(audience, requester_account_id, cursor, timestamp, ext);
@@ -215,24 +203,18 @@ Roe<RelayPollResult> HttpRelayClient::PollInbox(const std::string& requester_acc
   body.set("requester_account_id", requester_account_id);
   body.set("cursor", cursor);
   PutSignedRelayCommand(body, *signed_poll);
-  const std::string url = base_url_ + "/v1/inbox/poll";
-  // B30: poll-specific fail-fast (serialized polls on cellular; global 30s starved Accept/MediaKey).
-  // Other relay HTTP keeps default HttpTimeout{30}. Not an env knob.
-  constexpr HttpTimeout kRelayPollTimeout{.total_s = 10, .connect_s = 5};
-  const auto response =
-      HttpClient::Post(url, DumpJson(body), WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                       kMaxHttpClientBodyBytes, kRelayPollTimeout, public_only_);
-  if (!response) {
-    return response.error();
+  const auto answer = transport_->Call(relay_op::kPollInbox, body);
+  if (!answer) {
+    return answer.error();
   }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    if (auto typed = NoteRelayRefusal(audience_.get(), response.value().status_code, response.value().body)) {
+  if (answer->status < 200 || answer->status >= 300) {
+    if (auto typed = NoteRelayRefusal(audience_.get(), answer->status, answer->body)) {
       return *typed; // wrong_audience: the pin is checked again (MR007)
     }
-    return RelayPollHttpError(response.value().status_code, response.value().body);
+    return RelayPollHttpError(answer->status, answer->body);
   }
 
-  auto root = TryParseObject(response.value().body);
+  auto root = TryParseObject(answer->body);
   if (!root) {
     return Error("Invalid relay inbox JSON");
   }
@@ -253,15 +235,15 @@ Roe<RelayPollResult> HttpRelayClient::PollInbox(const std::string& requester_acc
       if (item->contains("blob_b64")) {
         auto inbound = ParseRelayInboundRecord(*item);
         if (!inbound) {
-          logging::getLogger("HttpRelayClient").warning << "inbox record skipped: " << inbound.error().message;
+          logging::getLogger("RelayMailboxClient").warning << "inbox record skipped: " << inbound.error().message;
           continue;
         }
         auto envelope = RelayEnvelopeFromInboundRecord(*inbound);
         if (!envelope) {
           // The cursor moves past it: an envelope we cannot read is never seen again.
-          logging::getLogger("HttpRelayClient").warning << "inbox record skipped sender=" << inbound->sender_account_id
-                                                        << " stream=" << inbound->stream_id << ": "
-                                                        << envelope.error().message;
+          logging::getLogger("RelayMailboxClient").warning
+              << "inbox record skipped sender=" << inbound->sender_account_id << " stream=" << inbound->stream_id
+              << ": " << envelope.error().message;
           continue;
         }
         if (result.server_time_ms) {
@@ -282,10 +264,8 @@ Roe<RelayPollResult> HttpRelayClient::PollInbox(const std::string& requester_acc
   return result;
 }
 
-Roe<RelayDeleteResult> HttpRelayClient::AckInbox(const std::string& requester_account_id, const std::string& cursor) {
-  if (base_url_.empty()) {
-    return Error("Relay base_url not configured");
-  }
+Roe<RelayDeleteResult> RelayMailboxClient::AckInbox(const std::string& requester_account_id,
+                                                    const std::string& cursor) {
   if (cursor.empty()) {
     return Error("Missing inbox cursor");
   }
@@ -301,18 +281,15 @@ Roe<RelayDeleteResult> HttpRelayClient::AckInbox(const std::string& requester_ac
   body.set("requester_account_id", requester_account_id);
   body.set("cursor", cursor);
   PutSignedRelayCommand(body, *signed_ack);
-  const std::string url = base_url_ + "/v1/inbox/ack";
-  const auto response =
-      HttpClient::Post(url, DumpJson(body), WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                       kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
+  const auto answer = transport_->Call(relay_op::kAckInbox, body);
+  if (!answer) {
+    return answer.error();
   }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RelayCallRefusal(audience_.get(), "ack", response.value().status_code, response.value().body);
+  if (answer->status < 200 || answer->status >= 300) {
+    return RelayCallRefusal(audience_.get(), "ack", answer->status, answer->body);
   }
 
-  auto root = TryParseObject(response.value().body);
+  auto root = TryParseObject(answer->body);
   if (!root) {
     return Error("Invalid relay ack JSON");
   }
@@ -323,11 +300,8 @@ Roe<RelayDeleteResult> HttpRelayClient::AckInbox(const std::string& requester_ac
   return result;
 }
 
-Roe<RelayDeleteResult> HttpRelayClient::ClearInbox(const std::string& requester_account_id,
-                                                   const std::string& before_created_at) {
-  if (base_url_.empty()) {
-    return Error("Relay base_url not configured");
-  }
+Roe<RelayDeleteResult> RelayMailboxClient::ClearInbox(const std::string& requester_account_id,
+                                                      const std::string& before_created_at) {
   if (before_created_at.empty()) {
     return Error("Missing before_created_at");
   }
@@ -343,18 +317,15 @@ Roe<RelayDeleteResult> HttpRelayClient::ClearInbox(const std::string& requester_
   body.set("requester_account_id", requester_account_id);
   body.set("before_created_at", before_created_at);
   PutSignedRelayCommand(body, *signed_clear);
-  const std::string url = base_url_ + "/v1/inbox/clear";
-  const auto response =
-      HttpClient::Post(url, DumpJson(body), WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                       kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
+  const auto answer = transport_->Call(relay_op::kClearInbox, body);
+  if (!answer) {
+    return answer.error();
   }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RelayCallRefusal(audience_.get(), "clear", response.value().status_code, response.value().body);
+  if (answer->status < 200 || answer->status >= 300) {
+    return RelayCallRefusal(audience_.get(), "clear", answer->status, answer->body);
   }
 
-  auto root = TryParseObject(response.value().body);
+  auto root = TryParseObject(answer->body);
   if (!root) {
     return Error("Invalid relay clear JSON");
   }
@@ -365,10 +336,7 @@ Roe<RelayDeleteResult> HttpRelayClient::ClearInbox(const std::string& requester_
   return result;
 }
 
-Roe<ChatHistoryResponse> HttpRelayClient::FetchChatHistory(const ChatHistoryRequest& request) {
-  if (base_url_.empty()) {
-    return Error("Relay base_url not configured");
-  }
+Roe<ChatHistoryResponse> RelayMailboxClient::FetchChatHistory(const ChatHistoryRequest& request) {
   const int64_t timestamp = util::NowUnixMs();
   auto signed_query = Sign(timestamp, [&](const std::string& audience, const pp::ExtArea& ext) {
     return BuildRelayApiStreamHistorySignBytes(audience, request, timestamp, ext);
@@ -379,19 +347,15 @@ Roe<ChatHistoryResponse> HttpRelayClient::FetchChatHistory(const ChatHistoryRequ
 
   Object body = ChatHistoryRequestToStreamHistoryJson(request);
   PutSignedRelayCommand(body, *signed_query);
-
-  const std::string url = base_url_ + "/v1/streams/messages/query";
-  const auto response =
-      HttpClient::Post(url, DumpJson(body), WithRelayClientHeader({{"Content-Type", "application/json"}}),
-                       kMaxHttpClientBodyBytes, {}, public_only_);
-  if (!response) {
-    return response.error();
+  const auto answer = transport_->Call(relay_op::kStreamHistory, body);
+  if (!answer) {
+    return answer.error();
   }
-  if (response.value().status_code < 200 || response.value().status_code >= 300) {
-    return RelayCallRefusal(audience_.get(), "history", response.value().status_code, response.value().body);
+  if (answer->status < 200 || answer->status >= 300) {
+    return RelayCallRefusal(audience_.get(), "history", answer->status, answer->body);
   }
 
-  auto root = TryParseObject(response.value().body);
+  auto root = TryParseObject(answer->body);
   if (!root) {
     return Error("Invalid relay history JSON");
   }
