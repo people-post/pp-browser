@@ -1381,7 +1381,10 @@ select selectbox option:hover {
 /* Phone AI dot and the Me → AI assistant look previews: full-colour art, drawn as it is (the dot's soft shadow, the
    third one DESIGN-pp-ui §6 allows, is drawn into its body SVG). */
 .ai-dot svg,
-.ai-look-art svg {
+.ai-look-art svg,
+.home-xmas-snow svg,
+svg.home-xmas-cap,
+.home-xmas-act svg {
   image-color: #ffffff;
 }
 
@@ -3733,6 +3736,11 @@ input.checkbox:checked {
 /* The dock's last 10dp melt into the tab bar's shade; the bar itself is a plain fill, no line. */
 .shell-layer-compact .home-dock-seam {
   decorator: linear-gradient(to bottom, #25252700, #1a1a1c);
+}
+
+/* The Christmas look's soft glow behind the AI Home mascot (components.rcss .home-xmas-glow; mockup-v14.html's halo). */
+.home-xmas-glow {
+  decorator: radial-gradient(circle, #4d7aa859 0%, #3a5f852e 42%, #3a5f8500 70%);
 }
 
 .shell-bottom-chrome--home,

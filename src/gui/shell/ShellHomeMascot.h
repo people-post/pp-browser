@@ -24,6 +24,17 @@ namespace pbr {
  * of the day (LookForDate). A tap plays the poke and then one random action (HomeMascotModel); between taps nothing
  * animates and nothing asks for a frame. It only animates: it never opens the drawer or the ask panel. DOM only; the
  * decisions are HomeMascotModel's and MascotLook.h's. UI thread.
+ *
+ * The Christmas look (`h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene instead: while the Home is the page on
+ * screen (SetOnScreen) the logo holds a glow behind the mascot, falling snow round it and a snow cap on the composer's
+ * edge, and the mascot blinks and wiggles on endless keyframes (components.rcss, home-logo--xmas); the moment the Home
+ * is not on screen those elements and the live class are taken out of the DOM (not hidden: data-if keeps hidden
+ * elements' bindings and animations), so nothing animates. The keyboard does not take the scene away; only when the
+ * phone's column squeezes the logo so far that the mascot would stand over the field is the mascot hidden and its glow
+ * and snow left out, the snow cap staying on the composer. No action plays on it by itself. A tap plays the sleigh act
+ * once (ActBackRml / ActFrontRml, components.rcss home-logo--act, 18.5 s); taps while it plays are ignored, and when
+ * it ends, or the Home goes off screen, or the app was away, its elements and classes are removed and the still scene is
+ * what is left.
  */
 class ShellHomeMascot : public ui::EventListener {
 public:
@@ -39,10 +50,38 @@ public:
   /** Whether the Home is on screen with nothing over it and the app in front: only then does it move by itself. */
   void SetActive(bool active) { active_ = active; }
 
+  /**
+   * Whether the Home is the page on screen with nothing over it and the app in front, on any layout (SetActive is the
+   * phone's only): the Christmas scene is in the DOM only then.
+   */
+  void SetOnScreen(bool on_screen) { on_screen_ = on_screen; }
+
+  /**
+   * What SetOnScreen is fed: the Home tab, nothing over the page (the dot's scene less its own settings, any layout) and
+   * the app in front. The keyboard and the emoji panel do not count: the scene stays while typing.
+   */
+  static bool SceneOnScreen(bool home_tab, AiDotScene scene, bool foreground) {
+    scene.enabled = true;
+    scene.phone = true;
+    scene.keyboard_up = false;
+    return home_tab && foreground && AiDotModel::Shown(scene);
+  }
+
+  /**
+   * PP_DEBUG_MASCOT_ACT (a development aid, CONFIGURATION.md): play the sleigh act once, as if the mascot were tapped,
+   * `ms` after the Christmas scene is first on screen (a simulator cannot be tapped); -1: off. No-op on other looks.
+   */
+  void SetDebugActDelayMs(int64_t ms) { debug_act_delay_ms_ = ms; }
+
+  /** The sleigh act plays now. */
+  bool ActPlaying() const { return act_playing_; }
+
   /** Me -> AI assistant -> Look: `auto` (the day's look) or `a`-`d`; the same pref the floating dot follows. */
   void SetLookPref(const std::string& pref);
   /** Tests: the date to take the look from instead of the clock. */
   void SetDateForTest(int year, int month, int day);
+  /** Tests: the steady clock's milliseconds for the act and the actions instead of the real clock. */
+  void SetNowForTest(int64_t ms) { test_now_ms_ = ms; }
 
   /** Each frame, before Context::Update. */
   void Update(ui::Context* context);
@@ -52,8 +91,20 @@ public:
   void ProcessEvent(ui::Event& event) override;
   void OnDetach(ui::Element* element) override;
 
-  /** The RML put in #home-logo for `look` (a letter): the figure in a dot box. Public for the markup tests. */
-  static std::string MascotRml(char look);
+  /**
+   * The RML put in #home-logo for `look` (a letter): the figure in a dot box; for Christmas with `scene`, also the glow,
+   * the snow and the snow cap round it and the mascot's live class. Public for the markup tests.
+   */
+  static std::string MascotRml(char look, bool scene = false, bool squeezed = false);
+  /** The sleigh act's stage behind the mascot (stars, reindeer, sleigh, the riding mascot) and the one in front of the
+   * snow cap (flash, sparkles, gifts). Public for the markup tests. */
+  static std::string ActBackRml();
+  static std::string ActFrontRml();
+  /** The act's length, and the spans while the reindeer run (the sleigh comes in; it leaves), from the tap. */
+  static constexpr int64_t kActMs = 18500;
+  static constexpr int64_t kRunUntilMs = 6740;
+  static constexpr int64_t kRunAgainMs = 12865;
+  static constexpr int64_t kRunEndMs = 16600;
   /** The RML of the static logo, as home.rml has it. */
   static const char* StaticRml();
 
@@ -63,13 +114,36 @@ private:
   /** Puts the mascot or the static logo in and the running action's class on. */
   void Sync(bool force_classes);
   char TodayLook();
+  int64_t NowMs() const;
+  /** Whether the mounted scene's mascot would stand over the field (its box reaches past the snow cap's line). */
+  bool Squeezed();
+  void StartAct(int64_t now);
+  /** Takes the act's elements and class out (safe when nothing plays). */
+  void StopAct();
+  /** The run class on the back stage for this moment of the act. */
+  void SyncActRun(int64_t now);
 
   bool animated_ = true;
   bool active_ = false;
+  bool on_screen_ = false;
   std::string look_pref_ = "auto";
   ui::Element* logo_ = nullptr;
   /** What the element holds now: the static icon, or the mascot of this look (0: static). */
   char mounted_look_ = 0;
+  /** The Christmas scene is in the element now. */
+  bool mounted_scene_ = false;
+  /** It is mounted squeezed: the mascot hidden, only the snow cap. */
+  bool mounted_squeezed_ = false;
+  bool act_playing_ = false;
+  int64_t act_start_ms_ = 0;
+  /** When Update last ran while the act played: a long gap means the app was away and the act stops. */
+  int64_t act_seen_ms_ = 0;
+  bool act_run_ = false;
+  /** PP_DEBUG_MASCOT_ACT's delay (-1: off or done) and when the scene was first on screen (-1: not yet). */
+  int64_t debug_act_delay_ms_ = -1;
+  int64_t debug_act_from_ms_ = -1;
+  ui::Element* act_back_ = nullptr;
+  ui::Element* act_front_ = nullptr;
   std::string applied_class_;
   bool removing_ = false;
   HomeMascotModel model_;
@@ -80,6 +154,7 @@ private:
     int year, month, day;
   };
   std::optional<Date> test_date_;
+  std::optional<int64_t> test_now_ms_;
 };
 
 } // namespace pbr

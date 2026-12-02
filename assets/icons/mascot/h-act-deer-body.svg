@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="58 54 152 74" width="152" height="74">
+<defs><linearGradient id="furB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e331d"/><stop offset=".55" stop-color="#76502f"/><stop offset="1" stop-color="#a07a55"/></linearGradient><linearGradient id="furN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e4127"/><stop offset="1" stop-color="#8d6a47"/></linearGradient><linearGradient id="antler" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#a88c64"/><stop offset="1" stop-color="#f1e6cd"/></linearGradient><linearGradient id="sleighRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e03a52"/><stop offset="1" stop-color="#9a1328"/></linearGradient></defs>
+<path d="M64 86 C66 66 92 58 124 60 C154 58 178 62 192 74 C204 84 206 104 196 116 C188 124 176 124 168 120 C150 124 128 124 110 120 C96 124 78 122 70 114 C62 106 62 96 64 86 Z" fill="url(#furB)"/>
+<path d="M76 70 C102 60 150 58 186 70" fill="none" stroke="#3a2614" stroke-width="6" opacity=".3" stroke-linecap="round"/>
+<path d="M66 82 C60 92 62 108 74 116 C70 104 70 94 76 84 Z" fill="#f1e8da"/>
+<path d="M112 118 C132 114 156 114 170 118" stroke="#d2b089" stroke-width="3" opacity=".55" fill="none" stroke-linecap="round"/>
+<path d="M152 62 C158 82 158 104 152 122" fill="none" stroke="#b81d34" stroke-width="6"/>
+<circle cx="156" cy="92" r="4.5" fill="#e9b949" stroke="#b8902c" stroke-width="1.2"/>
+</svg>

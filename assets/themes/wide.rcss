@@ -2960,6 +2960,36 @@
   max-width: 560dp;
 }
 
+/* The Christmas scene (components.rcss, home-logo--xmas): the composer here is the column's full width and sits 16dp
+   under the logo box (its 4dp margin and the column's 12dp gap), so the cap is as wide and 4dp lower, and the mascot,
+   the glow and the snow move down with it. */
+.shell-body--wide .home-landing--minimal .home-logo--mascot.home-logo--xmas .home-mascot.ai-dot.ai-dot--look-h {
+  margin-top: 32dp;
+}
+
+.shell-body--wide .home-logo--xmas .home-xmas-cap {
+  left: 0dp;
+  right: 0dp;
+  bottom: -30dp;
+}
+
+.shell-body--wide .home-logo--xmas .home-xmas-glow {
+  top: -58dp;
+}
+
+.shell-body--wide .home-logo--xmas .home-xmas-snow {
+  top: -46dp;
+}
+
+/* The sleigh act's stages (components.rcss .home-xmas-act): the column's full width, 230dp over the mascot's top (4dp
+   lower here) down to the cap's bottom. */
+.shell-body--wide .home-logo--xmas .home-xmas-act {
+  left: 0dp;
+  right: 0dp;
+  top: -198dp;
+  bottom: -30dp;
+}
+
 .shell-body--wide .home-composer-mount {
   padding: 0;
 }

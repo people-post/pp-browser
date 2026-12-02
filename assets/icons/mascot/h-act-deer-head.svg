@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="156 -52 104 160" width="104" height="160">
+<defs><linearGradient id="furB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4e331d"/><stop offset=".55" stop-color="#76502f"/><stop offset="1" stop-color="#a07a55"/></linearGradient><linearGradient id="furN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e4127"/><stop offset="1" stop-color="#8d6a47"/></linearGradient><linearGradient id="antler" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#a88c64"/><stop offset="1" stop-color="#f1e6cd"/></linearGradient><linearGradient id="sleighRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e03a52"/><stop offset="1" stop-color="#9a1328"/></linearGradient></defs>
+<path d="M176 78 C184 58 194 40 208 28 L228 36 C220 52 212 72 204 98 C196 102 186 100 176 78 Z" fill="url(#furN)"/>
+<path d="M188 102 L183 94 L191 92 L187 84 L196 82 L193 74 L202 72 L199 64 L208 62 L205 54 L213 52 L214 60 C208 74 202 88 196 104 Z" fill="#ece0cb"/>
+<path d="M182 86 C190 92 200 98 210 97" fill="none" stroke="#b81d34" stroke-width="6" stroke-linecap="round"/>
+<circle cx="191" cy="93" r="3.6" fill="#e9b949"/><circle cx="201" cy="97" r="3.6" fill="#e9b949"/>
+<g fill="none" stroke="url(#antler)" stroke-linecap="round" opacity=".8"><path d="M222 20 C222 2 220 -15 211 -32" stroke-width="4.2"/><path d="M219 -2 C229 -11 235 -20 235 -31 M213 -17 C219 -27 223 -36 221 -45" stroke-width="2.8"/></g>
+<path d="M208 22 C200 14 193 11 191 13 C195 20 202 24 210 26 Z" fill="#5e3f26"/><path d="M205 22 C200 17 196 15 195 16 C198 20 202 22 206 23 Z" fill="#a77d58"/>
+<path d="M204 26 C212 18 230 17 244 24 C254 29 258 37 254 43 C249 49 236 49 222 46 C212 44 204 40 202 33 Z" fill="#5e3f26"/>
+<path d="M238 30 C248 30 256 36 254 43 C249 48 240 47 234 44 Z" fill="#7d5838"/>
+<ellipse cx="252" cy="40" rx="4.2" ry="3.2" fill="#1e140c"/>
+<circle cx="221" cy="29" r="2.6" fill="#120c07"/><circle cx="220.2" cy="28.2" r=".9" fill="#ffffff"/>
+<g fill="none" stroke="url(#antler)" stroke-linecap="round"><path d="M214 20 C208 0 202 -20 186 -36" stroke-width="5.2"/><path d="M206 -2 C215 -12 219 -22 217 -33 M197 -20 C204 -30 206 -39 201 -48 M186 -36 C180 -44 170 -48 159 -47 M212 10 C222 6 227 -1 227 -9 M210 4 C202 0 196 -6 194 -12" stroke-width="3.4"/></g>
+</svg>
