@@ -2935,6 +2935,15 @@
   top: -46dp;
 }
 
+/* The sleigh act's stages (components.rcss .home-xmas-act): the column's full width, 230dp over the mascot's top (4dp
+   lower here) down to the cap's bottom. */
+.shell-body--wide .home-logo--xmas .home-xmas-act {
+  left: 0dp;
+  right: 0dp;
+  top: -198dp;
+  bottom: -30dp;
+}
+
 .shell-body--wide .home-composer-mount {
   padding: 0;
 }
