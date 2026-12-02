@@ -14,7 +14,7 @@ logging::Logger& LiveCallMediaLog() {
 
 } // namespace
 
-void LiveCallMedia::BindMediaResources(MediaEngine* engine, CallMediaSeat* seat) {
+void LiveCallMedia::BindMediaResources(IMediaSessionEngine* engine, CallMediaSeat* seat) {
   resources_.engine = engine;
   resources_.seat = seat;
 }
@@ -91,7 +91,7 @@ std::string LiveCallMedia::MediaRunningCallId() const {
 }
 
 void LiveCallMedia::StopMediaExcept(const std::string& keep_call_id) {
-  MediaEngine* engine = resources_.engine;
+  IMediaSessionEngine* engine = resources_.engine;
   if (!engine || (!engine->IsActive() && !engine->IsPacketMode())) {
     return;
   }

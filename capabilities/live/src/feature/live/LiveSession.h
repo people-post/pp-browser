@@ -1,0 +1,79 @@
+#pragma once
+
+#include "common/media_engine/IMediaSessionEngine.h"
+#include "common/media_engine/MediaPacket.h"
+#include "feature/live/LiveEngineHandle.h"
+#include "lib/live/LiveLegKind.h"
+#include "lib/live/ParticipantLiveness.h"
+#include "lib/live/SfuKeyRing.h"
+
+#include "common/Error.h"
+
+#include <memory>
+#include <string>
+#include "common/PbrCompat.h"
+
+namespace pbr {
+
+/**
+ * One live session (live-sessions LS001, DESIGN § Components): what a session is while it lives, whichever product
+ * holds it — today calls' CallMedia, one per admission of a call (a failed, open call keeps it for Retry, V056 3). Its
+ * state has one writer, the owner (`kMediaSessionsOwner`, LS002): the products' runners host it; it never posts,
+ * schedules or waits (LS006).
+ *
+ * - **The engine.** It is the only object that starts, re-points and stops the media engine for the session (V057);
+ *   its legs get the handle (`Engine()`): whether the engine runs this session and for which leg, and the data plane.
+ * - **The keys.** One epoch key ring (`Keys()`, V003 / V068), created with the session and outliving every leg and
+ *   seat (DESIGN § Threads rule 3): a reattach or a move to another relay changes the seat, never the ring. The product
+ *   mints and sends keys (settled question 1); the ring holds them and V068's hold. The ring is thread-safe: the data
+ *   threads seal and open with it.
+ * - **The participants' liveness.** The per-participant clocks (V067: `Liveness()`), on the product's windows.
+ *
+ * The legs and the path manager it will route come in the next steps (S3–S4); until then the product's paths drive
+ * them through what this lends.
+ */
+class LiveSession {
+public:
+  /** `engine` outlives the session (the one who builds the engine keeps both). */
+  LiveSession(std::string session_id, IMediaSessionEngine& engine, const LiveLivenessWindows& liveness);
+  LiveSession(const LiveSession&) = delete;
+  LiveSession& operator=(const LiveSession&) = delete;
+
+  const std::string& Id() const { return session_id_; }
+
+  // --- The engine (owner) ------------------------------------------------------------------------
+  /** The session's handle on the engine, lent (shared) to its legs. */
+  const std::shared_ptr<LiveEngineHandle>& Engine() const { return engine_handle_; }
+  /** Run the engine for this session (start, or re-point its send when it already runs it), sending with `send`. */
+  Roe<void> StartEngine(MediaPacketSendFn send);
+  /** The engine now runs this session for `leg` (after its start held). */
+  void NoteEngineStarted(LiveLegKind leg);
+  /** Stop the engine, whichever session it runs (a drifted engine is worse than a stop). */
+  void StopEngine();
+  /** The engine runs a session, or is still in packet mode: there is something to stop. */
+  bool EngineUp() const { return engine_.IsActive() || engine_.IsPacketMode(); }
+  /** The session the engine runs (empty: none), for the owner's logs and its leftover check. */
+  std::string EngineRunningSession() const { return engine_.ActiveSessionId(); }
+
+  // --- This device's capture (owner) -------------------------------------------------------------
+  void SetMuted(bool muted) { engine_.SetMuted(muted); }
+  Roe<void> SetCamera(bool enabled, int display_rotation_degrees);
+  bool CameraOn() const { return engine_.IsCameraEnabled(); }
+  void RequestKeyframe() { engine_.RequestVideoKeyframe(); }
+
+  // --- The keys and the participants -------------------------------------------------------------
+  /** The session's key ring (one, for its whole life): lent to the leg that seals and opens its frames. */
+  const std::shared_ptr<SfuKeyRing>& Keys() const { return keys_; }
+  /** The participants' liveness clocks (owner only). */
+  ParticipantLivenessWatch& Liveness() { return liveness_; }
+  const ParticipantLivenessWatch& Liveness() const { return liveness_; }
+
+private:
+  const std::string session_id_;
+  IMediaSessionEngine& engine_;
+  const std::shared_ptr<LiveEngineHandle> engine_handle_;
+  const std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  ParticipantLivenessWatch liveness_;
+};
+
+} // namespace pbr

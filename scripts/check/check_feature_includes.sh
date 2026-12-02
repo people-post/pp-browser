@@ -79,6 +79,12 @@ check_absent "broadcast must not include feature/ai/" \
 check_absent "broadcast must not include gui/" \
   '#include "gui/' src/feature/broadcast
 
+# Live's engine is below the products that compose it (live-sessions LS001): it names none of them, nor the app.
+check_absent "live must not include a product's or the app's feature/ (calls, broadcast, conversations, product, ...)" \
+  '#include "feature/(calls|broadcast|conversations?|product|presenters|settings|ai|delivery|account)/' src/feature/live
+check_absent "live must not include gui/ or app/" \
+  '#include "(gui|app)/' src/feature/live
+
 # Include-path bans for retired feature folders (chat → gui/chat; ui → gui; messaging → conversations).
 check_absent "must not include retired feature/chat/ path" \
   '#include "feature/chat/' src

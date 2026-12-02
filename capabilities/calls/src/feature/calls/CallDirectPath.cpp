@@ -38,14 +38,6 @@ constexpr int kMediaKeyInboxPollRounds = 90;
 /** One deferred-key poll round (90 rounds ≈ 90 s). */
 constexpr std::chrono::milliseconds kMediaKeyPollRound{1000};
 /** Rate-limit PeerId→relay unknown drops (PreferLocal / non-contact dogfood). */
-std::atomic<uint32_t> g_inbound_unmapped_audio_drops{0};
-
-/** The 1:1 receive path logs from the transport's I/O thread (no bridge there). */
-logging::Logger& DirectReceiveLog() {
-  static logging::Logger logger = logging::getLogger("CallDirectPath");
-  return logger;
-}
-
 } // namespace
 
 CallDirectPath::CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
@@ -141,9 +133,14 @@ CallMediaDirectCallbacks CallDirectPath::MakeBundleCallbacks(const std::string& 
   cbs.on_connected = [outbox = outbox_, call_id, label]() {
     outbox.Emit(direct_event::BundleConnected{call_id, label});
   };
-  cbs.on_media = [gate = receive_, engine = engine_, outbox = outbox_, wait_clock = &wait_clock_, call_id,
+  // The pair leg's receive side, on the transport's I/O: an unbound stream comes back as the path's own rebind.
+  cbs.on_media = [gate = receive_, engine = engine_,
+                  unbound = outbox_.For<LivePairStreamUnbound>([](LivePairStreamUnbound e) {
+                    return DirectPathEvent{direct_event::RebindInboundStream{std::move(e.session_id)}};
+                  }),
+                  wait_clock = &wait_clock_, call_id,
                   fixed_stream](uint8_t channel, const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
-    ReceiveDirectMedia(*gate, *engine, outbox, *wait_clock, call_id, fixed_stream, channel, info, payload);
+    LivePairLeg::Receive(*gate, *engine, unbound, *wait_clock, call_id, fixed_stream, channel, info, payload);
   };
   cbs.on_failed = [outbox = outbox_, call_id](const CallMediaFailure& failure) {
     outbox.Emit(direct_event::BundleFailed{call_id, failure.message, failure.GetCode()});
@@ -894,42 +891,6 @@ void CallDirectPath::CommitDirectConnected(const std::string& call_id) {
   reports_.Emit(direct_report::Changed{call_id_});
 }
 
-void CallDirectPath::ReceiveDirectMedia(ReceiveGate& gate, CallEngine& engine,
-                                        const OwnerOutbox<DirectPathEvent>& outbox, const pp::adp::Clock& wait_clock,
-                                        const std::string& call_id, const uint32_t fixed_stream, const uint8_t channel,
-                                        const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
-  // The data plane stays on I/O, like the hop's frames: only atomics and the engine's thread-safe
-  // surface here. Owner state it needs (the bound stream) is published into the gate.
-  if (!gate.open.load(std::memory_order_acquire) || !engine.Runs() ||
-      (gate.hop_carries_media && gate.hop_carries_media->load(std::memory_order_acquire))) {
-    return;
-  }
-  // Outbound bundles know the dialed identity; inbound ones use the bound (or deferred) stream.
-  const uint32_t remote_stream = fixed_stream != 0 ? fixed_stream : gate.remote_stream.load(std::memory_order_acquire);
-  if (remote_stream == 0) {
-    const int64_t now = wait_clock.NowMs();
-    int64_t not_before = gate.rebind_not_before_ms.load(std::memory_order_acquire);
-    if (now >= not_before && gate.rebind_not_before_ms.compare_exchange_strong(not_before, now + 250)) {
-      outbox.Emit(direct_event::RebindInboundStream{call_id});
-    }
-    const uint32_t n = g_inbound_unmapped_audio_drops.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (n == 1 || (n % 50) == 0) {
-      DirectReceiveLog().warning << "Inbound call-media drop: stream not bound yet call_id=" << call_id
-                                 << " drops=" << n;
-    }
-    return;
-  }
-  MediaEngine::MediaPacket pkt;
-  pkt.stream_id = remote_stream;
-  pkt.channel_id = channel;
-  pkt.seq = info.seq;
-  pkt.mark = info.mark;
-  pkt.instance = info.instance;
-  pkt.capture_ts = info.capture_ts;
-  pkt.payload = payload;
-  (void)engine.Deliver(pkt);
-}
-
 void CallDirectPath::RebindInboundStream(const std::string& call_id) {
   if (receive_->remote_stream.load(std::memory_order_acquire) != 0 || !engine_->Runs()) {
     return;
@@ -1441,7 +1402,7 @@ Roe<void> CallDirectPath::StartDirectEngine(const std::string& call_id) {
   if (!call_media) {
     return Error("no live call for media " + call_id);
   }
-  auto started = call_media->StartEngine(CallMediaPath::Direct, [this, send_gen](const MediaEngine::MediaPacket& pkt) {
+  auto started = call_media->StartEngine(CallMediaPath::Direct, [this, send_gen](const MediaPacket& pkt) {
     if (!mesh::IsAudioChannel(pkt.channel_id) && !mesh::IsVideoChannel(pkt.channel_id)) {
       return;
     }

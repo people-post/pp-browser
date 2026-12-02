@@ -44,7 +44,7 @@ wire's names and keep every include path but `lib/live/`'s. [live-sessions LS003
 end of its S5, and the wire does not change. Its tests pin the values it puts on the wire byte for byte (the stream
 ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
 
-Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveSession`). The roles
+Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveRole`, `LiveSession.h` until live-sessions S3 gave that name to the session). The roles
 (`LiveRole`): a **publisher** sends the session's media and receives none of it (a broadcaster), a **subscriber**
 receives and sends none (a broadcast's viewer), a **publisher and subscriber** does both (everyone in a group call).
 The seat a role asks for (`LiveRelaySeatRequest`, from `MakeLiveRelaySeatRequest`): the relay's session id (a call's
@@ -63,18 +63,90 @@ Move 4 is done: no step changed the wire or stored data. Calls' hop and direct d
 [live-sessions](../../../projects/live-sessions/README.md) builds one live-session engine here, which calls and
 broadcast compose (accepted 2026-12-01, LS001–LS006; in progress).
 
-Live-sessions S2 added its test library, `pp_live_testing` (`domain/call_media/testing/`, test builds only): the
-deterministic fake-network simulator live's and calls' tests run the paths on — a manual clock and one queue for the
-owner, the mesh's io lane and the data plane (`LiveSim`), links with delay, loss, reorder, down and roaming, and NAT
-kinds (`SimNet`), a media relay and its client (`SimRelay`), the pair transport with the mesh's dial and circuit reach
+Live-sessions S2 added its test library, `pp_live_testing` (test builds only): the deterministic fake-network
+simulator live's, calls' and broadcast's tests run the paths on — a manual clock and one queue for the owner, the
+mesh's io lane and the data plane (`LiveSim`), links with delay, loss, reorder, down and roaming, and NAT kinds
+(`SimNet`), a media relay and its client (`SimRelay`), the pair transport with the mesh's dial and circuit reach
 (`SimPair`) and the engine port's 40 ms sender (`SimEngine`), and the golden-trace check (`SimGolden`,
 `PP_UPDATE_LIVE_TRACES=1` rewrites a trace). Calls' `call_live_sim_test` runs today's paths on it; their golden traces
 are calls' `call_live_traces_*_test` and broadcast's `broadcast_live_traces_test`.
 
+Live-sessions S3 opened its feature level, `feature/live`: the live-session engine calls and broadcast compose
+([LS001](../../../projects/live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)).
+Every part of it is passive ([LS006](../../../projects/live-sessions/DECISIONS.md#ls006--lives-parts-are-passive-the-products-runners-run-them)):
+it never posts, schedules or waits; the products' runners (`CallStack`, `BroadcastHub`) host the sessions they create,
+and the owner-runner lint holds it to that (a `feature/live` tree with no runner). It names no product and none of
+the app's features (the feature-include gate). The simulator moved there with it (`feature/live/testing/`, its own
+tests in `feature/live/tests/`), as the design planned once the layer joined the gates.
+
+Its first part (S3, `pp_feature_live`) is a session's handle on the media engine, `LiveEngineHandle` (calls'
+`CallEngine`, neutral; calls keep the old name as an alias until S5's rename, LS003): whether the engine runs this
+session and for which leg (`LiveLegKind`: the pair leg or the relay seat, in `lib/live`), and the data plane, which
+reaches the engine only while it runs the session (V057). It reaches the engine through media's session port
+(`IMediaSessionEngine`, with the packet type `MediaPacket`, in media's headless common layer), never the GUI-only
+`MediaEngine`; media's lib adapts the engine to it (`MediaEngineAdapter`), and whoever builds the engine builds the
+adapter beside it (calls' `CallStack` today).
+
+Then the session itself, `LiveSession` (DESIGN § Components; LS002): one per session, its state written on the owner
+(`kMediaSessionsOwner`) only. It is the one object that starts, re-points and stops the engine for the session and
+records the leg it started it for (the handle's `NoteStarted` is the session's alone); it lends the legs the handle. It
+holds the session's one epoch key ring (`SfuKeyRing`, V003 / V068), created with it and outliving every leg and seat
+(DESIGN § Threads rule 3): a reattach or a move to another relay changes the seat, never the ring; the product mints
+and sends the keys (settled question 1). And the participants' liveness clocks (`ParticipantLivenessWatch`, V067), on
+the product's windows (`LiveLivenessWindows`; calls' `CallLivenessWindows`). The clocks and a frame's freshness check
+(`PublisherFrameFreshness`) are `lib/live/ParticipantLiveness` now. Calls' `CallMedia` holds one session per admission of
+a call; its group path (`CallHopPath`) takes the session's ring and clocks. The headless `live_session_test` runs it on
+a fake engine port.
+
+A relay seat's data plane is `LiveFrameChannel` (calls' `CallHopMediaChannel`, which calls keep as an alias until S5):
+it seals the engine's packets with the session's ring under the product's frame context (calls pass
+`CallMediaSfuContext(call id)`, so the bytes are as they were) and opens the seat's frames for the engine. Its data
+threads read only what the owner publishes whole, a `LiveLegView` (the ring once a seat is live, the wanted streams,
+the local stream, the frame context, the send port), once per frame (DESIGN § Threads rule 2); they reach the
+transport through a `LiveSendPort`, which the owner closes before the transport goes — a frame on its way is waited
+out, and a closed port takes nothing (rule 4); no key, no frame (rule 5). What they learn — each publisher's last
+fresh frame, the frames no key opened — is counted in the channel for the owner. Its tests (`live_frame_channel_test`,
+headless) carry the hop's sealed-frame pin and a race of both data threads against the owner's changes.
+
+A session's seat on a media relay is `LiveRelaySeat`: the mechanism of taking and keeping it — the seat request in a
+role (`Request`: `MakeLiveRelaySeatRequest` made the mesh's at one hop), the attach through the mesh's
+`AttachToMediaRelayAsync`, the relay client's frame reader, the subscriptions to the others' streams, and the watch for
+the client's transport loss (a stale watch's loss is dropped). Passive: the relay's answers come back as its events
+(`LiveRelaySeatEvent`) through its owner's outbox and the owner hands each back to it; an attach's completion is a
+callback run only then, on the owner. Which relay, when to attach, move or reattach, the reattach loop and its backoff
+(S4's path manager), the quote's payment gate (S4, `ILivePolicy::AcceptQuote`) and the announce to the others (S5, the
+products' signals) stay with its owner — today calls' group path. Its tests (`live_relay_seat_test`) run it on the
+simulator's relay.
+
+A session's pair leg is `LivePairLeg` (calls' `CallMediaConnectCoordinator`, aliased until S5): one Amp bundle to one
+participant. Its connect sequence — per attempt a link from `PeerReachCoordinator`, then the bundle opened on it, a
+watchdog per attempt, retries on a fresh link, the give-up — with the Diag channel's connect lines (`CallConnectDiag`,
+moved with it), and its receive side on the transport's I/O (`Receive`, reading only the atomics of its
+`ReceiveGate`: open, the bound stream, the next bind ask, whether the relay seat carries the media). The pieces of the
+pair leg are now: the bundle, its failover and its io-lane lock, `domain/call_media` (`CallMediaAmpTransport`,
+`CallMediaLegCoordinator`, unchanged); the glare and the session phases, `lib/live` (`CallMediaSessionLogic`); the
+connect sequence, the Diag lines and the receive side, `feature/live` (`LivePairLeg`, `CallConnectDiag`); an inbound
+hello's answer-once holder, `feature/live` (`CallMediaInboundReply`). Still calls': the doorway that parks inbound
+hellos until their key (`CallMediaDoorway`, LiveDevice's since S3's last item), the key wait (the 1:1 path's KeyWait phase
+on calls' key store: the products mint and send keys), and the path's decisions and resilience (standby, upgrade,
+re-anchor, TX-only escalation, rebind: S4's path manager). Its tests: `live_pair_leg_test` (the sequence, the Diag lines,
+the receive side with an I/O-against-owner race) and `call_connect_diag_test`.
+
+This device's side of every session is `LiveDevice` (LS006): one per device and never a "current session" — the media
+seat (`CallMediaSeat`: one session has the media, V036), the pair doorway (`CallMediaDoorway`, moved here: an inbound
+pair hello parked until its key, handed to the session it names), and the mesh's one relay client (L013) as a published
+view (`LiveRelayView`: the attach ports and a `LiveSendPort` onto the client, the old port closed before a rewire's new
+one opens). The app's session (`ProductStack`) builds it and lends it to calls' stack (`CallStackDeps::live_device`;
+broadcast's in S6); a stack built without one (tests, probes) builds its own; the stack resets it as new when it lets
+go. Passive: the runner that holds it drives it. Its tests: `live_device_test`, `call_media_doorway_test`. The media
+engine and its adapter stay with calls' stack until broadcast shares it (S6: today broadcast runs two engines of its
+own).
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
-`"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
-[`src/domain/call_media/`](../src/domain/call_media/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (all
-built headless too); its tests carry the CTest label `capability:live`.
+`"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
+[`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),
+[`src/feature/live/`](../src/feature/live/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders'
+(all built headless too); its tests carry the CTest label `capability:live`.
 
 **Below it:** media, people, net and the base; its code uses the base and media only (and the mesh and Amp), its media
 legs' tests people's and net's libs too, for the mesh's test harness

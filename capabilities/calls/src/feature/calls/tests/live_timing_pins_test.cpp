@@ -69,7 +69,7 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
 // The values above are the ones the logic reads: stepped at the pinned times, it turns exactly there.
 TEST(LiveTimingPinsTest, TheLogicTurnsAtThePinnedTimes) {
   // V067: Bob heard at 10 s, Carol all along.
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   const auto step = [&watch](const int64_t now) {
     ParticipantLivenessSample sample;
     sample.now_ms = now;

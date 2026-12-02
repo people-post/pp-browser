@@ -5,6 +5,7 @@
 #include "lib/media/IVideoCodec.h"
 #include "lib/media/MediaDeviceArbiter.h"
 #include "common/media_engine/MediaEngineHealth.h"
+#include "common/media_engine/MediaPacket.h"
 #include "common/media_engine/MediaTargets.h"
 #include "common/Error.h"
 #include "common/Module.h"
@@ -53,30 +54,11 @@ public:
   void SetHardwareLimits(const HardwareLimits& limits);
 
   /**
-   * An encoded media packet (the session's user carries it, e.g. as an N021 MediaDataFrame).
-   * channel: 0 = audio (reliable_ordered), 1 = video_lo (latest_lossy).
+   * An encoded media packet and the session's send function: media's headless common layer holds them
+   * (common/media_engine/MediaPacket.h, live-sessions S3), so a live session's legs carry them without this engine.
    */
-  struct MediaPacket {
-    /** Publisher stream id (N021); 0 for 1:1 direct. */
-    uint32_t stream_id = 0;
-    uint16_t channel_id = 0;
-    uint32_t seq = 0;
-    uint8_t mark = 0;
-    /**
-     * Outbound: this engine's sender instance (random, never 0), with the seq counters it numbers: the media frame's
-     * nonce takes it, so a restarted engine under the same key never repeats one (A029 H2). Inbound: the frame's, whose
-     * clock `capture_ts` is on (another one is a restarted sender).
-     */
-    uint64_t instance = 0;
-    /**
-     * When the packet's first sample (audio) or its frame (video) was captured: ms since this sender's session started,
-     * on its steady clock, wrapping at 2^32 (the media frame's capture_ts, V066). A capture gap shows as a jump; a
-     * receiver schedules audio playout by it and compares it only within one instance.
-     */
-    uint32_t capture_ts = 0;
-    std::vector<uint8_t> payload;
-  };
-  using PacketSendFn = std::function<void(const MediaPacket&)>;
+  using MediaPacket = ::pbr::MediaPacket;
+  using PacketSendFn = MediaPacketSendFn;
   /** Remote audio tracks (one Opus decoder + jitter buffer per publisher stream_id) kept at once; packets
    *  for further stream ids are dropped (PB-051). Video decoders have their own cap of 4. */
   static constexpr size_t kMaxRemoteAudioTracks = 8;

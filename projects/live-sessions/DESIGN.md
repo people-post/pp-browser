@@ -13,7 +13,7 @@ keeps behaviour, wire and stored data unchanged; the code moves only after a sim
 ## Where we are
 
 Move 4 (CR029, "Move 4, as agreed") gave `live` the vocabulary and the pure logic: roles and the relay seat request
-(`lib/live/LiveSession`), the key ring (`SfuKeyRing`), the planners' tables, the path policy, the seat
+(`lib/live/LiveSession`, `LiveRole.h` since S3), the key ring (`SfuKeyRing`), the planners' tables, the path policy, the seat
 (`CallMediaSeat`), and the pair leg's transport (`domain/call_media`: `CallMediaAmpTransport`,
 `CallMediaLegCoordinator`, about 3500 lines, the bundles on the mesh's io lane). The stateful paths stayed in calls:
 
@@ -260,8 +260,9 @@ sending and reading `call_*` while any supported release lacks `live_*`, so it n
 A deterministic, in-process network for live's tests, built **before** any path code moves (LS004), first against
 today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 
-- **Where:** `pp_live_testing`, used by live's and calls' tests: in `capabilities/live/src/domain/call_media/testing/`
-  (the layer whose ports it fakes) until S3 brings `feature/live` into the gate; it moves to `feature/live/testing/` then.
+- **Where:** `pp_live_testing`, used by live's, calls' and broadcast's tests: in
+  `capabilities/live/src/domain/call_media/testing/` (the layer whose ports it fakes) until S3 brought `feature/live`
+  into the gate; in `capabilities/live/src/feature/live/testing/` since.
 - **Clock and owner:** a manual clock (`pp::adp::Clock`, which rule 6's injected reads take), a `QueueOwnerExecutor`
   drained step by step (`DrainUntil`, [TEST_STRATEGY § Deterministic tests](../../docs/ops/TEST_STRATEGY.md#deterministic-tests)).
   No real threads: the data-plane "threads" are steps the simulator runs in a fixed order, and a seed per test drives
@@ -293,7 +294,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 
 | Blocker | Where | Step |
 |---|---|---|
-| The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` |
+| The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` — done: `IMediaSessionEngine` and `MediaPacket` in `common/media_engine`, `MediaEngineAdapter` in media's lib, built beside the engine (`CallStack`; `ProductStack` with `LiveDevice`) |
 | The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::AcceptQuote` |
 | User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) |
 | Contacts and caps in relay ranking (`IContactBook`, `MeshNodeReputation`, V030 caps learned from call control) | `CallHopRanking` | stays calls, behind `ILivePolicy::RelayCandidates` |

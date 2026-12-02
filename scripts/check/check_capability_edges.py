@@ -89,9 +89,10 @@ GROUPS: dict[str, list[str]] = {
     # stream, the media sessions' owner (common/media) and the media key wrap (lib/live); step 4b: the media legs
     # (lib/live's direct-leg logic and codec, domain/call_media); step 4c: the pure session logic (lib/live: the seat,
     # mobility and path policy, adaptation, the planners' decisions, the leg's errors, the hop's key ring); step 4d: the
-    # roles and their relay seat (lib/live's LiveSession, domain/call_media's LiveRelayAttach). Above media, below calls
-    # and broadcast; never the conversation.
-    "live": ["lib/live", "common/media", "domain/call_media"],
+    # roles and their relay seat (lib/live's LiveSession, domain/call_media's LiveRelayAttach); live-sessions S3: its
+    # feature level, the live-session engine the products compose (feature/live, LS001). Above media, below calls and
+    # broadcast; never the conversation.
+    "live": ["lib/live", "common/media", "domain/call_media", "feature/live"],
     # Chat on top of delivery (CR008, CR020): the stores, inbox, groups, attachments, history, the hub; voice messages.
     "messaging": ["lib/messaging", "lib/voice", "domain/attachments", "feature/conversations"],
     "calls": ["lib/calls", "lib/call_audio", "feature/calls"],

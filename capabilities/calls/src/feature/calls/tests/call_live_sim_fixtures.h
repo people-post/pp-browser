@@ -18,11 +18,11 @@
 #include "feature/calls/tests/call_direct_driver_fake.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
-#include "domain/call_media/testing/LiveSim.h"
-#include "domain/call_media/testing/SimEngine.h"
-#include "domain/call_media/testing/SimNet.h"
-#include "domain/call_media/testing/SimPair.h"
-#include "domain/call_media/testing/SimRelay.h"
+#include "feature/live/testing/LiveSim.h"
+#include "feature/live/testing/SimEngine.h"
+#include "feature/live/testing/SimNet.h"
+#include "feature/live/testing/SimPair.h"
+#include "feature/live/testing/SimRelay.h"
 #include "common/media/MediaRelayStream.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/calls/CallLifecycleTypes.h"
@@ -31,12 +31,13 @@
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/media/MediaEngine.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "lib/people/ContactsStore.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "common/Utilities.h"
-#include "domain/call_media/testing/SimGolden.h"
+#include "feature/live/testing/SimGolden.h"
 
 #include <gtest/gtest.h>
 
@@ -256,7 +257,7 @@ protected:
     ASSERT_TRUE(keys_.SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     ASSERT_TRUE(keys_.PutEpochKey(kCall, 1, CallKey()));
     media_.SetSkipDeviceOpenForTest(true);
-    host_.call_media.BindMediaResources(&media_, nullptr);
+    host_.call_media.BindMediaResources(&media_port_, nullptr);
     SeedActiveCall();
 
     b_.SetInboundHandler(AnswerInline([this](CallMediaDirectConnectParams& params, CallMediaDirectCallbacks& cbs) {
@@ -270,7 +271,7 @@ protected:
     }));
 
     bridge_ = std::make_unique<CallDirectPath>(
-        kCall, host_, sessions_, keys_, std::make_shared<CallEngine>(kCall, media_), a_,
+        kCall, host_, sessions_, keys_, std::make_shared<CallEngine>(kCall, media_port_), a_,
         mesh::PeerReachPorts{&dial_, &circuit_, sim_.Lane(), {}, sim_.NowFn()}, sim_.Clock(), sim_.Clock());
     CallDirectArmingPorts arming;
     arming.direct_ops_allowed = [this]() { return host_.live.AllowsDirectPath(); };
@@ -336,6 +337,7 @@ protected:
   InMemoryCallSessionStore sessions_;
   InMemoryCallMediaKeyStore keys_;
   MediaEngine media_;
+  MediaEngineAdapter media_port_{media_};
   PairHost host_;
   SimOutbox<DirectPathEvent> events_{sim_, [this](DirectPathEvent& event) {
                                        if (bridge_) {
@@ -464,7 +466,7 @@ protected:
     ASSERT_TRUE(keys_.PutEpochKey(kCall, 1, CallKey()));
     SeedJoinedCall();
     media_.SetSkipDeviceOpenForTest(true);
-    host_.call_media.BindMediaResources(&media_, nullptr);
+    host_.call_media.BindMediaResources(&media_port_, nullptr);
     host_.call_media.BindDirectPathFactory(test::ForwardTo(direct_));
 
     // C: the device under test.
@@ -474,8 +476,7 @@ protected:
     deps.dial = &c_dial_;
     deps.prefer_local_as_hop = false;
     hops_->SetMediaRelayDeps(std::move(deps));
-    topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_,
-                                          std::make_shared<CallEngine>(kCall, media_), *hops_, sim_.Clock());
+    topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_, live_session_, *hops_, sim_.Clock());
     topo_->SetOutbox(events_.Get());
     topo_->SetReports(reports_.Get());
     topo_->SetMediaKeyStore(&keys_);
@@ -711,6 +712,9 @@ protected:
   InMemoryCallMediaKeyStore keys_;
   std::unique_ptr<ContactsStore> contacts_;
   MediaEngine media_;
+  MediaEngineAdapter media_port_{media_};
+  /** C's call's live session: the topology's engine handle, key ring and participant clocks; outlives it. */
+  LiveSession live_session_{kCall, media_port_, CallLivenessWindows()};
   struct Host {
     LiveCalls live;
     LiveCallMedia call_media{live};

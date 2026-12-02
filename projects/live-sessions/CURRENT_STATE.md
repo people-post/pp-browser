@@ -1,8 +1,8 @@
 # Live sessions — current state
 
 **Updated:** 2026-12-02  
-**Phase:** S2 — the simulator and the pins (LS004). S0 (#890) and S1 (#903, LS001–LS006 accepted 2026-12-01) are
-done; the clocks are injected (#904). No path code has moved yet.
+**Phase:** S3 done on `refactor/live-s3` (one PR, verified locally); next S4 — the path manager behind `ILivePolicy`.
+S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
 2026-12-01).
@@ -14,8 +14,8 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
 2. **S2, the pins.** Done: clocks (#904), `pp_live_testing`, 25 golden traces — 9 of the 1:1 path
    (`call_live_traces_pair_test`), 14 of the group path (`call_live_traces_hop_test`), 2 of broadcast
    (`broadcast_live_traces_test`); where they live and how to regenerate them: [DESIGN § The fake-network
-   simulator](DESIGN.md#the-fake-network-simulator-s2). Left: the byte pins (path signals' JSON, sealed frames, the
-   control codec, the timing constants), and the scenarios PHASES S2 lists as not traced yet.
+   simulator](DESIGN.md#the-fake-network-simulator-s2). The byte pins (#906: path signals' JSON, sealed frames, the
+   control codec, the timing constants). Left: the scenarios PHASES S2 lists as not traced yet.
 3. **What the traces show of today's paths** (pinned as they are; each a question before S4 moves the logic). Three
    fixed on 2026-12-02 (Hongwei agreed), each with its golden diff explained in its commit:
    - ~~After a mesh stop and start under a hop call the hop path never reattached~~ — fixed (`5f504d6bb`):
@@ -42,7 +42,28 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    (it used to be every 500 ms forever, and an outage of every hop ended the show at once); the viewer recovers the
    same way and stops after 30 s without media ("stream interrupted"). Both broadcast traces changed with it;
    `BroadcastRecoveryTest` pins the rule on the simulator.
-5. **Next:** the byte pins (#906); then S3.
+5. **S3, legs and the data plane in live — done** (`refactor/live-s3`, [PHASES § S3](PHASES.md#s3--legs-and-the-data-plane-in-live)),
+   one commit per step; every refactor kept S2's 25 traces and the byte pins equal:
+   - `refactor(live): feature/live joins the capability gates (S3)` (the simulator to `feature/live/testing/`);
+   - `refactor(live): a neutral engine port; media adapts MediaEngine to it (S3)` (`MediaPacket`,
+     `IMediaSessionEngine`, `MediaEngineAdapter`; `MediaEngine.cpp` untouched);
+   - `refactor(live): CallEngine becomes LiveEngineHandle, over the engine port (S3)`;
+   - `refactor(live): LiveSession.h becomes LiveRole.h`;
+   - `fix(calls): one key ring per call's hop path; a reattach keeps it (LS002 rule 3)` — the one behaviour change
+     (a reattach keeps the previous epoch's grace and a minted key's hold; two failing-first tests; no trace changed);
+   - `refactor(live): participant liveness's clocks move to lib/live; the windows stay calls' (S3)`;
+   - `refactor(live): LiveSession — one per session, its key ring, participants' clocks and engine (S3)`;
+   - `test(calls): the roster-left hop test attaches on the owner, as the session manager does`;
+   - `refactor(live): LiveFrameChannel on published views and closable send ports (S3)`;
+   - `refactor(live): LiveRelaySeat — a session's seat on a media relay; calls' hop path takes its seat through it (S3)`;
+   - `refactor(live): LivePairLeg — a session's pair leg; calls' 1:1 path connects and receives through it (S3)`;
+   - `refactor(live): LiveDevice — this device's side of every session, built by ProductStack and lent to calls (S3)`.
+   Calls keep `CallEngine`, `CallHopMediaChannel` and `CallMediaConnectCoordinator` as aliases until S5's rename.
+6. **Next: S4** ([PHASES § S4](PHASES.md#s4--the-path-manager-behind-ilivepolicy)) — `LivePathManager` behind
+   `ILivePolicy`: what stays in calls' paths for it now — the guest reattach loop and its backoff and the quote's
+   payment gate (`CallHopPath`), standby, upgrade, re-anchor, TX-only escalation and rebind (`CallDirectPath`).
+   Open from S3 for later steps: the announce (`call_sfu_attach` and its 2 s repeat) waits for the products' signals
+   port; one shared media engine (calls' stack still builds it) for S6.
 
 ## Waiting on
 

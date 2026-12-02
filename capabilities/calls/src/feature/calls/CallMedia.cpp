@@ -1,5 +1,7 @@
 #include "feature/calls/CallMedia.h"
 
+#include "lib/calls/CallParticipantLiveness.h"
+
 #include "common/Logger.h"
 
 #include <utility>
@@ -25,19 +27,32 @@ const char* PathName(const CallMediaPath path) {
   return "?";
 }
 
+/** The leg a call's path runs on (live's neutral words, LS003): the 1:1 path on the pair leg, the hop on the relay seat. */
+LiveLegKind LegOf(const CallMediaPath path) {
+  switch (path) {
+    case CallMediaPath::Direct:
+      return LiveLegKind::Pair;
+    case CallMediaPath::Hop:
+      return LiveLegKind::RelaySeat;
+    case CallMediaPath::Undecided:
+      break;
+  }
+  return LiveLegKind::None;
+}
+
 } // namespace
 
 CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
     : call_id_(std::move(call_id)),
       resources_(resources),
-      engine_(std::make_shared<CallEngine>(call_id_, *resources.engine)) {}
+      session_(call_id_, *resources.engine, CallLivenessWindows()) {}
 
 CallMedia::~CallMedia() = default;
 
 CallHopDriver* CallMedia::Hop() {
   if (!hop_ && resources_.make_hop) {
     hop_serial_ = ++resources_.next_path_serial;
-    hop_ = resources_.make_hop(call_id_, hop_serial_, engine_, hop_carries_media_);
+    hop_ = resources_.make_hop(call_id_, hop_serial_, session_, hop_carries_media_);
     if (hop_) {
       CallMediaLog().info << "group path built call_id=" << call_id_ << " serial=" << hop_serial_;
     }
@@ -48,7 +63,7 @@ CallHopDriver* CallMedia::Hop() {
 CallDirectDriver* CallMedia::Direct() {
   if (!direct_ && resources_.make_direct) {
     direct_serial_ = ++resources_.next_path_serial;
-    direct_ = resources_.make_direct(call_id_, direct_serial_, engine_, hop_carries_media_);
+    direct_ = resources_.make_direct(call_id_, direct_serial_, session_.Engine(), hop_carries_media_);
     if (direct_) {
       CallMediaLog().info << "1:1 path built call_id=" << call_id_ << " serial=" << direct_serial_;
     }
@@ -61,35 +76,35 @@ void CallMedia::DropDirect() {
   direct_serial_ = 0;
 }
 
-Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaEngine::PacketSendFn send) {
+Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaPacketSendFn send) {
   CallMediaSeat* const seat = resources_.seat;
   if (seat && !seat->AllowsPathOp(seat->Acquire(call_id_))) {
     return Error("media seat will not hold call " + call_id_);
   }
-  if (auto started = Engine().StartDuplex(call_id_, std::move(send)); !started) {
+  if (auto started = session_.StartEngine(std::move(send)); !started) {
     return started;
   }
   if (seat) {
     seat->NoteStart(call_id_);
     // NoteStart bumps the epoch; the call must still hold the seat (a concurrent release lost it).
     if (!seat->IsBound(call_id_)) {
-      Engine().Stop();
+      session_.StopEngine();
       return Error("media seat lost call " + call_id_ + " during start");
     }
   }
-  engine_->NoteStarted(path);
+  session_.NoteEngineStarted(LegOf(path));
   CallMediaLog().info << "engine started call_id=" << call_id_ << " path=" << PathName(path);
   return {};
 }
 
 void CallMedia::StopEngine(const char* why) {
-  const std::string running = Engine().ActiveSessionId();
+  const std::string running = session_.EngineRunningSession();
   if (!running.empty() && running != call_id_) {
     // Parity: the stop paths always stopped leftover media (a drifted engine is worse than a stop).
     CallMediaLog().warning << "stopping engine running call_id=" << running << " for call_id=" << call_id_ << " ("
                            << (why ? why : "") << ")";
   }
-  Engine().Stop();
+  session_.StopEngine();
 }
 
 Roe<void> CallMedia::BeginDirect(const std::string& peer_identity, const bool offerer) {
@@ -170,7 +185,7 @@ void CallMedia::ExpectHopAttach() {
 }
 
 void CallMedia::SetMuted(const bool muted) {
-  Engine().SetMuted(muted);
+  session_.SetMuted(muted);
 }
 
 Roe<void> CallMedia::SetCamera(const bool enabled, const int display_rotation_degrees) {
@@ -178,18 +193,18 @@ Roe<void> CallMedia::SetCamera(const bool enabled, const int display_rotation_de
     hop_->RefreshAdaptation(call_id_, enabled);
   }
   if (!enabled) {
-    (void)Engine().SetCameraEnabled(false, 0);
+    (void)session_.SetCamera(false, 0);
     return {};
   }
-  return Engine().SetCameraEnabled(true, display_rotation_degrees);
+  return session_.SetCamera(true, display_rotation_degrees);
 }
 
 bool CallMedia::CameraOn() const {
-  return Engine().IsCameraEnabled();
+  return session_.CameraOn();
 }
 
 void CallMedia::RequestKeyframe() {
-  Engine().RequestVideoKeyframe();
+  session_.RequestKeyframe();
 }
 
 Roe<void> CallMedia::Retry() {
@@ -296,8 +311,8 @@ void CallMedia::StopMedia() {
     direct_->StopMeshMedia(call_id_); // tears the 1:1 path down, engine included
     return;
   }
-  if (Engine().IsActive() || Engine().IsPacketMode()) {
-    Engine().Stop();
+  if (session_.EngineUp()) {
+    session_.StopEngine();
   }
 }
 

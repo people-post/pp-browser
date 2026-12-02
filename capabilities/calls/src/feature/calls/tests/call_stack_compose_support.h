@@ -24,7 +24,7 @@
 #include "common/PbrCompat.h"
 #include "common/Utilities.h"
 #include "common/thread/ThreadRecordTypes.h"
-#include "feature/calls/tests/call_media_inbound_fake.h"
+#include "feature/live/testing/InboundHelloFake.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>
