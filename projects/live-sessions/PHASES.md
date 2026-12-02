@@ -65,8 +65,14 @@ miss what matters); keep them at the level of events up and frames delivered, no
       `CallStack` builds beside it; `feature/live/LiveEngineHandle` (`pp_feature_live`) with `lib/live/LiveLegKind`
       (pair leg, relay seat) in place of calls' `CallMediaPath`; calls keep `using CallEngine = LiveEngineHandle` until
       S5's rename. The calls' media, device and paths use the port; only `CallStack` and the UI edge name the engine.
-- [ ] `LiveSession` with the key ring per session, participants by role, liveness (`ParticipantLivenessWatch`,
+- [x] `LiveSession` with the key ring per session, participants by role, liveness (`ParticipantLivenessWatch`,
       `PublisherFrameFreshness` to `lib/live`); `lib/live/LiveSession.h` becomes `LiveRole.h` (open question 2).
+      `feature/live/LiveSession`: the engine's start / stop and its handle, one `SfuKeyRing` per session (a `fix(calls)`
+      first: one ring per call's hop path instead of one per attach, so a reattach keeps the previous epoch's grace
+      and a minted key's hold; no golden trace changed), the participants' clocks on the product's windows
+      (`LiveLivenessWindows`; the mechanism in `lib/live/ParticipantLiveness`). `CallMedia` holds it; the hop path
+      takes its ring and clocks. Participants by role as a table, and the topology / leg slots, come with their first
+      reader (S4–S5: calls' roster still says who is in the call).
 - [ ] `LiveFrameChannel` (from `CallHopMediaChannel`) on published views and closable send ports (DESIGN § Threads).
 - [ ] `LiveRelaySeat` (attach, reattach, subscriptions, publisher announce mechanism, loss watch from `CallHopPath`) and
       `LivePairLeg` (`CallMediaConnectCoordinator`, `CallConnectDiag`, the pair parts of `CallDirectPath`).

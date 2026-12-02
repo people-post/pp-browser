@@ -43,18 +43,20 @@
 namespace pbr {
 
 CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions, ICallSessionNotes& notes,
-                         const IContactBook& contacts, std::shared_ptr<CallEngine> engine, CallHopService& hops,
+                         const IContactBook& contacts, LiveSession& session, CallHopService& hops,
                          const pp::adp::Clock& clock)
-    : call_id_(std::move(call_id)),
+    : keys_(session.Keys()),
+      call_id_(std::move(call_id)),
       sessions_(sessions),
       notes_(notes),
       contacts_(contacts),
-      engine_(std::move(engine)),
+      engine_(session.Engine()),
       hops_(hops),
       relay_deps_(hops.RelayDeps()),
       ranking_(hops.Ranking()),
       planning_(hops.Planning()),
-      clock_(clock) {
+      clock_(clock),
+      liveness_(session.Liveness()) {
   redirectLogger("CallHopPath");
   channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, hops.RelaySend(), clock_);
 }

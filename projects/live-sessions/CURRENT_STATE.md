@@ -5,7 +5,9 @@
 LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done. S3 so far: `feature/live` is in the gates
 (no runner) with the simulator in `feature/live/testing/`; the engine through a neutral port (`IMediaSessionEngine`,
 `MediaPacket` in media's common layer, `MediaEngineAdapter`) and `LiveEngineHandle` from `CallEngine` (calls keep the
-old name as an alias until S5).
+old name as an alias until S5); `lib/live/LiveRole.h` (was `LiveSession.h`); `feature/live/LiveSession` — the engine,
+one key ring per session (one behaviour change, `fix(calls)`: a reattach keeps the ring, so the previous epoch's grace
+and a minted key's hold survive it; no golden trace changed), the participants' clocks.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
 2026-12-01).
@@ -45,7 +47,7 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    (it used to be every 500 ms forever, and an outage of every hop ended the show at once); the viewer recovers the
    same way and stops after 30 s without media ("stream interrupted"). Both broadcast traces changed with it;
    `BroadcastRecoveryTest` pins the rule on the simulator.
-5. **Next:** S3 on `refactor/live-s3` ([PHASES § S3](PHASES.md#s3--legs-and-the-data-plane-in-live)): `feature/live` in the gates and the neutral engine port with `LiveEngineHandle` (done), then `LiveSession`, `LiveFrameChannel`, `LiveRelaySeat` and `LivePairLeg`, `LiveDevice` — every step with S2's traces and pins unchanged.
+5. **Next:** S3 on `refactor/live-s3` ([PHASES § S3](PHASES.md#s3--legs-and-the-data-plane-in-live)): `feature/live` in the gates, the neutral engine port with `LiveEngineHandle`, `LiveSession` (done), then `LiveFrameChannel`, `LiveRelaySeat` and `LivePairLeg`, `LiveDevice` — every refactor with S2's traces and pins unchanged (a behaviour change only in its own `fix` / `feat` commit, its trace diffs explained).
 
 ## Waiting on
 

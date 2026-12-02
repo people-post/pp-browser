@@ -400,6 +400,7 @@ protected:
     AppRuntime::Shutdown();
     AppRuntime::ShutdownUI();
     topo_.reset();
+    live_sessions_.clear();
     media_port_.reset();
     media_.reset();
     contacts_.reset();
@@ -503,6 +504,8 @@ protected:
   std::unique_ptr<ContactsStore> contacts_;
   std::unique_ptr<MediaEngine> media_;
   std::unique_ptr<MediaEngineAdapter> media_port_;
+  /** Each call's live session (the topology's engine handle, key ring and participant clocks); outlives it. */
+  std::map<std::string, std::unique_ptr<LiveSession>> live_sessions_;
   std::unique_ptr<FakeTopologyHost> host_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeMediaRelayClient> relay_;
@@ -528,9 +531,11 @@ protected:
 
   /** `call_id`'s group path (V056: one per call), wired as the session manager builds it. */
   std::unique_ptr<CallHopPath> BuildTopology(const std::string& call_id, OwnerOutbox<HopPathEvent> events) {
-    auto topo =
-        std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_,
-                                      std::make_shared<CallEngine>(call_id, *media_port_), *hops_, *path_clock_);
+    auto& session = live_sessions_[call_id];
+    if (!session) {
+      session = std::make_unique<LiveSession>(call_id, *media_port_, CallLivenessWindows());
+    }
+    auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_, *session, *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
     topo->SetReports(topo_reports_.Get());
     topo->SetMediaKeyStore(keys_.get());

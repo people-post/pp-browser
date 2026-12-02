@@ -3,12 +3,15 @@
 # (scripts/check/check_owner_runners.sh holds it so). On live's lib and legs, media's common layer, the mesh and Amp
 # only, so it builds headless as the rest of live does (LS005).
 #
-# S3 so far: a session's handle on the media engine (LiveEngineHandle, calls' CallEngine made neutral), over media's
-# session port (IMediaSessionEngine), never the GUI-only engine.
+# S3 so far: the session (LiveSession: the engine's start and stop, its one key ring, the participants' liveness) and
+# its handle on the media engine (LiveEngineHandle, calls' CallEngine made neutral), over media's session port
+# (IMediaSessionEngine), never the GUI-only engine.
 pp_browser_add_feature_library(pp_feature_live
   SOURCES
     LiveEngineHandle.cpp
+    LiveSession.cpp
   PUBLIC_LIBS
+    pp_live_common
     pp_lib_live
     pp_media_common)
 

@@ -476,8 +476,7 @@ protected:
     deps.dial = &c_dial_;
     deps.prefer_local_as_hop = false;
     hops_->SetMediaRelayDeps(std::move(deps));
-    topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_,
-                                          std::make_shared<CallEngine>(kCall, media_port_), *hops_, sim_.Clock());
+    topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_, live_session_, *hops_, sim_.Clock());
     topo_->SetOutbox(events_.Get());
     topo_->SetReports(reports_.Get());
     topo_->SetMediaKeyStore(&keys_);
@@ -714,6 +713,8 @@ protected:
   std::unique_ptr<ContactsStore> contacts_;
   MediaEngine media_;
   MediaEngineAdapter media_port_{media_};
+  /** C's call's live session: the topology's engine handle, key ring and participant clocks; outlives it. */
+  LiveSession live_session_{kCall, media_port_, CallLivenessWindows()};
   struct Host {
     LiveCalls live;
     LiveCallMedia call_media{live};

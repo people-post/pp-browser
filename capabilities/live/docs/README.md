@@ -85,7 +85,18 @@ session and for which leg (`LiveLegKind`: the pair leg or the relay seat, in `li
 reaches the engine only while it runs the session (V057). It reaches the engine through media's session port
 (`IMediaSessionEngine`, with the packet type `MediaPacket`, in media's headless common layer), never the GUI-only
 `MediaEngine`; media's lib adapts the engine to it (`MediaEngineAdapter`), and whoever builds the engine builds the
-adapter beside it (calls' `CallStack` today). Its headless test (`live_engine_handle_test`) runs it on a fake port.
+adapter beside it (calls' `CallStack` today).
+
+Then the session itself, `LiveSession` (DESIGN § Components; LS002): one per session, its state written on the owner
+(`kMediaSessionsOwner`) only. It is the one object that starts, re-points and stops the engine for the session and
+records the leg it started it for (the handle's `NoteStarted` is the session's alone); it lends the legs the handle. It
+holds the session's one epoch key ring (`SfuKeyRing`, V003 / V068), created with it and outliving every leg and seat
+(DESIGN § Threads rule 3): a reattach or a move to another relay changes the seat, never the ring; the product mints
+and sends the keys (settled question 1). And the participants' liveness clocks (`ParticipantLivenessWatch`, V067), on
+the product's windows (`LiveLivenessWindows`; calls' `CallLivenessWindows`). The clocks and a frame's freshness check
+(`PublisherFrameFreshness`) are `lib/live/ParticipantLiveness` now. Calls' `CallMedia` holds one session per admission of
+a call; its group path (`CallHopPath`) takes the session's ring and clocks. The headless `live_session_test` runs it on
+a fake engine port.
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),

@@ -98,10 +98,9 @@ CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcr
     }
   });
   BindSeat();
-  call_media_.BindHopPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                        std::shared_ptr<CallEngine> engine,
+  call_media_.BindHopPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                         std::shared_ptr<std::atomic<bool>> carries) {
-    return MakeHopPath(call_id, serial, std::move(engine), std::move(carries));
+    return MakeHopPath(call_id, serial, session, std::move(carries));
   });
   live_calls_.SetOnChanged([this]() { NotifyCallStateChanged(); });
   BindWorkflowHostPorts();
@@ -605,9 +604,9 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
 }
 
 std::unique_ptr<CallHopDriver> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
-                                                       std::shared_ptr<CallEngine> engine,
+                                                       LiveSession& session,
                                                        std::shared_ptr<std::atomic<bool>> hop_carries_media) {
-  auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, std::move(engine), hop_service_,
+  auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, session, hop_service_,
                                             MonotonicNowClock::Process());
   path->SetCarriesMediaFlag(std::move(hop_carries_media));
   path->SetOutbox(outbox_.For<HopPathEvent>([call_id, serial](HopPathEvent event) {

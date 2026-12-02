@@ -17,8 +17,8 @@ namespace pbr {
 /**
  * One live session's handle on the one media engine (V057, live-sessions S3: calls' CallEngine, neutral): what the
  * session's legs may know and do with it. Whether the engine runs this session, and for which leg, is one fact: the
- * session's owner (the only object that starts or stops the engine; calls' `CallMedia` today) records the leg it
- * started it for; a stop from anywhere ends it. The legs never read the engine's session id. The data plane writes
+ * `LiveSession` (the only object that starts or stops the engine) records the leg it started it for; a stop from
+ * anywhere ends it. The legs never read the engine's session id. The data plane writes
  * (packets, targets, budgets, drops) reach the engine only while it runs this session. Owned by the session and lent
  * (shared) to its legs; any thread (the pair leg's receive and the relay seat's frames arrive on the transport's I/O).
  */
@@ -58,14 +58,11 @@ public:
   bool HasLocalCapture() const { return engine_.HasLocalCapture(); }
   int64_t StartedAtMs() const { return engine_.StartedAtMs(); }
 
-  // --- The session's own ----------------------------------------------------------------------
-  /**
-   * The session's owner started (or re-pointed) the engine for `leg`. Only the object that starts the engine calls it,
-   * right after its start held (V057: never a leg).
-   */
+private:
+  friend class LiveSession;
+  /** The session started (or re-pointed) the engine for `leg`, right after its start held (V057: never a leg). */
   void NoteStarted(LiveLegKind leg) { started_on_.store(leg, std::memory_order_release); }
 
-private:
   const std::string session_id_;
   IMediaSessionEngine& engine_;
   std::atomic<LiveLegKind> started_on_{LiveLegKind::None};

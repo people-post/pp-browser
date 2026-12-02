@@ -7,6 +7,7 @@
 #include "lib/calls/ICallSessionReader.h"
 #include "feature/calls/ICallSessionNotes.h"
 #include "feature/calls/CallEngine.h"
+#include "feature/live/LiveSession.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "lib/calls/SoftMigrateLogic.h"
 #include "lib/people/IContactBook.h"
@@ -97,13 +98,14 @@ public:
   using MediaRelayDeps = CallHopMediaRelayDeps;
 
   /**
-   * The group path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. `clock` (its owner's:
-   * `MonotonicNowClock` in the product, a test's `VirtualClock`) times the attach wait, liveness, adaptation and the
-   * keys' windows, and its media channel's on the data threads; it outlives the path and its channel.
+   * The group path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. `session` is the call's
+   * live session (live-sessions S3): the path drives the engine through its handle, seals and opens with its one key
+   * ring and steps its participants' clocks; it outlives the path. `clock` (its owner's: `MonotonicNowClock` in the
+   * product, a test's `VirtualClock`) times the attach wait, liveness, adaptation and the keys' windows, and its media
+   * channel's on the data threads; it outlives the path and its channel.
    */
   CallHopPath(std::string call_id, const ICallSessionReader& sessions, ICallSessionNotes& notes,
-              const IContactBook& contacts, std::shared_ptr<CallEngine> engine, CallHopService& hops,
-              const pp::adp::Clock& clock);
+              const IContactBook& contacts, LiveSession& session, CallHopService& hops, const pp::adp::Clock& clock);
   const std::string& CallId() const { return call_id_; }
   ~CallHopPath() override;
   CallHopPath(const CallHopPath&) = delete;
@@ -371,10 +373,10 @@ private:
   GuestSfuSession guest_;
   SfuSurface sfu_;
   /**
-   * The call's media keys (V003 epochs, V068's hold): one ring for every attach of this path, so a reattach or a move
-   * to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
+   * The call's media keys (V003 epochs, V068's hold): its live session's one ring, for every attach of this path, so a
+   * reattach or a move to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
    */
-  std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  const std::shared_ptr<SfuKeyRing> keys_;
   /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
   std::shared_ptr<CallHopMediaChannel> channel_;
 
@@ -521,7 +523,8 @@ private:
   bool StepCutOffReports(const ParticipantLivenessStep& step, bool our_media_live);
   /** Our side, and when each joined participant's stream last brought a fresh frame. */
   ParticipantLivenessSample LivenessSample() const;
-  ParticipantLivenessWatch liveness_{CallLivenessWindows()};
+  /** The call's live session's participant clocks (built on calls' windows, CallLivenessWindows). */
+  ParticipantLivenessWatch& liveness_;
   bool liveness_watching_ = false;
   /** Bumped at each stop: a tick armed before it is stale. */
   uint64_t liveness_armed_ = 0;
