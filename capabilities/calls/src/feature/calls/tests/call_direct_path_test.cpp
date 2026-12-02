@@ -9,7 +9,7 @@
 #include "common/media/MediaSessionsOwner.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
-#include "feature/calls/CallMediaDoorway.h"
+#include "feature/live/CallMediaDoorway.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "lib/calls/CallLifecycleTypes.h"
 

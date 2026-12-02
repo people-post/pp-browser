@@ -8,6 +8,7 @@
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/live/CallMediaError.h"
+#include "feature/live/CallMediaDoorway.h"
 #include "feature/live/CallMediaInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
 
@@ -181,21 +182,6 @@ using HopPathEvent =
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */
-/** The device's doorway for inbound call media (V056). */
-namespace doorway_event {
-
-/** An inbound hello arrived (transport I/O). */
-struct InboundHello {
-  std::shared_ptr<CallMediaInboundReply> hello;
-};
-/** A media key landed: answer parked hellos that can be answered now. */
-struct KeyAvailable {};
-/** Re-check parked hellos (re-armed while any is parked). */
-struct KeyPollTick {};
-
-} // namespace doorway_event
-
-using DoorwayEvent = std::variant<doorway_event::InboundHello, doorway_event::KeyAvailable, doorway_event::KeyPollTick>;
 
 namespace direct_event {
 

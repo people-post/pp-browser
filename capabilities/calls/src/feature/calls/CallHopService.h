@@ -4,11 +4,13 @@
 #include "feature/calls/CallHopRanking.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "feature/calls/CallHopRelayDeps.h"
+#include "feature/live/LiveDevice.h"
 #include "feature/live/LiveSendPort.h"
 #include "lib/calls/ICallSessionReader.h"
 #include "lib/people/IContactBook.h"
 #include "common/runtime/OwnerOutbox.h"
 
+#include <memory>
 #include "common/PbrCompat.h"
 
 namespace pbr {
@@ -21,7 +23,8 @@ namespace pbr {
  */
 class CallHopService {
 public:
-  CallHopService(const ICallSessionReader& sessions, const IContactBook& contacts);
+  /** `device`: the device's live side (its relay view and send port); null: one of its own (tests). Outlives this. */
+  CallHopService(const ICallSessionReader& sessions, const IContactBook& contacts, LiveDevice* device = nullptr);
   CallHopService(const CallHopService&) = delete;
   CallHopService& operator=(const CallHopService&) = delete;
 
@@ -31,15 +34,12 @@ public:
    * a frame on its way to it is waited out, and no frame reaches it after this returns (#890).
    */
   void SetMediaRelayDeps(CallHopMediaRelayDeps deps) {
-    if (relay_port_) {
-      relay_port_->Close();
-    }
-    relay_port_ = deps.relay ? LiveSendPort::ToRelay(*deps.relay) : nullptr;
+    device_->SetRelay(deps.AttachPorts()); // live's relay view (LiveDevice): the old port closes, a new one opens
     relay_deps_ = std::move(deps);
   }
   const CallHopMediaRelayDeps& RelayDeps() const { return relay_deps_; }
   /** The relay client's send port, for the hops' data planes (null: no client; closed once the deps change). */
-  const std::shared_ptr<LiveSendPort>& RelayPort() const { return relay_port_; }
+  std::shared_ptr<LiveSendPort> RelayPort() const { return device_->Relay()->send; }
 
   CallHopRanking& Ranking() { return ranking_; }
   const CallHopRanking& Ranking() const { return ranking_; }
@@ -50,8 +50,10 @@ public:
   void Handle(PlanningEvent& event) { planning_.Handle(event); }
 
 private:
+  /** The device's live side when none was lent (tests); `device_` points at the one in use. */
+  std::unique_ptr<LiveDevice> own_device_;
+  LiveDevice* device_;
   CallHopMediaRelayDeps relay_deps_;
-  std::shared_ptr<LiveSendPort> relay_port_;
   CallHopRanking ranking_;
   CallHopPlanning planning_;
 };

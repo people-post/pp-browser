@@ -127,10 +127,20 @@ pair leg are now: the bundle, its failover and its io-lane lock, `domain/call_me
 `CallMediaLegCoordinator`, unchanged); the glare and the session phases, `lib/live` (`CallMediaSessionLogic`); the
 connect sequence, the Diag lines and the receive side, `feature/live` (`LivePairLeg`, `CallConnectDiag`); an inbound
 hello's answer-once holder, `feature/live` (`CallMediaInboundReply`). Still calls': the doorway that parks inbound
-hellos until their key (`CallMediaDoorway`, LiveDevice's in S3's last item), the key wait (the 1:1 path's KeyWait phase
+hellos until their key (`CallMediaDoorway`, LiveDevice's since S3's last item), the key wait (the 1:1 path's KeyWait phase
 on calls' key store: the products mint and send keys), and the path's decisions and resilience (standby, upgrade,
 re-anchor, TX-only escalation, rebind: S4's path manager). Its tests: `live_pair_leg_test` (the sequence, the Diag lines,
 the receive side with an I/O-against-owner race) and `call_connect_diag_test`.
+
+This device's side of every session is `LiveDevice` (LS006): one per device and never a "current session" — the media
+seat (`CallMediaSeat`: one session has the media, V036), the pair doorway (`CallMediaDoorway`, moved here: an inbound
+pair hello parked until its key, handed to the session it names), and the mesh's one relay client (L013) as a published
+view (`LiveRelayView`: the attach ports and a `LiveSendPort` onto the client, the old port closed before a rewire's new
+one opens). The app's session (`ProductStack`) builds it and lends it to calls' stack (`CallStackDeps::live_device`;
+broadcast's in S6); a stack built without one (tests, probes) builds its own; the stack resets it as new when it lets
+go. Passive: the runner that holds it drives it. Its tests: `live_device_test`, `call_media_doorway_test`. The media
+engine and its adapter stay with calls' stack until broadcast shares it (S6: today broadcast runs two engines of its
+own).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),

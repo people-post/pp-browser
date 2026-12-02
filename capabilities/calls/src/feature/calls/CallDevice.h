@@ -25,6 +25,7 @@
 #include "feature/calls/CallReachSignals.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
+#include "feature/live/LiveDevice.h"
 #include "lib/live/CallMediaSeat.h"
 #include "feature/calls/CallDirectPathDeps.h"
 #include "feature/calls/CallDirectPath.h"
@@ -67,7 +68,8 @@ public:
   CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
              const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
              ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, ILiveSessionConversation* conversation,
-             IMediaSessionEngine& media);
+             IMediaSessionEngine& media, LiveDevice& device);
+  ~CallDevice() override;
 
   // --- The parts (CallSessionManager drives them) ----------------------------------------------
   const ICallSessionReader& Sessions() const { return sessions_; }
@@ -270,8 +272,10 @@ private:
   /** The conversation a call belongs to (the stack's; null: no thread resolved, groups not checked). */
   ILiveSessionConversation* conversation_;
   IMediaSessionEngine& media_;
-  /** Before live_calls_ and the calls' media (they hold it: ports / media resources). */
-  CallMediaSeat seat_;
+  /** This device's live side (live-sessions S3: the seat, the pair doorway, the relay view), lent by the stack. */
+  LiveDevice& device_;
+  /** The device's media seat (live's); before live_calls_ and the calls' media (they hold it: ports / resources). */
+  CallMediaSeat& seat_;
   uint64_t doorway_generation_ = 0;
   /** The device's hop side (V056): relay deps, hop ranking and planning; the hop path reads it. */
   CallHopService hop_service_;
@@ -301,8 +305,6 @@ private:
   std::string last_error_;
   std::function<void()> on_call_state_changed_;
   OwnerOutbox<SessionEvent> outbox_;
-  /** The device's doorway for inbound call media, on the 1:1 path's transport (V056). */
-  std::unique_ptr<CallMediaDoorway> doorway_;
   /** What each call's 1:1 path is built from (device level, V056); empty: none attached. */
   CallDirectPathDeps direct_deps_;
 };

@@ -14,7 +14,7 @@
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/CallMediaConnectCoordinator.h"
-#include "feature/calls/CallMediaDoorway.h"
+#include "feature/live/CallMediaDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "amp/L1/Clock.h"

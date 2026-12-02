@@ -2,7 +2,6 @@
 
 #include "domain/call_media/ICallMediaTransport.h"
 #include "feature/live/CallMediaInboundReply.h"
-#include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/Module.h"
 #include "amp/L1/Clock.h"
@@ -13,10 +12,27 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 #include "common/PbrCompat.h"
 
 namespace pbr {
+
+/** The device's doorway for inbound call media (V056). */
+namespace doorway_event {
+
+/** An inbound hello arrived (transport I/O). */
+struct InboundHello {
+  std::shared_ptr<CallMediaInboundReply> hello;
+};
+/** A media key landed: answer parked hellos that can be answered now. */
+struct KeyAvailable {};
+/** Re-check parked hellos (re-armed while any is parked). */
+struct KeyPollTick {};
+
+} // namespace doorway_event
+
+using DoorwayEvent = std::variant<doorway_event::InboundHello, doorway_event::KeyAvailable, doorway_event::KeyPollTick>;
 
 /** An inbound call-media hello the transport is asking us to accept. */
 struct CallMediaInboundHello {
@@ -26,7 +42,7 @@ struct CallMediaInboundHello {
   std::string peer_id;
 };
 
-/** What the owner decides about inbound bundles. All run on the calls owner. */
+/** What the product decides about inbound bundles. All run on the owner. */
 struct CallMediaInboundPorts {
   /** Session exists and still wants media; false → reject the hello. */
   std::function<bool(const std::string& call_id)> session_open;
@@ -42,11 +58,11 @@ struct CallMediaInboundPorts {
  * The device's doorway for inbound 1:1 call media (V056, device level): it owns the transport's
  * inbound handler and hands each hello to the call it names. A hello is accepted once its epoch key
  * is available — the offerer often dials before the relay delivers the key — so it is parked on the
- * calls owner (bounded, asking for the key meanwhile) and answered when the key lands, the call's
+ * owner (bounded, asking for the key meanwhile) and answered when the key lands, the call's
  * session ends, the deadline passes or the doorway shuts down. No thread waits. Holds no call of its
  * own: a call id only names where a hello goes.
  *
- * Threading: passive, on the calls owner. Hellos and its timer come back through its outbox as
+ * Threading: passive, on the owner (`kMediaSessionsOwner`; LiveDevice holds it, the product drives it). Hellos and its timer come back through its outbox as
  * `DoorwayEvent`s, handled by `Handle`. `NotifyKeyAvailable()` is safe from any thread.
  */
 class CallMediaDoorway : public Module {
@@ -64,7 +80,7 @@ public:
   void SetOutbox(OwnerOutbox<DoorwayEvent> outbox);
   /** The inbound decisions; the handler is installed once the outbox is bound too. */
   void SetPorts(CallMediaInboundPorts ports);
-  /** One of its own events, back on the calls owner. */
+  /** One of its own events, back on the owner. */
   void Handle(DoorwayEvent& event);
   /** A media key landed — wake hellos waiting for one. */
   void NotifyKeyAvailable();

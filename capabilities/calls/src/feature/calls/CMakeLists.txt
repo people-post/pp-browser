@@ -3,7 +3,6 @@
 pp_browser_add_feature_library(pp_feature_calls
   SOURCES
     CallDirectPath.cpp
-    CallMediaDoorway.cpp
     CallHopService.cpp
     CallMediaPlane.cpp
     CallSessionWorkflow.cpp

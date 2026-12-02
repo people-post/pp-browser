@@ -1,9 +1,8 @@
-// The device's doorway for inbound pair hellos (V056; live's LiveDevice in S3's last item): a hello is parked until its
-// key, answered once, NACKed at teardown. From call_media_connect_coordinator_test (its connect sequence went to live's
-// live_pair_leg_test with the pair leg).
-#include "feature/calls/CallMediaDoorway.h"
-#include "feature/calls/tests/calls_loopback_outbox.h"
-#include "feature/calls/tests/calls_on_owner.h"
+// The device's doorway for inbound pair hellos (V056; LiveDevice holds it): a hello is parked until its key, answered
+// once, NACKed at teardown. From calls' call_media_connect_coordinator_test.
+#include "feature/live/CallMediaDoorway.h"
+#include "feature/live/testing/LoopbackOutbox.h"
+#include "feature/live/testing/OnOwner.h"
 #include "feature/live/testing/InboundHelloFake.h"
 #include "feature/live/testing/PairLegFakes.h"
 
@@ -41,7 +40,7 @@ protected:
   }
 
   void TearDown() override {
-    OnCallsOwner([&] { doorway_->Shutdown(); });
+    OnMediaSessionsOwner([&] { doorway_->Shutdown(); });
     AppRuntime::Shutdown();
     doorway_events_.reset();
     doorway_.reset();
@@ -49,15 +48,15 @@ protected:
     AppRuntime::ShutdownUI();
   }
 
-  /** The fixture plays the session manager for the doorway. */
-  static std::unique_ptr<CallsLoopbackOutbox<DoorwayEvent>> DoorwayLoopback(CallMediaDoorway* doorway) {
+  /** The fixture plays the product for the doorway. */
+  static std::unique_ptr<LoopbackOutbox<DoorwayEvent>> DoorwayLoopback(CallMediaDoorway* doorway) {
     auto loop =
-        std::make_unique<CallsLoopbackOutbox<DoorwayEvent>>([doorway](DoorwayEvent& event) { doorway->Handle(event); });
+        std::make_unique<LoopbackOutbox<DoorwayEvent>>([doorway](DoorwayEvent& event) { doorway->Handle(event); });
     doorway->SetOutbox(loop->Get());
     return loop;
   }
 
-  /** Pump UI and the calls owner until `done` or the budget runs out. */
+  /** Pump UI and the owner until `done` or the budget runs out. */
   static bool PumpUntil(const std::function<bool()>& done, std::chrono::milliseconds budget) {
     const auto until = std::chrono::steady_clock::now() + budget;
     while (std::chrono::steady_clock::now() < until) {
@@ -73,7 +72,7 @@ protected:
 
   std::unique_ptr<live_testing::FakePairTransport> transport_;
   std::unique_ptr<CallMediaDoorway> doorway_;
-  std::unique_ptr<CallsLoopbackOutbox<DoorwayEvent>> doorway_events_;
+  std::unique_ptr<LoopbackOutbox<DoorwayEvent>> doorway_events_;
 };
 
 /** Ports backed by test state (read on the calls owner). */
@@ -183,7 +182,7 @@ TEST_F(CallMediaDoorwayTest, ShutdownReleasesWaitingHelloAndDropsHandler) {
   auto answer = transport_->inbound.Deliver(InboundParams());
   ASSERT_TRUE(answer);
   ASSERT_TRUE(PumpUntil([&] { return fx.key_requests.load() >= 1; }, std::chrono::seconds(2)));
-  OnCallsOwner([&] { doorway_->Shutdown(); });
+  OnMediaSessionsOwner([&] { doorway_->Shutdown(); });
   ASSERT_TRUE(test::InboundHelloFake::Answered(answer)) << "answered by Shutdown itself";
   EXPECT_TRUE(answer->params.media_key.empty()) << "NACK";
   EXPECT_EQ(fx.accepted.load(), 0);
@@ -203,7 +202,7 @@ TEST_F(CallMediaDoorwayTest, DestroyingOldDoorwayKeepsReplacementHandler) {
   auto replacement_events = DoorwayLoopback(replacement.get());
   replacement->SetPorts(new_fx.Ports());
   doorway_events_.reset();
-  OnCallsOwner([&] { doorway_ = std::move(replacement); }); // destroys the old doorway
+  OnMediaSessionsOwner([&] { doorway_ = std::move(replacement); }); // destroys the old doorway
   doorway_events_ = std::move(replacement_events);
   auto params = InboundParams();
   CallMediaDirectCallbacks cbs;
@@ -236,7 +235,7 @@ TEST_F(CallMediaDoorwayTest, InboundKeyWaitEndsOnTheDoorwaysClock) {
   ASSERT_TRUE(test::InboundHelloFake::Answered(answer)) << "its wait is over";
   EXPECT_TRUE(answer->params.media_key.empty()) << "NACK: the offerer retries";
   EXPECT_EQ(fx.accepted.load(), 0);
-  OnCallsOwner([&] {
+  OnMediaSessionsOwner([&] {
     doorway->Shutdown();
     doorway.reset(); // before the clock it reads
   });

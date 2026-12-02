@@ -261,7 +261,7 @@ protected:
 
     reads_ = std::make_unique<CallReads>(*sessions_, *identity_, *store_, &conversation_, nullptr);
     device_ = std::make_unique<CallDevice>(*store_, *store_, *contacts_, *identity_, *sessions_, *reads_, *keys_,
-                                           std::move(delivery), &conversation_, *media_port_);
+                                           std::move(delivery), &conversation_, *media_port_, live_device_);
     csm_ = std::make_unique<CallSessionManager>(*device_);
     device_->SetOutbox(csm_events_.Get()); // the fixture plays the stack
     // The manager owns the 1:1 path, as in the product: attach it on the fake transport.
@@ -482,6 +482,8 @@ protected:
   std::unique_ptr<IdentityStore> identity_;
   std::unique_ptr<MediaEngine> media_;
   std::unique_ptr<MediaEngineAdapter> media_port_;
+  /** The device's live side the device is lent (as the app's session lends it). */
+  LiveDevice live_device_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeCallMediaTransport> transport_;
   /** The conversation calls read (before the reads and the device, which keep it). */

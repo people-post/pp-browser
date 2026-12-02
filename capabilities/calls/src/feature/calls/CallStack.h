@@ -5,6 +5,7 @@
 #include "common/MeshConfig.h"
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaEngineAdapter.h"
+#include "feature/live/LiveDevice.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallStores.h"
 #include "common/Error.h"
@@ -73,6 +74,12 @@ struct CallStackDeps {
    * not checked (tools).
    */
   std::shared_ptr<ILiveSessionConversation> conversation;
+  /**
+   * This device's live side (live-sessions S3, LS006: the media seat, the pair doorway, the relay view), lent by the
+   * app's session (ProductStack) and shared with broadcast later; it outlives the stack. Null: the stack builds its
+   * own (tests, probes).
+   */
+  LiveDevice* live_device = nullptr;
   /** Where call control is bound as a system-control family (after the session manager is built; unbound with it). */
   SystemControlRegistry* system_controls = nullptr;
 
@@ -250,6 +257,8 @@ private:
   void FinishMeshStopOnOwner();
   void DetachMeshMediaOnOwner();
   void RebindMeshMediaOnOwner();
+  /** The device goes, and the live side it used is reset (lent) or dropped (its own). */
+  void DropDevice();
   void ResetSessionsOnOwner();
   void AbortCallMediaForShutdownOnOwner();
   void RegisterCallPeerListenMultiaddrsOnOwner(const std::string& identity, const std::vector<std::string>& multiaddrs);
@@ -291,6 +300,9 @@ private:
   std::unique_ptr<MediaEngine> call_media_engine_;
   /** The engine behind the session port the calls' media drive (live-sessions S3); before the engine goes. */
   std::unique_ptr<MediaEngineAdapter> call_media_session_engine_;
+  /** The device's live side the stack's device uses (lent in its deps, or `own_live_device_`); null before it built. */
+  LiveDevice* live_device_ = nullptr;
+  std::unique_ptr<LiveDevice> own_live_device_;
   /** Before call_sessions_, which reads through it. */
   std::unique_ptr<CallReads> reads_;
   /** The parts (before the session manager, which drives them). */

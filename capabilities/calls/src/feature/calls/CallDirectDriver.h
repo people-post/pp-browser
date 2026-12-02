@@ -3,7 +3,7 @@
 #include "common/media/CallMediaHealth.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "feature/calls/CallDirectPathDeps.h"
-#include "feature/calls/CallMediaDoorway.h"
+#include "feature/live/CallMediaDoorway.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "lib/live/CallMediaSeat.h"
 

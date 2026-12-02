@@ -422,9 +422,15 @@ void CallStack::BuildSessionsOnOwner(const CallStackDeps& deps) {
       reads_->SetDevFailActiveRead(dev_fail_call_read_); // before the reads are shared with any other thread
     }
   }
+  if (deps_.live_device) {
+    live_device_ = deps_.live_device;
+  } else {
+    own_live_device_ = std::make_unique<LiveDevice>();
+    live_device_ = own_live_device_.get();
+  }
   call_device_ = std::make_unique<CallDevice>(*deps_.threads, *deps_.transcript, *deps_.contacts, *deps_.account,
                                               *call_session_store_, *reads_, *call_media_keys_, deps_.delivery,
-                                              deps_.conversation.get(), *call_media_session_engine_);
+                                              deps_.conversation.get(), *call_media_session_engine_, *live_device_);
   call_sessions_ = std::make_unique<CallSessionManager>(*call_device_);
   call_device_->SetInitiationBillingStore(deps_.initiation_billing);
   BindSessionOutbox();
@@ -768,13 +774,22 @@ void CallStack::SyncHubEphemeralListen() {
   AppRuntime::PostUI([sync = deps_.sync_mobile_ephemeral_listen]() { sync(); });
 }
 
+void CallStack::DropDevice() {
+  call_device_.reset();
+  if (live_device_) {
+    live_device_->Reset(); // the device's live side as new for the next one (its seat, doorway and relay were ours)
+    live_device_ = nullptr;
+  }
+  own_live_device_.reset();
+}
+
 void CallStack::ResetSessionsOnOwner() {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   if (deps_.system_controls) {
     deps_.system_controls->Unbind("call");
   }
   call_sessions_.reset();
-  call_device_.reset();
+  DropDevice();
   reads_.reset();
   ++sessions_generation_;      // its events still queued go nowhere
   chrome_self_.Invalidate();   // refreshes queued for the dropped sessions (a later bind posts fresh ones)
@@ -817,7 +832,7 @@ void CallStack::ReleaseOnOwner() {
     media_plane_->Clear();
   }
   call_sessions_.reset();
-  call_device_.reset();
+  DropDevice();
   reads_.reset();
   call_media_session_engine_.reset();
   call_media_engine_.reset();
