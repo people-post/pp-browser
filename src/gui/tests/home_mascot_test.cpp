@@ -664,7 +664,7 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
   EXPECT_EQ(CountClass(document, "xmas-rider"), 1);
 
   // The reindeer stand still while the sleigh waits, and run again when it leaves.
-  const int64_t at[] = {7000, 13000, 17000, 25000};
+  const int64_t at[] = {7000, 13000, 17000, 18000};
   const bool runs[] = {false, true, false, false};
   for (int i = 0; i < 4; ++i) {
     for (int64_t t = 1000; t <= 1000 + at[i]; t += 500) { // frames keep coming while it plays
@@ -678,7 +678,7 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
   }
 
   // At its end: no act element or class is left, the still scene is.
-  for (int64_t t = 26000; t < 1000 + ShellHomeMascot::kActMs + 500; t += 500) {
+  for (int64_t t = 19000; t < 1000 + ShellHomeMascot::kActMs + 500; t += 500) {
     mascot.SetNowForTest(t);
     mascot.Update(context);
   }
@@ -832,9 +832,9 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
   EXPECT_NE(ReadAsset("themes/wide.rcss").find(".shell-body--wide .home-logo--xmas .home-xmas-act {"),
             std::string::npos)
       << "the desktop's stage is its column";
-  // Every act length in C++ matches the keyframes' (30.24 s in the generated rules).
-  EXPECT_NE(rcss.find("30.24s sine-in-out xmas-act-pp"), std::string::npos);
-  EXPECT_EQ(ShellHomeMascot::kActMs, 30240);
+  // The act's length in C++ is the keyframes' (18.5 s in the generated rules): the lock on taps ends with the motion.
+  EXPECT_NE(rcss.find("18.5s sine-in-out xmas-act-pp"), std::string::npos);
+  EXPECT_EQ(ShellHomeMascot::kActMs, 18500);
 }
 
 TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {

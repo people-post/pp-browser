@@ -32,7 +32,7 @@ namespace pbr {
  * elements' bindings and animations), so nothing animates. The keyboard does not take the scene away; only when the
  * phone's column squeezes the logo so far that the mascot would stand over the field is the mascot hidden and its glow
  * and snow left out, the snow cap staying on the composer. No action plays on it by itself. A tap plays the sleigh act
- * once (ActBackRml / ActFrontRml, components.rcss home-logo--act, about 30 s); taps while it plays are ignored, and when
+ * once (ActBackRml / ActFrontRml, components.rcss home-logo--act, 18.5 s); taps while it plays are ignored, and when
  * it ends, or the Home goes off screen, or the app was away, its elements and classes are removed and the still scene is
  * what is left.
  */
@@ -95,7 +95,7 @@ public:
   static std::string ActBackRml();
   static std::string ActFrontRml();
   /** The act's length, and the spans while the reindeer run (the sleigh comes in; it leaves), from the tap. */
-  static constexpr int64_t kActMs = 30240;
+  static constexpr int64_t kActMs = 18500;
   static constexpr int64_t kRunUntilMs = 6740;
   static constexpr int64_t kRunAgainMs = 12865;
   static constexpr int64_t kRunEndMs = 16600;
