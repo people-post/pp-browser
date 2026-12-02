@@ -16,8 +16,8 @@ pp_pin(pp-cpp-common  TAG v1.7.0)          # both: the runtime, JSON, logging
 pp_pin(pp-cpp-crypto  TAG v1.4.1)          # both: sodium, ML-KEM / ML-DSA, BoringSSL
 pp_pin(pp-cpp-amp     TAG v6.10.0)         # both: the Amp links
 pp_pin(pp-cpp-mesh    TAG v10.9.0)         # both: the mesh host and its services
-pp_pin(pp-cpp-core    TAG v0.6.0)          # both: base, product, people, net, node (cmake/PpCore.cmake)
-pp_pin(pp-node        TAG v10.2.0-dev.3)    # pp-node, its relay and ledger, built in this tree for the labs (cmake/PpNode.cmake)
+pp_pin(pp-cpp-core    TAG v0.7.0)          # both: base, product, people, net, node (cmake/PpCore.cmake)
+pp_pin(pp-node        TAG v10.2.0-dev.4)    # pp-node, its relay and ledger, built in this tree for the labs (cmake/PpNode.cmake)
 pp_pin(pp-cpp-ui      TAG v0.6.4)        # pp-browser (GUI configures): the UI engine, SDL3 for media
 pp_pin(pp-ledger      TAG release/v1.8.1)  # pp-node: the ledger role (PP_BROWSER_WITH_LEDGER)
 pp_pin(pp-specs       TAG v1.2.0)          # tests (both): the shared contracts' frozen vectors (cmake/PpSpecs.cmake)

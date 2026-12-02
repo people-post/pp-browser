@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/delivery/RelayTransport.h"
+#include "lib/net/RelayTransport.h"
 #include "lib/net/certificate/RelayCertificate.h"
 
 #include "foundation/crypto/RelayId.h"

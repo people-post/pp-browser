@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/delivery/HttpRelayTransport.h"
+#include "lib/net/HttpRelayTransport.h"
 #include "lib/delivery/RelayMailboxClient.h"
 
 #include <memory>
