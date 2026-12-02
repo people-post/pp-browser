@@ -476,6 +476,12 @@ struct CallInProgressState {
   ui::String card_status;
   ui::String card_note;
   bool card_dim = false;
+  /** The taller card before connect (mockup call-desktop-2026-12-02, "接通中"): its three rows of the connection story
+   *  and which of them is current (0..2; 3 once all three are done). Decided by CallCardSteps; bound. */
+  ui::String card_step1;
+  ui::String card_step2;
+  ui::String card_step3;
+  int card_step_current = 0;
   /** V060: this call is on hold, here or on the other side (the 1:1 page shows an "On hold" pill; the line says whose). */
   bool on_hold = false;
   bool muted = false;

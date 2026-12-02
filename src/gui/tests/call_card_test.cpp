@@ -542,6 +542,119 @@ TEST_F(CallCardTest, TheCardKeepsItsHeightAndSaysWhereTheCallIsUpTo) {
   }
 }
 
+// Before connect (mockup "接通中"): the taller card with our avatar and theirs and three steps, the current one marked;
+// at connect it is the fixed-height card again.
+CallChromeSnapshot Connecting(CallChromeSnapshot snapshot = Call()) {
+  CallInProgressState& call = snapshot.in_progress;
+  call.story_active = true;
+  call.calling = true;
+  call.subtitle = "Connecting\xE2\x80\xA6";
+  call.self_avatar_letter = "Y";
+  call.self_avatar_tone = 1;
+  call.card_step1 = "Calling Bob\xE2\x80\xA6";
+  call.card_step2 = "Bob answered";
+  call.card_step3 = "Finding the most secure line\xE2\x80\xA6";
+  call.card_step_current = 2;
+  return snapshot;
+}
+
+TEST_F(CallCardTest, BeforeConnectTheCardIsTallerWithBothAvatarsAndThreeSteps) {
+  Show("chat", NavTab::Sessions, "t2");
+  Apply(Connecting());
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  EXPECT_GT(kCallCardConnectingHeightDp, kCallCardHeightDp);
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 2u) << "ours and theirs";
+  EXPECT_LT(BoxOf(avatars[0]).right, BoxOf(avatars[1]).left) << "ours on the left";
+  EXPECT_LT(BoxOf(avatars[0]).W(), BoxOf(avatars[1]).W()) << "theirs the bigger";
+  EXPECT_NE(std::string(avatars[0]->GetInnerRML().c_str()).find("Y"), std::string::npos);
+  EXPECT_NE(std::string(avatars[1]->GetInnerRML().c_str()).find("B"), std::string::npos);
+  const std::vector<ui::Element*> steps = ShownIn(Card(), "call-live-step");
+  ASSERT_EQ(steps.size(), 3u);
+  EXPECT_TRUE(steps[0]->IsClassSet("call-live-step--done"));
+  EXPECT_TRUE(steps[1]->IsClassSet("call-live-step--done"));
+  EXPECT_TRUE(steps[2]->IsClassSet("call-live-step--current"));
+  EXPECT_FALSE(steps[2]->IsClassSet("call-live-step--done"));
+  EXPECT_NE(std::string(steps[0]->GetInnerRML().c_str()).find("Calling Bob"), std::string::npos);
+  EXPECT_NE(std::string(steps[2]->GetInnerRML().c_str()).find("most secure line"), std::string::npos);
+  for (size_t i = 1; i < steps.size(); ++i) {
+    EXPECT_LT(BoxOf(steps[i - 1]).bottom, BoxOf(steps[i]).top + 1.f) << "one under the other";
+  }
+  EXPECT_LE(BoxOf(steps.back()).bottom, BoxOf(Card()).bottom) << "all three inside the card";
+  ASSERT_NE(Id("call-live-end"), nullptr);
+  EXPECT_TRUE(Reachable(Id("call-live-end"))) << "Cancel is on the tall card too";
+
+  // A step moving on is a bound value: the card is not rebuilt.
+  ui::Element* card = Card();
+  CallChromeSnapshot next = Connecting();
+  next.in_progress.card_step_current = 3;
+  host_.ApplyCallChromeSnapshot(next, CallChromeUpdate::DirtyOnly);
+  Settle();
+  EXPECT_EQ(Card(), card);
+  EXPECT_TRUE(ShownIn(Card(), "call-live-step")[2]->IsClassSet("call-live-step--done"));
+
+  Apply(Call("t1"));
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp)) << "connected: the fixed height again";
+  EXPECT_EQ(ShownIn(Card(), "call-live-avatar").size(), 1u);
+  EXPECT_TRUE(ShownIn(Card(), "call-live-step").empty());
+}
+
+TEST_F(CallCardTest, AGroupConnectingCardShowsTheGroupsAvatarAndItsThreeSteps) {
+  Show("contact_detail", NavTab::Contacts);
+  CallChromeSnapshot group = Connecting(GroupCall());
+  group.in_progress.calling = false;
+  Apply(group);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 1u) << "the group's avatar alone, no pair";
+  EXPECT_TRUE(avatars[0]->IsClassSet("call-live-avatar--group"));
+  EXPECT_EQ(ShownIn(Card(), "call-live-step").size(), 3u);
+  EXPECT_NE(Id("call-live-end")->GetParentNode()->GetInnerRML().find("Leave"), std::string::npos);
+}
+
+// The tall card shrinking at connect keeps the transcript where it was, as the card coming and going does.
+TEST_F(CallCardTest, TheTranscriptKeepsItsPlaceWhenTheConnectingCardShrinks) {
+  MakeTranscript();
+  ui::Element* messages = Id("chat-messages");
+  messages->SetScrollTop(MaxScroll());
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  Apply(Connecting());
+  Frames(6);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "the tall card came: still at the bottom";
+  Apply(Call());
+  Frames(6);
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "it shrank: still at the bottom";
+
+  Apply(Connecting());
+  Frames(6);
+  Id("chat-messages")->SetScrollTop(900.f);
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  ui::ElementList rows;
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  const float viewport_bottom = BoxOf(Id("chat-messages")).bottom;
+  int watched = -1;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (BoxOf(rows[i]).bottom < viewport_bottom - 200.f) {
+      watched = static_cast<int>(i);
+    }
+  }
+  ASSERT_GE(watched, 0);
+  const float before = BoxOf(rows[watched]).top;
+  Apply(Call());
+  Frames(6);
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  EXPECT_NEAR(BoxOf(rows[watched]).top, before, 1.f) << "it shrank: the message did not move";
+}
+
 // The red key: End once connected, Cancel while it still rings them, Leave in a group; always the right-most key.
 TEST_F(CallCardTest, TheRedKeyIsTheRightMostAndSaysCancelEndOrLeave) {
   Show("contact_detail", NavTab::Contacts);

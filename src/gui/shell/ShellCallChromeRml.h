@@ -13,6 +13,12 @@ namespace pbr {
  * desktop-call-ui.md B and C), so the card that replaces the other never moves what is under it.
  */
 inline constexpr int kCallCardHeightDp = 100;
+/**
+ * Before connect the wide in-call card is taller (mockup call-desktop-2026-12-02, "接通中"): our avatar and theirs, the
+ * name, the line and the three steps of the connection story. At connect it is kCallCardHeightDp again; the ring's card
+ * and the connected card keep that height, so only this one state moves what is under it.
+ */
+inline constexpr int kCallCardConnectingHeightDp = 160;
 /** After the incoming-call card first shows, its answer / decline keys ignore clicks for this long (PinGateController's
  *  kChoiceTapGuard precedent): a click aimed at the page under it as the card slides in must not answer a call. */
 inline constexpr std::chrono::milliseconds kCallRingTapGuard{600};

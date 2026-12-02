@@ -328,6 +328,11 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_card_status", &host.state_.call_in_progress.card_status);
     ctor.Bind("call_in_progress_card_note", &host.state_.call_in_progress.card_note);
     ctor.Bind("call_in_progress_card_dim", &host.state_.call_in_progress.card_dim);
+    // Before connect, the taller card's three steps and which is current.
+    ctor.Bind("call_in_progress_card_step1", &host.state_.call_in_progress.card_step1);
+    ctor.Bind("call_in_progress_card_step2", &host.state_.call_in_progress.card_step2);
+    ctor.Bind("call_in_progress_card_step3", &host.state_.call_in_progress.card_step3);
+    ctor.Bind("call_in_progress_card_step_current", &host.state_.call_in_progress.card_step_current);
     if (auto roster_handle = ctor.RegisterStruct<CallRosterParticipantState>()) {
       roster_handle.RegisterMember("name", &CallRosterParticipantState::name);
       roster_handle.RegisterMember("stream_id", &CallRosterParticipantState::stream_id);
@@ -1739,7 +1744,11 @@ void ShellHost::DirtyCallChrome() {
                            "call_in_progress_subtitle_warning",
                            "call_in_progress_card_status",
                            "call_in_progress_card_note",
-                           "call_in_progress_card_dim"}) {
+                           "call_in_progress_card_dim",
+                           "call_in_progress_card_step1",
+                           "call_in_progress_card_step2",
+                           "call_in_progress_card_step3",
+                           "call_in_progress_card_step_current"}) {
     DataModelHost::Instance().Dirty("window", name);
   }
 }

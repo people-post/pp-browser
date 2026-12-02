@@ -1646,6 +1646,39 @@ input.checkbox:checked {
   background-color: #ebebf54c;
 }
 
+.call-live-step-text {
+  color: #ebebf599;
+}
+
+.call-live-step--current .call-live-step-text {
+  color: #ffffff;
+}
+
+.call-live-step-dot,
+.call-live-pair-dot {
+  border-color: #ebebf54c;
+}
+
+.call-live-pair-dot {
+  background-color: #ebebf54c;
+}
+
+.call-live-pair-dot--lit {
+  background-color: #40c8e0;
+}
+
+.call-live-step--done .call-live-step-dot {
+  background-color: #30d158;
+}
+
+.call-live-step--done .call-live-step-dot svg {
+  image-color: #ffffff;
+}
+
+.call-live-step--current .call-live-step-dot {
+  border-color: transparent #40c8e0 #40c8e0 #40c8e0;
+}
+
 .call-card-pill {
   background-color: #7878805c;
   color: #ffffff;

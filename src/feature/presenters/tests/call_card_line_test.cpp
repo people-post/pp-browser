@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 namespace pbr {
 namespace {
 
@@ -108,6 +110,30 @@ TEST(CallCardLineTest, OurVideoPausedByASlowConnectionTakesTheSecondLine) {
   facts.hint = false;
   facts.reconnecting = true;
   EXPECT_STREQ(DecideCallCardLine(facts).note_key, "call.card.reconnecting_note");
+}
+
+// The tall card before connect (mockup call-desktop-2026-12-02, "接通中"): three rows of the story's steps, the current
+// one last once two are behind it, so the two before it read as done.
+TEST(CallCardLineTest, TheConnectingCardShowsThreeStepsEndingWithTheCurrentOne) {
+  struct Case {
+    int count, shown, first, current;
+  };
+  for (const Case c :
+       {Case{5, 0, 0, 0}, Case{5, 1, 0, 1}, Case{5, 2, 0, 2}, Case{5, 3, 1, 2}, Case{5, 4, 2, 2}, Case{5, 5, 2, 3},
+        Case{4, 0, 0, 0}, Case{4, 3, 1, 2}, Case{3, 0, 0, 0}, Case{3, 2, 0, 2}, Case{3, 3, 0, 3}}) {
+    SCOPED_TRACE(std::to_string(c.count) + " steps, at " + std::to_string(c.shown));
+    const CallCardSteps steps = DecideCallCardSteps(c.count, c.shown);
+    EXPECT_EQ(steps.first, c.first);
+    EXPECT_EQ(steps.current, c.current);
+  }
+}
+
+TEST(CallCardLineTest, AStoryOutOfRangeStillGivesThreeRowsInsideIt) {
+  EXPECT_EQ(DecideCallCardSteps(5, -1).first, 0);
+  EXPECT_EQ(DecideCallCardSteps(5, -1).current, 0);
+  EXPECT_EQ(DecideCallCardSteps(5, 9).first, 2);
+  EXPECT_EQ(DecideCallCardSteps(5, 9).current, 3);
+  EXPECT_EQ(DecideCallCardSteps(1, 0).first, 0);
 }
 
 } // namespace
