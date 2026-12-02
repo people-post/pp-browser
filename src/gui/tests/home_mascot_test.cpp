@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <regex>
 #include <set>
@@ -45,26 +46,52 @@ TEST(MascotLookTest, EachWeekdayHasItsLook) {
   EXPECT_EQ(WeekdayOf(2000, 1, 1), 6);
 }
 
-TEST(MascotLookTest, ADateOverrideBeatsTheWeekdayAndTheShippedTableIsEmpty) {
-  EXPECT_TRUE(HolidayLooks().empty());
+TEST(MascotLookTest, ADateOverrideBeatsTheWeekday) {
   const MascotDayLook table[] = {{12, 24, 26, 'g'}, {1, 1, 1, 'e'}};
   const std::span<const MascotDayLook> overrides(table);
   // Dec 25 2026 is a Friday (e); the table says g. Dec 27 is outside the range: the weekday (Sunday, g) shows.
-  EXPECT_EQ(LookForDate(2026, 12, 25, WeekdayOf(2026, 12, 25)), 'e');
+  EXPECT_EQ(LookForDate(2026, 12, 25, WeekdayOf(2026, 12, 25), {}), 'e') << "no table: the weekday";
   EXPECT_EQ(LookForDate(2026, 12, 24, WeekdayOf(2026, 12, 24), overrides), 'g');
   EXPECT_EQ(LookForDate(2026, 12, 26, WeekdayOf(2026, 12, 26), overrides), 'g');
   EXPECT_EQ(LookForDate(2026, 12, 28, WeekdayOf(2026, 12, 28), overrides), 'a') << "Monday again";
   EXPECT_EQ(LookForDate(2027, 1, 1, WeekdayOf(2027, 1, 1), overrides), 'e');
 }
 
+TEST(MascotLookTest, ChristmasShowsDecemberTwentiethToTwentySixthOnlyForAuto) {
+  // DEV/PLAN-mascot-look-packs.md P0: the shipped table holds Christmas, and only the date table picks it.
+  ASSERT_EQ(HolidayLooks().size(), 1u);
+  EXPECT_EQ(HolidayLooks()[0].look, 'h');
+  for (int day = 20; day <= 26; ++day) {
+    EXPECT_EQ(LookForDate(2026, 12, day, WeekdayOf(2026, 12, day)), 'h') << "Dec " << day;
+    EXPECT_EQ(ResolveLook("auto", 2026, 12, day), 'h') << "Dec " << day;
+    EXPECT_EQ(ResolveLook("auto", 2027, 12, day), 'h') << "every year";
+    for (const char* fixed : {"a", "b", "c", "d", "e", "f", "g"}) {
+      EXPECT_EQ(ResolveLook(fixed, 2026, 12, day), fixed[0]) << "a picked look never turns into Christmas";
+    }
+  }
+  // Dec 19 2026 is a Saturday (f), Dec 27 a Sunday (g); November and January 20-26 are plain weekdays too.
+  EXPECT_EQ(LookForDate(2026, 12, 19, WeekdayOf(2026, 12, 19)), 'f');
+  EXPECT_EQ(LookForDate(2026, 12, 27, WeekdayOf(2026, 12, 27)), 'g');
+  for (const int month : {1, 11}) {
+    for (int day = 20; day <= 26; ++day) {
+      EXPECT_NE(ResolveLook("auto", 2026, month, day), 'h') << month << "/" << day;
+    }
+  }
+  EXPECT_FALSE(IsLookPref("h")) << "Christmas is not a look the user can pick";
+  EXPECT_EQ(ResolveLook("h", 2026, 11, 10), 'b') << "a saved 'h' is auto: Tuesday's look";
+}
+
 TEST(MascotLookTest, EveryLookIsDrawnWithItsOwnParts) {
-  for (const char look : {'a', 'b', 'c', 'd', 'e', 'f', 'g'}) {
+  for (const char look : {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'}) {
     EXPECT_EQ(PartsFor(look), look);
   }
   EXPECT_EQ(PartsFor('z'), 'b') << "anything else is the default look";
   EXPECT_EQ(DotLookOf('e'), AiDotLook::Evening);
   EXPECT_EQ(DotLookOf('f'), AiDotLook::Outing);
   EXPECT_EQ(DotLookOf('g'), AiDotLook::Lazy);
+  EXPECT_EQ(DotLookOf('h'), AiDotLook::Christmas);
+  EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Christmas));
+  EXPECT_FALSE(AiDotModel::Slow(AiDotLook::Christmas));
   EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Evening));
   EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Outing));
   EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Lazy));
@@ -91,8 +118,31 @@ TEST(MascotLookTest, AutoFollowsTheDateAndAFixedLookStays) {
   EXPECT_FALSE(IsLookPref("ab"));
   EXPECT_FALSE(IsLookPref(""));
   const char today = ResolveLookToday("auto");
-  EXPECT_TRUE(today >= 'a' && today <= 'g');
+  EXPECT_TRUE(today >= 'a' && today <= 'h');
   EXPECT_EQ(ResolveLookToday("d"), 'd');
+}
+
+TEST(MascotLookTest, TheConfigDateOverrideIsReadOnlyInDeveloperBuilds) {
+  ASSERT_TRUE(ParseMascotDate("2026-12-21").has_value());
+  EXPECT_EQ(ParseMascotDate("2026-12-21")->year, 2026);
+  EXPECT_EQ(ParseMascotDate("2026-12-21")->month, 12);
+  EXPECT_EQ(ParseMascotDate("2026-12-21")->day, 21);
+  EXPECT_TRUE(ParseMascotDate("2024-02-29").has_value()) << "a leap day";
+  for (const char* bad : {"", "2026-12-2", "2026/12/21", "2026-13-01", "2026-00-10", "2026-04-31", "2025-02-29",
+                          "20a6-12-21", "2026-12-21 "}) {
+    EXPECT_FALSE(ParseMascotDate(bad).has_value()) << bad;
+  }
+  EXPECT_FALSE(MascotDateOverride("2026-12-21", false).has_value()) << "a release build ignores the key";
+  ASSERT_TRUE(MascotDateOverride("2026-12-21", true).has_value());
+  EXPECT_FALSE(MascotDateOverride("soon", true).has_value());
+
+  SetMascotDateOverride(MascotDateOverride("2026-12-21", true));
+  EXPECT_EQ(MascotToday().day, 21);
+  EXPECT_EQ(ResolveLookToday("auto"), 'h') << "the dot and the Home both resolve their look with this";
+  EXPECT_EQ(ResolveLookToday("c"), 'c');
+  SetMascotDateOverride(MascotDateOverride("2026-12-21", false));
+  EXPECT_FALSE(MascotDateOverride("2026-12-21", false).has_value());
+  SetMascotDateOverride(std::nullopt);
 }
 
 TEST(HomeMascotModelTest, ItIsStillUntilTappedThenPokesAndPlaysOneRandomActionAndStops) {
@@ -227,7 +277,7 @@ TEST(MascotFigureTest, EveryLookHasTheLayersTheShellDotDraws) {
     }
     return cond.find(std::string("== '") + look + "'") != std::string::npos;
   };
-  for (const char look : {'a', 'b', 'c', 'd', 'e', 'f', 'g'}) {
+  for (const char look : {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'}) {
     std::vector<std::string> from_shell;
     for (const Entry& entry : entries) {
       if (in_look(entry.cond, look)) {
@@ -274,6 +324,29 @@ TEST(HomeMarkupTest, TheLogoStartsAsTheStaticIconAndTheMascotIsTheDotsFigure) {
   const std::string plain = ShellHomeMascot::MascotRml('d');
   EXPECT_NE(plain.find("ai-dot--calm"), std::string::npos);
   EXPECT_NE(plain.find("ai-dot--plain"), std::string::npos);
+}
+
+TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyWhenAsked) {
+  const std::string still = ShellHomeMascot::MascotRml('h');
+  EXPECT_NE(still.find("b-eyes-front.svg"), std::string::npos) << "look B's artwork";
+  EXPECT_NE(still.find("h-hat.svg"), std::string::npos);
+  EXPECT_NE(still.find("ai-dot--look-h"), std::string::npos);
+  for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-snowcap"}) {
+    EXPECT_EQ(still.find(scene_part), std::string::npos) << scene_part;
+  }
+  const std::string scene = ShellHomeMascot::MascotRml('h', true);
+  EXPECT_NE(scene.find("home-mascot--live"), std::string::npos);
+  EXPECT_LT(scene.find("home-xmas-glow"), scene.find("id=\"home-mascot\"")) << "the glow is behind the mascot";
+  EXPECT_GT(scene.find("home-xmas-snow"), scene.find("id=\"home-mascot\"")) << "the snow in front of it";
+  EXPECT_NE(scene.find("h-snowcap.svg"), std::string::npos);
+  size_t flakes = 0;
+  for (size_t at = scene.find("h-flake.svg"); at != std::string::npos; at = scene.find("h-flake.svg", at + 1)) {
+    ++flakes;
+  }
+  EXPECT_EQ(flakes, 9u) << "about nine flakes";
+  EXPECT_EQ(ShellHomeMascot::MascotRml('b', true).find("home-xmas"), std::string::npos) << "only Christmas has a scene";
+  EXPECT_NE(ReadAsset("themes/components.rcss").find(".home-xmas-flake-9 {"), std::string::npos)
+      << "every flake has its place and timing";
 }
 
 // The DOM side, over the real stylesheets.
@@ -454,6 +527,95 @@ TEST_F(ShellHomeMascotTest, ATapOnTheStaticIconDoesNothing) {
   mascot.Update(context);
   document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
   EXPECT_FALSE(mascot.MsUntilNext().has_value());
+}
+
+// The Christmas scene (DEV/PLAN-mascot-look-packs.md P0): on the Home on screen the glow, nine flakes and the snow cap
+// are in the logo and the mascot loops its blink and wiggle; off screen all of it is gone from the DOM and the context
+// asks for no frames.
+TEST_F(ShellHomeMascotTest, ChristmasOnTheHomeOnScreenSnowsAndBlinksAndLeavingTakesItAllAway) {
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 21);
+  mascot.SetOnScreen(true);
+  mascot.Update(context);
+  ui::Element* logo = document->GetElementById("home-logo");
+  ui::Element* figure = document->GetElementById("home-mascot");
+  ASSERT_NE(figure, nullptr);
+  EXPECT_NE(logo->GetInnerRML().find("h-hat.svg"), std::string::npos) << "the hat";
+  EXPECT_TRUE(logo->IsClassSet("home-logo--xmas"));
+  EXPECT_TRUE(figure->IsClassSet("home-mascot--live"));
+  ui::ElementList flakes;
+  document->GetElementsByClassName(flakes, "home-xmas-flake");
+  EXPECT_EQ(flakes.size(), 9u);
+  ui::ElementList glow;
+  document->GetElementsByClassName(glow, "home-xmas-glow");
+  EXPECT_EQ(glow.size(), 1u);
+  ui::ElementList cap;
+  document->GetElementsByClassName(cap, "home-xmas-cap");
+  EXPECT_EQ(cap.size(), 1u);
+  EXPECT_FALSE(mascot.MsUntilNext().has_value()) << "no timed action: the scene's own keyframes run";
+  context->Update();
+  EXPECT_EQ(context->GetNextUpdateDelay(), 0.0) << "snowing: the context draws every frame";
+
+  // A tap does nothing yet (the sleigh act is phase 2), and the tap still stops at the logo.
+  logo->DispatchEvent(ui::EventId::Click, {});
+  EXPECT_FALSE(document->GetElementById("home-mascot")->IsClassSet("ai-dot--poke"));
+
+  // Another tab, a sheet, the keyboard or the background: the scene leaves the DOM; the hat stays on.
+  mascot.SetOnScreen(false);
+  mascot.Update(context);
+  flakes.clear();
+  document->GetElementsByClassName(flakes, "home-xmas-flake");
+  EXPECT_TRUE(flakes.empty()) << "removed, not hidden";
+  glow.clear();
+  document->GetElementsByClassName(glow, "home-xmas-glow");
+  EXPECT_TRUE(glow.empty());
+  cap.clear();
+  document->GetElementsByClassName(cap, "home-xmas-cap");
+  EXPECT_TRUE(cap.empty());
+  EXPECT_FALSE(logo->IsClassSet("home-logo--xmas"));
+  ASSERT_NE(document->GetElementById("home-mascot"), nullptr);
+  EXPECT_FALSE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--live")) << "no animation class";
+  EXPECT_NE(logo->GetInnerRML().find("h-hat.svg"), std::string::npos);
+  context->Update();
+  context->Update();
+  EXPECT_TRUE(std::isinf(context->GetNextUpdateDelay())) << "nothing animates: no frames are asked for";
+  mascot.Update(context);
+  EXPECT_FALSE(mascot.MsUntilNext().has_value()) << "and no action is planned either";
+
+  // Back on the Home: the scene starts again from the still picture.
+  mascot.SetOnScreen(true);
+  mascot.Update(context);
+  flakes.clear();
+  document->GetElementsByClassName(flakes, "home-xmas-flake");
+  EXPECT_EQ(flakes.size(), 9u);
+}
+
+TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 24);
+  mascot.SetOnScreen(true);
+  mascot.SetLookPref("c");
+  mascot.Update(context);
+  ui::Element* logo = document->GetElementById("home-logo");
+  EXPECT_NE(logo->GetInnerRML().find("c-eyes-front.svg"), std::string::npos) << "a picked look: no Christmas";
+  EXPECT_FALSE(logo->IsClassSet("home-logo--xmas"));
+
+  mascot.SetLookPref("auto");
+  mascot.SetAnimated(false);
+  mascot.Update(context);
+  EXPECT_NE(logo->GetInnerRML().find("app-icon.png"), std::string::npos) << "the plain icon has no scene";
+  EXPECT_FALSE(logo->IsClassSet("home-logo--xmas"));
+
+  // The logo hidden (the phone's widget Home, the desktop with a conversation open): no scene.
+  mascot.SetAnimated(true);
+  document->GetElementById("outer")->SetClass("shell-layer-compact", false); // .home-logo is display: none then
+  context->Update();
+  mascot.Update(context);
+  EXPECT_NE(logo->GetInnerRML().find("h-hat.svg"), std::string::npos);
+  EXPECT_FALSE(logo->IsClassSet("home-logo--xmas"));
+  ui::ElementList flakes;
+  document->GetElementsByClassName(flakes, "home-xmas-flake");
+  EXPECT_TRUE(flakes.empty());
 }
 
 } // namespace

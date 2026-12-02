@@ -24,6 +24,13 @@ namespace pbr {
  * of the day (LookForDate). A tap plays the poke and then one random action (HomeMascotModel); between taps nothing
  * animates and nothing asks for a frame. It only animates: it never opens the drawer or the ask panel. DOM only; the
  * decisions are HomeMascotModel's and MascotLook.h's. UI thread.
+ *
+ * The Christmas look (`h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene instead: while the Home is the page on
+ * screen (SetOnScreen) the logo holds a glow behind the mascot, falling snow round it and a snow cap on the composer's
+ * edge, and the mascot blinks and wiggles on endless keyframes (components.rcss, home-logo--xmas); the moment the Home
+ * is not on screen those elements and the live class are taken out of the DOM (not hidden: data-if keeps hidden
+ * elements' bindings and animations), so nothing animates. No action plays on it by itself, and a tap does nothing yet
+ * (the sleigh act is phase 2).
  */
 class ShellHomeMascot : public ui::EventListener {
 public:
@@ -39,6 +46,12 @@ public:
   /** Whether the Home is on screen with nothing over it and the app in front: only then does it move by itself. */
   void SetActive(bool active) { active_ = active; }
 
+  /**
+   * Whether the Home is the page on screen with nothing over it and the app in front, on any layout (SetActive is the
+   * phone's only): the Christmas scene is in the DOM only then.
+   */
+  void SetOnScreen(bool on_screen) { on_screen_ = on_screen; }
+
   /** Me -> AI assistant -> Look: `auto` (the day's look) or `a`-`d`; the same pref the floating dot follows. */
   void SetLookPref(const std::string& pref);
   /** Tests: the date to take the look from instead of the clock. */
@@ -52,8 +65,11 @@ public:
   void ProcessEvent(ui::Event& event) override;
   void OnDetach(ui::Element* element) override;
 
-  /** The RML put in #home-logo for `look` (a letter): the figure in a dot box. Public for the markup tests. */
-  static std::string MascotRml(char look);
+  /**
+   * The RML put in #home-logo for `look` (a letter): the figure in a dot box; for Christmas with `scene`, also the glow,
+   * the snow and the snow cap round it and the mascot's live class. Public for the markup tests.
+   */
+  static std::string MascotRml(char look, bool scene = false);
   /** The RML of the static logo, as home.rml has it. */
   static const char* StaticRml();
 
@@ -66,10 +82,13 @@ private:
 
   bool animated_ = true;
   bool active_ = false;
+  bool on_screen_ = false;
   std::string look_pref_ = "auto";
   ui::Element* logo_ = nullptr;
   /** What the element holds now: the static icon, or the mascot of this look (0: static). */
   char mounted_look_ = 0;
+  /** The Christmas scene is in the element now. */
+  bool mounted_scene_ = false;
   std::string applied_class_;
   bool removing_ = false;
   HomeMascotModel model_;

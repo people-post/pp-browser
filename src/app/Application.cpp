@@ -124,6 +124,7 @@
 #include "gui/SupportDiscoveryPorts.h"
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/DeferredStartup.h"
+#include "gui/shell/MascotFigure.h"
 #include "gui/shell/WindowTitle.h"
 #include "gui/FlowCoordinator.h"
 #include "gui/PinGateController.h"
@@ -3026,6 +3027,9 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
     prefs.schema_version = ProfilePreferences::kSchemaVersion;
     (void)store_.SaveProfilePrefs(prefs);
   });
+  // Developer builds only: config.json's `dev_mascot_date` pretends today is that day for the mascot's look (a holiday
+  // look seen before its day); the others ignore it.
+  SetMascotDateOverride(MascotDateOverride(bootstrap.config.dev_mascot_date, kDevToolsBuild));
   // Phone AI dot (DESIGN-pp-ui §8.14): on / look / size follow Me → AI assistant through ConfigApplyBridge; where it rests
   // is written here after a drag. A tap opens the ask-AI panel; it keeps off Me → Account & security.
   shell_->SetAiDot(bootstrap.profile_prefs.ai_dot_shown, bootstrap.profile_prefs.ai_dot_look,

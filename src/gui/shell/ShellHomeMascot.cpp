@@ -1,7 +1,6 @@
 #include "gui/shell/ShellHomeMascot.h"
 
 #include "gui/shell/MascotFigure.h"
-#include "lib/ui/CalendarHelper.h"
 
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
@@ -10,6 +9,7 @@
 
 #include <chrono>
 #include <random>
+#include <string>
 
 namespace pbr {
 
@@ -17,6 +17,12 @@ namespace {
 
 constexpr const char* kLogoId = "home-logo";
 constexpr const char* kMascotClass = "home-logo--mascot";
+constexpr const char* kSceneClass = "home-logo--xmas";
+constexpr const char* kMascotId = "home-mascot";
+/** The Christmas look (MascotLook.h HolidayLooks). */
+constexpr char kChristmas = 'h';
+/** Falling flakes round the Christmas mascot (components.rcss .home-xmas-flake-1 ... -9). */
+constexpr int kFlakes = 9;
 /** The look is read from the clock at most this often (a midnight passes while the app is open). */
 constexpr int64_t kLookRecheckMs = 60000;
 
@@ -31,8 +37,9 @@ const char* ShellHomeMascot::StaticRml() {
   return "<img src=\"../branding/app-icon.png\" alt=\"\"/>";
 }
 
-std::string ShellHomeMascot::MascotRml(const char look) {
+std::string ShellHomeMascot::MascotRml(const char look, const bool scene) {
   const char parts = PartsFor(look);
+  const bool christmas_scene = scene && parts == kChristmas;
   std::string classes = "ai-dot ai-dot--shown home-mascot";
   if (AiDotModel::Calm(DotLookOf(parts))) {
     classes += " ai-dot--calm";
@@ -40,10 +47,25 @@ std::string ShellHomeMascot::MascotRml(const char look) {
   if (parts == 'd') {
     classes += " ai-dot--plain";
   }
-  if (parts == 'e' || parts == 'f' || parts == 'g') {
-    classes += std::string(" ai-dot--look-") + parts; // the weekend looks' own motions (components.rcss)
+  if (parts == 'e' || parts == 'f' || parts == 'g' || parts == kChristmas) {
+    classes += std::string(" ai-dot--look-") + parts; // the weekend and holiday looks' own motions (components.rcss)
   }
-  return "<div id=\"home-mascot\" class=\"" + classes + "\">" + MascotFigureRml(parts) + "</div>";
+  if (christmas_scene) {
+    classes += " home-mascot--live";
+  }
+  std::string rml = "<div id=\"home-mascot\" class=\"" + classes + "\">" + MascotFigureRml(parts) + "</div>";
+  if (christmas_scene) {
+    // The glow before the mascot (behind it), the snow and the cap after it (in front).
+    std::string snow = "<div class=\"home-xmas-snow\">";
+    for (int i = 1; i <= kFlakes; ++i) {
+      snow += "<svg class=\"home-xmas-flake home-xmas-flake-" + std::to_string(i) +
+              "\" src=\"../icons/mascot/h-flake.svg\"></svg>";
+    }
+    snow += "</div>";
+    rml = "<div class=\"home-xmas-glow\"></div>" + rml + snow +
+          "<svg class=\"home-xmas-cap\" src=\"../icons/mascot/h-snowcap.svg\"></svg>";
+  }
+  return rml;
 }
 
 void ShellHomeMascot::SetLookPref(const std::string& pref) {
@@ -64,7 +86,7 @@ char ShellHomeMascot::TodayLook() {
     if (test_date_) {
       date = *test_date_;
     } else {
-      const TodayYmd today = TodayLocalDate();
+      const MascotDate today = MascotToday();
       date = {today.year, today.month, today.day};
     }
     look_ = ResolveLook(look_pref_, date.year, date.month, date.day);
@@ -77,6 +99,7 @@ void ShellHomeMascot::OnDetach(ui::Element* element) {
     // The Home view is being unloaded: forget the element without touching it.
     logo_ = nullptr;
     mounted_look_ = 0;
+    mounted_scene_ = false;
     applied_class_.clear();
     model_ = HomeMascotModel{};
   }
@@ -99,6 +122,7 @@ void ShellHomeMascot::Detach() {
   }
   logo_ = nullptr;
   mounted_look_ = 0;
+  mounted_scene_ = false;
   applied_class_.clear();
   model_ = HomeMascotModel{};
 }
@@ -108,20 +132,25 @@ void ShellHomeMascot::Sync(const bool force_classes) {
     return;
   }
   const char want = animated_ ? TodayLook() : static_cast<char>(0);
-  if (want != mounted_look_) {
+  // The Christmas scene only while the Home is the page on screen (the logo is display: none on the phone's widget
+  // Home and on other pages; its box is gone with a hidden ancestor too).
+  const bool scene = want != 0 && PartsFor(want) == kChristmas && on_screen_ && logo_->IsVisible(true);
+  if (want != mounted_look_ || scene != mounted_scene_) {
     // The icon in home.rml is what a view starts with; the mascot replaces it, and the icon comes back when off.
-    logo_->SetInnerRML(want != 0 ? MascotRml(want).c_str() : StaticRml());
+    logo_->SetInnerRML(want != 0 ? MascotRml(want, scene).c_str() : StaticRml());
     logo_->SetClass(kMascotClass, want != 0);
+    logo_->SetClass(kSceneClass, scene);
     mounted_look_ = want;
+    mounted_scene_ = scene;
     applied_class_.clear();
     model_ = HomeMascotModel{};
   }
-  if (mounted_look_ == 0) {
-    return;
+  if (mounted_look_ == 0 || PartsFor(mounted_look_) == kChristmas) {
+    return; // the static icon, or the Christmas look, whose only motion is its scene's
   }
   const std::string name = AiDotModel::IdleName(model_.Idle());
   if (force_classes || name != applied_class_) {
-    if (ui::Element* mascot = logo_->GetFirstChild()) {
+    if (ui::Element* mascot = logo_->GetElementById(kMascotId)) {
       if (!applied_class_.empty()) {
         mascot->SetClass("ai-dot--" + applied_class_, false);
       }
@@ -148,7 +177,7 @@ void ShellHomeMascot::Update(ui::Context* context) {
   const int64_t now = SteadyMs();
   seed_ = seed_ * 1664525u + 1013904223u;
   const uint32_t roll = seed_ >> 8;
-  const bool movable = active_ && mounted_look_ != 0 && logo_->IsVisible();
+  const bool movable = active_ && mounted_look_ != 0 && PartsFor(mounted_look_) != kChristmas && logo_->IsVisible();
   model_.SetActive(now, movable, roll);
   model_.Advance(now, DotLookOf(PartsFor(mounted_look_ != 0 ? mounted_look_ : 'b')), roll);
   Sync(false);
@@ -164,8 +193,8 @@ void ShellHomeMascot::ProcessEvent(ui::Event& event) {
   }
   // A tap on the logo only animates it: nothing under it (the drawer's edge swipe, the field) sees it.
   event.StopPropagation();
-  if (mounted_look_ == 0) {
-    return;
+  if (mounted_look_ == 0 || PartsFor(mounted_look_) == kChristmas) {
+    return; // the Christmas look's tap act is phase 2 (DEV/PLAN-mascot-look-packs.md P0)
   }
   seed_ = seed_ * 1664525u + 1013904223u + static_cast<uint32_t>(SteadyMs());
   model_.Tap(SteadyMs(), DotLookOf(PartsFor(mounted_look_)), seed_ >> 8);

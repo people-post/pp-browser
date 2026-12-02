@@ -645,3 +645,15 @@ TEST(ConfigJsonTest, KeepsTheNodeServicesSectionAsWritten) {
   EXPECT_EQ(out.getObject("node")->getObject("relay")->getIf<int64_t>("retention_days"), 3);
   EXPECT_FALSE(pbr::AppConfigToObject(pbr::AppConfig{}).contains("node")) << "nothing written when there is none";
 }
+
+// Developer builds read `dev_mascot_date` (MascotFigure.h MascotDateOverride decides whether it counts); a file keeps it
+// through saves, and a config without it writes nothing.
+TEST(ConfigJsonTest, KeepsTheDevMascotDateOnlyWhenSet) {
+  auto file = pbr::TryParseObject(R"({ "dev_mascot_date": "2026-12-21" })");
+  ASSERT_TRUE(file.has_value());
+  pbr::AppConfig config;
+  pbr::AppConfigFromObject(*file, config);
+  EXPECT_EQ(config.dev_mascot_date, "2026-12-21");
+  EXPECT_EQ(pbr::AppConfigToObject(config).getString("dev_mascot_date"), "2026-12-21");
+  EXPECT_FALSE(pbr::AppConfigToObject(pbr::AppConfig{}).contains("dev_mascot_date"));
+}

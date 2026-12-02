@@ -345,6 +345,9 @@ Object AppConfigToObject(const AppConfig& config) {
   if (!config.data_dir.empty()) {
     object.set("data_dir", config.data_dir);
   }
+  if (!config.dev_mascot_date.empty()) {
+    object.set("dev_mascot_date", config.dev_mascot_date);
+  }
   // `promoted_mcp` is not written: the user's own is the profile's (services.json, profile-model PM011; SessionStore
   // keeps it there), and the backend's seed is never written back (#744). One a file still holds is read (and moved).
   if (!config.mcp_servers.empty()) {
@@ -394,6 +397,9 @@ void AppConfigFromObject(const Object& object, AppConfig& config) {
   }
   if (auto data_dir = object.getString("data_dir")) {
     config.data_dir = *data_dir;
+  }
+  if (auto mascot_date = object.getString("dev_mascot_date")) {
+    config.dev_mascot_date = *mascot_date;
   }
   if (const Object* backend = object.getObject("backend")) {
     if (auto env = backend->getString("env")) {
