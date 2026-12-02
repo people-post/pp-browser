@@ -190,7 +190,8 @@ Roe<void> RelayMailboxClient::Send(const RelayEnvelope& envelope) {
   return Error("Relay send: refused after its retries");
 }
 
-Roe<RelayPollResult> RelayMailboxClient::PollInbox(const std::string& requester_account_id, const std::string& cursor) {
+Roe<Object> RelayMailboxClient::SignedPollInboxBody(const std::string& requester_account_id,
+                                                    const std::string& cursor) const {
   const int64_t timestamp = util::NowUnixMs();
   auto signed_poll = Sign(timestamp, [&](const std::string& audience, const pp::ExtArea& ext) {
     return BuildRelayApiPollInboxSignBytes(audience, requester_account_id, cursor, timestamp, ext);
@@ -198,12 +199,19 @@ Roe<RelayPollResult> RelayMailboxClient::PollInbox(const std::string& requester_
   if (!signed_poll) {
     return signed_poll.error();
   }
-
   Object body;
   body.set("requester_account_id", requester_account_id);
   body.set("cursor", cursor);
   PutSignedRelayCommand(body, *signed_poll);
-  const auto answer = transport_->Call(relay_op::kPollInbox, body);
+  return body;
+}
+
+Roe<RelayPollResult> RelayMailboxClient::PollInbox(const std::string& requester_account_id, const std::string& cursor) {
+  auto body = SignedPollInboxBody(requester_account_id, cursor);
+  if (!body) {
+    return body.error();
+  }
+  const auto answer = transport_->Call(relay_op::kPollInbox, *body);
   if (!answer) {
     return answer.error();
   }
