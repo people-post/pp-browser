@@ -1,7 +1,7 @@
 #pragma once
 
 #include "mesh/types/AddressDisclosure.h"
-#include "lib/media/MediaEngine.h"
+#include "common/media_engine/IMediaSessionEngine.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/live/CallMediaError.h"
@@ -67,7 +67,7 @@ public:
   CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
              const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
              ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery, ILiveSessionConversation* conversation,
-             MediaEngine& media);
+             IMediaSessionEngine& media);
 
   // --- The parts (CallSessionManager drives them) ----------------------------------------------
   const ICallSessionReader& Sessions() const { return sessions_; }
@@ -84,7 +84,7 @@ public:
   CallReachSignals& ReachSignals() { return reach_signals_; }
   const CallDeliveryPorts& Delivery() const { return delivery_; }
   /** The one media engine (the router reads whether it runs). */
-  const MediaEngine& Engine() const { return media_; }
+  const IMediaSessionEngine& Engine() const { return media_; }
   /** The media seat (owned here: the calls' media arbitrate it). */
   const CallMediaSeat& Seat() const { return seat_; }
   /** Harnesses that seed store rows directly admit the call the way the workflow would. */
@@ -270,7 +270,7 @@ private:
   CallDeliveryPorts delivery_;
   /** The conversation a call belongs to (the stack's; null: no thread resolved, groups not checked). */
   ILiveSessionConversation* conversation_;
-  MediaEngine& media_;
+  IMediaSessionEngine& media_;
   /** Before live_calls_ and the calls' media (they hold it: ports / media resources). */
   CallMediaSeat seat_;
   uint64_t doorway_generation_ = 0;

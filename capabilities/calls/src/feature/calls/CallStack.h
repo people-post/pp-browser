@@ -4,6 +4,7 @@
 #include "mesh/types/AddressDisclosure.h"
 #include "common/MeshConfig.h"
 #include "lib/media/MediaEngine.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallStores.h"
 #include "common/Error.h"
@@ -288,6 +289,8 @@ private:
   std::unique_ptr<ICallMediaKeyStore> call_media_keys_;
   std::vector<IDekConsumer*> at_rest_;
   std::unique_ptr<MediaEngine> call_media_engine_;
+  /** The engine behind the session port the calls' media drive (live-sessions S3); before the engine goes. */
+  std::unique_ptr<MediaEngineAdapter> call_media_session_engine_;
   /** Before call_sessions_, which reads through it. */
   std::unique_ptr<CallReads> reads_;
   /** The parts (before the session manager, which drives them). */

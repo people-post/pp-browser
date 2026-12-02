@@ -1,4 +1,5 @@
 #include "feature/calls/CallHopMediaChannel.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "domain/call_media/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
 
@@ -26,12 +27,13 @@ class CallHopMediaChannelTest : public ::testing::Test {
 protected:
   void SetUp() override {
     engine_.SetSkipDeviceOpenForTest(true);
-    channel_ = std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", engine_),
+    channel_ = std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", port_),
                                                      relay_, MonotonicNowClock::Process());
   }
   void TearDown() override { engine_.Stop(); }
 
   MediaEngine engine_;
+  MediaEngineAdapter port_{engine_};
   std::shared_ptr<CallHopRelaySend> relay_ = std::make_shared<CallHopRelaySend>();
   std::shared_ptr<CallHopMediaChannel> channel_;
 };
@@ -138,7 +140,7 @@ TEST_F(CallHopMediaChannelTest, NoKeyNothingIsSent) {
 TEST_F(CallHopMediaChannelTest, ItsSealedFrameIsTheOnePinned) {
   SentFramesRelay relay;
   relay_->Set(&relay);
-  auto channel = std::make_shared<CallHopMediaChannel>("call:pin", std::make_shared<CallEngine>("call:pin", engine_),
+  auto channel = std::make_shared<CallHopMediaChannel>("call:pin", std::make_shared<CallEngine>("call:pin", port_),
                                                        relay_, MonotonicNowClock::Process());
   channel->SetLocalStreamId(2267157479u); // PublisherStreamIdForIdentity("alice")
   auto keys = std::make_shared<SfuKeyRing>();
@@ -306,7 +308,7 @@ class HopChannelOnAManualClockTest : public HopFrameLivenessTest {
 protected:
   void SetUp() override {
     HopFrameLivenessTest::SetUp();
-    channel_ = std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", engine_),
+    channel_ = std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", port_),
                                                      relay_, clock_);
     sink_ = channel_->MakeFrameSink(keys_, std::make_shared<std::atomic<bool>>(true));
     channel_->AddRemoteStream(11);

@@ -31,6 +31,7 @@
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/media/MediaEngine.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "lib/people/ContactsStore.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
@@ -256,7 +257,7 @@ protected:
     ASSERT_TRUE(keys_.SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     ASSERT_TRUE(keys_.PutEpochKey(kCall, 1, CallKey()));
     media_.SetSkipDeviceOpenForTest(true);
-    host_.call_media.BindMediaResources(&media_, nullptr);
+    host_.call_media.BindMediaResources(&media_port_, nullptr);
     SeedActiveCall();
 
     b_.SetInboundHandler(AnswerInline([this](CallMediaDirectConnectParams& params, CallMediaDirectCallbacks& cbs) {
@@ -270,7 +271,7 @@ protected:
     }));
 
     bridge_ = std::make_unique<CallDirectPath>(
-        kCall, host_, sessions_, keys_, std::make_shared<CallEngine>(kCall, media_), a_,
+        kCall, host_, sessions_, keys_, std::make_shared<CallEngine>(kCall, media_port_), a_,
         mesh::PeerReachPorts{&dial_, &circuit_, sim_.Lane(), {}, sim_.NowFn()}, sim_.Clock(), sim_.Clock());
     CallDirectArmingPorts arming;
     arming.direct_ops_allowed = [this]() { return host_.live.AllowsDirectPath(); };
@@ -336,6 +337,7 @@ protected:
   InMemoryCallSessionStore sessions_;
   InMemoryCallMediaKeyStore keys_;
   MediaEngine media_;
+  MediaEngineAdapter media_port_{media_};
   PairHost host_;
   SimOutbox<DirectPathEvent> events_{sim_, [this](DirectPathEvent& event) {
                                        if (bridge_) {
@@ -464,7 +466,7 @@ protected:
     ASSERT_TRUE(keys_.PutEpochKey(kCall, 1, CallKey()));
     SeedJoinedCall();
     media_.SetSkipDeviceOpenForTest(true);
-    host_.call_media.BindMediaResources(&media_, nullptr);
+    host_.call_media.BindMediaResources(&media_port_, nullptr);
     host_.call_media.BindDirectPathFactory(test::ForwardTo(direct_));
 
     // C: the device under test.
@@ -475,7 +477,7 @@ protected:
     deps.prefer_local_as_hop = false;
     hops_->SetMediaRelayDeps(std::move(deps));
     topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_,
-                                          std::make_shared<CallEngine>(kCall, media_), *hops_, sim_.Clock());
+                                          std::make_shared<CallEngine>(kCall, media_port_), *hops_, sim_.Clock());
     topo_->SetOutbox(events_.Get());
     topo_->SetReports(reports_.Get());
     topo_->SetMediaKeyStore(&keys_);
@@ -711,6 +713,7 @@ protected:
   InMemoryCallMediaKeyStore keys_;
   std::unique_ptr<ContactsStore> contacts_;
   MediaEngine media_;
+  MediaEngineAdapter media_port_{media_};
   struct Host {
     LiveCalls live;
     LiveCallMedia call_media{live};

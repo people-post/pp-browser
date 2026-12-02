@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/live/CallPathPolicy.h"
-#include "lib/media/MediaEngine.h"
+#include "common/media_engine/MediaPacket.h"
 #include "lib/calls/ICallSessionReader.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "feature/calls/CallEngine.h"

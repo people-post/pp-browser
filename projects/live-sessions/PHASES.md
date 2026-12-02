@@ -59,8 +59,12 @@ miss what matters); keep them at the level of events up and frames delivered, no
       the feature-include gate (live names no product), the owner-runner lint's `feature/live` tree with no runner (its
       `testing/` exempt, as `tests/` is); the standalone table needed nothing (it is per capability). The simulator
       (`pp_live_testing`) moved to `feature/live/testing/`.
-- [ ] A neutral engine port (the packet type in media's headless common layer; the app adapts `MediaEngine`), and
-      `LiveEngineHandle` from `CallEngine`.
+- [x] A neutral engine port (the packet type in media's headless common layer; the app adapts `MediaEngine`), and
+      `LiveEngineHandle` from `CallEngine`. `MediaPacket` / `MediaPacketSendFn` and the port `IMediaSessionEngine` in
+      `common/media_engine`; media's lib adapts the engine (`MediaEngineAdapter`, `MediaEngine.cpp` untouched), which
+      `CallStack` builds beside it; `feature/live/LiveEngineHandle` (`pp_feature_live`) with `lib/live/LiveLegKind`
+      (pair leg, relay seat) in place of calls' `CallMediaPath`; calls keep `using CallEngine = LiveEngineHandle` until
+      S5's rename. The calls' media, device and paths use the port; only `CallStack` and the UI edge name the engine.
 - [ ] `LiveSession` with the key ring per session, participants by role, liveness (`ParticipantLivenessWatch`,
       `PublisherFrameFreshness` to `lib/live`); `lib/live/LiveSession.h` becomes `LiveRole.h` (open question 2).
 - [ ] `LiveFrameChannel` (from `CallHopMediaChannel`) on published views and closable send ports (DESIGN § Threads).

@@ -9,6 +9,7 @@
 #include "feature/calls/tests/calls_loopback_outbox.h"
 
 #include "lib/media/MediaEngine.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
@@ -369,9 +370,10 @@ protected:
     ASSERT_TRUE(keys_->SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     contacts_ = std::make_unique<ContactsStore>(data_dir_.string());
     media_ = std::make_unique<MediaEngine>();
+    media_port_ = std::make_unique<MediaEngineAdapter>(*media_);
     media_->SetSkipDeviceOpenForTest(true);
     host_ = std::make_unique<FakeTopologyHost>();
-    host_->call_media.BindMediaResources(media_.get(), nullptr);
+    host_->call_media.BindMediaResources(media_port_.get(), nullptr);
     dial_ = std::make_unique<FakeDialRegistry>();
     relay_ = std::make_unique<FakeMediaRelayClient>();
     hops_ = std::make_unique<CallHopService>(*sessions_, *contacts_);
@@ -398,6 +400,7 @@ protected:
     AppRuntime::Shutdown();
     AppRuntime::ShutdownUI();
     topo_.reset();
+    media_port_.reset();
     media_.reset();
     contacts_.reset();
     notes_.reset();
@@ -499,6 +502,7 @@ protected:
   std::unique_ptr<InMemoryCallMediaKeyStore> keys_;
   std::unique_ptr<ContactsStore> contacts_;
   std::unique_ptr<MediaEngine> media_;
+  std::unique_ptr<MediaEngineAdapter> media_port_;
   std::unique_ptr<FakeTopologyHost> host_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeMediaRelayClient> relay_;
@@ -524,8 +528,9 @@ protected:
 
   /** `call_id`'s group path (V056: one per call), wired as the session manager builds it. */
   std::unique_ptr<CallHopPath> BuildTopology(const std::string& call_id, OwnerOutbox<HopPathEvent> events) {
-    auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_,
-                                              std::make_shared<CallEngine>(call_id, *media_), *hops_, *path_clock_);
+    auto topo =
+        std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_,
+                                      std::make_shared<CallEngine>(call_id, *media_port_), *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
     topo->SetReports(topo_reports_.Get());
     topo->SetMediaKeyStore(keys_.get());
@@ -1986,7 +1991,7 @@ TEST_F(CallHopPathTest, LeftoverMediaCallIdDoesNotBlockNewCallInboundAttach) {
   UseCall(old_id);
   CallMediaSeat seat;
   topo_->SetSeatPorts(TestTopologySeatPorts(&seat));
-  host_->call_media.BindMediaResources(media_.get(), &seat);
+  host_->call_media.BindMediaResources(media_port_.get(), &seat);
 
   const std::string new_id = "call:leftover-new";
   SeedJoinedCall(old_id, {"account:A", "account:B", "account:C"}, 1000);

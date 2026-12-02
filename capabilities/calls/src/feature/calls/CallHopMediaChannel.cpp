@@ -44,7 +44,7 @@ std::function<void(mesh::MediaDataFrame)> CallHopMediaChannel::MakeFrameSink(std
     if (!ready->load(std::memory_order_acquire)) {
       return;
     }
-    MediaEngine::MediaPacket pkt;
+    MediaPacket pkt;
     pkt.stream_id = frame.stream_id;
     pkt.channel_id = frame.channel_id;
     pkt.seq = frame.seq;
@@ -90,9 +90,9 @@ std::shared_ptr<SfuKeyRing> CallHopMediaChannel::LiveKeys() const {
   return live_keys_;
 }
 
-MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
+MediaPacketSendFn CallHopMediaChannel::MakeSendFn() {
   return [self = shared_from_this(), pub = LocalStreamId(),
-          guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaEngine::MediaPacket& pkt) {
+          guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaPacket& pkt) {
     if (!self->relay_->Has()) {
       self->engine_->NoteOutboundDrop(); // the relay deps changed (S0): a counted drop
       return;

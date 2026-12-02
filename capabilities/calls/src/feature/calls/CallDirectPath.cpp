@@ -919,7 +919,7 @@ void CallDirectPath::ReceiveDirectMedia(ReceiveGate& gate, CallEngine& engine,
     }
     return;
   }
-  MediaEngine::MediaPacket pkt;
+  MediaPacket pkt;
   pkt.stream_id = remote_stream;
   pkt.channel_id = channel;
   pkt.seq = info.seq;
@@ -1441,7 +1441,7 @@ Roe<void> CallDirectPath::StartDirectEngine(const std::string& call_id) {
   if (!call_media) {
     return Error("no live call for media " + call_id);
   }
-  auto started = call_media->StartEngine(CallMediaPath::Direct, [this, send_gen](const MediaEngine::MediaPacket& pkt) {
+  auto started = call_media->StartEngine(CallMediaPath::Direct, [this, send_gen](const MediaPacket& pkt) {
     if (!mesh::IsAudioChannel(pkt.channel_id) && !mesh::IsVideoChannel(pkt.channel_id)) {
       return;
     }

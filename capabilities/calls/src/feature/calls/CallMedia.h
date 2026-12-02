@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/media/MediaEngine.h"
+#include "common/media_engine/IMediaSessionEngine.h"
 #include "feature/calls/CallDirectDriver.h"
 #include "feature/calls/CallHopDriver.h"
 #include "feature/calls/CallEngine.h"
@@ -31,9 +31,9 @@ using CallHopPathFactory = std::function<std::unique_ptr<CallHopDriver>(
     const std::string& call_id, uint64_t serial, std::shared_ptr<CallEngine> engine,
     std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 
-/** What every call's media drives: the one engine, the seat, and how its paths are made. */
+/** What every call's media drives: the one engine (through its session port), the seat, and how its paths are made. */
 struct CallMediaResources {
-  MediaEngine* engine = nullptr;
+  IMediaSessionEngine* engine = nullptr;
   /** Null: no seat bound (mesh stopped / harness). */
   CallMediaSeat* seat = nullptr;
   /** Empty: no 1:1 path (mesh media not wired). */
@@ -66,7 +66,7 @@ public:
    * (releasing any other call's media), start — or, when it already runs this call, re-point — the
    * engine, and mark the seat started. Fails when the seat will not hold this call.
    */
-  Roe<void> StartEngine(CallMediaPath path, MediaEngine::PacketSendFn send);
+  Roe<void> StartEngine(CallMediaPath path, MediaPacketSendFn send);
 
   /** Stop the engine (capture threads, send). The seat stays bound — the call may restart. */
   void StopEngine(const char* why);
@@ -179,7 +179,7 @@ public:
   Roe<void> ResumeFromInbound();
 
 private:
-  MediaEngine& Engine() const { return engine_->Engine(); }
+  IMediaSessionEngine& Engine() const { return *resources_.engine; }
 
   std::string call_id_;
   CallMediaResources& resources_;

@@ -2,6 +2,15 @@
 # is passive (LS006): no posts, timers or waits; the products' runners host the sessions they create
 # (scripts/check/check_owner_runners.sh holds it so). On live's lib and legs, media's common layer, the mesh and Amp
 # only, so it builds headless as the rest of live does (LS005).
+#
+# S3 so far: a session's handle on the media engine (LiveEngineHandle, calls' CallEngine made neutral), over media's
+# session port (IMediaSessionEngine), never the GUI-only engine.
+pp_browser_add_feature_library(pp_feature_live
+  SOURCES
+    LiveEngineHandle.cpp
+  PUBLIC_LIBS
+    pp_lib_live
+    pp_media_common)
 
 if(PP_BROWSER_BUILD_TESTS)
   # pp_live_testing (live-sessions S2, LS004): the deterministic fake-network simulator live's, calls' and broadcast's

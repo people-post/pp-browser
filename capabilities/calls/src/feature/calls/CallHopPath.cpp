@@ -319,7 +319,7 @@ void CallHopPath::PollPendingSfuAttach() {
   if (auto joined = sessions_.CountJoined(call_id)) {
     in.joined_count = *joined;
   }
-  in.media_active_mesh_for_call = engine_->RunsOn(CallMediaPath::Direct); // the 1:1 still carries this call
+  in.media_active_mesh_for_call = engine_->RunsOn(LiveLegKind::Pair); // the 1:1 still carries this call
 
   switch (PollSfuAttachWait(in)) {
     case SfuAttachWaitPollResult::Idle:

@@ -79,6 +79,14 @@ and the owner-runner lint holds it to that (a `feature/live` tree with no runner
 the app's features (the feature-include gate). The simulator moved there with it (`feature/live/testing/`, its own
 tests in `feature/live/tests/`), as the design planned once the layer joined the gates.
 
+Its first part (S3, `pp_feature_live`) is a session's handle on the media engine, `LiveEngineHandle` (calls'
+`CallEngine`, neutral; calls keep the old name as an alias until S5's rename, LS003): whether the engine runs this
+session and for which leg (`LiveLegKind`: the pair leg or the relay seat, in `lib/live`), and the data plane, which
+reaches the engine only while it runs the session (V057). It reaches the engine through media's session port
+(`IMediaSessionEngine`, with the packet type `MediaPacket`, in media's headless common layer), never the GUI-only
+`MediaEngine`; media's lib adapts the engine to it (`MediaEngineAdapter`), and whoever builds the engine builds the
+adapter beside it (calls' `CallStack` today). Its headless test (`live_engine_handle_test`) runs it on a fake port.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

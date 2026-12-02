@@ -398,6 +398,7 @@ Roe<void> CallStack::InitializeStoresOnOwner(CallStores stores) {
   call_media_keys_ = std::move(stores.media_keys);
   at_rest_ = std::move(stores.at_rest);
   call_media_engine_ = std::make_unique<MediaEngine>();
+  call_media_session_engine_ = std::make_unique<MediaEngineAdapter>(*call_media_engine_);
   if (!media_plane_) {
     media_plane_ = std::make_unique<CallMediaPlane>();
   }
@@ -423,7 +424,7 @@ void CallStack::BuildSessionsOnOwner(const CallStackDeps& deps) {
   }
   call_device_ = std::make_unique<CallDevice>(*deps_.threads, *deps_.transcript, *deps_.contacts, *deps_.account,
                                               *call_session_store_, *reads_, *call_media_keys_, deps_.delivery,
-                                              deps_.conversation.get(), *call_media_engine_);
+                                              deps_.conversation.get(), *call_media_session_engine_);
   call_sessions_ = std::make_unique<CallSessionManager>(*call_device_);
   call_device_->SetInitiationBillingStore(deps_.initiation_billing);
   BindSessionOutbox();
@@ -818,6 +819,7 @@ void CallStack::ReleaseOnOwner() {
   call_sessions_.reset();
   call_device_.reset();
   reads_.reset();
+  call_media_session_engine_.reset();
   call_media_engine_.reset();
   at_rest_.clear();
   call_media_keys_.reset();

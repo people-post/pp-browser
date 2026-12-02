@@ -25,6 +25,19 @@ const char* PathName(const CallMediaPath path) {
   return "?";
 }
 
+/** The leg a call's path runs on (live's neutral words, LS003): the 1:1 path on the pair leg, the hop on the relay seat. */
+LiveLegKind LegOf(const CallMediaPath path) {
+  switch (path) {
+    case CallMediaPath::Direct:
+      return LiveLegKind::Pair;
+    case CallMediaPath::Hop:
+      return LiveLegKind::RelaySeat;
+    case CallMediaPath::Undecided:
+      break;
+  }
+  return LiveLegKind::None;
+}
+
 } // namespace
 
 CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
@@ -61,7 +74,7 @@ void CallMedia::DropDirect() {
   direct_serial_ = 0;
 }
 
-Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaEngine::PacketSendFn send) {
+Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaPacketSendFn send) {
   CallMediaSeat* const seat = resources_.seat;
   if (seat && !seat->AllowsPathOp(seat->Acquire(call_id_))) {
     return Error("media seat will not hold call " + call_id_);
@@ -77,7 +90,7 @@ Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaEngine::PacketSe
       return Error("media seat lost call " + call_id_ + " during start");
     }
   }
-  engine_->NoteStarted(path);
+  engine_->NoteStarted(LegOf(path));
   CallMediaLog().info << "engine started call_id=" << call_id_ << " path=" << PathName(path);
   return {};
 }

@@ -4,7 +4,7 @@
 #include "feature/calls/CallHopRelayDeps.h"
 #include "lib/live/SfuKeyRing.h"
 #include "lib/calls/CallParticipantLiveness.h"
-#include "lib/media/MediaEngine.h"
+#include "common/media_engine/MediaPacket.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 #include "amp/L1/Clock.h"
 
@@ -62,7 +62,7 @@ public:
    * The engine's packets → sealed with the live ring's newest key → the relay, as our publisher stream. The ring is
    * read per frame: an attach made live later (a guest's reattach) seals from then on without a new send function.
    */
-  MediaEngine::PacketSendFn MakeSendFn();
+  MediaPacketSendFn MakeSendFn();
 
   // --- Publisher streams ------------------------------------------------------------------------
   uint32_t LocalStreamId() const { return local_stream_id_.load(); }

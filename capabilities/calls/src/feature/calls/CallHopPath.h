@@ -1,6 +1,5 @@
 #pragma once
 
-#include "lib/media/MediaEngine.h"
 #include "feature/calls/SharedPorts.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/calls/CallControlCodec.h"

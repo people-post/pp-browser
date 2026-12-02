@@ -1,6 +1,7 @@
 #include "feature/calls/CallEngine.h"
 #include "feature/calls/CallMedia.h"
 #include "feature/calls/tests/call_direct_driver_fake.h"
+#include "lib/media/MediaEngineAdapter.h"
 
 #include <gtest/gtest.h>
 
@@ -11,12 +12,13 @@
 namespace pbr {
 namespace {
 
-// V057 1: a call's paths reach the engine only through the handle its media lends them.
+// V057 1: a call's paths reach the engine only through the handle its media lends them (live's LiveEngineHandle since
+// live-sessions S3: the 1:1 path runs on the pair leg, the hop on the relay seat).
 class CallEngineTest : public ::testing::Test {
 protected:
   void SetUp() override {
     engine_.SetSkipDeviceOpenForTest(true);
-    resources_.engine = &engine_;
+    resources_.engine = &port_;
     // Keep the handle each call's 1:1 path is built with: what the path sees.
     resources_.make_direct = [this](const std::string& call_id, uint64_t, std::shared_ptr<CallEngine> engine,
                                     std::shared_ptr<std::atomic<bool>>) -> std::unique_ptr<CallDirectDriver> {
@@ -37,6 +39,7 @@ protected:
   }
 
   MediaEngine engine_;
+  MediaEngineAdapter port_{engine_};
   CallMediaResources resources_;
   std::map<std::string, std::shared_ptr<CallEngine>> lent_;
 };
@@ -52,24 +55,24 @@ TEST_F(CallEngineTest, APathKnowsWhetherTheEngineRunsItsCallAndOnWhichPath) {
 
   ASSERT_TRUE(first.StartEngine(CallMediaPath::Hop, NoSend()));
   EXPECT_TRUE(mine->Runs());
-  EXPECT_TRUE(mine->RunsOn(CallMediaPath::Hop));
-  EXPECT_FALSE(mine->RunsOn(CallMediaPath::Direct)) << "started for the hop, not the 1:1";
+  EXPECT_TRUE(mine->RunsOn(LiveLegKind::RelaySeat));
+  EXPECT_FALSE(mine->RunsOn(LiveLegKind::Pair)) << "started for the hop, not the 1:1";
   EXPECT_FALSE(other->Runs());
   EXPECT_TRUE(other->RunsAnother()) << "another call's path sees that someone else holds the media";
 
   ASSERT_TRUE(first.StartEngine(CallMediaPath::Direct, NoSend()));
-  EXPECT_TRUE(mine->RunsOn(CallMediaPath::Direct)) << "a restart on the 1:1 moves the fact with it";
-  EXPECT_FALSE(mine->RunsOn(CallMediaPath::Hop));
+  EXPECT_TRUE(mine->RunsOn(LiveLegKind::Pair)) << "a restart on the 1:1 moves the fact with it";
+  EXPECT_FALSE(mine->RunsOn(LiveLegKind::RelaySeat));
 }
 
 TEST_F(CallEngineTest, AStopFromAnywhereEndsIt) {
   CallMedia first("call:1", resources_);
   auto mine = LentTo(first);
   ASSERT_TRUE(first.StartEngine(CallMediaPath::Direct, NoSend()));
-  ASSERT_TRUE(mine->RunsOn(CallMediaPath::Direct));
+  ASSERT_TRUE(mine->RunsOn(LiveLegKind::Pair));
   engine_.Stop(); // the device stopping a leftover, the seat letting go: not the call's media
   EXPECT_FALSE(mine->Runs());
-  EXPECT_FALSE(mine->RunsOn(CallMediaPath::Direct));
+  EXPECT_FALSE(mine->RunsOn(LiveLegKind::Pair));
 }
 
 TEST_F(CallEngineTest, WritesReachTheEngineOnlyWhileItRunsTheCall) {

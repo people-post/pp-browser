@@ -68,7 +68,7 @@ void NoteCapsForIdentity(CallDevice& sessions, const IContactBook& contacts, con
 CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
                        const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
                        ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery,
-                       ILiveSessionConversation* conversation, MediaEngine& media)
+                       ILiveSessionConversation* conversation, IMediaSessionEngine& media)
     : contacts_(contacts),
       sessions_(sessions),
       reads_(reads),

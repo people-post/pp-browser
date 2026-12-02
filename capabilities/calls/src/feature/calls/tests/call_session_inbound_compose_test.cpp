@@ -13,6 +13,7 @@
 #include "lib/calls/CallLifecycleTypes.h"
 
 #include "lib/media/MediaEngine.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallMediaKeyExchange.h"
 #include "lib/calls/CallGuests.h"
@@ -194,6 +195,7 @@ protected:
     ASSERT_FALSE(local_identity_.empty());
 
     media_ = std::make_unique<MediaEngine>();
+    media_port_ = std::make_unique<MediaEngineAdapter>(*media_);
     media_->SetSkipDeviceOpenForTest(true);
     dial_ = std::make_unique<FakeDialRegistry>();
     transport_ = std::make_unique<FakeCallMediaTransport>();
@@ -259,7 +261,7 @@ protected:
 
     reads_ = std::make_unique<CallReads>(*sessions_, *identity_, *store_, &conversation_, nullptr);
     device_ = std::make_unique<CallDevice>(*store_, *store_, *contacts_, *identity_, *sessions_, *reads_, *keys_,
-                                           std::move(delivery), &conversation_, *media_);
+                                           std::move(delivery), &conversation_, *media_port_);
     csm_ = std::make_unique<CallSessionManager>(*device_);
     device_->SetOutbox(csm_events_.Get()); // the fixture plays the stack
     // The manager owns the 1:1 path, as in the product: attach it on the fake transport.
@@ -295,6 +297,7 @@ protected:
     reads_.reset();
     transport_.reset();
     dial_.reset();
+    media_port_.reset();
     media_.reset();
     if (keys_) {
       keys_->ClearDek();
@@ -478,6 +481,7 @@ protected:
   std::unique_ptr<ContactsStore> contacts_;
   std::unique_ptr<IdentityStore> identity_;
   std::unique_ptr<MediaEngine> media_;
+  std::unique_ptr<MediaEngineAdapter> media_port_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeCallMediaTransport> transport_;
   /** The conversation calls read (before the reads and the device, which keep it). */
