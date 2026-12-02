@@ -286,7 +286,7 @@ protected:
     OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
     media_.Stop(); // its send function points into the path
     sim_.RunUntilIdle();
-    bridge_.reset();
+    OnCallsOwner([&] { bridge_.reset(); }); // its connect coordinator aborts on the calls owner
   }
 
   void SeedActiveCall() {
