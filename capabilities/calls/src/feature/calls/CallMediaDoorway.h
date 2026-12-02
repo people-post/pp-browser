@@ -5,9 +5,9 @@
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/Module.h"
+#include "amp/L1/Clock.h"
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -51,7 +51,11 @@ struct CallMediaInboundPorts {
  */
 class CallMediaDoorway : public Module {
 public:
-  explicit CallMediaDoorway(ICallMediaTransport& transport);
+  /**
+   * `clock` (its owner's: `MonotonicClock`, steady_clock, in the product; a test's `VirtualClock`) times a parked
+   * hello's key wait; it outlives the doorway.
+   */
+  CallMediaDoorway(ICallMediaTransport& transport, const pp::adp::Clock& clock);
   ~CallMediaDoorway() override;
   CallMediaDoorway(const CallMediaDoorway&) = delete;
   CallMediaDoorway& operator=(const CallMediaDoorway&) = delete;
@@ -74,7 +78,8 @@ private:
   /** A hello parked until its key lands (or the session ends / the deadline passes). */
   struct PendingHello {
     std::shared_ptr<CallMediaInboundReply> reply;
-    std::chrono::steady_clock::time_point deadline;
+    /** On the doorway's clock (ms). */
+    int64_t deadline_ms = 0;
   };
 
   void InstallHandler();
@@ -89,6 +94,7 @@ private:
   void RejectPending(const char* why);
 
   ICallMediaTransport& transport_;
+  const pp::adp::Clock& clock_;
   OwnerOutbox<DoorwayEvent> outbox_;
   CallMediaInboundPorts ports_;
   bool ports_set_ = false;

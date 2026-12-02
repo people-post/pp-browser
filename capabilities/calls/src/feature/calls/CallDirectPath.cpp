@@ -11,7 +11,6 @@
 #include "domain/call_media/CallMediaFrameCrypto.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
-#include "common/Utilities.h"
 
 #include <algorithm>
 #include <atomic>
@@ -51,13 +50,16 @@ logging::Logger& DirectReceiveLog() {
 
 CallDirectPath::CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
                                ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine,
-                               ICallMediaTransport& direct, mesh::PeerReachPorts reach)
+                               ICallMediaTransport& direct, mesh::PeerReachPorts reach, const pp::adp::Clock& clock,
+                               const pp::adp::Clock& wait_clock)
     : call_id_(std::move(call_id)),
       host_(host),
       sessions_(sessions),
       media_keys_(media_keys),
       engine_(std::move(engine)),
       direct_(direct),
+      clock_(clock),
+      wait_clock_(wait_clock),
       reach_(std::move(reach)),
       connect_(direct, reach_),
       media_key_inbox_poll_rounds_(kMediaKeyInboxPollRounds) {
@@ -139,9 +141,9 @@ CallMediaDirectCallbacks CallDirectPath::MakeBundleCallbacks(const std::string& 
   cbs.on_connected = [outbox = outbox_, call_id, label]() {
     outbox.Emit(direct_event::BundleConnected{call_id, label});
   };
-  cbs.on_media = [gate = receive_, engine = engine_, outbox = outbox_, call_id, fixed_stream](
-                     uint8_t channel, const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
-    ReceiveDirectMedia(*gate, *engine, outbox, call_id, fixed_stream, channel, info, payload);
+  cbs.on_media = [gate = receive_, engine = engine_, outbox = outbox_, wait_clock = &wait_clock_, call_id,
+                  fixed_stream](uint8_t channel, const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
+    ReceiveDirectMedia(*gate, *engine, outbox, *wait_clock, call_id, fixed_stream, channel, info, payload);
   };
   cbs.on_failed = [outbox = outbox_, call_id](const CallMediaFailure& failure) {
     outbox.Emit(direct_event::BundleFailed{call_id, failure.message, failure.GetCode()});
@@ -257,14 +259,13 @@ void CallDirectPath::SetSeedReserve(std::function<void()> reserve) {
 void CallDirectPath::SetSeedParkAwait(mesh::PeerReachCoordinator::SeedParkAwait park) {
   // Remember the outcome so the UI can say why a connect failed (no seed reachable, e.g. a VPN
   // that drops UDP) — the reach coordinator itself keeps nothing across attempts.
-  reach_.SetSeedParkAwait([state = seed_park_state_, park = std::move(park)](std::function<void(bool)> done,
-                                                                             int timeout_ms) {
-    const auto started = std::chrono::steady_clock::now();
+  reach_.SetSeedParkAwait([state = seed_park_state_, wait_clock = &wait_clock_, park = std::move(park)](
+                              std::function<void(bool)> done, int timeout_ms) {
+    const int64_t started = wait_clock->NowMs();
     const uint64_t epoch = state->epoch.load(std::memory_order_acquire);
     park(
-        [state, done = std::move(done), started, epoch, timeout_ms](bool parked) {
-          const auto elapsed_ms =
-              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+        [state, wait_clock, done = std::move(done), started, epoch, timeout_ms](bool parked) {
+          const int64_t elapsed_ms = wait_clock->NowMs() - started;
           if (SeedParkOutcome::SeedUnreachable(parked, elapsed_ms, timeout_ms, epoch,
                                                state->epoch.load(std::memory_order_acquire))) {
             state->unreachable.store(true, std::memory_order_release);
@@ -875,7 +876,7 @@ void CallDirectPath::CommitDirectConnected(const std::string& call_id) {
   }
   ClearMediaFailure();
   if (direct_connected_at_ms_ <= 0) {
-    direct_connected_at_ms_ = util::MonotonicNowMs();
+    direct_connected_at_ms_ = clock_.NowMs();
   }
   reports_.Emit(direct_report::Connected{call_id});
   ApplyPathPolicyToTransport(call_id);
@@ -885,8 +886,8 @@ void CallDirectPath::CommitDirectConnected(const std::string& call_id) {
 }
 
 void CallDirectPath::ReceiveDirectMedia(ReceiveGate& gate, CallEngine& engine,
-                                        const OwnerOutbox<DirectPathEvent>& outbox, const std::string& call_id,
-                                        const uint32_t fixed_stream, const uint8_t channel,
+                                        const OwnerOutbox<DirectPathEvent>& outbox, const pp::adp::Clock& wait_clock,
+                                        const std::string& call_id, const uint32_t fixed_stream, const uint8_t channel,
                                         const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
   // The data plane stays on I/O, like the hop's frames: only atomics and the engine's thread-safe
   // surface here. Owner state it needs (the bound stream) is published into the gate.
@@ -897,9 +898,7 @@ void CallDirectPath::ReceiveDirectMedia(ReceiveGate& gate, CallEngine& engine,
   // Outbound bundles know the dialed identity; inbound ones use the bound (or deferred) stream.
   const uint32_t remote_stream = fixed_stream != 0 ? fixed_stream : gate.remote_stream.load(std::memory_order_acquire);
   if (remote_stream == 0) {
-    const int64_t now =
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
-            .count();
+    const int64_t now = wait_clock.NowMs();
     int64_t not_before = gate.rebind_not_before_ms.load(std::memory_order_acquire);
     if (now >= not_before && gate.rebind_not_before_ms.compare_exchange_strong(not_before, now + 250)) {
       outbox.Emit(direct_event::RebindInboundStream{call_id});
@@ -987,7 +986,7 @@ void CallDirectPath::PollMeshConnectHealth() {
       }
     }
     in.started_at_ms = engine_->StartedAtMs();
-    in.now_ms = util::MonotonicNowMs();
+    in.now_ms = clock_.NowMs();
     in.timeout_ms = kMeshConnectTimeoutMs;
     if (in.direct_was_connected && !in.direct_ready) {
       if (stream_gone_since_ms_ == 0) {
@@ -1045,7 +1044,7 @@ void CallDirectPath::MaybeEscalateTxOnlyDirect() {
   in.rx_audio_frames = snap.rx_audio_frames;
   in.tx_audio_frames = snap.tx_audio_frames;
   in.direct_connected_at_ms = direct_connected_at_ms_;
-  in.now_ms = util::MonotonicNowMs();
+  in.now_ms = clock_.NowMs();
   in.peer_nonempty = !peer.empty();
   if (!ShouldEscalateTxOnlyDirect(in)) {
     return;

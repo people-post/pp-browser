@@ -1,5 +1,7 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/CallHopPath.h"
+#include "domain/call_media/MonotonicNowClock.h"
+#include "amp/L1/Clock.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "lib/live/CallMediaSeat.h"
 #include "feature/calls/LiveCallMedia.h"
@@ -484,6 +486,12 @@ protected:
     deps.peer_lan_confirmed = [](const std::string& /*peer_id*/) { return true; };
   }
 
+  /**
+   * The group path's clock: the process's (as CallDevice passes it) unless a test runs it on `manual_clock_`, which
+   * starts at the process's time (the engine's own times are on it) and moves only when the test moves it.
+   */
+  pp::adp::VirtualClock manual_clock_{util::MonotonicNowMs()};
+  const pp::adp::Clock* path_clock_ = &MonotonicNowClock::Process();
   std::filesystem::path data_dir_;
   std::unique_ptr<InMemoryConversationStore> store_;
   std::unique_ptr<InMemoryCallSessionStore> sessions_;
@@ -512,7 +520,7 @@ protected:
   /** `call_id`'s group path (V056: one per call), wired as the session manager builds it. */
   std::unique_ptr<CallHopPath> BuildTopology(const std::string& call_id, OwnerOutbox<HopPathEvent> events) {
     auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_,
-                                              std::make_shared<CallEngine>(call_id, *media_), *hops_);
+                                              std::make_shared<CallEngine>(call_id, *media_), *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
     topo->SetReports(topo_reports_.Get());
     topo->SetMediaKeyStore(keys_.get());
@@ -1540,6 +1548,33 @@ TEST_F(CallHopPathTest, TheLivenessTickReappliesAdaptationWhenThePathChanges) {
   }
   EXPECT_TRUE(lowered) << "the pressure never reached the engine without a quote";
   EXPECT_EQ(relay_->quote_calls, quotes) << "it came from the tick, not from a new quote";
+
+  AppRuntime::Shutdown();
+  AppRuntime::ShutdownUI();
+}
+
+// live-sessions S2: the attach wait counts on the group path's clock (its owner's): on a manual clock, an unattached
+// call gives up exactly kSfuAttachWaitDefaultMs after the wait began, however little real time passed.
+TEST_F(CallHopPathTest, TheAttachWaitEndsOnThePathsClock) {
+  AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
+  AppRuntime::InitializeUI();
+  path_clock_ = &manual_clock_;
+  const std::string call_id = "call:attach-wait-clock";
+  SeedJoinedCall(call_id, {"account:A", "account:B", "account:C"}, 1000);
+  host_->local_identity = "account:C";
+
+  OnCallsOwner([&] { topo_->BeginSfuAttachWait(call_id); });
+  manual_clock_.Advance(kSfuAttachWaitDefaultMs - 1);
+  OnCallsOwner([&] { topo_->PollPendingSfuAttach(); });
+  AppRuntime::RunUIAndOwnerTasks();
+  EXPECT_TRUE(topo_->IsSfuAttachWaitActive()) << "1 ms short of the wait";
+  EXPECT_TRUE(host_->leave_calls.empty());
+
+  manual_clock_.Advance(1);
+  OnCallsOwner([&] { topo_->PollPendingSfuAttach(); });
+  AppRuntime::RunUIAndOwnerTasks();
+  EXPECT_FALSE(topo_->IsSfuAttachWaitActive());
+  EXPECT_EQ(host_->leave_calls, std::vector<std::string>{call_id}) << "no hop in time: the call is left";
 
   AppRuntime::Shutdown();
   AppRuntime::ShutdownUI();

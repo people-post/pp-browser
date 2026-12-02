@@ -3,6 +3,7 @@
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
 
+#include <chrono>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -18,7 +19,8 @@ constexpr int kKeyPollMs = 250;
 
 } // namespace
 
-CallMediaDoorway::CallMediaDoorway(ICallMediaTransport& transport) : transport_(transport), key_wait_ms_(kKeyWaitMs) {
+CallMediaDoorway::CallMediaDoorway(ICallMediaTransport& transport, const pp::adp::Clock& clock)
+    : transport_(transport), clock_(clock), key_wait_ms_(kKeyWaitMs) {
   redirectLogger("CallMediaDoorway");
 }
 
@@ -109,8 +111,7 @@ void CallMediaDoorway::OnHello(std::shared_ptr<CallMediaInboundReply> hello) {
   if (ports_.request_key) {
     ports_.request_key(params.call_id);
   }
-  pending_.push_back(
-      PendingHello{std::move(hello), std::chrono::steady_clock::now() + std::chrono::milliseconds(key_wait_ms_)});
+  pending_.push_back(PendingHello{std::move(hello), clock_.NowMs() + key_wait_ms_});
   ArmKeyPoll();
 }
 
@@ -140,7 +141,7 @@ void CallMediaDoorway::Accept(CallMediaInboundReply& reply) {
 
 void CallMediaDoorway::RecheckPending(const bool ask_again) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
-  const auto now = std::chrono::steady_clock::now();
+  const int64_t now = clock_.NowMs();
   std::vector<PendingHello> still;
   auto parked = std::move(pending_);
   pending_.clear();
@@ -154,7 +155,7 @@ void CallMediaDoorway::RecheckPending(const bool ask_again) {
       Accept(*hello.reply);
       continue;
     }
-    if (now >= hello.deadline) {
+    if (now >= hello.deadline_ms) {
       // No key in time: the transport NACKs the hello; the offerer retries.
       log().info << "Inbound rejected: media key not ready call_id=" << params.call_id;
       hello.reply->Reject();

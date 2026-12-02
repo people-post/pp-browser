@@ -24,6 +24,7 @@
 #include "lib/live/CallMediaSeat.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
+#include "amp/L1/Clock.h"
 
 #include "common/Error.h"
 #include "common/Module.h"
@@ -96,9 +97,14 @@ public:
   using HostPorts = CallHopPathHostPorts;
   using MediaRelayDeps = CallHopMediaRelayDeps;
 
-  /** The group path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. */
+  /**
+   * The group path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. `clock` (its owner's:
+   * `MonotonicNowClock` in the product, a test's `VirtualClock`) times the attach wait, liveness, adaptation and the
+   * keys' windows, and its media channel's on the data threads; it outlives the path and its channel.
+   */
   CallHopPath(std::string call_id, const ICallSessionReader& sessions, ICallSessionNotes& notes,
-              const IContactBook& contacts, std::shared_ptr<CallEngine> engine, CallHopService& hops);
+              const IContactBook& contacts, std::shared_ptr<CallEngine> engine, CallHopService& hops,
+              const pp::adp::Clock& clock);
   const std::string& CallId() const { return call_id_; }
   ~CallHopPath() override;
   CallHopPath(const CallHopPath&) = delete;
@@ -463,6 +469,8 @@ private:
   const MediaRelayDeps& relay_deps_;
   CallHopRanking& ranking_;
   CallHopPlanning& planning_;
+  /** The path's clock (monotonic ms; any thread may read it). */
+  const pp::adp::Clock& clock_;
   // Relay session-end observer on relay_deps_.relay; the token drops notices queued before an
   // unwatch or our destruction.
   /** Names the current relay watch: a loss reported by an earlier one is stale. */

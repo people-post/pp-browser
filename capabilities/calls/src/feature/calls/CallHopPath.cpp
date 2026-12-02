@@ -16,7 +16,6 @@
 #include "lib/people/PeerDisplayLabel.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
-#include "common/Utilities.h"
 #include "mesh/types/MeshHopDial.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
@@ -44,7 +43,8 @@
 namespace pbr {
 
 CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions, ICallSessionNotes& notes,
-                         const IContactBook& contacts, std::shared_ptr<CallEngine> engine, CallHopService& hops)
+                         const IContactBook& contacts, std::shared_ptr<CallEngine> engine, CallHopService& hops,
+                         const pp::adp::Clock& clock)
     : call_id_(std::move(call_id)),
       sessions_(sessions),
       notes_(notes),
@@ -53,9 +53,10 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       hops_(hops),
       relay_deps_(hops.RelayDeps()),
       ranking_(hops.Ranking()),
-      planning_(hops.Planning()) {
+      planning_(hops.Planning()),
+      clock_(clock) {
   redirectLogger("CallHopPath");
-  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, hops.RelaySend());
+  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, hops.RelaySend(), clock_);
 }
 
 void CallHopPath::SetHostPorts(HostPorts ports) {
@@ -156,7 +157,7 @@ void CallHopPath::BeginSfuAttachWait(const std::string& call_id) {
     return;
   }
   attach_wait_.waiting = true;
-  attach_wait_.deadline_ms = util::MonotonicNowMs() + kSfuAttachWaitDefaultMs;
+  attach_wait_.deadline_ms = clock_.NowMs() + kSfuAttachWaitDefaultMs;
   ArmAttachWaitTimer(call_id, attach_wait_.deadline_ms);
 }
 
@@ -176,7 +177,7 @@ void CallHopPath::ArmAttachWaitTimer(const std::string& call_id, int64_t deadlin
   if (call_id.empty() || deadline_ms <= 0) {
     return;
   }
-  const int64_t delay = std::max<int64_t>(0, deadline_ms - util::MonotonicNowMs());
+  const int64_t delay = std::max<int64_t>(0, deadline_ms - clock_.NowMs());
   attach_wait_.timer_id = outbox_.After(std::chrono::milliseconds(delay),
                                         hop_path_event::AttachWaitDeadline{call_id, ++attach_wait_.armed});
 }
@@ -305,7 +306,7 @@ void CallHopPath::PollPendingSfuAttach() {
   const std::string call_id = attach_wait_.waiting ? call_id_ : std::string{};
   SfuAttachWaitPollInput in;
   in.wait_active = !call_id.empty();
-  in.now_ms = util::MonotonicNowMs();
+  in.now_ms = clock_.NowMs();
   in.deadline_ms = attach_wait_.deadline_ms;
   in.soft_migrate_in_flight = flight_.in_flight;
   in.sfu_attached_for_call = IsOnSfuForCall(call_id);
@@ -391,8 +392,7 @@ void CallHopPath::RefreshAdaptation(const std::string& call_id, bool camera_user
   }
   in.path_pressure = pressure;
   engine_->NoteUplinkBudget(sfu_.last_quote_a_up_bps);
-  const CallAdaptationDecision decision =
-      adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), util::MonotonicNowMs());
+  const CallAdaptationDecision decision = adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), clock_.NowMs());
   // Logged when it changes, with what it was judged on: a call whose video stopped says why (#888).
   const std::string logged =
       std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
@@ -461,7 +461,7 @@ void CallHopPath::ScheduleLivenessTick() {
 
 ParticipantLivenessSample CallHopPath::LivenessSample() const {
   ParticipantLivenessSample sample;
-  sample.now_ms = util::MonotonicNowMs();
+  sample.now_ms = clock_.NowMs();
   auto local = host_.local_account_identity();
   auto rows = sessions_.ListParticipants(call_id_);
   sample.peers_known = local && rows; // unreadable: the clocks pause, nobody is taken as left (never watch ourselves)
@@ -2333,7 +2333,7 @@ Roe<void> CallHopPath::LoadHopMediaKey(HopAttach& at) const {
     log().warning << "AttachLocalToSfu missing media key call_id=" << at.call_id << " epoch=" << at.media_epoch;
     return Error("call media key required for SFU");
   }
-  at.keys->Install(at.media_epoch, at.media_key, util::MonotonicNowMs()); // the attach's first key seals at once
+  at.keys->Install(at.media_epoch, at.media_key, clock_.NowMs()); // the attach's first key seals at once
   return {};
 }
 
@@ -2692,7 +2692,7 @@ void CallHopPath::ReleaseDirectWhenHopHeard(const hop_migrate_event::ReleaseDire
       }
     }
   }
-  const int64_t now_ms = util::MonotonicNowMs();
+  const int64_t now_ms = clock_.NowMs();
   if (!ReleaseDirectAfterHopAttachNow(still_on_hop, heard_ms, wait.attached_ms, now_ms, wait.deadline_ms)) {
     if (migrate_outbox_.After(std::chrono::milliseconds(kKeepDirectRecheckMs), wait) != 0) {
       return; // looked at again shortly
@@ -2709,7 +2709,7 @@ void CallHopPath::ReleaseDirectAfterHopAttach(const HopAttach& at) {
   // others are heard on the hop (at most kKeepDirectUntilHopHeardMs): until then its live link is how
   // the peer gets our CallSfuAttach at once, control going direct-first.
   reports_.Emit(hop_report::Activity{call_id_, {}});
-  const int64_t attached_ms = util::MonotonicNowMs();
+  const int64_t attached_ms = clock_.NowMs();
   ReleaseDirectWhenHopHeard(hop_migrate_event::ReleaseDirectWhenHopHeard{
       .call_id = at.call_id, .attached_ms = attached_ms, .deadline_ms = attached_ms + kKeepDirectUntilHopHeardMs});
   hop_migrate_event::ReleaseDirectAfterAttach release{at.call_id, at.gen_at_start, BuildSfuAttachFanout(at.attach),

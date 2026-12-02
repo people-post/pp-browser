@@ -6,6 +6,7 @@
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/media/MediaEngine.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
+#include "amp/L1/Clock.h"
 
 #include "common/Module.h"
 
@@ -29,10 +30,15 @@ namespace pbr {
  * them to the call's engine handle and the relay client, and keeps the publisher stream ids. The
  * relay's I/O threads hold it (shared) through the frame sink and send function it builds, never
  * the path; everything here is safe off the calls owner.
+ *
+ * Its clock is the path's (`MonotonicNowClock` in the product, a test's `VirtualClock`): the keys' windows and the
+ * frames' freshness count on it. It is read on the data threads too, so it must be safe to read from any thread
+ * (both are), and it outlives the channel and every sink and send function it built.
  */
 class CallHopMediaChannel : public Module, public std::enable_shared_from_this<CallHopMediaChannel> {
 public:
-  CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine, std::shared_ptr<CallHopRelaySend> relay);
+  CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine, std::shared_ptr<CallHopRelaySend> relay,
+                      const pp::adp::Clock& clock);
 
   // --- Keys (V003) ----------------------------------------------------------------------------
   /** A committed attach's ring takes the call's later rotations. */
@@ -65,13 +71,13 @@ public:
   /** V067: `id`'s publisher left: its frames are dropped from now, its liveness and keyframe ask forgotten. */
   void DropRemoteStream(uint32_t id);
   /**
-   * When a fresh frame of `id` last opened (V067: PublisherFrameFreshness), util::MonotonicNowMs; 0: none since it was
-   * added.
+   * When a fresh frame of `id` last opened (V067: PublisherFrameFreshness), on the channel's clock; 0: none since it
+   * was added.
    */
   int64_t LastFreshFrameMs(uint32_t id) const;
   /**
-   * When a frame last came that no key of the ring opened (the others seal with a key we lack), util::MonotonicNowMs;
-   * 0: none.
+   * When a frame last came that no key of the ring opened (the others seal with a key we lack), on the channel's
+   * clock; 0: none.
    */
   int64_t LastUnopenedFrameMs() const { return last_unopened_ms_.load(std::memory_order_relaxed); }
   /** Frames that came and no key of the ring opened, since the hop was joined (media health; V068). */
@@ -93,6 +99,7 @@ private:
   const std::shared_ptr<CallEngine> engine_;
   /** The device's relay client as senders reach it (CallHopService::RelaySend). */
   const std::shared_ptr<CallHopRelaySend> relay_;
+  const pp::adp::Clock& clock_;
   mutable std::mutex mu_;
   std::shared_ptr<SfuKeyRing> live_keys_;
   std::atomic<uint32_t> local_stream_id_{0};

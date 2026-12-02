@@ -18,6 +18,8 @@
 #include "lib/people/MeshHopPolicy.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
+#include "domain/call_media/MonotonicClock.h"
+#include "domain/call_media/MonotonicNowClock.h"
 
 #include <algorithm>
 #include <type_traits>
@@ -585,8 +587,10 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
   if (!direct_deps_.IsUsable()) {
     return nullptr;
   }
+  // The path's clocks are this process's: the one util::MonotonicNowMs reads, and steady_clock for its short waits.
   auto path = std::make_unique<CallDirectPath>(call_id, AsDirectPathQueries(), sessions_, media_keys_,
-                                               std::move(engine), *direct_deps_.transport, direct_deps_.Reach());
+                                               std::move(engine), *direct_deps_.transport, direct_deps_.Reach(),
+                                               MonotonicNowClock::Process(), MonotonicClock::Process());
   path->SetOutbox(outbox_.For<DirectPathEvent>([call_id, serial](DirectPathEvent event) {
     return SessionEvent{session_event::ForDirectPath{call_id, serial, std::move(event)}};
   }));
@@ -603,7 +607,8 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
 std::unique_ptr<CallHopDriver> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
                                                        std::shared_ptr<CallEngine> engine,
                                                        std::shared_ptr<std::atomic<bool>> hop_carries_media) {
-  auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, std::move(engine), hop_service_);
+  auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, std::move(engine), hop_service_,
+                                            MonotonicNowClock::Process());
   path->SetCarriesMediaFlag(std::move(hop_carries_media));
   path->SetOutbox(outbox_.For<HopPathEvent>([call_id, serial](HopPathEvent event) {
     return SessionEvent{session_event::ForHopPath{call_id, serial, std::move(event)}};
@@ -652,7 +657,7 @@ void CallDevice::PrepareDirectPathForStop(const int wait_ms) {
 }
 
 void CallDevice::BuildDoorway(ICallMediaTransport& transport) {
-  doorway_ = std::make_unique<CallMediaDoorway>(transport);
+  doorway_ = std::make_unique<CallMediaDoorway>(transport, MonotonicClock::Process());
   const uint64_t generation = ++doorway_generation_;
   doorway_->SetOutbox(outbox_.For<DoorwayEvent>([generation](DoorwayEvent event) {
     return SessionEvent{session_event::ForDoorway{generation, std::move(event)}};

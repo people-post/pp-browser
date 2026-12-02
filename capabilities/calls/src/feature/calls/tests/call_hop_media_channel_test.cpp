@@ -1,4 +1,6 @@
 #include "feature/calls/CallHopMediaChannel.h"
+#include "domain/call_media/MonotonicNowClock.h"
+#include "amp/L1/Clock.h"
 
 #include "domain/call_media/CallMediaFrameCrypto.h"
 #include "mesh/l4/shared/MediaFrame.h"
@@ -22,8 +24,8 @@ class CallHopMediaChannelTest : public ::testing::Test {
 protected:
   void SetUp() override {
     engine_.SetSkipDeviceOpenForTest(true);
-    channel_ =
-        std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", engine_), relay_);
+    channel_ = std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", engine_),
+                                                     relay_, MonotonicNowClock::Process());
   }
   void TearDown() override { engine_.Stop(); }
 
@@ -233,6 +235,60 @@ TEST_F(HopFrameLivenessTest, AStreamNotWantedSaysNothing) {
   Arrives(Sealed(6, key_));
   EXPECT_EQ(channel_->LastFreshFrameMs(11), 0) << "what the hop still forwards of it is dropped";
   EXPECT_TRUE(channel_->FirstVideoRefresh(11)) << "a rejoin asks for its keyframe again";
+}
+
+// --- live-sessions S2: the channel counts on its path's clock -------------------------------------------------
+
+/** The channel on a manual clock: when it notes a frame and which key it seals with is that clock's alone. */
+class HopChannelOnAManualClockTest : public HopFrameLivenessTest {
+protected:
+  void SetUp() override {
+    HopFrameLivenessTest::SetUp();
+    channel_ = std::make_shared<CallHopMediaChannel>("call:hop", std::make_shared<CallEngine>("call:hop", engine_),
+                                                     relay_, clock_);
+    sink_ = channel_->MakeFrameSink(keys_, std::make_shared<std::atomic<bool>>(true));
+    channel_->AddRemoteStream(11);
+  }
+  void TearDown() override {
+    sink_ = nullptr; // the channel and what it built go before the clock they read
+    channel_.reset();
+    HopFrameLivenessTest::TearDown();
+  }
+
+  pp::adp::VirtualClock clock_{50'000};
+};
+
+TEST_F(HopChannelOnAManualClockTest, AFrameIsNotedAtTheChannelsTime) {
+  sink_(Sealed(5, key_));
+  EXPECT_EQ(channel_->LastFreshFrameMs(11), 50'000);
+  clock_.Advance(40); // one audio frame later (V067 1), and no real time passed
+  sink_(Sealed(6, key_));
+  EXPECT_EQ(channel_->LastFreshFrameMs(11), 50'040);
+  clock_.Advance(40);
+  sink_(Sealed(7, ByteVector(32, 0x99))); // a key the ring lacks
+  EXPECT_EQ(channel_->LastUnopenedFrameMs(), 50'080);
+  EXPECT_EQ(channel_->LastFreshFrameMs(11), 50'040);
+}
+
+TEST_F(HopChannelOnAManualClockTest, ARotationWeMintedSealsAtItsHoldBound) {
+  SentFramesRelay relay;
+  relay_->Set(&relay);
+  channel_->SetLocalStreamId(7);
+  channel_->MakeLive(keys_);
+  const ByteVector rotated(32, 0x22);
+  channel_->InstallKey(2, rotated, {11}); // stream 11 never shows it holds epoch 2: the hold runs to its bound
+  const MediaEngine::PacketSendFn send = channel_->MakeSendFn();
+
+  clock_.Advance(SfuKeyRing::kSealHoldMaxMs - 1);
+  send(AudioPacket(1));
+  clock_.Advance(1);
+  send(AudioPacket(2));
+  relay_->Set(nullptr);
+
+  ASSERT_EQ(relay.sent.size(), 2u);
+  const std::string context = CallMediaSfuContext("call:hop");
+  EXPECT_TRUE(mesh::OpenMediaFrame(key_, context, 1, relay.sent[0])) << "1 ms short of the bound: the old epoch";
+  EXPECT_TRUE(mesh::OpenMediaFrame(rotated, context, 2, relay.sent[1])) << "at the bound: the new one";
 }
 
 } // namespace
