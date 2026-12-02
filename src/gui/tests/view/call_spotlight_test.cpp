@@ -31,13 +31,15 @@ TEST(CallSpotlightTest, TheTappedTileIsSpotlitWhileThatPersonIsInTheCall) {
   EXPECT_EQ(ResolveCallSpotlight(pair, false, {.stream = "11"}), "11") << "1:1: the user swapped to the self-view";
 }
 
-// A group call spotlights its active speaker until someone taps; "back to grid" holds over it too.
-TEST(CallSpotlightTest, AGroupSpotlightsItsActiveSpeakerUntilSomeoneChooses) {
+// 2026-12 (V069): a group call never spotlights anyone by itself (its active speaker included: the resolver no longer
+// takes one); only a tap does. 1:1 is unchanged.
+TEST(CallSpotlightTest, AGroupStaysOnTheGridUntilSomeoneTaps) {
   const std::vector<CallRosterParticipantState> group = {Row("11", true), Row("22"), Row("33")};
-  EXPECT_EQ(ResolveCallSpotlight(group, true, {}, "33"), "33");
-  EXPECT_EQ(ResolveCallSpotlight(group, true, {}, "44"), "") << "a speaker no longer in the call";
-  EXPECT_EQ(ResolveCallSpotlight(group, true, {.stream = "22"}, "33"), "22") << "a pin wins";
-  EXPECT_EQ(ResolveCallSpotlight(group, true, {.grid = true}, "33"), "") << "the grid wins";
+  EXPECT_EQ(ResolveCallSpotlight(group, true, {}), "");
+  EXPECT_EQ(ResolveCallSpotlight(group, true, {.stream = "22"}), "22") << "a tap wins";
+  EXPECT_EQ(ResolveCallSpotlight(group, true, {.grid = true}), "") << "the grid stays";
+  const std::vector<CallRosterParticipantState> pair = {Row("11", true), Row("22")};
+  EXPECT_EQ(ResolveCallSpotlight(pair, false, {}), "22") << "1:1: the peer is big";
 }
 
 // "Back to grid" stays: a 1:1 call does not spotlight the peer again by itself.

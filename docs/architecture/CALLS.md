@@ -761,7 +761,7 @@ is live until the hop attaches (`LiveCalls::NoteDirectHandedToHop`).
 | `src/lib/ui/CallConflictCopy.*` | The ring's words over a call: who is calling, which call answering ends (V064) |
 | `capabilities/calls/src/lib/calls/CallScreen.*` | The screen model and `DecideInCallStatus` (the in-call status line, pure) |
 | `src/gui/CallController.*` | Renders `CallScreen` and `CallMediaScreen` (the words, ring + in-call layout) and runs the devices (ringtone, levels, video tiles, metrics) |
-| `src/gui/CallSpotlight.h`, `CallActiveSpeaker.h` | V059: who the Immersive spotlight shows (the user's choice, else the 1:1 peer, else the group's active speaker) and the speaking rings |
+| `src/gui/CallSpotlight.h`, `CallActiveSpeaker.h` | V059 / V069: who the Immersive spotlight shows (the user's choice, else the 1:1 peer; a group shows the grid until someone is tapped, it never follows the active speaker) and the speaking rings (`CallActiveSpeaker`) |
 | `src/lib/ui/CallChipDock.h` | #166 / #189: where the dropped minimised chip rests (side, height share of the band) and when it tucks into the handle |
 | `capabilities/media/src/lib/media/MediaEngine.*` | Opus/H264/SDL capture; libp2p/SFU packet transport |
 | `capabilities/live/src/lib/live/CallMediaAdaptation.*` | V024 + `CallMediaTopology` |

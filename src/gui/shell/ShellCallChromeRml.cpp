@@ -40,6 +40,17 @@ void AppendReconnectingPill(std::ostringstream& out, const char* when, const cha
 }
 
 /**
+ * A group call's spotlit tile / card has one small round corner button: fill (cropped) <-> fit (the whole frame). It
+ * is a SIBLING of the tile, never inside it: the tile's own click returns to the grid, and a click on a child would
+ * bubble up to it. The icon shows what the next tap does. (A 1:1 call keeps its double tap instead: V069.)
+ */
+void AppendSpotlightFitButton(std::ostringstream& out, const char* button_class, const bool filling) {
+  out << "<button class=\"" << button_class << "\" type=\"button\" data-event-click=\"call_spotlight_fit()\">"
+      << "<svg src=\"../icons/" << (filling ? "window-minimize" : "window-maximize")
+      << ".svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg></button>";
+}
+
+/**
  * One card per row of the bound array `rows` (data-for), with `events` on the card and its tile drawn `tile_fit`
  * ("fit": the whole frame; "fill": cover the tile, cropped).
  */
@@ -47,7 +58,8 @@ void AppendRosterCards(std::ostringstream& out, const char* rows, const char* ca
                        const char* tile_fit) {
   out << "<div data-for=\"p : " << rows << "\" class=\"shell-call-peer-card " << card_class
       << "\" data-class-shell-call-peer-card--on-hold=\"p.on_hold\" "
-      << "data-class-shell-call-peer-card--reconnecting=\"p.reconnecting\" " << events << ">";
+      << "data-class-shell-call-peer-card--reconnecting=\"p.reconnecting\" "
+      << "data-class-shell-call-peer-card--speaking=\"p.speaking\" " << events << ">";
   out << "<call-video-tile class=\"shell-call-peer-tile\" tile=\"local\" fit=\"" << tile_fit
       << "\" "
          "data-if=\"p.is_local && call_in_progress_local_preview\"></call-video-tile>";
@@ -702,11 +714,13 @@ std::string CallPhoneRml(const ShellState& state) {
                        !call.story_active);
       out << "</div>";
     } else {
-      // The spotlit person (the one speaking, or the one tapped) fills the area; a double tap: whole frame / cropped.
+      // The person the user tapped fills the area; a tap on them goes back to the grid (V069), the corner button
+      // toggles whole frame / cropped.
       out << "<div class=\"call-phone-spotlight\">";
       AppendPhoneTiles(out, "call_in_progress_spotlight_rows", " call-phone-tile--spotlit",
-                       " data-event-dblclick=\"call_spotlight_fit()\"",
+                       " data-event-click=\"call_spotlight_grid()\"",
                        call.spotlight_fill ? " fit=\"fill\"" : " fit=\"fit\"", true);
+      AppendSpotlightFitButton(out, "call-phone-fit-btn", call.spotlight_fill);
       out << "</div>";
     }
     if (call.story_active) {
@@ -1054,11 +1068,18 @@ std::string CallInProgressRml(const ShellState& state) {
       out << "</div>";
       out << "</div>";
     } else {
-      // The spotlight fills the call area (a double tap: fill / fit); the others line up in a strip, a tap on one
-      // spotlights them instead.
+      // The spotlight fills the call area; the others line up in a strip, a tap on one spotlights them instead. A
+      // group: a tap on the big card returns to the grid and a corner button toggles fill / fit (V069); a 1:1 call:
+      // a double tap toggles fill / fit.
+      const bool group = call.show_roster;
       out << "<div class=\"shell-call-immersive-spotlight\">";
-      AppendRosterCards(out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit",
-                        "data-event-dblclick=\"call_spotlight_fit()\"", call.spotlight_fill ? "fill" : "fit");
+      AppendRosterCards(
+          out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit",
+          group ? "data-event-click=\"call_spotlight_grid()\"" : "data-event-dblclick=\"call_spotlight_fit()\"",
+          call.spotlight_fill ? "fill" : "fit");
+      if (group) {
+        AppendSpotlightFitButton(out, "shell-call-fit-btn", call.spotlight_fill);
+      }
       out << "</div>";
       out << "<div class=\"shell-call-immersive-strip\">";
       AppendRosterCards(out, "call_in_progress_strip_rows", "shell-call-peer-card--strip",

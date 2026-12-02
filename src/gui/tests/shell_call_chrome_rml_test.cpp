@@ -19,7 +19,9 @@ bool Has(const std::string& rml, const std::string& part) {
 }
 
 size_t Count(const std::string& rml, const std::string& part);
+size_t ElementEnd(const std::string& rml, size_t open_tag_start);
 ShellState PhoneGroupCall();
+ShellState DesktopGroupCall();
 std::string ReadAll(const std::string& path);
 
 TEST(ShellCallChromeRmlTest, NothingIsMountedWhileNoCallIsUp) {
@@ -422,6 +424,75 @@ TEST(ShellCallChromeRmlTest, ImmersiveSpotlightsATappedPersonAndCanGoBackToTheGr
   EXPECT_NE(fit.substr(spot, strip - spot).find("fit=\"fit\""), std::string::npos) << "the spotlight letterboxed";
 }
 
+// Desktop, 1:1: the peer is the big picture; the double tap that toggles fill / fit stays and nothing returns to a grid.
+TEST(ShellCallChromeRmlTest, ImmersiveOneToOneSpotlightKeepsItsDoubleTap) {
+  ShellState state;
+  state.call_in_progress.active = true;
+  state.call_in_progress.mode = CallChromeMode::Immersive;
+  state.call_in_progress.spotlight_stream = "22";
+  const std::string rml = CallInProgressRml(state);
+  EXPECT_TRUE(Has(rml, "data-event-dblclick=\"call_spotlight_fit()\""));
+  EXPECT_FALSE(Has(rml, "shell-call-fit-btn"));
+  const size_t card = rml.find("data-for=\"p : call_in_progress_spotlight_rows\"");
+  ASSERT_NE(card, std::string::npos);
+  EXPECT_FALSE(Has(rml.substr(card, rml.find('>', card) - card), "call_spotlight_grid()"))
+      << "a 1:1 big picture has no single-tap return";
+}
+
+/** A desktop group call, connected, of us ("11") and one other ("22"), in the immersive layer. */
+ShellState DesktopGroupCall() {
+  ShellState state;
+  state.layout_mode = LayoutMode::Expanded;
+  state.call_in_progress.active = true;
+  state.call_in_progress.mode = CallChromeMode::Immersive;
+  state.call_in_progress.show_roster = true;
+  state.call_in_progress.roster.resize(2);
+  state.call_in_progress.roster[0].is_local = true;
+  state.call_in_progress.roster[0].stream_id = "11";
+  state.call_in_progress.roster[1].stream_id = "22";
+  return state;
+}
+
+// Desktop, group: the grid cards carry the speaking highlight (the same bound `p.speaking` as the phone tiles), a tap
+// spotlights.
+TEST(ShellCallChromeRmlTest, DesktopGroupGridCardsHaveTheSpeakingHighlight) {
+  const std::string rml = CallInProgressRml(DesktopGroupCall());
+  EXPECT_TRUE(Has(rml, "data-for=\"p : call_in_progress_roster\""));
+  EXPECT_TRUE(Has(rml, "data-class-shell-call-peer-card--speaking=\"p.speaking\""));
+  EXPECT_TRUE(Has(rml, "data-event-click=\"call_spotlight(p.stream_id)\""));
+  EXPECT_FALSE(Has(rml, "call_in_progress_spotlight_rows")) << "someone speaking changes no markup: still the grid";
+}
+
+// Desktop, group, spotlit: a tap on the big card returns to the grid, fill / fit is a corner button beside it, the
+// strip keeps its taps, every card has the highlight; the grid button stays.
+TEST(ShellCallChromeRmlTest, DesktopGroupSpotlitCardTapsBackToTheGridAndFitIsACornerButton) {
+  ShellState state = DesktopGroupCall();
+  state.call_in_progress.spotlight_stream = "22";
+  state.call_in_progress.spotlight_fill = true;
+  const std::string rml = CallInProgressRml(state);
+  EXPECT_FALSE(Has(rml, "data-event-dblclick"));
+  const size_t card = rml.find("data-for=\"p : call_in_progress_spotlight_rows\"");
+  ASSERT_NE(card, std::string::npos);
+  EXPECT_TRUE(Has(rml.substr(card, rml.find('>', card) - card), "data-event-click=\"call_spotlight_grid()\""));
+  const size_t fit_btn = rml.find("call_spotlight_fit()");
+  ASSERT_NE(fit_btn, std::string::npos);
+  EXPECT_EQ(Count(rml, "call_spotlight_fit()"), 1u);
+  EXPECT_GT(fit_btn, ElementEnd(rml, card)) << "the button is not inside the card";
+  EXPECT_LT(fit_btn, rml.find("shell-call-immersive-strip")) << "but in the spotlight area";
+  EXPECT_TRUE(Has(rml.substr(rml.rfind('<', fit_btn), 120), "shell-call-fit-btn"));
+  EXPECT_EQ(Count(rml, "data-class-shell-call-peer-card--speaking=\"p.speaking\""), 2u) << "spotlight and strip";
+  EXPECT_TRUE(Has(rml, "class=\"shell-call-grid\" type=\"button\" data-event-click=\"call_spotlight_grid()\""))
+      << "the grid button stays";
+
+  state.call_in_progress.spotlight_fill = false;
+  const std::string fit = CallInProgressRml(state);
+  const size_t fit_at = fit.find("call_spotlight_fit()");
+  ASSERT_NE(fit_at, std::string::npos);
+  EXPECT_NE(rml.substr(fit_btn, rml.find("</button>", fit_btn) - fit_btn),
+            fit.substr(fit_at, fit.find("</button>", fit_at) - fit_at))
+      << "two states";
+}
+
 /** A phone group call, connected, of us ("11") and one other ("22"). */
 ShellState PhoneGroupCall() {
   ShellState state;
@@ -445,6 +516,28 @@ size_t Count(const std::string& rml, const std::string& part) {
   return n;
 }
 
+/** The index just past the </div> that closes the <div> whose open tag starts at `open_tag_start`. */
+size_t ElementEnd(const std::string& rml, const size_t open_tag_start) {
+  int depth = 0;
+  for (size_t at = rml.rfind('<', open_tag_start); at < rml.size();) {
+    const size_t open = rml.find("<div", at);
+    const size_t close = rml.find("</div>", at);
+    if (close == std::string::npos) {
+      break;
+    }
+    if (open != std::string::npos && open < close) {
+      ++depth;
+      at = open + 4;
+    } else {
+      at = close + 6;
+      if (--depth == 0) {
+        return at;
+      }
+    }
+  }
+  return std::string::npos;
+}
+
 // V059 on the phone: without a spotlight the 2x2 grid, a tap on a tile spotlights that person, and whoever speaks
 // has a ring (a bound class per row, not markup: B146).
 TEST(ShellCallChromeRmlTest, PhoneGroupGridTapsToSpotlightAndRingsWhoSpeaks) {
@@ -462,8 +555,9 @@ TEST(ShellCallChromeRmlTest, PhoneGroupGridTapsToSpotlightAndRingsWhoSpeaks) {
   EXPECT_FALSE(Has(rml, "call_spotlight_grid()")) << "no grid button on the grid";
 }
 
-// With a spotlight the person fills the area (a double tap: fill / fit), the others line up in a strip that taps to
-// spotlight them, the grid button sits in the top row, and the rings are on both.
+// With a spotlight the person fills the area (a tap on them returns to the grid; a small corner button toggles fill /
+// fit), the others line up in a strip that taps to spotlight them, the grid button sits in the top row, and the rings
+// are on both.
 TEST(ShellCallChromeRmlTest, PhoneGroupSpotlightFillsTheAreaWithAStripAndAGridButton) {
   ShellState state = PhoneGroupCall();
   state.call_in_progress.spotlight_stream = "22";
@@ -473,7 +567,7 @@ TEST(ShellCallChromeRmlTest, PhoneGroupSpotlightFillsTheAreaWithAStripAndAGridBu
   EXPECT_TRUE(Has(rml,
                   "data-for=\"p : call_in_progress_spotlight_rows\" class=\"call-phone-tile "
                   "call-phone-tile--spotlit\""));
-  EXPECT_TRUE(Has(rml, "data-event-dblclick=\"call_spotlight_fit()\""));
+  EXPECT_FALSE(Has(rml, "data-event-dblclick")) << "the double tap is gone: a tap returns to the grid";
   EXPECT_TRUE(Has(rml,
                   "data-for=\"p : call_in_progress_strip_rows\" class=\"call-phone-tile "
                   "call-phone-tile--strip\""));
@@ -491,6 +585,49 @@ TEST(ShellCallChromeRmlTest, PhoneGroupSpotlightFillsTheAreaWithAStripAndAGridBu
   const size_t fit_spot = fit.find("call_in_progress_spotlight_rows");
   EXPECT_NE(fit.substr(fit_spot, fit.find("call-phone-strip") - fit_spot).find("fit=\"fit\""), std::string::npos)
       << "the spotlight letterboxed";
+}
+
+// The spotlit tile is tapped back to the grid; fill / fit is a corner button (>= 44dp in the stylesheet) that sits
+// BESIDE the tile, not inside it, so a tap on it never reaches the tile's click and never returns to the grid.
+TEST(ShellCallChromeRmlTest, PhoneGroupSpotlitTileTapsBackToTheGridAndFitIsACornerButton) {
+  ShellState state = PhoneGroupCall();
+  state.call_in_progress.spotlight_stream = "22";
+  state.call_in_progress.spotlight_fill = true;
+  const std::string rml = CallInProgressRml(state);
+  const size_t tile = rml.find("data-for=\"p : call_in_progress_spotlight_rows\"");
+  ASSERT_NE(tile, std::string::npos);
+  const size_t tile_tag_end = rml.find('>', tile);
+  EXPECT_TRUE(Has(rml.substr(tile, tile_tag_end - tile), "data-event-click=\"call_spotlight_grid()\""))
+      << "a tap on the big tile is back to the grid";
+  const size_t fit_btn = rml.find("call_spotlight_fit()");
+  ASSERT_NE(fit_btn, std::string::npos);
+  EXPECT_EQ(Count(rml, "call_spotlight_fit()"), 1u);
+  EXPECT_GT(fit_btn, ElementEnd(rml, tile)) << "the button is not inside the tile";
+  EXPECT_LT(fit_btn, rml.find("call-phone-strip")) << "but still in the spotlight area";
+  EXPECT_TRUE(Has(rml.substr(rml.rfind('<', fit_btn), 120), "call-phone-fit-btn"));
+
+  // Two states: the icon shows what the next tap does.
+  state.call_in_progress.spotlight_fill = false;
+  const std::string fit = CallInProgressRml(state);
+  const std::string filled_icon = rml.substr(fit_btn, rml.find("</button>", fit_btn) - fit_btn);
+  const size_t fit_at = fit.find("call_spotlight_fit()");
+  ASSERT_NE(fit_at, std::string::npos);
+  EXPECT_NE(filled_icon, fit.substr(fit_at, fit.find("</button>", fit_at) - fit_at))
+      << "the icon changes with the state";
+}
+
+// Before the group is spotlit there is no corner button; a 1:1 phone page is untouched by all of this.
+TEST(ShellCallChromeRmlTest, PhoneGridAndOneToOnePagesHaveNoSpotlightFitButton) {
+  ShellState state = PhoneGroupCall();
+  EXPECT_FALSE(Has(CallInProgressRml(state), "call_spotlight_fit()"));
+  EXPECT_FALSE(Has(CallInProgressRml(state), "call-phone-fit-btn"));
+  state.call_in_progress.show_roster = false;
+  state.call_in_progress.spotlight_stream = "22";
+  const std::string pair = CallInProgressRml(state);
+  EXPECT_FALSE(Has(pair, "call_spotlight_fit()"));
+  EXPECT_FALSE(Has(pair, "call_spotlight_grid()"));
+  EXPECT_FALSE(Has(pair, "data-event-dblclick"));
+  EXPECT_FALSE(Has(pair, "call-phone-fit-btn"));
 }
 
 // Before connect the group page keeps its dimmed grid under the step card: no spotlight, no taps, no rings.

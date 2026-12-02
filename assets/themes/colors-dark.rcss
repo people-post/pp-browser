@@ -3904,6 +3904,20 @@ input.checkbox:checked {
   border-color: #34c759;
 }
 
+.shell-call-peer-card.shell-call-peer-card--speaking {
+  border-color: #34c759;
+}
+
+.call-phone-fit-btn,
+.shell-call-fit-btn {
+  background-color: #00000073;
+}
+
+.call-phone-fit-btn svg,
+.shell-call-fit-btn svg {
+  image-color: #ffffff;
+}
+
 .call-phone-tile-label {
   background-color: #00000073;
 }

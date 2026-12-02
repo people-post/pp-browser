@@ -22,6 +22,12 @@ struct CallControllerTestAccess {
     c.in_call_.active = true;
     c.SyncShellState();
   }
+  static CallInProgressState& InCall(CallController& c) { return c.in_call_; }
+  static void ApplySpotlight(CallController& c) { c.ApplySpotlightToState(c.in_call_); }
+  static void NoteActiveSpeaker(CallController& c, const MediaEngineHealth& engine, const float self_level,
+                                const int64_t now_ms) {
+    c.NoteActiveSpeaker(engine, self_level, now_ms);
+  }
   static void EndCall(CallController& c) {
     c.in_call_ = {};
     c.ring_ = {};

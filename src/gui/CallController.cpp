@@ -984,8 +984,7 @@ void CallController::ExpandChrome() {
 }
 
 void CallController::ApplySpotlightToState(CallInProgressState& in_call) {
-  const std::string spotlit =
-      ResolveCallSpotlight(in_call.roster, in_call.show_roster, spotlight_choice_, active_speaker_.Current());
+  const std::string spotlit = ResolveCallSpotlight(in_call.roster, in_call.show_roster, spotlight_choice_);
   if (!spotlight_choice_.stream.empty() && spotlit != spotlight_choice_.stream) {
     spotlight_choice_.stream.clear(); // they left the call
   }
@@ -1042,11 +1041,10 @@ void CallController::NoteActiveSpeaker(const MediaEngineHealth& engine, const fl
   for (const MediaStreamHealth& stream : engine.streams) {
     levels.emplace_back(std::to_string(stream.stream_id), stream.peak_level);
   }
-  const std::string before = active_speaker_.Current();
-  const bool speaker_moved = active_speaker_.Update(levels, now_ms) != before;
+  active_speaker_.Update(levels, now_ms); // keeps the debounce; the spotlight no longer follows it (V069)
 
-  // The speaking rings: the others by their streams, we by our microphone (never the spotlight: that stays the
-  // others'). A change shows at most every kSpeakingRingRefreshMs; it dirties the rows only (CallChromeSync).
+  // The speaking rings: the others by their streams, we by our microphone. A change shows at most every
+  // kSpeakingRingRefreshMs; it dirties the rows only (CallChromeSync).
   if (self_level >= CallActiveSpeaker::kSpeakingLevel) {
     self_heard_ms_ = now_ms;
   }
@@ -1065,9 +1063,7 @@ void CallController::NoteActiveSpeaker(const MediaEngineHealth& engine, const fl
     speaking_shown_ms_ = now_ms;
     rings_changed = true;
   }
-  if (speaker_moved) {
-    ResyncSpotlight();
-  } else if (rings_changed) {
+  if (rings_changed) {
     ApplySpotlightToState(in_call_); // the render's SyncShellState pushes it
   }
 }

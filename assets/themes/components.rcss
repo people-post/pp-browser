@@ -6286,6 +6286,7 @@ call-video-tile {
 
 /* V059 spotlight: one card fills the call area, the others line up in a strip below (a tap spotlights them). */
 .shell-call-immersive-spotlight {
+  position: relative;
   flex-grow: 1;
   min-height: 0;
   display: flex;
@@ -7373,6 +7374,33 @@ call-video-tile {
   width: 100%;
   height: 100%;
   margin-bottom: 0;
+}
+
+/* The spotlit tile's corner button: fill <-> fit (V069). A sibling of the tile, so its tap never returns to the grid. */
+.call-phone-fit-btn,
+.shell-call-fit-btn {
+  position: absolute;
+  top: 8dp;
+  right: 8dp;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 44dp;
+  height: 44dp;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 22dp;
+  cursor: pointer;
+}
+
+.call-phone-fit-btn svg,
+.shell-call-fit-btn svg {
+  flex-shrink: 0;
+  width: 18dp;
+  height: 18dp;
 }
 
 .call-phone-tile--spotlit .call-phone-avatar--tile {

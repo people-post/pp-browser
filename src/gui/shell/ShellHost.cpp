@@ -1357,6 +1357,14 @@ bool ShellHost::HandleDismiss() {
     }
     return true;
   }
+  // A group call with someone spotlit: back / Escape returns to the grid (V069). After an open dialog (above), before
+  // the rest. (Leaving a filled-window call picture goes between the two when that exists.)
+  if (state_.call_in_progress.active && state_.call_in_progress.show_roster &&
+      state_.call_in_progress.mode != CallChromeMode::Minimized && !state_.call_in_progress.spotlight_stream.empty() &&
+      call_actions_.spotlight_grid) {
+    call_actions_.spotlight_grid();
+    return true;
+  }
   // Phone back order (Android system back, Escape; DEV/PLAN-minimal-nav.md A / C): what is drawn over the drawer
   // (a menu, a dialog, the PIN gate) closes first; then (1) the AI drawer, and nothing else with it.
   if (state_.ai_drawer_open) {
