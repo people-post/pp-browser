@@ -48,8 +48,12 @@ public:
   void ClearPeerCircuitHop(const std::string& peer_key) override;
   bool HasPeerCircuitHop(const std::string& peer_key) const override;
 
-  /** `peer_key` is dialable without a registration (an address the device already knows). */
-  void SetDialable(const std::string& peer_key) { registered_[peer_key] = "sim"; }
+  /**
+   * `peer_key` is dialable without a registration: the device already knows its address (`/ip4/<its address in the
+   * SimNet>/udp/4001/p2p/<its PeerId>`). A private address is one a reach parks on a seed for first (H010); give the
+   * endpoint a public one for a reach that dials it at once.
+   */
+  void SetDialable(const std::string& peer_key);
   int Dials() const { return dials_; }
 
 private:

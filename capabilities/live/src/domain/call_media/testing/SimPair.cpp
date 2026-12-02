@@ -53,6 +53,11 @@ Roe<void> SimDial::RegisterEndpoint(const std::string& peer_key, const std::stri
   return {};
 }
 
+void SimDial::SetDialable(const std::string& peer_key) {
+  const std::string peer = net_.EndpointOf(peer_key);
+  registered_[peer_key] = "/ip4/" + net_.AddressOf(peer) + "/udp/4001/p2p/" + net_.PeerIdOf(peer);
+}
+
 bool SimDial::IsDialable(const std::string& peer_key) const {
   return registered_.count(peer_key) > 0 || IsConnected(peer_key);
 }
@@ -125,7 +130,7 @@ std::optional<std::string> SimDial::PreferredMultiaddr(const std::string& peer_k
   if (peer.empty()) {
     return std::nullopt;
   }
-  return net_.AddressOf(peer);
+  return "/ip4/" + net_.AddressOf(peer) + "/udp/4001/p2p/" + net_.PeerIdOf(peer);
 }
 
 void SimDial::DropLink(const std::string& peer_key) {
