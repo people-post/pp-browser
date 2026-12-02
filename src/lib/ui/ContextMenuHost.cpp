@@ -8,6 +8,7 @@
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
 #include <ui/dom/ElementDocument.h>
+#include <ui/dom/ElementUtilities.h>
 #include <ui/widgets/ElementFormControl.h>
 #include <ui/widgets/ElementFormControlInput.h>
 #include <ui/widgets/ElementFormControlTextArea.h>
@@ -1146,10 +1147,8 @@ void ContextMenuHost::Update() {
   }
   // A finger press whose release never came (the engine dropped the touch): it is no tap any more.
   if (tap_down_ && NowSeconds() - tap_down_->at >= kTapMaxS) {
-    if (tap_down_->second) {
-      last_tap_.reset();
-      IgnoreTap("second touch held too long (long press)");
-    }
+    last_tap_.reset();
+    IgnoreTap(tap_down_->second ? "second touch held too long (long press)" : "first touch held too long (long press)");
     tap_down_.reset();
   }
   if (pending_double_click_) {
@@ -1157,7 +1156,11 @@ void ContextMenuHost::Update() {
   }
 }
 
-bool ContextMenuHost::DoubleClickOpensMenu(ui::Element* editor) const {
+namespace {
+
+/// The part of DoubleClickOpensMenu that a moment does not change: an empty text field (a textarea or a text input,
+/// not a password). disabled / readonly / :composing can flip from one frame to the next.
+bool IsEmptyTextField(ui::Element* editor) {
   if (!editor || FindTextEditor(editor) != editor) {
     return false;
   }
@@ -1169,12 +1172,16 @@ bool ContextMenuHost::DoubleClickOpensMenu(ui::Element* editor) const {
       return false;
     }
   }
-  if (editor->HasAttribute("disabled") || editor->HasAttribute("readonly") || editor->IsPseudoClassSet("composing")) {
-    return false;
-  }
   // The element's own value: a bound model value lags behind what was typed (and behind IME text).
   auto* control = ui_dynamic_cast<ui::ElementFormControl*>(editor);
   return control && control->GetValue().empty();
+}
+
+} // namespace
+
+bool ContextMenuHost::DoubleClickOpensMenu(ui::Element* editor) const {
+  return IsEmptyTextField(editor) && !editor->HasAttribute("disabled") && !editor->HasAttribute("readonly") &&
+         !editor->IsPseudoClassSet("composing");
 }
 
 void ContextMenuHost::OnDoubleClick(ui::Event& event) {
@@ -1227,8 +1234,10 @@ void ContextMenuHost::DoubleClickGestureListener::ProcessEvent(ui::Event& event)
 }
 
 void ContextMenuHost::IgnoreTap(const char* reason) {
+  // A half pair is everyday (one field then another, a slow second tap): DEBUG. INFO is for a complete double tap or
+  // double click that did or did not open (OpenPendingDoubleClick).
   double_click_trace_.last_drop = reason;
-  MenuLog().info << "dblclick tap ignored: " << reason;
+  MenuLog().debug << "dblclick tap ignored: " << reason;
 }
 
 void ContextMenuHost::OnTapDown(ui::Event& event) {
@@ -1265,12 +1274,8 @@ void ContextMenuHost::OnTapDown(ui::Event& event) {
   if (!editor) {
     return;
   }
-  // A first tap counts only on a field that may open the menu now (an empty one): a tap on a field with text is
-  // every ordinary tap, and arms nothing.
-  if (!DoubleClickOpensMenu(editor)) {
-    MenuLog().debug << "tap on " << Describe(editor) << " arms no double tap (field not eligible)";
-    return;
-  }
+  // Any press on a field is followed, whatever its state: whether a double tap may open is decided when the menu would
+  // open (and a field with text asks for nothing at the second release).
   tap_down_ = TapDown{editor->GetObserverPtr(), now, at, /*second=*/false};
 }
 
@@ -1320,6 +1325,12 @@ void ContextMenuHost::OnTapRelease(ui::Event& event) {
   if (pending_double_click_) {
     return; // the taps were close enough for the engine's own dblclick: that request stands, one menu
   }
+  if (!IsEmptyTextField(editor)) {
+    // A field with text (the engine selects a word), a password or a non-text input: nothing to ask for. Only a state
+    // that can flip (disabled, readonly, :composing) waits for the open-time check.
+    IgnoreTap("double tap on a field that is not an empty text field");
+    return;
+  }
   PendingDoubleClick pending;
   pending.editor = editor->GetObserverPtr();
   pending.position = at;
@@ -1358,8 +1369,8 @@ void ContextMenuHost::OpenPendingDoubleClick() {
     drop = "another menu is up";
   } else if (context_->GetFocusElement() != editor) {
     drop = "focus moved off the field";
-  } else if (!HitTestReachesField(editor, request)) {
-    drop = "field covered by another layer";
+  } else if (const char* hit_drop = FieldHitTestDrop(editor, request)) {
+    drop = hit_drop;
   }
   if (drop) {
     double_click_trace_.last_drop = drop;
@@ -1382,16 +1393,34 @@ void ContextMenuHost::OpenPendingDoubleClick() {
                  << " field=" << Describe(editor) << " open=" << IsOpen();
 }
 
-bool ContextMenuHost::HitTestReachesField(ui::Element* editor, const PendingDoubleClick& request) const {
+const char* ContextMenuHost::FieldHitTestDrop(ui::Element* editor, const PendingDoubleClick& request) const {
   ui::Vector2f point(static_cast<float>(request.position.x), static_cast<float>(request.position.y));
   if (request.touch) {
     // Not the tap's point: the field may still be sliding up with the keyboard, and the touch menu (a row by the field,
-    // or the sheet) does not need the point. The field's own centre, where it is now.
-    const ui::Vector2f offset = editor->GetAbsoluteOffset(ui::BoxArea::Border);
-    const ui::Vector2f size = editor->GetBox().GetSize(ui::BoxArea::Border);
-    point = {offset.x + size.x * 0.5f, offset.y + size.y * 0.5f};
+    // or the sheet) does not need the point. The centre of the part of the field one can see now: a tall field may run
+    // off the window, under the keyboard or out of a scrolled box.
+    ui::Rectanglef visible = ui::Rectanglef::FromPositionSize(editor->GetAbsoluteOffset(ui::BoxArea::Border),
+                                                              editor->GetBox().GetSize(ui::BoxArea::Border));
+    const ui::Vector2i dims = context_->GetDimensions();
+    const float keyboard_top =
+        static_cast<float>(dims.y) - static_cast<float>(bottom_inset_dp_) * context_->GetDensityIndependentPixelRatio();
+    const auto clip_to = [&visible](const ui::Rectanglef area) {
+      visible = ui::Rectanglef::FromCorners(
+          {std::max(visible.Left(), area.Left()), std::max(visible.Top(), area.Top())},
+          {std::min(visible.Right(), area.Right()), std::min(visible.Bottom(), area.Bottom())});
+    };
+    clip_to(ui::Rectanglef::FromCorners({0.f, 0.f}, {static_cast<float>(dims.x), keyboard_top}));
+    ui::Rectanglei clip;
+    if (ui::ElementUtilities::GetClippingRegion(editor, clip) && clip.Valid()) {
+      clip_to(ui::Rectanglef::FromCorners({static_cast<float>(clip.Left()), static_cast<float>(clip.Top())},
+                                          {static_cast<float>(clip.Right()), static_cast<float>(clip.Bottom())}));
+    }
+    if (visible.Width() <= 0.f || visible.Height() <= 0.f) {
+      return "field not visible";
+    }
+    point = visible.Center();
   }
-  return FindTextEditor(context_->GetElementAtPoint(point)) == editor;
+  return FindTextEditor(context_->GetElementAtPoint(point)) == editor ? nullptr : "field covered by another layer";
 }
 
 bool ContextMenuHost::HandleDismiss() {
