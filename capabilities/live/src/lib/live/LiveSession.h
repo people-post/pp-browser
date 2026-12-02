@@ -9,8 +9,9 @@ namespace pbr {
 /**
  * A live session's roles (projects/capability-repos CR029 move 4): what one participant's seat does with the
  * session's media. A group call is everyone publishing and subscribing, a broadcast one publisher and many
- * subscribers. One vocabulary, each product's workflow on top (media-client-layers L001, L002): no session class,
- * no base class.
+ * subscribers. One vocabulary, each product's workflow on top (media-client-layers L001, L002), no base class. The
+ * session class comes with projects/live-sessions LS001 (feature/live/LiveSession, by composition); this file becomes
+ * lib/live/LiveRole.h then (LS003).
  */
 enum class LiveRole : uint8_t {
   Publisher,              // sends the session's media, receives none of it (a broadcaster)

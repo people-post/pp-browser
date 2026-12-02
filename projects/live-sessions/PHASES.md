@@ -9,11 +9,11 @@ rough (lines moved or written), estimated 2026-11-30.
 
 Fixes in today's code, before and independent of this design.
 
-- [ ] A guest reattach seals with the session's current ring: the engine's send function reads the channel's live
+- [x] A guest reattach seals with the session's current ring: the engine's send function reads the channel's live
       ring, not the one its first attach captured (`CallHopMediaChannel::MakeSendFn`, `CallHopPath::StartGuestReattach`).
-- [ ] The hop sender no longer races the relay's teardown: the send path reaches the relay client through a handle
+- [x] The hop sender no longer races the relay's teardown: the send path reaches the relay client through a handle
       the owner closes before `SetMediaRelayDeps` replaces it, not through a reference to `CallHopService::relay_deps_`.
-- [ ] Cleartext branches fail closed: no key → the frame is dropped and counted, both directions (B003, V004).
+- [x] Cleartext branches fail closed: no key → the frame is dropped and counted, both directions (B003, V004).
 
 **Pinned:** `call_hop_media_channel_test`: a reattach then a rotation seals under the new epoch; a send after the
 relay deps change is a counted drop; no key, no frame in or out. **Risk:** low; a dropped frame where cleartext went
@@ -21,8 +21,8 @@ before shows as silence, which is the right failure. **Size:** S (≈150 lines w
 
 ## S1 — This design accepted
 
-- [ ] Hongwei reviews DESIGN and DECISIONS; open questions answered or defaults taken.
-- [ ] LS001–LS006 accepted (or amended); the Status lines in [DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)
+- [x] Hongwei reviews DESIGN and DECISIONS; open questions answered or defaults taken.
+- [x] LS001–LS006 accepted (or amended); the Status lines in [DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)
       change in the same PR; capability-repos' P5 follow-up points here.
 
 **Pinned:** nothing in code. **Risk:** the design misses a path behaviour — S2's traces are where it shows.

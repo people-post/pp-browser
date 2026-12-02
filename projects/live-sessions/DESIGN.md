@@ -1,7 +1,7 @@
 # Live sessions — design
 
-**Status:** proposed 2026-11-30, awaiting Hongwei's review. Decisions: [DECISIONS.md](DECISIONS.md) (LS001–LS006);
-steps: [PHASES.md](PHASES.md). Measured on `docs/live-sessions-design` (stacked on #889, CR029 move 4d).
+**Status:** proposed 2026-11-30; accepted by Hongwei 2026-12-01 (LS001–LS006 as written, the open questions on their
+defaults). Decisions: [DECISIONS.md](DECISIONS.md) (LS001–LS006); steps: [PHASES.md](PHASES.md). Measured on `docs/live-sessions-design` (stacked on #889, CR029 move 4d).
 
 ## Goal
 
@@ -305,7 +305,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 
 ## Status lines that change on acceptance
 
-Not edited yet; on acceptance (S1), in the same PR:
+Changed on acceptance (S1), in the same PR, each with a link to the LS entry:
 
 - media-client-layers [L001](../media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path):
   "amended by LS001: the shared part is a stateful engine by composition; still no base class".
@@ -323,14 +323,22 @@ Not edited yet; on acceptance (S1), in the same PR:
 
 ## Open questions (Hongwei), with the default taken if none
 
-1. **Who mints and sends keys.** Default: the product (calls rotates on leave and sends `call_media_key`, V003 /
-   V068; broadcast keeps one key per show in its tickets, B004). Live holds the ring and V068's hold. Alternative:
-   rotation in live with the wrap and send behind `ILiveSignals` — more shared, but it pulls calls' key store in.
-2. **The name `LiveSession`.** `lib/live/LiveSession.h` already holds `LiveRole` and the seat request. Default: that
-   file becomes `lib/live/LiveRole.h` in S3, and `feature/live/LiveSession` is the session.
-3. **Rename directories with the identifiers (LS003)?** Default: one mechanical PR at the end of S5 renames files,
-   types and the `common/media/`, `domain/call_media/` paths together; wire strings and `call.*` text keys stay.
-4. **A call and a broadcast at once.** Default: still refused (L013, one relay client session per host);
-   per-holder client sessions stay a pp-cpp-mesh Later item. The engine does not block it.
-5. **Liveness for broadcast.** Default: none added; Tree keeps today's behaviour (a viewer watches its seat, not each
-   viewer). Turning on publisher liveness for viewers is a product change for later.
+All five settled: the default (Hongwei, 2026-12-01). Each is recorded under the decision it belongs to in
+[DECISIONS.md](DECISIONS.md) (1 and 5 under LS001, 2 and 3 under LS003, 4 under LS006).
+
+1. **Who mints and sends keys.** Settled: the default (Hongwei, 2026-12-01). Default: the product (calls rotates on
+   leave and sends `call_media_key`, V003 / V068; broadcast keeps one key per show in its tickets, B004). Live holds
+   the ring and V068's hold. Alternative: rotation in live with the wrap and send behind `ILiveSignals` — more shared,
+   but it pulls calls' key store in.
+2. **The name `LiveSession`.** Settled: the default (Hongwei, 2026-12-01). `lib/live/LiveSession.h` already holds
+   `LiveRole` and the seat request. Default: that file becomes `lib/live/LiveRole.h` in S3, and
+   `feature/live/LiveSession` is the session.
+3. **Rename directories with the identifiers (LS003)?** Settled: the default (Hongwei, 2026-12-01). Default: one
+   mechanical PR at the end of S5 renames files, types and the `common/media/`, `domain/call_media/` paths together;
+   wire strings and `call.*` text keys stay.
+4. **A call and a broadcast at once.** Settled: the default (Hongwei, 2026-12-01). Default: still refused (L013, one
+   relay client session per host); per-holder client sessions stay a pp-cpp-mesh Later item. The engine does not
+   block it.
+5. **Liveness for broadcast.** Settled: the default (Hongwei, 2026-12-01). Default: none added; Tree keeps today's
+   behaviour (a viewer watches its seat, not each viewer). Turning on publisher liveness for viewers is a product
+   change for later.

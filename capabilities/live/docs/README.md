@@ -7,7 +7,10 @@ vocabulary and seat — the session id, the publisher and subscriber roles, the 
 — with each product's workflow on top, not a class hierarchy
 ([media-client-layers L001](../../../projects/media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path),
 [L002](../../../projects/media-client-layers/DECISIONS.md#l002--shared-layers-must-be-feature-neutral): mechanism
-only). A group call is everyone publishing, a broadcast one publisher and many viewers.
+only). A group call is everyone publishing, a broadcast one publisher and many viewers. Since 2026-12-01
+([live-sessions LS001](../../../projects/live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product))
+the shared part grows into one stateful engine that calls and broadcast compose — still no base class, policy per
+product.
 
 Step 4a brought the media session's shared parts from calls. Its common layer (`common/media`, `pp_live_common`): the
 leg's health and its terms (`CallMediaHealth`, from media's engine health), the direct leg's protocol id
@@ -35,9 +38,11 @@ and `call.error.*` keys are as they were); and a hop attach's epoch key ring (`S
 `feature/calls`). None of it knew calls' vocabulary; calls' paths (`CallDirectPath`, `CallHopPath`) and device run it,
 the app's call presenter and call page its words.
 
-The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as they were: they match the wire's
-names and keep every include path but `lib/live/`'s. Its tests pin the values it puts on the wire byte for byte (the
-stream ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
+The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as they were for move 4: they match the
+wire's names and keep every include path but `lib/live/`'s. [live-sessions LS003](../../../projects/live-sessions/DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged)
+(2026-12-01) amends that: the types, functions, files and those paths take neutral names in one mechanical PR at the
+end of its S5, and the wire does not change. Its tests pin the values it puts on the wire byte for byte (the stream
+ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
 
 Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveSession`). The roles
 (`LiveRole`): a **publisher** sends the session's media and receives none of it (a broadcaster), a **subscriber**
@@ -55,8 +60,8 @@ planning's quote probes ask only a quote.
 
 Move 4 is done: no step changed the wire or stored data. Calls' hop and direct data paths (`CallHopPath`,
 `CallDirectPath`) stay calls' until their split, a follow-up with its own design (PHASES § P5):
-[live-sessions](../../../projects/live-sessions/README.md) proposes one live-session engine here, which calls and
-broadcast compose (awaiting Hongwei's review).
+[live-sessions](../../../projects/live-sessions/README.md) builds one live-session engine here, which calls and
+broadcast compose (accepted 2026-12-01, LS001–LS006; in progress).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
@@ -74,7 +79,7 @@ Above it: calls and broadcast.
 - Architecture: [CALLS](../../../docs/architecture/CALLS.md) (the legs, the hop's relay stream and seat), [MESH](../../../docs/architecture/MESH.md) (call media: a client of the mesh), [THREADING](../../../docs/architecture/THREADING.md) (the io lane, the leg's timers)
 - Contracts: [AMP-CHANNEL § Call-media bundle](../../../docs/contracts/AMP-CHANNEL.md#call-media-bundle) (the leg's channels: path migration, failover, `bye`)
 - Contracts: [MEDIA_CHANNELS](../../../docs/contracts/MEDIA_CHANNELS.md), [WIRE_SCHEMAS](../../../docs/contracts/WIRE_SCHEMAS.md) (§ Media frames), [MESSAGE_ENCRYPTION](../../../docs/contracts/MESSAGE_ENCRYPTION.md) (`MediaKeyWrap`)
-- Projects: [live-sessions](../../../projects/live-sessions/) (the engine, proposed), [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
+- Projects: [live-sessions](../../../projects/live-sessions/) (the engine, accepted 2026-12-01), [media-client-layers](../../../projects/media-client-layers/), [p2p-av-calls](../../../projects/p2p-av-calls/), [peer-scoped-broadcast](../../../projects/peer-scoped-broadcast/)
 - Decisions: [CR003](../../../projects/capability-repos/DECISIONS.md#cr003--calls-and-broadcast-are-one-repo-realtime), [CR029](../../../projects/capability-repos/DECISIONS.md#cr029--two-axes-audience-layers-and-planes-below-thin-products) (move 4, as agreed)
 
 This folder holds the capability's own docs and leaves with its code when the capability leaves pp-browser ([CR025](../../../projects/capability-repos/DECISIONS.md#cr025--documentation-lives-with-what-it-describes-pp-specs-public-holds-shared-contracts-vectors-and-cross-repo-programs), [CR005](../../../projects/capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)). The contracts and projects above stay where they are until then; shared ones go to pp-specs after release 1.

@@ -1,6 +1,6 @@
 # Capability repos — current state
 
-**Updated:** 2026-11-30  
+**Updated:** 2026-12-01  
 **Phase:** P0–P3 done; P4 (layered repos, CR027): pp-cpp-core and the pp-node repo created 2026-11-28; P5 (layers,
 CR029): moves 1 to 5 done (3e on `refactor/conversation-sessions`; move 4, 4a to 4d, on `refactor/live-sessions`);
 move 6 waits until posts need announcements
@@ -42,8 +42,8 @@ PHASES and in git.
    `ToMediaRelayAttachRequest`, in `domain/call_media`): calls' group attach, the broadcaster's and the viewer's build
    their requests with it, field for field as before (pinned by their workflow tests). **Move 4 is done.**
    Follow-ups (PHASES § P5): the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about
-   8000 lines, behind new ports) with its own design — [live-sessions](../live-sessions/README.md) (proposed
-   2026-11-30, awaiting Hongwei's review).
+   8000 lines, behind new ports) with its own design — [live-sessions](../live-sessions/README.md) (accepted
+   2026-12-01, in progress: S0's fixes and S1 done, S2 the simulator and the pins next).
 5. **Next in CR029: move 6, the `publication` capability** (the author feed, announcements scoped to the account,
    audience replies; posts and broadcast on it) — when posts need announcements, not before.
 6. **pp-node's first release** (`v10.1.0-rc.1` on `release/10.1`) waits on its release settings (its repository

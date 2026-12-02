@@ -1,7 +1,8 @@
 # Live sessions — decisions
 
-Prefix **LS**. All proposed 2026-11-30, awaiting Hongwei. On acceptance, the Status lines of the decisions they
-supersede or amend change in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
+Prefix **LS**. All proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01, with DESIGN's five open
+questions on their defaults (each under the decision it belongs to, "Settled with it"). The Status lines of the
+decisions they supersede or amend changed in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
 Context for all of them: Hongwei's direction of 2026-11-30 — think beyond earlier decisions that were shaped by caution
 about weaker agents (L001, L009, V057 6's split limit, "keep `Call*` names"), driven by code quality and a likely second
 app needing the same base capabilities; keep single writer per state, no cleartext media, broadcast is not a big group
@@ -12,7 +13,7 @@ call, and no higher-layer vocabulary in ports as real principles.
 ## LS001 — One live-session engine in `live`, by composition; policy stays per product
 
 **Date:** 2026-11-30  
-**Status:** proposed, awaiting Hongwei. Supersedes [L009](../media-client-layers/DECISIONS.md#l009--relay-attach-is-a-stateless-capability-recovery-stays-with-each-feature)
+**Status:** Accepted (Hongwei, 2026-12-01). Supersedes [L009](../media-client-layers/DECISIONS.md#l009--relay-attach-is-a-stateless-capability-recovery-stays-with-each-feature)
 as to the recovery *mechanism* ("loss recovery … stay in the feature"); amends
 [L001](../media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path)
 ("shares only feature-neutral lower layers") and
@@ -41,10 +42,16 @@ rotates on leave (B004).
 broadcast's copies and the bug class in two places; a base class per product (rejected by L001 and still rejected:
 policies differ); one live runner thread for both products (LS006).
 
+**Settled with it** (Hongwei, 2026-12-01: [DESIGN § Open questions](DESIGN.md#open-questions-hongwei-with-the-default-taken-if-none) 1 and 5 take their
+defaults): the products mint and send keys (calls rotates on leave and sends `call_media_key`, V003 / V068; broadcast
+keeps one key per show in its tickets, B004); live holds the ring and V068's hold. No liveness is added for broadcast:
+a Tree session keeps today's behaviour (a viewer watches its seat), and publisher liveness for viewers is a later
+product change.
+
 ## LS002 — The single writer moves with the state
 
 **Date:** 2026-11-30  
-**Status:** proposed, awaiting Hongwei. Supersedes the split limit of
+**Status:** Accepted (Hongwei, 2026-12-01). Supersedes the split limit of
 [V057](../p2p-av-calls/DECISIONS.md#v057--the-calls-media-is-the-paths-only-way-to-the-engine-parts-report-events) 6
 ("its hop media data plane … may become its own object" — only that part); keeps V057 1–5,
 [V055](../p2p-av-calls/DECISIONS.md#v055--call-model-first-one-owner-per-fact-calls-down--events-up-one-media-call-per-device) 1–2
@@ -72,7 +79,7 @@ state as well as an unlocked one does.
 ## LS003 — Neutral names in live; wire names unchanged
 
 **Date:** 2026-11-30  
-**Status:** proposed, awaiting Hongwei. Amends CR029 "Move 4, as agreed" ("the `Call*` names stay (they match the
+**Status:** Accepted (Hongwei, 2026-12-01). Amends CR029 "Move 4, as agreed" ("the `Call*` names stay (they match the
 wire's)") and the same line in `capabilities/live/docs/README.md`; applies
 [L002](../media-client-layers/DECISIONS.md#l002--shared-layers-must-be-feature-neutral)'s litmus and
 [V048](../p2p-av-calls/DECISIONS.md#v048--composition-vocabulary-no-upward-concepts) to live's own code.
@@ -91,10 +98,15 @@ in (e.g. the frame context), so live never spells them. The renames come last (S
 **Alternatives:** Keep `Call*` until a second app arrives (the rename then crosses a repo boundary: a release and a
 pin); rename the wire too (needs the release-compatibility rule, S7).
 
+**Settled with it** (Hongwei, 2026-12-01: [DESIGN § Open questions](DESIGN.md#open-questions-hongwei-with-the-default-taken-if-none) 2 and 3 take their
+defaults): `lib/live/LiveSession.h` (the roles and the seat request) becomes `lib/live/LiveRole.h` in S3, and
+`feature/live/LiveSession` is the session. The renames are one mechanical PR at the end of S5 — files, types and the
+`common/media/`, `domain/call_media/` paths together; the wire strings and the `call.*` text keys stay.
+
 ## LS004 — The simulator and the pins before any path code moves
 
 **Date:** 2026-11-30  
-**Status:** proposed, awaiting Hongwei.
+**Status:** Accepted (Hongwei, 2026-12-01).
 
 **Context:** The paths' behaviour is pinned by unit tests of the pure logic, the compose tests and the lab. The lab is
 not available until Leo's pp-lab runner is back; the compose tests drive a happy path with a fake hop. What happens
@@ -115,7 +127,7 @@ a sim with real threads and sleeps (flaky by TEST_STRATEGY's rules).
 ## LS005 — `live` is repo-ready: no app-only dependency
 
 **Date:** 2026-11-30  
-**Status:** proposed, awaiting Hongwei. Applies [CR027](../capability-repos/DECISIONS.md#cr027--layered-repos-each-born-on-demand-instead-of-one-capabilities-repo)
+**Status:** Accepted (Hongwei, 2026-12-01). Applies [CR027](../capability-repos/DECISIONS.md#cr027--layered-repos-each-born-on-demand-instead-of-one-capabilities-repo)
 and the [CR028](../capability-repos/DECISIONS.md#cr028--pp-node-becomes-repo-ready-in-place) pattern to live; the
 move itself still waits for a second app ([CR005](../capability-repos/DECISIONS.md#cr005--move-a-capability-only-when-a-second-app-needs-it)).
 
@@ -137,7 +149,7 @@ move live to its own repo now (CR005: not before a second app needs it).
 ## LS006 — Live's parts are passive; the products' runners run them
 
 **Date:** 2026-11-30  
-**Status:** proposed, awaiting Hongwei. Follows [THREADING § Owner runners](../../docs/architecture/THREADING.md#owner-runners)
+**Status:** Accepted (Hongwei, 2026-12-01). Follows [THREADING § Owner runners](../../docs/architecture/THREADING.md#owner-runners)
 and [L015](../media-client-layers/DECISIONS.md#l015--a-neutral-meshmediaplane-in-libmesh-owned-by-the-product-hub-lent-to-calls-and-broadcast)'s
 owner-and-lend shape.
 
@@ -155,3 +167,9 @@ queue hop between a product and its session.
 
 **Alternatives:** A `LiveHub` runner on the same owner (every product command becomes an event across runners, and
 the hand-offs lose their ordering); `LiveDevice` owned by calls (broadcast would depend on calls, against CR029).
+
+**Settled with it** (Hongwei, 2026-12-01: [DESIGN § Open questions](DESIGN.md#open-questions-hongwei-with-the-default-taken-if-none) 4 takes its default):
+a call and a broadcast at once stay refused
+([L013](../media-client-layers/DECISIONS.md#l013--viewer-shape-ticket-from-the-publisher-client-side-ladder-direct-attach-to-hops-without-admission):
+one relay client session per mesh host; per-holder client sessions stay a pp-cpp-mesh Later item). `LiveDevice`
+arbitrates it as today; the engine itself does not block it.

@@ -885,3 +885,8 @@ helper. The paths `common/media/` and `domain/call_media/` keep their names unde
 and the `Call*` names stay (they match the wire's). Broadcast's allowed edges drop the conversation and pricing (it
 used neither). No wire or stored-data change. The split of calls' hop and direct data paths (`CallHopPath`,
 `CallDirectPath`: about 8000 lines, behind new ports) is not part of move 4: a follow-up with its own design.
+
+**Note (2026-12-01), under move 4:** "the `Call*` names stay" is amended by [live-sessions LS003](../live-sessions/DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged): live's types, functions and
+files take neutral names (one mechanical PR at the end of its S5); the wire's names stay byte for byte. Move 4's
+"one live-session type with roles" is refined by [LS001](../live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product) (one engine by composition; still not a class
+hierarchy).
