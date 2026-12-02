@@ -49,6 +49,8 @@ class Element;
 
 namespace pbr {
 
+class ElementCallVideoTile;
+
 enum class DismissStyle { Instant, Animated };
 
 enum class DismissTarget {
@@ -255,6 +257,8 @@ public:
    * and not collapsed.
    */
   bool CallPictureOnScreen() const;
+  /** The spotlit / 1:1 picture's fill <-> fit toggle (its corner button, the desktop's double click). */
+  void CallSpotlightFit();
   /**
    * The people-tiles of the call's picture that can be seen right now (their stream ids): not those scrolled out of the
    * grid or the strip, not those with no size yet. Nullopt: not known to be a picture of tiles (the phone, no picture
@@ -387,6 +391,8 @@ public:
   friend struct ShellHostRingCardAccess; // tests drive the incoming-call card's tap guard clock
 
 private:
+  /** The picture's peer tile the fill / fit toggle is about (the spotlit card's, or the 1:1 peer's; null: none). */
+  ElementCallVideoTile* SpotlitVideoTile();
   // Data-model events with more to them than one call.
   void DismissBanner();
   void DialogOk();

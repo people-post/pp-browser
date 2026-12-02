@@ -73,6 +73,8 @@ struct CallActionsPorts {
   std::function<void(const std::string&)> spotlight_participant;
   std::function<void()> spotlight_grid;
   std::function<void()> spotlight_toggle_fill;
+  /** Desktop: the first fill / fit choice while the frame's shape decides ("auto"): cover (true) or whole (false). */
+  std::function<void(bool fill)> spotlight_choose_fill;
   std::function<void()> restore_chrome_from_minimized;
   /** #166: the minimised chip was dropped (side 1 left / 2 right, height 0..1000 in its band; CallChipDock). */
   std::function<void(int side, int y_permille, bool tucked)> set_minimized_place;

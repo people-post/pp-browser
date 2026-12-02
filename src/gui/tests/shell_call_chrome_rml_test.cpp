@@ -198,7 +198,9 @@ TEST(ShellCallChromeRmlTest, ThePhoneRingPageMarkupIsUnchangedByteForByte) {
 
 // The phone's call page and chip, byte for byte as they were before the desktop's card and picture (step C): a 1:1 voice
 // page, a group page, a video page and the chip (FNV-1a of the markup; the values were taken from the code before step C,
-// which was also compared with today's over 1728 phone states).
+// which was also compared with today's over 1728 phone states). Changed on purpose once since: the voice and the 1:1
+// video pages put the connection pill on the timer's row (device screenshot 2026-12-02); the group page and the chip
+// kept theirs.
 TEST(ShellCallChromeRmlTest, ThePhoneCallPageAndChipMarkupAreUnchangedByteForByte) {
   ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
   LocalizationService::Instance().SetPreferredLanguage("en");
@@ -216,12 +218,12 @@ TEST(ShellCallChromeRmlTest, ThePhoneCallPageAndChipMarkupAreUnchangedByteForByt
   chip.call_in_progress.mode = CallChromeMode::Minimized;
   const std::string markups[] = {CallInProgressRml(voice), CallInProgressRml(group), CallInProgressRml(video),
                                  CallInProgressRml(chip)};
-  EXPECT_EQ(markups[0].size(), 5711u);
-  EXPECT_EQ(Fnv(markups[0]), 16139673042560404581ull);
+  EXPECT_EQ(markups[0].size(), 5774u);
+  EXPECT_EQ(Fnv(markups[0]), 9664397111521300503ull);
   EXPECT_EQ(markups[1].size(), 8034u);
   EXPECT_EQ(Fnv(markups[1]), 7052968182347411335ull);
-  EXPECT_EQ(markups[2].size(), 6276u);
-  EXPECT_EQ(Fnv(markups[2]), 11897293352538916516ull);
+  EXPECT_EQ(markups[2].size(), 6314u);
+  EXPECT_EQ(Fnv(markups[2]), 2721847762877905593ull);
   EXPECT_EQ(markups[3].size(), 2059u);
   EXPECT_EQ(Fnv(markups[3]), 17107853565059271447ull);
 }
@@ -672,10 +674,12 @@ TEST(ShellCallChromeRmlTest, ThePictureHeightIsTwoThirdsUntilTheReserveIsReached
   EXPECT_EQ(CallPictureHeightDp(100), 0);
 }
 
-// Desktop, 1:1 video: their camera is the big picture, cropped or whole (spotlight_fill); a double tap toggles it (V069),
-// and nothing returns to a grid.
+// Desktop, 1:1 video: their camera is the big picture, cropped or whole as the frame's shape decides ("auto") until a
+// double tap chooses (spotlight_fill, V069), and nothing returns to a grid.
 TEST(ShellCallChromeRmlTest, TheOneToOnePictureKeepsItsDoubleTap) {
   ShellState state = WideCall(true);
+  EXPECT_TRUE(Has(CallLiveSlotRml(state, true), "tile=\"remote\" fit=\"auto\"")) << "no choice yet";
+  state.call_in_progress.spotlight_fit_auto = false;
   state.call_in_progress.spotlight_fill = true;
   const std::string rml = CallLiveSlotRml(state, true);
   const size_t tile = rml.find("id=\"call-remote-tile\"");
@@ -716,6 +720,7 @@ TEST(ShellCallChromeRmlTest, DesktopGroupGridCardsHaveTheSpeakingHighlight) {
 TEST(ShellCallChromeRmlTest, DesktopGroupSpotlitCardTapsBackToTheGridAndFitIsACornerButton) {
   ShellState state = DesktopGroupCall();
   state.call_in_progress.spotlight_stream = "22";
+  state.call_in_progress.spotlight_fit_auto = false; // the corner button chose
   state.call_in_progress.spotlight_fill = true;
   const std::string rml = CallLiveSlotRml(state, true);
   EXPECT_FALSE(Has(rml, "data-event-dblclick"));

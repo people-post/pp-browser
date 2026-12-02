@@ -492,6 +492,7 @@ CallChromeLayer CaptureCallChrome(const CallRingState& ring, const CallInProgres
       .in_call_mode = in_call.mode,
       .in_call_spotlight = in_call.spotlight_stream.c_str(),
       .in_call_spotlight_fill = in_call.spotlight_fill,
+      .in_call_spotlight_fit_auto = in_call.spotlight_fit_auto,
       .in_call_minimized_side = in_call.minimized_side,
       .in_call_minimized_y_permille = in_call.minimized_y_permille,
       .in_call_minimized_tucked = in_call.minimized_tucked,
@@ -996,6 +997,7 @@ void CallController::ApplySpotlightToState(CallInProgressState& in_call) {
   }
   in_call.spotlight_stream = spotlit.c_str();
   in_call.spotlight_fill = spotlight_fill_;
+  in_call.spotlight_fit_auto = spotlight_fit_auto_;
   for (CallRosterParticipantState& row : in_call.roster) {
     row.speaking =
         std::binary_search(speaking_shown_.begin(), speaking_shown_.end(), std::string(row.stream_id.c_str()));
@@ -1017,6 +1019,7 @@ void CallController::SpotlightParticipant(const std::string& stream_id) {
   spotlight_choice_.stream = stream_id;
   spotlight_choice_.grid = false;
   spotlight_fill_ = true;
+  spotlight_fit_auto_ = true;
   ResyncSpotlight();
 }
 
@@ -1035,6 +1038,17 @@ void CallController::ToggleSpotlightFill() {
     return;
   }
   spotlight_fill_ = !spotlight_fill_;
+  spotlight_fit_auto_ = false;
+  ResyncSpotlight();
+}
+
+void CallController::ChooseSpotlightFill(const bool fill) {
+  if (!AppRuntime::CurrentlyOnUI()) {
+    AppRuntime::PostUI([this, fill]() { ChooseSpotlightFill(fill); });
+    return;
+  }
+  spotlight_fill_ = fill;
+  spotlight_fit_auto_ = false;
   ResyncSpotlight();
 }
 
@@ -1700,6 +1714,7 @@ void CallController::ResetChromeForCall(const std::string& call_id, const bool f
   chrome_mode_call_id_ = call_id;
   spotlight_choice_ = {};
   spotlight_fill_ = true;
+  spotlight_fit_auto_ = true;
   active_speaker_.Reset();
   speaking_shown_.clear();
   speaking_shown_ms_ = 0;

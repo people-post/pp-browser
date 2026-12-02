@@ -144,6 +144,8 @@ public:
   void SpotlightParticipant(const std::string& stream_id);
   void SpotlightGrid();
   void ToggleSpotlightFill();
+  /** Desktop: the first fill / fit choice made while each frame's shape decided (the opposite of what it showed). */
+  void ChooseSpotlightFill(bool fill);
   void RestoreChromeFromMinimized();
   /** #166: the minimised chip was dropped: its side (1 left, 2 right) and height in the band (0..1000). */
   void SetMinimizedPlace(int side, int y_permille, bool tucked = false);
@@ -382,6 +384,8 @@ private:
   /** V059: the user's spotlight choice and the spotlit tile's fill, for the shown call (reset per call). */
   CallSpotlightChoice spotlight_choice_;
   bool spotlight_fill_ = true;
+  /** The desktop's peer tiles: no fill / fit chosen yet, each frame's shape decides (reset with spotlight_fill_). */
+  bool spotlight_fit_auto_ = true;
   /** Group calls: who is speaking, for the spotlight when nobody chose (V059). */
   CallActiveSpeaker active_speaker_;
   /** Group calls: the stream_ids whose tile shows the speaking ring (sorted), when that last changed, and when our own

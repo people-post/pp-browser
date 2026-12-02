@@ -1892,6 +1892,7 @@ void Application::WireCalls() {
     };
     call_actions.spotlight_grid = [this]() { call_->SpotlightGrid(); };
     call_actions.spotlight_toggle_fill = [this]() { call_->ToggleSpotlightFill(); };
+    call_actions.spotlight_choose_fill = [this](const bool fill) { call_->ChooseSpotlightFill(fill); };
     call_actions.restore_chrome_from_minimized = [this]() { call_->RestoreChromeFromMinimized(); };
     call_actions.set_minimized_place = [this](int side, int y_permille, bool tucked) {
       call_->SetMinimizedPlace(side, y_permille, tucked);

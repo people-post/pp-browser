@@ -287,5 +287,48 @@ TEST_F(CallVideoTilesTest, DISABLED_EightStreamsOfFullFramesCostOnTheUiTick) {
             static_cast<int64_t>(kTicks) * BenchMedia::kStreams * BenchMedia::kWidth * BenchMedia::kHeight * 4);
 }
 
+// Device screenshot 2026-12-02: an iPhone held upright sent portrait frames; the desktop's wide 1:1 picture covered its
+// box with them and showed only the middle band of the face. The default ("auto") decides from the frame's own shape:
+// a portrait frame, or one that covering would crop by more than kCallVideoAutoMaxCrop, is shown whole; otherwise it
+// covers the box as before. The user's explicit fill / fit still wins.
+TEST(CallVideoFitTest, APortraitFrameInAWideTileIsShownWholeCentredAtTheTilesHeight) {
+  EXPECT_FALSE(CallVideoFitFills(CallVideoFit::Auto, 360, 640, 800.f, 450.f));
+  const CallVideoTileQuad quad = CallVideoTileQuadFor(false, {100.f, 50.f}, {800.f, 450.f}, 360, 640);
+  EXPECT_FLOAT_EQ(quad.size.y, 450.f) << "the tile's height";
+  EXPECT_FLOAT_EQ(quad.size.x, 450.f * 360.f / 640.f);
+  EXPECT_FLOAT_EQ(quad.offset.x, 100.f + (800.f - quad.size.x) / 2.f) << "centred";
+  EXPECT_FLOAT_EQ(quad.offset.y, 50.f);
+  EXPECT_FLOAT_EQ(quad.uv_top_left.x, 0.f) << "the whole frame";
+  EXPECT_FLOAT_EQ(quad.uv_top_left.y, 0.f);
+  EXPECT_FLOAT_EQ(quad.uv_bottom_right.x, 1.f);
+  EXPECT_FLOAT_EQ(quad.uv_bottom_right.y, 1.f);
+}
+
+TEST(CallVideoFitTest, ALandscapeFrameInATileOfAboutItsShapeCoversIt) {
+  EXPECT_TRUE(CallVideoFitFills(CallVideoFit::Auto, 640, 360, 800.f, 470.f)) << "crops about 4%";
+  const CallVideoTileQuad quad = CallVideoTileQuadFor(true, {0.f, 0.f}, {800.f, 470.f}, 640, 360);
+  EXPECT_FLOAT_EQ(quad.size.x, 800.f);
+  EXPECT_FLOAT_EQ(quad.size.y, 470.f);
+  EXPECT_GT(quad.uv_top_left.x, 0.f) << "a little of each side is cropped";
+  EXPECT_FALSE(CallVideoFitFills(CallVideoFit::Auto, 640, 360, 400.f, 400.f)) << "a square tile would crop 44%";
+}
+
+TEST(CallVideoFitTest, TheFramesShapeDecidesFrameByFrameSoARotationSwitchesWithNothingRebuilt) {
+  // The same element, the same attribute (fit="auto"): only the frame's size changes.
+  EXPECT_TRUE(CallVideoFitFills(CallVideoFit::Auto, 640, 360, 800.f, 450.f)) << "held sideways";
+  EXPECT_FALSE(CallVideoFitFills(CallVideoFit::Auto, 360, 640, 800.f, 450.f)) << "turned upright";
+  EXPECT_TRUE(CallVideoFitFills(CallVideoFit::Auto, 640, 360, 800.f, 450.f)) << "and back";
+  EXPECT_FALSE(CallVideoFitFills(CallVideoFit::Auto, 0, 0, 800.f, 450.f)) << "no frame yet: nothing to crop";
+}
+
+TEST(CallVideoFitTest, TheUsersChoiceWinsOverTheFramesShape) {
+  EXPECT_TRUE(CallVideoFitFills(CallVideoFit::Fill, 360, 640, 800.f, 450.f));
+  EXPECT_FALSE(CallVideoFitFills(CallVideoFit::Fit, 640, 360, 800.f, 450.f));
+  EXPECT_EQ(ParseCallVideoFit("auto"), CallVideoFit::Auto);
+  EXPECT_EQ(ParseCallVideoFit("fill"), CallVideoFit::Fill);
+  EXPECT_EQ(ParseCallVideoFit("fit"), CallVideoFit::Fit);
+  EXPECT_EQ(ParseCallVideoFit(""), CallVideoFit::Fit) << "as before: no attribute is the whole frame";
+}
+
 } // namespace
 } // namespace pbr

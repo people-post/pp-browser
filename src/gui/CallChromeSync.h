@@ -75,6 +75,7 @@ struct CallChromeLayer {
   CallChromeMode in_call_mode = CallChromeMode::Expanded;
   std::string in_call_spotlight;
   bool in_call_spotlight_fill = true;
+  bool in_call_spotlight_fit_auto = true;
   int in_call_minimized_side = 0;
   int in_call_minimized_y_permille = 0;
   bool in_call_minimized_tucked = false;

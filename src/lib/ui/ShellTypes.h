@@ -535,6 +535,8 @@ struct CallInProgressState {
   ui::String spotlight_stream;
   /** The spotlit tile covers the area, cropped (else the whole frame, letterboxed). Double-tap toggles. */
   bool spotlight_fill = true;
+  /** The desktop's peer tiles: the user has not chosen fill / fit, so each frame's shape decides (fit="auto"). */
+  bool spotlight_fit_auto = true;
   /** With a spotlight: its row, and everyone else's for the strip (copies of roster rows). */
   std::vector<CallRosterParticipantState> spotlight_rows;
   std::vector<CallRosterParticipantState> strip_rows;

@@ -238,6 +238,8 @@ protected:
     ports.toggle_camera = [this]() { ++cameras_; };
     ports.leave_active = [this]() { ++leaves_; };
     ports.spotlight_grid = [this]() { ++grids_; };
+    ports.spotlight_toggle_fill = [this]() { ++fill_toggles_; };
+    ports.spotlight_choose_fill = [this](const bool fill) { fill_choices_.push_back(fill); };
     ports.spotlight_participant = [this](const std::string& stream) { spots_.push_back(stream); };
     ports.accept_incoming = [this]() { ++accepts_; };
     ports.decline_incoming = [this]() { ++declines_; };
@@ -410,6 +412,8 @@ protected:
   int cameras_ = 0;
   int leaves_ = 0;
   int grids_ = 0;
+  int fill_toggles_ = 0;
+  std::vector<bool> fill_choices_;
   std::vector<std::string> spots_;
   int accepts_ = 0;
   int declines_ = 0;
@@ -978,6 +982,48 @@ TEST_F(CallCardTest, HidingThePictureLeavesTheCardWithShowVideoAndCopiesNothing)
   EXPECT_TRUE(host_.CallPictureOnScreen());
 }
 
+/** The src of the icon inside `key` ("" none). */
+std::string IconOf(ui::Element* key) {
+  if (!key) {
+    return {};
+  }
+  ui::ElementList svgs;
+  key->GetElementsByTagName(svgs, "svg");
+  return svgs.empty() ? std::string{} : svgs[0]->GetAttribute<ui::String>("src", "").c_str();
+}
+
+/** The icon inside `key` is drawn in its own square box, not stretched to its content (a chevron cropped became a "Λ"). */
+bool IconKeepsItsShape(ui::Element* key) {
+  ui::ElementList svgs;
+  key->GetElementsByTagName(svgs, "svg");
+  return !svgs.empty() && !svgs[0]->HasAttribute("crop-to-content");
+}
+
+// Device screenshot 2026-12-02: "Show video" wore the camera key's glyph right next to it, the hide key drew a crude
+// "Λ" and the two fill keys two identical empty squares. Show / Hide are a matching chevron pair; the two fills differ.
+TEST_F(CallCardTest, ShowAndHideVideoAreAChevronPairUnlikeTheCameraAndTheTwoFillsDiffer) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  ui::Element* hide = Id("call-picture-hide");
+  ASSERT_NE(hide, nullptr);
+  EXPECT_EQ(IconOf(hide), "../icons/chevron-up.svg");
+  EXPECT_TRUE(IconKeepsItsShape(hide));
+  const std::string column = IconOf(Id("call-picture-column"));
+  const std::string window = IconOf(Id("call-picture-window"));
+  EXPECT_FALSE(column.empty());
+  EXPECT_NE(column, window) << "fill the column and fill the window are told apart";
+  EXPECT_TRUE(IconKeepsItsShape(Id("call-picture-column")));
+  EXPECT_TRUE(IconKeepsItsShape(Id("call-picture-window")));
+  Click(hide);
+  ui::Element* show = Id("call-live-show-video");
+  ASSERT_NE(show, nullptr);
+  EXPECT_EQ(IconOf(show), "../icons/chevron-down.svg") << "the opposite of Hide video";
+  EXPECT_TRUE(IconKeepsItsShape(show));
+  EXPECT_NE(IconOf(show), IconOf(Id("call-live-camera"))) << "not the camera key's glyph";
+  EXPECT_NE(IconOf(show), "../icons/video.svg");
+  EXPECT_NE(IconOf(show), "../icons/video-off.svg");
+}
+
 // Review fix: the card's "Show video" key depends on whether the open chat is the call's, not only on card-or-picture.
 // The open chat changing under a call update that is not a remount (DirtyOnly) must not leave the key of the other chat.
 TEST_F(CallCardTest, TheShowVideoKeyFollowsTheOpenChatNotOnlyTheSlotsContent) {
@@ -1492,6 +1538,118 @@ TEST_F(CallCardTest, OurVideoPausedByTheNetworkIsSaidOnThePictureAndTheCameraKey
     ui::Element* camera = Id("call-picture-camera");
     ASSERT_NE(camera, nullptr);
     EXPECT_TRUE(camera->IsClassSet("call-live-btn--on")) << "the camera is on";
+    End();
+  }
+}
+
+// --- How a peer's frame sits in its tile (device screenshot 2026-12-02: an upright iPhone, its face cropped) --------
+
+std::string FitOf(ui::Element* tile) {
+  return tile ? tile->GetAttribute<ui::String>("fit", "").c_str() : "?";
+}
+
+// The desktop's peer tiles leave fit vs fill to the frame's shape (fit="auto", CallVideoFitFills) until the user chooses.
+TEST_F(CallCardTest, TheDesktopsPeerTilesLeaveFitOrFillToTheFrameUntilTheUserChooses) {
+  PaneHeight(776.f);
+  CallChromeSnapshot call = Call("t1", /*video=*/true);
+  Apply(call);
+  ui::Element* remote = Id("call-remote-tile");
+  ASSERT_NE(remote, nullptr);
+  EXPECT_EQ(FitOf(remote), "auto");
+  call.in_progress.spotlight_fit_auto = false; // the user's double click chose
+  call.in_progress.spotlight_fill = true;
+  Apply(call);
+  EXPECT_EQ(FitOf(Id("call-remote-tile")), "fill");
+  call.in_progress.spotlight_fill = false;
+  Apply(call);
+  EXPECT_EQ(FitOf(Id("call-remote-tile")), "fit");
+  End();
+
+  Apply(GroupOf(3, 3));
+  ui::ElementList tiles;
+  Id("call-picture-grid-area")->GetElementsByTagName(tiles, "call-video-tile");
+  ASSERT_FALSE(tiles.empty());
+  for (ui::Element* tile : tiles) {
+    EXPECT_EQ(FitOf(tile), "auto") << "the grid's tiles";
+  }
+  End();
+  Apply(GroupOf(3, 3, "11"));
+  ui::ElementList spotlit;
+  document_->GetElementsByClassName(spotlit, "shell-call-peer-card--spotlit");
+  ASSERT_FALSE(spotlit.empty());
+  ui::ElementList spot_tiles;
+  spotlit[0]->GetElementsByTagName(spot_tiles, "call-video-tile");
+  ASSERT_FALSE(spot_tiles.empty());
+  EXPECT_EQ(FitOf(spot_tiles[0]), "auto") << "the spotlit tile";
+}
+
+// While the frame decides, the user's toggle picks the opposite of what the tile shows now (here no frame has come, so
+// the tile shows it whole and the toggle chooses to cover); once chosen, it toggles as before.
+TEST_F(CallCardTest, TheFirstToggleChoosesTheOppositeOfWhatTheFrameShowsThenTogglesAsBefore) {
+  PaneHeight(776.f);
+  CallChromeSnapshot call = Call("t1", /*video=*/true);
+  Apply(call);
+  host_.CallSpotlightFit();
+  ASSERT_EQ(fill_choices_.size(), 1u);
+  EXPECT_TRUE(fill_choices_[0]) << "no frame yet: shown whole, so the choice is to cover";
+  EXPECT_EQ(fill_toggles_, 0);
+  call.in_progress.spotlight_fit_auto = false;
+  Apply(call);
+  host_.CallSpotlightFit();
+  EXPECT_EQ(fill_toggles_, 1) << "an explicit choice toggles";
+  EXPECT_EQ(fill_choices_.size(), 1u);
+}
+
+// The phone's pages are not part of this: a phone tile keeps fill / fit as before.
+TEST_F(CallCardTest, ThePhonesTilesKeepFillOrFitAsBefore) {
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.SelectNavTab(NavTab::Home);
+  host_.SyncLayout();
+  Settle();
+  Apply(GroupOf(3, 3, "11"));
+  ui::ElementList tiles;
+  document_->GetElementsByTagName(tiles, "call-video-tile");
+  ASSERT_FALSE(tiles.empty());
+  for (ui::Element* tile : tiles) {
+    EXPECT_NE(FitOf(tile), "auto");
+  }
+}
+
+// --- The phone's 1:1 video page: the connection pill on the timer's row (device screenshot 2026-12-02) -------------
+
+TEST_F(CallCardTest, OnThePhonesCallPagesTheConnectionPillSitsOnTheTimersRowRightAfterIt) {
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.SelectNavTab(NavTab::Home);
+  host_.SyncLayout();
+  Settle();
+  struct Page {
+    const char* what;
+    CallChromeSnapshot call;
+    const char* timer_class;
+  };
+  CallChromeSnapshot video = Call("t1", true);
+  CallChromeSnapshot voice = Call("t1", false);
+  CallChromeSnapshot group = GroupOf(3, 3);
+  for (CallChromeSnapshot* s : {&video, &voice, &group}) {
+    s->in_progress.signal_shown = true;
+    s->in_progress.signal_bars = 3;
+    s->in_progress.result_text = "";
+  }
+  for (const Page& page : {Page{"1:1 video", video, "call-phone-who-status"}, Page{"voice", voice, "call-phone-status"},
+                           Page{"group", group, "call-phone-sub"}}) {
+    SCOPED_TRACE(page.what);
+    Apply(page.call);
+    ui::Element* timer = First(page.timer_class);
+    ui::Element* pill = First("call-phone-signal");
+    ASSERT_NE(timer, nullptr);
+    ASSERT_NE(pill, nullptr);
+    ASSERT_TRUE(pill->IsVisible(true));
+    const Box t = BoxOf(timer);
+    const Box p = BoxOf(pill);
+    EXPECT_NEAR((p.top + p.bottom) / 2, (t.top + t.bottom) / 2, 2.f) << "vertically centred with the timer";
+    EXPECT_GT(p.left, t.right - 0.5f) << "right after the timer";
     End();
   }
 }

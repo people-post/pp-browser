@@ -7015,6 +7015,15 @@ call-video-tile {
   gap: 8dp;
 }
 
+/* The voice page head: the timer and the connection pill on one row, centred together. */
+.call-phone-sub-row--hero {
+  justify-content: center;
+}
+
+.call-phone-sub-row--hero .call-phone-signal {
+  margin: 0;
+}
+
 .call-phone-sub {
   margin: 0;
   font-size: 15dp;

@@ -761,10 +761,13 @@ std::string CallPhoneRml(const ShellState& state) {
     out << "<div class=\"call-phone-video-body\"><div class=\"call-phone-who\">";
     out << "<p class=\"call-phone-who-name\">{{call_in_progress_phone_title}}</p>";
     AppendHoldPill(out, "call_in_progress_on_hold", " call-hold-pill--who");
+    // The connection pill on the timer's row, right after it (as on the group page).
+    out << "<div class=\"call-phone-sub-row\">";
     AppendStatusLine(out, "call-status-row--sub", "call-phone-who-status",
                      "data-class-call-phone-timer--dim=\"call_in_progress_reconnect_dim\"");
-    AppendResult(out);
     AppendSignalSlot(out, "call-phone-signal--compact");
+    out << "</div>";
+    AppendResult(out);
     AppendHints(out);
     out << "</div>";
     // The small picture: ours, or theirs when swapped; a tap swaps (spotlights the one it shows).
@@ -793,10 +796,12 @@ std::string CallPhoneRml(const ShellState& state) {
                  call.peer_avatar_letter.c_str(), call.peer_avatar_tone, call.peer_unknown);
     out << "<p class=\"call-phone-name\">{{call_in_progress_phone_title}}</p>";
     AppendHoldPill(out, "call_in_progress_on_hold", " call-hold-pill--hero");
+    out << "<div class=\"call-phone-sub-row call-phone-sub-row--hero\">";
     AppendStatusLine(out, "call-status-row--hero", "call-phone-status",
                      "data-class-call-phone-timer--dim=\"call_in_progress_reconnect_dim\"");
-    AppendResult(out);
     AppendSignalSlot(out, "");
+    out << "</div>";
+    AppendResult(out);
     AppendHints(out);
     out << "</div>";
   }
@@ -978,13 +983,16 @@ void AppendLiveAvatar(std::ostringstream& out, const CallInProgressState& call, 
 
 /** One labelled round key of the wide card / picture bar. `id` is written with the bar's prefix. */
 void AppendLiveKey(std::ostringstream& out, const std::string& id, const char* event, const char* on_var,
-                   const std::string& icon_attr, const std::string& label, const char* extra_class = "") {
+                   const std::string& icon_attr, const std::string& label, const char* extra_class = "",
+                   const bool crop_icon = true) {
   out << "<div class=\"call-live-key\"><button id=\"" << id << "\" class=\"call-live-btn " << extra_class
       << "\" type=\"button\" data-event-click=\"" << event << "\"";
   if (on_var) {
     out << " data-class-call-live-btn--on=\"" << on_var << "\"";
   }
-  out << "><svg " << icon_attr << " width=\"22\" height=\"22\" crop-to-content=\"true\"></svg></button>"
+  // An icon whose drawing is not square (a chevron) keeps its own square box: cropped to its content it is stretched.
+  out << "><svg " << icon_attr << " width=\"22\" height=\"22\"" << (crop_icon ? " crop-to-content=\"true\"" : "")
+      << "></svg></button>"
       << "<p class=\"call-live-key-label\">" << label << "</p></div>";
 }
 
@@ -1003,8 +1011,9 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
                     const bool show_video_key) {
   out << "<div class=\"call-live-keys\">";
   if (show_video_key) {
-    AppendLiveKey(out, prefix + "show-video", "call_picture_show()", nullptr, "src=\"../icons/video.svg\"",
-                  Tr("call.card.show_video"));
+    // The opposite of the picture's Hide video (chevron-up), never the camera key's glyph next to it.
+    AppendLiveKey(out, prefix + "show-video", "call_picture_show()", nullptr, "src=\"../icons/chevron-down.svg\"",
+                  Tr("call.card.show_video"), "", false);
   }
   if (!call.failed_kept) {
     AppendLiveKey(out, prefix + "mute", "call_mute()", "call_in_progress_muted",
@@ -1068,7 +1077,7 @@ void AppendLiveCard(std::ostringstream& out, const CallInProgressState& call, co
 void AppendPictureToggle(std::ostringstream& out, const char* id, const char* event, const char* icon,
                          const std::string& label) {
   out << "<button id=\"" << id << "\" class=\"call-picture-toggle\" type=\"button\" data-event-click=\"" << event
-      << "\"><svg src=\"../icons/" << icon << "\" width=\"16\" height=\"16\" crop-to-content=\"true\"></svg>"
+      << "\"><svg src=\"../icons/" << icon << "\" width=\"16\" height=\"16\"></svg>" // its own square box (a chevron)
       << "<span class=\"call-picture-toggle-label\">" << label << "</span></button>";
 }
 
@@ -1079,6 +1088,14 @@ void AppendPictureToggle(std::ostringstream& out, const char* id, const char* ev
  * line top left, the toggles top right, the keys along the bottom on a see-through strip. `window`: it fills the window
  * (the layer), else it is in the chat (`fill_column`: the whole chat column).
  */
+/**
+ * The wide picture's spotlit / 1:1 peer tile: the user's fill / fit once chosen; until then each frame's shape decides
+ * ("auto", CallVideoFitFills: an upright phone's picture is shown whole). The phone's pages keep fill / fit.
+ */
+const char* WideTileFit(const CallInProgressState& call) {
+  return call.spotlight_fit_auto ? "auto" : call.spotlight_fill ? "fill" : "fit";
+}
+
 void AppendPicture(std::ostringstream& out, const ShellState& state, const bool window) {
   const CallInProgressState& call = state.call_in_progress;
   const bool fill_column = !window && state.call_picture == CallPicture::FillColumn;
@@ -1100,17 +1117,17 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
       }
       out << ">";
       AppendRosterCards(out, "call_in_progress_roster", "call-tile", "data-event-click=\"call_spotlight(p.stream_id)\"",
-                        "fit", RosterCardPlace::GridCell);
+                        "auto", RosterCardPlace::GridCell);
       out << "</div>";
     } else {
       out << "<div class=\"call-picture-spotlight\">";
       AppendRosterCards(out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit call-tile",
-                        "data-event-click=\"call_spotlight_grid()\"", call.spotlight_fill ? "fill" : "fit");
+                        "data-event-click=\"call_spotlight_grid()\"", WideTileFit(call));
       AppendSpotlightFitButton(out, "shell-call-fit-btn", call.spotlight_fill);
       out << "</div>";
       out << "<div class=\"call-picture-strip\">";
       AppendRosterCards(out, "call_in_progress_strip_rows", "shell-call-peer-card--strip call-tile",
-                        "data-event-click=\"call_spotlight(p.stream_id)\"", "fill", RosterCardPlace::StripCard);
+                        "data-event-click=\"call_spotlight(p.stream_id)\"", "auto", RosterCardPlace::StripCard);
       out << "</div>";
     }
     // Our own picture: the small window in the corner, as in a 1:1 call.
@@ -1122,8 +1139,7 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
         << Tr("call.placeholder.camera_resuming") << "</p></div>";
   } else {
     out << "<call-video-tile class=\"call-picture-remote\" id=\""
-        << (window ? "call-window-remote" : "call-remote-tile") << "\" tile=\"remote\" fit=\""
-        << (call.spotlight_fill ? "fill" : "fit")
+        << (window ? "call-window-remote" : "call-remote-tile") << "\" tile=\"remote\" fit=\"" << WideTileFit(call)
         << "\" data-event-dblclick=\"call_spotlight_fit()\" "
            "data-if=\"call_in_progress_remote_video\"></call-video-tile>";
     out << "<div class=\"call-picture-away\" data-if=\"!call_in_progress_remote_video\">";
@@ -1150,7 +1166,7 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
                         Tr("call.picture.grid"));
   }
   if (window) {
-    AppendPictureToggle(out, "call-window-restore", "call_picture_restore()", "window-minimize.svg",
+    AppendPictureToggle(out, "call-window-restore", "call_picture_restore()", "collapse.svg",
                         Tr("call.picture.restore"));
   } else {
     AppendPictureToggle(out, "call-picture-hide", "call_picture_hide()", "chevron-up.svg", Tr("call.picture.hide"));
@@ -1161,7 +1177,7 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
       AppendPictureToggle(out, "call-picture-column", "call_picture_fill_column()", "window-maximize.svg",
                           Tr("call.picture.fill_column"));
     }
-    AppendPictureToggle(out, "call-picture-window", "call_picture_fill_window()", "window-maximize.svg",
+    AppendPictureToggle(out, "call-picture-window", "call_picture_fill_window()", "expand.svg",
                         Tr("call.picture.fill_window"));
   }
   out << "</div>";

@@ -70,6 +70,7 @@ CallChromeUpdate ClassifyCallChromeUpdate(const CallChromeLayer& synced, const C
       synced.in_call_stage_visible != next.in_call_stage_visible || synced.in_call_mode != next.in_call_mode ||
       synced.in_call_spotlight != next.in_call_spotlight ||
       synced.in_call_spotlight_fill != next.in_call_spotlight_fill ||
+      synced.in_call_spotlight_fit_auto != next.in_call_spotlight_fit_auto ||
       synced.in_call_minimized_side != next.in_call_minimized_side ||
       synced.in_call_minimized_y_permille != next.in_call_minimized_y_permille ||
       synced.in_call_minimized_tucked != next.in_call_minimized_tucked ||

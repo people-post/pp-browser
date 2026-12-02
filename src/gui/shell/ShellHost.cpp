@@ -46,6 +46,7 @@
 #include "lib/ui/ViewCatalog.h"
 
 #include "foundation/platform/ui/RmlUi_Backend.h"
+#include "ElementCallVideoTile.h"
 
 #include <ui/dom/Context.h>
 #include <ui/Core.h>
@@ -533,11 +534,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
                                call_actions_.spotlight_grid();
                              }
                            }));
-    ctor.BindEventCallback("call_spotlight_fit", DataEvent<>([this]() {
-                             if (call_actions_.spotlight_toggle_fill) {
-                               call_actions_.spotlight_toggle_fill();
-                             }
-                           }));
+    ctor.BindEventCallback("call_spotlight_fit", DataEvent<>([this]() { CallSpotlightFit(); }));
     ctor.BindEventCallback("call_restore", DataEvent<>([this]() { CallRestore(); }));
     ctor.BindEventCallback("call_details", DataEvent<>([this]() { CallDetails(); }));
     ctor.BindEventCallback("titlebar_minimize", DataEvent<>([this]() { TitlebarMinimize(); }));
@@ -4352,6 +4349,53 @@ void ShellHost::CallCamera() {
   if (call_actions_.toggle_camera) {
     call_actions_.toggle_camera();
   }
+}
+
+void ShellHost::CallSpotlightFit() {
+  // The desktop, no choice made yet: each frame's shape decides (fit="auto"), so the first choice is the opposite of
+  // what the picture shows now. After that, and on the phone, it toggles as before.
+  if (state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.spotlight_fit_auto &&
+      call_actions_.spotlight_choose_fill) {
+    ElementCallVideoTile* tile = SpotlitVideoTile();
+    call_actions_.spotlight_choose_fill(!(tile && tile->ShowsFill()));
+    return;
+  }
+  if (call_actions_.spotlight_toggle_fill) {
+    call_actions_.spotlight_toggle_fill();
+  }
+}
+
+ElementCallVideoTile* ShellHost::SpotlitVideoTile() {
+  if (!context_ || context_->GetNumDocuments() == 0) {
+    return nullptr;
+  }
+  ui::ElementDocument* doc = context_->GetDocument(0);
+  // The picture filling the window first (it covers the chat's), then the chat's; a group's spotlit card, else the 1:1
+  // peer's picture.
+  for (const char* root_id : {"call-window-picture", "call-picture"}) {
+    ui::Element* root = doc ? doc->GetElementById(root_id) : nullptr;
+    if (!root || !root->IsVisible(true)) {
+      continue;
+    }
+    ui::ElementList spotlit;
+    root->GetElementsByClassName(spotlit, "shell-call-peer-card--spotlit");
+    ui::Element* holder = root;
+    for (ui::Element* card : spotlit) {
+      if (card->IsVisible(true)) {
+        holder = card;
+        break;
+      }
+    }
+    ui::ElementList tiles;
+    holder->GetElementsByTagName(tiles, "call-video-tile");
+    for (ui::Element* element : tiles) {
+      auto* tile = dynamic_cast<ElementCallVideoTile*>(element);
+      if (tile && tile->IsVisible(true) && tile->GetAttribute<ui::String>("tile", "") != "local") {
+        return tile;
+      }
+    }
+  }
+  return nullptr;
 }
 
 void ShellHost::CallFlipCamera() {
