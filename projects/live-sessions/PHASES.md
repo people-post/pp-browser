@@ -88,13 +88,20 @@ miss what matters); keep them at the level of events up and frames delivered, no
       announce (`call_sfu_attach` and its 2 s repeat) until the products' signals (`ILiveSignals`). `LivePairLeg`
       done: the connect sequence (`CallMediaConnectCoordinator`, aliased), `CallConnectDiag`, the receive side and its
       gate from `CallDirectPath`, `CallMediaInboundReply`; the bundle and glare were live's already
-      (`domain/call_media`, `lib/live`). The doorway stays calls' until `LiveDevice`; the key wait (on calls' key
-      store) and the path's resilience (S4) stay `CallDirectPath`'s.
-- [ ] `LiveDevice`: the doorway (`CallMediaDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
-      calls (LS006). Calls' paths call these; their decisions stay where they are.
+      (`domain/call_media`, `lib/live`). The key wait (on calls' key store) and the path's resilience (S4) stay
+      `CallDirectPath`'s.
+- [x] `LiveDevice`: the doorway (`CallMediaDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
+      calls (LS006). Calls' paths call these; their decisions stay where they are. The doorway moved to live; the seat
+      and the relay view (`LiveRelayView`, its `LiveSendPort` closed before a rewire's new one opens) are the device's;
+      `CallStack` builds its own when none is lent (tests, probes) and resets the lent one when its device goes. The
+      media engine and its adapter stay with calls' stack until broadcast shares one (S6).
 
 **Pinned:** S2's traces equal; the moved tests (`call_hop_media_channel_test`, `call_media_test`,
-`live_call_media_test`, `call_media_connect_coordinator_test`) green under `capability:live`. **Risk:** the hop state
+`live_call_media_test`, `call_media_connect_coordinator_test`) green under `capability:live`. Done (`refactor/live-s3`):
+the traces and pins stayed equal through every step; `call_hop_media_channel_test`, `call_media_connect_coordinator_test`
+(but its doorway cases, which went with the doorway), `call_connect_diag_test` moved to live; `call_media_test` and
+`live_call_media_test` stay calls' (they test `CallMedia` / `LiveCallMedia`, which hold the session and stay calls' until
+S5). **Risk:** the hop state
 splits along the wrong line (V047's mistake): only what DESIGN's table moves, moves. **Size:** L (≈3000 lines moved).
 
 ## S4 — The path manager behind `ILivePolicy`
