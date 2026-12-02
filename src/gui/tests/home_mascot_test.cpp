@@ -882,6 +882,19 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
   EXPECT_NE(ReadAsset("themes/wide.rcss").find(".shell-body--wide .home-logo--xmas .home-xmas-act {"),
             std::string::npos)
       << "the desktop's stage is its column";
+  // No percentage in a translate: RmlUi fixes a transform's percentages when the animation starts, and the act's
+  // elements (and a freshly mounted mascot) have no size then, so -50% came out as 0 (seen on the simulator).
+  const size_t begin = rcss.find("/* BEGIN xmas act");
+  const size_t end = rcss.find("/* END xmas act */");
+  ASSERT_NE(begin, std::string::npos);
+  ASSERT_NE(end, std::string::npos);
+  const std::string act = rcss.substr(begin, end - begin);
+  const std::regex percent_translate("translate[XY]?\\([^)]*%");
+  EXPECT_FALSE(std::regex_search(act, percent_translate)) << "the act's keyframes";
+  const size_t wait = rcss.find("@keyframes home-xmas-wait {");
+  ASSERT_NE(wait, std::string::npos);
+  EXPECT_FALSE(std::regex_search(rcss.substr(wait, rcss.find('}', rcss.find("100%", wait)) - wait), percent_translate))
+      << "the still scene's hop";
   // The act's length in C++ is the keyframes' (18.5 s in the generated rules): the lock on taps ends with the motion.
   EXPECT_NE(rcss.find("18.5s sine-in-out xmas-act-pp"), std::string::npos);
   EXPECT_EQ(ShellHomeMascot::kActMs, 18500);
