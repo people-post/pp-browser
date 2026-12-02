@@ -72,6 +72,12 @@ CallHopPath::~CallHopPath() {
 void CallHopPath::OnRelayDepsChanged() {
   UnwatchRelayLoss(); // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
   WatchRelayLoss();
+  // The deps changed under a live hop call (a mesh stop and start): the old client's session went while we were not
+  // watching, so its loss never reached us. A client with no session now is a lost session: reattach as for one (the
+  // same attempts, backoff and give-up). A client still attached (the same client, its session kept) is left alone.
+  if (relay_deps_.relay && !relay_deps_.relay->IsAttached()) {
+    OnGuestSfuTransportLost();
+  }
 }
 
 void CallHopPath::UnwatchRelay() {

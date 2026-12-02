@@ -14,6 +14,7 @@ namespace {
 using live_sim::HopOnTheSimulatorTest;
 using live_sim::PairOnTheSimulatorTest;
 using live_testing::SimReceiver;
+using live_testing::SimRelayClient;
 
 TEST_F(PairOnTheSimulatorTest, APairConnectsDirectAndFramesFlowBothWays) {
   PlaceAndStart();
@@ -108,6 +109,67 @@ TEST_F(HopOnTheSimulatorTest, ADroppedRelaySessionIsReattachedOnManualTime) {
   sim_.Advance(400);
   EXPECT_EQ(members_["A"].got->From("C"), a_had + 10) << "C's frames reach A again";
   EXPECT_EQ(members_["A"].got->Unopened(), 0u);
+}
+
+TEST_F(HopOnTheSimulatorTest, AMeshStopAndStartUnderALiveCallReattachesThroughTheNewClient) {
+  // The device's deps change under the call (unwatch, rewire, watch — SessionMesh::RefreshMeshCapabilities): the old
+  // client's session goes while the path is unwatched, so no loss reaches it. The new client has no session for the
+  // call: the path reattaches as for a lost session, at once, not at V067's cut-off 30 s later.
+  ASSERT_TRUE(AttachC());
+  sim_.Advance(100);
+  StartC();
+  members_["A"].sender->Start();
+  sim_.Advance(400);
+  const size_t live_reports = sim_.Trace().Count("C", "report progress Live");
+  OnCallsOwner([&] {
+    topo_->UnwatchRelay();
+    hops_->SetMediaRelayDeps({});
+    topo_->OnRelayDepsChanged();
+  });
+  c_client_.reset();
+  sim_.Advance(500);
+  c_client_ = std::make_unique<SimRelayClient>(net_, relays_, "C");
+  OnCallsOwner([&] {
+    topo_->UnwatchRelay();
+    CallHopMediaRelayDeps deps;
+    deps.relay = c_client_.get();
+    deps.dial = &c_dial_;
+    hops_->SetMediaRelayDeps(std::move(deps));
+    topo_->OnRelayDepsChanged();
+  });
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return c_client_->IsAttached(); }, CallHopPath::kGuestSfuSlowRetry.count()))
+      << sim_.Trace().TextWithout({"frame-in", "got"});
+  EXPECT_EQ(c_client_->AttachCalls(), 1);
+  EXPECT_EQ(c_client_->ReaderStarts(), 1);
+  EXPECT_EQ(sim_.Trace().Count("C", "report progress Live"), live_reports + 1) << "the reattach reports Live";
+  sim_.Advance(200);
+  const size_t a_had = members_["A"].got->From("C");
+  sim_.Advance(400);
+  EXPECT_EQ(members_["A"].got->From("C"), a_had + 10) << "C's frames reach A again";
+  EXPECT_EQ(members_["A"].got->Unopened(), 0u);
+  EXPECT_EQ(sim_.Trace().Count("C", "report rejoin-wanted"), 0u);
+}
+
+TEST_F(HopOnTheSimulatorTest, ARewireThatKeepsTheClientAndItsSessionDoesNotReattach) {
+  ASSERT_TRUE(AttachC());
+  sim_.Advance(100);
+  StartC();
+  members_["A"].sender->Start();
+  sim_.Advance(400);
+  const int attaches = c_client_->AttachCalls();
+  OnCallsOwner([&] {
+    topo_->UnwatchRelay();
+    CallHopMediaRelayDeps deps;
+    deps.relay = c_client_.get();
+    deps.dial = &c_dial_;
+    hops_->SetMediaRelayDeps(std::move(deps));
+    topo_->OnRelayDepsChanged();
+  });
+  const size_t a_had = members_["A"].got->From("C");
+  sim_.Advance(2'000);
+  EXPECT_EQ(c_client_->AttachCalls(), attaches) << "the session is still there: nothing to reattach";
+  EXPECT_EQ(sim_.Trace().Count("C", "report progress Attaching"), 0u);
+  EXPECT_EQ(members_["A"].got->From("C"), a_had + 50) << "C's frames went on reaching A";
 }
 
 } // namespace

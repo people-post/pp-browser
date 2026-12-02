@@ -20,31 +20,29 @@
 +1400 C frames A:24 B:24
 +1400 C mesh stopped
 +1900 C mesh started
++1900 C report activity
++1900 C report progress Attaching
++1925 relay quote q4 C
++1975 relay seat C call:sim-hop
++2000 C attached relay call:sim-hop
++2000 C fan-out call_sfu_attach hop=relay
++2000 C report activity
++2000 C report progress Live
 +2300 C fan-out call_sfu_attach hop=relay
-+2400 A opened B@1:25 C@1:1
-+2400 B opened A@1:25 C@1:1
-+2400 C frames none
-+2400 C outbound drops 13
++2400 A opened B@1:25 C@1:9
++2400 B opened A@1:25 C@1:9
++2400 C frames A:8 B:8
++2400 C outbound drops 3
 +3800 C report activity
-+5300 C report activity
-+5300 C report changed
-+5300 C report progress Attaching
-+12400 A opened B@1:250
-+12400 B opened A@1:250
-+12400 C frames none
-+12400 C outbound drops 263
-+32300 C report rejoin-wanted
-+47300 C quiet account:A account:B
-+47300 C report activity
-+47300 C report changed
-+47300 C report changed
-+47300 C report participant-lost account:A
-+47300 C report participant-lost account:B
-+47300 C report progress Live
-+47400 A opened B@1:875
++4000 C fan-out call_sfu_attach hop=relay
++12400 A opened B@1:250 C@1:250
++12400 B opened A@1:250 C@1:250
++12400 C frames A:250 B:250
++12400 C outbound drops 3
++47400 A opened B@1:875 C@1:875
 +47400 A stopped sending
-+47400 B opened A@1:875
++47400 B opened A@1:875 C@1:875
 +47400 B stopped sending
-+47400 C frames none
-+47400 C outbound drops 1138
++47400 C frames A:875 B:875
++47400 C outbound drops 3
 +47400 C stopped sending
