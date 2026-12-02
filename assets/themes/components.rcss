@@ -3845,6 +3845,34 @@ select selectbox option {
   flex-shrink: 0;
 }
 
+/* The call line (desktop, while an incoming call rings or a call is on): a green dot and one plain sentence, after the
+   cluster; it takes the room the cluster leaves and ends in an ellipsis. Colours: colors.rcss.tmpl. */
+.shell-statusbar-call {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 8dp;
+}
+
+.shell-statusbar-call-dot {
+  flex-shrink: 0;
+  width: 7dp;
+  height: 7dp;
+  border-radius: 3.5dp;
+}
+
+.shell-statusbar-call-text {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .shell-statusbar-popover-scrim {
   position: absolute;
   top: 0;
@@ -9248,6 +9276,25 @@ input.checkbox {
   position: absolute;
   top: -2dp;
   right: -4dp;
+}
+
+/* The Chats icon while a call rings or is on and another tab shows (DEV/PLAN-desktop-call-ui.md step E): a green dot on
+   the icon's corner, ringed in the rail's colour. Colours: colors.rcss.tmpl. */
+.shell-nav-call-dot {
+  position: absolute;
+  top: -3dp;
+  right: -7dp;
+  width: 12dp;
+  height: 12dp;
+  box-sizing: border-box;
+  border-width: 2dp;
+  border-radius: 6dp;
+}
+
+/* A ringing / in-call row of the Chats list (wide layout only; the phone's rows never carry a call_state). */
+.chat-row-livedot,
+.sidebar-session-call {
+  display: none;
 }
 
 .badge-dot--settings {

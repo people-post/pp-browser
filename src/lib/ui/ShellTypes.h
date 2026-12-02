@@ -649,6 +649,9 @@ struct NavBadgeState {
   int contacts_unread = 0;
   ui::String sessions_unread_display;
   ui::String contacts_unread_display;
+  /** Wide layout (DEV/PLAN-desktop-call-ui.md step E): a ring or a call is up and another tab than Chats shows, so the
+   *  Chats icon wears a green dot. Set by ShellHost alone (RefreshCallIndicators); BadgeAggregator's copies leave it. */
+  bool sessions_call = false;
 };
 
 struct ShellState {
@@ -748,6 +751,8 @@ struct ShellState {
   ui::String statusbar_load_media_title;
   /** Sparse word for off/degraded states; empty when healthy. */
   ui::String statusbar_label;
+  /** The one plain sentence about a ring or a call (CallStatusLine); "" when there is none. */
+  ui::String statusbar_call;
   bool statusbar_label_warn = false;
   bool statusbar_label_error = false;
   /** Accessible names for icon-only slots (data-attr-title). */

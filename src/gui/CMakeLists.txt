@@ -17,11 +17,13 @@ set(PP_GUI_VIEW_SOURCES
     chat/DropPane.cpp
     chat/MessageTimeLabel.cpp
     chat/PasteTrigger.cpp
+    chat/SessionCallRows.cpp
     chat/RegistrationRecovery.cpp
     chat/WorkingSetController.cpp
     contacts/ContactsChromeSync.cpp
     contacts/PeoplePickerChromeSync.cpp
     scan/ElementScanPreview.cpp
+    shell/CallStatusLine.cpp
     shell/DataModelHost.cpp
     shell/MascotFigure.cpp
     shell/SessionSwipeGesture.cpp

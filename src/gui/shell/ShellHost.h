@@ -229,6 +229,12 @@ public:
   void DirtyWindow();
   /** Nav / layout / sheet / auxiliary / transient binding keys. */
   void DirtyNavChrome();
+  /**
+   * The wide layout's call marks outside the call cards: the Chats icon's green dot (a ring or a call is up and another
+   * tab shows), the status bar's sentence, and the Chats list's rows through SetOnCallRowsChanged. Reads only the call
+   * chrome and the nav tab; dirties only what changed.
+   */
+  void RefreshCallIndicators();
   /** Banner / toast / dialog binding keys. */
   void DirtyFeedback();
   /** PIN gate + unlock_in_progress binding keys. */
@@ -306,6 +312,12 @@ public:
    */
   void SetOnCompactChatShownAgain(std::function<void()> callback);
   void SetOnLayoutModeChanged(std::function<void(LayoutMode mode)> callback);
+  /**
+   * The chats a ring / a call belongs to, or the call's running time, or the layout changed (DEV/PLAN-desktop-call-ui.md
+   * step E): the Chats list marks its rows again (ChatController::OnCallRowsChanged). Not fired for the level meters and
+   * the other call updates that leave those alone.
+   */
+  void SetOnCallRowsChanged(std::function<void()> callback);
 
   /** Secondary-pane prefs from disk (width is clamped). Remounts when they differ from the current state. */
   void SetSidebarPrefs(int width_dp, bool collapsed);
@@ -679,6 +691,9 @@ private:
   std::function<void(const std::string&)> on_transient_popped_;
   std::function<void(NavTab)> on_nav_tab_changed_;
   std::function<void(LayoutMode)> on_layout_mode_changed_;
+  std::function<void()> on_call_rows_changed_;
+  /** What on_call_rows_changed_ last fired for (chat ids and time as one string, never logged). */
+  std::string call_rows_key_;
   std::function<void(int, bool)> on_sidebar_changed_;
   std::function<void(int)> on_auxiliary_width_changed_;
   std::function<void()> on_layout_synced_;

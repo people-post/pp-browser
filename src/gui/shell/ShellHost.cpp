@@ -37,6 +37,7 @@
 #include "gui/shell/ShellStatusbar.h"
 #include "gui/shell/ShellBaseHide.h"
 #include "gui/UiFrameStats.h"
+#include "gui/shell/CallStatusLine.h"
 #include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellFeedback.h"
 #include "lib/ui/ShellInterruption.h"
@@ -377,6 +378,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("nav_contacts_unread", &host.state_.nav_badges.contacts_unread);
     ctor.Bind("nav_sessions_unread_display", &host.state_.nav_badges.sessions_unread_display);
     ctor.Bind("nav_contacts_unread_display", &host.state_.nav_badges.contacts_unread_display);
+    ctor.Bind("nav_sessions_call", &host.state_.nav_badges.sessions_call);
 
     ctor.BindEventCallback("toggle_sidebar", DataEvent<>([this]() { ToggleSidebarCollapsed(); }));
     ctor.BindEventCallback("toggle_auxiliary", DataEvent<>([this]() { ToggleAuxiliary(); }));
@@ -717,6 +719,7 @@ void ShellHost::SelectNavTab(NavTab tab) {
                                !state_.primary_pane_key.empty() && state_.primary_pane_key != "home";
   state_.nav_tab = tab;
   ShellLayout::SyncNavTabString(state_);
+  RefreshCallIndicators(); // the Chats icon's call dot is for the other tabs
   // The tab bar highlights the tab a hidden tab's page (Settings) was entered from.
   state_.nav_bar_tab_str = ShellLayout::NavTabString(tab == NavTab::Contacts ? tab_before_hidden_ : tab);
   DataModelHost::Instance().Dirty("window", "nav_bar_tab");
@@ -1468,6 +1471,7 @@ void ShellHost::DirtyNavChrome() {
   DataModelHost::Instance().Dirty("window", "nav_contacts_unread");
   DataModelHost::Instance().Dirty("window", "nav_sessions_unread_display");
   DataModelHost::Instance().Dirty("window", "nav_contacts_unread_display");
+  DataModelHost::Instance().Dirty("window", "nav_sessions_call");
   DataModelHost::Instance().Dirty("window", "compact_chat_open");
   DataModelHost::Instance().Dirty("window", "auxiliary_open");
   DataModelHost::Instance().Dirty("window", "sidebar_collapsed");
@@ -1764,6 +1768,7 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   const ui::String ring_was_call = state_.call_ring.call_id;
   state_.call_ring = snapshot.ring;
   state_.call_in_progress = snapshot.in_progress;
+  RefreshCallIndicators();
   {
     // The group's tile grid follows the number of others (the roster has us too).
     const auto& roster = state_.call_in_progress.roster;
@@ -2116,6 +2121,48 @@ void ShellHost::ApplyLayoutModeFromContext(ui::Context* context) {
 
 void ShellHost::SetOnLayoutModeChanged(std::function<void(LayoutMode mode)> callback) {
   on_layout_mode_changed_ = std::move(callback);
+}
+
+void ShellHost::SetOnCallRowsChanged(std::function<void()> callback) {
+  on_call_rows_changed_ = std::move(callback);
+}
+
+void ShellHost::RefreshCallIndicators() {
+  const bool wide = state_.layout_mode != LayoutMode::Compact;
+  const CallRingState& ring = state_.call_ring;
+  const CallInProgressState& call = state_.call_in_progress;
+  const bool ringing = ring.active && !ring.awaiting_invite;
+  const bool dot = wide && (ring.active || call.active) && state_.nav_tab != NavTab::Sessions;
+  if (state_.nav_badges.sessions_call != dot) {
+    state_.nav_badges.sessions_call = dot;
+    DataModelHost::Instance().Dirty("window", "nav_sessions_call");
+  }
+  // The status bar's sentence is the desktop's; the phone has no status bar to show it.
+  std::string line;
+  if (wide) {
+    line = CallStatusLine({.ringing = ringing,
+                           .ring_video = ring.video_allowed,
+                           .ring_group = ring.group,
+                           .ring_conflict = ring.conflict,
+                           .ring_name = ring.phone_title.c_str(),
+                           .in_call = call.active,
+                           .call_video = call.video,
+                           .call_name = call.phone_title.c_str(),
+                           .call_elapsed = call.elapsed.c_str()});
+  }
+  if (line != state_.statusbar_call.c_str()) {
+    state_.statusbar_call = line.c_str();
+    DataModelHost::Instance().Dirty("window", "statusbar_call");
+  }
+  const std::string key = std::string(wide ? "w" : "n") + (ring.active ? "r" : "-") + (ring.video_allowed ? "v" : "-") +
+                          "|" + (ring.active ? ring.thread_id.c_str() : "") + "|" +
+                          (call.active ? call.thread_id.c_str() : "") + "|" + (call.active ? call.elapsed.c_str() : "");
+  if (key != call_rows_key_) {
+    call_rows_key_ = key;
+    if (on_call_rows_changed_) {
+      on_call_rows_changed_();
+    }
+  }
 }
 
 void ShellHost::SetOnViewportResized(std::function<void()> callback) {
@@ -2868,6 +2915,7 @@ void ShellHost::Apply(const ChromePrefs& prefs) {
 
 void ShellHost::OnLayoutModeChanged() {
   statusbar_.RefreshVisibility();
+  RefreshCallIndicators();
   if (state_.layout_mode == LayoutMode::Expanded) {
     state_.compact_chat_open = false;
     if (pending_dismiss_ && pending_dismiss_->target == DismissTarget::CompactChatOverlay) {

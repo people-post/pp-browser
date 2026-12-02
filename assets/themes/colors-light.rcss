@@ -942,6 +942,19 @@ select selectbox option:hover {
   image-color: #30b0c7;
 }
 
+.shell-statusbar-call-dot {
+  background-color: #34c759;
+}
+
+.shell-statusbar-call-text {
+  color: #3c3c4399;
+}
+
+.shell-nav-call-dot {
+  background-color: #34c759;
+  border-color: #f9f9f9f0;
+}
+
 .shell-statusbar-label--warn {
   color: #ff9500;
 }
@@ -4639,6 +4652,25 @@ input.checkbox:checked {
 .shell-body--wide .contacts-row.contacts-row--active {
   background-color: #007aff1f;
   box-shadow: none;
+}
+
+/* Ringing: the whole row is tinted green and the avatar ringed, even when it is the open chat; in a call the row keeps
+   its fill and only the words and the dot are green. */
+.shell-body--wide .sidebar-session.sidebar-session--ringing {
+  background-color: #34c7591f;
+}
+
+.shell-body--wide .sidebar-session--ringing .chat-row-avatar {
+  border-color: #34c759;
+}
+
+.shell-body--wide .chat-row-livedot {
+  background-color: #34c759;
+  border-color: #ffffff;
+}
+
+.shell-body--wide .sidebar-session-call {
+  color: #34c759;
 }
 
 .shell-body--wide .card,

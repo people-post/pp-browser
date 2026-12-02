@@ -16,6 +16,7 @@
 #include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellHost.h"
 #include "gui/shell/ShellLayoutRml.h"
+#include "gui/shell/ShellNavigationPorts.h"
 #include "lib/ui/ShellInterruption.h"
 #include "lib/ui/ShellLayout.h"
 #include "lib/ui/ViewCatalog.h"
@@ -1154,6 +1155,157 @@ TEST_F(CallCardTest, OnThePhoneLayoutThereIsNoCardAndNoPicture) {
   EXPECT_EQ(Picture(), nullptr);
   EXPECT_NE(Id("call-phone-page"), nullptr);
   EXPECT_TRUE(host_.CallPictureOnScreen()) << "the phone page always draws its tiles";
+}
+
+// Step E (DEV/PLAN-desktop-call-ui.md): what the call marks outside the cards: the Chats list's rows (a callback the
+// app binds to ChatController), the Chats icon's green dot, the status bar's one sentence.
+CallChromeSnapshot RingFor(const char* thread, const bool video = false) {
+  CallChromeSnapshot snapshot;
+  CallRingState& ring = snapshot.ring;
+  ring.active = true;
+  ring.call_id = "r1";
+  ring.thread_id = thread;
+  ring.phone_title = "Li Xiaoming";
+  ring.video_allowed = video;
+  return snapshot;
+}
+
+TEST_F(CallCardTest, TheChatsListIsToldWhenTheRingOrTheCallOrItsClockChangesAndOnlyThen) {
+  int told = 0;
+  host_.SetOnCallRowsChanged([&told]() { ++told; });
+  Show("chat");
+  told = 0; // the first look at the layout is not a change of the call
+  Apply(RingFor("t2"));
+  EXPECT_EQ(told, 1) << "a ring for a chat";
+  Apply(RingFor("t2"));
+  EXPECT_EQ(told, 1) << "the same ring again: nothing to redo";
+  CallChromeSnapshot levels = RingFor("t2");
+  levels.ring.pulse = true;
+  host_.ApplyCallChromeSnapshot(levels, CallChromeUpdate::DirtyOnly);
+  EXPECT_EQ(told, 1) << "the animation and the meters leave the rows alone";
+  Apply(RingFor("t2", /*video=*/true));
+  EXPECT_EQ(told, 2) << "the ring turning video rewrites its words";
+  End();
+  EXPECT_EQ(told, 3) << "the ring is gone";
+  Apply(Call("t1"));
+  EXPECT_EQ(told, 4);
+  CallChromeSnapshot tick = Call("t1");
+  tick.in_progress.elapsed = "02:15";
+  host_.ApplyCallChromeSnapshot(tick, CallChromeUpdate::PartsOnly);
+  EXPECT_EQ(told, 5) << "the clock";
+  CallChromeSnapshot meter = tick;
+  meter.in_progress.mic_level = 3;
+  host_.ApplyCallChromeSnapshot(meter, CallChromeUpdate::LevelsOnly);
+  EXPECT_EQ(told, 5) << "a level meter does not touch the list";
+  End();
+  EXPECT_EQ(told, 6);
+  host_.SetOnCallRowsChanged({});
+}
+
+TEST_F(CallCardTest, TheChatsListIsToldWhenTheLayoutCrossesBetweenPhoneAndDesktop) {
+  int told = 0;
+  host_.SetOnCallRowsChanged([&told]() { ++told; });
+  Show("chat");
+  Apply(Call("t1"));
+  const int before = told;
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.RefreshCallIndicators();
+  EXPECT_EQ(told, before + 1) << "narrowed to the phone: the marks go";
+  host_.RefreshCallIndicators();
+  EXPECT_EQ(told, before + 1);
+  host_.SetOnCallRowsChanged({});
+}
+
+TEST_F(CallCardTest, TheChatsIconWearsAGreenDotWhileARingOrACallIsUpAndAnotherTabShows) {
+  EXPECT_FALSE(host_.State().nav_badges.sessions_call);
+  Show("contact_detail", NavTab::Contacts);
+  Apply(RingFor("t1"));
+  EXPECT_TRUE(host_.State().nav_badges.sessions_call) << "ringing, on Contacts";
+  EXPECT_EQ(Count("shell-nav-call-dot"), 1);
+  Show("chat", NavTab::Sessions);
+  EXPECT_FALSE(host_.State().nav_badges.sessions_call) << "on the Chats tab itself the dot is not needed";
+  Show("settings_detail", NavTab::Me);
+  EXPECT_TRUE(host_.State().nav_badges.sessions_call);
+  Show("home", NavTab::Home);
+  EXPECT_TRUE(host_.State().nav_badges.sessions_call) << "any other tab";
+  End();
+  EXPECT_FALSE(host_.State().nav_badges.sessions_call) << "the ring is over";
+  Apply(Call("t1"));
+  EXPECT_TRUE(host_.State().nav_badges.sessions_call) << "in a call, on the AI tab";
+  Show("chat", NavTab::Sessions);
+  EXPECT_FALSE(host_.State().nav_badges.sessions_call);
+  Show("settings_detail", NavTab::Me);
+  EXPECT_TRUE(host_.State().nav_badges.sessions_call);
+  End();
+  EXPECT_FALSE(host_.State().nav_badges.sessions_call);
+}
+
+TEST_F(CallCardTest, TheDotSitsOnTheChatsIconAndTheUnreadCountsAreStillSetByTheAggregator) {
+  Show("contact_detail", NavTab::Contacts);
+  host_.State().nav_badges.sessions_unread = 3;
+  Apply(RingFor("t1"));
+  NavBadgeState badges; // what BadgeAggregator::Refresh sends: it knows nothing of calls
+  badges.sessions_unread = 5;
+  badges.sessions_unread_display = "5";
+  const ShellNavigationPorts navigation = MakeShellNavigationPorts(host_);
+  navigation.set_nav_badges(badges);
+  EXPECT_EQ(host_.State().nav_badges.sessions_unread, 5);
+  EXPECT_TRUE(host_.State().nav_badges.sessions_call) << "the aggregator's copy does not clear the call dot";
+  ui::Element* dot = First("shell-nav-call-dot");
+  ASSERT_NE(dot, nullptr);
+  ui::Element* wrap = dot->GetParentNode();
+  ASSERT_NE(wrap, nullptr);
+  EXPECT_TRUE(wrap->IsClassSet("shell-nav-tab-icon-wrap"));
+  EXPECT_GT(BoxOf(dot).W(), 0.f);
+  EXPECT_LE(BoxOf(dot).W(), 14.f);
+  End();
+}
+
+TEST_F(CallCardTest, ThePhoneHasNoCallDot) {
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.SelectNavTab(NavTab::Home);
+  host_.SyncLayout();
+  Settle();
+  Apply(RingFor("t1"));
+  EXPECT_FALSE(host_.State().nav_badges.sessions_call);
+  EXPECT_TRUE(host_.State().statusbar_call.empty());
+  End();
+}
+
+TEST_F(CallCardTest, TheStatusBarSaysOnePlainSentenceWhileRingingAndInACallAndNothingAfter) {
+  host_.State().statusbar_visible = true;
+  host_.SyncLayout();
+  Settle();
+  EXPECT_TRUE(host_.State().statusbar_call.empty());
+  EXPECT_EQ(Count("shell-statusbar-call-text"), 1);
+  EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true)) << "no line, no room taken";
+  Apply(RingFor("t1"));
+  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()),
+            "Incoming call from Li Xiaoming. They can't hear you until you answer.");
+  ui::Element* line = First("shell-statusbar-call");
+  ASSERT_NE(line, nullptr);
+  EXPECT_TRUE(line->IsVisible(true));
+  EXPECT_EQ(std::string(First("shell-statusbar-call-text")->GetInnerRML()),
+            "Incoming call from Li Xiaoming. They can't hear you until you answer.");
+  ui::Element* bar = Id("shell-statusbar");
+  ASSERT_NE(bar, nullptr);
+  EXPECT_GE(BoxOf(line).left, BoxOf(bar).left);
+  EXPECT_LE(BoxOf(line).right, BoxOf(bar).right);
+  EXPECT_GT(BoxOf(line).H(), 0.f);
+  Apply(RingFor("t1", /*video=*/true));
+  EXPECT_NE(std::string(host_.State().statusbar_call.c_str()).find("video call from Li Xiaoming"), std::string::npos);
+  Apply(Call("t1"));
+  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()), "In a call with Bob \xC2\xB7 02:14");
+  CallChromeSnapshot tick = Call("t1");
+  tick.in_progress.elapsed = "02:15";
+  host_.ApplyCallChromeSnapshot(tick, CallChromeUpdate::PartsOnly);
+  Settle();
+  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()), "In a call with Bob \xC2\xB7 02:15");
+  End();
+  EXPECT_TRUE(host_.State().statusbar_call.empty());
+  EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true));
 }
 
 } // namespace

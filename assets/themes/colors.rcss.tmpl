@@ -952,6 +952,19 @@ select selectbox option:hover {
   image-color: {{secure}};
 }
 
+.shell-statusbar-call-dot {
+  background-color: {{success}};
+}
+
+.shell-statusbar-call-text {
+  color: {{label-2}};
+}
+
+.shell-nav-call-dot {
+  background-color: {{success}};
+  border-color: {{bg-chrome}};
+}
+
 .shell-statusbar-label--warn {
   color: {{warn}};
 }
@@ -4736,6 +4749,25 @@ input.checkbox:checked {
 .shell-body--wide .contacts-row.contacts-row--active {
   background-color: {{accent-tint}};
   box-shadow: none;
+}
+
+/* Ringing: the whole row is tinted green and the avatar ringed, even when it is the open chat; in a call the row keeps
+   its fill and only the words and the dot are green. */
+.shell-body--wide .sidebar-session.sidebar-session--ringing {
+  background-color: {{success-tint}};
+}
+
+.shell-body--wide .sidebar-session--ringing .chat-row-avatar {
+  border-color: {{success}};
+}
+
+.shell-body--wide .chat-row-livedot {
+  background-color: {{success}};
+  border-color: {{bg}};
+}
+
+.shell-body--wide .sidebar-session-call {
+  color: {{success}};
 }
 
 .shell-body--wide .card,

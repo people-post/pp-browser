@@ -161,6 +161,11 @@ struct SessionDisplayRow {
   /** The person's own profile photo (local file) when cached; else the letter shows. */
   bool has_icon = false;
   ui::String icon_src;
+  /** The wide layout's ring / call mark (DEV/PLAN-desktop-call-ui.md step E; SessionCallRows.h): 0 none, 1 an incoming
+   *  call rings for this chat, 2 a call is on in it. `call_text` is the short words ("Incoming · voice call", "In call
+   *  02:14"). The phone's rows keep 0 and "". */
+  int call_state = 0;
+  ui::String call_text;
 };
 
 struct TurnWidgetState {
