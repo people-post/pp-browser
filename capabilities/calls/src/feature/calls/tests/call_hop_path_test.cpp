@@ -2157,7 +2157,10 @@ TEST_F(CallHopPathTest, SomeoneOutOfTheRosterLosesTheirStreamAtTheNextStep) {
   self.hop_peer_id = relay_->local_peer_id;
   self.hop_multiaddr = "/ip4/10.0.0.1/tcp/1/p2p/" + relay_->local_peer_id;
   self.publisher_stream_id = PublisherStreamIdForIdentity("account:B");
-  ASSERT_TRUE(AttachToHop(call_id, self));
+  Roe<void> attached = Error("not run");
+  // On the owner, as the session manager runs it: the call's live session starts the engine there (LS002).
+  AppRuntime::RunAndWait(kMediaSessionsOwner, [&] { attached = AttachToHop(call_id, self); });
+  ASSERT_TRUE(attached);
   auto key = keys_->LoadEpochKey(call_id, 1);
   ASSERT_TRUE(key && key->has_value());
   const uint32_t c = PublisherStreamIdForIdentity("account:C");
