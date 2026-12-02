@@ -100,17 +100,27 @@ struct SessionEnded {
 struct ReadmitDue {
   uint64_t watch = 0;
 };
+/** The watch stayed Listening for the stable window since its last recovery (B010): the back-off starts over. */
+struct ListeningStable {
+  uint64_t watch = 0;
+};
+/** No media for the give-up window since the loss (B010): the watch stops ("stream interrupted"). */
+struct NoMedia {
+  uint64_t watch = 0;
+};
 
 } // namespace viewer_event
 
 using ViewerEvent = std::variant<viewer_event::Reached, viewer_event::Ticket, viewer_event::Admission,
-                                 viewer_event::Attached, viewer_event::SessionEnded, viewer_event::ReadmitDue>;
+                                 viewer_event::Attached, viewer_event::SessionEnded, viewer_event::ReadmitDue,
+                                 viewer_event::ListeningStable, viewer_event::NoMedia>;
 
 /**
  * Receive-only viewer of one live program (media-client-layers L013): reach publisher → ticket →
  * verify + key → admit-or-redirect ladder → attach to the admitting hop (l2) → subscribe the
- * publisher stream → playback-only engine session. Re-admits from the ladder on relay loss
- * (bounded, backed off). No call objects, no ringing.
+ * publisher stream → playback-only engine session. Re-admits from the ladder on relay loss,
+ * backed off, until 30 s without media fail the watch with "stream interrupted" (B010,
+ * lib/broadcast/BroadcastRecovery.h). No call objects, no ringing.
  *
  * Threading: passive, on its runner's owner (THREADING.md § Owner runners). Results come back as
  * `ViewerEvent`s through its outbox, carrying the watch they belong to; one for an older watch
@@ -170,6 +180,8 @@ private:
   void StartListening(const std::string& hop);
   void OnSessionEnded(mesh::MediaRelayClientLoss loss);
   void Recover();
+  /** Recovering (B010): the next back-off step, then a re-admission through the ladder. */
+  void BackOffAndReadmit();
   BroadcastViewerLadder MakeLadder() const;
 
   BroadcastViewerPorts ports_;
@@ -180,6 +192,10 @@ private:
   /** `watch_` for I/O-side checks (attach still wanted). */
   std::shared_ptr<std::atomic<uint64_t>> current_watch_ = std::make_shared<std::atomic<uint64_t>>(0);
   OwnerExecutor::TimerId readmit_timer_ = 0;
+  /** Armed when the watch listens again after a recovery; firing starts the back-off over (B010). */
+  OwnerExecutor::TimerId stable_timer_ = 0;
+  /** Armed at a loss, cancelled once listening again; firing stops the watch (B010). */
+  OwnerExecutor::TimerId give_up_timer_ = 0;
 
   // Per watch (reset by Teardown).
   std::string ticket_json_;
@@ -191,7 +207,10 @@ private:
   bool attached_ = false;
   bool engine_started_ = false;
   uint64_t lost_observer_ = 0;
-  int consecutive_losses_ = 0;
+  /** The next recovery's back-off step (B010): 0 until a loss, back to 0 after the stable window. */
+  size_t backoff_step_ = 0;
+  /** The ladder runs for a re-admission (a give-up is retried, B010), not the watch's first admission. */
+  bool readmitting_ = false;
 };
 
 } // namespace pbr

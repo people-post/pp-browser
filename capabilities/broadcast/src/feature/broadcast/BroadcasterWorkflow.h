@@ -99,18 +99,25 @@ struct SessionEnded {
 struct ReattachDue {
   uint64_t show = 0;
 };
+/** The show stayed Live for the stable window since its last recovery (B010): the back-off starts over. */
+struct LiveStable {
+  uint64_t show = 0;
+};
 
 } // namespace broadcaster_event
 
-using BroadcasterEvent = std::variant<broadcaster_event::Attached, broadcaster_event::Announced,
-                                      broadcaster_event::SessionEnded, broadcaster_event::ReattachDue>;
+using BroadcasterEvent =
+    std::variant<broadcaster_event::Attached, broadcaster_event::Announced, broadcaster_event::SessionEnded,
+                 broadcaster_event::ReattachDue, broadcaster_event::LiveStable>;
 
 /**
  * Publishes one live program (media-client-layers l5, B004): fresh key + join handle → program key
  * to the ticket server → attach to the first reachable relay (l2) → capture-only engine whose
  * frames are sealed under the broadcast label and sent on `BroadcastPublisherStreamId(self)` →
  * Live tip. On relay loss it re-attaches (same hop first, then the others; re-announces when the
- * hop changes). End announces Ended, clears the key, detaches and stops capture. No call objects.
+ * hop changes), backed off and for as long as it takes: only End ends a show (B010,
+ * lib/broadcast/BroadcastRecovery.h). End announces Ended, clears the key, detaches and stops
+ * capture. No call objects.
  *
  * Threading: passive, on its runner's owner (THREADING.md § Owner runners). Results come back as
  * `BroadcasterEvent`s through its outbox, carrying the show they belong to; one for an older show
@@ -163,6 +170,8 @@ private:
   void StartPublishing(const std::string& hop);
   void Announce(PeerAnnounceState state, std::function<void(Roe<void>)> on_done);
   void OnSessionEnded(mesh::MediaRelayClientLoss loss);
+  /** Recovering (B010): the next back-off step, then a pass over the hops (same hop first). */
+  void BackOffAndReattach();
   void OnAnnounced(bool first, Roe<void> announced);
   /** Adopt the level the relay answered (the highest: one encoder); reopen the camera if it changed. */
   void ApplyVideoLevels(const std::vector<uint8_t>& carried);
@@ -177,6 +186,8 @@ private:
   /** `show_` for I/O-side checks (attach still wanted). */
   std::shared_ptr<std::atomic<uint64_t>> current_show_ = std::make_shared<std::atomic<uint64_t>>(0);
   OwnerExecutor::TimerId reattach_timer_ = 0;
+  /** Armed when the show is Live again after a recovery; firing starts the back-off over (B010). */
+  OwnerExecutor::TimerId stable_timer_ = 0;
   std::shared_ptr<std::atomic<uint64_t>> frames_sent_ = std::make_shared<std::atomic<uint64_t>>(0);
 
   // Per show (reset by Teardown).
@@ -195,7 +206,8 @@ private:
   uint8_t video_level_ = 0;
   uint8_t announced_video_level_ = 0;
   uint64_t lost_observer_ = 0;
-  int consecutive_losses_ = 0;
+  /** The next recovery's back-off step (B010): 0 until a loss, back to 0 after the stable window. */
+  size_t backoff_step_ = 0;
 };
 
 } // namespace pbr

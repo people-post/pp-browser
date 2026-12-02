@@ -134,6 +134,8 @@ protected:
       const auto status = broadcaster_->CurrentStatus();
       sim_.Note("P", std::string("phase ") + BroadcasterWorkflow::PhaseName(status.phase) +
                          (status.hop.empty() ? "" : " hop=" + RelayName(status.hop)));
+      changes_.push_back(
+          {sim_.ElapsedMs(), BroadcasterWorkflow::PhaseName(status.phase), RelayName(status.hop), status.reattaches});
     });
   }
 
@@ -187,6 +189,8 @@ protected:
       sim_.Note("V", std::string("phase ") + BroadcastViewerWorkflow::PhaseName(status.phase) +
                          (status.hop.empty() ? "" : " hop=" + RelayName(status.hop)) +
                          (status.recoveries > 0 ? " recoveries=" + std::to_string(status.recoveries) : ""));
+      changes_.push_back({sim_.ElapsedMs(), BroadcastViewerWorkflow::PhaseName(status.phase), RelayName(status.hop),
+                          status.recoveries});
     });
   }
 
@@ -222,6 +226,31 @@ protected:
     rx_tallied_ = health.active ? health.rx_audio_frames : 0;
   }
 
+  /** Every status change of the workflow under test: when, its phase and hop, and its recoveries so far. */
+  struct StatusChange {
+    int64_t at_ms = 0;
+    std::string phase;
+    std::string hop;
+    int recoveries = 0;
+  };
+  /**
+   * The waits before each recovery pass: from the change that counted a recovery (the workflow backs off, Recovering)
+   * to the next change (the pass starts: the broadcaster's attach, the viewer's admission).
+   */
+  std::vector<int64_t> RecoveryWaits() const {
+    std::vector<int64_t> waits;
+    int counted = 0;
+    for (size_t i = 0; i < changes_.size(); ++i) {
+      if (changes_[i].recoveries > counted) {
+        counted = changes_[i].recoveries;
+        if (changes_[i].phase == "Recovering" && i + 1 < changes_.size()) {
+          waits.push_back(changes_[i + 1].at_ms - changes_[i].at_ms);
+        }
+      }
+    }
+    return waits;
+  }
+
   LiveSim sim_{41, util::MonotonicNowMs()};
   SimNet net_{sim_};
   SimRelays relays_;
@@ -248,6 +277,7 @@ protected:
           (void)p_client_.SendFrame(frame);
         }
       }};
+  std::vector<StatusChange> changes_;
   size_t frames_in_tallied_ = 0;
   uint64_t rx_tallied_ = 0;
   std::unique_ptr<BroadcasterWorkflow> broadcaster_;
@@ -278,7 +308,7 @@ TEST_F(BroadcastTraceTest, BroadcasterRelayLossAndReattach) {
 
 TEST_F(BroadcastTraceTest, ViewerReadmission) {
   // The viewer listens through the relay; its session dropped, it is admitted again (backed off) and listens on; its
-  // path to every relay gone, three losses in a row end the watch.
+  // path to every relay gone, it re-admits ever more slowly (B010) until 30 s without media end the watch.
   MakeViewer();
   PublishOn(kRelay);
   BroadcastWatchTarget target{kPublisher, kProgram, kJoin, {kRelay}};
@@ -295,6 +325,134 @@ TEST_F(BroadcastTraceTest, ViewerReadmission) {
   sim_.Advance(60'000);
   TallyViewer();
   EXPECT_TRUE(MatchesGoldenTrace("broadcast_viewer_readmission", Golden()));
+}
+
+// --- The recovery rule (peer-scoped-broadcast B010), on the same simulation -------------------------------------------
+// A recovery retries its pass over the hops after 0.5, 1, 2, 4 s, then every 5 s (BroadcastRecoveryBackoff); the
+// steps start over only once the show has been Live (the watch Listening) for 30 s since its last recovery. The
+// broadcaster never ends the show on its own; the viewer stops after 30 s without media (kBroadcastViewerGiveUp).
+
+class BroadcastRecoveryTest : public BroadcastTraceTest {
+protected:
+  void GoLive(std::vector<std::string> hops) {
+    BroadcastLiveRequest request;
+    request.topic_id = "topic-1";
+    request.program_id = kProgram;
+    request.hops = std::move(hops);
+    ASSERT_TRUE(broadcaster_->GoLive(request));
+    ASSERT_TRUE(sim_.AdvanceUntil([&] { return Broadcaster().phase == BroadcasterWorkflow::Phase::Live; }, 10'000))
+        << sim_.Trace().Text();
+  }
+  BroadcasterWorkflow::Status Broadcaster() const { return broadcaster_->CurrentStatus(); }
+  /** The publisher's session drops; true once the show is Live again after recovery `n`. */
+  bool DropAndRecover(int n) {
+    relay_.DropSession(kPublisher);
+    return sim_.AdvanceUntil(
+        [&] { return Broadcaster().phase == BroadcasterWorkflow::Phase::Live && Broadcaster().reattaches == n; },
+        20'000);
+  }
+
+  void Watch() {
+    PublishOn(kRelay);
+    ASSERT_TRUE(viewer_->Watch(BroadcastWatchTarget{kPublisher, kProgram, kJoin, {kRelay}}));
+    ASSERT_TRUE(sim_.AdvanceUntil([&] { return Viewer().phase == BroadcastViewerWorkflow::Phase::Listening; }, 10'000))
+        << sim_.Trace().Text();
+  }
+  const BroadcastViewerWorkflow::Status& Viewer() const { return viewer_->CurrentStatus(); }
+  /** The viewer's session drops; true once it listens again after recovery `n`. */
+  bool DropAndReadmit(int n) {
+    relay_.DropSession(kViewer);
+    return sim_.AdvanceUntil(
+        [&] { return Viewer().phase == BroadcastViewerWorkflow::Phase::Listening && Viewer().recoveries == n; },
+        20'000);
+  }
+  /** When the workflow first went to `phase` (-1: never). */
+  int64_t FirstAt(const std::string& phase) const {
+    for (const auto& change : changes_) {
+      if (change.phase == phase) {
+        return change.at_ms;
+      }
+    }
+    return -1;
+  }
+};
+
+TEST_F(BroadcastRecoveryTest, AShowSurvivesAMinuteWithoutAnyRelayAndResumesWhenOneIsBack) {
+  MakeBroadcaster();
+  GoLive({kRelay, kRelay2});
+  sim_.Advance(1'000);
+  relay_.Gone();
+  relay2_.Gone();
+  sim_.Advance(60'000);
+  EXPECT_EQ(Broadcaster().phase, BroadcasterWorkflow::Phase::Recovering) << sim_.Trace().Text();
+  EXPECT_EQ(Broadcaster().error, "");
+  relay_.Back();
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return Broadcaster().phase == BroadcasterWorkflow::Phase::Live; }, 20'000))
+      << sim_.Trace().Text();
+  EXPECT_EQ(Broadcaster().hop, kRelay);
+  EXPECT_EQ(RecoveryWaits(), (std::vector<int64_t>{500, 1000, 2000, 4000, 5000, 5000}))
+      << "each pass tries both hops (5 s each); the waits grow to 5 s and stay there";
+  EXPECT_EQ(FirstAt("Failed"), -1);
+}
+
+TEST_F(BroadcastRecoveryTest, AFlappingRelayIsRetriedEverMoreSlowlyUntilThirtySecondsLive) {
+  MakeBroadcaster();
+  GoLive({kRelay});
+  for (int loss = 1; loss <= 6; ++loss) {
+    sim_.Advance(1'000);
+    ASSERT_TRUE(DropAndRecover(loss)) << "loss " << loss << "\n" << sim_.Trace().Text();
+  }
+  sim_.Advance(29'000);
+  ASSERT_TRUE(DropAndRecover(7)) << "29 s Live: the steps go on";
+  sim_.Advance(31'000);
+  ASSERT_TRUE(DropAndRecover(8)) << "31 s Live: the steps start over";
+  sim_.Advance(1'000);
+  ASSERT_TRUE(DropAndRecover(9));
+  EXPECT_EQ(Broadcaster().phase, BroadcasterWorkflow::Phase::Live);
+  EXPECT_EQ(RecoveryWaits(), (std::vector<int64_t>{500, 1000, 2000, 4000, 5000, 5000, 5000, 500, 1000}));
+}
+
+TEST_F(BroadcastRecoveryTest, AViewerWithoutMediaForThirtySecondsStops) {
+  MakeViewer();
+  Watch();
+  sim_.Advance(1'000);
+  net_.SetLinkUp("V", "relay", false);
+  sim_.Advance(60'000);
+  EXPECT_EQ(Viewer().phase, BroadcastViewerWorkflow::Phase::Failed) << sim_.Trace().Text();
+  EXPECT_EQ(Viewer().error.rfind("stream interrupted", 0), 0u) << Viewer().error;
+  EXPECT_EQ(FirstAt("Failed") - FirstAt("Recovering"), 30'000) << sim_.Trace().Text();
+  EXPECT_EQ(RecoveryWaits(), (std::vector<int64_t>{500, 1000, 2000, 4000, 2500}))
+      << "re-admissions after 0.5, 1, 2 and 4 s; the 5 s wait is cut short when the 30 s are up";
+}
+
+TEST_F(BroadcastRecoveryTest, AViewerWhoseMediaReturnsWithinThirtySecondsListensOn) {
+  MakeViewer();
+  Watch();
+  sim_.Advance(1'000);
+  net_.SetLinkUp("V", "relay", false);
+  sim_.Advance(20'000);
+  net_.SetLinkUp("V", "relay", true);
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return Viewer().phase == BroadcastViewerWorkflow::Phase::Listening; }, 15'000))
+      << sim_.Trace().Text();
+  const int64_t back = sim_.ElapsedMs();
+  EXPECT_LT(back - FirstAt("Recovering"), 30'000);
+  sim_.Advance(60'000);
+  EXPECT_EQ(Viewer().phase, BroadcastViewerWorkflow::Phase::Listening) << sim_.Trace().Text();
+  EXPECT_EQ(RecoveryWaits(), (std::vector<int64_t>{500, 1000, 2000, 4000}));
+  EXPECT_EQ(FirstAt("Failed"), -1);
+}
+
+TEST_F(BroadcastRecoveryTest, AFlappingViewerIsReadmittedEverMoreSlowly) {
+  MakeViewer();
+  Watch();
+  for (int loss = 1; loss <= 5; ++loss) {
+    sim_.Advance(1'000);
+    ASSERT_TRUE(DropAndReadmit(loss)) << "loss " << loss << "\n" << sim_.Trace().Text();
+  }
+  sim_.Advance(31'000);
+  ASSERT_TRUE(DropAndReadmit(6)) << "31 s listening: the steps start over";
+  EXPECT_EQ(Viewer().phase, BroadcastViewerWorkflow::Phase::Listening);
+  EXPECT_EQ(RecoveryWaits(), (std::vector<int64_t>{500, 1000, 2000, 4000, 5000, 500}));
 }
 
 } // namespace

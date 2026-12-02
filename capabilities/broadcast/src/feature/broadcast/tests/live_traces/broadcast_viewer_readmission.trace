@@ -27,8 +27,20 @@
 +7200 V phase Recovering hop=relay recoveries=2
 +7200 V session lost
 +7200 net V-relay direct down
-+7700 V admission relay: no admission service
-+7700 V phase Admission hop=relay recoveries=2
-+7700 V phase Attaching hop=relay recoveries=2
-+12700 V phase Failed hop=relay recoveries=2
++8200 V admission relay: no admission service
++8200 V phase Admission hop=relay recoveries=2
++8200 V phase Attaching hop=relay recoveries=2
++13200 V phase Recovering hop=relay recoveries=3
++15200 V admission relay: no admission service
++15200 V phase Admission hop=relay recoveries=3
++15200 V phase Attaching hop=relay recoveries=3
++20200 V phase Recovering hop=relay recoveries=4
++24200 V admission relay: no admission service
++24200 V phase Admission hop=relay recoveries=4
++24200 V phase Attaching hop=relay recoveries=4
++29200 V phase Recovering hop=relay recoveries=5
++34200 V admission relay: no admission service
++34200 V phase Admission hop=relay recoveries=5
++34200 V phase Attaching hop=relay recoveries=5
++37200 V phase Failed hop=relay recoveries=5
 +67200 V frames P:0 engine stopped
