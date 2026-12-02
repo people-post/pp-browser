@@ -1721,6 +1721,7 @@
     "call.card.connected": "已连接 · {elapsed}",
     "call.card.video": "视频通话中 · {elapsed}",
     "call.card.reconnecting_note": "对方那边的网络可能不太好，通话还在，稍等一下就好。",
+    "call.card.video_paused": "你这边网络较慢，大家暂时看不到你的画面。",
     "call.card.show_video": "展开画面",
     "call.card.more": "更多",
     "call.card.add_people": "添加成员",

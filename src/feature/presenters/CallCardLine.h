@@ -27,6 +27,8 @@ struct CallCardLineFacts {
   CallRoute route = CallRoute::Unknown;
   /** A hint the person can act on (no microphone, can't hear them): it takes the second line. */
   bool hint = false;
+  /** The network holds our video back while the camera is on (CallMediaDecision::video_send_paused). */
+  bool video_paused = false;
 };
 
 struct CallCardLine {

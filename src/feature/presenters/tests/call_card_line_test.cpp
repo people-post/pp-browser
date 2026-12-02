@@ -89,5 +89,26 @@ TEST(CallCardLineTest, BeforeTheRouteIsKnownTheSentenceSaysTheLineIsUp) {
   EXPECT_STREQ(DecideCallCardLine(facts).note_key, "call.story.result.unknown");
 }
 
+// The network paused our video while the camera is on (CallMediaDecision::video_send_paused): the second line says so,
+// in a 1:1 call and in a group; a hint to act on still comes first, and a call on hold or reconnecting keeps its reason.
+TEST(CallCardLineTest, OurVideoPausedByASlowConnectionTakesTheSecondLine) {
+  for (const LineKind kind : {LineKind::Timer, LineKind::Participants}) {
+    CallCardLineFacts facts = Live(kind);
+    facts.video = true;
+    facts.video_paused = true;
+    const CallCardLine line = DecideCallCardLine(facts);
+    EXPECT_EQ(line.kind, Kind::Live);
+    EXPECT_STREQ(line.note_key, "call.card.video_paused");
+    EXPECT_FALSE(line.dim);
+  }
+  CallCardLineFacts facts = Live();
+  facts.video_paused = true;
+  facts.hint = true;
+  EXPECT_TRUE(DecideCallCardLine(facts).note_is_hint);
+  facts.hint = false;
+  facts.reconnecting = true;
+  EXPECT_STREQ(DecideCallCardLine(facts).note_key, "call.card.reconnecting_note");
+}
+
 } // namespace
 } // namespace pbr

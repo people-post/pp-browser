@@ -8045,6 +8045,12 @@ call-video-tile {
   line-height: 16dp;
 }
 
+.call-picture-chip-note {
+  margin: 4dp 0 0 0;
+  font-size: 12dp;
+  line-height: 16dp;
+}
+
 .call-picture-toggles {
   position: absolute;
   top: 12dp;

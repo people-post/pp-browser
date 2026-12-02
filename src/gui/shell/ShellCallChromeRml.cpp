@@ -1139,7 +1139,11 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
   }
   out << "<div class=\"call-picture-chip\">"
          "<p class=\"call-picture-chip-name\">{{call_in_progress_phone_title}}</p>"
-         "<p class=\"call-picture-chip-status\">{{call_in_progress_card_status}}</p></div>";
+         "<p class=\"call-picture-chip-status\">{{call_in_progress_card_status}}</p>";
+  // The network holds our video back while the camera is on: said in plain words (CallMediaFrame decides).
+  out << "<p id=\"" << (window ? "call-window-paused" : "call-picture-paused")
+      << "\" class=\"call-picture-chip-note\" data-if=\"call_in_progress_video_paused\">"
+      << Tr("call.card.video_paused") << "</p></div>";
   out << "<div class=\"call-picture-toggles\">";
   if (call.show_roster && !call.spotlight_stream.empty()) {
     AppendPictureToggle(out, window ? "call-window-grid" : "call-picture-grid", "call_spotlight_grid()", "grid.svg",

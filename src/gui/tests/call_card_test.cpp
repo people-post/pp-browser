@@ -6,7 +6,10 @@
 #include "common/runtime/AppRuntime.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/IAssetLocator.h"
+#include "feature/presenters/CallMediaFrame.h"
 #include "gui/CallActionsPorts.h"
+#include "gui/CallChromeSync.h"
+#include "gui/UiFrameStats.h"
 #include "gui/chat/ChatDataModel.h"
 #include "gui/chat/ChatScreenState.h"
 #include "gui/chat/ChatTranscriptScroller.h"
@@ -232,6 +235,7 @@ protected:
     CallActionsPorts ports;
     ports.open_call_chat = [this]() { ++opens_; };
     ports.toggle_mute = [this]() { ++mutes_; };
+    ports.toggle_camera = [this]() { ++cameras_; };
     ports.leave_active = [this]() { ++leaves_; };
     ports.spotlight_grid = [this]() { ++grids_; };
     ports.spotlight_participant = [this](const std::string& stream) { spots_.push_back(stream); };
@@ -403,6 +407,7 @@ protected:
   std::string open_thread_;
   int opens_ = 0;
   int mutes_ = 0;
+  int cameras_ = 0;
   int leaves_ = 0;
   int grids_ = 0;
   std::vector<std::string> spots_;
@@ -1307,6 +1312,188 @@ TEST_F(CallCardTest, TheStatusBarSaysOnePlainSentenceWhileRingingAndInACallAndNo
   End();
   EXPECT_TRUE(host_.State().statusbar_call.empty());
   EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true));
+}
+
+// --- The keys under a flapping path (Mac, 2026-12-02 19:01) ----------------------------------------------------------
+
+/** The layer fields the replay below changes or depends on (CallController's CaptureCallChrome takes them all). */
+CallChromeLayer LayerOf(const CallChromeSnapshot& snapshot) {
+  const CallInProgressState& call = snapshot.in_progress;
+  CallChromeLayer layer;
+  layer.in_call_active = call.active;
+  layer.in_call_id = call.call_id.c_str();
+  layer.in_call_thread_id = call.thread_id.c_str();
+  layer.in_call_show_roster = call.show_roster;
+  layer.in_call_show_camera = call.show_camera;
+  layer.in_call_camera_on = call.camera_on;
+  layer.in_call_stage_visible = call.stage_visible;
+  layer.in_call_local_preview = call.local_preview;
+  layer.in_call_remote_video = call.remote_video;
+  layer.in_call_video_paused = call.video_paused;
+  layer.in_call_subtitle = call.subtitle.c_str();
+  layer.in_call_card_note = call.card_note.c_str();
+  return layer;
+}
+
+/**
+ * The device's sequence, replayed through the real presenter decision (CallMediaFrame), the real sync gate and the shell:
+ * a 4-person group video call in its own chat, the picture at two thirds; our camera on, then the network pausing our
+ * video (the camera stays on), then the user's click turning the camera off, while the path's verdict flips from one
+ * read to the next (the log: pressure 1, 0.06, 1, ...). Each tick is one UI frame.
+ */
+class CallCardFlappingPathTest : public CallCardTest {
+protected:
+  void SetUp() override {
+    CallCardTest::SetUp();
+    PaneHeight(776.f);
+    snapshot_ = GroupOf(3, 3);
+    screen_.kind = CallScreen::Kind::InCall;
+    screen_.call_id = "gc1";
+    screen_.group = true;
+    screen_.video = true;
+    screen_.status = CallScreen::Status::Connected;
+    screen_.media_connected = true;
+    screen_.was_connected = true;
+    screen_.connected_at_ms = 100'000;
+    facts_.call_id = "gc1";
+    facts_.now_ms = 200'000;
+    facts_.video_allowed = true;
+    facts_.media_chrome_live = true;
+    facts_.media_status = CallMediaStatus::HopLive;
+    facts_.live_since_ms = 100'000;
+    facts_.media_active = true;
+    facts_.have_peer_row = true;
+    facts_.peer_camera_on = true;
+    facts_.encoder_available = true;
+    facts_.has_remote_video = true;
+    facts_.peer_frames_live = true;
+    facts_.ever_had_remote_video = true;
+    facts_.camera_on = true;
+    facts_.path_allows_video = true;
+  }
+
+  /** One frame: the presenter decides from the facts, the gate classifies, the shell applies, the UI turns once. */
+  void Tick(const bool path_allows_video) {
+    facts_.now_ms += 66;
+    facts_.path_allows_video = path_allows_video;
+    const CallMediaScreen& view = frame_.Step(screen_, facts_, CallMediaHealthView{});
+    CallInProgressState& call = snapshot_.in_progress;
+    call.camera_on = facts_.camera_on;
+    call.local_preview = facts_.camera_on;
+    call.show_camera = view.media.show_camera;
+    call.video_paused = view.media.video_send_paused;
+    const CallChromeUpdate update = gate_.Decide(LayerOf(snapshot_), Clock::now());
+    if (update != CallChromeUpdate::None) {
+      host_.ApplyCallChromeSnapshot(snapshot_, update);
+    }
+    Frames(1);
+  }
+
+  CallChromeSnapshot snapshot_;
+  CallScreen screen_;
+  CallMediaFacts facts_;
+  CallMediaFrame frame_;
+  CallChromeSyncGate gate_;
+};
+
+TEST_F(CallCardFlappingPathTest, AfterTheCameraGoesOffAFlappingPathRebuildsNoKey) {
+  for (int tick = 0; tick < 6; ++tick) {
+    Tick(tick % 2 == 0); // camera on: settles
+  }
+  ASSERT_NE(Picture(), nullptr) << "the group's picture at two thirds";
+  facts_.engine.tx_video_held = 1;
+  for (int tick = 0; tick < 20; ++tick) {
+    facts_.engine.tx_video_held += 1; // the network holds our video back, the camera on (19:00:23)
+    Tick(tick % 2 == 1);
+  }
+  facts_.camera_on = false; // the user's click (19:01:12)
+  Tick(false);
+  Tick(true);
+  Settle();
+  (void)UiCostCounters::Instance().TakeAndReset();
+  ui::Element* mute = Id("call-picture-mute");
+  ui::Element* camera = Id("call-picture-camera");
+  ASSERT_NE(mute, nullptr);
+  ASSERT_NE(camera, nullptr) << "the camera key stays so the camera can be turned back on";
+  for (int tick = 0; tick < 60; ++tick) {
+    Tick(tick % 2 == 0);
+    ASSERT_EQ(Id("call-picture-mute"), mute) << "tick " << tick << ": the keys were rebuilt";
+    ASSERT_EQ(Id("call-picture-camera"), camera) << "tick " << tick;
+  }
+  EXPECT_EQ(UiCostCounters::Instance().TakeAndReset().chrome_force_frames_remount, 0) << "no remount once settled";
+}
+
+TEST_F(CallCardFlappingPathTest, APressAndReleaseOnTheCameraKeyAcrossFlappingFramesTogglesOnce) {
+  for (int tick = 0; tick < 4; ++tick) {
+    Tick(true);
+  }
+  facts_.camera_on = false;
+  Tick(true);
+  Settle();
+  ui::Element* camera = Id("call-picture-camera");
+  ASSERT_NE(camera, nullptr);
+  const Box b = BoxOf(camera);
+  const int x = static_cast<int>((b.left + b.right) / 2);
+  const int y = static_cast<int>((b.top + b.bottom) / 2);
+  context_->ProcessMouseMove(x, y, 0);
+  context_->ProcessMouseButtonDown(0, 0);
+  for (int tick = 0; tick < 5; ++tick) {
+    Tick(tick % 2 == 1); // the path flips while the button is held
+  }
+  context_->ProcessMouseButtonUp(0, 0);
+  Settle();
+  EXPECT_EQ(cameras_, 1) << "the press and the release land on the same key";
+}
+
+// Step B's protection, for the in-call card and the picture: a remount that leaves the markup as it is (here the status
+// line's kind changed, which always remounts) keeps the keys, so a press before it and a release after it still click.
+TEST_F(CallCardTest, AKeyPressedAcrossARemountOfTheSameMarkupStillClicks) {
+  for (const bool video : {false, true}) {
+    SCOPED_TRACE(video ? "the picture" : "the card");
+    Show("chat");
+    CallChromeSnapshot call = Call("t1", video);
+    call.in_progress.subtitle = "Connecting…";
+    Apply(call);
+    ui::Element* mute = Id(video ? "call-picture-mute" : "call-live-mute");
+    ASSERT_NE(mute, nullptr);
+    const int before = mutes_;
+    const Box b = BoxOf(mute);
+    context_->ProcessMouseMove(static_cast<int>((b.left + b.right) / 2), static_cast<int>((b.top + b.bottom) / 2), 0);
+    context_->ProcessMouseButtonDown(0, 0);
+    call.in_progress.subtitle = "02:14"; // Connecting… → the clock: CallChromeStatusLabelChanged remounts
+    host_.ApplyCallChromeSnapshot(call, CallChromeUpdate::Remount);
+    Frames(3);
+    EXPECT_EQ(Id(video ? "call-picture-mute" : "call-live-mute"), mute) << "not rebuilt";
+    context_->ProcessMouseButtonUp(0, 0);
+    Settle();
+    EXPECT_EQ(mutes_, before + 1);
+    End();
+  }
+}
+
+// While the network holds our video back (the camera on), the picture says so next to our own small picture, in plain
+// words; the camera key still shows the camera on ("Stop video").
+TEST_F(CallCardTest, OurVideoPausedByTheNetworkIsSaidOnThePictureAndTheCameraKeyStaysOn) {
+  PaneHeight(776.f);
+  for (const bool group : {false, true}) {
+    SCOPED_TRACE(group ? "group" : "1:1");
+    CallChromeSnapshot call = group ? GroupOf(3, 3) : Call("t1", true);
+    Apply(call);
+    ASSERT_NE(Picture(), nullptr);
+    ui::Element* note = Id("call-picture-paused");
+    ASSERT_NE(note, nullptr);
+    EXPECT_FALSE(note->IsVisible(true)) << "nothing paused";
+    call.in_progress.video_paused = true;
+    host_.ApplyCallChromeSnapshot(call, CallChromeUpdate::DirtyOnly);
+    Settle();
+    EXPECT_TRUE(Id("call-picture-paused")->IsVisible(true));
+    EXPECT_NE(std::string(Id("call-picture-paused")->GetInnerRML().c_str()).find("can't see your video"),
+              std::string::npos);
+    ui::Element* camera = Id("call-picture-camera");
+    ASSERT_NE(camera, nullptr);
+    EXPECT_TRUE(camera->IsClassSet("call-live-btn--on")) << "the camera is on";
+    End();
+  }
 }
 
 } // namespace

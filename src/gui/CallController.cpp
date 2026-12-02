@@ -440,6 +440,7 @@ CallChromeLayer CaptureCallChrome(const CallRingState& ring, const CallInProgres
       .in_call_camera_on = in_call.camera_on,
       .in_call_camera_front = in_call.camera_front,
       .in_call_camera_resuming = in_call.camera_resuming,
+      .in_call_video_paused = in_call.video_paused,
       .in_call_speaker_on = in_call.speaker_on,
       .in_call_stage_visible = in_call.stage_visible,
       .in_call_remote_video = in_call.remote_video,
@@ -2016,6 +2017,7 @@ void CallController::ApplyLocalMedia(IMediaView& media, const CallMediaScreen& f
   in_call.show_camera = frame.media.show_camera;
   in_call.show_flip = ShowsCameraFlip(Platform::IsMobile(), in_call.show_camera, camera_engine_on_);
   in_call.on_hold = frame.media.on_hold;
+  in_call.video_paused = frame.media.video_send_paused;
 }
 
 void CallController::SyncCameraRotation(IMediaView& media, const bool camera_open) {
@@ -2708,6 +2710,7 @@ void CallController::ApplyCardLine(const CallMediaScreen& frame) {
       .group = in_call.show_roster,
       .route = frame.story.route,
       .hint = !in_call.status_hint.empty() || !in_call.quality_hint.empty(),
+      .video_paused = frame.media.video_send_paused,
   });
   switch (line.kind) {
     case CallCardLineKind::Step: {

@@ -482,6 +482,9 @@ struct CallInProgressState {
   bool camera_on = false;
   /** 1:1: the camera is wanted but not on yet (waiting its turn / resting after the background): the pip says so. */
   bool camera_resuming = false;
+  /** The camera is on but the network holds our video back (CallMediaDecision::video_send_paused): the desktop picture
+   * says the others can't see us for now. */
+  bool video_paused = false;
   /** The camera on is the front one: the flip button is lit (#83). */
   bool camera_front = false;
   /** Speakerphone on (true) vs earpiece (false). UI: same icon, contrast encodes status. */

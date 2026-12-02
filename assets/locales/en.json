@@ -1772,6 +1772,7 @@
     "call.card.connected": "Connected · {elapsed}",
     "call.card.video": "Video call · {elapsed}",
     "call.card.reconnecting_note": "Their connection may be weak. The call's still on, so give it a moment.",
+    "call.card.video_paused": "Your connection is slow, so others can't see your video for now.",
     "call.card.show_video": "Show video",
     "call.card.more": "More",
     "call.card.add_people": "Add people",
