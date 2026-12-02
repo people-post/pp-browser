@@ -19,6 +19,7 @@
 #include "lib/media/MicPermission.h"
 #include "lib/media/MediaDeviceArbiter.h"
 #include "lib/media/NoiseSuppressor.h"
+#include "lib/media/RemoteVideoLimit.h"
 #include "lib/media/VideoYuv.h"
 #include "common/Utilities.h"
 
@@ -321,6 +322,8 @@ struct MediaEngine::Shared {
   std::function<void(const int16_t*, size_t)> encode_input_for_test;
   /** Under `mu`; a session takes a copy when it starts. */
   HardwareLimits limits;
+  /** Under `mu`; tests only (SetMaxRemoteVideoDecodersForTest). Unset: the platform's limit. */
+  std::optional<size_t> max_remote_video_decoders_for_test;
   std::atomic<int64_t> last_uplink_bps{0};
   std::atomic<int64_t> adaptation_target_video_bps{0};
   std::atomic<int64_t> adaptation_target_audio_bps{MediaTargets::kDefaultAudioBps};
@@ -363,6 +366,7 @@ struct MediaEngine::Impl {
     devices = shared->devices;
     // Every hardware codec runs behind a guard: a call into it waits at most its budget (L016).
     limits = shared->limits;
+    max_remote_video_decoders = shared->max_remote_video_decoders_for_test.value_or(MaxRemoteVideoDecoders());
     encode_input_for_test = shared->encode_input_for_test;
     make_video_codec = [make = shared->make_video_codec, budgets = limits.codecs](VideoCodecRole role) {
       return MakeGuardedVideoCodec(make, role, budgets);
@@ -548,7 +552,11 @@ struct MediaEngine::Impl {
   std::atomic<int> video_decode_fail_logs{0};
   /** Getter waits for `mutex` over kLockWaitWarnMs logged this session (B125: is decode holding it?). */
   std::atomic<int> lock_wait_warns{0};
-  static constexpr size_t kMaxRemoteVideoDecoders = 4;
+  /** Remote video streams this session decodes at once (RemoteVideoLimit.h); set at construction. */
+  size_t max_remote_video_decoders = 0;
+  /** This session logged its first remote video decoder / reaching the limit (INFO once each); under `mutex`. */
+  bool decoders_first_logged = false;
+  bool decoders_limit_logged = false;
   /**
    * Display rotation read on the UI thread: at SetCameraEnabled (for the open) and live via
    * UpdateCameraDisplayRotation (per-frame rotation).
@@ -781,6 +789,7 @@ struct MediaEngine::Impl {
         decoder = std::move(it->second);
         remote_decoders.erase(it);
         held = true;
+        LogDecoderCountLocked(false);
       }
       video_arrivals.erase(stream_id);
       decoder_resets.erase(stream_id);
@@ -2307,7 +2316,7 @@ struct MediaEngine::Impl {
     if (auto it = remote_decoders.find(stream_id); it != remote_decoders.end()) {
       return it->second;
     }
-    if (remote_decoders.size() >= kMaxRemoteVideoDecoders) {
+    if (remote_decoders.size() >= max_remote_video_decoders) {
       return nullptr;
     }
     if (const auto restarts = decoder_restarts.find(stream_id);
@@ -2318,7 +2327,30 @@ struct MediaEngine::Impl {
     // budget, and this runs on the receiving thread under the media lock.
     auto decoder = std::make_shared<RemoteDecoder>();
     remote_decoders.emplace(stream_id, decoder);
+    LogDecoderCountLocked(true);
     return decoder;
+  }
+
+  /**
+   * Under `mutex`, after the remote decoder count changed. INFO once per session for its first decoder (the limit in
+   * every ordinary log) and once when the count first reaches the limit; any other change is DEBUG. Counts only.
+   */
+  void LogDecoderCountLocked(const bool added) {
+    const size_t count = remote_decoders.size();
+    bool logged = false;
+    if (added && !decoders_first_logged) {
+      decoders_first_logged = true;
+      logged = true;
+      EngineLog().info << "remote video decoders " << count << "/" << max_remote_video_decoders;
+    }
+    if (added && count >= max_remote_video_decoders && !decoders_limit_logged) {
+      decoders_limit_logged = true;
+      logged = true;
+      EngineLog().info << "remote video decoders at limit " << max_remote_video_decoders;
+    }
+    if (!logged) {
+      EngineLog().debug << "remote video decoders " << count << "/" << max_remote_video_decoders;
+    }
   }
 
   /** Under `mutex`: whether `decoder` is still the stream's (Stop / a drop / a migration did not replace it). */
@@ -2453,6 +2485,7 @@ struct MediaEngine::Impl {
     std::lock_guard lock(mutex);
     if (StillTheDecoderLocked(stream_id, decoder)) {
       remote_decoders.erase(stream_id);
+      LogDecoderCountLocked(false);
     }
   }
 
@@ -2467,6 +2500,7 @@ struct MediaEngine::Impl {
       return; // already dropped (or replaced): counted once
     }
     remote_decoders.erase(stream_id);
+    LogDecoderCountLocked(false);
     decoder_resets.erase(stream_id);
     const int restarts = ++decoder_restarts[stream_id];
     EngineLog().warning << "remote H264 decoder not responding; dropped stream=" << stream_id
@@ -2749,6 +2783,14 @@ void MediaEngine::SetHardwareLimits(const HardwareLimits& limits) {
   {
     std::lock_guard lock(shared_->mu);
     shared_->limits = limits;
+  }
+  RefreshIdleSession();
+}
+
+void MediaEngine::SetMaxRemoteVideoDecodersForTest(const size_t max_decoders) {
+  {
+    std::lock_guard lock(shared_->mu);
+    shared_->max_remote_video_decoders_for_test = max_decoders;
   }
   RefreshIdleSession();
 }

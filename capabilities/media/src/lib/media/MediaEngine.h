@@ -51,6 +51,11 @@ public:
   ~MediaEngine() override;
 
   void SetHardwareLimits(const HardwareLimits& limits);
+  /**
+   * Test-only: remote video streams decoded at once (default: the platform's, MaxRemoteVideoDecoders in
+   * RemoteVideoLimit.h). Before Start; a session keeps the value it started with.
+   */
+  void SetMaxRemoteVideoDecodersForTest(size_t max_decoders);
 
   /**
    * An encoded media packet (the session's user carries it, e.g. as an N021 MediaDataFrame).
@@ -78,7 +83,8 @@ public:
   };
   using PacketSendFn = std::function<void(const MediaPacket&)>;
   /** Remote audio tracks (one Opus decoder + jitter buffer per publisher stream_id) kept at once; packets
-   *  for further stream ids are dropped (PB-051). Video decoders have their own cap of 4. */
+   *  for further stream ids are dropped (PB-051). Video decoders have their own cap, per platform
+   *  (MaxRemoteVideoDecoders in RemoteVideoLimit.h). */
   static constexpr size_t kMaxRemoteAudioTracks = 8;
 
   /**
