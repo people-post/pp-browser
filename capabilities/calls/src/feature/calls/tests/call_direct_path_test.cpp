@@ -1,6 +1,10 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "feature/calls/CallDirectPath.h"
+#include "domain/call_media/MonotonicClock.h"
+#include "domain/call_media/MonotonicNowClock.h"
+#include "amp/L1/Clock.h"
+#include "lib/live/CallDirectPathLogic.h"
 #include "common/runtime/RuntimeOwnerExecutor.h"
 #include "common/media/MediaSessionsOwner.h"
 #include "feature/calls/CallHopRelayDeps.h"
@@ -430,7 +434,7 @@ protected:
     circuit_->dial = dial_.get();
     transport_ = std::make_unique<FakeCallMediaTransport>();
     // The device's doorway hands inbound hellos to the path, as CallSessionManager wires it.
-    doorway_ = std::make_unique<CallMediaDoorway>(*transport_);
+    doorway_ = std::make_unique<CallMediaDoorway>(*transport_, MonotonicClock::Process());
     doorway_->SetOutbox(doorway_events_.Get());
     CallMediaInboundPorts inbound;
     inbound.session_open = [this](const std::string& call_id) {
@@ -515,7 +519,8 @@ protected:
   void BuildBridge(const std::string& call_id) {
     bridge_ = std::make_unique<CallDirectPath>(
         call_id, *host_, *sessions_, *keys_, std::make_shared<CallEngine>(call_id, *media_), *transport_,
-        mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()});
+        mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()}, *path_clock_,
+        *wait_clock_);
     bridge_->SetDirectArmingPorts(TestDirectArmingPorts(&host_->live));
     bridge_->SetOutbox(bridge_events_.Get());
     bridge_->SetReports(bridge_reports_.Get());
@@ -547,6 +552,24 @@ protected:
     peer.state = CallParticipantState::Joined;
     peer.joined_at = 2;
     ASSERT_TRUE(sessions_->UpsertParticipant(peer));
+  }
+
+  /**
+   * The path's clocks: the process's (as CallDevice passes them) unless a test runs it on `manual_clock_`, which
+   * starts at the process's time (the engine's own times are on it) and moves only when the test moves it.
+   */
+  pp::adp::VirtualClock manual_clock_{util::MonotonicNowMs()};
+  const pp::adp::Clock* path_clock_ = &MonotonicNowClock::Process();
+  const pp::adp::Clock* wait_clock_ = &MonotonicClock::Process();
+  /** Before the path is built. */
+  void UseManualClock() { path_clock_ = wait_clock_ = &manual_clock_; }
+  /** The path's health tick, as its timer delivers it. */
+  void HealthTick() {
+    OnCallsOwner([&] {
+      DirectPathEvent tick{direct_event::HealthTick{}};
+      bridge_->Handle(tick);
+    });
+    AppRuntime::RunUIAndOwnerTasks();
   }
 
   std::filesystem::path data_dir_;
@@ -1233,6 +1256,30 @@ TEST_F(CallDirectPathTest, AConnectedStreamThatGoesIsADroppedCallNeverAConnectTi
   EXPECT_EQ(host_->connect_failed_reports, 0);
   EXPECT_EQ(host_->gave_up_reports, 0) << "the offerer reached the peer; it did not give up reaching it";
   EXPECT_FALSE(bridge_->IsMeshConnectFailed()) << "no \"couldn't connect\" on the screen";
+  OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
+}
+
+// live-sessions S2: the 1:1 path's waits count on its owner's clock. On a manual clock, a connected stream that went
+// is a dropped call exactly kDirectStreamGoneGraceMs after the health check first saw it gone, not a tick before.
+TEST_F(CallDirectPathTest, AGoneStreamDropsTheCallAtItsGraceOnThePathsClock) {
+  UseManualClock();
+  const std::string call_id = "call:dropped-on-clock";
+  SeedActiveCall(call_id);
+  ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
+  ASSERT_NO_FATAL_FAILURE(ConnectOfferer(call_id));
+
+  transport_->active = false; // the leg went; no report reached the path
+  HealthTick();               // first seen gone
+  manual_clock_.Advance(kDirectStreamGoneGraceMs - 1);
+  HealthTick();
+  EXPECT_EQ(host_->dropped_reports, 0) << "1 ms short of the grace";
+  EXPECT_NE(host_->live.Status(), CallMediaStatus::Failed);
+
+  manual_clock_.Advance(1);
+  HealthTick();
+  EXPECT_EQ(host_->dropped_reports, 1);
+  EXPECT_EQ(host_->last_error_kind, CallMediaErrorKind::Dropped) << host_->last_error;
+  EXPECT_EQ(host_->connect_failed_reports, 0);
   OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
 }
 

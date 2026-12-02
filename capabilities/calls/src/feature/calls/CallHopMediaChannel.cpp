@@ -3,7 +3,6 @@
 #include "domain/call_media/CallMediaFrameCrypto.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
-#include "common/Utilities.h"
 
 #include <utility>
 #include "common/PbrCompat.h"
@@ -12,8 +11,8 @@
 namespace pbr {
 
 CallHopMediaChannel::CallHopMediaChannel(std::string call_id, std::shared_ptr<CallEngine> engine,
-                                         std::shared_ptr<CallHopRelaySend> relay)
-    : call_id_(std::move(call_id)), engine_(std::move(engine)), relay_(std::move(relay)) {
+                                         std::shared_ptr<CallHopRelaySend> relay, const pp::adp::Clock& clock)
+    : call_id_(std::move(call_id)), engine_(std::move(engine)), relay_(std::move(relay)), clock_(clock) {
   redirectLogger("CallHopMediaChannel");
 }
 
@@ -35,7 +34,7 @@ void CallHopMediaChannel::InstallKey(const uint32_t epoch, const ByteVector& key
     live = live_keys_;
   }
   if (live) {
-    live->Install(epoch, key, util::MonotonicNowMs(), hold_for);
+    live->Install(epoch, key, clock_.NowMs(), hold_for);
   }
 }
 
@@ -52,7 +51,7 @@ std::function<void(mesh::MediaDataFrame)> CallHopMediaChannel::MakeFrameSink(std
     pkt.mark = frame.mark;
     pkt.instance = frame.instance;
     pkt.capture_ts = frame.capture_ts;
-    const int64_t now = util::MonotonicNowMs();
+    const int64_t now = self->clock_.NowMs();
     // The newest epoch first; the previous one while the others switch to it. No key: nothing opens it (B003: never
     // taken in clear).
     const std::vector<SfuKeyRing::Key> open_with = keys->ForOpen(now);
@@ -112,7 +111,7 @@ MediaEngine::PacketSendFn CallHopMediaChannel::MakeSendFn() {
       self->engine_->NoteOutboundDrop();
       return;
     }
-    const SfuKeyRing::Key key = keys->Current(util::MonotonicNowMs()); // V003 / V068: the newest the others hold
+    const SfuKeyRing::Key key = keys->Current(self->clock_.NowMs()); // V003 / V068: the newest the others hold
     // No key: dropped (B003: never sent in clear). Never the same (channel, seq) twice under one instance and epoch:
     // it would repeat a nonce (A029 H2).
     if (key.key.empty() || !guard->Admit(pkt.instance, key.epoch, static_cast<uint8_t>(pkt.channel_id), pkt.seq) ||
@@ -152,7 +151,7 @@ bool CallHopMediaChannel::AdmitFrame(const mesh::MediaDataFrame& frame, const bo
   }
   // Only a frame sealed under the call's key says its sender is alive, and only a newer one: the hop could repeat.
   if (opened && freshness_.Advances(frame.stream_id, frame.channel_id, frame.instance, frame.seq)) {
-    last_fresh_ms_[frame.stream_id] = util::MonotonicNowMs();
+    last_fresh_ms_[frame.stream_id] = clock_.NowMs();
   }
   return true;
 }

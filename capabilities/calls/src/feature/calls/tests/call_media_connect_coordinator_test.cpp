@@ -17,6 +17,8 @@
 #include "feature/calls/tests/call_media_inbound_fake.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
 #include "feature/calls/CallMediaDoorway.h"
+#include "domain/call_media/MonotonicClock.h"
+#include "amp/L1/Clock.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "common/MeshAlias.h"
 
@@ -162,7 +164,7 @@ protected:
     transport_ = std::make_unique<FakeTransport>();
     connect_ = std::make_unique<CallMediaConnectCoordinator>(*transport_, *reach_);
     events_ = Loopback(connect_.get());
-    doorway_ = std::make_unique<CallMediaDoorway>(*transport_);
+    doorway_ = std::make_unique<CallMediaDoorway>(*transport_, MonotonicClock::Process());
     doorway_events_ = DoorwayLoopback(doorway_.get());
     dial_->connected.insert(kPeer);
   }
@@ -659,7 +661,7 @@ TEST_F(CallMediaConnectCoordinatorTest, DestroyingOldDoorwayKeepsReplacementHand
   InboundFixture new_fx;
   new_fx.key_stored = true;
   doorway_->SetPorts(old_fx.Ports());
-  auto replacement = std::make_unique<CallMediaDoorway>(*transport_);
+  auto replacement = std::make_unique<CallMediaDoorway>(*transport_, MonotonicClock::Process());
   auto replacement_events = DoorwayLoopback(replacement.get());
   replacement->SetPorts(new_fx.Ports());
   doorway_events_.reset();
@@ -670,6 +672,36 @@ TEST_F(CallMediaConnectCoordinatorTest, DestroyingOldDoorwayKeepsReplacementHand
   ASSERT_TRUE(transport_->DeliverHello(params, cbs));
   EXPECT_EQ(new_fx.accepted.load(), 1);
   EXPECT_EQ(old_fx.accepted.load(), 0);
+}
+
+// live-sessions S2: a parked hello's key wait counts on the doorway's clock (its owner's), so a manual clock decides
+// when it gives up — the wait itself takes no real time.
+TEST_F(CallMediaConnectCoordinatorTest, InboundKeyWaitEndsOnTheDoorwaysClock) {
+  pp::adp::VirtualClock clock(1'000'000);
+  InboundFixture fx;
+  auto doorway = std::make_unique<CallMediaDoorway>(*transport_, clock);
+  auto doorway_events = DoorwayLoopback(doorway.get());
+  doorway->SetKeyWaitMsForTest(5000);
+  doorway->SetPorts(fx.Ports());
+  auto answer = transport_->inbound.Deliver(InboundParams());
+  ASSERT_TRUE(answer);
+  ASSERT_TRUE(PumpUntil([&] { return fx.key_requests.load() >= 1; }, std::chrono::seconds(2)));
+
+  clock.Advance(4999);
+  doorway->NotifyKeyAvailable(); // a recheck; still no key
+  AppRuntime::RunUIAndOwnerTasks();
+  EXPECT_FALSE(test::InboundHelloFake::Answered(answer)) << "1 ms short of its wait: still parked";
+
+  clock.Advance(1);
+  doorway->NotifyKeyAvailable();
+  AppRuntime::RunUIAndOwnerTasks();
+  ASSERT_TRUE(test::InboundHelloFake::Answered(answer)) << "its wait is over";
+  EXPECT_TRUE(answer->params.media_key.empty()) << "NACK: the offerer retries";
+  EXPECT_EQ(fx.accepted.load(), 0);
+  OnCallsOwner([&] {
+    doorway->Shutdown();
+    doorway.reset(); // before the clock it reads
+  });
 }
 
 } // namespace

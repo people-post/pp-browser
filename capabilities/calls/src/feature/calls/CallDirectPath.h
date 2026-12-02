@@ -17,6 +17,7 @@
 #include "feature/calls/CallMediaDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "domain/call_media/ICallMediaTransport.h"
+#include "amp/L1/Clock.h"
 
 #include "common/Module.h"
 
@@ -66,10 +67,16 @@ struct CallDirectSeatPorts {
  */
 class CallDirectPath : public Module, public CallDirectDriver {
 public:
-  /** The 1:1 path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. */
+  /**
+   * The 1:1 path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. Its clocks are its
+   * owner's (a test passes one `VirtualClock` for both): `clock` (`MonotonicNowClock` in the product) times the
+   * connect timeout, the stream gone and TX-only waits; `wait_clock` (`MonotonicClock`, steady_clock) the short waits
+   * that never span a suspend — a seed park, the inbound rebind throttle on the transport's I/O thread. Both are safe
+   * to read from any thread and outlive the path and every callback it hands out.
+   */
   CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
                  ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine, ICallMediaTransport& direct,
-                 mesh::PeerReachPorts reach);
+                 mesh::PeerReachPorts reach, const pp::adp::Clock& clock, const pp::adp::Clock& wait_clock);
   const std::string& CallId() const { return call_id_; }
   /** The call's "the hop carries its media" flag: once set, 1:1 frames are dropped (before any traffic). */
   void SetHopCarriesMediaFlag(std::shared_ptr<const std::atomic<bool>> flag) {
@@ -302,8 +309,8 @@ private:
   struct ReceiveGate;
   /** Transport I/O: hand a 1:1 frame to the engine (thread-safe), gated by `gate`. */
   static void ReceiveDirectMedia(ReceiveGate& gate, CallEngine& engine, const OwnerOutbox<DirectPathEvent>& outbox,
-                                 const std::string& call_id, uint32_t fixed_stream, uint8_t channel,
-                                 const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload);
+                                 const pp::adp::Clock& wait_clock, const std::string& call_id, uint32_t fixed_stream,
+                                 uint8_t channel, const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload);
   void RebindInboundStream(const std::string& call_id);
   void ReleaseDirectTransportBody();
   /** NAT dogfood: dialable "direct" with TX-only → force circuit ensure + re-dial. */
@@ -372,6 +379,10 @@ private:
   /** This call's handle on the engine (V057): whether it runs this call, and the data plane. */
   std::shared_ptr<CallEngine> engine_;
   ICallMediaTransport& direct_;
+  /** Monotonic ms that count a suspend (the constructor says which waits). */
+  const pp::adp::Clock& clock_;
+  /** Monotonic ms for short waits (steady_clock in the product); read on I/O threads too. */
+  const pp::adp::Clock& wait_clock_;
   CallDirectArmingPorts arming_;
   OwnerOutbox<DirectReport> reports_;
   CallDirectSeatPorts seat_;
@@ -387,7 +398,7 @@ private:
   bool force_circuit_ensure_ = false;
   bool session_offerer_ = false;
   int64_t direct_connected_at_ms_ = 0;
-  /** K014: when the health tick first saw the connected stream gone (Unix ms; 0: not gone). */
+  /** K014: when the health tick first saw the connected stream gone (on `clock_`; 0: not gone). */
   int64_t stream_gone_since_ms_ = 0;
   /** K014: the peer said `bye` this session. */
   bool peer_ended_ = false;
@@ -485,7 +496,7 @@ private:
     std::atomic<bool> open{true};
     /** Inbound remote mixer stream; 0 = defer until the peer's account is known (BeginSession). */
     std::atomic<uint32_t> remote_stream{0};
-    /** Steady-clock ms before which I/O does not ask for another rebind (one in flight / just failed). */
+    /** `wait_clock_` ms before which I/O does not ask for another rebind (one in flight / just failed). */
     std::atomic<int64_t> rebind_not_before_ms{0};
     /** The call's "the hop carries its media" flag (its hop path writes it); null: no hop. Set before traffic. */
     std::shared_ptr<const std::atomic<bool>> hop_carries_media;
