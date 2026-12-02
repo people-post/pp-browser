@@ -84,8 +84,8 @@ protected:
 TEST_F(ContactProfileRefreshTest, AStaleContactTakesTheNewNicknameAndPhotoAndKeepsItsIds) {
   SetFetchedAt(kNow - ContactProfileRefresh::kStaleMs - 1);
   const Contact before = **contacts_->Get(id_);
-  EXPECT_TRUE(refresh_->NeedsRefresh(id_, kNow));
-  auto result = refresh_->RefreshIfStale(id_, kNow);
+  EXPECT_TRUE(refresh_->NeedsRefresh(id_, kNow, kNow));
+  auto result = refresh_->RefreshIfStale(id_, kNow, kNow);
   EXPECT_TRUE(result.looked_up);
   EXPECT_EQ(directory_.lookups, 1);
   EXPECT_EQ(directory_.last_account_id, "account:ada") << "by Account ID (MR001)";
@@ -99,13 +99,13 @@ TEST_F(ContactProfileRefreshTest, AStaleContactTakesTheNewNicknameAndPhotoAndKee
   for (size_t i = 0; i < before.remote.ids.size(); ++i) {
     EXPECT_EQ(result.updated->remote.ids[i].value, before.remote.ids[i].value);
   }
-  EXPECT_FALSE(refresh_->NeedsRefresh(id_, kNow)) << "just refreshed";
+  EXPECT_FALSE(refresh_->NeedsRefresh(id_, kNow, kNow)) << "just refreshed";
 }
 
 TEST_F(ContactProfileRefreshTest, AFreshContactCostsNoLookup) {
   SetFetchedAt(kNow - ContactProfileRefresh::kStaleMs + 60'000);
-  EXPECT_FALSE(refresh_->NeedsRefresh(id_, kNow));
-  auto result = refresh_->RefreshIfStale(id_, kNow);
+  EXPECT_FALSE(refresh_->NeedsRefresh(id_, kNow, kNow));
+  auto result = refresh_->RefreshIfStale(id_, kNow, kNow);
   EXPECT_FALSE(result.looked_up);
   EXPECT_FALSE(result.updated.has_value());
   EXPECT_EQ(directory_.lookups, 0);
@@ -117,7 +117,7 @@ TEST_F(ContactProfileRefreshTest, AnAnswerForAnotherAccountChangesNothing) {
   const Contact before = **contacts_->Get(id_);
   directory_.answer.account_id = "account:mallory";
   directory_.answer.ids = {{mesh::ContactIdKind::Account, "account:mallory", true}};
-  auto result = refresh_->RefreshIfStale(id_, kNow);
+  auto result = refresh_->RefreshIfStale(id_, kNow, kNow);
   EXPECT_TRUE(result.looked_up);
   EXPECT_FALSE(result.updated.has_value());
   const Contact after = **contacts_->Get(id_);
@@ -127,7 +127,7 @@ TEST_F(ContactProfileRefreshTest, AnAnswerForAnotherAccountChangesNothing) {
 }
 
 TEST_F(ContactProfileRefreshTest, AnUnknownContactCostsNoLookup) {
-  auto result = refresh_->RefreshIfStale("no-such-contact", kNow);
+  auto result = refresh_->RefreshIfStale("no-such-contact", kNow, kNow);
   EXPECT_FALSE(result.looked_up);
   EXPECT_EQ(directory_.lookups, 0);
 }
@@ -137,8 +137,8 @@ TEST_F(ContactProfileRefreshTest, AContactWithoutAnAccountIdIsSkipped) {
   contact.id = "no-ids";
   contact.remote.fetched_at = 1;
   ASSERT_TRUE(static_cast<bool>(contacts_->Upsert(contact)));
-  EXPECT_FALSE(refresh_->NeedsRefresh("no-ids", kNow));
-  EXPECT_FALSE(refresh_->RefreshIfStale("no-ids", kNow).looked_up);
+  EXPECT_FALSE(refresh_->NeedsRefresh("no-ids", kNow, kNow));
+  EXPECT_FALSE(refresh_->RefreshIfStale("no-ids", kNow, kNow).looked_up);
   EXPECT_EQ(directory_.lookups, 0);
 }
 
@@ -167,16 +167,16 @@ protected:
 };
 
 TEST_F(ScannedContactRefreshTest, AFreshScannedContactIsNotDueByItselfButAForcedCallLooksItUp) {
-  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow)) << "fetched just now: not stale";
-  EXPECT_FALSE(refresh_->RefreshIfStale("scanned", kNow).looked_up);
+  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow, kNow)) << "fetched just now: not stale";
+  EXPECT_FALSE(refresh_->RefreshIfStale("scanned", kNow, kNow).looked_up);
   EXPECT_EQ(directory_.lookups, 0);
-  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow, /*force=*/true));
-  auto result = refresh_->RefreshIfStale("scanned", kNow, /*force=*/true);
+  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow, kNow, /*force=*/true));
+  auto result = refresh_->RefreshIfStale("scanned", kNow, kNow, /*force=*/true);
   EXPECT_TRUE(result.looked_up);
   EXPECT_EQ(directory_.lookups, 1);
   ASSERT_TRUE(result.updated.has_value());
   EXPECT_EQ(result.updated->remote.nickname, "Bob B.");
-  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + 1, true)) << "not asked again within kStaleMs";
+  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + 1, kNow + 1, true)) << "not asked again within kStaleMs";
 }
 
 TEST_F(ScannedContactRefreshTest, TheAutomaticPathTakesNoneOfTheAnswersDevices) {
@@ -184,7 +184,7 @@ TEST_F(ScannedContactRefreshTest, TheAutomaticPathTakesNoneOfTheAnswersDevices) 
   directory_.answer.endpoints = {mesh::DirectoryEndpoint{.peer_id = "12D3KooWOther"}};
   directory_.answer.multiaddrs = {"/ip4/9.9.9.9/tcp/9"};
   const Contact before = **contacts_->Get("scanned");
-  auto result = refresh_->RefreshIfStale("scanned", kNow, true);
+  auto result = refresh_->RefreshIfStale("scanned", kNow, kNow, true);
   ASSERT_TRUE(result.updated.has_value());
   EXPECT_EQ(PrimaryIdOfKind(*result.updated, mesh::ContactIdKind::PeerId), "12D3KooWBob");
   for (const mesh::ContactId& id : result.updated->remote.ids) {
@@ -196,19 +196,21 @@ TEST_F(ScannedContactRefreshTest, TheAutomaticPathTakesNoneOfTheAnswersDevices) 
 
 TEST_F(ScannedContactRefreshTest, AStaleAnswerUpdatesTheNicknameAndTheFetchTime) {
   SetScannedFetchedAt(kNow - ContactProfileRefresh::kStaleMs - 1);
-  auto result = refresh_->RefreshIfStale("scanned", kNow);
+  auto result = refresh_->RefreshIfStale("scanned", kNow, kNow);
   ASSERT_TRUE(result.updated.has_value());
   EXPECT_EQ(result.updated->remote.nickname, "Bob B.");
   EXPECT_EQ(result.updated->remote.fetched_at, kNow);
-  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + 1));
-  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + ContactProfileRefresh::kStaleMs - 1));
-  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow + ContactProfileRefresh::kStaleMs));
+  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + 1, kNow + 1));
+  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + ContactProfileRefresh::kStaleMs - 1,
+                                      kNow + ContactProfileRefresh::kStaleMs - 1));
+  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow + ContactProfileRefresh::kStaleMs,
+                                     kNow + ContactProfileRefresh::kStaleMs));
 }
 
 TEST_F(ScannedContactRefreshTest, OverlappingCallsDoOneLookup) {
   ContactProfileRefresh::Result inner;
-  directory_.on_account_lookup = [&] { inner = refresh_->RefreshIfStale("scanned", kNow, true); };
-  auto outer = refresh_->RefreshIfStale("scanned", kNow, true);
+  directory_.on_account_lookup = [&] { inner = refresh_->RefreshIfStale("scanned", kNow, kNow, true); };
+  auto outer = refresh_->RefreshIfStale("scanned", kNow, kNow, true);
   EXPECT_TRUE(outer.looked_up);
   EXPECT_FALSE(inner.looked_up);
   EXPECT_EQ(directory_.lookups, 1);
@@ -217,19 +219,37 @@ TEST_F(ScannedContactRefreshTest, OverlappingCallsDoOneLookup) {
 TEST_F(ScannedContactRefreshTest, AFailedLookupIsNotRepeatedWithinSixHours) {
   SetScannedFetchedAt(kNow - ContactProfileRefresh::kStaleMs - 1);
   directory_.fail = true;
-  EXPECT_TRUE(refresh_->RefreshIfStale("scanned", kNow).looked_up);
-  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + 1000));
-  EXPECT_FALSE(refresh_->RefreshIfStale("scanned", kNow + 1000).looked_up);
+  EXPECT_TRUE(refresh_->RefreshIfStale("scanned", kNow, kNow).looked_up);
+  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + 1000, kNow + 1000));
+  EXPECT_FALSE(refresh_->RefreshIfStale("scanned", kNow + 1000, kNow + 1000).looked_up);
   EXPECT_EQ(directory_.lookups, 1);
-  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow + ContactProfileRefresh::kStaleMs));
-  EXPECT_TRUE(refresh_->RefreshIfStale("scanned", kNow + ContactProfileRefresh::kStaleMs).looked_up);
+  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow + ContactProfileRefresh::kStaleMs,
+                                     kNow + ContactProfileRefresh::kStaleMs));
+  EXPECT_TRUE(
+      refresh_
+          ->RefreshIfStale("scanned", kNow + ContactProfileRefresh::kStaleMs, kNow + ContactProfileRefresh::kStaleMs)
+          .looked_up);
   EXPECT_EQ(directory_.lookups, 2);
+}
+
+// The gap between lookups runs on the monotonic clock: a wall-clock jump neither ends it nor stretches it.
+TEST_F(ScannedContactRefreshTest, TheGapBetweenLookupsDoesNotMoveWithTheWallClock) {
+  constexpr int64_t kMono = 5'000;
+  constexpr int64_t kDay = 24LL * 60 * 60 * 1000;
+  SetScannedFetchedAt(kNow - ContactProfileRefresh::kStaleMs - 1);
+  directory_.fail = true; // the stored answer stays stale
+  EXPECT_TRUE(refresh_->RefreshIfStale("scanned", kNow, kMono).looked_up);
+  EXPECT_FALSE(refresh_->NeedsRefresh("scanned", kNow + kDay, kMono + 1000)) << "a day forward: asked a moment ago";
+  EXPECT_FALSE(refresh_->RefreshIfStale("scanned", kNow + kDay, kMono + 1000).looked_up);
+  EXPECT_EQ(directory_.lookups, 1);
+  EXPECT_TRUE(refresh_->NeedsRefresh("scanned", kNow - kDay, kMono + ContactProfileRefresh::kStaleMs, /*force=*/true))
+      << "a day back: the gap still ends after kStaleMs";
 }
 
 TEST_F(ScannedContactRefreshTest, AnAnswerForAnotherAccountFillsNothingIn) {
   directory_.answer.account_id = "account:mallory";
   directory_.answer.ids = {{mesh::ContactIdKind::Account, "account:mallory", true}};
-  auto result = refresh_->RefreshIfStale("scanned", kNow, true);
+  auto result = refresh_->RefreshIfStale("scanned", kNow, kNow, true);
   EXPECT_TRUE(result.looked_up);
   EXPECT_FALSE(result.updated.has_value());
   EXPECT_EQ((*contacts_->Get("scanned"))->remote.nickname, "Bob");

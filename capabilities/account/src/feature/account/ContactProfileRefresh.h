@@ -34,21 +34,21 @@ public:
   ContactProfileRefresh(ContactsStore& contacts, mesh::IDirectoryClient& directory);
 
   /**
-   * True when the contact is known, has an Account ID, and a lookup is due at `now_ms`: its last
-   * answer is stale, or `force` (a fresh QR scan) skips that check. A lookup made
-   * lately is never repeated, forced or not.
+   * True when the contact is known, has an Account ID, and a lookup is due: its last answer (stored, Unix ms) is
+   * stale at `now_ms`, or `force` (a fresh QR scan) skips that check. A lookup made lately (within `kStaleMs` of
+   * `mono_ms`, util::MonotonicNowMs) is never repeated, forced or not.
    */
-  bool NeedsRefresh(const std::string& contact_id, int64_t now_ms, bool force = false) const;
+  bool NeedsRefresh(const std::string& contact_id, int64_t now_ms, int64_t mono_ms, bool force = false) const;
   /** Looks the contact up and applies the answer when it is due; a fresh or unknown contact costs no lookup. */
-  Result RefreshIfStale(const std::string& contact_id, int64_t now_ms, bool force = false);
+  Result RefreshIfStale(const std::string& contact_id, int64_t now_ms, int64_t mono_ms, bool force = false);
 
 private:
-  bool Due(const Contact& contact, int64_t now_ms, bool force) const;
+  bool Due(const Contact& contact, int64_t now_ms, int64_t mono_ms, bool force) const;
 
   ContactsStore& contacts_;
   mesh::IDirectoryClient& directory_;
   mutable std::mutex mutex_;
-  std::map<std::string, int64_t> last_attempt_ms_; // contact id -> when it was last looked up
+  std::map<std::string, int64_t> last_attempt_ms_; // contact id -> when it was last looked up (monotonic)
   std::set<std::string> in_flight_;                // one lookup per contact at a time (detail and chat opened together)
 };
 

@@ -9,7 +9,8 @@ namespace pbr {
 ContactProfileRefresh::ContactProfileRefresh(ContactsStore& contacts, mesh::IDirectoryClient& directory)
     : contacts_(contacts), directory_(directory) {}
 
-bool ContactProfileRefresh::Due(const Contact& contact, const int64_t now_ms, const bool force) const {
+bool ContactProfileRefresh::Due(const Contact& contact, const int64_t now_ms, const int64_t mono_ms,
+                                const bool force) const {
   if (!ContactAccountId(contact)) {
     return false;
   }
@@ -17,26 +18,27 @@ bool ContactProfileRefresh::Due(const Contact& contact, const int64_t now_ms, co
     // A lookup made lately (answered or not) is not repeated until `kStaleMs` has passed.
     std::lock_guard lock(mutex_);
     const auto attempt = last_attempt_ms_.find(contact.id);
-    if (attempt != last_attempt_ms_.end() && now_ms - attempt->second < kStaleMs) {
+    if (attempt != last_attempt_ms_.end() && mono_ms - attempt->second < kStaleMs) {
       return false;
     }
   }
   return force || now_ms - contact.remote.fetched_at >= kStaleMs;
 }
 
-bool ContactProfileRefresh::NeedsRefresh(const std::string& contact_id, const int64_t now_ms, const bool force) const {
+bool ContactProfileRefresh::NeedsRefresh(const std::string& contact_id, const int64_t now_ms, const int64_t mono_ms,
+                                         const bool force) const {
   auto found = contacts_.Get(contact_id);
   if (!found || !found->has_value()) {
     return false;
   }
-  return Due(**found, now_ms, force);
+  return Due(**found, now_ms, mono_ms, force);
 }
 
 ContactProfileRefresh::Result ContactProfileRefresh::RefreshIfStale(const std::string& contact_id, const int64_t now_ms,
-                                                                    const bool force) {
+                                                                    const int64_t mono_ms, const bool force) {
   Result result;
   auto found = contacts_.Get(contact_id);
-  if (!found || !found->has_value() || !Due(**found, now_ms, force)) {
+  if (!found || !found->has_value() || !Due(**found, now_ms, mono_ms, force)) {
     return result;
   }
   const auto account_id = ContactAccountId(**found);
@@ -48,7 +50,7 @@ ContactProfileRefresh::Result ContactProfileRefresh::RefreshIfStale(const std::s
     if (!in_flight_.insert(contact_id).second) {
       return result;
     }
-    last_attempt_ms_[contact_id] = now_ms; // recorded as the lookup starts, answered or not
+    last_attempt_ms_[contact_id] = mono_ms; // recorded as the lookup starts, answered or not
   }
   result.looked_up = true;
   auto hit = directory_.LookupByAccount(*account_id);

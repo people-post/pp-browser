@@ -145,7 +145,8 @@ bool KnownPeople::RefreshContactProfileNow(const std::string& contact_id, const 
   if (!contact_profile_refresh_ || !runner_.running() || Stopping()) {
     return false;
   }
-  auto refreshed = contact_profile_refresh_->RefreshIfStale(contact_id, util::NowUnixMs(), force);
+  auto refreshed =
+      contact_profile_refresh_->RefreshIfStale(contact_id, util::NowUnixMs(), util::MonotonicNowMs(), force);
   if (refreshed.updated) {
     EnsureContactIconCached(*refreshed.updated); // fetches the new photo and tells the screens when it is there
     // A changed name or relay id shows on an open page even when no photo is fetched.
@@ -156,7 +157,7 @@ bool KnownPeople::RefreshContactProfileNow(const std::string& contact_id, const 
 
 void KnownPeople::RefreshContactProfileIfStale(const std::string& contact_id, const bool force) {
   if (!contact_profile_refresh_ || !relays_.HasDirectory() || !runner_.running() ||
-      !contact_profile_refresh_->NeedsRefresh(contact_id, util::NowUnixMs(), force)) {
+      !contact_profile_refresh_->NeedsRefresh(contact_id, util::NowUnixMs(), util::MonotonicNowMs(), force)) {
     return;
   }
   runner_.post_background([this, contact_id, force]() { RefreshContactProfileNow(contact_id, force); });
