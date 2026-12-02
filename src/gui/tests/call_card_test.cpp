@@ -1324,42 +1324,34 @@ TEST_F(CallCardTest, ThePhoneHasNoCallDot) {
   Settle();
   Apply(RingFor("t1"));
   EXPECT_FALSE(host_.State().nav_badges.sessions_call);
-  EXPECT_TRUE(host_.State().statusbar_call.empty());
   End();
 }
 
-TEST_F(CallCardTest, TheStatusBarSaysOnePlainSentenceWhileRingingAndInACallAndNothingAfter) {
+// The owner, 2026-12-02: the card already says what the call is doing; the status bar keeps the network status and
+// nothing about a call goes into it or pushes it aside.
+TEST_F(CallCardTest, TheStatusBarIsTheSameDuringARingAndACall) {
   host_.State().statusbar_visible = true;
+  host_.State().statusbar_label = "Offline";
+  DataModelHost::Instance().Dirty("window", "statusbar_visible");
+  DataModelHost::Instance().Dirty("window", "statusbar_label");
   host_.SyncLayout();
   Settle();
-  EXPECT_TRUE(host_.State().statusbar_call.empty());
-  EXPECT_EQ(Count("shell-statusbar-call-text"), 1);
-  EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true)) << "no line, no room taken";
-  Apply(RingFor("t1"));
-  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()),
-            "Incoming call from Li Xiaoming. They can't hear you until you answer.");
-  ui::Element* line = First("shell-statusbar-call");
-  ASSERT_NE(line, nullptr);
-  EXPECT_TRUE(line->IsVisible(true));
-  EXPECT_EQ(std::string(First("shell-statusbar-call-text")->GetInnerRML()),
-            "Incoming call from Li Xiaoming. They can't hear you until you answer.");
   ui::Element* bar = Id("shell-statusbar");
   ASSERT_NE(bar, nullptr);
-  EXPECT_GE(BoxOf(line).left, BoxOf(bar).left);
-  EXPECT_LE(BoxOf(line).right, BoxOf(bar).right);
-  EXPECT_GT(BoxOf(line).H(), 0.f);
-  Apply(RingFor("t1", /*video=*/true));
-  EXPECT_NE(std::string(host_.State().statusbar_call.c_str()).find("video call from Li Xiaoming"), std::string::npos);
-  Apply(Call("t1"));
-  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()), "In a call with Bob \xC2\xB7 02:14");
-  CallChromeSnapshot tick = Call("t1");
-  tick.in_progress.elapsed = "02:15";
-  host_.ApplyCallChromeSnapshot(tick, CallChromeUpdate::PartsOnly);
-  Settle();
-  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()), "In a call with Bob \xC2\xB7 02:15");
+  ui::Element* label = First("shell-statusbar-label");
+  ASSERT_NE(label, nullptr);
+  const std::string before = bar->GetInnerRML().c_str();
+  const Box label_before = BoxOf(label);
+  EXPECT_EQ(Count("shell-statusbar-call"), 0) << "no call sentence in the status bar's markup";
+  for (const CallChromeSnapshot& snapshot :
+       {RingFor("t1"), RingFor("t1", /*video=*/true), Call("t1"), Call("t1", true)}) {
+    Apply(snapshot);
+    EXPECT_EQ(std::string(bar->GetInnerRML().c_str()), before);
+    EXPECT_EQ(BoxOf(label).left, label_before.left);
+    EXPECT_EQ(BoxOf(label).W(), label_before.W());
+  }
   End();
-  EXPECT_TRUE(host_.State().statusbar_call.empty());
-  EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true));
+  EXPECT_EQ(std::string(bar->GetInnerRML().c_str()), before);
 }
 
 // --- The keys under a flapping path (Mac, 2026-12-02 19:01) ----------------------------------------------------------

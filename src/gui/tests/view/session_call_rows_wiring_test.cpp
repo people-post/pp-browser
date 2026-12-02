@@ -65,9 +65,9 @@ TEST(SessionCallRowsWiringTest, TheShellFiresItFromTheCallChromeAndFromTheNavTab
   EXPECT_NE(host.substr(layout, 200).find("RefreshCallIndicators();"), std::string::npos);
 }
 
-// The status bar line, the dot and the list marks name no one: nothing in step E logs a chat id or a name.
+// The dot and the list marks name no one: nothing in step E logs a chat id or a name.
 TEST(SessionCallRowsWiringTest, NothingLogsOrCountsAThreadIdOrAName) {
-  for (const char* file : {"src/gui/chat/SessionCallRows.cpp", "src/gui/shell/CallStatusLine.cpp"}) {
+  for (const char* file : {"src/gui/chat/SessionCallRows.cpp"}) {
     const std::string text = ReadFile(file);
     ASSERT_FALSE(text.empty()) << file;
     for (const char* needle : {"LOG_", "logging::", "MetricsLine", "std::cerr", "printf"}) {

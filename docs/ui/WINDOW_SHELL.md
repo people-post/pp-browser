@@ -303,7 +303,6 @@ On **desktop + expanded** layout (`Platform::IsDesktop() && layout_mode == Expan
 | Side | Content |
 |------|---------|
 | Left cluster | **Brief** · **Direct** · divider · **Help** · **Inbound** · **Load** pills (`circuit N` / `media N` when helping and count > 0) · sparse label. Click opens hybrid network-status popover. |
-| After the cluster | While an incoming call rings or a call is on: `statusbar_call`, one plain sentence with a green dot (`.shell-statusbar-call`; "Incoming call from Li Xiaoming. They can't hear you until you answer." / "In a call with Li Xiaoming · 02:14"), worded by `CallStatusLine` (`gui/shell/CallStatusLine`), kept by `ShellHost::RefreshCallIndicators` (no name or id in any log or metric) |
 | Right | `statusbar_activity` — ephemeral busy text (Thinking…, tool labels, Preparing…) via `ShellHost::SetActivity` |
 
 Data comes from `MessagingShellPorts::statusbar_cluster` (facts, polled in `ShellHost::RefreshStatusbarCluster`), worded by `BuildStatusbarClusterSnapshot` (`gui/shell/StatusbarText`). Adaptive: Client shows Brief+Direct; Node adds Help+Inbound; Load only when count > 0. Circuit/media aggregates from `RelayRuntimeStats` (`CircuitRelayService` / `MediaRelayService`).

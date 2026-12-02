@@ -756,8 +756,6 @@ struct ShellState {
   ui::String statusbar_load_media_title;
   /** Sparse word for off/degraded states; empty when healthy. */
   ui::String statusbar_label;
-  /** The one plain sentence about a ring or a call (CallStatusLine); "" when there is none. */
-  ui::String statusbar_call;
   bool statusbar_label_warn = false;
   bool statusbar_label_error = false;
   /** Accessible names for icon-only slots (data-attr-title). */

@@ -941,14 +941,6 @@ select selectbox option:hover {
   image-color: #40c8e0;
 }
 
-.shell-statusbar-call-dot {
-  background-color: #30d158;
-}
-
-.shell-statusbar-call-text {
-  color: #ebebf599;
-}
-
 .shell-nav-call-dot {
   background-color: #30d158;
   border-color: #1c1c1ef0;

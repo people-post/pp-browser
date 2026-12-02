@@ -37,7 +37,6 @@
 #include "gui/shell/ShellStatusbar.h"
 #include "gui/shell/ShellBaseHide.h"
 #include "gui/UiFrameStats.h"
-#include "gui/shell/CallStatusLine.h"
 #include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellFeedback.h"
 #include "lib/ui/ShellInterruption.h"
@@ -2130,28 +2129,10 @@ void ShellHost::RefreshCallIndicators() {
   const bool wide = state_.layout_mode != LayoutMode::Compact;
   const CallRingState& ring = state_.call_ring;
   const CallInProgressState& call = state_.call_in_progress;
-  const bool ringing = ring.active && !ring.awaiting_invite;
   const bool dot = wide && (ring.active || call.active) && state_.nav_tab != NavTab::Sessions;
   if (state_.nav_badges.sessions_call != dot) {
     state_.nav_badges.sessions_call = dot;
     DataModelHost::Instance().Dirty("window", "nav_sessions_call");
-  }
-  // The status bar's sentence is the desktop's; the phone has no status bar to show it.
-  std::string line;
-  if (wide) {
-    line = CallStatusLine({.ringing = ringing,
-                           .ring_video = ring.video_allowed,
-                           .ring_group = ring.group,
-                           .ring_conflict = ring.conflict,
-                           .ring_name = ring.phone_title.c_str(),
-                           .in_call = call.active,
-                           .call_video = call.video,
-                           .call_name = call.phone_title.c_str(),
-                           .call_elapsed = call.elapsed.c_str()});
-  }
-  if (line != state_.statusbar_call.c_str()) {
-    state_.statusbar_call = line.c_str();
-    DataModelHost::Instance().Dirty("window", "statusbar_call");
   }
   const std::string key = std::string(wide ? "w" : "n") + (ring.active ? "r" : "-") + (ring.video_allowed ? "v" : "-") +
                           "|" + (ring.active ? ring.thread_id.c_str() : "") + "|" +

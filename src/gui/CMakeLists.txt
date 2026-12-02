@@ -23,7 +23,6 @@ set(PP_GUI_VIEW_SOURCES
     contacts/ContactsChromeSync.cpp
     contacts/PeoplePickerChromeSync.cpp
     scan/ElementScanPreview.cpp
-    shell/CallStatusLine.cpp
     shell/DataModelHost.cpp
     shell/MascotFigure.cpp
     shell/SessionSwipeGesture.cpp

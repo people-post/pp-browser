@@ -44,7 +44,6 @@ void ShellStatusbar::Bind(ui::DataModelConstructor& ctor) {
   ctor.Bind("statusbar_load_circuit_title", &state_.statusbar_load_circuit_title);
   ctor.Bind("statusbar_load_media_title", &state_.statusbar_load_media_title);
   ctor.Bind("statusbar_label", &state_.statusbar_label);
-  ctor.Bind("statusbar_call", &state_.statusbar_call);
   ctor.Bind("statusbar_label_warn", &state_.statusbar_label_warn);
   ctor.Bind("statusbar_label_error", &state_.statusbar_label_error);
   ctor.Bind("statusbar_brief_title", &state_.statusbar_brief_title);
@@ -104,7 +103,6 @@ void ShellStatusbar::Dirty() {
   DataModelHost::Instance().Dirty("window", "statusbar_load_circuit_title");
   DataModelHost::Instance().Dirty("window", "statusbar_load_media_title");
   DataModelHost::Instance().Dirty("window", "statusbar_label");
-  DataModelHost::Instance().Dirty("window", "statusbar_call");
   DataModelHost::Instance().Dirty("window", "statusbar_label_warn");
   DataModelHost::Instance().Dirty("window", "statusbar_label_error");
   DataModelHost::Instance().Dirty("window", "statusbar_brief_title");

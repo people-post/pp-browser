@@ -233,7 +233,7 @@ public:
   void DirtyNavChrome();
   /**
    * The wide layout's call marks outside the call cards: the Chats icon's green dot (a ring or a call is up and another
-   * tab shows), the status bar's sentence, and the Chats list's rows through SetOnCallRowsChanged. Reads only the call
+   * tab shows) and the Chats list's rows through SetOnCallRowsChanged. Reads only the call
    * chrome and the nav tab; dirties only what changed.
    */
   void RefreshCallIndicators();
