@@ -113,6 +113,7 @@ protected:
               "key epoch " + std::to_string(epoch) + (origin == CallMediaKeyOrigin::Minted ? " minted" : " taken"));
   }
 
+  /** Ends the scenario; checks its golden trace when it has one (`name`), else only stops the senders. */
   void Finish(const std::string& name) {
     Tally();
     for (auto& [member_name, member] : members_) {
@@ -122,7 +123,9 @@ protected:
     if (c_send_) {
       c_send_->Stop();
     }
-    EXPECT_TRUE(MatchesGoldenTrace(name, Golden()));
+    if (!name.empty()) {
+      EXPECT_TRUE(MatchesGoldenTrace(name, Golden()));
+    }
   }
 
   FrameTally tally_{sim_};
@@ -285,6 +288,47 @@ TEST_F(HopTraceTest, AMintedKeySealsAtTheBoundIfTheOthersNeverShowIt) {
   Tally();
   sim_.Advance(3'000);
   Finish("hop_v068_hold_bound");
+}
+
+// --- LS002 rule 3: the key ring is the call's, not an attach's ----------------------------------------------------
+
+TEST_F(HopTraceTest, AReattachKeepsThePreviousEpochOpenForItsGrace) {
+  // C takes epoch 2 and seals with it; A and B hold it but switch later, on their own receipt (V068: the previous
+  // epoch opens for kPreviousEpochGraceMs). The relay drops C's session and C reattaches at once: its frames from A and B,
+  // still sealed with epoch 1, keep opening — a reattach changes the seat, not the ring.
+  JoinAndTalk();
+  sim_.Advance(1'000);
+  MembersTake(2, /*seal=*/false);
+  CTakes(2, CallMediaKeyOrigin::Taken);
+  Tally();
+  relay_.DropSession(net_.PeerIdOf("C"));
+  sim_.Advance(1);
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return c_client_->IsAttached(); }, 2'000)) << sim_.Trace().Text();
+  const uint64_t unopened_before = topo_->MediaChannelForTest()->UnopenedFrames();
+  sim_.Advance(400); // still inside epoch 1's grace (3 s from the switch)
+  Tally();
+  EXPECT_EQ(topo_->MediaChannelForTest()->UnopenedFrames(), unopened_before)
+      << sim_.Trace().GoldenText(live_sim::PerFrameLines());
+  Finish("");
+}
+
+TEST_F(HopTraceTest, AReattachKeepsAMintedKeysHold) {
+  // C mints epoch 2 (V068: it seals on with epoch 1 until the others are seen with 2, at most kSealHoldMaxMs); A and B
+  // hold it and do not seal with it yet. The relay drops C's session and C reattaches inside the hold: C still seals with
+  // epoch 1 — the hold is the ring's, and the reattach keeps the ring.
+  JoinAndTalk();
+  sim_.Advance(1'000);
+  Tally();
+  MembersTake(2, /*seal=*/false);
+  CTakes(2, CallMediaKeyOrigin::Minted);
+  relay_.DropSession(net_.PeerIdOf("C"));
+  sim_.Advance(1);
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return c_client_->IsAttached(); }, 2'000)) << sim_.Trace().Text();
+  const size_t c2_before = members_["A"].opened["C"][2];
+  sim_.Advance(400);
+  EXPECT_EQ(members_["A"].opened["C"][2], c2_before) << "C sealed with the held epoch before the others showed it";
+  EXPECT_GT(members_["A"].opened["C"][1], 0u);
+  Finish("");
 }
 
 // --- V050: the owner moves the group onto a hop ----------------------------------------------------------------------

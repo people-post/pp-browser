@@ -370,6 +370,11 @@ private:
   InboundAttachGate inbound_gate_;
   GuestSfuSession guest_;
   SfuSurface sfu_;
+  /**
+   * The call's media keys (V003 epochs, V068's hold): one ring for every attach of this path, so a reattach or a move
+   * to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
+   */
+  std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
   /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
   std::shared_ptr<CallHopMediaChannel> channel_;
 

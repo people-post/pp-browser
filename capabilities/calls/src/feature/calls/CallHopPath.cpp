@@ -2203,8 +2203,6 @@ struct CallHopPath::HopAttach {
   uint64_t cancel_gen_at_start = 0;
   ByteVector media_key;
   uint32_t media_epoch = 1;
-  /** The attach's keys: the epoch it starts on, then each rotation (V003) — see SfuKeyRing. */
-  std::shared_ptr<SfuKeyRing> keys = std::make_shared<SfuKeyRing>();
   /** Inbound frames are dropped until the attach is committed. */
   std::shared_ptr<std::atomic<bool>> frames_ready = std::make_shared<std::atomic<bool>>(false);
 };
@@ -2339,7 +2337,9 @@ Roe<void> CallHopPath::LoadHopMediaKey(HopAttach& at) const {
     log().warning << "AttachLocalToSfu missing media key call_id=" << at.call_id << " epoch=" << at.media_epoch;
     return Error("call media key required for SFU");
   }
-  at.keys->Install(at.media_epoch, at.media_key, clock_.NowMs()); // the attach's first key seals at once
+  // The call's epoch now: a first attach seals with it at once; a later one finds it held (an older or the same epoch
+  // changes nothing, so a superseded attach cannot move the ring back, nor end a rotation's hold, V068).
+  keys_->Install(at.media_epoch, at.media_key, clock_.NowMs());
   return {};
 }
 
@@ -2368,7 +2368,7 @@ void CallHopPath::InstallMediaKey(const std::string& call_id, const CallMediaKey
 }
 
 std::function<void(mesh::MediaDataFrame)> CallHopPath::MakeHopFrameSink(const HopAttach& at) {
-  return channel_->MakeFrameSink(at.keys, at.frames_ready);
+  return channel_->MakeFrameSink(keys_, at.frames_ready);
 }
 
 void CallHopPath::AttachAsLocalHop(HopAttach at, std::function<void(Roe<void>)> on_done) {
@@ -2409,7 +2409,7 @@ void CallHopPath::AttachThroughRelay(HopAttach at, std::function<void(Roe<void>)
 
 Roe<void> CallHopPath::CompleteHopAttach(const HopAttach& at, int64_t a_up_bps) {
   const std::string& call_id = at.call_id;
-  channel_->MakeLive(at.keys); // a rotation from now on reaches this attach's frames
+  channel_->MakeLive(keys_); // a rotation from now on reaches the ring this attach's frames use
   // And one that arrived while attaching (the ring holds the epoch it started with).
   InstallMediaKey(call_id, CallMediaKeyOrigin::Taken);
   // Whoever is on the hop can say so: an invite this device sends (a mid-call add, an answer to a
@@ -2872,7 +2872,7 @@ void CallHopPath::StartGuestReattach(const std::string& call_id, const CallSfuAt
   }
   // The engine is already live: frames flow as soon as the relay session is back.
   at.frames_ready->store(true, std::memory_order_release);
-  channel_->MakeLive(at.keys);
+  channel_->MakeLive(keys_);
   InstallMediaKey(call_id, CallMediaKeyOrigin::Taken); // a rotation that arrived while the transport was down
   log().info << "ReattachGuestSfuTransport begin call_id=" << call_id << " hop=" << at.attach.hop_peer_id;
   if (at.attach.hop_multiaddr.empty()) {
