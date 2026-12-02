@@ -83,6 +83,11 @@ public:
   size_t RunUntilIdle();
   /** `ms` of manual time: each timer at its due time, then a drain; ends at now + `ms`, drained. */
   void Advance(int64_t ms);
+  /**
+   * The clock jumps `ms` at once with nothing run in between, then whatever fell due runs late, in due order: a device
+   * asleep or frozen (V067 6). The whole simulation jumps: scripted peers skip that time too.
+   */
+  void Jump(int64_t ms);
   /** `step_ms` at a time until `done()` (checked after each drain) or `budget_ms` passed; true when done. */
   bool AdvanceUntil(const std::function<bool()>& done, int64_t budget_ms, int64_t step_ms = 10);
   /** Whatever is queued, due or not (a scenario that should have settled: 0 or only periodic timers). */

@@ -206,6 +206,12 @@ void LiveSim::Advance(int64_t ms) {
   RunUntilIdle();
 }
 
+void LiveSim::Jump(int64_t ms) {
+  RunUntilIdle();
+  clock_.Set(clock_.NowMs() + std::max<int64_t>(0, ms));
+  RunUntilIdle();
+}
+
 bool LiveSim::AdvanceUntil(const std::function<bool()>& done, int64_t budget_ms, int64_t step_ms) {
   RunUntilIdle();
   const int64_t until = clock_.NowMs() + budget_ms;
