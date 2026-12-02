@@ -372,7 +372,7 @@ rules ([RC008](DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-cand
   users. Testers reach staging on a candidate through a custom relay link (`https://…#<PeerId>`), which release
   builds accept when the link names the PeerId ([CONFIGURATION](../../docs/ops/CONFIGURATION.md)); the binary they
   tested is the one prod users get. Dev (tester) builds compile in staging and dev, never prod, and switch in
-  Me → Network (`backend.env`): they share the store app's data container, so they never open a production profile
+  Me → Network (`backend.env`): they never open a production profile (on iOS PP Dev is a separate app with its own data container)
   ([RC022](DECISIONS.md#rc022--tester-builds-never-touch-production-profiles-hard-guard)).
 - **Hotfixes** take the same path from their release branch. A security fix may go from internal testers straight
   to the store with an expedited review, skipping external testers.

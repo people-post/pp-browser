@@ -24,7 +24,8 @@ User-visible product identity for the AI-centric browsing shell.
 | Platform | Identifier | Notes |
 |----------|------------|--------|
 | macOS | `dev.pp-browser.app` | `MACOSX_BUNDLE_GUI_IDENTIFIER`; Developer ID signing |
-| iOS | `dev.pp-browser.ios` | `CFBundleIdentifier` |
+| iOS (PP) | `org.ppdude.app` | `CFBundleIdentifier` |
+| iOS (PP Dev) | `org.ppdude.app.dev` | `CFBundleIdentifier`; display name PP Dev, tester build, TestFlight only |
 | Windows AUMID | `dev.pp-browser.app` | Toast notifications |
 | Android | `dev.pp_browser.app` | **Underscore required** — Android `applicationId` cannot contain hyphens |
 
@@ -77,7 +78,7 @@ Exploratory alternates live under [`design/branding/icon-candidates/`](../../des
 | HTTP User-Agent (web search tool) | `PP/<version> …` |
 | Locales `app.name` / `app.tagline` | PP + tagline (EN, zh-Hans) |
 | macOS bundle (packaged) | `PP.app`, id `dev.pp-browser.app` |
-| iOS bundle | `PP.app`, display name PP, id `dev.pp-browser.ios` |
+| iOS bundle | `PP.app`, display name PP, id `org.ppdude.app` (PP Dev: `org.ppdude.app.dev`) |
 | Windows CPack / NSIS | Display name PP; artifact `pp-dude-<ver>-windows-x64.exe` |
 | macOS CPack DMG | Volume name PP; artifact `pp-dude-<ver>-macos.dmg` |
 | Android launcher | PP (`strings.xml`); id `dev.pp_browser.app` |

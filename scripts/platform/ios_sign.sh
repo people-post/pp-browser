@@ -27,7 +27,8 @@ Commands:
   verify <PP.app>       Verify codesign on an iOS app bundle
 
 Environment (local — source packaging/ios/signing.env):
-  IOS_BUNDLE_IDENTIFIER          dev.pp-browser.ios
+  IOS_BUNDLE_IDENTIFIER          org.ppdude.app (store) | org.ppdude.app.dev (dev)
+  IOS_DISPLAY_NAME               Optional CFBundleDisplayName override (CI: PP | PP Dev)
   IOS_DEVELOPMENT_TEAM           YOUR_TEAM_ID
 
   Development (device USB):
@@ -258,6 +259,12 @@ stamp_bundle_versions() {
   local plist="${app_path}/Info.plist"
   [[ -f "$plist" ]] || return 0
 
+  if [[ -n "${IOS_DISPLAY_NAME:-}" ]]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ${IOS_DISPLAY_NAME}" "$plist" 2>/dev/null \
+      || plutil -replace CFBundleDisplayName -string "$IOS_DISPLAY_NAME" "$plist"
+    log "CFBundleDisplayName=${IOS_DISPLAY_NAME}"
+  fi
+
   local short_ver build_ver
   short_ver="${PP_BROWSER_VERSION:-}"
   build_ver="${PP_BROWSER_BUILD_NUMBER:-${PP_BROWSER_RELEASE_VERSION:-}}"
@@ -452,7 +459,7 @@ EOF
     exit 1
   fi
 
-  local bundle_id="${IOS_BUNDLE_IDENTIFIER:-dev.pp-browser.ios}"
+  local bundle_id="${IOS_BUNDLE_IDENTIFIER:-org.ppdude.app}"
   log "Signing ${app_path}"
   log "Method: ${method}"
   log "Identity: ${identity}"
@@ -463,6 +470,16 @@ EOF
   if [[ -z "$profile_src" ]]; then
     echo "error: no provisioning profile to embed" >&2
     exit 1
+  fi
+  # The profile's App ID must be this bundle id: a swapped secret otherwise fails late, at App Store Connect.
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    local profile_app_id
+    profile_app_id="$(security cms -D -i "$profile_src" 2>/dev/null \
+      | plutil -extract Entitlements.application-identifier raw -o - - 2>/dev/null || true)"
+    if [[ -n "$profile_app_id" && "${profile_app_id#*.}" != "$bundle_id" ]]; then
+      echo "error: provisioning profile is for '${profile_app_id#*.}', but IOS_BUNDLE_IDENTIFIER is '${bundle_id}'" >&2
+      exit 1
+    fi
   fi
   cp "$profile_src" "${app_path}/embedded.mobileprovision"
   log "Embedded $(basename "$profile_src")"
