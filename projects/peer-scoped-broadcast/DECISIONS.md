@@ -86,6 +86,7 @@
 ## B008 — Broadcast client code leaves the call stack
 
 **Date:** 2026-09-26
+**Status:** Amended 2026-12-01 by [live-sessions LS001](../live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product): broadcast shares live's engine, not only neutral layers.
 **Decision:** The broadcaster and viewer become a sibling feature (`feature/broadcast`) sharing only feature-neutral layers with calls (reach, `media_relay` attach, capture / playback pipelines, device leases). The viewer path stops riding the group-joiner topology path; `BroadcastSessionCoordinator` and the call-side broadcast hooks are removed once the viewer workflow lands.
 **Rationale / plan:** [media-client-layers L001–L007](../media-client-layers/DECISIONS.md); phases l1–l6 in [media-client-layers PHASES](../media-client-layers/PHASES.md).
 

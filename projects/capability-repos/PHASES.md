@@ -211,7 +211,7 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
         of each request, before and after (broadcast's feature links `pp_domain_call_media`).
   - [ ] Follow-ups: the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about 8000 lines)
         behind new ports — its own design, not part of move 4: [live-sessions](../live-sessions/README.md) (one
-        live-session engine in live; proposed 2026-11-30).
+        live-session engine in live; accepted 2026-12-01, in progress there).
 - [x] **Move 5, calls resolve their conversation through the conversation layer** (no wire change): with 3e
       (`ILiveSessionConversation`, `CallStackDeps::conversation`).
 - [ ] **Move 6, a `publication` capability:** the author feed, announcements scoped to the account, audience replies;
