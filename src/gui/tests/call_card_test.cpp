@@ -32,6 +32,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -771,7 +772,7 @@ TEST_F(CallCardTest, TheGroupsTilesAreEqualAndTheColumnsFollowTheNumberOfOthers)
     EXPECT_EQ(static_cast<int>(tops.size()), c.rows);
     const Box area = BoxOf(grid);
     EXPECT_NEAR(first.W(), area.W() / static_cast<float>(c.columns) - 8.f, 1.5f) << "the columns share the width";
-    const float row_share = std::max(c.rows, c.rows <= 2 ? 2 : 3);
+    const float row_share = static_cast<float>(std::max(c.rows, c.rows <= 2 ? 2 : 3));
     EXPECT_NEAR(first.H(), area.H() / row_share - 8.f, 1.5f) << "two rows' height up to two rows, else three";
     for (ui::Element* tile : tiles) {
       EXPECT_GE(BoxOf(tile).left, area.left - 0.5f);

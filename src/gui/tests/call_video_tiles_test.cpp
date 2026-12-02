@@ -281,7 +281,7 @@ TEST_F(CallVideoTilesTest, DISABLED_EightStreamsOfFullFramesCostOnTheUiTick) {
   std::printf(
       "BENCH 8 streams 640x360 RGBA, %d ticks (%.1f s): fetch per tick median %.3f ms, p95 %.3f ms, max %.3f ms; "
       "copied %.1f MB/s\n",
-      kTicks, seconds, ms[ms.size() / 2], ms[static_cast<size_t>(ms.size() * 0.95)], ms.back(),
+      kTicks, seconds, ms[ms.size() / 2], ms[static_cast<size_t>(static_cast<double>(ms.size()) * 0.95)], ms.back(),
       static_cast<double>(bench.bytes) / seconds / 1e6);
   EXPECT_EQ(bench.bytes,
             static_cast<int64_t>(kTicks) * BenchMedia::kStreams * BenchMedia::kWidth * BenchMedia::kHeight * 4);

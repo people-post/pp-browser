@@ -20,7 +20,9 @@ SessionDisplayRow Row(const char* id) {
   return row;
 }
 
-std::vector<SessionDisplayRow> Rows() { return {Row("t1"), Row("t2"), Row("g1"), Row("t3")}; }
+std::vector<SessionDisplayRow> Rows() {
+  return {Row("t1"), Row("t2"), Row("g1"), Row("t3")};
+}
 
 SessionCallInputs Ring(const char* thread, const bool video = false) {
   SessionCallInputs in;
@@ -38,7 +40,9 @@ SessionCallInputs Call(const char* thread, const char* elapsed = "02:14") {
   return in;
 }
 
-std::string Text(const SessionDisplayRow& row) { return row.call_text.c_str(); }
+std::string Text(const SessionDisplayRow& row) {
+  return row.call_text.c_str();
+}
 
 class SessionCallRowsTest : public ::testing::Test {
 protected:

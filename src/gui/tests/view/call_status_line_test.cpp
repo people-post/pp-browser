@@ -29,8 +29,8 @@ TEST_F(CallStatusLineTest, ARingSaysWhoIsCallingAndThatNothingIsSentBeforeYouAns
             "Incoming video call from Li Xiaoming. Your camera stays off until you answer.");
   EXPECT_EQ(CallStatusLine({.ringing = true, .ring_group = true, .ring_name = "Hikers"}),
             "Incoming group call from Hikers. Your voice isn't sent until you join.");
-  EXPECT_EQ(CallStatusLine({.ringing = true, .ring_conflict = true, .ring_name = "Li", .in_call = true,
-                            .call_name = "Zhang"}),
+  EXPECT_EQ(CallStatusLine(
+                {.ringing = true, .ring_conflict = true, .ring_name = "Li", .in_call = true, .call_name = "Zhang"}),
             "Incoming call from Li. Answering ends your current call.")
       << "a ring over a call: the ring is what needs the person";
 }
@@ -53,8 +53,9 @@ TEST_F(CallStatusLineTest, ChineseAndNoTechnicalWordsInEitherLanguage) {
     LocalizationService::Instance().SetPreferredLanguage(lang);
     for (const CallStatusInputs& in :
          {CallStatusInputs{.ringing = true, .ring_name = "A"}, CallStatusInputs{.ringing = true, .ring_video = true},
-          CallStatusInputs{.ringing = true, .ring_group = true}, CallStatusInputs{.ringing = true, .ring_conflict = true},
-          CallStatusInputs{.in_call = true}, CallStatusInputs{.in_call = true, .call_video = true}}) {
+          CallStatusInputs{.ringing = true, .ring_group = true},
+          CallStatusInputs{.ringing = true, .ring_conflict = true}, CallStatusInputs{.in_call = true},
+          CallStatusInputs{.in_call = true, .call_video = true}}) {
       const std::string line = CallStatusLine(in);
       EXPECT_FALSE(line.empty()) << lang;
       EXPECT_EQ(line.find("shell.statusbar"), std::string::npos) << lang << ": a missing key answers with itself";
