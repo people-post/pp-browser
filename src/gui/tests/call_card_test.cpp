@@ -648,7 +648,8 @@ TEST_F(CallCardTest, InANarrowWindowTheKeysStayOnBothCards) {
   CallChromeSnapshot both = Call("t1", /*video=*/true);
   both.in_progress.thread_id = ""; // no chat: the extra Show video key too
   both.in_progress.show_invite = true;
-  both.in_progress.show_speaker = true;
+  both.in_progress.show_make_group = true; // More holds this; Add people is its own key
+  // No speaker key: a desktop has no earpiece to switch from, and with it all seven keys no longer fit 780dp.
   both.ring.active = true;
   both.ring.call_id = "r2";
   both.ring.video_allowed = true;
@@ -657,7 +658,8 @@ TEST_F(CallCardTest, InANarrowWindowTheKeysStayOnBothCards) {
   ASSERT_NE(Card(), nullptr);
   ASSERT_NE(Id("call-ring-card"), nullptr);
   const Box card = BoxOf(Card());
-  for (const char* id : {"call-live-show-video", "call-live-mute", "call-live-more", "call-live-end"}) {
+  for (const char* id :
+       {"call-live-show-video", "call-live-mute", "call-live-invite", "call-live-more", "call-live-end"}) {
     ui::Element* key = Id(id);
     ASSERT_NE(key, nullptr) << id;
     EXPECT_GE(BoxOf(key).left, card.left) << id;
