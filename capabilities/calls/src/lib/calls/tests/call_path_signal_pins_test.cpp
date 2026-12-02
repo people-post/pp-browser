@@ -95,10 +95,13 @@ TEST(CallPathSignalPinsTest, HopRefuseIsPinned) {
   // The sender's own words, as localized: a quote and non-ASCII text pin the escaping too.
   in.message = "\xE6\x97\xA0\xE6\xB3\x95\xE8\xBF\x9E\xE6\x8E\xA5 \"hop\""; // 无法连接 "hop"
   const std::string json = CallControlCodec::EncodeHopRefuse(in).value();
-  EXPECT_EQ(json, R"({"call_id":"call:pin","identity":"account:guest","reason":"no_shared_hop",)"
-                  R"("message":")"
-                  "\xE6\x97\xA0\xE6\xB3\x95\xE8\xBF\x9E\xE6\x8E\xA5"
-                  R"( \"hop\""})");
+  // Plain literals: MSVC mis-reads a raw string holding \" inside a macro's arguments.
+  const std::string expected =
+      "{\"call_id\":\"call:pin\",\"identity\":\"account:guest\",\"reason\":\"no_shared_hop\","
+      "\"message\":\""
+      "\xE6\x97\xA0\xE6\xB3\x95\xE8\xBF\x9E\xE6\x8E\xA5"
+      " \\\"hop\\\"\"}";
+  EXPECT_EQ(json, expected);
 
   const CallHopRefuseDetail out = CallControlCodec::DecodeHopRefuse(json).value();
   EXPECT_EQ(out.call_id, in.call_id);
