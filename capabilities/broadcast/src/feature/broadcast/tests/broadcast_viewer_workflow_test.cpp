@@ -5,6 +5,7 @@
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/broadcast/BroadcastRecovery.h"
 #include "foundation/crypto/MlDsa.h"
 #include "feature/broadcast/tests/broadcast_test_fakes.h"
 
@@ -396,15 +397,16 @@ TEST_F(BroadcastViewerWorkflowTest, RelayLossReadmitsAndGivesUpAfterConsecutiveF
 }
 
 // Live-sessions S2 (LS004): broadcast's loss budget, as the traces depend on it. 3 losses in a row without listening
-// again fail the watch (kMaxConsecutiveLosses; the re-admission waits 500 ms × n, kRecoveryBackoff). As built, a loss
-// counts only while listening and listening again sets the count back to 0, while a re-admission that finds no relay
-// fails at once (above): so a watch whose session drops right after each re-admission keeps going.
+// again fail the watch (kBroadcastRecoveryTries; the re-admission waits 500 ms × n, kBroadcastRecoveryBackoffUnit). As
+// built, a loss counts only while listening and listening again sets the count back to 0, while a re-admission that
+// finds no relay fails at once (above): so a watch whose session drops right after each re-admission keeps going.
 TEST_F(BroadcastViewerWorkflowTest, TheLossBudgetIsPinned) {
-  EXPECT_EQ(BroadcastViewerWorkflow::kMaxConsecutiveLosses, 3);
+  EXPECT_EQ(kBroadcastRecoveryTries, 3);
+  EXPECT_EQ(kBroadcastRecoveryBackoffUnit, std::chrono::milliseconds(500));
   ASSERT_TRUE(workflow_->Watch(Target({"h1"})));
   Drain();
   ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Listening);
-  for (int loss = 1; loss <= BroadcastViewerWorkflow::kMaxConsecutiveLosses + 1; ++loss) {
+  for (int loss = 1; loss <= kBroadcastRecoveryTries + 1; ++loss) {
     relay_.Lose();
     Drain();
     EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Listening) << "loss " << loss;

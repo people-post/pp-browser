@@ -5,6 +5,7 @@
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/broadcast/BroadcastRecovery.h"
 #include "lib/live/LiveSession.h"
 #include "domain/call_media/LiveRelayAttach.h"
 
@@ -25,7 +26,6 @@ logging::Logger& ViewerLog() {
 }
 
 constexpr int64_t kAudioDownBps = 64000;
-constexpr std::chrono::milliseconds kRecoveryBackoff{500};
 
 } // namespace
 
@@ -468,14 +468,14 @@ void BroadcastViewerWorkflow::Recover() {
   if (sink_) {
     sink_->live.store(false, std::memory_order_release);
   }
-  if (consecutive_losses_ >= kMaxConsecutiveLosses) {
+  if (consecutive_losses_ >= kBroadcastRecoveryTries) {
     Fail("relay connection lost (" + std::to_string(consecutive_losses_) + " re-admissions in a row failed)");
     return;
   }
   ++consecutive_losses_;
   ++status_.recoveries;
   SetPhase(Phase::Recovering, status_.hop);
-  readmit_timer_ = outbox_.After(kRecoveryBackoff * consecutive_losses_, viewer_event::ReadmitDue{watch_});
+  readmit_timer_ = outbox_.After(kBroadcastRecoveryBackoffUnit * consecutive_losses_, viewer_event::ReadmitDue{watch_});
 }
 
 } // namespace pbr

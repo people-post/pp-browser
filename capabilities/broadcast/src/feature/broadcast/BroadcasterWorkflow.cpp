@@ -3,6 +3,7 @@
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/broadcast/BroadcastRecovery.h"
 #include "lib/live/LiveSession.h"
 #include "domain/call_media/LiveRelayAttach.h"
 
@@ -23,7 +24,6 @@ logging::Logger& BroadcasterLog() {
 }
 
 constexpr int64_t kAudioUpBps = 64000;
-constexpr std::chrono::milliseconds kRecoveryBackoff{500};
 
 } // namespace
 
@@ -416,7 +416,7 @@ void BroadcasterWorkflow::OnSessionEnded(mesh::MediaRelayClientLoss loss) {
                             : loss == mesh::MediaRelayClientLoss::Replaced    ? "replaced"
                                                                               : "detached")
                         << ") program=" << status_.program_id;
-  if (consecutive_losses_ >= kMaxConsecutiveLosses) {
+  if (consecutive_losses_ >= kBroadcastRecoveryTries) {
     Fail("relay connection lost (" + std::to_string(consecutive_losses_) + " re-attaches in a row failed)");
     return;
   }
@@ -427,7 +427,8 @@ void BroadcasterWorkflow::OnSessionEnded(mesh::MediaRelayClientLoss loss) {
   std::stable_partition(hops_.begin(), hops_.end(), [&current](const std::string& h) { return h == current; });
   next_hop_ = 0;
   SetPhase(Phase::Recovering, current);
-  reattach_timer_ = outbox_.After(kRecoveryBackoff * consecutive_losses_, broadcaster_event::ReattachDue{show_});
+  reattach_timer_ =
+      outbox_.After(kBroadcastRecoveryBackoffUnit * consecutive_losses_, broadcaster_event::ReattachDue{show_});
 }
 
 } // namespace pbr

@@ -8,6 +8,7 @@
 #include "lib/media/VideoCodecUnavailable.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/broadcast/BroadcastRecovery.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>
@@ -292,15 +293,16 @@ TEST_F(BroadcasterWorkflowTest, RelayLossReattachesTheSameHopWithoutReannouncing
 }
 
 // Live-sessions S2 (LS004): broadcast's loss budget, as the traces depend on it. 3 losses in a row without going live
-// again fail the show (kMaxConsecutiveLosses; the re-attach waits 500 ms × n, kRecoveryBackoff). As built, a loss
-// counts only while live and going live again sets the count back to 0, while a re-attach that no hop accepts fails
-// at once: so a show whose session drops right after each re-attach keeps going.
+// again fail the show (kBroadcastRecoveryTries; the re-attach waits 500 ms × n, kBroadcastRecoveryBackoffUnit). As
+// built, a loss counts only while live and going live again sets the count back to 0, while a re-attach that no hop
+// accepts fails at once: so a show whose session drops right after each re-attach keeps going.
 TEST_F(BroadcasterWorkflowTest, TheLossBudgetIsPinned) {
-  EXPECT_EQ(BroadcasterWorkflow::kMaxConsecutiveLosses, 3);
+  EXPECT_EQ(kBroadcastRecoveryTries, 3);
+  EXPECT_EQ(kBroadcastRecoveryBackoffUnit, std::chrono::milliseconds(500));
   ASSERT_TRUE(workflow_->GoLive({"topic", kProgram, {"hop1"}}));
   Drain();
   ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Live);
-  for (int loss = 1; loss <= BroadcasterWorkflow::kMaxConsecutiveLosses + 1; ++loss) {
+  for (int loss = 1; loss <= kBroadcastRecoveryTries + 1; ++loss) {
     relay_.Lose();
     Drain();
     EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Live) << "loss " << loss;

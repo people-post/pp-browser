@@ -132,9 +132,6 @@ public:
     int video_level = 0;
   };
 
-  /** Consecutive losses without reaching Listening again before the watch fails. */
-  static constexpr int kMaxConsecutiveLosses = 3;
-
   explicit BroadcastViewerWorkflow(BroadcastViewerPorts ports);
   ~BroadcastViewerWorkflow();
   BroadcastViewerWorkflow(const BroadcastViewerWorkflow&) = delete;

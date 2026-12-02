@@ -132,8 +132,6 @@ public:
     int video_level = 0;
   };
 
-  static constexpr int kMaxConsecutiveLosses = 3;
-
   explicit BroadcasterWorkflow(BroadcasterPorts ports);
   ~BroadcasterWorkflow();
   BroadcasterWorkflow(const BroadcasterWorkflow&) = delete;
