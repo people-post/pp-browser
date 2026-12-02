@@ -11,7 +11,7 @@ a profile of the old layout is not read.
 
 ## P1 — Networks and opaque profiles (PM001, PM003, PM007, PM008, PM009)
 
-Tracked in [#752](https://github.com/people-post/pp-browser/issues/752).
+Tracked in [#752](https://github.com/people-post/pp-dude/issues/752).
 
 - [x] The manifest records `network`; written atomically when the folder is made; a folder without a readable
       manifest, or a newer one, is skipped and logged.
@@ -30,7 +30,7 @@ Tracked in [#752](https://github.com/people-post/pp-browser/issues/752).
 
 ## P2 — Backends as service tables (PM002, PM010, PM011)
 
-Tracked in [#753](https://github.com/people-post/pp-browser/issues/753).
+Tracked in [#753](https://github.com/people-post/pp-dude/issues/753).
 
 - [x] A backend type: id, network, one URL (and relay id where it applies) per operator service, and the seeds
       (PM011). (P2a: `BackendTable`.)
@@ -47,7 +47,7 @@ Tracked in [#753](https://github.com/people-post/pp-browser/issues/753).
 
 ## P3 — Per-backend state (PM004)
 
-Tracked in [#754](https://github.com/people-post/pp-browser/issues/754).
+Tracked in [#754](https://github.com/people-post/pp-dude/issues/754).
 
 - [x] `backends/{backend_id}/`: the registration slot and Brief LLM token out of `identity.enc` into
       `registration.enc` (AAD names profile and backend; an older identity.enc gives them up at its next save);
@@ -61,7 +61,7 @@ Tracked in [#754](https://github.com/people-post/pp-browser/issues/754).
 
 ## P4 — Backend switch (PM005 as narrowed by PM009)
 
-Tracked in [#755](https://github.com/people-post/pp-browser/issues/755).
+Tracked in [#755](https://github.com/people-post/pp-dude/issues/755).
 
 - [x] Every switch opens the new backend's profile (PM009, built in P1); editing a custom backend's registration URL or
       org relay is a switch (PM010, #745): the restart banner (desktop and mobile — the field saves as it is typed, so
@@ -73,7 +73,7 @@ Tracked in [#755](https://github.com/people-post/pp-browser/issues/755).
 
 ## P5 — Machine-wide settings (PM006)
 
-Tracked in [#756](https://github.com/people-post/pp-browser/issues/756).
+Tracked in [#756](https://github.com/people-post/pp-dude/issues/756).
 
 - [x] `relay.extra_base_urls` into the backend's seeds: a custom backend's table carries them; a built-in backend seeds
       its own (none) and ignores the file's; under `PP_BROWSER_ORIGIN` the file's still seed.
@@ -85,7 +85,7 @@ Tracked in [#756](https://github.com/people-post/pp-browser/issues/756).
 
 ## P6 — Promote
 
-Tracked in [#757](https://github.com/people-post/pp-browser/issues/757).
+Tracked in [#757](https://github.com/people-post/pp-dude/issues/757).
 
 - [x] DATA_LAYOUT, SERVICE_ENDPOINTS, CONFIGURATION, BUILD § Backend origin, AT_REST_ENCRYPTION say the new layout
       (each phase's own text landed with it); the drift in INVENTORY § E 14 (#751) fixed: thread `blobs/` and

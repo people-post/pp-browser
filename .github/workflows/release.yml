@@ -1,7 +1,7 @@
 name: release
 
 # App releases (release-compatibility DESIGN § Branches and tags, docs/ops/RELEASE.md). pp-node's are its own repo's
-# (people-post/pp-node, release.yml); pp-browser's release/node-X.Y branches keep the old release-pp-node.yml.
+# (people-post/pp-node, release.yml); pp-dude's release/node-X.Y branches keep the old release-pp-node.yml.
 #
 # - vX.Y.Z-rc.<n> on release/app-X.Y: a release candidate. Built once, with its final version X.Y.Z: macOS DMG,
 #   Windows installer, Android APK and the TestFlight upload (ios-testflight.yml); a GitHub prerelease holds the files.
@@ -182,7 +182,7 @@ jobs:
           echo "project_version=${PROJECT_VERSION}" >> "$GITHUB_OUTPUT"
           echo "PP_RELEASE_VERSION=${RELEASE_VERSION}" >> "$GITHUB_ENV"
           echo "PP_PROJECT_VERSION=${PROJECT_VERSION}" >> "$GITHUB_ENV"
-          echo "Packaging pp-browser ${RELEASE_VERSION} for macOS"
+          echo "Packaging pp-dude ${RELEASE_VERSION} for macOS"
 
       - name: Configure
         shell: bash
@@ -227,7 +227,7 @@ jobs:
         shell: bash
         run: |
           detach_stale_volume() {
-            for mount in /Volumes/pp-browser /Volumes/pp-browser-*; do
+            for mount in /Volumes/pp-dude /Volumes/pp-dude-*; do
               if [ -d "$mount" ]; then
                 echo "Detaching stale mount: $mount"
                 hdiutil detach "$mount" -force || true
@@ -362,7 +362,7 @@ jobs:
           echo "project_version=${PROJECT_VERSION}" >> "$GITHUB_OUTPUT"
           echo "PP_RELEASE_VERSION=${RELEASE_VERSION}" >> "$GITHUB_ENV"
           echo "PP_PROJECT_VERSION=${PROJECT_VERSION}" >> "$GITHUB_ENV"
-          echo "Packaging pp-browser ${RELEASE_VERSION} for Windows"
+          echo "Packaging pp-dude ${RELEASE_VERSION} for Windows"
 
       - name: Configure
         shell: bash
@@ -530,7 +530,7 @@ jobs:
           echo "project_version=${PROJECT_VERSION}" >> "$GITHUB_OUTPUT"
           echo "PP_RELEASE_VERSION=${RELEASE_VERSION}" >> "$GITHUB_ENV"
           echo "PP_PROJECT_VERSION=${PROJECT_VERSION}" >> "$GITHUB_ENV"
-          echo "Packaging pp-browser ${RELEASE_VERSION} for Android"
+          echo "Packaging pp-dude ${RELEASE_VERSION} for Android"
 
       - name: Build release APK
         env:
@@ -564,8 +564,8 @@ jobs:
             exit 1
           fi
           mkdir -p dist/android
-          cp "$apk" "dist/android/pp-browser-${PP_RELEASE_VERSION}-android.apk"
-          echo "Packaged dist/android/pp-browser-${PP_RELEASE_VERSION}-android.apk"
+          cp "$apk" "dist/android/pp-dude-${PP_RELEASE_VERSION}-android.apk"
+          echo "Packaged dist/android/pp-dude-${PP_RELEASE_VERSION}-android.apk"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -618,7 +618,7 @@ jobs:
       - name: Create GitHub prerelease
         uses: softprops/action-gh-release@v3
         with:
-          name: pp-browser ${{ github.ref_name }}
+          name: pp-dude ${{ github.ref_name }}
           draft: false
           prerelease: true
           generate_release_notes: true
@@ -678,5 +678,5 @@ jobs:
             echo "Headless **\`pp-node\`** ships on a separate train — see [RELEASE.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/docs/ops/RELEASE.md)."
           } > notes.md
           gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "pp-browser ${TAG}" --notes-file notes.md --generate-notes --latest="${LATEST}"
+            --title "pp-dude ${TAG}" --notes-file notes.md --generate-notes --latest="${LATEST}"
           cat notes.md >> "$GITHUB_STEP_SUMMARY"

@@ -241,7 +241,11 @@ void ContactCardExchange::FetchCard(const std::string& account_id, std::vector<s
       }
       done(static_cast<bool>(resolved));
     };
-    post_blocking_ ? post_blocking_(std::move(task)) : AppRuntime::PostWorkerBackground(std::move(task));
+    if (post_blocking_) {
+      post_blocking_(std::move(task));
+    } else {
+      AppRuntime::PostWorkerBackground(std::move(task));
+    }
   });
 }
 

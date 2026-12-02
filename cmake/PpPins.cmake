@@ -1,4 +1,4 @@
-# pp-browser's pin list: every people-post library this tree builds against, at one release tag each, in one place
+# pp-dude's pin list: every people-post library this tree builds against, at one release tag each, in one place
 # (projects/capability-repos CR012; DESIGN rule 4: the app owns the version set). Both apps built here read it:
 # pp-browser and pp-node (the column says which needs which). A repo with its own apps (a capabilities repo,
 # pp-ledger-apps) keeps a list of its own beside a copy of cmake/PpFetchPin.cmake.
@@ -12,7 +12,7 @@ include_guard(GLOBAL)
 include(PpFetchPin)
 
 #      repo           tag                  used by
-pp_pin(pp-cpp-common  TAG v1.5.2)          # both: the runtime, JSON, logging
+pp_pin(pp-cpp-common  TAG v1.6.0)          # both: the runtime, JSON, logging
 pp_pin(pp-cpp-crypto  TAG v1.4.1)          # both: sodium, ML-KEM / ML-DSA, BoringSSL
 pp_pin(pp-cpp-amp     TAG v6.10.0)         # both: the Amp links
 pp_pin(pp-cpp-mesh    TAG v10.8.0)         # both: the mesh host and its services

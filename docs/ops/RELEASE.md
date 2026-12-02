@@ -1,4 +1,4 @@
-# Releasing pp-browser
+# Releasing pp-dude
 
 **Tier:** ops
 
@@ -62,13 +62,13 @@ Numbers: `-rc.<n>` counts from 1 within a version. TestFlight build numbers are 
 
 ```bash
 git fetch origin && git checkout --detach origin/release/app-1.1
-git tag -a v1.1.0-rc.1 -m "pp-browser 1.1.0 rc.1"
+git tag -a v1.1.0-rc.1 -m "pp-dude 1.1.0 rc.1"
 git push origin v1.1.0-rc.1
 ```
 
-4. [`release.yml`](../../.github/workflows/release.yml) builds it once, with version 1.1.0 (not `1.1.0-rc.1`: only the build number differs between candidates): macOS, Windows and Android, and the TestFlight upload through [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) (tagging `rc-build/<n>`). When all of them pass, it publishes the GitHub prerelease `pp-browser v1.1.0-rc.1`.
+4. [`release.yml`](../../.github/workflows/release.yml) builds it once, with version 1.1.0 (not `1.1.0-rc.1`: only the build number differs between candidates): macOS, Windows and Android, and the TestFlight upload through [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) (tagging `rc-build/<n>`). When all of them pass, it publishes the GitHub prerelease `pp-dude v1.1.0-rc.1`.
 5. Test the candidate. A fix lands on main, is backported to `release/app-1.1`, and gets the next candidate (`v1.1.0-rc.2`).
-6. Release the candidate that passed by tagging **its commit**: `git tag -a v1.1.0 <commit of v1.1.0-rc.N> -m "pp-browser 1.1.0" && git push origin v1.1.0`. Nothing is rebuilt: the `promote` job publishes the GitHub release `pp-browser v1.1.0` with that candidate's files (same bytes, their SHA-256 listed) and names its TestFlight build. It is marked latest only when it is the newest `vX.Y.Z`.
+6. Release the candidate that passed by tagging **its commit**: `git tag -a v1.1.0 <commit of v1.1.0-rc.N> -m "pp-dude 1.1.0" && git push origin v1.1.0`. Nothing is rebuilt: the `promote` job publishes the GitHub release `pp-dude v1.1.0` with that candidate's files (same bytes, their SHA-256 listed) and names its TestFlight build. It is marked latest only when it is the newest `vX.Y.Z`.
 
 A hotfix is the same from the affected release branch: `v1.1.1-rc.1`, then `v1.1.1` on its commit. The guard refuses `vX.Y.Z-rc.<n>` once `vX.Y.Z` exists.
 
@@ -107,9 +107,9 @@ Not in these workflows yet (release-compatibility P2):
 
 | Platform | File | Contents |
 |----------|------|----------|
-| macOS (Apple Silicon) | `pp-browser-<version>-macos.dmg` | Drag-and-drop `PP.app` |
-| Windows x64 | `pp-browser-<version>-windows-x64.exe` | NSIS installer |
-| Android | `pp-browser-<version>-android.apk` | Universal APK |
+| macOS (Apple Silicon) | `pp-dude-<version>-macos.dmg` | Drag-and-drop `PP.app` |
+| Windows x64 | `pp-dude-<version>-windows-x64.exe` | NSIS installer |
+| Android | `pp-dude-<version>-android.apk` | Universal APK |
 
 ## macOS code signing and notarization
 

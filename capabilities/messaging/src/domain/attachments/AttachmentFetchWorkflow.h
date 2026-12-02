@@ -342,8 +342,24 @@ private:
   void EnqueueJob(Job job, bool force);
   void DrainQueue();
   void RunJobAsync(Job job, std::function<void()> on_done);
-  /** Whether `token` is the transfer running for `key` (not cancelled, not replaced). */
+  /**
+   * Whether `token` is the transfer running for `key`: not cancelled, not replaced, and of this run (started in the
+   * runtime's current teardown epoch; one of a run before a profile reset stores nothing).
+   */
   bool ActiveIsLocked(const std::string& key, uint64_t token) const;
+  /** Posts a drain step for a caller that holds `draining_`; one the runtime refuses lets `draining_` go. */
+  void PostDrain();
+  struct CaughtUp {
+    /** A transfer of the earlier run held the drain: it goes on (ContinueDrainOnWorker, after the lock). */
+    bool continue_drain = false;
+  };
+  /**
+   * Under mutex_: when the runtime's teardown epoch moved since the last look (a profile reset), what belonged to the
+   * run before goes: its transfers wind down as cancelled ones do (their late ends store nothing), and the drain they
+   * held goes on; a drain step dropped with that run lets `draining_` go, so the caller starts a new one. Called before
+   * a transfer starts or the drain is judged.
+   */
+  [[nodiscard]] CaughtUp CatchUpEpochLocked();
   /**
    * The transfer running for `key` (if any) is cancelled: it winds down, and no new one of the key starts before. True
    * when the drain waited for it (ReleaseDrainLocked): the caller continues the drain after the lock.
@@ -456,7 +472,9 @@ private:
   AttachmentDownloadPolicy policy_ = AttachmentDownloadPolicy::Smart; // under mutex_
   /** Under mutex_. Whether the network allows "download everything"; none: not known yet. */
   std::optional<bool> network_allows_all_auto_;
+  /** Under on_changed_mu_ (set at every rewire, read by whichever thread has a change to tell). */
   ChangedCallback on_changed_;
+  mutable std::mutex on_changed_mu_;
   /** Under mutex_. */
   GridThumbnailCallback on_grid_thumbnail_ready_;
   /** Under mutex_. */
@@ -476,8 +494,8 @@ private:
    * Cancelled transfers that have not ended yet (key -> its token and when it was cancelled, the workflow's clock): a
    * new download of the same bytes (this chat's or another's) waits queued until the old transfer has ended, so the
    * relay is never asked twice at once, the two never share the relay download's temporary file, and the old end cannot
-   * touch the new. An end that never comes (a dropped post, a peer that never answers) is waited for
-   * kCancelledTransferBoundMs at most. Other files do not wait: the drain goes on at the cancel.
+   * touch the new. An end that never comes (a peer that never answers) is waited for kCancelledTransferBoundMs at most.
+   * Other files do not wait: the drain goes on at the cancel.
    */
   struct WindingDown {
     uint64_t token = 0;
@@ -493,6 +511,12 @@ private:
    */
   uint64_t drain_holder_token_ = 0;
   std::shared_ptr<std::atomic<bool>> drain_holder_continued_;
+  /**
+   * Under mutex_: the runtime's teardown epoch this workflow's transfers belong to (CatchUpEpochLocked), and the one a
+   * drain step was posted in while it waits to start (none once it has). A step of an older epoch never runs.
+   */
+  uint64_t epoch_ = 0;
+  std::optional<uint64_t> drain_posted_epoch_;
   std::unordered_set<std::string> failed_;
   std::unordered_set<std::string> pending_;
   /**
@@ -514,16 +538,15 @@ private:
   /** Under mutex_: when the last progress notification was posted (the workflow's clock); none yet. */
   std::optional<int64_t> last_progress_notify_ms_;
   /**
-   * A change notification waiting on the UI thread: `posted` is set when one is posted (with the workflow's clock in
-   * `at_ms`, under mutex_) and cleared when that task starts (before the callback reads the state), so a burst is one
-   * refresh and a change during the refresh brings one more. Shared with the posted task, which may run after the
-   * workflow is gone. The runtime's gate can drop the post (a reset or quit under way, or a task queued before a reset
-   * and skipped after it) and the workflow outlives a reset: a flag older than kChangePostStaleMs is taken as lost, and
-   * SetOnChanged (every rewire) clears it.
+   * A change notification waiting on the UI thread: `posted` is set when one is posted (with the runtime's teardown
+   * epoch in `epoch`, under mutex_) and cleared when that task starts (before the callback reads the state), so a burst
+   * is one refresh and a change during the refresh brings one more. Shared with the posted task, which may run after the
+   * workflow is gone. The runtime's gate can drop the post: one it refuses says so, and one it accepted but skips (a
+   * reset in between) is of an older epoch, so a later change posts again. SetOnChanged (every rewire) clears it too.
    */
   struct ChangePost {
     std::atomic<bool> posted{false};
-    int64_t at_ms = 0;
+    uint64_t epoch = 0;
     /** What the waiting task is to tell (under `mu`, a leaf lock): a state change seen, and the percents that moved. */
     std::mutex mu;
     bool state = false;
@@ -547,10 +570,10 @@ private:
   int others_since_own_ = 0;
   /** Under mutex_: a budget wake is set (one at a time); its coordinator timer (0: none, or the test's). */
   bool budget_wake_pending_ = false;
-  /** Under mutex_: when the pending budget wake is due (the workflow's clock); past it, the wake was lost. */
-  int64_t budget_wake_deadline_ms_ = 0;
+  /** Under mutex_: the runtime's teardown epoch the pending budget wake was set in; in an older one it never comes. */
+  uint64_t budget_wake_epoch_ = 0;
   uint64_t budget_wake_timer_ = 0;
-  /** Under mutex_: bumped by CancelAutomaticDownloads; a wake set under an older one does nothing. */
+  /** Under mutex_: bumped by CancelAutomaticDownloads and by a new wake; a wake set under an older one does nothing. */
   uint64_t budget_wake_generation_ = 0;
   std::function<void(int64_t, std::function<void()>)> budget_wake_for_test_;
   /** Under mutex_: hex of the hashes a DeleteLocalAttachments is deleting. */

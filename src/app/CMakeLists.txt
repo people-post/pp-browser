@@ -58,8 +58,8 @@ elseif(APPLE AND PP_BROWSER_PACKAGED_BUILD)
   if(NOT EXISTS "${_macos_info_plist}")
     message(FATAL_ERROR "Missing macOS Info.plist: ${_macos_info_plist}")
   endif()
-  # OUTPUT_NAME must match CFBundleExecutable / on-disk PP.app (not target name pp-browser).
-  # Without it, install creates pp-browser.app plus an assets-only PP.app that codesign rejects.
+  # OUTPUT_NAME must match CFBundleExecutable / on-disk PP.app (not target name pp-dude).
+  # Without it, install creates pp-dude.app plus an assets-only PP.app that codesign rejects.
   set_target_properties(${PP_BROWSER_APP_TARGET} PROPERTIES
     MACOSX_BUNDLE TRUE
     OUTPUT_NAME "${PP_BROWSER_PRODUCT_NAME}"
@@ -135,9 +135,9 @@ else()
   pp_configure_status("Mobile target: skipping host tests and desktop install rules")
 endif()
 
-# Alias for scripts/docs that refer to pp-browser on all platforms.
-if(ANDROID AND NOT TARGET pp-browser)
-  add_library(pp-browser ALIAS main)
+# Alias for scripts/docs that refer to pp-dude on all platforms.
+if(ANDROID AND NOT TARGET ${PP_BROWSER_DIST_NAME})
+  add_library(${PP_BROWSER_DIST_NAME} ALIAS main)
 endif()
 
 if(NOT PP_BROWSER_IS_MOBILE)

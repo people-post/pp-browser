@@ -11,7 +11,7 @@ How to resolve, edit, and verify machine/profile settings. Normative disk layout
 2. `PP_BROWSER_CONFIG` environment variable
 3. `{config_dir}/config.json`
 
-There is **no** CWD `config.json` discovery. For local dev: `pp-browser --config config.json.example`.
+There is **no** CWD `config.json` discovery. For local dev: `pp-dude --config config.json.example`.
 
 **Backend origin:** set `PP_BROWSER_ORIGIN` at runtime, or build with CMake `-DPP_API_URL_PROD=…` (and optionally `-DPP_API_URL_STAGING=…` / `-DPP_API_URL_DEV=…`; a tester build, `-DPP_TESTER_BUILD=ON`, takes staging / dev only) and pick the backend in Me → Network (see [BUILD.md](BUILD.md#backend-origin)). With none of them, backend URLs are empty and backend-dependent features are disabled.
 
@@ -217,7 +217,7 @@ A publisher offers the levels it can produce; the relay answers with the ones it
 ### Verify settings persistence (manual)
 
 ```bash
-pp-browser --config /tmp/pp-test-config.json
+pp-dude --config /tmp/pp-test-config.json
 # Me → Assistant → change model → wait briefly → back → reopen Me
 jq .llm.model /tmp/pp-test-config.json
 ```

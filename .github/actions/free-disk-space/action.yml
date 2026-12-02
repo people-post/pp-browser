@@ -11,7 +11,7 @@ runs:
         echo "=== disk before cleanup ==="
         df -h
 
-        # Large preinstalled toolchains unused by pp-browser CI.
+        # Large preinstalled toolchains unused by pp-dude CI.
         # Android SDK is reinstalled by android-actions/setup-android when needed.
         sudo rm -rf \
           /usr/share/dotnet \

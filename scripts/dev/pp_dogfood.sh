@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch a local pp-browser build for dogfooding: core dumps on, and on a crash keep a copy of
+# Launch a local pp-dude build for dogfooding: core dumps on, and on a crash keep a copy of
 # crash_pending.txt plus a symbolized backtrace next to it.
 #
 # Linux + macOS. The app itself writes {data_dir}/logs/pp-browser.log (see
@@ -28,13 +28,13 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") [options] [-- app args...]
 
-  --build-dir DIR    Build tree holding src/app/pp-browser (default: build)
+  --build-dir DIR    Build tree holding src/app/pp-dude (default: build)
   --data-dir PATH    Override data root (default: platform data dir)
   --symbolize FILE   Only symbolize an existing crash dump against the build, then exit
-  --binary FILE      Binary to symbolize against (default: the build's pp-browser)
+  --binary FILE      Binary to symbolize against (default: the build's pp-dude)
   -h, --help         Show this help
 
-Unknown options are passed to pp-browser. Log: {data_dir}/logs/pp-browser.log
+Unknown options are passed to pp-dude. Log: {data_dir}/logs/pp-browser.log
 EOF
 }
 
@@ -47,9 +47,9 @@ detect_data_dir() {
 }
 
 resolve_binary() {
-  local bin="${BUILD_DIR}/src/app/pp-browser"
-  if [[ -x "${bin}.app/Contents/MacOS/pp-browser" ]]; then
-    echo "${bin}.app/Contents/MacOS/pp-browser"
+  local bin="${BUILD_DIR}/src/app/pp-dude"
+  if [[ -x "${bin}.app/Contents/MacOS/pp-dude" ]]; then
+    echo "${bin}.app/Contents/MacOS/pp-dude"
   else
     echo "$bin"
   fi
@@ -116,7 +116,7 @@ done
 
 BIN="${BIN_OVERRIDE:-$(resolve_binary)}"
 if [[ ! -x "$BIN" ]]; then
-  echo "error: no pp-browser binary at ${BIN} (build first or pass --build-dir)" >&2
+  echo "error: no pp-dude binary at ${BIN} (build first or pass --build-dir)" >&2
   exit 2
 fi
 
@@ -132,7 +132,7 @@ DIAG_DIR="${DATA_DIR}/diagnostics"
 PENDING="${DIAG_DIR}/crash_pending.txt"
 mkdir -p "$DIAG_DIR"
 MARKER="$(mktemp)"
-# Pin the exact binary we run: a rebuild during the run replaces build/…/pp-browser (the linker
+# Pin the exact binary we run: a rebuild during the run replaces build/…/pp-dude (the linker
 # unlinks a running executable), and symbolizing against the new one gives garbage frames.
 RUN_BIN="${DIAG_DIR}/.run-binary"
 ln -f "$BIN" "$RUN_BIN" 2>/dev/null || cp "$BIN" "$RUN_BIN"
@@ -141,7 +141,7 @@ trap 'rm -f "$MARKER" "$RUN_BIN"' EXIT
 ulimit -c unlimited 2>/dev/null || true
 
 echo "[dogfood] binary:   ${BIN}"
-echo "[dogfood] revision: pp-browser $(git_head "$REPO_ROOT")$(
+echo "[dogfood] revision: pp-dude $(git_head "$REPO_ROOT")$(
   [[ -d "${REPO_ROOT}/../pp-cpp-amp" ]] && echo ", pp-cpp-amp $(git_head "${REPO_ROOT}/../pp-cpp-amp")")"
 echo "[dogfood] log:      ${DATA_DIR}/logs/pp-browser.log"
 echo "[dogfood] console:  ${DATA_DIR}/logs/console.log"
@@ -149,7 +149,7 @@ echo "[dogfood] console:  ${DATA_DIR}/logs/console.log"
 mkdir -p "${DATA_DIR}/logs"
 (umask "$APP_UMASK" && exec "$BIN" "${APP_ARGS[@]+"${APP_ARGS[@]}"}") 2>&1 | tee "${DATA_DIR}/logs/console.log"
 status=${PIPESTATUS[0]}
-echo "[dogfood] pp-browser exited status=${status}"
+echo "[dogfood] pp-dude exited status=${status}"
 
 if [[ -f "$PENDING" && "$PENDING" -nt "$MARKER" ]]; then
   # The next launch may upload and clear crash_pending.txt — keep a copy per crash.

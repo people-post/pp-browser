@@ -1,6 +1,6 @@
 # Documentation map
 
-pp-browser docs are split by **stability and blast radius**, not by feature name. Feature delivery notes live under [`projects/`](../projects/).
+pp-dude docs are split by **stability and blast radius**, not by feature name. Feature delivery notes live under [`projects/`](../projects/).
 
 | Tier | Folder | Change bar | Purpose |
 |------|--------|------------|---------|
@@ -31,7 +31,7 @@ Specs and designs are public. Plans and infrastructure details are private, as [
 
 | Repository | Visibility | Its docs |
 |------------|------------|----------|
-| **pp-browser** (this one) | public | The app: architecture, ops, UI ([tiers above](#documentation-map)), app-local contracts ([DATA_LAYOUT](contracts/DATA_LAYOUT.md), [AT_REST_ENCRYPTION](contracts/AT_REST_ENCRYPTION.md)), app-only projects, a `capabilities/<name>/docs/` per capability. Until step 2 it also holds the shared contracts, the vector files and the cross-repo programs (next table). |
+| **pp-dude** (this one) | public | The app: architecture, ops, UI ([tiers above](#documentation-map)), app-local contracts ([DATA_LAYOUT](contracts/DATA_LAYOUT.md), [AT_REST_ENCRYPTION](contracts/AT_REST_ENCRYPTION.md)), app-only projects, a `capabilities/<name>/docs/` per capability. Until step 2 it also holds the shared contracts, the vector files and the cross-repo programs (next table). |
 | **pp-specs** | public; not created yet (step 2) | Contracts more than one repo implements, every `*_vectors.json` (tagged, pinned by each implementation), cross-repo programs |
 | **pp-plan** | private | Roadmap, priorities and to-dos, with the organisation's project board #3. Nothing technical: whatever code relies on stays public. |
 | [pp-cpp-common](https://github.com/people-post/pp-cpp-common) | public | README: the shared C++ base, the runtime core ([CR002](../projects/capability-repos/DECISIONS.md#cr002--runtime-core-goes-to-pp-cpp-common)); writes `ext_area_vectors.json` |
@@ -62,7 +62,7 @@ Specs and designs are public. Plans and infrastructure details are private, as [
 
 ### Moving a doc
 
-- **Across repos:** copy it, with a header line in the copy ("Moved from pp-browser `<path>` at `<commit>`"), and replace the old file with a one-line stub naming the new URL, so every old link (other repos', code comments') keeps working. Links back into this repo become absolute `https://github.com/people-post/pp-browser/blob/main/…` URLs.
+- **Across repos:** copy it, with a header line in the copy ("Moved from pp-dude `<path>` at `<commit>`"), and replace the old file with a one-line stub naming the new URL, so every old link (other repos', code comments') keeps working. Links back into this repo become absolute `https://github.com/people-post/pp-dude/blob/main/…` URLs.
 - **Inside one repo:** `git mv` and fix every link, code comments included; no stubs.
 - Ids and headings stay as they were, so anchors survive the move.
 

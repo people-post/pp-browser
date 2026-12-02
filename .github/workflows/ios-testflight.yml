@@ -283,7 +283,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pp-browser-ios-${{ steps.ver.outputs.marketing }}-${{ steps.ver.outputs.build }}
+          name: pp-dude-ios-${{ steps.ver.outputs.marketing }}-${{ steps.ver.outputs.build }}
           path: out-ios/dist/*.ipa
           if-no-files-found: ignore
           retention-days: 14

@@ -49,7 +49,7 @@ if(WIN32)
   # fails with LNK1181 (missing *.asm.obj). libpng only needs `.S` on ARM.
   set(CMAKE_ASM_SOURCE_FILE_EXTENSIONS "s;S")
   # ASM_NASM last so `.asm` maps to NASM until Boost re-enables ASM_MASM.
-  project(pp-browser VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C ASM_MASM ASM ASM_NASM)
+  project(pp-dude VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C ASM_MASM ASM ASM_NASM)
   if(NOT CMAKE_ASM_COMPILE_OBJECT)
     # There is no Compiler/MSVC-ASM.cmake; install a cl-compatible stub.
     # libpng's amd64 path uses C SSE2 intrinsics only (no .S sources).
@@ -70,9 +70,9 @@ elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_SYSTEM_NAME 
   # unset at generate time under CMake 4.x.
   # APPLE is pre-set from the host before project(), so an Android cross build
   # on a Mac host must be excluded explicitly (the NDK clang has no OBJCXX).
-  project(pp-browser VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C OBJCXX)
+  project(pp-dude VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C OBJCXX)
 else()
-  project(pp-browser VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C)
+  project(pp-dude VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -80,7 +80,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(MSVC)
-  # Keep vendored static libs and pp-browser on the MSVC default (/MD) CRT.
+  # Keep vendored static libs and pp-dude on the MSVC default (/MD) CRT.
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
     CACHE STRING "MSVC runtime library" FORCE)
 
@@ -106,6 +106,10 @@ include(PpCore)
 include(PpNode)
 include(ProductBranding)
 include(Platform)
+# Platform.cmake names the desktop target after the repo; the distribution name replaces it (Android stays `main`).
+if(NOT PP_BROWSER_IS_ANDROID)
+  set(PP_BROWSER_APP_TARGET "${PP_BROWSER_DIST_NAME}")
+endif()
 include(PpBrowserWarnings)
 include(PpBrowserCapability)
 include(PpCppCommon)

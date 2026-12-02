@@ -471,7 +471,7 @@ jobs:
           xvfb_pid=$!
           sleep 1
           set +e
-          timeout 3 ./build/src/app/pp-browser
+          timeout 3 ./build/src/app/pp-dude
           code=$?
           kill "$xvfb_pid" 2>/dev/null || true
           wait "$xvfb_pid" 2>/dev/null || true
@@ -537,16 +537,16 @@ jobs:
             -DPP_RELAY_CONTENT_SHA256=${{ vars.PP_RELAY_CONTENT_SHA256 || 'OFF' }}
 
       - name: Build
-        run: cmake --build build --target pp-browser -j "$(cmake -P cmake/HostCores.cmake)"
+        run: cmake --build build --target pp-dude -j "$(cmake -P cmake/HostCores.cmake)"
 
       - name: Install and pack
         run: |
           # `cmake --install` also runs the dependencies' install rules, whose libraries this job does not build.
-          dest=stage/pp-browser-linux-x86_64
-          install -D -s build/src/app/pp-browser "$dest/bin/pp-browser"
+          dest=stage/pp-dude-linux-x86_64
+          install -D -s build/src/app/pp-dude "$dest/bin/pp-dude"
           mkdir -p "$dest/share/pp-browser"
           cp -r assets "$dest/share/pp-browser/assets"
-          tar -C stage -czf "pp-browser-linux-x86_64-${GITHUB_SHA::8}.tar.gz" pp-browser-linux-x86_64
+          tar -C stage -czf "pp-dude-linux-x86_64-${GITHUB_SHA::8}.tar.gz" pp-dude-linux-x86_64
 
       # An artifact name takes no '/': release/app-1.1 → release-app-1.1.
       - name: Artifact name
@@ -555,8 +555,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: pp-browser-linux-${{ env.PP_REF_SLUG }}
-          path: pp-browser-linux-x86_64-*.tar.gz
+          name: pp-dude-linux-${{ env.PP_REF_SLUG }}
+          path: pp-dude-linux-x86_64-*.tar.gz
           if-no-files-found: error
           retention-days: ${{ github.ref_name == 'main' && 90 || 14 }}
 
@@ -566,7 +566,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KEEP: ${{ github.ref_name == 'main' && 10 || 5 }}
         run: |
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=pp-browser-linux-${PP_REF_SLUG}&per_page=100" \
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=pp-dude-linux-${PP_REF_SLUG}&per_page=100" \
             --jq '.artifacts | sort_by(.created_at) | reverse | .[] | .id' \
             | tail -n +$((KEEP + 1)) \
             | while read -r id; do gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"; done
@@ -639,8 +639,8 @@ jobs:
             -DPP_BROWSER_BUILD_TESTS=OFF \
             -DPP_BROWSER_COMPILER_CACHE=ON
 
-      - name: Build pp-browser
-        run: cmake --build out-ios/build/device --config Release -j "$(cmake -P cmake/HostCores.cmake)" --target pp-browser
+      - name: Build pp-dude
+        run: cmake --build out-ios/build/device --config Release -j "$(cmake -P cmake/HostCores.cmake)" --target pp-dude
 
       - name: ccache stats (post-build)
         if: always()

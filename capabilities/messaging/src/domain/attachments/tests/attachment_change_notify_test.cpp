@@ -244,18 +244,32 @@ TEST_F(ChangeNotifyTest, AChangeWhileTheUiCallbackRunsBringsOneMoreRefresh) {
   EXPECT_EQ(changed_.load(), 2);
 }
 
-// A post the runtime's gate drops (a profile reset or quit under way; also a task queued before a reset, skipped after
-// it) never clears the "one is waiting" flag. The workflow outlives a reset, so that flag must not silence it for
-// good: one set longer than a UI task ever waits is taken as lost.
-TEST_F(ChangeNotifyTest, APostDroppedByTheTeardownGateDoesNotSilenceLaterChanges) {
+// A post the runtime's gate refuses (a profile reset or quit under way) never runs to clear the "one is waiting" flag.
+// The workflow outlives a reset, so that flag must not silence it: the refusal says so, and no time has to pass.
+TEST_F(ChangeNotifyTest, APostRefusedByTheTeardownGateDoesNotSilenceLaterChanges) {
   workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::OnDemand);
-  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(2))); // the gate is closed: a post is dropped
+  ASSERT_TRUE(AppRuntime::QuiesceForTeardown(std::chrono::seconds(2))); // the gate is closed: a post is refused
   workflow_.EnqueueFromMessage("t1", DownloadRowPicture("during", 30));
   AppRuntime::ReopenAfterTeardown();
   RunUI();
-  EXPECT_EQ(changed_.load(), 0) << "dropped";
-  now_ms_ += 3'000;
+  EXPECT_EQ(changed_.load(), 0) << "refused";
   workflow_.EnqueueFromMessage("t1", DownloadRowPicture("after", 31));
+  RunUI();
+  EXPECT_EQ(changed_.load(), 1) << "a later change is told";
+}
+
+// A post the gate accepted but skips (still queued on the UI thread when a reset closed the gate) is of an older epoch:
+// the next change posts again at once, with no time passing.
+TEST_F(ChangeNotifyTest, APostSkippedByAResetDoesNotSilenceLaterChanges) {
+  workflow_.SetDownloadPolicy(AttachmentDownloadPolicy::OnDemand);
+  workflow_.EnqueueFromMessage("t1", DownloadRowPicture("before", 34)); // posted, not run: the UI is not pumped
+  bool drained = true;
+  std::thread([&] { drained = AppRuntime::QuiesceForTeardown(std::chrono::milliseconds(30)); }).join();
+  EXPECT_FALSE(drained) << "the change was still queued on the UI thread";
+  AppRuntime::ReopenAfterTeardown();
+  RunUI();
+  EXPECT_EQ(changed_.load(), 0) << "skipped: posted before the reset";
+  workflow_.EnqueueFromMessage("t1", DownloadRowPicture("after", 35));
   RunUI();
   EXPECT_EQ(changed_.load(), 1) << "a later change is told";
 }

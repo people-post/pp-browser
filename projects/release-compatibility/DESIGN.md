@@ -43,7 +43,7 @@ once. It does not fit the product:
 - No component can roll back: every cutover writes data its previous release refuses (account card v4,
   `profile.db` 7 → 8). A relay revert to the time of TestFlight 136 (2026-11-17) had no clean answer.
 - Mismatches surface inconsistently. Some say "update" (relay `426`, an unknown `envelope_version`); others look
-  like failures or forgeries (sign v4, [#555](https://github.com/people-post/pp-browser/issues/555); capability
+  like failures or forgeries (sign v4, [#555](https://github.com/people-post/pp-dude/issues/555); capability
   offers each side refuses; unparsable addresses).
 - Practice already drifted: the relay serves apps older than `sign_version` until 2026-12-31 (pp-relay-apis
   `94c6865`), a bridge the policy says does not exist.

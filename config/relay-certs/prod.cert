@@ -5,7 +5,7 @@
 #
 # Public: a certificate, not a key. Check it with pp-relay-apis' tool (it reads no `#` lines, so pass the text):
 #   node scripts/relay-operator.mjs verify --relay-id relay:IblOV8TxXKgKJ-oL0RB_XIodswzlkDoYuNF3acY-U2s \
-#     --cert "$(grep -v '^#' <pp-browser>/config/relay-certs/prod.cert)" \
+#     --cert "$(grep -v '^#' <pp-dude>/config/relay-certs/prod.cert)" \
 #     --origin https://api.pp.peoplepost.org/api/relay
 # A new operator set is a new relay id, so this file and PP_RELAY_ID_PROD change together.
 # Each new certificate (a higher sequence) replaces this file in the next build: it is the floor a fresh install

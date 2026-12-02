@@ -38,7 +38,7 @@ ar2 and ar3 can run in parallel once ar1 is in. ar3 is the delicate phase (AR004
 - [ ] Matrix D6 × M3–M7 × {separate devices, voice pair}, each against I3, I4, I5
 - [ ] The mic gap (DESIGN § Findings): a second mic session starts between a failed voice-pair attempt and the plain mic lease; the session that started first keeps the mic. Decide its fix with B233 step 2
 - [ ] The set-once cases (DESIGN § Findings, 2026-12-01): the Android route bookkeeping, a mic feeding silence, a ringtone over a call rewriting the iOS session, the override after a route change, a dropped speaker tap, the return to the app. Each a case against I1 / I2; decide their fix with B233 step 2
-- [ ] Bring in `media_engine_redial_test` (I4: an ended call's stuck thread) and decide fix 1 (`LetGo`, draft [#680](https://github.com/people-post/pp-browser/pull/680)) with the matrix's results in hand
+- [ ] Bring in `media_engine_redial_test` (I4: an ended call's stuck thread) and decide fix 1 (`LetGo`, draft [#680](https://github.com/people-post/pp-dude/pull/680)) with the matrix's results in hand
 - [ ] Each red case: a finding row in DESIGN, then its fix in the owning project
 
 **Exit:** the matrix runs in CI; every case is green or a recorded finding.
