@@ -18,6 +18,10 @@
 //     -preset veryfast -tune zerolatency -pix_fmt yuv420p -b:v 250k -maxrate 250k -bufsize 250k
 //     -x264-params "keyint=45:min-keyint=45:scenecut=0:repeat-headers=1:aud=1" -f h264 call_video_640x360_15fps.h264
 // (SPS/PPS before each keyframe, as the senders inline them; an access unit delimiter splits the access units).
+// That command makes 5 slices per access unit (zerolatency turns on sliced threads). A second sample with exactly one
+// slice per access unit and no SEI (tests/data/call_video_640x360_15fps_1slice.h264, chosen with PP_BENCH_SAMPLE=1slice)
+// was made with the same command plus
+//     -x264-params "...:sliced-threads=0:slices=1:threads=1" -bsf:v filter_units=remove_types=6
 #include "lib/media/IVideoCodec.h"
 #include "lib/media/MediaEngine.h"
 #include "lib/media/ThreadCpu.h"
@@ -32,6 +36,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -362,10 +367,13 @@ TEST(EightDecodersBenchmark, DISABLED_EightDecodersBenchmark) {
     GTEST_SKIP() << "no H.264 decoder on this host";
   }
   probe.reset();
-  const auto units = ReadAccessUnits(std::string(PP_MEDIA_TEST_DATA_DIR) + "/call_video_640x360_15fps.h264");
+  const char* sample_env = std::getenv("PP_BENCH_SAMPLE");
+  const bool one_slice = sample_env != nullptr && std::string(sample_env) == "1slice";
+  const char* sample_name = one_slice ? "call_video_640x360_15fps_1slice.h264" : "call_video_640x360_15fps.h264";
+  const auto units = ReadAccessUnits(std::string(PP_MEDIA_TEST_DATA_DIR) + "/" + sample_name);
   ASSERT_EQ(units.size(), 90u) << "the sample: 6 s at 15 fps";
-  std::printf("[bench] decoder %s, sample %zu access units, 4 s warm-up then 60 s measured per run\n",
-              CreatePlatformVideoCodec()->BackendName().c_str(), units.size());
+  std::printf("[bench] decoder %s, sample %s: %zu access units, 4 s warm-up then 60 s measured per run\n",
+              CreatePlatformVideoCodec()->BackendName().c_str(), sample_name, units.size());
 
   const Result in_phase = RunScenario(8, false, units);
   Print("8 streams, keyframes in phase", in_phase);
