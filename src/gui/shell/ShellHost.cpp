@@ -1777,6 +1777,12 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   state_.call_in_progress = snapshot.in_progress;
   RefreshCallIndicators();
   {
+    // What the call picture's keys must stay up for: a ring, the line coming back, our video held back, a hint to act on.
+    const CallInProgressState& call = state_.call_in_progress;
+    picture_keys_.SetAttention(state_.call_ring.active || call.video_paused || call.card_dim ||
+                               (!call.reconnect_text.empty() && !call.reconnect_ok) || !call.status_hint.empty());
+  }
+  {
     // The group's tile grid follows the number of others (the roster has us too).
     const auto& roster = state_.call_in_progress.roster;
     const CallGridShape shape = CallGridShapeFor(static_cast<int>(std::count_if(
@@ -3593,6 +3599,10 @@ void ShellHost::RemountCallChromeNow() {
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
     RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
   }
+  // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
+  picture_keys_.Attach(doc);
+  picture_keys_.Remounted(state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active &&
+                          CallPictureOnScreen());
   DirtyCallChrome();
   AttachCallChromeGesture();
   ApplySafeAreaLayout(); // the phone call page reaches under the status bar and clears the home indicator
@@ -3611,6 +3621,10 @@ void ShellHost::StartRingTapGuard() {
 
 bool ShellHost::RingTapGuarded() const {
   return ring_guard_on_ && state_.call_ring.active && RingGuardNow() < ring_guard_until_;
+}
+
+void ShellHost::TickPictureKeys() {
+  picture_keys_.Tick();
 }
 
 void ShellHost::TickRingTapGuard() {
@@ -3980,6 +3994,7 @@ void ShellHost::Update(ui::Context* context) {
   }
   TickTapCover(tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now());
   TickRingTapGuard();
+  TickPictureKeys();
 
   const LayoutMode previous = state_.layout_mode;
   ApplyLayoutModeFromContext(context);
@@ -4065,6 +4080,11 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
     const auto tap_now = tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now();
     const double remaining = std::chrono::duration<double>(*until - tap_now).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
+  }
+
+  // The call picture's keys fade when they have been still long enough: one frame then.
+  if (const std::optional<double> keys_sec = picture_keys_.SecondsUntilDue()) {
+    delay_sec = std::min(delay_sec, *keys_sec);
   }
 
   // The incoming-call card's keys come alive when the tap guard ends: one frame then.

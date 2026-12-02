@@ -51,6 +51,7 @@ struct ShellHostRingCardAccess {
   }
   static void Tick(ShellHost& host) { host.TickRingTapGuard(); }
   static bool Guarded(const ShellHost& host) { return host.RingTapGuarded(); }
+  static void TickKeys(ShellHost& host) { host.TickPictureKeys(); }
 };
 
 namespace {
@@ -1465,6 +1466,151 @@ TEST_F(CallCardTest, TheStatusBarIsTheSameDuringARingAndACall) {
   }
   End();
   EXPECT_EQ(std::string(bar->GetInnerRML().c_str()), before);
+}
+
+// --- The picture's keys fade when the pointer is still (owner 2026-12-02; mockup: "半透明按键条几秒不动会淡出") ---------
+
+/** The picture on screen: the one in the chat, or the full-window one. */
+ui::Element* PictureOnScreen(ui::ElementDocument* doc) {
+  ui::Element* window = doc->GetElementById("call-window-picture");
+  return window ? window : doc->GetElementById("call-picture");
+}
+
+class CallPictureKeysTest : public CallCardTest {
+protected:
+  /** The pointer over the middle of the picture's top half (not a key, not a toggle). */
+  void PointAtPicture(const int dx = 0) {
+    const Box b = BoxOf(PictureOnScreen(document_));
+    context_->ProcessMouseMove(static_cast<int>((b.left + b.right) / 2) + dx, static_cast<int>(b.top + b.H() / 3), 0);
+    Settle();
+  }
+  void Wait(const std::chrono::milliseconds ms) {
+    now_ += ms;
+    ShellHostRingCardAccess::TickKeys(host_);
+    Settle();
+  }
+  bool Idle() { return PictureOnScreen(document_)->IsClassSet("call-picture--idle"); }
+};
+
+TEST_F(CallPictureKeysTest, TheKeysFadeAfterTheDelayWithThePointerStillAndAMoveBringsThemBack) {
+  Show("chat");
+  Apply(Call("t1", true));
+  for (const CallPicture picture : {CallPicture::TwoThirds, CallPicture::FillColumn, CallPicture::FillWindow}) {
+    SCOPED_TRACE(static_cast<int>(picture));
+    host_.SetCallPicture(picture);
+    Settle();
+    ui::Element* shown = PictureOnScreen(document_);
+    ASSERT_NE(shown, nullptr);
+    PointAtPicture();
+    EXPECT_FALSE(Idle());
+    Wait(kCallPictureKeysIdle - std::chrono::milliseconds(100));
+    EXPECT_FALSE(Idle()) << "not yet";
+    Wait(std::chrono::milliseconds(200));
+    EXPECT_TRUE(Idle()) << "a few seconds still: the keys and the toggles fade";
+    EXPECT_EQ(PictureOnScreen(document_), shown) << "fading is a class, not a remount";
+    PointAtPicture(6);
+    EXPECT_FALSE(Idle()) << "a move brings them back";
+    EXPECT_EQ(PictureOnScreen(document_), shown);
+  }
+}
+
+TEST_F(CallPictureKeysTest, TheyDoNotFadeWhileThePointerIsOverAKey) {
+  Show("chat");
+  Apply(Call("t1", true));
+  ui::Element* mute = Id("call-picture-mute");
+  ASSERT_NE(mute, nullptr);
+  const Box b = BoxOf(mute);
+  context_->ProcessMouseMove(static_cast<int>((b.left + b.right) / 2), static_cast<int>((b.top + b.bottom) / 2), 0);
+  Settle();
+  Wait(kCallPictureKeysIdle * 4);
+  EXPECT_FALSE(Idle());
+  ui::Element* toggle = Id("call-picture-window");
+  const Box t = BoxOf(toggle);
+  context_->ProcessMouseMove(static_cast<int>((t.left + t.right) / 2), static_cast<int>((t.top + t.bottom) / 2), 0);
+  Settle();
+  Wait(kCallPictureKeysIdle * 4);
+  EXPECT_FALSE(Idle()) << "nor over a toggle";
+}
+
+TEST_F(CallPictureKeysTest, AClickOnAFadedKeyOnlyBringsTheKeysBack) {
+  Show("chat");
+  Apply(Call("t1", true));
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  // A tap (a touch screen: the move and the press come together) on where the hidden mute key is.
+  Click(Id("call-picture-mute"));
+  EXPECT_EQ(mutes_, 0) << "the faded key did not act";
+  EXPECT_FALSE(Idle()) << "the keys are back";
+  Wait(kCallPictureKeysWakeGuard + std::chrono::milliseconds(50));
+  Click(Id("call-picture-mute"));
+  EXPECT_EQ(mutes_, 1) << "shown, the key works";
+}
+
+// The red line: the hang-up key is never faded and a press on it always hangs up.
+TEST_F(CallPictureKeysTest, HangUpStaysAndWorksWhileTheOtherKeysAreFaded) {
+  Show("chat");
+  Apply(Call("t1", true));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  ui::Element* end = Id("call-window-end");
+  ASSERT_NE(end, nullptr);
+  EXPECT_TRUE(Reachable(end));
+  Click(end);
+  EXPECT_EQ(leaves_, 1) << "not swallowed";
+}
+
+TEST_F(CallPictureKeysTest, AnyKeyPressBringsThemBack) {
+  Show("chat");
+  Apply(Call("t1", true));
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  context_->ProcessKeyDown(ui::Input::KI_A, 0);
+  context_->ProcessKeyUp(ui::Input::KI_A, 0);
+  Settle();
+  EXPECT_FALSE(Idle());
+}
+
+TEST_F(CallPictureKeysTest, WhatNeedsAttentionKeepsThemShown) {
+  Show("chat");
+  struct Case {
+    const char* what;
+    std::function<void(CallChromeSnapshot&)> set;
+  };
+  const std::vector<Case> cases = {
+      {"our video paused", [](CallChromeSnapshot& s) { s.in_progress.video_paused = true; }},
+      {"reconnecting",
+       [](CallChromeSnapshot& s) {
+         s.in_progress.reconnect_text = "Reconnecting\xE2\x80\xA6";
+         s.in_progress.card_dim = true;
+       }},
+      {"a hint to act on", [](CallChromeSnapshot& s) { s.in_progress.status_hint = "They can't hear you"; }},
+      {"a ring",
+       [](CallChromeSnapshot& s) {
+         s.ring.active = true;
+         s.ring.call_id = "r9";
+         s.ring.thread_id = "t9";
+         s.ring.phone_title = "Li Xiaoming";
+       }},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.what);
+    Apply(Call("t1", true));
+    PointAtPicture();
+    Wait(kCallPictureKeysIdle * 2);
+    ASSERT_TRUE(Idle());
+    CallChromeSnapshot attention = Call("t1", true);
+    c.set(attention);
+    Apply(attention);
+    EXPECT_FALSE(Idle()) << "it comes up: the keys come back";
+    Wait(kCallPictureKeysIdle * 3);
+    EXPECT_FALSE(Idle()) << "and stay while it lasts";
+    End();
+  }
 }
 
 // --- The keys under a flapping path (Mac, 2026-12-02 19:01) ----------------------------------------------------------

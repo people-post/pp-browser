@@ -8193,6 +8193,23 @@ call-video-tile {
   border-radius: 20dp;
 }
 
+/* The pointer still for kCallPictureKeysIdle (CallPictureKeys): the keys and the toggles fade, a class and no remount;
+   hang-up (always the last key) stays, the one key a call must never hide. A press on a faded key only brings them
+   back (CallPictureKeys swallows it), so a faded key is never an invisible trap. */
+.call-picture-toggles,
+.call-picture-bar .call-live-key {
+  transition: opacity 0.3s linear-in-out;
+}
+
+.call-picture--idle .call-picture-toggles,
+.call-picture--idle .call-picture-bar .call-live-key {
+  opacity: 0;
+}
+
+.call-picture--idle .call-picture-bar .call-live-key:last-child {
+  opacity: 1;
+}
+
 .shell-dialog-checkbox {
   align-items: center;
   gap: 8dp;

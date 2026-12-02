@@ -1774,6 +1774,10 @@ input.checkbox:checked {
   background-color: #00000073;
 }
 
+.call-picture--idle .call-picture-bar .call-live-keys {
+  background-color: transparent;
+}
+
 .call-picture-chip-name,
 .call-picture-toggle-label {
   color: #ffffff;

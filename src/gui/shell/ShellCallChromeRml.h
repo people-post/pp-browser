@@ -22,6 +22,14 @@ inline constexpr int kCallCardConnectingHeightDp = 160;
 /** After the incoming-call card first shows, its answer / decline keys ignore clicks for this long (PinGateController's
  *  kChoiceTapGuard precedent): a click aimed at the page under it as the card slides in must not answer a call. */
 inline constexpr std::chrono::milliseconds kCallRingTapGuard{600};
+/**
+ * The wide call picture's keys and toggles fade after this long with no pointer movement over the picture and no key
+ * pressed (mockup call-desktop-2026-12-02: "几秒不动会淡出"; no number given there). Hang-up stays (the red line).
+ */
+inline constexpr std::chrono::milliseconds kCallPictureKeysIdle{3000};
+/** A press on a faded key, or on one shown by a move this recent (a touch tap is the move and the press at once), only
+ *  brings the keys back: an invisible key never acts (kCallRingTapGuard's precedent). */
+inline constexpr std::chrono::milliseconds kCallPictureKeysWakeGuard{300};
 
 /**
  * The call chrome's markup, bound to the window model's call_* fields: what ShellHost mounts into

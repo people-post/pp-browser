@@ -5,6 +5,7 @@
 #include "lib/ui/ShellTypes.h"
 #include "foundation/data/UserPreferences.h"
 #include "common/Module.h"
+#include "gui/shell/CallPictureKeys.h"
 #include "gui/shell/ShellAiDot.h"
 #include "gui/shell/ShellHomeMascot.h"
 #include "gui/shell/NotificationTapCover.h"
@@ -485,6 +486,8 @@ private:
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
   void StartRingTapGuard();
   void TickRingTapGuard();
+  /** The wide call picture's keys fade when they have been still long enough (CallPictureKeys). */
+  void TickPictureKeys();
   bool RingTapGuarded() const;
   std::chrono::steady_clock::time_point RingGuardNow() const {
     return ring_guard_now_ ? ring_guard_now_() : std::chrono::steady_clock::now();
@@ -639,6 +642,8 @@ private:
   bool ring_guard_on_ = false;
   std::chrono::steady_clock::time_point ring_guard_until_{};
   std::function<std::chrono::steady_clock::time_point()> ring_guard_now_;
+  /** The wide call picture's fading keys (on the ring guard's clock, which tests drive). */
+  CallPictureKeys picture_keys_{[this]() { return RingGuardNow(); }, [this]() { return context_; }};
   /** #166: a call chrome remount kept the minimised chip as it was (a drag still owned it): rebuild once it settles. */
   bool call_chip_rebuild_held_ = false;
   /** The chip's mode and place at the last call.chip remount line (its `reason`). */
