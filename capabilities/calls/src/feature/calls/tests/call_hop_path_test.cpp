@@ -506,15 +506,20 @@ protected:
   std::unique_ptr<CallHopService> hops_;
   std::unique_ptr<CallHopPath> topo_;
 
-  /** As the session manager installs relay deps: unwatch (old relay alive), swap, watch again. */
+  /**
+   * As the session manager installs relay deps, on the calls owner (CallStack's *OnOwner): unwatch (old relay alive),
+   * swap, watch again.
+   */
   void SetRelayDeps(CallHopPath::MediaRelayDeps deps) {
-    if (topo_) {
-      topo_->UnwatchRelay();
-    }
-    hops_->SetMediaRelayDeps(std::move(deps));
-    if (topo_) {
-      topo_->OnRelayDepsChanged();
-    }
+    OnCallsOwner([&] {
+      if (topo_) {
+        topo_->UnwatchRelay();
+      }
+      hops_->SetMediaRelayDeps(std::move(deps));
+      if (topo_) {
+        topo_->OnRelayDepsChanged();
+      }
+    });
   }
 
   /** `call_id`'s group path (V056: one per call), wired as the session manager builds it. */
