@@ -1876,8 +1876,7 @@ void Application::WireCalls() {
     call_actions.add_call_guest_to_group = [this](const std::string& identity) { call_->AddGuestToGroup(identity); };
     call_actions.may_add_to_call = [this](const std::string& identity) { return call_->MayAddToCall(identity); };
     call_actions.minimize_chrome = [this]() { call_->MinimizeChrome(); };
-    call_actions.expand_chrome = [this]() { call_->ExpandChrome(); };
-    call_actions.immersive_chrome = [this]() { call_->ImmersiveChrome(); };
+    call_actions.open_call_chat = [this]() { call_->OpenCallChat(); };
     call_actions.spotlight_participant = [this](const std::string& stream_id) {
       call_->SpotlightParticipant(stream_id);
     };
@@ -3046,6 +3045,9 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
   });
   shell_->SetSecretPage(
       [this]() { return shell_->State().nav_tab == NavTab::Me && settings_->ShowsSecuritySection(); });
+  // The chat open in the wide layout's main pane: the call's picture shows only in the call's own chat.
+  shell_->SetOpenChatThread(
+      [this]() { return messaging_facade_ ? messaging_facade_->ActiveThreadId() : std::string(); });
   shell_->SetSecretLegible(
       [this]() { return shell_->State().nav_tab == NavTab::Me && settings_->ShowsRecoveryPhrase(); });
   shell_->SetAuxiliaryWidthPref(bootstrap.profile_prefs.auxiliary_width_dp);

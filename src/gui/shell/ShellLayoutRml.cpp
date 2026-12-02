@@ -134,6 +134,13 @@ std::string ShellLayoutRml::CallSlotKey(const ShellState& state) {
   return has_empty_state ? "empty" : std::string{};
 }
 
+std::string ShellLayoutRml::CallSlotRml(const std::string& key, const char* extra_class) {
+  // The ring's card on top, the call going on under it (a ring during a call shows both, DEV/PLAN-desktop-call-ui.md B).
+  return "<div class=\"shell-pane-call-slot" + std::string(extra_class) + "\" id=\"pane-call-slot-" + key +
+         "\"><div class=\"shell-pane-call-ring\" id=\"pane-call-ring-" + key +
+         "\"></div><div class=\"shell-pane-call-live\" id=\"pane-call-live-" + key + "\"></div></div>";
+}
+
 std::string ShellLayoutRml::PaneSlot(const std::string& key, const char* extra_class, bool with_composer_slot,
                                      int flex_width_dp, bool with_call_slot) const {
   std::ostringstream out;
@@ -148,7 +155,7 @@ std::string ShellLayoutRml::PaneSlot(const std::string& key, const char* extra_c
   out << ">";
   if (with_call_slot) {
     // The call cards' place at the top of the pane, in the page's flow (the chat page has its own, under its header).
-    out << "<div class=\"shell-pane-call-slot\" id=\"pane-call-slot-" << key << "\"></div>";
+    out << CallSlotRml(key, "");
   }
   out << "<div class=\"shell-pane-body\" id=\"pane-body-" << key << "\"></div>";
   if (key == "chat") {
@@ -217,8 +224,8 @@ std::string ShellLayoutRml::ExpandedBase() const {
         << (chats      ? "chat"
             : contacts ? "contacts"
                        : "settings")
-        << "\"><div class=\"shell-pane-call-slot shell-pane-call-slot--empty\" id=\"pane-call-slot-empty\"></div>"
-        << "<p class=\"shell-empty-title\">" << title << "</p><p class=\"shell-empty-body\">" << body << "</p></div>";
+        << "\">" << CallSlotRml("empty", " shell-pane-call-slot--empty") << "<p class=\"shell-empty-title\">" << title
+        << "</p><p class=\"shell-empty-body\">" << body << "</p></div>";
   }
   if (state_.auxiliary_open) {
     for (const PaneState& pane : state_.panes) {

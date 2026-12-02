@@ -67,8 +67,8 @@ struct CallActionsPorts {
   std::function<void(const std::string& identity)> remove_call_guest;
   std::function<void(const std::string& identity)> add_call_guest_to_group;
   std::function<void()> minimize_chrome;
-  std::function<void()> expand_chrome;
-  std::function<void()> immersive_chrome;
+  /** Desktop: the in-call card's blank area opens the call's chat (DEV/PLAN-desktop-call-ui.md C-1). */
+  std::function<void()> open_call_chat;
   /** V059: Immersive's spotlight — a roster row's stream_id; back to the grid; toggle fill / fit. */
   std::function<void(const std::string&)> spotlight_participant;
   std::function<void()> spotlight_grid;

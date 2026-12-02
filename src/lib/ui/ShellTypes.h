@@ -453,9 +453,29 @@ inline const char* CallChromeModeName(CallChromeMode mode) {
   }
 }
 
+/**
+ * Wide layout: how big the call's picture is (DEV/PLAN-desktop-call-ui.md C-2). It lives in the call's own chat, two
+ * thirds of the chat column by default; collapsed to the in-call card alone; filling the chat column (the transcript and
+ * the composer go); or filling the window. Kept by ShellHost, back to TwoThirds with each new call.
+ */
+enum class CallPicture {
+  TwoThirds = 0,
+  Collapsed = 1,
+  FillColumn = 2,
+  FillWindow = 3,
+};
+
 /** Active in-call chrome. */
 struct CallInProgressState {
   bool active = false;
+  /** The chat this call belongs to (the 1:1 chat, the group's chat); empty: the device has none (a guest in a group it
+   *  has no chat for). Wide layout: the call's picture lives in that chat and a click on the card opens it. Never bound. */
+  ui::String thread_id;
+  /** Wide layout's in-call card (DEV/PLAN-desktop-call-ui.md C-1): its one status line, the plain sentence under it and
+   *  whether its avatar is dimmed (the call waits: on hold, reconnecting). Decided by CallCardLine; bound. */
+  ui::String card_status;
+  ui::String card_note;
+  bool card_dim = false;
   /** V060: this call is on hold, here or on the other side (the 1:1 page shows an "On hold" pill; the line says whose). */
   bool on_hold = false;
   bool muted = false;
@@ -686,6 +706,8 @@ struct ShellState {
   PinGateState pin_gate;
   CallRingState call_ring;
   CallInProgressState call_in_progress;
+  /** Wide layout: the call picture's size (CallPicture); ShellHost sets it back to TwoThirds for each new call. */
+  CallPicture call_picture = CallPicture::TwoThirds;
   /** Wide layout: the incoming-call card's answer and decline keys are dimmed and dead for a moment after the card
    *  first shows (ShellHost's ring tap guard), so a click aimed at the page under it cannot answer. Bound. */
   bool call_ring_locked = false;

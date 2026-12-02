@@ -35,8 +35,41 @@ std::string CallRingFloatRml(const ShellState& state);
  */
 bool CallRingCardCovered(const ShellState& state, bool photo_viewer_open);
 /**
- * The in-call chrome in its mode: Expanded (top bar), Immersive (people grid), Minimized (the chip: top right until it
- * is dragged, then docked on a side at its height — #166 — or tucked on the edge as a small handle, #189).
+ * Wide layout, the call's picture in its chat (DEV/PLAN-desktop-call-ui.md C-2): two thirds of the chat column (header
+ * included), never so tall that less than kCallPictureReserveDp is left under it for the transcript and the composer
+ * (a single-line composer bar with its margin, and two message rows). The composer growing over more lines does not
+ * move it (the reserve is a constant, not the composer measured). The RCSS does the sizing (components.rcss, "The
+ * call's picture"); these are its numbers, and CallPictureHeightDp the height they give a chat column `pane_height_dp`
+ * tall (for tests and docs).
+ */
+inline constexpr int kCallPictureComposerDp = 76; // the single-line composer bar (64dp) and its 12dp bottom margin
+inline constexpr int kCallPictureMessageRowDp = 44;
+inline constexpr int kCallPictureReserveDp = kCallPictureComposerDp + 2 * kCallPictureMessageRowDp;
+inline constexpr int kChatHeaderHeightDp = 64;
+int CallPictureHeightDp(int pane_height_dp);
+
+/** What the wide layout's call slot of the current main pane holds for the call going on. */
+enum class CallSlotContent {
+  None,
+  /** The in-call card (every page; the call's own chat while the picture is collapsed, fills the window, or there is
+   *  no video). */
+  Card,
+  /** The call's picture with its own keys, in place of the card: the call's own chat, video, two thirds or the column. */
+  Picture,
+};
+/** `in_call_chat`: the main pane is the chat the call belongs to. None on the phone layout and with no call. */
+CallSlotContent CallSlotContentFor(const ShellState& state, bool in_call_chat);
+/** Either side's camera is on (or coming): the call has a picture to show. */
+bool CallHasVideo(const CallInProgressState& call);
+/** Wide layout: the call's picture fills the window (the full-window layer in #shell-call-in-progress-mount). */
+bool CallPictureFillsWindow(const ShellState& state);
+/** The wide layout's markup for the current main pane's call slot under the ring card: CallSlotContentFor's card or
+ *  picture, with a group's offers and the guest rows under the card. "" for None. */
+std::string CallLiveSlotRml(const ShellState& state, bool in_call_chat);
+/**
+ * The in-call chrome for #shell-call-in-progress-mount: the phone's call page, or the phone's minimised chip (top right
+ * until it is dragged, then docked on a side at its height — #166 — or tucked on the edge as a small handle, #189); on
+ * the wide layout only the picture filling the window (CallPictureFillsWindow), else nothing (the card is in the slot).
  */
 std::string CallInProgressRml(const ShellState& state);
 /**

@@ -17,6 +17,7 @@
 #include "gui/FlowCoordinatorPorts.h"
 #include "gui/PinGateActionPorts.h"
 #include "gui/shell/ShellCallChromePorts.h"
+#include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellCallChromeGesture.h"
 #include "gui/shell/ShellDrawerOpenGesture.h"
 #include "lib/ui/ShellGestureAxis.h"
@@ -242,6 +243,14 @@ public:
   void ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, CallChromeUpdate update);
   /** The call page's content height in dp (window less the status bar and the bottom inset); 0 before a window exists. */
   int CallPageHeightDp() const;
+  /**
+   * The call's picture is on screen, so its frames are worth copying and uploading (DEV/PLAN-desktop-call-ui.md C-2):
+   * the phone, always; the wide layout, while the picture fills the window, or is in the call's chat (its main pane)
+   * and not collapsed.
+   */
+  bool CallPictureOnScreen() const;
+  /** Wide layout: sets the call picture's size (CallPicture) and remounts the call chrome. */
+  void SetCallPicture(CallPicture picture);
   /** Copy presenter PIN gate snapshot into State (binding target). */
   void ApplyPinGateState(const PinGateState& state);
   /**
@@ -348,6 +357,8 @@ public:
    * not sit on it, and neither it nor the PIN gate is in the OS's copies of the screen (SecureScreen).
    */
   void SetSecretPage(std::function<bool()> showing);
+  /** The chat open in the wide layout's main pane ("" none): the call's picture shows in the call's own chat only. */
+  void SetOpenChatThread(std::function<std::string()> thread_id);
   /** True while a secret can be read on screen (the recovery phrase shown): SecureScreen::SetSecretLegible. */
   void SetSecretLegible(std::function<bool()> showing);
 
@@ -390,9 +401,11 @@ private:
   void CallSpeaker();
   void CallInvite();
   void CallMinimize();
-  void CallExpand();
-  void CallImmersive();
   void CallRestore();
+  /** Wide in-call card: a click on its blank area opens the call's chat; one on a key is the key's alone. */
+  void CallCardOpen(ui::Event& event);
+  /** Wide in-call card / picture: "More" - add people, make a group, flip the camera (whichever the call offers). */
+  void CallMore(ui::Event& event);
   void CallDetails();
   void TitlebarMinimize();
   void TitlebarToggleMaximize();
@@ -434,6 +447,14 @@ private:
    * (CallRingCardCovered) - into #shell-call-ring-mount; the phone's ring page as before. Leaves a card already in place.
    */
   void MountRingCard(ui::ElementDocument* doc);
+  /**
+   * Wide layout: the in-call card, or the call's picture in the call's own chat (CallLiveSlotRml), into the current main
+   * pane's call slot under the ring card; marks the slot and the pane while the picture is there (its size is the
+   * RCSS's). Leaves markup already in place.
+   */
+  void MountLiveSlot(ui::ElementDocument* doc);
+  /** The main pane shows the chat the call belongs to (wide layout). */
+  bool InCallChat() const;
   /** The photo preview (#shell-photo-mount, z 56, over the ring's 53) is up. */
   bool PhotoViewerOpen() const;
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
@@ -582,6 +603,12 @@ private:
   bool remount_call_chrome_pending_ = false;
   /** The markup last mounted for the wide incoming-call card ("" none): a remount that finds it in place does nothing. */
   std::string ring_card_markup_;
+  /** The wide call slot's card / picture as last mounted ("" none), and what it was. */
+  std::string live_slot_markup_;
+  CallSlotContent live_slot_content_ = CallSlotContent::None;
+  /** The call the picture's size belongs to: a new call starts at TwoThirds. */
+  std::string call_picture_call_id_;
+  std::function<std::string()> open_chat_thread_;
   /** The ring tap guard: whether it runs, which ring it is for, when it ends; the clock tests replace. */
   bool ring_guard_on_ = false;
   std::chrono::steady_clock::time_point ring_guard_until_{};

@@ -70,11 +70,13 @@ CallVideoTilesShown SubmitCallVideoTiles(Media& media, CallVideoTileRenderer& ti
 /**
  * The roster's peer pictures: each live stream's frame is copied only when it is not the one its tile holds; the
  * tiles of streams no longer live are let go (RetainPeers), so a stream id taken by someone new starts from nothing.
- * Sets each row's has_remote_video. Returns the live streams.
+ * Sets each row's has_remote_video. Returns the live streams. `on_screen` false (desktop: the call's picture is not on
+ * screen, DEV/PLAN-desktop-call-ui.md C-2): the flags are set, nothing is copied or submitted.
  */
 template <class Media>
 std::vector<uint32_t> SubmitCallRosterTiles(Media& media, CallVideoTileRenderer& tiles,
-                                            std::vector<CallRosterParticipantState>& roster) {
+                                            std::vector<CallRosterParticipantState>& roster,
+                                            const bool on_screen = true) {
   std::vector<uint32_t> live_peer_streams;
   for (CallRosterParticipantState& row : roster) {
     if (row.is_local) {
@@ -88,6 +90,9 @@ std::vector<uint32_t> SubmitCallRosterTiles(Media& media, CallVideoTileRenderer&
       continue;
     }
     live_peer_streams.push_back(stream);
+    if (!on_screen) {
+      continue;
+    }
     IMediaView::VideoTileFrame peer_tile;
     if (media.CopyRemoteVideoFrameForStreamIfNew(stream, tiles.HeldSeq(CallVideoTileKind::Peer, stream), peer_tile) ==
         IMediaView::FrameRead::New) {

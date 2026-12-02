@@ -940,16 +940,12 @@ select selectbox option:hover {
   background-color: {{danger}};
 }
 
-.shell-call-quality--warn .shell-call-quality-label, .shell-call-quality-hint {
+.shell-call-quality--warn .shell-call-quality-label {
   color: {{warn}};
 }
 
 .shell-call-quality--error .shell-call-quality-label {
   color: {{danger}};
-}
-
-.shell-call-debug-subtitle {
-  color: {{label-2}};
 }
 
 .shell-statusbar-help svg {
@@ -1000,7 +996,6 @@ select selectbox option:hover {
   border-top: 0;
   background-color: transparent;
 }
-
 
 .shell-nav-tab {
   background-color: transparent;
@@ -1482,39 +1477,6 @@ input.checkbox:checked {
   border-color: {{separator}};
 }
 
-.shell-call-meter-label {
-  color: {{label-2}};
-}
-
-.shell-call-meter-hint {
-  color: {{label-2}};
-}
-
-.shell-call-meter-seg {
-  background-color: {{fill}};
-}
-
-.shell-call-meter-seg--on {
-  background-color: {{accent}};
-}
-
-.shell-call-bar {
-  background-color: {{bg-card}};
-  border: 1dp {{separator}};
-}
-
-.shell-call-bar-title {
-  color: {{label}};
-}
-
-.shell-call-bar-subtitle {
-  color: {{label-2}};
-}
-
-.shell-call-bar-hint {
-  color: {{warn}};
-}
-
 .shell-call-mute {
   background-color: {{fill}};
   color: {{label}};
@@ -1533,51 +1495,6 @@ input.checkbox:checked {
   image-color: {{label}};
 }
 
-.shell-call-camera {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-camera svg {
-  image-color: {{label}};
-}
-
-.shell-call-camera--on {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-camera--on svg {
-  image-color: {{label}};
-}
-
-.shell-call-flip {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-flip svg {
-  image-color: {{label}};
-}
-
-.shell-call-speaker {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-speaker svg {
-  image-color: {{gray}};
-}
-
-.shell-call-speaker--on {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-speaker--on svg {
-  image-color: {{label}};
-}
-
 .shell-call-leave {
   background-color: {{danger}};
   color: {{label-on-accent}};
@@ -1585,26 +1502,6 @@ input.checkbox:checked {
 
 .shell-call-leave svg {
   image-color: {{label-on-accent}};
-}
-
-.shell-call-cancel {
-  background-color: {{danger}};
-  color: {{label-on-accent}};
-}
-
-.shell-call-cancel svg {
-  image-color: {{label-on-accent}};
-}
-
-.shell-call-expand,
-.shell-call-grid {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-expand svg,
-.shell-call-grid svg {
-  image-color: {{label}};
 }
 
 .shell-call-minimized-chip {
@@ -1629,14 +1526,6 @@ input.checkbox:checked {
 
 .shell-call-minimized-subtitle {
   color: {{label-2}};
-}
-
-.shell-call-immersive {
-  background-color: {{bg-grouped}};
-}
-
-.shell-call-immersive-grabber {
-  background-color: {{label-3}};
 }
 
 .shell-call-peer-card {
@@ -1684,11 +1573,6 @@ input.checkbox:checked {
   color: {{label}};
 }
 
-.shell-call-retry {
-  background-color: {{accent-tint}};
-  color: {{accent}};
-}
-
 /* G022: "Make a group…" and the group banner in the desktop call bar. */
 .call-make-group {
   background-color: {{accent-tint}};
@@ -1712,28 +1596,6 @@ input.checkbox:checked {
 .call-group-offer-btn--primary {
   background-color: {{accent}};
   color: {{label-on-accent}};
-}
-
-.shell-call-retry svg {
-  image-color: {{accent}};
-}
-
-.shell-call-stage {
-  background-color: {{x-video-stage}};
-}
-
-.shell-call-remote {
-  background-color: {{x-video-remote}};
-}
-
-.shell-call-remote-placeholder,
-.shell-call-pip-note {
-  color: {{label-2}};
-}
-
-.shell-call-pip {
-  background-color: {{fill}};
-  border: 1dp {{separator}};
 }
 
 /* The wide layout's call cards (components.rcss, "The wide layout's call cards"). */
@@ -1817,6 +1679,109 @@ input.checkbox:checked {
 }
 
 .call-card-btn--accept svg {
+  image-color: {{label-on-accent}};
+}
+
+/* The wide layout's in-call card and the call's picture (components.rcss). */
+.call-live-btn {
+  background-color: {{fill}};
+}
+
+.call-live-btn svg {
+  image-color: {{label}};
+}
+
+.call-live-btn--on {
+  background-color: {{label}};
+}
+
+.call-live-btn--on svg {
+  image-color: {{bg-card}};
+}
+
+.call-live-btn--end {
+  background-color: {{danger}};
+}
+
+.call-live-btn--end svg {
+  image-color: {{label-on-accent}};
+}
+
+.call-live-key-label {
+  color: {{label-2}};
+}
+
+.call-live-status-video {
+  image-color: {{success}};
+}
+
+.call-live-avatar--unknown svg,
+.call-live-avatar--group svg {
+  image-color: {{label-on-accent}};
+}
+
+.call-picture {
+  background-color: {{x-video-stage}};
+}
+
+.call-picture-remote {
+  background-color: {{x-video-remote}};
+}
+
+.call-picture-away-text {
+  color: {{x-call-ink-2}};
+}
+
+.call-picture-pip {
+  background-color: {{x-video-remote}};
+  border: 1dp {{x-call-btn}};
+}
+
+.call-picture-pip-note {
+  color: {{x-call-ink-2}};
+}
+
+.call-picture-chip,
+.call-picture-toggle,
+.call-picture-bar .call-live-keys {
+  background-color: {{x-call-label-bg}};
+}
+
+.call-picture-chip-name,
+.call-picture-toggle-label {
+  color: {{x-call-ink}};
+}
+
+.call-picture-chip-status,
+.call-picture-bar .call-live-key-label {
+  color: {{x-call-ink-2}};
+}
+
+.call-picture-toggle svg {
+  image-color: {{x-call-ink}};
+}
+
+.call-picture-bar .call-live-btn {
+  background-color: {{x-call-btn}};
+}
+
+.call-picture-bar .call-live-btn svg {
+  image-color: {{x-call-ink}};
+}
+
+.call-picture-bar .call-live-btn--on {
+  background-color: {{x-call-btn-on}};
+}
+
+.call-picture-bar .call-live-btn--on svg {
+  image-color: {{x-call-btn-on-ink}};
+}
+
+.call-picture-bar .call-live-btn--end {
+  background-color: {{danger}};
+}
+
+.call-picture-bar .call-live-btn--end svg {
   image-color: {{label-on-accent}};
 }
 

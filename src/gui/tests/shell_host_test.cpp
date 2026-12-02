@@ -410,13 +410,27 @@ TEST(ShellHostTest, TheChromeSnapshotSaysWhetherALayerIsOverTheChat) {
   ring.call_ring.active = true;
   EXPECT_TRUE(ProjectShellChromeSnapshot(ring).layer_over_chat);
 
+  // The wide layout's call is its card and its chat's picture (DEV/PLAN-desktop-call-ui.md C): the chat stays usable,
+  // except while the picture fills the window.
   ShellState call = wide;
   call.call_in_progress.active = true;
-  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a call's page";
-  call.call_in_progress.mode = CallChromeMode::Minimized;
-  EXPECT_FALSE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a minimised call is a chip, the chat stays usable";
+  EXPECT_FALSE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a desktop call's card covers nothing";
+  call.call_picture = CallPicture::FillWindow;
+  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "its picture filling the window";
+  call.call_picture = CallPicture::TwoThirds;
   call.dialog.active = true;
-  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a dialog over the chip is still over the chat";
+  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a dialog over it is over the chat";
+  // The phone's call page covers the chat; shrunk to the chip it does not.
+  ShellState phone_call = call;
+  phone_call.dialog.active = false;
+  phone_call.layout_mode = LayoutMode::Compact;
+  EXPECT_TRUE(ProjectShellChromeSnapshot(phone_call).layer_over_chat) << "a call's page";
+  phone_call.call_in_progress.mode = CallChromeMode::Minimized;
+  EXPECT_FALSE(ProjectShellChromeSnapshot(phone_call).layer_over_chat)
+      << "a minimised call is a chip, the chat stays usable";
+  phone_call.dialog.active = true;
+  EXPECT_TRUE(ProjectShellChromeSnapshot(phone_call).layer_over_chat)
+      << "a dialog over the chip is still over the chat";
 
   // The narrow window: the chat page itself is the top, and not "a layer over it".
   ShellState chat_page{};
@@ -1171,7 +1185,22 @@ TEST(ShellHostFailedPageTest, UnderTheKeptPageALayerIsTheTopNotACall) {
   state.overlay_stack.push_back({1, OverlayKind::Generic, "dialog", "views/dialog.rml", {}});
   EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::OverlayLayer);
   state.call_in_progress.failed_kept = false;
-  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::LiveSessionOn) << "a call going on, as before";
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::OverlayLayer)
+      << "the desktop: a layer over a call going on is the top (DEV/PLAN-desktop-call-ui.md C)";
+  state.layout_mode = LayoutMode::Compact;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::LiveSessionOn) << "the phone: a call going on, as before";
+}
+
+// The desktop's call covers the window only while its picture fills it, and nothing is open over that.
+TEST(ShellHostFailedPageTest, OnTheDesktopACallIsTheTopOnlyWhileItsPictureFillsTheWindow) {
+  ShellState state;
+  state.layout_mode = LayoutMode::Expanded;
+  state.call_in_progress.active = true;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::None);
+  state.call_picture = CallPicture::FillWindow;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::LiveSessionOn);
+  state.dialog.active = true;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::Dialog);
 }
 
 TEST(ShellHostCallRingTest, TheAnswersDoNothingWhileAwaitingTheInviteAndActOtherwise) {

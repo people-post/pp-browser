@@ -136,8 +136,8 @@ public:
   /** V031 mode controls — remount call chrome mount only. */
   void SetChromeMode(CallChromeMode mode);
   void MinimizeChrome();
-  void ExpandChrome();
-  void ImmersiveChrome();
+  /** Desktop: a click on the in-call card's blank area opens the call's chat (none: nothing happens). */
+  void OpenCallChat();
   /** V059: spotlight a roster row (its stream_id) in Immersive; back to the grid; toggle fill / fit. */
   void SpotlightParticipant(const std::string& stream_id);
   void SpotlightGrid();
@@ -195,6 +195,8 @@ private:
   /** The video stage, its placeholder and the tiles' pictures; key frames asked for a stalled picture. */
   void ApplyVideo(IMediaView& media, CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void SubmitVideoTiles(IMediaView& media, int64_t now_ms);
+  /** The call's picture is on screen (the shell says; the phone always): only then are frames copied and uploaded. */
+  bool PictureOnScreen() const;
   /** Group calls: each roster row's picture (and its has_remote_video flag). */
   void SubmitRosterTiles(IMediaView& media);
   void RequestVideoRefreshes(IMediaView& media, CallUiBackend& backend, const CallMediaDecision& media_d,
@@ -209,8 +211,10 @@ private:
   void ApplyMediaHealth(IMediaView& media, CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void NoteMediaMetrics(CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void ApplyDebugSubtitle(IMediaView& media, const CallMediaHealthView& view, int64_t now_ms);
-  /** Phones: the frame's connection story (CallConnectStory) and reconnect capsule; desktop is left alone. */
+  /** The frame's connection story (CallConnectStory) and reconnect capsule, on both layouts. */
   void ApplyConnectStory(const CallMediaScreen& frame);
+  /** The desktop call card's status line, sentence and dimmed avatar (CallCardLine), from the frame and the story. */
+  void ApplyCardLine(const CallMediaScreen& frame);
   void RenderStorySteps(const CallStoryView& v);
   void RenderStorySignal(const CallStoryView& v);
   void RenderReconnectCapsule(const CallReconnectView& rc);

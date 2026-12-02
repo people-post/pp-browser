@@ -20,11 +20,12 @@ class ElementDocument;
 namespace pbr {
 
 /**
- * Call chrome gestures (V031).
+ * The phone's call chrome gestures (V031; the wide layout's card and picture have keys only, DEV/PLAN-desktop-call-ui.md
+ * C). ShellHost attaches Immersive for the full call page (in both open modes) and Minimized for the chip.
  *
- * Expanded: tap non-button chrome → Immersive; tap outside chrome → Minimized.
- * Immersive: pull down on non-button chrome, or pull down in roster at scroll top → Expanded. Not over the phone
- * group page's members (grid, spotlight, strip): a drag there never changes the mode (#94).
+ * Immersive: pull down on non-button chrome, or pull down in roster at scroll top → on_expand (the phone shrinks the
+ * call to its chip). Not over the phone group page's members (grid, spotlight, strip): a drag there never changes the
+ * mode (#94).
  * Minimized: tap → restore; drag → move; let go → it slides to the nearer side at the height it was dropped
  * (#166, CallChipDock; like the phone AI dot). No swipe-to-mode.
  * #189: the full bar thrown to a side edge (dropped within kTuckSnapDp of it) becomes the small handle hanging on that
@@ -34,8 +35,6 @@ namespace pbr {
 class ShellCallChromeGesture : public ui::EventListener {
 public:
   struct Callbacks {
-    std::function<void()> on_minimize;
-    std::function<void()> on_immersive;
     std::function<void()> on_expand;
     std::function<void()> on_restore;
     /** #166: the chip was dropped; where it now rests (CallChipDock: side 1 left / 2 right, height 0..1000). #189:
@@ -73,11 +72,8 @@ public:
 
 private:
   bool ShouldIgnoreTarget(ui::Element* target) const;
-  bool ShouldIgnoreOutsideDismiss(ui::Element* target) const;
   bool IsUnderRoot(ui::Element* target) const;
-  bool IsScrollRegion(ui::Element* target) const;
   bool IsMemberArea(ui::Element* target) const;
-  bool ScrollAncestorsAtTop(ui::Element* target) const;
   bool ShouldArmImmersivePullDown(ui::Element* target) const;
   void PinScrollAncestorsAtTop();
   void BeginArm(int x_px, int y_px, ui::Element* target);
@@ -87,7 +83,6 @@ private:
   void SetRootOffsetY(float dy_dp, bool animate);
   void SetChipOffset(float dx_dp, float dy_dp, bool animate);
   void SetDocumentDragCapture(bool enabled);
-  void SetOutsideTapCapture(bool enabled);
   void SetClickSuppress(bool enabled);
   void UpdateDocumentClickCapture();
   void SetDismissOwnsTopOverscroll(bool owns);
@@ -119,7 +114,6 @@ private:
   bool attached_ = false;
   bool document_drag_capture_ = false;
   bool document_click_capture_ = false;
-  bool outside_tap_capture_ = false;
   bool click_suppress_listener_ = false;
   bool suppress_click_ = false;
   bool tracking_ = false;

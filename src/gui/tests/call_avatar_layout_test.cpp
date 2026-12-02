@@ -211,6 +211,15 @@ ShellState PhonePage(const bool roster) {
   return state;
 }
 
+/** The wide layout's picture in the call's chat (DEV/PLAN-desktop-call-ui.md C-2): the desktop's roster cards are there. */
+std::string DesktopPicture(const bool roster) {
+  ShellState state = PhonePage(roster);
+  state.layout_mode = LayoutMode::Expanded;
+  state.call_in_progress.thread_id = "t1";
+  state.call_in_progress.stage_visible = true;
+  return CallLiveSlotRml(state, /*in_call_chat=*/true);
+}
+
 TEST_F(CallAvatarLayoutTest, TheRingPairPhotosAreRoundFramesAtThePairSize) {
   ShellState state;
   state.layout_mode = LayoutMode::Compact;
@@ -248,9 +257,7 @@ TEST_F(CallAvatarLayoutTest, AGroupTilePhotoIsARoundFrameInTheGridTheSpotlightAn
 }
 
 TEST_F(CallAvatarLayoutTest, ADesktopRosterPhotoIsARoundFrameInTheGridTheSpotlightAndTheStrip) {
-  ShellState state = PhonePage(true);
-  state.layout_mode = LayoutMode::Expanded;
-  const std::string rml = CallInProgressRml(state);
+  const std::string rml = DesktopPicture(true);
   const std::string card = Frame(rml, "shell-call-peer-avatar shell-call-peer-avatar--photo\" data-if=\"p.has_avatar");
   ASSERT_FALSE(card.empty());
   Show("<div class=\"shell-call-peer-card\">" + card + "</div>");
@@ -261,28 +268,32 @@ TEST_F(CallAvatarLayoutTest, ADesktopRosterPhotoIsARoundFrameInTheGridTheSpotlig
   ExpectRoundPhoto("shell-call-peer-avatar", 40.f, "desktop strip card");
 }
 
-TEST_F(CallAvatarLayoutTest, TheDesktopOneToOneCardShowsThePeersPhotoInARoundFrame) {
+// The wide in-call card's avatar and the 1:1 picture's "camera off" avatar: the peer's photo in a round frame (56 / 120dp),
+// else their letter on their colour.
+TEST_F(CallAvatarLayoutTest, TheDesktopCardAndPictureShowThePeersPhotoInARoundFrame) {
   ShellState state = PhonePage(false);
   state.layout_mode = LayoutMode::Expanded;
-  state.call_in_progress.mode = CallChromeMode::Immersive;
   state.call_in_progress.peer_avatar_letter = "B";
-  const std::string with_photo = CallInProgressRml(state);
-  const std::string card = Frame(with_photo, "shell-call-peer-avatar--photo\"><img");
-  ASSERT_FALSE(card.empty());
-  Show("<div class=\"shell-call-peer-card\">" + card + "</div>");
-  ExpectRoundPhoto("shell-call-peer-avatar", 56.f, "desktop 1:1 card");
+  const std::string card = CallLiveSlotRml(state, false);
+  const std::string frame = Frame(card, "call-live-avatar--photo call-live-avatar--card");
+  ASSERT_FALSE(frame.empty());
+  Show(frame);
+  ExpectRoundPhoto("call-live-avatar--card", 56.f, "desktop in-call card");
+  const std::string big = Frame(DesktopPicture(false), "call-live-avatar--photo call-live-avatar--big");
+  ASSERT_FALSE(big.empty());
+  Show(big);
+  ExpectRoundPhoto("call-live-avatar--big", 120.f, "desktop picture, their camera off");
   state.call_in_progress.peer_has_avatar = false;
   state.call_in_progress.peer_avatar_tone = 3;
-  const std::string letter = CallInProgressRml(state);
-  EXPECT_NE(letter.find("shell-call-peer-avatar avatar-tone-3\"><p class=\"avatar-letter\">B</p>"), std::string::npos);
+  const std::string letter = CallLiveSlotRml(state, false);
+  EXPECT_NE(letter.find("call-live-avatar avatar-tone-3 call-live-avatar--card\"><p class=\"avatar-letter\">B</p>"),
+            std::string::npos);
 }
 
 // The letter and the photo of one participant are alternatives: never both (a local user with a photo and the camera
 // off used to get both frames stacked), and exactly one while no video fills the card.
 TEST_F(CallAvatarLayoutTest, ARosterCardShowsExactlyOneOfLetterAndPhotoOnTheDesktop) {
-  ShellState state = PhonePage(true);
-  state.layout_mode = LayoutMode::Expanded;
-  const std::string rml = CallInProgressRml(state);
+  const std::string rml = DesktopPicture(true);
   const std::string letter = Condition(rml, "class=\"shell-call-peer-avatar\" ");
   const std::string photo = Condition(rml, "shell-call-peer-avatar--photo\" data-if=");
   ASSERT_FALSE(letter.empty());
@@ -368,8 +379,7 @@ TEST_F(CallAvatarLayoutTest, TheRingAvatarsAreAlternativesToo) {
 TEST_F(CallAvatarLayoutTest, ADimmedFrameDimsThePhotoInsideIt) {
   ShellState state = PhonePage(true);
   const std::string tile = Frame(CallInProgressRml(state), "call-phone-avatar--photo call-phone-avatar--tile");
-  state.layout_mode = LayoutMode::Expanded;
-  const std::string card = Frame(CallInProgressRml(state), "shell-call-peer-avatar--photo\" data-if=\"p.has_avatar");
+  const std::string card = Frame(DesktopPicture(true), "shell-call-peer-avatar--photo\" data-if=\"p.has_avatar");
   ASSERT_FALSE(tile.empty());
   ASSERT_FALSE(card.empty());
   const auto photo_opacity = [&](const std::string& wrapper_class, const std::string& frame) {

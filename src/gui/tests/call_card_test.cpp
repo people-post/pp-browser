@@ -1,0 +1,839 @@
+// DEV/PLAN-desktop-call-ui.md step C, through the real ShellHost on the real window document and stylesheets (the wide
+// layout): the in-call card in the current main pane's call slot (the call's chat under its header, every other page at
+// its top), the call's picture in the call's own chat (two thirds of the chat column, a reserve kept under it, collapsed /
+// filling the column / filling the window), the keys always on the card, Escape's order, and the phone left alone.
+// Measured from boxes, as chat_wide_layout_test and call_ring_card_test do.
+#include "common/runtime/AppRuntime.h"
+#include "foundation/i18n/LocalizationService.h"
+#include "foundation/platform/IAssetLocator.h"
+#include "gui/CallActionsPorts.h"
+#include "gui/chat/ChatDataModel.h"
+#include "gui/chat/ChatScreenState.h"
+#include "gui/chat/ChatTranscriptScroller.h"
+#include "gui/shell/DataModelHost.h"
+#include "gui/shell/DocumentLoader.h"
+#include "gui/shell/ShellCallChromePorts.h"
+#include "gui/shell/ShellCallChromeRml.h"
+#include "gui/shell/ShellHost.h"
+#include "lib/ui/ShellInterruption.h"
+#include "lib/ui/ShellLayout.h"
+#include "lib/ui/ViewCatalog.h"
+
+#include <ui/core/Core.h>
+#include <ui/dom/Context.h>
+#include <ui/dom/Element.h>
+#include <ui/dom/ElementDocument.h>
+#include <ui/paint/RenderInterface.h>
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+namespace pbr {
+
+/** Reaches ShellHost's private ring tap guard clock (a ring over a call). */
+struct ShellHostRingCardAccess {
+  static void SetClock(ShellHost& host, std::function<std::chrono::steady_clock::time_point()> now) {
+    host.ring_guard_now_ = std::move(now);
+  }
+  static void Tick(ShellHost& host) { host.TickRingTapGuard(); }
+  static bool Guarded(const ShellHost& host) { return host.RingTapGuarded(); }
+};
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+class NullRender : public ui::RenderInterface {
+public:
+  ui::CompiledGeometryHandle CompileGeometry(ui::Span<const ui::Vertex>, ui::Span<const int>) override { return 1; }
+  void RenderGeometry(ui::CompiledGeometryHandle, ui::Vector2f, ui::TextureHandle) override {}
+  void ReleaseGeometry(ui::CompiledGeometryHandle) override {}
+  ui::TextureHandle LoadTexture(ui::Vector2i&, const ui::String&) override { return 0; }
+  ui::TextureHandle GenerateTexture(ui::Span<const ui::byte>, ui::Vector2i) override { return 1; }
+  void ReleaseTexture(ui::TextureHandle) override {}
+  void EnableScissorRegion(bool) override {}
+  void SetScissorRegion(ui::Rectanglei) override {}
+};
+
+class AssetsLocator : public IAssetLocator {
+public:
+  std::string Resolve(const std::string& relative) const override {
+    return (std::filesystem::path(PP_BROWSER_ASSETS_DIR) / relative).string();
+  }
+};
+
+struct Box {
+  float left, top, right, bottom;
+  float W() const { return right - left; }
+  float H() const { return bottom - top; }
+};
+
+/** A connected 1:1 call in chat `thread` ("" none), with or without video. */
+CallChromeSnapshot Call(const char* thread = "t1", const bool video = false, const char* call_id = "c1") {
+  CallChromeSnapshot snapshot;
+  CallInProgressState& call = snapshot.in_progress;
+  call.active = true;
+  call.call_id = call_id;
+  call.thread_id = thread;
+  call.title = video ? "Video call" : "Voice call";
+  call.phone_title = "Bob";
+  call.peer_avatar_letter = "B";
+  call.peer_avatar_tone = 3;
+  call.subtitle = "02:14";
+  call.elapsed = "02:14";
+  call.card_status = video ? "Video call · 02:14" : "Connected · 02:14";
+  call.card_note = "Connected directly";
+  call.show_camera = true;
+  if (video) {
+    call.video = true;
+    call.stage_visible = true;
+    call.camera_on = true;
+    call.local_preview = true;
+    call.remote_video = true;
+  }
+  return snapshot;
+}
+
+/** A group video call of us and three others in chat `thread`, with `spotlit` (a stream id, or "": the grid). */
+CallChromeSnapshot GroupCall(const char* thread = "g1", const std::string& spotlit = "") {
+  CallChromeSnapshot snapshot = Call(thread, true, "gc1");
+  CallInProgressState& call = snapshot.in_progress;
+  call.show_roster = true;
+  call.phone_title = "Hikers";
+  call.card_status = "4 people · 02:14";
+  const char* names[] = {"You", "Ann", "Bea", "Cy"};
+  for (int i = 0; i < 4; ++i) {
+    CallRosterParticipantState row;
+    row.name = names[i];
+    row.stream_id = std::to_string(10 + i).c_str();
+    row.is_local = i == 0;
+    row.video_enabled = true;
+    row.has_remote_video = i != 0;
+    call.roster.push_back(row);
+  }
+  call.participant_count = 4;
+  call.spotlight_stream = spotlit.c_str();
+  if (!spotlit.empty()) {
+    for (const CallRosterParticipantState& row : call.roster) {
+      (spotlit == row.stream_id.c_str() ? call.spotlight_rows : call.strip_rows).push_back(row);
+    }
+  }
+  return snapshot;
+}
+
+class CallCardTest : public testing::Test {
+protected:
+  void SetUp() override {
+    ui::SetRenderInterface(&renderer_);
+    ASSERT_TRUE(ui::Initialise());
+    ASSERT_TRUE(ui::LoadFontFace(Path("fonts/LatoLatin-Regular.ttf")));
+    ASSERT_TRUE(ui::LoadFontFace(Path("fonts/Inter-Regular.ttf"), /*fallback_face=*/true));
+    ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
+    LocalizationService::Instance().SetPreferredLanguage("en");
+    context_ = ui::CreateContext("call-card-test", {1280, 800});
+    ASSERT_NE(context_, nullptr);
+    AppRuntime::ShutdownUI();
+    AppRuntime::InitializeUI();
+    IAssetLocator::SetInstance(&locator_);
+    ViewCatalog::ClearCache();
+    host_.Initialize(context_);
+    ASSERT_TRUE(host_.RegisterWindowModel(context_));
+    ASSERT_TRUE(DataModelHost::Instance().Register(context_, "chat", [this](ui::DataModelConstructor& ctor) {
+      BindChatScreenState(ctor, chat_);
+      ctor.BindEventCallback("messages_scroll", [this](ui::DataModelHandle, ui::Event&, const ui::VariantList&) {
+        if (scroller_) {
+          scroller_->OnMessagesScroll();
+        }
+      });
+    }));
+    ASSERT_TRUE(DataModelHost::Instance().Register(
+        context_, "shell", [this](ui::DataModelConstructor& ctor) { BindChatShellState(ctor, shell_); }));
+    document_ = DocumentLoader::LoadFile(context_, Path("samples/window_shell.rml"));
+    ASSERT_NE(document_, nullptr);
+    host_.State().layout_mode = LayoutMode::Expanded;
+    ShellLayout::SyncLayoutModeString(host_.State());
+    host_.State().titlebar_visible = false;
+    chat_.use_messages_layout = true;
+    chat_.has_turns = true;
+    chat_.thread_title = "Bob";
+    chat_.show_call_actions = true;
+    host_.RegisterPane(
+        {.key = "chat", .rml_path = "views/chat.rml", .role = PaneRole::Primary, .provides_composer = true});
+    host_.RegisterPane({.key = "contact_detail", .rml_path = "views/contact_detail.rml"});
+    host_.RegisterPane({.key = "settings_detail", .rml_path = "views/settings_detail.rml"});
+    host_.RegisterPane({.key = "home", .rml_path = "views/home.rml"});
+    host_.SetOpenChatThread([this]() { return open_thread_; });
+    host_.SettleStartupCoverArm(); // the app has been running: no start's logo over the page
+    Clock::time_point* now = &now_;
+    ShellHostRingCardAccess::SetClock(host_, [now]() { return *now; });
+    now_ = Clock::now();
+    host_.BindCallActions(Actions());
+  }
+
+  void TearDown() override {
+    scroller_.reset();
+    host_.BindCallActions({});
+    host_.ApplyCallChromeSnapshot(CallChromeSnapshot{}, CallChromeUpdate::Remount);
+    Settle();
+    AppRuntime::ShutdownUI();
+    AppRuntime::InitializeUI();
+    IAssetLocator::SetInstance(nullptr);
+    ViewCatalog::ClearCache();
+    DataModelHost::Instance().Clear();
+    ui::RemoveContext("call-card-test");
+    ui::Shutdown();
+    ui::SetRenderInterface(nullptr);
+  }
+
+  static std::string Path(const char* relative) { return std::string(PP_BROWSER_ASSETS_DIR) + "/" + relative; }
+
+  CallActionsPorts Actions() {
+    CallActionsPorts ports;
+    ports.open_call_chat = [this]() { ++opens_; };
+    ports.toggle_mute = [this]() { ++mutes_; };
+    ports.leave_active = [this]() { ++leaves_; };
+    ports.spotlight_grid = [this]() { ++grids_; };
+    ports.accept_incoming = [this]() { ++accepts_; };
+    ports.decline_incoming = [this]() { ++declines_; };
+    return ports;
+  }
+
+  void Settle() {
+    for (int i = 0; i < 4; ++i) {
+      AppRuntime::RunUITasks();
+      context_->Update();
+    }
+  }
+
+  /** The wide window showing `key` as the main pane (or the nav tab's empty state for ""); `thread` is the open chat. */
+  void Show(const std::string& key, const NavTab tab = NavTab::Sessions, const char* thread = "t1") {
+    open_thread_ = key == "chat" ? thread : "";
+    host_.SelectNavTab(tab);
+    if (key.empty()) {
+      host_.ClearPrimaryPane();
+    } else {
+      host_.SetPrimaryPane(key);
+    }
+    host_.SyncLayout();
+    Settle();
+  }
+
+  void Apply(const CallChromeSnapshot& snapshot) {
+    host_.ApplyCallChromeSnapshot(snapshot, CallChromeUpdate::Remount);
+    Settle();
+  }
+  void End() { Apply(CallChromeSnapshot{}); }
+
+  /** A window whose chat column (the main pane) is `pane_dp` tall. */
+  void PaneHeight(const float pane_dp) {
+    Show("chat");
+    const float now = BoxOf(Id("pane-chat")).H();
+    const ui::Vector2i dims = context_->GetDimensions();
+    context_->SetDimensions({dims.x, dims.y + static_cast<int>(std::lround(pane_dp - now))});
+    host_.SyncLayout();
+    Settle();
+    ASSERT_NEAR(BoxOf(Id("pane-chat")).H(), pane_dp, 0.5f);
+  }
+
+  ui::Element* Id(const char* id) { return document_->GetElementById(id); }
+  ui::Element* First(const char* cls) {
+    ui::ElementList found;
+    document_->GetElementsByClassName(found, cls);
+    return found.empty() ? nullptr : found[0];
+  }
+  int Count(const char* cls) {
+    ui::ElementList found;
+    document_->GetElementsByClassName(found, cls);
+    return static_cast<int>(found.size());
+  }
+  /** How many elements of class `cls` inside `root` are shown (a data-for keeps its hidden template). */
+  static int Shown(ui::Element* root, const char* cls) {
+    ui::ElementList found;
+    root->GetElementsByClassName(found, cls);
+    int shown = 0;
+    for (ui::Element* element : found) {
+      shown += element->IsVisible(true) ? 1 : 0;
+    }
+    return shown;
+  }
+  static bool Within(ui::Element* inner, ui::Element* outer) {
+    for (ui::Element* up = inner; up; up = up->GetParentNode()) {
+      if (up == outer) {
+        return true;
+      }
+    }
+    return false;
+  }
+  bool Reachable(ui::Element* element) {
+    const Box b = BoxOf(element);
+    ui::Element* hit = context_->GetElementAtPoint({(b.left + b.right) / 2, (b.top + b.bottom) / 2});
+    return Within(hit, element);
+  }
+  static Box BoxOf(ui::Element* element) {
+    const ui::Vector2f at = element->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = element->GetBox().GetSize(ui::BoxArea::Border);
+    return {at.x, at.y, at.x + size.x, at.y + size.y};
+  }
+  ui::Element* Card() { return Id("call-live-card"); }
+  ui::Element* Picture() { return Id("call-picture"); }
+  /** The slot id suffix the card is in ("" nowhere). */
+  std::string Holder(ui::Element* element) {
+    for (ui::Element* up = element ? element->GetParentNode() : nullptr; up; up = up->GetParentNode()) {
+      const std::string id = up->GetId().c_str();
+      if (id.rfind("pane-call-slot-", 0) == 0) {
+        return id.substr(std::string("pane-call-slot-").size());
+      }
+    }
+    return {};
+  }
+  void Click(ui::Element* element, const float dx = 0.f) {
+    ASSERT_NE(element, nullptr);
+    const Box b = BoxOf(element);
+    const int x = static_cast<int>((b.left + b.right) / 2 + dx);
+    const int y = static_cast<int>((b.top + b.bottom) / 2);
+    context_->ProcessMouseMove(x, y, 0);
+    context_->ProcessMouseButtonDown(0, 0);
+    context_->ProcessMouseButtonUp(0, 0);
+    Settle();
+  }
+  void Escape() {
+    EXPECT_TRUE(host_.HandleDismiss());
+    Settle();
+  }
+
+  void MakeTranscript() {
+    for (int i = 0; i < 80; ++i) {
+      MessageDisplayRow row;
+      row.message_id = ("m" + std::to_string(i)).c_str();
+      row.row_class = "message-row-peer";
+      row.content_rml = "<div class=\"bubble\"><p>a message that takes some room</p><p>second line</p></div>";
+      row.display_order = i;
+      chat_.messages.push_back(std::move(row));
+    }
+    Show("chat");
+    scroller_ = std::make_unique<ChatTranscriptScroller>(
+        context_,
+        ChatTranscriptScroller::View{chat_.show_jump_to_latest, chat_.jump_to_latest_count, chat_.messages,
+                                     chat_.has_turns},
+        messaging_ready_);
+    scroller_->OnShellRemounted();
+    Frames(4);
+  }
+  void Frames(const int n) {
+    for (int frame = 0; frame < n; ++frame) {
+      AppRuntime::RunUITasks();
+      context_->Update();
+      if (scroller_) {
+        scroller_->ApplyPolicy();
+      }
+    }
+  }
+  float MaxScroll() {
+    ui::Element* messages = Id("chat-messages");
+    return messages->GetScrollHeight() - messages->GetClientHeight();
+  }
+
+  NullRender renderer_;
+  ui::Context* context_ = nullptr;
+  AssetsLocator locator_;
+  ShellHost host_;
+  ui::ElementDocument* document_ = nullptr;
+  ChatScreenState chat_;
+  ChatShellState shell_;
+  Clock::time_point now_{};
+  std::unique_ptr<ChatTranscriptScroller> scroller_;
+  bool messaging_ready_ = true;
+  std::string open_thread_;
+  int opens_ = 0;
+  int mutes_ = 0;
+  int leaves_ = 0;
+  int grids_ = 0;
+  int accepts_ = 0;
+  int declines_ = 0;
+};
+
+// --- C-1: the card ---------------------------------------------------------------------------------------------------
+
+// In the call's own chat (a voice call): the card under the header, above the transcript; the composer stays where it is.
+TEST_F(CallCardTest, InTheCallsChatTheCardSitsUnderTheHeaderAboveTheTranscript) {
+  Show("chat");
+  ui::Element* header = First("chat-header");
+  ui::Element* wrap = First("chat-messages-wrap");
+  ui::Element* composer = Id("pane-composer-chat");
+  ASSERT_NE(header, nullptr);
+  ASSERT_NE(wrap, nullptr);
+  ASSERT_NE(composer, nullptr);
+  const Box header_before = BoxOf(header);
+  const Box composer_before = BoxOf(composer);
+  const float wrap_top_before = BoxOf(wrap).top;
+
+  Apply(Call());
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_EQ(Holder(Card()), "chat");
+  const Box card = BoxOf(Card());
+  EXPECT_FLOAT_EQ(BoxOf(header).top, header_before.top) << "the title does not move";
+  EXPECT_GE(card.top, BoxOf(header).bottom) << "under the header";
+  EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardHeightDp)) << "the ring card's fixed height";
+  EXPECT_GE(BoxOf(wrap).top, card.bottom) << "the transcript starts under the card";
+  EXPECT_GT(BoxOf(wrap).top, wrap_top_before);
+  EXPECT_FLOAT_EQ(BoxOf(composer).top, composer_before.top) << "the composer stays where it was";
+  EXPECT_FLOAT_EQ(BoxOf(composer).bottom, composer_before.bottom);
+  EXPECT_EQ(Picture(), nullptr) << "a voice call has no picture";
+  EXPECT_EQ(Id("shell-call-in-progress-mount")->GetNumChildren(), 0) << "nothing over the window";
+
+  End();
+  EXPECT_EQ(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Id("pane-call-slot-chat")).H(), 0.f) << "the call over: the slot has no height again";
+  EXPECT_FLOAT_EQ(BoxOf(wrap).top, wrap_top_before);
+}
+
+// Another chat, Contacts, Settings, the AI page and an empty main pane: the same card at the top of the page.
+TEST_F(CallCardTest, EveryOtherPageShowsTheSameCardAtItsTop) {
+  struct Case {
+    const char* what;
+    std::string key;
+    NavTab tab;
+    const char* thread;
+    const char* holder;
+  };
+  for (const Case& c : {Case{"another chat", "chat", NavTab::Sessions, "t2", "chat"},
+                        Case{"contact", "contact_detail", NavTab::Contacts, "", "contact_detail"},
+                        Case{"settings", "settings_detail", NavTab::Me, "", "settings_detail"},
+                        Case{"ai", "home", NavTab::Home, "", "home"},
+                        Case{"empty", "", NavTab::Sessions, "", "empty"}}) {
+    SCOPED_TRACE(c.what);
+    Show(c.key, c.tab, c.thread);
+    Apply(Call("t1", /*video=*/true));
+    ASSERT_NE(Card(), nullptr) << "the card, also for a video call";
+    EXPECT_EQ(Holder(Card()), c.holder);
+    EXPECT_EQ(Picture(), nullptr) << "no picture away from the call's chat";
+    EXPECT_FALSE(host_.CallPictureOnScreen()) << "so no frames are copied for it";
+    EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp));
+    EXPECT_NE(Id("call-live-end"), nullptr) << "End is on it";
+    if (!c.key.empty() && c.key != "chat") {
+      EXPECT_GE(BoxOf(Id(("pane-body-" + c.key).c_str())).top, BoxOf(Card()).bottom) << "the page is pushed down";
+    }
+    End();
+  }
+}
+
+// The card's blank area opens the call's chat; a key does only what the key does.
+TEST_F(CallCardTest, AClickOnTheCardsBlankAreaOpensTheCallsChatAndAKeyOnlyDoesItsJob) {
+  Show("chat", NavTab::Sessions, "t2"); // another chat
+  Apply(Call());
+  ASSERT_NE(Card(), nullptr);
+  Click(Id("call-live-mute"));
+  EXPECT_EQ(mutes_, 1);
+  EXPECT_EQ(opens_, 0) << "a key's click is not a click on the card";
+  Click(First("call-card-name"));
+  EXPECT_EQ(opens_, 1) << "the name, part of the blank area, opens the chat";
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1);
+  EXPECT_EQ(opens_, 1);
+}
+
+// The desktop has no expanded bar and no corner chip any more, whatever mode a phone layout left the call in.
+TEST_F(CallCardTest, TheWideLayoutHasNoCallBarAndNoChip) {
+  Show("chat");
+  for (const CallChromeMode mode : {CallChromeMode::Expanded, CallChromeMode::Minimized, CallChromeMode::Immersive}) {
+    CallChromeSnapshot call = Call();
+    call.in_progress.mode = mode;
+    Apply(call);
+    EXPECT_EQ(Count("shell-layer-call-bar"), 0);
+    EXPECT_EQ(Count("shell-layer-call-minimized"), 0);
+    EXPECT_EQ(Count("shell-layer-call-immersive"), 0) << "the full window only on its own key";
+    ASSERT_NE(Card(), nullptr);
+  }
+}
+
+// Connecting, connected, on hold, reconnecting: the line says it, the avatar dims while the call waits, the card's height
+// never changes.
+TEST_F(CallCardTest, TheCardKeepsItsHeightAndSaysWhereTheCallIsUpTo) {
+  Show("chat", NavTab::Sessions, "t2");
+  struct State {
+    const char* status;
+    const char* note;
+    bool dim;
+  };
+  for (const State& st : {State{"Finding the most secure line…", "", false},
+                          State{"Connected · 02:14", "Connected directly", false},
+                          State{"Bob stepped away. Please wait.", "", true},
+                          State{"Reconnecting…", "Their connection may be weak.", true}}) {
+    SCOPED_TRACE(st.status);
+    CallChromeSnapshot call = Call();
+    call.in_progress.card_status = st.status;
+    call.in_progress.card_note = st.note;
+    call.in_progress.card_dim = st.dim;
+    Apply(call);
+    ASSERT_NE(Card(), nullptr);
+    EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp));
+    EXPECT_EQ(Card()->IsClassSet("call-live-card--dim"), st.dim);
+    ui::Element* line = First("call-card-line");
+    ASSERT_NE(line, nullptr);
+    EXPECT_EQ(line->GetInnerRML(), st.status);
+    EXPECT_EQ(First("call-card-hint")->IsVisible(true), st.note[0] != '\0');
+  }
+}
+
+// The red key: End once connected, Cancel while it still rings them, Leave in a group; always the right-most key.
+TEST_F(CallCardTest, TheRedKeyIsTheRightMostAndSaysCancelEndOrLeave) {
+  Show("contact_detail", NavTab::Contacts);
+  CallChromeSnapshot calling = Call();
+  calling.in_progress.calling = true;
+  Apply(calling);
+  ui::Element* end = Id("call-live-end");
+  ASSERT_NE(end, nullptr);
+  EXPECT_NE(end->GetParentNode()->GetInnerRML().find("Cancel"), std::string::npos);
+  ui::ElementList keys;
+  Card()->GetElementsByClassName(keys, "call-live-btn");
+  ASSERT_GE(keys.size(), 3u);
+  EXPECT_EQ(keys.back(), end) << "End is the last key";
+  Apply(GroupCall());
+  EXPECT_NE(Id("call-live-end")->GetParentNode()->GetInnerRML().find("Leave"), std::string::npos);
+}
+
+// The transcript keeps its place when the card comes and goes: at the bottom it stays at the bottom; scrolled up, a
+// message in view stays where it is on the screen.
+TEST_F(CallCardTest, TheTranscriptKeepsItsPlaceWhenTheCardComesAndGoes) {
+  MakeTranscript();
+  ui::Element* messages = Id("chat-messages");
+  messages->SetScrollTop(MaxScroll());
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  Apply(Call());
+  Frames(6);
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "the card came: still at the bottom";
+  End();
+  Frames(6);
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "the card went: still at the bottom";
+
+  Id("chat-messages")->SetScrollTop(900.f);
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  ui::ElementList rows;
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  const float viewport_bottom = BoxOf(Id("chat-messages")).bottom;
+  int watched = -1;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (BoxOf(rows[i]).bottom < viewport_bottom - 200.f) {
+      watched = static_cast<int>(i); // the last row well inside the view
+    }
+  }
+  ASSERT_GE(watched, 0);
+  const float before = BoxOf(rows[watched]).top;
+  Apply(Call());
+  Frames(6);
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  EXPECT_NEAR(BoxOf(rows[watched]).top, before, 1.f) << "the card came: the message did not move";
+  End();
+  Frames(6);
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  EXPECT_NEAR(BoxOf(rows[watched]).top, before, 1.f) << "the card went: still where it was";
+}
+
+// A layer the person opened goes over the card (as it went over the old bar); closed, the card is there and End works.
+TEST_F(CallCardTest, UnderAnOpenLayerTheCardWaitsAndAfterItClosesEndStillWorks) {
+  Show("chat");
+  Apply(Call());
+  const int layer = host_.PushLayer({.key = "dialog", .rml_path = "views/dialog.rml"});
+  Settle();
+  ASSERT_NE(Card(), nullptr) << "still in its slot";
+  EXPECT_EQ(Holder(Card()), "chat");
+  EXPECT_EQ(ShellInterruption::Top(host_.State()), InterruptionKind::OverlayLayer) << "the layer is on top";
+  host_.CloseLayer(layer);
+  Settle();
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_TRUE(Reachable(Id("call-live-end")));
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1);
+}
+
+// A ring during a call: both cards in the slot, the ring's on top; a layer opening floats the ring's card, the call's
+// card stays in the slot.
+TEST_F(CallCardTest, ARingDuringACallPutsTheRingCardAboveTheCallCard) {
+  Show("chat");
+  CallChromeSnapshot both = Call();
+  both.ring.active = true;
+  both.ring.call_id = "r2";
+  both.ring.conflict = true;
+  both.ring.phone_title = "Carol";
+  both.ring.accept_short = "End & accept";
+  Apply(both);
+  ui::Element* ring = Id("call-ring-card");
+  ASSERT_NE(ring, nullptr);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_EQ(Holder(ring), "chat");
+  EXPECT_EQ(Holder(Card()), "chat");
+  EXPECT_LE(BoxOf(ring).bottom, BoxOf(Card()).top) << "the ring's card above the call's";
+  (void)host_.PushLayer({.key = "dialog", .rml_path = "views/dialog.rml"});
+  Settle();
+  EXPECT_EQ(Holder(Id("call-ring-card")), "") << "the ring's card floats over the layer";
+  EXPECT_EQ(Holder(Card()), "chat") << "the call's card stays in its slot";
+}
+
+// A narrow wide-layout window (just over the phone threshold): neither card runs past its edge; End and the ring's answer
+// are on them.
+TEST_F(CallCardTest, InANarrowWindowTheKeysStayOnBothCards) {
+  context_->SetDimensions({780, 800});
+  Show("chat", NavTab::Sessions, "t2");
+  CallChromeSnapshot both = Call("t1", /*video=*/true);
+  both.in_progress.thread_id = ""; // no chat: the extra Show video key too
+  both.in_progress.show_invite = true;
+  both.in_progress.show_speaker = true;
+  both.ring.active = true;
+  both.ring.call_id = "r2";
+  both.ring.video_allowed = true;
+  both.ring.phone_title = "Carol with a rather long name indeed";
+  Apply(both);
+  ASSERT_NE(Card(), nullptr);
+  ASSERT_NE(Id("call-ring-card"), nullptr);
+  const Box card = BoxOf(Card());
+  for (const char* id : {"call-live-show-video", "call-live-mute", "call-live-more", "call-live-end"}) {
+    ui::Element* key = Id(id);
+    ASSERT_NE(key, nullptr) << id;
+    EXPECT_GE(BoxOf(key).left, card.left) << id;
+    EXPECT_LE(BoxOf(key).right, card.right) << id;
+  }
+  const Box ring = BoxOf(Id("call-ring-card"));
+  EXPECT_LE(BoxOf(Id("call-ring-accept")).right, ring.right);
+  EXPECT_GE(BoxOf(Id("call-ring-decline")).left, ring.left);
+  EXPECT_LE(ring.right, BoxOf(Id("pane-chat")).right) << "the ring card stays in its pane";
+}
+
+// --- C-2: the picture ------------------------------------------------------------------------------------------------
+
+// A 1:1 video call in its chat: the picture in place of the card, their camera in it, ours in a corner, two thirds of a
+// 776dp chat column.
+TEST_F(CallCardTest, AOneToOneVideoCallShowsItsPictureInTwoThirdsOfTheChatColumn) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  ui::Element* picture = Picture();
+  ASSERT_NE(picture, nullptr);
+  EXPECT_EQ(Card(), nullptr) << "the picture carries the keys";
+  EXPECT_EQ(Holder(picture), "chat");
+  EXPECT_NE(Id("call-remote-tile"), nullptr) << "their camera";
+  EXPECT_NE(Id("call-local-tile"), nullptr) << "ours";
+  EXPECT_NE(Id("call-picture-end"), nullptr) << "End on its bar";
+  EXPECT_TRUE(host_.CallPictureOnScreen());
+  const float expected = static_cast<float>(CallPictureHeightDp(776));
+  EXPECT_EQ(CallPictureHeightDp(776), 517) << "2/3 of 776";
+  EXPECT_NEAR(BoxOf(picture).H(), expected, 1.f);
+  EXPECT_GE(BoxOf(picture).top, BoxOf(First("chat-header")).bottom - 0.5f) << "under the title";
+  EXPECT_GE(BoxOf(First("chat-messages-wrap")).H(), static_cast<float>(kCallPictureReserveDp) - 0.5f);
+}
+
+// A 600dp chat column: two thirds would leave less than the reserve, so the picture gives way.
+TEST_F(CallCardTest, AShortChatColumnKeepsTheReserveUnderThePicture) {
+  PaneHeight(600.f);
+  Apply(Call("t1", /*video=*/true));
+  ASSERT_NE(Picture(), nullptr);
+  EXPECT_EQ(CallPictureHeightDp(600), 600 - kChatHeaderHeightDp - kCallPictureReserveDp);
+  EXPECT_NEAR(BoxOf(Picture()).H(), static_cast<float>(CallPictureHeightDp(600)), 1.f);
+  EXPECT_NEAR(BoxOf(First("chat-messages-wrap")).H(), static_cast<float>(kCallPictureReserveDp), 1.f)
+      << "exactly the reserve: a single-line composer and two rows";
+}
+
+// The composer growing over several lines floats over the transcript: the picture does not move.
+TEST_F(CallCardTest, AGrowingComposerDoesNotResizeThePicture) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  ASSERT_NE(Picture(), nullptr);
+  const Box before = BoxOf(Picture());
+  Id("pane-composer-chat")->SetProperty("min-height", "220dp");
+  Settle();
+  EXPECT_GT(BoxOf(Id("pane-composer-chat")).H(), 200.f) << "it grew";
+  EXPECT_FLOAT_EQ(BoxOf(Picture()).H(), before.H());
+  EXPECT_FLOAT_EQ(BoxOf(Picture()).top, before.top);
+}
+
+// Their camera off: their round avatar in the middle of the picture.
+TEST_F(CallCardTest, TheirCameraOffShowsTheirAvatarInTheMiddle) {
+  Show("chat");
+  CallChromeSnapshot call = Call("t1", /*video=*/true);
+  call.in_progress.remote_video = false;
+  call.in_progress.remote_placeholder = "Camera off";
+  Apply(call);
+  ui::Element* away = First("call-picture-away");
+  ASSERT_NE(away, nullptr);
+  EXPECT_TRUE(away->IsVisible(true));
+  ui::Element* avatar = First("call-live-avatar--big");
+  ASSERT_NE(avatar, nullptr);
+  const Box a = BoxOf(avatar);
+  const Box p = BoxOf(Picture());
+  EXPECT_NEAR((a.left + a.right) / 2, (p.left + p.right) / 2, 2.f) << "centred";
+  EXPECT_FALSE(Id("call-remote-tile")->IsVisible(true));
+}
+
+// A group's video call shows the people's cards (the old grid, until step D) in its chat's picture; a tap spotlights.
+TEST_F(CallCardTest, AGroupVideoCallShowsThePeopleInItsChatsPicture) {
+  Show("chat", NavTab::Sessions, "g1");
+  Apply(GroupCall());
+  ASSERT_NE(Picture(), nullptr);
+  EXPECT_EQ(Shown(Picture(), "shell-call-peer-card"), 4) << "everyone, cameras in the cards";
+  ui::ElementList tiles;
+  Picture()->GetElementsByTagName(tiles, "call-video-tile");
+  EXPECT_GE(tiles.size(), 3u);
+  Apply(GroupCall("g1", "11"));
+  EXPECT_EQ(Shown(Picture(), "shell-call-peer-card--spotlit"), 1);
+  EXPECT_NE(Id("call-picture-grid"), nullptr) << "back to the grid";
+}
+
+// Collapsed: no picture (nothing copied for it), the card with Show video; Show video brings the two thirds back.
+TEST_F(CallCardTest, HidingThePictureLeavesTheCardWithShowVideoAndCopiesNothing) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  Click(Id("call-picture-hide"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::Collapsed);
+  EXPECT_EQ(Picture(), nullptr);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp)) << "only the card's row is left";
+  EXPECT_FALSE(host_.CallPictureOnScreen()) << "no frames for a picture nobody sees";
+  ASSERT_NE(Id("call-live-show-video"), nullptr);
+  Click(Id("call-live-show-video"));
+  ASSERT_NE(Picture(), nullptr);
+  EXPECT_NEAR(BoxOf(Picture()).H(), static_cast<float>(CallPictureHeightDp(776)), 1.f);
+  EXPECT_TRUE(host_.CallPictureOnScreen());
+}
+
+// Filling the chat column: the transcript and the composer go; Restore brings them back.
+TEST_F(CallCardTest, FillingTheChatColumnHidesTheTranscriptAndComposerUntilRestored) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  Click(Id("call-picture-column"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::FillColumn);
+  ASSERT_NE(Picture(), nullptr);
+  EXPECT_FALSE(First("chat-messages-wrap")->IsVisible(true));
+  EXPECT_FALSE(Id("pane-composer-chat")->IsVisible(true));
+  EXPECT_NEAR(BoxOf(Picture()).bottom, BoxOf(Id("pane-chat")).bottom, 1.f) << "down to the column's bottom";
+  Click(Id("call-picture-column"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds);
+  EXPECT_TRUE(First("chat-messages-wrap")->IsVisible(true));
+  EXPECT_TRUE(Id("pane-composer-chat")->IsVisible(true));
+}
+
+// Filling the window: the full-window layer with its own keys (End among them); Restore and Escape leave it.
+TEST_F(CallCardTest, FillingTheWindowIsTheFullWindowLayerWithItsOwnKeys) {
+  Show("chat");
+  Apply(Call("t1", /*video=*/true));
+  Click(Id("call-picture-window"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::FillWindow);
+  ui::Element* window = Id("call-window-picture");
+  ASSERT_NE(window, nullptr);
+  const Box w = BoxOf(window);
+  EXPECT_NEAR(w.left, 0.f, 1.f);
+  EXPECT_NEAR(w.top, 0.f, 1.f);
+  EXPECT_NEAR(w.W(), 1280.f, 1.f) << "the whole window, the rail and the list too";
+  EXPECT_TRUE(Reachable(Id("call-window-end")));
+  EXPECT_TRUE(host_.CallPictureOnScreen());
+  EXPECT_EQ(Picture(), nullptr) << "one picture: the chat shows the card under the layer";
+  Click(Id("call-window-restore"));
+  EXPECT_EQ(Id("call-window-picture"), nullptr);
+  ASSERT_NE(Picture(), nullptr);
+  Click(Id("call-picture-window"));
+  ASSERT_NE(Id("call-window-picture"), nullptr);
+  Escape();
+  EXPECT_EQ(Id("call-window-picture"), nullptr) << "Escape leaves the full window";
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds);
+}
+
+// Escape, one thing at a time: a group spotlight in the full window goes back to the grid first, then the window goes.
+TEST_F(CallCardTest, EscapeLeavesTheSpotlightBeforeTheFullWindow) {
+  Show("chat", NavTab::Sessions, "g1");
+  Apply(GroupCall("g1", "11"));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  ASSERT_NE(Id("call-window-picture"), nullptr);
+  Escape();
+  EXPECT_EQ(grids_, 1) << "first: back to the grid";
+  EXPECT_EQ(host_.State().call_picture, CallPicture::FillWindow) << "and nothing else";
+  Apply(GroupCall("g1", "")); // the controller's answer: the grid
+  Escape();
+  EXPECT_EQ(grids_, 1);
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds) << "second: out of the full window";
+  EXPECT_FALSE(host_.HandleDismiss()) << "third: nothing of the call's left to undo";
+}
+
+// A layer open over the chat column filled by the picture: Escape closes the layer first, then the column goes back.
+TEST_F(CallCardTest, EscapeClosesAnOpenLayerBeforeTheFilledColumn) {
+  Show("chat");
+  Apply(Call("t1", /*video=*/true));
+  host_.SetCallPicture(CallPicture::FillColumn);
+  Settle();
+  (void)host_.PushLayer({.key = "dialog", .rml_path = "views/dialog.rml"});
+  Settle();
+  Escape();
+  EXPECT_TRUE(host_.State().overlay_stack.empty()) << "first the layer";
+  EXPECT_EQ(host_.State().call_picture, CallPicture::FillColumn);
+  Escape();
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds);
+}
+
+// A video call this device has no chat for (a guest in a group): Show video on the card goes straight to the full window.
+TEST_F(CallCardTest, AVideoCallWithNoChatOffersShowVideoStraightToTheFullWindow) {
+  Show("chat", NavTab::Sessions, "t2");
+  Apply(Call("", /*video=*/true));
+  ASSERT_NE(Card(), nullptr);
+  ASSERT_NE(Id("call-live-show-video"), nullptr);
+  Click(Id("call-live-show-video"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::FillWindow);
+  ASSERT_NE(Id("call-window-picture"), nullptr);
+  EXPECT_NE(Id("call-window-remote"), nullptr);
+  // A voice call with no chat has nothing to show.
+  Apply(Call("", /*video=*/false, "c2"));
+  EXPECT_EQ(Id("call-live-show-video"), nullptr);
+}
+
+// The picture's size is the call's: the next call starts at two thirds again.
+TEST_F(CallCardTest, EachNewCallStartsAtTwoThirds) {
+  Show("chat");
+  Apply(Call("t1", true, "c1"));
+  host_.SetCallPicture(CallPicture::Collapsed);
+  Settle();
+  Apply(Call("t1", true, "c1"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::Collapsed) << "the same call keeps it";
+  Apply(Call("t1", true, "c2"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds);
+  ASSERT_NE(Picture(), nullptr);
+}
+
+// A ring while the picture fills the window floats over it, and its keys take the click.
+TEST_F(CallCardTest, ARingDuringTheFullWindowFloatsOverIt) {
+  Show("chat");
+  Apply(Call("t1", true));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  CallChromeSnapshot ring = Call("t1", true);
+  ring.ring.active = true;
+  ring.ring.call_id = "r2";
+  ring.ring.conflict = true;
+  Apply(ring);
+  ASSERT_NE(Id("call-ring-card"), nullptr);
+  EXPECT_EQ(Holder(Id("call-ring-card")), "") << "floating, not in the slot under the layer";
+  now_ += std::chrono::milliseconds(700);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  EXPECT_TRUE(Reachable(Id("call-ring-accept")));
+}
+
+// The phone layout's call page and chip are not touched by any of this.
+TEST_F(CallCardTest, OnThePhoneLayoutThereIsNoCardAndNoPicture) {
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.SelectNavTab(NavTab::Home);
+  host_.SyncLayout();
+  Settle();
+  Apply(Call("t1", true));
+  EXPECT_EQ(Card(), nullptr);
+  EXPECT_EQ(Picture(), nullptr);
+  EXPECT_NE(Id("call-phone-page"), nullptr);
+  EXPECT_TRUE(host_.CallPictureOnScreen()) << "the phone page always draws its tiles";
+}
+
+} // namespace
+} // namespace pbr

@@ -115,7 +115,7 @@
   </div>
   <!-- The call cards' place (DEV/PLAN-desktop-call-ui.md B): empty (no height) until a call shows its card here, under the
        header and above the banners; ShellHost mounts it (#pane-call-slot-chat). Other pages get theirs from ShellLayoutRml. -->
-  <div class="shell-pane-call-slot" id="pane-call-slot-chat"></div>
+  <div class="shell-pane-call-slot" id="pane-call-slot-chat"><div class="shell-pane-call-ring" id="pane-call-ring-chat"></div><div class="shell-pane-call-live" id="pane-call-live-chat"></div></div>
   <!-- Phones: a group call goes on here (DEV/PLAN-ui-batch8-group-pages.md 4, mockup 06-GroupLive). -->
   <div class="chat-call-bar" data-if="call_bar_text != '' && !search_open">
     <span class="chat-call-bar-dot"></span>

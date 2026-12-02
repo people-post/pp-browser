@@ -35,6 +35,7 @@
 #include "foundation/platform/ILocalNotifier.h"
 #include "foundation/platform/PendingNotificationTap.h"
 #include "gui/CallStatusHint.h"
+#include "feature/presenters/CallCardLine.h"
 #include "feature/presenters/CallRingSteps.h"
 #include "feature/presenters/CallRingerOutput.h"
 #include "feature/presenters/CallStepScroll.h"
@@ -450,6 +451,10 @@ CallChromeLayer CaptureCallChrome(const CallRingState& ring, const CallInProgres
       .in_call_id = in_call.call_id.c_str(),
       .in_call_subtitle = in_call.subtitle.c_str(),
       .in_call_subtitle_warning = in_call.subtitle_warning,
+      .in_call_thread_id = in_call.thread_id.c_str(),
+      .in_call_card_status = in_call.card_status.c_str(),
+      .in_call_card_note = in_call.card_note.c_str(),
+      .in_call_card_dim = in_call.card_dim,
       .ring_caller_label = ring.caller_label.c_str(),
       .ring_media_label = ring.media_label.c_str(),
       .ring_eyebrow = ring.eyebrow.c_str(),
@@ -498,7 +503,7 @@ CallChromeLayer CaptureCallChrome(const CallRingState& ring, const CallInProgres
       .in_call_show_debug_subtitle = in_call.show_debug_subtitle,
       .in_call_debug_subtitle = in_call.debug_subtitle.c_str(),
       .in_call_roster = RosterKey(in_call.roster),
-      .in_call_speaking = phone ? SpeakingKey(in_call.roster) : std::string{}, // only the phone page rings
+      .in_call_speaking = SpeakingKey(in_call.roster), // the phone's tiles and the desktop's cards both ring
       .phone = phone,
       .ring_phone_title = ring.phone_title.c_str(),
       .ring_phone_subtitle = ring.phone_subtitle.c_str(),
@@ -979,10 +984,6 @@ void CallController::MinimizeChrome() {
   SetChromeMode(CallChromeMode::Minimized);
 }
 
-void CallController::ExpandChrome() {
-  SetChromeMode(CallChromeMode::Expanded);
-}
-
 void CallController::ApplySpotlightToState(CallInProgressState& in_call) {
   const std::string spotlit = ResolveCallSpotlight(in_call.roster, in_call.show_roster, spotlight_choice_);
   if (!spotlight_choice_.stream.empty() && spotlit != spotlight_choice_.stream) {
@@ -1073,10 +1074,6 @@ void CallController::ResyncSpotlight() {
     ApplySpotlightToState(in_call_);
     SyncShellState();
   }
-}
-
-void CallController::ImmersiveChrome() {
-  SetChromeMode(CallChromeMode::Immersive);
 }
 
 void CallController::RestoreChromeFromMinimized() {
@@ -1465,8 +1462,12 @@ void CallController::RenderFailedPage(const CallFailedPage& page, const int64_t 
   in_call.show_camera = false;
   in_call.show_flip = false;
   in_call.calling = false;
+  in_call.thread_id = page.thread_id.c_str();
   ApplyChromeModeToState(in_call);
   FillPhoneCallFields(shown, now_ms);
+  in_call.card_status = in_call.failed_text;
+  in_call.card_note = in_call.status_hint;
+  in_call.card_dim = false;
   SyncShellState();
 }
 
@@ -1485,19 +1486,19 @@ void CallController::RenderAnswering(const CallScreen& screen, const CallMediaSc
   in_call_.remote_placeholder = screen.answered_video ? Tr("call.placeholder.starting_video").c_str() : "";
   in_call_.show_speaker = screen.show_speaker;
   in_call_.speaker_on = screen.speaker_on;
-  if (phone_layout_) {
-    // The phone page tells the answer's story from here ("You answered", setting up the encrypted line), in the
-    // layout the call will keep: a group's grid from the start, so it does not flash the 1:1 page first. Desktop
-    // keeps its Connecting bar as before.
-    in_call_.show_roster = screen.ring_group;
-    if (screen.ring_group) {
-      in_call_.title = screen.ring_video ? Tr("call.title.group_video").c_str() : Tr("call.title.group_voice").c_str();
-    }
-    ResetChromeForCall(screen.ring_call_id, true);
-    ApplyChromeModeToState(in_call_);
-    FillPhoneCallFields(screen, now_ms);
-    ApplyConnectStory(frame);
+  in_call_.thread_id = screen.thread_id.c_str();
+  // The answer's story from here ("You answered", setting up the encrypted line), in the layout the call will keep: a
+  // group's grid from the start, so it does not flash the 1:1 page first. The phone page and the desktop's call card
+  // (DEV/PLAN-desktop-call-ui.md C-1: its line is the current step) both tell it.
+  in_call_.show_roster = screen.ring_group;
+  if (screen.ring_group) {
+    in_call_.title = screen.ring_video ? Tr("call.title.group_video").c_str() : Tr("call.title.group_voice").c_str();
   }
+  ResetChromeForCall(screen.ring_call_id, screen.ring_group || phone_layout_);
+  ApplyChromeModeToState(in_call_);
+  FillPhoneCallFields(screen, now_ms);
+  ApplyConnectStory(frame);
+  ApplyCardLine(frame);
   SyncShellState();
   SyncRingtone();
 }
@@ -1615,6 +1616,7 @@ void CallController::RenderInCall(const CallScreen& screen, const CallMediaScree
   ApplyStatusLine(screen, frame, now_ms);
   ApplyMediaHealth(media, backend, frame, now_ms);
   ApplyConnectStory(frame);
+  ApplyCardLine(frame);
   LogSubtitleChange(screen, backend);
   SyncShellState();
 }
@@ -1637,6 +1639,7 @@ void CallController::FillInCallFromScreen(const CallScreen& screen, const int64_
   auto& in_call = in_call_;
   in_call.active = true;
   in_call.call_id = screen.call_id;
+  in_call.thread_id = screen.thread_id.c_str();
   in_call.muted = screen.muted;
   in_call.show_speaker = screen.show_speaker;
   in_call.speaker_on = screen.speaker_on;
@@ -1818,6 +1821,17 @@ void CallController::AcceptIncomingVoiceOnly() {
 void CallController::AcceptIncomingWithCharge() {
   const std::string thread_id = ring_.thread_id.c_str();
   OpenChatOfAnswered(presenter_.AcceptWithCharge(), thread_id);
+}
+
+void CallController::OpenCallChat() {
+  if (!AppRuntime::CurrentlyOnUI()) {
+    AppRuntime::PostUI([this]() { OpenCallChat(); });
+    return;
+  }
+  const std::string thread_id = in_call_.thread_id.c_str();
+  if (in_call_.active && !thread_id.empty() && open_thread_) {
+    open_thread_(thread_id);
+  }
 }
 
 void CallController::OpenChatOfAnswered(const std::string& answered_call_id, const std::string& thread_id) {
@@ -2024,8 +2038,19 @@ void CallController::ApplyVideo(IMediaView& media, CallUiBackend& backend, const
   in_call.remote_placeholder = placeholder[0] ? Tr(placeholder).c_str() : "";
 }
 
+bool CallController::PictureOnScreen() const {
+  return !shell_call_chrome_.call_picture_on_screen || shell_call_chrome_.call_picture_on_screen();
+}
+
 void CallController::SubmitVideoTiles(IMediaView& media, const int64_t now_ms) {
   auto& in_call = in_call_;
+  if (!PictureOnScreen()) {
+    // Desktop, the picture not on screen (another page, collapsed): nothing is copied out of the engine or uploaded.
+    // Our own camera still counts as video for the card's line (CallCardLine) and the picture's coming back.
+    in_call.local_preview = in_call.camera_on;
+    metrics_.NoteVideoFrame(in_call.local_preview, false, in_call.remote_video, false, now_ms);
+    return;
+  }
   // Copied only when the tile does not already hold the frame (CallVideoTiles.h): most frames find nothing new.
   const CallVideoTilesShown shown =
       SubmitCallVideoTiles(media, CallVideoTileRenderer::Instance(), in_call.remote_video);
@@ -2034,7 +2059,7 @@ void CallController::SubmitVideoTiles(IMediaView& media, const int64_t now_ms) {
 }
 
 void CallController::SubmitRosterTiles(IMediaView& media) {
-  SubmitCallRosterTiles(media, CallVideoTileRenderer::Instance(), in_call_.roster);
+  SubmitCallRosterTiles(media, CallVideoTileRenderer::Instance(), in_call_.roster, PictureOnScreen());
 }
 
 void CallController::RequestVideoRefreshes(IMediaView& media, CallUiBackend& backend, const CallMediaDecision& media_d,
@@ -2118,15 +2143,6 @@ std::string CallController::StatusLineText(const CallStatusLine& line, const Cal
       const std::string name = PeerLabelFor(screen.peer_identity);
       text = name.empty() ? Tr(line.fallback_key) : Tr(line.key, {{"name", name}});
       break;
-    }
-  }
-  // Phones say how the call goes in plain words (the connection story); the path word stays on desktop.
-  if (!phone_layout_ && !line.path_key.empty()) {
-    const std::string path_label = Tr(line.path_key);
-    if (text.empty()) {
-      text = path_label;
-    } else if (text != path_label) {
-      text += " · " + path_label;
     }
   }
   return text;
@@ -2369,6 +2385,7 @@ void CallController::RenderDemoInCall(const DemoCallFrame& f, const int64_t now_
   in_call_.on_hold = frame.media.on_hold;
   ApplyStatusLine(f.screen, frame, now_ms);
   ApplyConnectStory(frame);
+  ApplyCardLine(frame);
   MediaEngineHealth engine; // the scene's made-up levels, for the speaking rings and the spotlight
   for (const auto& [identity, level] : f.levels) {
     for (const CallRosterParticipantState& row : in_call_.roster) {
@@ -2575,9 +2592,7 @@ void CallController::FillSelfAvatar(const CallScreen& screen, const int64_t now_
 }
 
 void CallController::ApplyConnectStory(const CallMediaScreen& frame) {
-  if (!phone_layout_) {
-    return; // desktop keeps its bar as it was
-  }
+  // Both layouts: the phone page draws all of it, the desktop's call card its current step (ApplyCardLine).
   const CallStoryView& v = frame.story;
   in_call_.story_active = v.connecting && !in_call_.phone_failed;
   RenderStorySteps(v);
@@ -2653,6 +2668,53 @@ void CallController::RenderReconnectCapsule(const CallReconnectView& rc) {
   in_call_.reconnect_ok = rc.kind == CallReconnectKind::Restored;
   in_call_.reconnect_fading = rc.fading;
   in_call_.reconnect_dim = rc.timer_dim;
+}
+
+void CallController::ApplyCardLine(const CallMediaScreen& frame) {
+  auto& in_call = in_call_;
+  if (in_call.phone_failed) {
+    in_call.card_status = in_call.failed_text;
+    in_call.card_note = in_call.status_hint;
+    in_call.card_dim = false;
+    return;
+  }
+  const CallCardLine line = DecideCallCardLine({
+      .connecting = frame.story.connecting,
+      .line = frame.line.kind,
+      .on_hold = frame.media.on_hold,
+      .reconnecting =
+          frame.reconnect.kind == CallReconnectKind::Reconnecting || frame.reconnect.kind == CallReconnectKind::Offline,
+      .video = in_call.stage_visible,
+      .group = in_call.show_roster,
+      .route = frame.story.route,
+      .hint = !in_call.status_hint.empty() || !in_call.quality_hint.empty(),
+  });
+  switch (line.kind) {
+    case CallCardLineKind::Step: {
+      const ui::String* const steps[] = {&in_call.story_step1, &in_call.story_step2, &in_call.story_step3,
+                                         &in_call.story_step4, &in_call.story_step5};
+      const int count = std::clamp(in_call.story_step_count, 1, 5);
+      in_call.card_status = *steps[std::clamp(in_call.story_stage, 0, count - 1)];
+      if (in_call.card_status.empty()) {
+        in_call.card_status = in_call.subtitle;
+      }
+      break;
+    }
+    case CallCardLineKind::Live:
+      in_call.card_status = line.status_key[0] && !in_call.elapsed.empty()
+                                ? Tr(line.status_key, {{"elapsed", in_call.elapsed.c_str()}}).c_str()
+                                : in_call.subtitle;
+      break;
+    case CallCardLineKind::Reason:
+      in_call.card_status = in_call.subtitle;
+      break;
+  }
+  if (line.note_is_hint) {
+    in_call.card_note = !in_call.status_hint.empty() ? in_call.status_hint : in_call.quality_hint;
+  } else {
+    in_call.card_note = line.note_key[0] ? Tr(line.note_key).c_str() : "";
+  }
+  in_call.card_dim = line.dim;
 }
 
 void CallController::FillStoryLines(const CallStoryView& v) {

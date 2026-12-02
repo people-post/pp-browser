@@ -164,7 +164,6 @@ protected:
 
   CallActionsPorts Actions() {
     CallActionsPorts ports;
-    ports.minimize_chrome = [this]() { ++minimizes_; };
     ports.accept_incoming = [this]() { ++accepts_; };
     ports.accept_incoming_voice_only = [this]() { ++voice_accepts_; };
     ports.decline_incoming = [this]() { ++declines_; };
@@ -308,7 +307,6 @@ protected:
   int accepts_ = 0;
   int voice_accepts_ = 0;
   int declines_ = 0;
-  int minimizes_ = 0;
 };
 
 // --- Where the card is -------------------------------------------------------------------------------------------
@@ -531,7 +529,7 @@ TEST_F(CallRingCardTest, WhileALayerIsOpenTheCardFloatsAtTheWindowsTopAndComesBa
   StartRing();
   ASSERT_NE(Card(), nullptr);
   EXPECT_EQ(Holder(), "float");
-  EXPECT_EQ(Id("pane-call-slot-chat")->GetNumChildren(), 0) << "the pane's slot is empty";
+  EXPECT_EQ(Id("pane-call-ring-chat")->GetNumChildren(), 0) << "the pane's slot has no ring card";
   const Box card = BoxOf(Card());
   EXPECT_LT(card.top, 40.f) << "at the top of the window";
   EXPECT_NEAR((card.left + card.right) / 2, 640.f, 2.f) << "centred";
@@ -572,9 +570,13 @@ TEST_F(CallRingCardTest, WhenTheCallPictureFillsTheWindowARingFloatsOverItAndCan
   Show("chat");
   CallChromeSnapshot snapshot = Ring();
   snapshot.in_progress.active = true;
-  snapshot.in_progress.mode = CallChromeMode::Immersive;
-  snapshot.in_progress.mode_str = "immersive";
-  snapshot.in_progress.show_roster = true;
+  snapshot.in_progress.call_id = "c0";
+  snapshot.in_progress.stage_visible = true;
+  host_.ApplyCallChromeSnapshot(snapshot,
+                                CallChromeUpdate::Remount); // the call's picture first, then filling the window
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  snapshot.ring.call_id = "c2"; // and a ring over it (a new ring for the card's tap guard)
   StartRing(snapshot);
   ASSERT_NE(Card(), nullptr);
   EXPECT_EQ(Holder(), "float");
@@ -757,25 +759,6 @@ TEST_F(CallRingCardTest, TheKeysRunDeclineThenTheAnswersWithTheMatchingAnswerLas
   EXPECT_GT(a.W(), v.W()) << "the matching answer is the biggest";
   EXPECT_GT(a.W(), d.W());
   EXPECT_GT(v.left - d.right, a.left - v.right) << "more room between Decline and the answers than between them";
-}
-
-// A call bar open at the top shrinks when the person taps outside it; the ring's card is not "outside" (a tap on it answers
-// or declines, and leaves the call bar as it is), in the pane's slot as it was in the ring mount.
-TEST_F(CallRingCardTest, ATapOnTheCardDoesNotShrinkAnOpenCallBar) {
-  Show("chat");
-  CallChromeSnapshot snapshot = Ring();
-  snapshot.ring.conflict = true;
-  snapshot.in_progress.active = true;
-  snapshot.in_progress.mode = CallChromeMode::Expanded;
-  snapshot.in_progress.mode_str = "expanded";
-  StartRing(snapshot);
-  ASSERT_EQ(Holder(), "chat");
-  Later(700);
-  ShellHostRingCardAccess::Tick(host_);
-  Settle();
-  Click(Id("call-ring-decline"));
-  EXPECT_EQ(declines_, 1);
-  EXPECT_EQ(minimizes_, 0) << "the tap was on the ring's card, not outside the call bar";
 }
 
 } // namespace

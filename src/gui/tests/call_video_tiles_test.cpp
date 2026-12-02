@@ -184,5 +184,21 @@ TEST_F(CallVideoTilesTest, SomeoneNewOnTheSameStreamWithTheSameNumberIsStillShow
   EXPECT_TRUE(roster[1].has_remote_video);
 }
 
+// DEV/PLAN-desktop-call-ui.md C-2: the desktop's picture not on screen (another page, collapsed): the rows still learn
+// whose camera is live, but no frame is copied out of the engine or handed to a tile; back on screen, they are again.
+TEST_F(CallVideoTilesTest, RosterFramesAreNotCopiedWhileThePictureIsNotOnScreen) {
+  media.streams = {{21, 3}, {22, 4}};
+  std::vector<CallRosterParticipantState> roster = {Row(11, true), Row(21), Row(22)};
+  const std::vector<uint32_t> live = SubmitCallRosterTiles(media, tiles, roster, /*on_screen=*/false);
+  EXPECT_EQ(live.size(), 2u);
+  EXPECT_TRUE(roster[1].has_remote_video) << "the flag the card's line and the picture's coming back read";
+  EXPECT_TRUE(roster[2].has_remote_video);
+  EXPECT_EQ(media.copies, 0) << "nothing copied";
+  EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 21), 0u) << "nothing submitted";
+  (void)SubmitCallRosterTiles(media, tiles, roster, /*on_screen=*/true);
+  EXPECT_EQ(media.copies, 2);
+  EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 21), 3u);
+}
+
 } // namespace
 } // namespace pbr

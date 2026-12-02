@@ -29,6 +29,12 @@ struct CallChromeLayer {
   std::string in_call_id;
   std::string in_call_subtitle;
   bool in_call_subtitle_warning = false;
+  /** The call's chat: the desktop's picture lives there and its card offers it (written into the markup: remounts). */
+  std::string in_call_thread_id;
+  /** The desktop call card's line, sentence and dimmed avatar (bound, part-dirtied: the line ticks with the clock). */
+  std::string in_call_card_status;
+  std::string in_call_card_note;
+  bool in_call_card_dim = false;
   std::string ring_caller_label;
   std::string ring_media_label;
   std::string ring_eyebrow;

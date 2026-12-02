@@ -51,7 +51,7 @@ CallChromeMode DefaultCallChromeMode(bool show_roster) {
 CallChromeUpdate ClassifyCallChromeUpdate(const CallChromeLayer& synced, const CallChromeLayer& next) {
   const bool layer_changed = synced.ring_active != next.ring_active || synced.in_call_active != next.in_call_active ||
                              (synced.ring_call_id != next.ring_call_id && !synced.ring_awaiting_invite) ||
-                             synced.in_call_id != next.in_call_id;
+                             synced.in_call_id != next.in_call_id || synced.in_call_thread_id != next.in_call_thread_id;
   if (layer_changed) {
     return CallChromeUpdate::Remount;
   }
@@ -158,7 +158,9 @@ CallChromeUpdate ClassifyCallChromeUpdate(const CallChromeLayer& synced, const C
       synced.in_call_reconnect_fading != next.in_call_reconnect_fading ||
       synced.in_call_reconnect_dim != next.in_call_reconnect_dim ||
       synced.in_call_show_debug_subtitle != next.in_call_show_debug_subtitle ||
-      synced.in_call_debug_subtitle != next.in_call_debug_subtitle || synced.in_call_speaking != next.in_call_speaking;
+      synced.in_call_debug_subtitle != next.in_call_debug_subtitle ||
+      synced.in_call_speaking != next.in_call_speaking || synced.in_call_card_status != next.in_call_card_status ||
+      synced.in_call_card_note != next.in_call_card_note || synced.in_call_card_dim != next.in_call_card_dim;
   if (parts_changed) {
     return CallChromeUpdate::PartsOnly; // the meters' variables go too when they changed
   }
@@ -167,8 +169,9 @@ CallChromeUpdate ClassifyCallChromeUpdate(const CallChromeLayer& synced, const C
       synced.in_call_mic_level != next.in_call_mic_level || synced.in_call_peer_level != next.in_call_peer_level ||
       synced.in_call_mic_hint != next.in_call_mic_hint || synced.in_call_peer_hint != next.in_call_peer_hint;
   if (levels_changed) {
-    // Meters exist only in the Expanded bar without a roster (ShellCallChromeRml): elsewhere a
-    // level change is invisible, and pushing it re-laid the whole call screen every frame (B146).
+    // Meters existed only in the desktop's Expanded bar without a roster: elsewhere a level change is invisible, and
+    // pushing it re-laid the whole call screen every frame (B146). That bar is gone (DEV/PLAN-desktop-call-ui.md C) and
+    // no markup binds the meters now; a 1:1 desktop call still dirties their four unbound variables (left as it was).
     const bool meters_on_screen = next.in_call_active && next.in_call_mode == CallChromeMode::Expanded &&
                                   !next.in_call_show_roster && !next.phone; // the phone page has no meters
     return meters_on_screen ? CallChromeUpdate::LevelsOnly : CallChromeUpdate::None;
@@ -211,6 +214,9 @@ std::vector<const char*> CallChromeChangedVariables(const CallInProgressState& b
   add(before.reconnect_dim != after.reconnect_dim, "call_in_progress_reconnect_dim");
   add(before.show_debug_subtitle != after.show_debug_subtitle, "call_in_progress_show_debug_subtitle");
   add(before.debug_subtitle != after.debug_subtitle, "call_in_progress_debug_subtitle");
+  add(before.card_status != after.card_status, "call_in_progress_card_status");
+  add(before.card_note != after.card_note, "call_in_progress_card_note");
+  add(before.card_dim != after.card_dim, "call_in_progress_card_dim");
   // The phone page's speaking rings: only the arrays whose rows' ring changed.
   add(SpeakingChanged(before.roster, after.roster), "call_in_progress_roster");
   add(SpeakingChanged(before.spotlight_rows, after.spotlight_rows), "call_in_progress_spotlight_rows");
