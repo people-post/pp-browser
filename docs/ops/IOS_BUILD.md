@@ -268,13 +268,12 @@ PP_BROWSER_BUILD_NUMBER=1   # bump every upload
 [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) uploads a Distribution IPA to App Store Connect. It does **not** run on push/PR — verify CI stays in [`build.yml`](../../.github/workflows/build.yml) (unsigned iOS compile check). Two ways in ([RELEASE.md](RELEASE.md#dev-and-internal-builds)):
 
 ```text
-Actions → ios-testflight → Run workflow          (PP Dev, channel dev; any branch or tag)
+Actions → ios-testflight → Run workflow          (PP Dev, channel dev; main only)
   → optional version / build_number overrides
   → ios_build.sh ipa → upload-ipa → tag internal/<build number>
 
-push vX.Y.Z-rc.<n> on release/app-X.Y           (release.yml calls this workflow twice)
-  → channel store: PP,     version X.Y.Z exactly → ipa → upload-ipa → tag rc-build/<build number>
-  → channel dev:   PP Dev, version X.Y.Z exactly → ipa → upload-ipa → tag rc-build-dev/<build number>
+push vX.Y.Z-rc.<n> on release/app-X.Y           (release.yml calls this workflow once)
+  → channel store: PP, version X.Y.Z exactly → ipa → upload-ipa → tag rc-build/<build number>
 ```
 
 | Channel | App | Bundle ID | Profile secret | Build kind |
@@ -284,7 +283,7 @@ push vX.Y.Z-rc.<n> on release/app-X.Y           (release.yml calls this workflow
 
 The bundle ids differ, so the apps have separate data containers, Keychains, push topics and App Store Connect records, and install side by side ([BUILD § Backend origin](BUILD.md#backend-origin)). Both keep the `custom` backend. Both register the same URL schemes (`pp`, `pp-browser-contact-v1`), so with both installed an invite link may open in either; tell testers.
 
-Defaults: PP Dev's marketing version on a by-hand run is `PP_BROWSER_VERSION` in `CMakeLists.txt`; a candidate's is its tag's X.Y.Z. Build numbers are one counter per app: PP counts after the highest `rc-build/<n>`; PP Dev after the highest `internal/<n>` or `rc-build-dev/<n>` (both with floor 143, the last upload before builds were tagged); a `build_number` override that is already a tag is refused. The tag is made only after the upload succeeded, so `TestFlight X.Y.Z (<n>)` of an app maps to one commit. Only PP's `rc-build/<n>` is ever promoted.
+Defaults: PP Dev's marketing version on a by-hand run is `PP_BROWSER_VERSION` in `CMakeLists.txt` on `main`; a candidate's PP build uses its tag's X.Y.Z. Build numbers are one counter per app: PP counts after the highest `rc-build/<n>`; PP Dev after the highest `internal/<n>` (both with floor 143, the last upload before builds were tagged); a `build_number` override that is already a tag is refused. The tag is made only after the upload succeeded, so `TestFlight X.Y.Z (<n>)` of an app maps to one commit. Only PP's `rc-build/<n>` is ever promoted.
 
 ### Repository secrets
 

@@ -56,8 +56,8 @@ gh run watch <run id> --exit-status
 ```
 
 **What the run does.** App ([`release.yml`](../../../.github/workflows/release.yml)): `guard` checks the tag form and
-that the commit is on `release/app-1.1`; then macOS DMG, Windows installer, Android APK, and the two TestFlight uploads (PP and PP Dev,
-[`ios-testflight.yml`](../../../.github/workflows/ios-testflight.yml)), all built once with version 1.1.0; when all
+that the commit is on `release/app-1.1`; then macOS DMG, Windows installer, Android APK, and the PP TestFlight upload
+([`ios-testflight.yml`](../../../.github/workflows/ios-testflight.yml)), all built once with version 1.1.0; when all
 pass, the GitHub prerelease `pp-dude v1.1.0-rc.1`. pp-node
 ([`release-pp-node.yml`](https://github.com/people-post/pp-node/blob/main/.github/workflows/release.yml)): the image
 `ghcr.io/people-post/pp-node:10.0.0-rc.1`, the L0 smoke on it, then the prerelease with the tarball.
@@ -67,7 +67,7 @@ pass, the GitHub prerelease `pp-dude v1.1.0-rc.1`. pp-node
 | What | Command |
 |------|---------|
 | The prerelease and its files | `gh release view v1.1.0-rc.1` (DMG, EXE, APK); pp-node: `gh release view pp-node/v10.0.0-rc.1` |
-| The TestFlight build numbers | `git fetch --tags origin && git tag --points-at 'v1.1.0-rc.1^{commit}' --list 'rc-build*/*'` gives `rc-build/<n>` (PP) and `rc-build-dev/<m>` (PP Dev): TestFlight shows `1.1.0 (<n>)` in PP and `1.1.0 (<m>)` in PP Dev (several when candidates share a commit: the highest is the newest). The numbers differ: each app has its own counter |
+| The TestFlight build numbers | `git fetch --tags origin && git tag --points-at 'v1.1.0-rc.1^{commit}' --list 'rc-build/*'` gives `rc-build/<n>`: TestFlight shows `1.1.0 (<n>)` in PP (several when candidates share a commit: the highest is the newest). Staging validation uses PP Dev built by hand from `main` (`internal/<m>`, its own counter) |
 | The pp-node image | `docker buildx imagetools inspect ghcr.io/people-post/pp-node:10.0.0-rc.1` |
 | The files, locally | `gh release download v1.1.0-rc.1 --dir rc1`; the IPA is the run's artifact `pp-dude-ios-1.1.0-<n>` (14 days): `gh run download <run id>` |
 
@@ -87,7 +87,7 @@ backport, and tag `v1.1.0-rc.2`.
 - Release notes and the TestFlight "What to Test" written.
 
 Mark these items "not yet" in the issue instead of ticking them: the frozen-data tests (PHASES § P3); the app ↔ relay
-behaviour suite (INVENTORY O3); staging and the previous release line's last PP Dev build (the `rc-build-dev/<n>` of its final candidate) against the relay candidate there (PHASES § P2,
+behaviour suite (INVENTORY O3); staging and the PP Dev build from `main` (latest `internal/<n>`) against the relay candidate there (PHASES § P2,
 Environments); the lab nightly (idle until its repo variables are set, PHASES § P2, Regression suites).
 
 ## 4. Go / no-go

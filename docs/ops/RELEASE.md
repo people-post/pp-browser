@@ -43,15 +43,14 @@ Release tags are immutable: never move or re-push one; a fix is a new candidate.
 
 | Tag | Made by | On | What happens |
 |-----|---------|----|--------------|
-| `vX.Y.Z-rc.<n>` | you | `release/app-X.Y` | App release candidate: built once with version **X.Y.Z**, uploaded to TestFlight as PP and as PP Dev, GitHub prerelease |
+| `vX.Y.Z-rc.<n>` | you | `release/app-X.Y` | App release candidate: built once with version **X.Y.Z**, uploaded to TestFlight as PP, GitHub prerelease |
 | `vX.Y.Z` | you | the commit of a `vX.Y.Z-rc.<n>` | App release: **no build**; the GitHub release gets that candidate's files |
-| `internal/<build number>` | `ios-testflight.yml` | the built commit | A PP Dev build uploaded to TestFlight by hand (internal testers only, never promoted) |
+| `internal/<build number>` | `ios-testflight.yml` | the built commit | A PP Dev build uploaded to TestFlight by hand from `main` (internal testers only, never promoted) |
 | `rc-build/<build number>` | `ios-testflight.yml` | the candidate's commit | The PP (`org.ppdude.app`) TestFlight build number a release candidate was uploaded with; the only iOS build that is promoted |
-| `rc-build-dev/<build number>` | `ios-testflight.yml` | the candidate's commit | The PP Dev (`org.ppdude.app.dev`) build number of the same candidate |
 
-Workflows create their tags only after the build (and the upload, or the image smoke) succeeded, and never move one: creating a tag that exists fails the job. So `TestFlight 1.1.0 (152)` is `git show rc-build/152` in PP, or `git show internal/152` / `git show rc-build-dev/152` in PP Dev.
+Workflows create their tags only after the build (and the upload, or the image smoke) succeeded, and never move one: creating a tag that exists fails the job. So `TestFlight 1.1.0 (152)` is `git show rc-build/152` in PP, or `git show internal/152` in PP Dev.
 
-Numbers: `-rc.<n>` counts from 1 within a version. The two iOS apps count separately: PP's next is after the highest `rc-build/<n>`; PP Dev's after the highest `internal/<n>` or `rc-build-dev/<n>` (both after 143, the last upload before builds were tagged). The older `v1.0.0-rcN` / `pp-node/v9.0.0` forms are no longer accepted.
+Numbers: `-rc.<n>` counts from 1 within a version. The two iOS apps count separately: PP's next is after the highest `rc-build/<n>`; PP Dev's after the highest `internal/<n>` (both after 143, the last upload before builds were tagged). The older `v1.0.0-rcN` / `pp-node/v9.0.0` forms are no longer accepted.
 
 ## Maintainer flow
 
@@ -67,8 +66,8 @@ git tag -a v1.1.0-rc.1 -m "pp-dude 1.1.0 rc.1"
 git push origin v1.1.0-rc.1
 ```
 
-4. [`release.yml`](../../.github/workflows/release.yml) builds it once, with version 1.1.0 (not `1.1.0-rc.1`: only the build number differs between candidates): macOS, Windows and Android, and the two TestFlight uploads through [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml): PP (tagging `rc-build/<n>`) and PP Dev (tagging `rc-build-dev/<n>`). When all of them pass, it publishes the GitHub prerelease `pp-dude v1.1.0-rc.1`.
-5. Test the candidate: day to day in PP Dev (staging backend), the final round on production in PP. A fix lands on main, is backported to `release/app-1.1`, and gets the next candidate (`v1.1.0-rc.2`).
+4. [`release.yml`](../../.github/workflows/release.yml) builds it once, with version 1.1.0 (not `1.1.0-rc.1`: only the build number differs between candidates): macOS, Windows and Android, and the PP TestFlight upload through [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) (tagging `rc-build/<n>`). When all of them pass, it publishes the GitHub prerelease `pp-dude v1.1.0-rc.1`.
+5. Test the candidate: day to day in PP Dev against staging, built by hand from `main` (**ios-testflight**) against the staging relay running the candidate; the final round on production in PP's rc build. A fix lands on main, is backported to `release/app-1.1`, and gets the next candidate (`v1.1.0-rc.2`).
 6. Release the candidate that passed by tagging **its commit**: `git tag -a v1.1.0 <commit of v1.1.0-rc.N> -m "pp-dude 1.1.0" && git push origin v1.1.0`. Nothing is rebuilt: the `promote` job publishes the GitHub release `pp-dude v1.1.0` with that candidate's files (same bytes, their SHA-256 listed) and names its PP TestFlight build. It is marked latest only when it is the newest `vX.Y.Z`.
 
 A hotfix is the same from the affected release branch: `v1.1.1-rc.1`, then `v1.1.1` on its commit. The guard refuses `vX.Y.Z-rc.<n>` once `vX.Y.Z` exists.
@@ -77,7 +76,7 @@ The app's version comes from the tag (`-DPP_BROWSER_VERSION` / `PP_BROWSER_RELEA
 
 ### Dev and internal builds
 
-- **iOS dev build (PP Dev):** Actions → **ios-testflight** → Run workflow on any branch or tag. It uploads PP Dev to TestFlight for internal testers and tags the commit `internal/<build number>`. Never promoted: only candidates are ([RC008](../../projects/release-compatibility/DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-candidates-are-promoted)). Runs one at a time (a newer waiting run cancels an older waiting one, a candidate's upload included: re-run it).
+- **iOS dev build (PP Dev):** Actions → **ios-testflight** → Run workflow on `main` (the dev channel refuses any other ref). It uploads PP Dev to TestFlight for internal testers and tags the commit `internal/<build number>`; the marketing version is `PP_BROWSER_VERSION` on `main`. Never promoted: only candidates are ([RC008](../../projects/release-compatibility/DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-candidates-are-promoted)). Runs one at a time (a newer waiting run cancels an older waiting one, a candidate's upload included: re-run it).
 - **Android and desktop test builds:** there is no by-hand workflow yet. [build.yml](../../.github/workflows/build.yml) keeps a Linux tarball of each main push and a debug APK of each nightly build of main as Actions artifacts (CI builds, not tagged).
 
 ### App workflow (`v*`)
@@ -88,7 +87,7 @@ The app's version comes from the tag (`-DPP_BROWSER_VERSION` / `PP_BROWSER_RELEA
 - macOS (our self-hosted Mac, repo variable `CI_MAC_RELEASE_LABELS`; hosted `macos-15` when unset; built for macOS 14+ — `PP_BROWSER_MACOS_DEPLOYMENT_TARGET`): `PP.app`, optional sign/notarize, `.dmg`
 - Windows (`windows-2022`): NSIS `.exe`
 - Android (`ubuntu-24.04`): release APK
-- iOS: [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) as a called workflow (same Mac runners): two IPAs uploaded to TestFlight (PP and PP Dev)
+- iOS: [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) as a called workflow (same Mac runners): one IPA uploaded to TestFlight (PP)
 - `release`: the GitHub prerelease, once all of the above passed
 
 Uses `-DPP_BROWSER_PACKAGED_BUILD=ON`. For a release (`vX.Y.Z`) only `guard` and `promote` run.
@@ -148,7 +147,7 @@ cpack --config build/CPackConfig.cmake
 - [ ] Fixes on **`main`** first, backported to **`release/app-X.Y`**
 - [ ] The commit is on `release/app-X.Y` (the guard refuses it otherwise)
 - [ ] `release/app-X.Y` CI green
-- [ ] iOS signing / App Store Connect secrets configured (the candidate fails without its TestFlight uploads; PP and PP Dev each have a provisioning profile secret); macOS signing secrets (optional)
+- [ ] iOS signing / App Store Connect secrets configured (the candidate fails without its TestFlight upload; PP and PP Dev each have their own provisioning profile secret); macOS signing secrets (optional)
 
 ### App release (`vX.Y.Z`)
 

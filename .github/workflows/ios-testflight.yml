@@ -8,10 +8,10 @@ name: ios-testflight
 #   (workflow_call) for a release candidate tag vX.Y.Z-rc.<n> on release/app-X.Y: built with its final version X.Y.Z.
 #   After the upload succeeds the commit is tagged rc-build/<build number>.
 # - channel "dev": PP Dev (org.ppdude.app.dev), a tester build (PP_TESTER_BUILD=ON, RC022): staging and dev only, no
-#   prod; TestFlight only, never promoted. By hand (Actions → ios-testflight → Run workflow, any branch or tag): tagged
-#   internal/<build number>. From release.yml for the same candidate: tagged rc-build-dev/<build number>.
+#   prod; TestFlight only, never promoted. Only by hand (Actions → ios-testflight → Run workflow on main): tagged
+#   internal/<build number>.
 #
-# Build numbers: store counts after the highest rc-build/<n> tag; dev after the highest internal/<n> or rc-build-dev/<n>
+# Build numbers: store counts after the highest rc-build/<n> tag; dev after the highest internal/<n> tag
 # (both after 143, the last number uploaded before builds were tagged: run 43 + 100). Requires iOS signing + ASC
 # secrets (docs/ops/IOS_BUILD.md § GitHub Actions / TestFlight).
 
@@ -23,7 +23,7 @@ on:
         required: false
         default: ''
       build_number:
-        description: 'CFBundleVersion (empty → next after the highest internal/<n> or rc-build/<n> tag; must not be taken)'
+        description: 'CFBundleVersion (empty → next after the highest internal/<n> tag; must not be taken)'
         required: false
         default: ''
   workflow_call:
@@ -206,6 +206,10 @@ jobs:
           set -euo pipefail
           # The last build number CI uploaded before every upload was tagged (run 43 + 100, 2026-11-19).
           build_floor=143
+          if [[ "$PP_CHANNEL" == dev && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::the dev app is built from main only (this run is on ${GITHUB_REF})"
+            exit 1
+          fi
           if [[ "$PP_CHANNEL" == store && -z "${CANDIDATE_TAG}" ]]; then
             echo "::error::the store app is built only for a release candidate tag"
             exit 1
@@ -219,7 +223,6 @@ jobs:
             marketing="${BASH_REMATCH[1]}"
             release_version="${marketing}"
             tag_prefix="rc-build"
-            if [[ "$PP_CHANNEL" == dev ]]; then tag_prefix="rc-build-dev"; fi
           else
             marketing="${INPUT_VERSION}"
             if [[ -z "$marketing" ]]; then
@@ -235,7 +238,7 @@ jobs:
           fi
           # Every upload's build number is a tag, so the channel's counter is the highest one among its tags.
           counted=('refs/tags/rc-build/*')
-          if [[ "$PP_CHANNEL" == dev ]]; then counted=('refs/tags/internal/*' 'refs/tags/rc-build-dev/*'); fi
+          if [[ "$PP_CHANNEL" == dev ]]; then counted=('refs/tags/internal/*'); fi
           highest="$build_floor"
           taken=" "
           while read -r _ ref; do

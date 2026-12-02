@@ -552,7 +552,7 @@ builds keep prod and staging): a tester build compiles no prod. The rules now in
 (accepted 2026-11-23, not built): the guard reads the profile's network (a tester build never opens `main`), not its
 backend key.
 **Decision:** A *store build* is a release, a release candidate (`vX.Y.Z-rc.N`, built once and promoted: it is the
-store binary) and anything shipped to users; a *tester build* is a PP Dev TestFlight upload (`internal/<n>`, `rc-build-dev/<n>`), a tester APK or a
+store binary) and anything shipped to users; a *tester build* is a PP Dev TestFlight upload (`internal/<n>`), a tester APK or a
 desktop tester package. On iOS PP Dev has its own bundle id (`org.ppdude.app.dev`) and data container, so it never sees
 the store build's data (Android: one package id, shared data). A tester build never opens or modifies a production
 profile:
@@ -577,7 +577,7 @@ profile:
    `internal/<n>` tag; else its version); a store build shows no such line. App Store Connect lets anyone submit any
    TestFlight build, so an `internal/<n>` build could be promoted by mistake; the line lets whoever checks a build see
    it. The guard itself is the P2 promotion workflow's ([PHASES](PHASES.md)): it refuses a build number with no
-   `rc-build/<n>` tag (PP's; PP Dev's `rc-build-dev/<n>` is not one) — a tester build is never promoted, and with no prod compiled in it would reach no relay.
+   `rc-build/<n>` tag (PP's; PP Dev builds carry only `internal/<n>`) — a tester build is never promoted, and with no prod compiled in it would reach no relay.
 **Rationale:**
 - Hard over soft: no path from a tester build to prod data, instead of a warning that can be clicked through. A tester
   who opened prod data in a pre-release build could migrate the store user's `profile.db` or `identity.enc` to a
