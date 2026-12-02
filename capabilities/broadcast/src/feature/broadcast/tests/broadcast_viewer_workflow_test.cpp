@@ -395,6 +395,23 @@ TEST_F(BroadcastViewerWorkflowTest, RelayLossReadmitsAndGivesUpAfterConsecutiveF
   EXPECT_NE(status.error.find("no relay admitted"), std::string::npos) << status.error;
 }
 
+// Live-sessions S2 (LS004): broadcast's loss budget, as the traces depend on it. 3 losses in a row without listening
+// again fail the watch (kMaxConsecutiveLosses; the re-admission waits 500 ms × n, kRecoveryBackoff). As built, a loss
+// counts only while listening and listening again sets the count back to 0, while a re-admission that finds no relay
+// fails at once (above): so a watch whose session drops right after each re-admission keeps going.
+TEST_F(BroadcastViewerWorkflowTest, TheLossBudgetIsPinned) {
+  EXPECT_EQ(BroadcastViewerWorkflow::kMaxConsecutiveLosses, 3);
+  ASSERT_TRUE(workflow_->Watch(Target({"h1"})));
+  Drain();
+  ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Listening);
+  for (int loss = 1; loss <= BroadcastViewerWorkflow::kMaxConsecutiveLosses + 1; ++loss) {
+    relay_.Lose();
+    Drain();
+    EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Listening) << "loss " << loss;
+    EXPECT_EQ(workflow_->CurrentStatus().recoveries, loss);
+  }
+}
+
 // A call attaching takes the single relay client session: the viewer stops with a clear reason
 // instead of listening to silence.
 TEST_F(BroadcastViewerWorkflowTest, ACallTakingTheRelayStopsTheViewerClearly) {

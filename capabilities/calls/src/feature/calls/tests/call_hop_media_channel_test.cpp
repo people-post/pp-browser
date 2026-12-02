@@ -14,7 +14,9 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <string>
 #include <thread>
+#include <vector>
 
 namespace pbr {
 namespace {
@@ -127,6 +129,40 @@ TEST_F(CallHopMediaChannelTest, NoKeyNothingIsSent) {
   ASSERT_EQ(relay.sent.size(), 1u);
   EXPECT_TRUE(mesh::OpenMediaFrame(ByteVector(32, 0x11), CallMediaSfuContext("call:hop"), 1, relay.sent[0]))
       << "sealed once the key is there";
+  relay_->Set(nullptr);
+}
+
+// The hop path's own send, byte for byte (live-sessions S2, LS004): for these fixed inputs it puts out exactly the
+// sealed hop frame live pins in call_media_frame_crypto_test (ASealedHopFrameIsPinned), so a move of the path that
+// changes the frame's header, its stream, its context or its seal fails here.
+TEST_F(CallHopMediaChannelTest, ItsSealedFrameIsTheOnePinned) {
+  SentFramesRelay relay;
+  relay_->Set(&relay);
+  auto channel = std::make_shared<CallHopMediaChannel>("call:pin", std::make_shared<CallEngine>("call:pin", engine_),
+                                                       relay_, MonotonicNowClock::Process());
+  channel->SetLocalStreamId(2267157479u); // PublisherStreamIdForIdentity("alice")
+  auto keys = std::make_shared<SfuKeyRing>();
+  keys->Install(3, ByteVector(32, 0x42), util::MonotonicNowMs()); // a key taken from a peer: it seals at once
+  channel->MakeLive(keys);
+  MediaEngine::MediaPacket pkt;
+  pkt.channel_id = mesh::kMediaChannelAudio;
+  pkt.seq = 9;
+  pkt.mark = 0;
+  pkt.instance = 0x0123456789ABCDEFull;
+  pkt.capture_ts = 180;
+  pkt.payload = {0xF8, 0x01, 0x02, 0x03};
+  channel->MakeSendFn()(pkt);
+  ASSERT_EQ(relay.sent.size(), 1u);
+  const std::vector<uint8_t> wire = mesh::EncodeMediaDataFrame(relay.sent[0]);
+  std::string hex;
+  for (const uint8_t b : wire) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    hex.push_back(kDigits[b >> 4]);
+    hex.push_back(kDigits[b & 0x0F]);
+  }
+  EXPECT_EQ(hex,
+            "4000872213e700000009000000b40123456789abcdef00"
+            "a6284bafef0db7617fb2ceb00a1e0dd25ec5b19b");
   relay_->Set(nullptr);
 }
 
