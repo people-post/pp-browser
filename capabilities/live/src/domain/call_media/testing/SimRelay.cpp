@@ -231,7 +231,8 @@ void SimRelayClient::WatchPathTo(const SimRelay& relay) {
     net_.Unwatch(path_watch_);
   }
   path_watch_ = net_.Watch(name_, relay.Endpoint(), [this](SimPathKind kind, SimPathChange change) {
-    if (kind != SimPathKind::Direct || change == SimPathChange::Up || !attached_) {
+    if (kind != SimPathKind::Direct || change == SimPathChange::Up || change == SimPathChange::Associated ||
+        !attached_) {
       return;
     }
     if (SimRelay* relay = relays_.Find(hop_)) {

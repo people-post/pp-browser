@@ -18,6 +18,8 @@ const char* SimPathChangeName(SimPathChange change) {
       return "up";
     case SimPathChange::Moved:
       return "moved";
+    case SimPathChange::Associated:
+      return "associated";
   }
   return "?";
 }
@@ -152,8 +154,14 @@ bool SimNet::Associated(const std::string& a, const std::string& b, SimPathKind 
 }
 
 void SimNet::SetAssociated(const std::string& a, const std::string& b, SimPathKind kind, bool associated) {
-  if (Path* path = Find(a, b, kind)) {
-    path->associated = associated && path->up;
+  Path* path = Find(a, b, kind);
+  if (!path) {
+    return;
+  }
+  const bool was = path->associated;
+  path->associated = associated && path->up;
+  if (path->associated && !was) {
+    Notify(a, b, kind, SimPathChange::Associated);
   }
 }
 

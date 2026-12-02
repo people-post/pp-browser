@@ -30,8 +30,11 @@ struct SimLinkSpec {
  */
 enum class SimNat : uint8_t { Open, PunchNeeded, CircuitOnly };
 
-/** What happened to a path: it went down, came back, or one of its ends changed address (roaming). */
-enum class SimPathChange : uint8_t { Down, Up, Moved };
+/**
+ * What happened to a path: it went down, came back, one of its ends changed address (roaming), or a reach landed on it
+ * (the mesh's link over it is Connected: `Associated`).
+ */
+enum class SimPathChange : uint8_t { Down, Up, Moved, Associated };
 const char* SimPathChangeName(SimPathChange change);
 
 /** Why a datagram did not arrive. */
