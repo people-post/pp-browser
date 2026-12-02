@@ -1514,6 +1514,7 @@ void CallController::RenderRing(const CallScreen& screen, const int64_t now_ms) 
   ring_.awaiting_invite = false; // the placeholder page, if it was up, is overwritten in place
   ring_.conflict = screen.conflict;
   ring_.call_id = screen.ring_call_id;
+  ring_.thread_id = screen.thread_id.c_str();
   ring_.caller_label = caller_label;
   ring_.video_allowed = screen.ring_video;
   // M6: headline just says what kind of call this is; the voice-answer button covers the choice. Over a call it
@@ -1804,16 +1805,34 @@ bool CallController::VideoCallAvailable() {
 
 void CallController::AcceptIncoming() {
   EndDemoScene();
-  (void)presenter_.Accept(false);
+  const std::string thread_id = ring_.thread_id.c_str(); // read first: answering clears the ring
+  OpenChatOfAnswered(presenter_.Accept(false), thread_id);
 }
 
 void CallController::AcceptIncomingVoiceOnly() {
   EndDemoScene();
-  (void)presenter_.Accept(true);
+  const std::string thread_id = ring_.thread_id.c_str();
+  OpenChatOfAnswered(presenter_.Accept(true), thread_id);
 }
 
 void CallController::AcceptIncomingWithCharge() {
-  (void)presenter_.AcceptWithCharge();
+  const std::string thread_id = ring_.thread_id.c_str();
+  OpenChatOfAnswered(presenter_.AcceptWithCharge(), thread_id);
+}
+
+void CallController::OpenChatOfAnswered(const std::string& answered_call_id, const std::string& thread_id) {
+  // The desktop's call lives in the chat it belongs to (DEV/PLAN-desktop-call-ui.md B): a call answered opens it, over
+  // nothing left open (another chat's picture-send layer must not end up sending into this one). The phone's call page
+  // is full screen and stays as it is. Nothing answered, or no chat for this call (a guest in a group this device has no
+  // chat for): nothing moves.
+  const bool phone = shell_call_chrome_.phone_layout && shell_call_chrome_.phone_layout();
+  if (answered_call_id.empty() || thread_id.empty() || phone || !open_thread_) {
+    return;
+  }
+  if (shell_call_chrome_.close_all_layers) {
+    shell_call_chrome_.close_all_layers();
+  }
+  open_thread_(thread_id);
 }
 
 void CallController::DeclineIncoming() {

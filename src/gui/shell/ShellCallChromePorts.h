@@ -27,6 +27,8 @@ struct ShellCallChromePorts {
   std::function<bool()> phone_layout;
   /** Window height in dp less the status bar and the bottom inset: the height of the call page's content. 0: unknown. */
   std::function<int()> call_page_height_dp;
+  /** Closes every open overlay layer (ShellHost::CloseAllLayers): what a call answered on the desktop does before it opens the call's chat. */
+  std::function<void()> close_all_layers;
 };
 
 class ShellHost;

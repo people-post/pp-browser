@@ -28,6 +28,10 @@ struct CallControllerTestAccess {
                                 const int64_t now_ms) {
     c.NoteActiveSpeaker(engine, self_level, now_ms);
   }
+  static CallRingState& Ring(CallController& c) { return c.ring_; }
+  static void OpenChatOfAnswered(CallController& c, const std::string& answered, const std::string& thread_id) {
+    c.OpenChatOfAnswered(answered, thread_id);
+  }
   static void EndCall(CallController& c) {
     c.in_call_ = {};
     c.ring_ = {};

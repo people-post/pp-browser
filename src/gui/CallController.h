@@ -160,6 +160,8 @@ private:
   void StepWakePlaceholder();
   void RenderAwaitingRing();
   void EmitWakeRingMetric(const CallPresenter::WakeStep& view);
+  /** Desktop: after a successful answer, close the open layers and open the call's chat (no-op: phone, nothing answered, no chat). */
+  void OpenChatOfAnswered(const std::string& answered_call_id, const std::string& thread_id);
   /** The ring's answer buttons: video / voice, free / take-all (P001), the conflict's End & accept (V064). */
   void FillRingAnswerLabels(const CallScreen& screen);
   void FillRingPricing(const CallScreen& screen);

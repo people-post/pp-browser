@@ -11,6 +11,7 @@ ShellCallChromePorts MakeShellCallChromePorts(ShellHost& shell) {
   };
   ports.phone_layout = [&shell]() { return shell.State().layout_mode == LayoutMode::Compact; };
   ports.call_page_height_dp = [&shell]() { return shell.CallPageHeightDp(); };
+  ports.close_all_layers = [&shell]() { shell.CloseAllLayers(); };
   return ports;
 }
 
