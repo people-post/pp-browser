@@ -778,6 +778,5 @@ TEST_F(CallRingCardTest, ATapOnTheCardDoesNotShrinkAnOpenCallBar) {
   EXPECT_EQ(minimizes_, 0) << "the tap was on the ring's card, not outside the call bar";
 }
 
-
 } // namespace
 } // namespace pbr
