@@ -99,6 +99,8 @@ GROUPS: dict[str, list[str]] = {
     "node": ["domain/node"],
     # The message relay, an add-on only pp-node-plus links (node-relay NR001).
     "relay": ["domain/relay"],
+    # The mailbox, a service the relay role serves (pp-node node-services SV007).
+    "mailbox": ["domain/mailbox"],
     # pp-node's ledger role, a node service only pp-node links (CR027).
     "ledger": ["domain/ledger"],
     # pp-node, the headless app (CR017): an app, so it reads the product's base; it picks people, net and node, and
@@ -128,10 +130,11 @@ ALLOWED: dict[str, set[str]] = {
     "broadcast": {"base", "people", "net", "content", "delivery", "media", "live"},
     "node": {"base", "people", "net"},
     "relay": {"base", "people", "net"},
+    "mailbox": {"base", "people", "net", "relay"},
     "ledger": {"base"},
     "product": {"base"},
     # pp-node-plus is built from the same sources; the default pp-node links no add-on (apps/node/).
-    "node_app": {"base", "product", "people", "net", "node", "relay", "ledger"},
+    "node_app": {"base", "product", "people", "net", "node", "relay", "mailbox", "ledger"},
     "app": set(GROUPS),
 }
 
