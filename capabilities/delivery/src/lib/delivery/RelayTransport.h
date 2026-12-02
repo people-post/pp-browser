@@ -16,6 +16,8 @@ inline constexpr std::string_view kPollInbox = "poll_inbox";
 inline constexpr std::string_view kAckInbox = "ack_inbox";
 inline constexpr std::string_view kClearInbox = "clear_inbox";
 inline constexpr std::string_view kStreamHistory = "stream_history";
+/** Unsigned: the relay's id and certificate (`GET /v1/relay-identity` over HTTPS). */
+inline constexpr std::string_view kRelayIdentity = "relay_identity";
 } // namespace relay_op
 
 /**

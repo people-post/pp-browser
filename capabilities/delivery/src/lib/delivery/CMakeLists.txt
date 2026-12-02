@@ -18,6 +18,7 @@ pp_browser_add_lib_library(pp_lib_delivery
     E2ePublicSessionLogic.cpp
     E2eRelayPayloadCodec.cpp
     EnvelopeSigner.cpp
+    AmpRelayIdentity.cpp
     HttpRelayTransport.cpp
     RelayMailboxClient.cpp
     InboundCopy.cpp
