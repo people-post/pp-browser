@@ -5,14 +5,18 @@
 #
 # S3 so far: the session (LiveSession: the engine's start and stop, its one key ring, the participants' liveness) and
 # its handle on the media engine (LiveEngineHandle, calls' CallEngine made neutral), over media's session port
-# (IMediaSessionEngine), never the GUI-only engine.
+# (IMediaSessionEngine), never the GUI-only engine; a relay seat's data plane (LiveFrameChannel, calls'
+# CallHopMediaChannel made neutral) on published views (LiveLegView) and closable send ports (LiveSendPort).
 pp_browser_add_feature_library(pp_feature_live
   SOURCES
     LiveEngineHandle.cpp
+    LiveFrameChannel.cpp
+    LiveSendPort.cpp
     LiveSession.cpp
   PUBLIC_LIBS
     pp_live_common
     pp_lib_live
+    pp_domain_call_media
     pp_media_common)
 
 if(PP_BROWSER_BUILD_TESTS)

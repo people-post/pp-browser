@@ -98,6 +98,16 @@ the product's windows (`LiveLivenessWindows`; calls' `CallLivenessWindows`). The
 a call; its group path (`CallHopPath`) takes the session's ring and clocks. The headless `live_session_test` runs it on
 a fake engine port.
 
+A relay seat's data plane is `LiveFrameChannel` (calls' `CallHopMediaChannel`, which calls keep as an alias until S5):
+it seals the engine's packets with the session's ring under the product's frame context (calls pass
+`CallMediaSfuContext(call id)`, so the bytes are as they were) and opens the seat's frames for the engine. Its data
+threads read only what the owner publishes whole, a `LiveLegView` (the ring once a seat is live, the wanted streams,
+the local stream, the frame context, the send port), once per frame (DESIGN § Threads rule 2); they reach the
+transport through a `LiveSendPort`, which the owner closes before the transport goes — a frame on its way is waited
+out, and a closed port takes nothing (rule 4); no key, no frame (rule 5). What they learn — each publisher's last
+fresh frame, the frames no key opened — is counted in the channel for the owner. Its tests (`live_frame_channel_test`,
+headless) carry the hop's sealed-frame pin and a race of both data threads against the owner's changes.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

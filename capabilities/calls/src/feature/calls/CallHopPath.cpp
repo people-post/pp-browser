@@ -58,7 +58,8 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       clock_(clock),
       liveness_(session.Liveness()) {
   redirectLogger("CallHopPath");
-  channel_ = std::make_shared<CallHopMediaChannel>(call_id_, engine_, hops.RelaySend(), clock_);
+  channel_ =
+      std::make_shared<CallHopMediaChannel>(call_id_, CallMediaSfuContext(call_id_), engine_, hops.RelayPort(), clock_);
 }
 
 void CallHopPath::SetHostPorts(HostPorts ports) {
@@ -72,7 +73,8 @@ CallHopPath::~CallHopPath() {
 }
 
 void CallHopPath::OnRelayDepsChanged() {
-  UnwatchRelayLoss(); // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
+  channel_->SetSendPort(hops_.RelayPort()); // the old client's port closed with the swap: frames go to the new one
+  UnwatchRelayLoss();                       // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
   WatchRelayLoss();
   // The deps changed under a live hop call (a mesh stop and start): the old client's session went while we were not
   // watching, so its loss never reached us. A client with no session now is a lost session: reattach as for one (the

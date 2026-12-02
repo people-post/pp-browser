@@ -73,7 +73,13 @@ miss what matters); keep them at the level of events up and frames delivered, no
       (`LiveLivenessWindows`; the mechanism in `lib/live/ParticipantLiveness`). `CallMedia` holds it; the hop path
       takes its ring and clocks. Participants by role as a table, and the topology / leg slots, come with their first
       reader (S4–S5: calls' roster still says who is in the call).
-- [ ] `LiveFrameChannel` (from `CallHopMediaChannel`) on published views and closable send ports (DESIGN § Threads).
+- [x] `LiveFrameChannel` (from `CallHopMediaChannel`) on published views and closable send ports (DESIGN § Threads).
+      The owner publishes a `LiveLegView` whole (the ring once live, the wanted streams, the local stream, the
+      product's frame context, the send port); the frame sink and the send function load it once per frame. A
+      `LiveSendPort` per relay client (`CallHopService` opens it; closes it before the deps change, waiting out a send
+      in flight — #890's `CallHopRelaySend`, gone); the hop path takes the new port in `OnRelayDepsChanged`. Calls keep
+      `using CallHopMediaChannel = LiveFrameChannel` until S5; `call_hop_media_channel_test` is live's
+      `live_frame_channel_test` (headless, a fake engine port), the sealed-frame pin unchanged.
 - [ ] `LiveRelaySeat` (attach, reattach, subscriptions, publisher announce mechanism, loss watch from `CallHopPath`) and
       `LivePairLeg` (`CallMediaConnectCoordinator`, `CallConnectDiag`, the pair parts of `CallDirectPath`).
 - [ ] `LiveDevice`: the doorway (`CallMediaDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
