@@ -7,6 +7,7 @@ pp_browser_add_domain_library(pp_domain_delivery
   SOURCES
     AmpDirectChatTransport.cpp
     AmpRelayTransport.cpp
+    AmpRelayWatch.cpp
     AmpAccountCardTransport.cpp
     AccountCardService.cpp
     DeliveryOutbox.cpp

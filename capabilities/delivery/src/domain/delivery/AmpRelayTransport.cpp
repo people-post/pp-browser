@@ -28,8 +28,13 @@ std::chrono::milliseconds Remaining(const Clock::time_point deadline) {
                          : std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
 }
 
-/** Each hint ending in `/p2p/<peer_id>`: one without a `/p2p/` part gets it, one naming another PeerId is dropped. */
-std::vector<std::string> HintsFor(const std::string& peer_id, std::vector<std::string> hints) {
+Error NoAnswer(const Err::Network code, const std::string& why) {
+  return AppError::Network(code, "Relay over Amp: " + why);
+}
+
+} // namespace
+
+std::vector<std::string> RelayDialHints(const std::string& peer_id, std::vector<std::string> hints) {
   std::vector<std::string> out;
   for (std::string& hint : hints) {
     const size_t at = hint.rfind(kP2pPart);
@@ -41,12 +46,6 @@ std::vector<std::string> HintsFor(const std::string& peer_id, std::vector<std::s
   }
   return out;
 }
-
-Error NoAnswer(const Err::Network code, const std::string& why) {
-  return AppError::Network(code, "Relay over Amp: " + why);
-}
-
-} // namespace
 
 Roe<RelayAnswer> ReadRelayAmpAnswer(const std::string& frame) {
   auto root = TryParseObject(frame);
@@ -71,7 +70,7 @@ AmpRelayTransport::AmpRelayTransport(mesh::IChatPeerLinks& links, std::string re
                                      std::vector<std::string> hints, IoPump io_pump, IoPost post_io, IoAfter post_after)
     : links_(links),
       relay_peer_id_(std::move(relay_peer_id)),
-      hints_(HintsFor(relay_peer_id_, std::move(hints))),
+      hints_(RelayDialHints(relay_peer_id_, std::move(hints))),
       io_pump_(std::move(io_pump)),
       post_io_(std::move(post_io)),
       post_after_(std::move(post_after)) {}

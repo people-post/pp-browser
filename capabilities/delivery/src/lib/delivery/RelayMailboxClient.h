@@ -61,6 +61,11 @@ public:
   Roe<RelayDeleteResult> ClearInbox(const std::string& requester_account_id,
                                     const std::string& before_created_at) override;
   Roe<ChatHistoryResponse> FetchChatHistory(const ChatHistoryRequest& request) override;
+  /**
+   * A signed `poll_inbox` body for `requester_account_id` from `cursor`: what PollInbox sends, and a held `watch`'s
+   * body over Amp (pp-specs contracts/relay/AMP.md § watch). Signed now: a watch opened again signs again.
+   */
+  Roe<Object> SignedPollInboxBody(const std::string& requester_account_id, const std::string& cursor) const;
 
 private:
   /** Why the relay refused a send, by its `code`; what to change before sending it again, if anything. */

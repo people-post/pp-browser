@@ -20,6 +20,9 @@ inline constexpr const char kRpcRelayProtocolId[] = "/pp/rpc/relay/1.0.0";
 /** One relay message at most (AMP.md § Limits: Amp's control-class channel limit). */
 inline constexpr size_t kMaxRelayAmpMessageBytes = 256 * 1024;
 
+/** `hints` as a relay is dialled: each ending in `/p2p/<peer_id>` (one without a `/p2p/` part gets it); others dropped. */
+std::vector<std::string> RelayDialHints(const std::string& peer_id, std::vector<std::string> hints);
+
 /**
  * A relay's answer frame (`{status, code?, body}`, AMP.md § Frames) as the transport hands it up: its status, and its
  * body with the refusal's `code` in it, as over HTTPS. Not a frame of that shape (a `{op}` frame, no status): refused.
