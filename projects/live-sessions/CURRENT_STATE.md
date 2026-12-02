@@ -1,8 +1,9 @@
 # Live sessions — current state
 
 **Updated:** 2026-12-02  
-**Phase:** S2 — the simulator and the pins (LS004). S0 (#890) and S1 (#903, LS001–LS006 accepted 2026-12-01) are
-done; the clocks are injected (#904). No path code has moved yet.
+**Phase:** S3 — legs and the data plane in live (`refactor/live-s3`, one PR for all of S3). S0 (#890), S1 (#903,
+LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done. S3 so far: `feature/live` is in the gates
+(no runner) with the simulator in `feature/live/testing/`.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
 2026-12-01).
@@ -14,8 +15,8 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
 2. **S2, the pins.** Done: clocks (#904), `pp_live_testing`, 25 golden traces — 9 of the 1:1 path
    (`call_live_traces_pair_test`), 14 of the group path (`call_live_traces_hop_test`), 2 of broadcast
    (`broadcast_live_traces_test`); where they live and how to regenerate them: [DESIGN § The fake-network
-   simulator](DESIGN.md#the-fake-network-simulator-s2). Left: the byte pins (path signals' JSON, sealed frames, the
-   control codec, the timing constants), and the scenarios PHASES S2 lists as not traced yet.
+   simulator](DESIGN.md#the-fake-network-simulator-s2). The byte pins (#906: path signals' JSON, sealed frames, the
+   control codec, the timing constants). Left: the scenarios PHASES S2 lists as not traced yet.
 3. **What the traces show of today's paths** (pinned as they are; each a question before S4 moves the logic). Three
    fixed on 2026-12-02 (Hongwei agreed), each with its golden diff explained in its commit:
    - ~~After a mesh stop and start under a hop call the hop path never reattached~~ — fixed (`5f504d6bb`):
@@ -42,7 +43,7 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    (it used to be every 500 ms forever, and an outage of every hop ended the show at once); the viewer recovers the
    same way and stops after 30 s without media ("stream interrupted"). Both broadcast traces changed with it;
    `BroadcastRecoveryTest` pins the rule on the simulator.
-5. **Next:** the byte pins (#906); then S3.
+5. **Next:** S3 on `refactor/live-s3` ([PHASES § S3](PHASES.md#s3--legs-and-the-data-plane-in-live)): `feature/live` in the gates (done), the neutral engine port and `LiveEngineHandle`, then `LiveSession`, `LiveFrameChannel`, `LiveRelaySeat` and `LivePairLeg`, `LiveDevice` — every step with S2's traces and pins unchanged.
 
 ## Waiting on
 

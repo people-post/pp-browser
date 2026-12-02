@@ -3,12 +3,15 @@
 #
 # Each component tree on an owner thread has one runner, its root: the only type in the tree that
 # posts, schedules or waits. Every other type in the tree is a passive component: it reports
-# through its OwnerOutbox and gets timers from it. Tests are exempt.
+# through its OwnerOutbox and gets timers from it. Tests and their test libraries (tests/, testing/)
+# are exempt.
 #
 #   feature/calls      runner: CallStack (with its loop: CallsLoop / CallsExecutor / CallsThread);
 #                      the UI edge (CallUiBackend, and CallPresenter on the UI thread above it) may
 #                      post to UI.
 #   feature/broadcast  runner: BroadcastHub.
+#   feature/live       no runner (live-sessions LS006): every part is passive; the products' runners host the
+#                      sessions they create.
 #
 # EXCEPTIONS lists known, documented sites with a count: a new site fails, and so does a removed one
 # (drop it from the list).
@@ -27,6 +30,7 @@ root = Path(sys.argv[1])
 TREES = {
     "feature/calls": ({"CallsThread", "CallsExecutor", "CallsLoop", "CallStack"}, {"CallUiBackend", "CallPresenter"}),
     "feature/broadcast": ({"BroadcastHub"}, set()),
+    "feature/live": (set(), set()),
 }
 
 # Owner-thread machinery, and scheduling / waiting on any thread.
@@ -55,7 +59,8 @@ for tree, (runner, ui_edge) in TREES.items():
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*")):
-            if path.suffix not in (".h", ".cpp") or "tests" in path.relative_to(base).parts:
+            parts = path.relative_to(base).parts
+            if path.suffix not in (".h", ".cpp") or "tests" in parts or "testing" in parts:
                 continue
             if path.stem in runner:
                 continue

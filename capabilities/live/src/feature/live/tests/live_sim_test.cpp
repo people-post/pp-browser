@@ -2,11 +2,11 @@
 // loss, reorder, down and roaming, the relay (quote, refuse, full, forward, drop, gone) under the mesh's own attach,
 // the pair transport over the mesh fakes (dial, punch, circuit), and the engine port's 40 ms sender. No thread, no
 // sleep: each test is the same every run (same seed, same trace).
-#include "domain/call_media/testing/LiveSim.h"
-#include "domain/call_media/testing/SimEngine.h"
-#include "domain/call_media/testing/SimNet.h"
-#include "domain/call_media/testing/SimPair.h"
-#include "domain/call_media/testing/SimRelay.h"
+#include "feature/live/testing/LiveSim.h"
+#include "feature/live/testing/SimEngine.h"
+#include "feature/live/testing/SimNet.h"
+#include "feature/live/testing/SimPair.h"
+#include "feature/live/testing/SimRelay.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 
 #include <gtest/gtest.h>

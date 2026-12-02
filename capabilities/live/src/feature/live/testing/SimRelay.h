@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/testing/SimNet.h"
+#include "feature/live/testing/SimNet.h"
 #include "mesh/l4/media_relay/client/IMediaRelayClient.h"
 
 #include <atomic>

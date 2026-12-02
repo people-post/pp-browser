@@ -63,18 +63,27 @@ Move 4 is done: no step changed the wire or stored data. Calls' hop and direct d
 [live-sessions](../../../projects/live-sessions/README.md) builds one live-session engine here, which calls and
 broadcast compose (accepted 2026-12-01, LS001–LS006; in progress).
 
-Live-sessions S2 added its test library, `pp_live_testing` (`domain/call_media/testing/`, test builds only): the
-deterministic fake-network simulator live's and calls' tests run the paths on — a manual clock and one queue for the
-owner, the mesh's io lane and the data plane (`LiveSim`), links with delay, loss, reorder, down and roaming, and NAT
-kinds (`SimNet`), a media relay and its client (`SimRelay`), the pair transport with the mesh's dial and circuit reach
+Live-sessions S2 added its test library, `pp_live_testing` (test builds only): the deterministic fake-network
+simulator live's, calls' and broadcast's tests run the paths on — a manual clock and one queue for the owner, the
+mesh's io lane and the data plane (`LiveSim`), links with delay, loss, reorder, down and roaming, and NAT kinds
+(`SimNet`), a media relay and its client (`SimRelay`), the pair transport with the mesh's dial and circuit reach
 (`SimPair`) and the engine port's 40 ms sender (`SimEngine`), and the golden-trace check (`SimGolden`,
 `PP_UPDATE_LIVE_TRACES=1` rewrites a trace). Calls' `call_live_sim_test` runs today's paths on it; their golden traces
 are calls' `call_live_traces_*_test` and broadcast's `broadcast_live_traces_test`.
 
+Live-sessions S3 opened its feature level, `feature/live`: the live-session engine calls and broadcast compose
+([LS001](../../../projects/live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)).
+Every part of it is passive ([LS006](../../../projects/live-sessions/DECISIONS.md#ls006--lives-parts-are-passive-the-products-runners-run-them)):
+it never posts, schedules or waits; the products' runners (`CallStack`, `BroadcastHub`) host the sessions they create,
+and the owner-runner lint holds it to that (a `feature/live` tree with no runner). It names no product and none of
+the app's features (the feature-include gate). The simulator moved there with it (`feature/live/testing/`, its own
+tests in `feature/live/tests/`), as the design planned once the layer joined the gates.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
-`"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
-[`src/domain/call_media/`](../src/domain/call_media/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (all
-built headless too); its tests carry the CTest label `capability:live`.
+`"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
+[`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),
+[`src/feature/live/`](../src/feature/live/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders'
+(all built headless too); its tests carry the CTest label `capability:live`.
 
 **Below it:** media, people, net and the base; its code uses the base and media only (and the mesh and Amp), its media
 legs' tests people's and net's libs too, for the mesh's test harness

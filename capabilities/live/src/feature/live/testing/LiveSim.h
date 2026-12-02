@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/testing/SimTrace.h"
+#include "feature/live/testing/SimTrace.h"
 #include "amp/L1/Clock.h"
 #include "common/SerialExecutor.h"
 #include "common/runtime/OwnerTasks.h"

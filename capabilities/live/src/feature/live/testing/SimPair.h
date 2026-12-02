@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/testing/SimNet.h"
+#include "feature/live/testing/SimNet.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/MeshReachPorts.h"
 

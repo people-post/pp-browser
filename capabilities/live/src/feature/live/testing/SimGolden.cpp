@@ -1,4 +1,4 @@
-#include "domain/call_media/testing/SimGolden.h"
+#include "feature/live/testing/SimGolden.h"
 
 #include <cstdlib>
 #include <fstream>

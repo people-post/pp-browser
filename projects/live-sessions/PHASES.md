@@ -45,7 +45,7 @@ before shows as silence, which is the right failure. **Size:** S (≈150 lines w
       and its memory of the direct link a call left, active-silence failover, heartbeats and link counters, this
       device as the hop, relay-side subscription limits), the broadcaster's own frames (sent on the engine's capture
       thread until S3's engine port), and a mobility class flip mid-call (modelled, not written).
-- [ ] Byte pins for every path signal's JSON (`call_sfu_attach`, `call_sfu_attach_failed`, `call_hop_refuse`,
+- [x] Byte pins (#906) for every path signal's JSON (`call_sfu_attach`, `call_sfu_attach_failed`, `call_hop_refuse`,
       `call_media_key`, `call_caps_update`, `call_punch_offer` / `_answer`, `call_connect_give_up`, `call_video_refresh`),
       a sealed hop frame and a sealed pair frame for fixed inputs, the call-media control codec's messages; the
       timing constants (V067, V068, guest reattach, K008, broadcast's loss budget).
@@ -55,7 +55,10 @@ miss what matters); keep them at the level of events up and frames delivered, no
 
 ## S3 — Legs and the data plane in live
 
-- [ ] `feature/live` in the gate, the standalone table and the owner-runner lint (no runner).
+- [x] `feature/live` in the gate, the standalone table and the owner-runner lint (no runner). The gate's `live` group,
+      the feature-include gate (live names no product), the owner-runner lint's `feature/live` tree with no runner (its
+      `testing/` exempt, as `tests/` is); the standalone table needed nothing (it is per capability). The simulator
+      (`pp_live_testing`) moved to `feature/live/testing/`.
 - [ ] A neutral engine port (the packet type in media's headless common layer; the app adapts `MediaEngine`), and
       `LiveEngineHandle` from `CallEngine`.
 - [ ] `LiveSession` with the key ring per session, participants by role, liveness (`ParticipantLivenessWatch`,

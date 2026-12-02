@@ -18,11 +18,11 @@
 #include "feature/calls/tests/call_direct_driver_fake.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
-#include "domain/call_media/testing/LiveSim.h"
-#include "domain/call_media/testing/SimEngine.h"
-#include "domain/call_media/testing/SimNet.h"
-#include "domain/call_media/testing/SimPair.h"
-#include "domain/call_media/testing/SimRelay.h"
+#include "feature/live/testing/LiveSim.h"
+#include "feature/live/testing/SimEngine.h"
+#include "feature/live/testing/SimNet.h"
+#include "feature/live/testing/SimPair.h"
+#include "feature/live/testing/SimRelay.h"
 #include "common/media/MediaRelayStream.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/calls/CallLifecycleTypes.h"
@@ -36,7 +36,7 @@
 #include "mesh/media_plane/MediaRelayAttach.h"
 #include "foundation/crypto/CryptoConstants.h"
 #include "common/Utilities.h"
-#include "domain/call_media/testing/SimGolden.h"
+#include "feature/live/testing/SimGolden.h"
 
 #include <gtest/gtest.h>
 
