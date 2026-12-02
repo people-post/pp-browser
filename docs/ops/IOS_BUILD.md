@@ -2,7 +2,7 @@
 
 **Tier:** ops
 
-How to build **PP** for iOS (simulator and device) and connect an **Apple Developer Program** account for on-device testing. User-visible product is **PP** (`PP.app`); signing / reverse-DNS ID is **`dev.pp-browser.ios`** ([PRODUCT_BRANDING.md](../ui/PRODUCT_BRANDING.md)).
+How to build **PP** for iOS (simulator and device) and connect an **Apple Developer Program** account for on-device testing. User-visible product is **PP** (`PP.app`); signing / reverse-DNS ID is **`org.ppdude.app`**. The tester app **PP Dev** uses **`org.ppdude.app.dev`** ([PRODUCT_BRANDING.md](../ui/PRODUCT_BRANDING.md)).
 
 **Related:** [BUILD.md](BUILD.md), [PLATFORMS.md](../architecture/PLATFORMS.md), [MACOS_SIGNING.md](MACOS_SIGNING.md) (macOS Developer ID — separate from iOS provisioning), [PRODUCT_BRANDING.md](../ui/PRODUCT_BRANDING.md).
 
@@ -13,7 +13,7 @@ How to build **PP** for iOS (simulator and device) and connect an **Apple Develo
 | What | Value in this repo |
 |------|-------------------|
 | iOS app bundle | `PP.app` |
-| Bundle ID | `dev.pp-browser.ios` ([`packaging/ios/Info.plist`](../../packaging/ios/Info.plist), [`cmake/IosBundle.cmake`](../../cmake/IosBundle.cmake)) |
+| Bundle ID | PP: `org.ppdude.app`; PP Dev: `org.ppdude.app.dev` (`IOS_BUNDLE_IDENTIFIER`; default in [`packaging/ios/Info.plist`](../../packaging/ios/Info.plist), [`cmake/IosBundle.cmake`](../../cmake/IosBundle.cmake)) |
 | Local artifact root | `out-ios/` (gitignored; override with `IOS_OUT_DIR`) — build / install / dist |
 | Build script | [`scripts/platform/ios_build.sh`](../../scripts/platform/ios_build.sh) |
 | Signing script | [`scripts/platform/ios_sign.sh`](../../scripts/platform/ios_sign.sh) |
@@ -135,7 +135,7 @@ Do this at [developer.apple.com/account](https://developer.apple.com/account) af
 ### 1. Register the iOS bundle ID
 
 1. **Certificates, Identifiers & Profiles → Identifiers → App IDs**
-2. Register **`dev.pp-browser.ios`** (or your org ID, e.g. `com.yourorg.pp-browser.ios`)
+2. Register **`org.ppdude.app`** (PP) and **`org.ppdude.app.dev`** (PP Dev), or your own IDs
 3. If you change the ID, update:
    - [`packaging/ios/Info.plist`](../../packaging/ios/Info.plist)
    - `PP_BROWSER_IOS_BUNDLE_ID` in [`cmake/IosBundle.cmake`](../../cmake/IosBundle.cmake)
@@ -152,7 +152,7 @@ Do this at [developer.apple.com/account](https://developer.apple.com/account) af
 ### 3. Create a provisioning profile
 
 1. **Profiles → + → iOS App Development** (or Ad Hoc / App Store)
-2. Select App ID **`dev.pp-browser.ios`**
+2. Select the App ID (**`org.ppdude.app`** or **`org.ppdude.app.dev`**; one profile per App ID)
 3. Select your development certificate and test devices
 4. Download **`pp-browser_iOS_Development.mobileprovision`**
 
@@ -164,7 +164,7 @@ Do this at [developer.apple.com/account](https://developer.apple.com/account) af
 
 Client registration is in-tree (`IosPushDeviceRegistrar` + SDL app-delegate hooks). The **.p8** stays on the www/relay host:
 
-1. **Identifiers → App ID** → enable **Push Notifications** and **Time Sensitive Notifications** (incoming-call alerts break through Focus, P012); regenerate Development + App Store profiles (`aps-environment`, `com.apple.developer.usernotifications.time-sensitive`). With the default PIN, CallKit builds (`PP_BROWSER_IOS_CALLKIT`, default on, P020) add the `voip` background mode to Info.plist, link CallKit / PushKit and receive calls as VoIP pushes with the same APNs key (topic `<bundle id>.voip`); no extra capability is expected (confirm on the first signed build). A custom PIN rings by this alert (P019). For the China storefront, where App Store review rejects CallKit, build with `-DPP_BROWSER_IOS_CALLKIT=OFF` (`PP_BROWSER_IOS_CALLKIT=OFF ./scripts/platform/ios_build.sh ipa`): calls then always ring by this alert
+1. **Identifiers → each App ID** (both) → enable **Push Notifications** and **Time Sensitive Notifications** (incoming-call alerts break through Focus, P012); regenerate Development + App Store profiles (`aps-environment`, `com.apple.developer.usernotifications.time-sensitive`). With the default PIN, CallKit builds (`PP_BROWSER_IOS_CALLKIT`, default on, P020) add the `voip` background mode to Info.plist, link CallKit / PushKit and receive calls as VoIP pushes with the same APNs key (topic `<bundle id>.voip`); no extra capability is expected (confirm on the first signed build). A custom PIN rings by this alert (P019). For the China storefront, where App Store review rejects CallKit, build with `-DPP_BROWSER_IOS_CALLKIT=OFF` (`PP_BROWSER_IOS_CALLKIT=OFF ./scripts/platform/ios_build.sh ipa`): calls then always ring by this alert
 2. **Keys → + → Apple Push Notifications service (APNs)** → download **`AuthKey_XXXX.p8`** (once)
 3. On www: set `BRF_WWW_APNS_KEY_ID` / `TEAM_ID` / `KEY_PATH` / `BUNDLE_ID` (see www README). Use `BRF_WWW_APNS_USE_SANDBOX=1` only for USB development tokens. Without it the relay sends to the production gateway, so only TestFlight / App Store builds receive pushes; a development-signed build registers a sandbox token that the production gateway rejects (`BadDeviceToken`). The client does not report the token environment, so one relay cannot serve both build types at once.
 
@@ -180,7 +180,8 @@ source packaging/ios/signing.env
 
 | Variable | Placeholder | Purpose |
 |----------|-------------|---------|
-| `IOS_BUNDLE_IDENTIFIER` | `dev.pp-browser.ios` | Must match App ID |
+| `IOS_BUNDLE_IDENTIFIER` | `org.ppdude.app` | Must match the profile's App ID (`ios_sign.sh` fails otherwise) |
+| `IOS_DISPLAY_NAME` | unset | Optional `CFBundleDisplayName` (CI: `PP` / `PP Dev`) |
 | `IOS_DEVELOPMENT_TEAM` | `YOUR_TEAM_ID` | 10-character Team ID |
 | `IOS_SIGNING_IDENTITY` | `Apple Development: …` | From Keychain |
 | `IOS_PROVISIONING_PROFILE_PATH` | `packaging/ios/*.mobileprovision` | Development profile (gitignored) |
@@ -205,13 +206,13 @@ Development USB install and TestFlight use **different** certificates and profil
 | Path | Certificate | Profile |
 |------|-------------|---------|
 | `run-device` | Apple **Development** | iOS App **Development** (device UDIDs) |
-| TestFlight IPA | Apple **Distribution** | **App Store** (same App ID `dev.pp-browser.ios`) |
+| TestFlight IPA | Apple **Distribution** | **App Store** (same App ID as the app) |
 
 ### Portal one-time (while setting up ASC)
 
 1. **Certificates → Apple Distribution** — CSR → install `.cer` in Keychain.
-2. **Profiles → App Store** for App ID `dev.pp-browser.ios` — download `.mobileprovision` into `packaging/ios/` (gitignored).
-3. [App Store Connect](https://appstoreconnect.apple.com) → create iOS app with bundle ID `dev.pp-browser.ios`.
+2. **Profiles → App Store** for each App ID (`org.ppdude.app`, `org.ppdude.app.dev`) — download the `.mobileprovision` files into `packaging/ios/` (gitignored).
+3. [App Store Connect](https://appstoreconnect.apple.com) → create two iOS apps: PP (`org.ppdude.app`) and PP Dev (`org.ppdude.app.dev`). PP Dev stays in TestFlight and is never submitted for review.
 4. Optional upload API: **Users and Access → Integrations → App Store Connect API** → create a key; save `AuthKey_*.p8`, Key ID, Issuer ID.
 
 Confirm identities:
@@ -267,17 +268,23 @@ PP_BROWSER_BUILD_NUMBER=1   # bump every upload
 [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) uploads a Distribution IPA to App Store Connect. It does **not** run on push/PR — verify CI stays in [`build.yml`](../../.github/workflows/build.yml) (unsigned iOS compile check). Two ways in ([RELEASE.md](RELEASE.md#dev-and-internal-builds)):
 
 ```text
-Actions → ios-testflight → Run workflow          (a dev build, any branch or tag)
+Actions → ios-testflight → Run workflow          (PP Dev, channel dev; any branch or tag)
   → optional version / build_number overrides
   → ios_build.sh ipa → upload-ipa → tag internal/<build number>
 
-push vX.Y.Z-rc.<n> on release/app-X.Y           (release.yml calls this workflow)
-  → version X.Y.Z exactly → ios_build.sh ipa → upload-ipa → tag rc-build/<build number>
+push vX.Y.Z-rc.<n> on release/app-X.Y           (release.yml calls this workflow twice)
+  → channel store: PP,     version X.Y.Z exactly → ipa → upload-ipa → tag rc-build/<build number>
+  → channel dev:   PP Dev, version X.Y.Z exactly → ipa → upload-ipa → tag rc-build-dev/<build number>
 ```
 
-A dev build is a **tester build** (`PP_TESTER_BUILD=ON`: staging and dev, no prod; it never opens the App Store app's production profiles in the shared container — [BUILD § Backend origin](BUILD.md#backend-origin)); a candidate is a store build (prod only, `PP_TESTER_BUILD=OFF`).
+| Channel | App | Bundle ID | Profile secret | Build kind |
+|---------|-----|-----------|----------------|------------|
+| `store` | PP | `org.ppdude.app` | `IOS_PROVISIONING_PROFILE_BASE64` | store build: prod only, `PP_TESTER_BUILD=OFF`; TestFlight, then App Store |
+| `dev` | PP Dev | `org.ppdude.app.dev` | `IOS_DEV_PROVISIONING_PROFILE_BASE64` | tester build: `PP_TESTER_BUILD=ON`, staging and dev, no prod; TestFlight only, never submitted for review |
 
-Defaults: a dev build's marketing version is `PP_BROWSER_VERSION` in `CMakeLists.txt`; a candidate's is its tag's X.Y.Z. The build number is one counter for both: the next after the highest `internal/<n>` or `rc-build/<n>` tag (and after 143, the last upload before builds were tagged); a `build_number` override that is already a tag is refused. The tag is made only after the upload succeeded, so `TestFlight X.Y.Z (<n>)` maps to one commit.
+The bundle ids differ, so the apps have separate data containers, Keychains, push topics and App Store Connect records, and install side by side ([BUILD § Backend origin](BUILD.md#backend-origin)). Both keep the `custom` backend. Both register the same URL schemes (`pp`, `pp-browser-contact-v1`), so with both installed an invite link may open in either; tell testers.
+
+Defaults: PP Dev's marketing version on a by-hand run is `PP_BROWSER_VERSION` in `CMakeLists.txt`; a candidate's is its tag's X.Y.Z. Build numbers are one counter per app: PP counts after the highest `rc-build/<n>`; PP Dev after the highest `internal/<n>` or `rc-build-dev/<n>` (both with floor 143, the last upload before builds were tagged); a `build_number` override that is already a tag is refused. The tag is made only after the upload succeeded, so `TestFlight X.Y.Z (<n>)` of an app maps to one commit. Only PP's `rc-build/<n>` is ever promoted.
 
 ### Repository secrets
 
@@ -285,11 +292,14 @@ Defaults: a dev build's marketing version is `PP_BROWSER_VERSION` in `CMakeLists
 |--------|---------|
 | `IOS_CERTIFICATE_BASE64` | Base64 of Apple **Distribution** `.p12` |
 | `IOS_CERTIFICATE_PASSWORD` | `.p12` export password |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64 of **App Store** `.mobileprovision` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Base64 of the **App Store** `.mobileprovision` for `org.ppdude.app` (PP) |
+| `IOS_DEV_PROVISIONING_PROFILE_BASE64` | Base64 of the **App Store** `.mobileprovision` for `org.ppdude.app.dev` (PP Dev) |
 | `IOS_DISTRIBUTION_SIGNING_IDENTITY` | Exact codesign identity (e.g. `Apple Distribution: Org (TEAMID)`) |
 | `IOS_DEVELOPMENT_TEAM` | 10-character Team ID |
 | `IOS_ASC_KEY_ID` / `IOS_ASC_ISSUER_ID` / `IOS_ASC_P8_BASE64` | App Store Connect API key for `altool` upload |
 | `IOS_EXPORT_COMPLIANCE_CODE` | Optional — paste after ASC issues an encryption compliance code |
+
+The certificate, team and ASC API key secrets are shared by both apps; the workflow sets `IOS_BUNDLE_IDENTIFIER` and `IOS_DISPLAY_NAME` (`PP` / `PP Dev`) per channel.
 
 Encode locally (same pattern as [MACOS_SIGNING.md](MACOS_SIGNING.md)):
 
@@ -327,7 +337,7 @@ See [PLATFORMS.md](../architecture/PLATFORMS.md) for lifecycle and GL reset beha
 | Symptom | Likely fix |
 |---------|------------|
 | `iOS builds require macOS` | Run on a Mac; simulator/device tooling is not available on Linux agents |
-| Codesign / profile mismatch | Ensure App ID, profile, and `IOS_BUNDLE_IDENTIFIER` all match |
+| Codesign / profile mismatch | Ensure App ID, profile, and `IOS_BUNDLE_IDENTIFIER` all match (`ios_sign.sh` fails on a profile for another App ID; in CI check the profile secret of the channel) |
 | Instant quit on open (older iPhone) | Binary `minos` must match deployment target. Check with `vtool -show-build PP.app/PP` — if `minos` is the SDK (e.g. 18.0) instead of `15.0`, reconfigure with `CMAKE_OSX_DEPLOYMENT_TARGET` (see `scripts/platform/ios_build.sh`) and rebuild. Xcode attribute alone does not affect Ninja. |
 | `0xe800003a` / could not be verified | App was signed without `application-identifier`. `ios_sign.sh` must extract entitlements from the `.mobileprovision` (fixed via `plutil -extract`); re-run `sign-app` / `run-device`. |
 | ASC rejects IPA / Invalid Signature | Use `IOS_EXPORT_METHOD=app-store`, **Distribution** identity, **App Store** profile (not Development). Confirm `codesign -d --entitlements :-` has no `get-task-allow`. |
@@ -343,12 +353,12 @@ See [PLATFORMS.md](../architecture/PLATFORMS.md) for lifecycle and GL reset beha
 - [ ] Xcode + command-line tools installed
 - [ ] `./scripts/platform/ios_build.sh sim` succeeds
 - [ ] Simulator launch via `./scripts/platform/ios_build.sh run-sim`
-- [ ] App ID `dev.pp-browser.ios` registered (or plist/CMake updated)
+- [ ] App IDs `org.ppdude.app` and `org.ppdude.app.dev` registered (or plist/CMake updated)
 - [ ] Development cert + provisioning profile created
 - [ ] `packaging/ios/signing.env` filled from example
 - [ ] `./scripts/platform/ios_sign.sh sign-app out-ios/install/PP.app` verifies on device
-- [ ] Apple Distribution cert + App Store provisioning profile
-- [ ] App Store Connect iOS app for `dev.pp-browser.ios`
+- [ ] Apple Distribution cert + one App Store provisioning profile per App ID
+- [ ] App Store Connect iOS apps for `org.ppdude.app` and `org.ppdude.app.dev`
 - [ ] `IOS_DISTRIBUTION_*` + `IOS_EXPORT_METHOD=app-store` in `signing.env`
 - [ ] `./scripts/platform/ios_build.sh ipa` → `out-ios/dist/*.ipa`
 - [ ] Upload (script or Transporter) + export compliance + Internal TestFlight

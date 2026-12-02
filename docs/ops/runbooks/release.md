@@ -56,8 +56,8 @@ gh run watch <run id> --exit-status
 ```
 
 **What the run does.** App ([`release.yml`](../../../.github/workflows/release.yml)): `guard` checks the tag form and
-that the commit is on `release/app-1.1`; then macOS DMG, Windows installer, Android APK, and the TestFlight upload
-([`ios-testflight.yml`](../../../.github/workflows/ios-testflight.yml)), all built once with version 1.1.0; when all
+that the commit is on `release/app-1.1`; then macOS DMG, Windows installer, Android APK, and the two TestFlight uploads (PP and PP Dev,
+[`ios-testflight.yml`](../../../.github/workflows/ios-testflight.yml)), all built once with version 1.1.0; when all
 pass, the GitHub prerelease `pp-dude v1.1.0-rc.1`. pp-node
 ([`release-pp-node.yml`](https://github.com/people-post/pp-node/blob/main/.github/workflows/release.yml)): the image
 `ghcr.io/people-post/pp-node:10.0.0-rc.1`, the L0 smoke on it, then the prerelease with the tarball.
@@ -67,27 +67,27 @@ pass, the GitHub prerelease `pp-dude v1.1.0-rc.1`. pp-node
 | What | Command |
 |------|---------|
 | The prerelease and its files | `gh release view v1.1.0-rc.1` (DMG, EXE, APK); pp-node: `gh release view pp-node/v10.0.0-rc.1` |
-| The TestFlight build number | `git fetch --tags origin && git tag --points-at 'v1.1.0-rc.1^{commit}' --list 'rc-build/*'` gives `rc-build/<n>`: TestFlight shows `1.1.0 (<n>)` (several when candidates share a commit: the highest is the newest) |
+| The TestFlight build numbers | `git fetch --tags origin && git tag --points-at 'v1.1.0-rc.1^{commit}' --list 'rc-build*/*'` gives `rc-build/<n>` (PP) and `rc-build-dev/<m>` (PP Dev): TestFlight shows `1.1.0 (<n>)` in PP and `1.1.0 (<m>)` in PP Dev (several when candidates share a commit: the highest is the newest). The numbers differ: each app has its own counter |
 | The pp-node image | `docker buildx imagetools inspect ghcr.io/people-post/pp-node:10.0.0-rc.1` |
 | The files, locally | `gh release download v1.1.0-rc.1 --dir rc1`; the IPA is the run's artifact `pp-dude-ios-1.1.0-<n>` (14 days): `gh run download <run id>` |
 
 Then in App Store Connect, once the build is processed: answer export compliance if asked
-([APP_STORE_EXPORT_COMPLIANCE.md](../APP_STORE_EXPORT_COMPLIANCE.md)) and enable `1.1.0 (<n>)` under TestFlight →
-Internal Testing, with its "What to Test".
+([APP_STORE_EXPORT_COMPLIANCE.md](../APP_STORE_EXPORT_COMPLIANCE.md)) and enable `1.1.0 (<m>)` of PP Dev (and `1.1.0 (<n>)` of PP) under TestFlight →
+Internal Testing, with its "What to Test". Testers use PP Dev; the release owner installs PP for the final round on production. Both apps register the same URL schemes, so with both installed an invite link may open in either.
 
-**A failed run.** A tag is never moved. If only the iOS upload was cancelled (`ios-testflight` runs one at a time; a
+**A failed run.** A tag is never moved. If only an iOS upload was cancelled (`ios-testflight` runs one at a time; a
 newer waiting run cancels an older waiting one), `gh run rerun <run id> --failed`. Anything else: fix it on main,
 backport, and tag `v1.1.0-rc.2`.
 
 **Test the candidate** and tick the issue's *Release candidate* items, linking runs:
 
-- Real devices from internal testing: register, message, call, push and VoIP wake, link a device, account deletion.
+- Real devices from internal testing (PP Dev against staging; PP on production for the final round): register, message, call, push and VoIP wake, link a device, account deletion.
 - The lab scenarios the release touches, locally:
   `PP_APP_LAB_ARGS="--only <scenario>" ./scripts/test/pp_local_test.sh run --suite app`.
 - Release notes and the TestFlight "What to Test" written.
 
 Mark these items "not yet" in the issue instead of ticking them: the frozen-data tests (PHASES § P3); the app ↔ relay
-behaviour suite (INVENTORY O3); staging and the store app (N−1) against the relay candidate there (PHASES § P2,
+behaviour suite (INVENTORY O3); staging and the previous release line's last PP Dev build (the `rc-build-dev/<n>` of its final candidate) against the relay candidate there (PHASES § P2,
 Environments); the lab nightly (idle until its repo variables are set, PHASES § P2, Regression suites).
 
 ## 4. Go / no-go
@@ -127,10 +127,10 @@ By hand in App Store Connect today. Not yet: the promotion workflow that moves a
 review through the App Store Connect and Play APIs and tags `vX.Y.Z` itself
 ([RELEASE.md § Coming](../RELEASE.md#coming), PHASES § P2).
 
-1. **External testers:** TestFlight → the external group → add build `1.1.0 (<n>)`. The first build of a version waits
+1. **External testers:** TestFlight → PP's external group → add build `1.1.0 (<n>)` (PP, `rc-build/<n>`; PP Dev has no external group). The first build of a version waits
    for Beta App Review (usually under a day). External testers run it against the prod relay.
-2. **Review:** App Store → the 1.1.0 version → Build: select `1.1.0 (<n>)` (the `rc-build/<n>` of the candidate that
-   passed, nothing else) → Version Release: phased release on (step 7) → Add for Review → submit. Tag `v1.1.0` now
+2. **Review:** App Store → the 1.1.0 version → Build: select `1.1.0 (<n>)` (PP's `rc-build/<n>` of the candidate that
+   passed, nothing else; never a PP Dev build) → Version Release: phased release on (step 7) → Add for Review → submit. Tag `v1.1.0` now
    (step 5).
 3. **Android:** not yet: a Play upload (the APK's `versionCode` is fixed at 1); the APK is on the GitHub release.
 4. **Desktop:** the GitHub release `pp-dude v1.1.0` is the download.

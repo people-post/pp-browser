@@ -25,7 +25,7 @@
   <string>Apple Distribution</string>
   <key>provisioningProfiles</key>
   <dict>
-    <key>dev.pp-browser.ios</key>
+    <key>org.ppdude.app</key>
     <string>pp-dude-ios-dist</string>
   </dict>
   <key>compileBitcode</key>

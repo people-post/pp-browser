@@ -1,19 +1,19 @@
 name: ios-testflight
 
 # TestFlight upload; uses the same scripts as local: scripts/platform/ios_build.sh ipa + upload-ipa. Verify CI stays
-# in build.yml. Two ways in (release-compatibility DESIGN § App builds, docs/ops/RELEASE.md):
+# in build.yml. Two apps (release-compatibility DESIGN § App builds, docs/ops/RELEASE.md), each its own bundle id,
+# profile, App Store Connect record and build number counter:
 #
-# - By hand (Actions → ios-testflight → Run workflow, any branch or tag): a dev build for internal testers, never
-#   promoted. After the upload succeeds the built commit is tagged internal/<build number>. It is a tester build
-#   (PP_TESTER_BUILD=ON, release-compatibility RC022): staging and dev only, no prod — it shares the App Store app's
-#   data container, so it never offers or opens production.
-# - From release.yml (workflow_call) for a release candidate tag vX.Y.Z-rc.<n> on release/app-X.Y: built with its
-#   final version X.Y.Z (only the build number differs between candidates). After the upload succeeds the commit is
-#   tagged rc-build/<build number>.
+# - channel "store": PP (org.ppdude.app), prod only (RC015), the app that goes to the App Store. Only from release.yml
+#   (workflow_call) for a release candidate tag vX.Y.Z-rc.<n> on release/app-X.Y: built with its final version X.Y.Z.
+#   After the upload succeeds the commit is tagged rc-build/<build number>.
+# - channel "dev": PP Dev (org.ppdude.app.dev), a tester build (PP_TESTER_BUILD=ON, RC022): staging and dev only, no
+#   prod; TestFlight only, never promoted. By hand (Actions → ios-testflight → Run workflow, any branch or tag): tagged
+#   internal/<build number>. From release.yml for the same candidate: tagged rc-build-dev/<build number>.
 #
-# Build numbers are one counter across both: the next after the highest internal/<n> or rc-build/<n> tag (and after
-# 143, the last number uploaded before builds were tagged: run 43 + 100). Requires iOS signing + ASC secrets
-# (docs/ops/IOS_BUILD.md § GitHub Actions / TestFlight).
+# Build numbers: store counts after the highest rc-build/<n> tag; dev after the highest internal/<n> or rc-build-dev/<n>
+# (both after 143, the last number uploaded before builds were tagged: run 43 + 100). Requires iOS signing + ASC
+# secrets (docs/ops/IOS_BUILD.md § GitHub Actions / TestFlight).
 
 on:
   workflow_dispatch:
@@ -32,16 +32,20 @@ on:
         description: 'Release candidate tag vX.Y.Z-rc.<n> (release.yml has checked it is on release/app-X.Y)'
         required: true
         type: string
+      channel:
+        description: 'store (PP, prod only) or dev (PP Dev, staging and dev only)'
+        required: true
+        type: string
     outputs:
       build_number:
         description: 'CFBundleVersion the candidate was uploaded with'
         value: ${{ jobs.testflight.outputs.build }}
 
-# One upload at a time, by hand or from release.yml (a called workflow keeps its own group), and the whole run: the
-# tag job must create internal/<n> or rc-build/<n> before the next run picks its build number. Only one run waits:
-# a newer one cancels the one waiting, so a candidate's upload can need a re-run.
+# One upload per channel at a time, by hand or from release.yml (a called workflow keeps its own group), and the whole
+# run: the tag job must create the build number's tag before the next run of that channel picks its number. Only one
+# run waits: a newer one cancels the one waiting, so a candidate's upload can need a re-run.
 concurrency:
-  group: ios-testflight
+  group: ios-testflight-${{ inputs.channel || 'dev' }}
   cancel-in-progress: false
 
 permissions:
@@ -64,13 +68,16 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPRESSLEVEL: 5
       IOS_EXPORT_METHOD: app-store
-      # Public App ID — same as packaging/ios/Info.plist / cmake/IosBundle.cmake
-      IOS_BUNDLE_IDENTIFIER: dev.pp-browser.ios
+      # A by-hand run has no channel input: it is always the dev app.
+      PP_CHANNEL: ${{ inputs.channel || 'dev' }}
+      # Public App IDs; ios_sign.sh sets CFBundleIdentifier from this and refuses a profile for another App ID.
+      IOS_BUNDLE_IDENTIFIER: ${{ inputs.channel == 'store' && 'org.ppdude.app' || 'org.ppdude.app.dev' }}
+      IOS_DISPLAY_NAME: ${{ inputs.channel == 'store' && 'PP' || 'PP Dev' }}
       IOS_DEVELOPMENT_TEAM: ${{ secrets.IOS_DEVELOPMENT_TEAM }}
       IOS_DISTRIBUTION_SIGNING_IDENTITY: ${{ secrets.IOS_DISTRIBUTION_SIGNING_IDENTITY }}
       IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
       IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-      IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      IOS_PROVISIONING_PROFILE_BASE64: ${{ inputs.channel == 'store' && secrets.IOS_PROVISIONING_PROFILE_BASE64 || secrets.IOS_DEV_PROVISIONING_PROFILE_BASE64 }}
       IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
       IOS_ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID }}
       IOS_ASC_P8_BASE64: ${{ secrets.IOS_ASC_P8_BASE64 }}
@@ -89,7 +96,6 @@ jobs:
             IOS_DISTRIBUTION_SIGNING_IDENTITY \
             IOS_CERTIFICATE_BASE64 \
             IOS_CERTIFICATE_PASSWORD \
-            IOS_PROVISIONING_PROFILE_BASE64 \
             IOS_ASC_KEY_ID \
             IOS_ASC_ISSUER_ID \
             IOS_ASC_P8_BASE64
@@ -99,6 +105,12 @@ jobs:
               missing=1
             fi
           done
+          if [[ -z "${IOS_PROVISIONING_PROFILE_BASE64:-}" ]]; then
+            profile_secret=IOS_DEV_PROVISIONING_PROFILE_BASE64
+            if [[ "$PP_CHANNEL" == store ]]; then profile_secret=IOS_PROVISIONING_PROFILE_BASE64; fi
+            echo "::error::Missing repository secret: ${profile_secret}"
+            missing=1
+          fi
           if [[ "$missing" -ne 0 ]]; then
             echo "::error::Configure iOS TestFlight secrets — see docs/ops/IOS_BUILD.md"
             exit 1
@@ -194,6 +206,10 @@ jobs:
           set -euo pipefail
           # The last build number CI uploaded before every upload was tagged (run 43 + 100, 2026-11-19).
           build_floor=143
+          if [[ "$PP_CHANNEL" == store && -z "${CANDIDATE_TAG}" ]]; then
+            echo "::error::the store app is built only for a release candidate tag"
+            exit 1
+          fi
           if [[ -n "${CANDIDATE_TAG}" ]]; then
             # A release candidate: its final version exactly (DESIGN § App builds), never an input.
             if [[ ! "${CANDIDATE_TAG}" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))-rc\.[1-9][0-9]*$ ]]; then
@@ -203,6 +219,7 @@ jobs:
             marketing="${BASH_REMATCH[1]}"
             release_version="${marketing}"
             tag_prefix="rc-build"
+            if [[ "$PP_CHANNEL" == dev ]]; then tag_prefix="rc-build-dev"; fi
           else
             marketing="${INPUT_VERSION}"
             if [[ -z "$marketing" ]]; then
@@ -216,7 +233,9 @@ jobs:
             release_version=""
             tag_prefix="internal"
           fi
-          # Every upload's build number is a tag (internal/<n> or rc-build/<n>), so the counter is the highest one.
+          # Every upload's build number is a tag, so the channel's counter is the highest one among its tags.
+          counted=('refs/tags/rc-build/*')
+          if [[ "$PP_CHANNEL" == dev ]]; then counted=('refs/tags/internal/*' 'refs/tags/rc-build-dev/*'); fi
           highest="$build_floor"
           taken=" "
           while read -r _ ref; do
@@ -227,7 +246,7 @@ jobs:
             if (( n > highest )); then
               highest="$n"
             fi
-          done < <(git ls-remote --tags origin 'refs/tags/internal/*' 'refs/tags/rc-build/*')
+          done < <(git ls-remote --tags origin "${counted[@]}")
           build="${INPUT_BUILD_NUMBER}"
           if [[ -z "$build" ]]; then
             build="$(( highest + 1 ))"
@@ -237,7 +256,7 @@ jobs:
             exit 1
           fi
           if [[ "$taken" == *" $(( 10#$build )) "* ]]; then
-            echo "::error::build number ${build} is taken (tag internal/${build} or rc-build/${build}); leave it empty for the next free one"
+            echo "::error::build number ${build} is taken (a ${PP_CHANNEL} channel tag ends in /${build}); leave it empty for the next free one"
             exit 1
           fi
           echo "marketing=${marketing}" >> "$GITHUB_OUTPUT"
@@ -256,22 +275,21 @@ jobs:
           # About and diagnostics name the build (GenBuildInfo.cmake): the candidate tag, else internal/<build number>.
           PP_BUILD_TAG: ${{ inputs.candidate_tag || steps.ver.outputs.tag }}
           PP_BUILD_COMMIT: ${{ steps.ver.outputs.commit }}
-          # A release candidate is a store build: prod only (RC015). A hand-run build is a tester build: staging and
-          # dev only, never prod (RC022; CMake refuses a prod origin or relay id with PP_TESTER_BUILD=ON).
-          PP_TESTER_BUILD: ${{ inputs.candidate_tag == '' && 'ON' || 'OFF' }}
-          PP_API_URL_PROD: ${{ inputs.candidate_tag != '' && (secrets.PP_API_URL_PROD) || '' }}
-          PP_API_URL_STAGING: ${{ inputs.candidate_tag == '' && (secrets.PP_API_URL_STAGING) || '' }}
-          PP_API_URL_DEV: ${{ inputs.candidate_tag == '' && (secrets.PP_API_URL_DEV) || '' }}
-          PP_RELAY_ID_PROD: ${{ inputs.candidate_tag != '' && (vars.PP_RELAY_ID_PROD || secrets.PP_RELAY_ID_PROD) || '' }}
-          PP_RELAY_ID_STAGING: ${{ inputs.candidate_tag == '' && (vars.PP_RELAY_ID_STAGING || secrets.PP_RELAY_ID_STAGING) || '' }}
-          PP_RELAY_ID_DEV: ${{ inputs.candidate_tag == '' && (vars.PP_RELAY_ID_DEV || secrets.PP_RELAY_ID_DEV) || '' }}
+          # The store app is prod only (RC015). The dev app is a tester build: staging and dev only, never prod (RC022;
+          # CMake refuses a prod origin or relay id with PP_TESTER_BUILD=ON).
+          PP_TESTER_BUILD: ${{ inputs.channel == 'store' && 'OFF' || 'ON' }}
+          PP_API_URL_PROD: ${{ inputs.channel == 'store' && (secrets.PP_API_URL_PROD) || '' }}
+          PP_API_URL_STAGING: ${{ inputs.channel != 'store' && (secrets.PP_API_URL_STAGING) || '' }}
+          PP_API_URL_DEV: ${{ inputs.channel != 'store' && (secrets.PP_API_URL_DEV) || '' }}
+          PP_RELAY_ID_PROD: ${{ inputs.channel == 'store' && (vars.PP_RELAY_ID_PROD || secrets.PP_RELAY_ID_PROD) || '' }}
+          PP_RELAY_ID_STAGING: ${{ inputs.channel != 'store' && (vars.PP_RELAY_ID_STAGING || secrets.PP_RELAY_ID_STAGING) || '' }}
+          PP_RELAY_ID_DEV: ${{ inputs.channel != 'store' && (vars.PP_RELAY_ID_DEV || secrets.PP_RELAY_ID_DEV) || '' }}
           PP_RELAY_CONTENT_SHA256: ${{ vars.PP_RELAY_CONTENT_SHA256 }}
         run: |
           set -euo pipefail
-          # A release candidate compiles prod only (RC015) and needs its id and certificate; a tester build compiles
-          # staging and dev only (RC022), and an environment whose operator set is not made yet stays unusable (fails
-          # closed).
-          if [[ -n "${{ inputs.candidate_tag }}" ]]; then
+          # The store app compiles prod only (RC015) and needs its id and certificate; the dev app compiles staging and
+          # dev only (RC022), and an environment whose operator set is not made yet stays unusable (fails closed).
+          if [[ "$PP_CHANNEL" == store ]]; then
             ./scripts/check/check_relay_ids.sh release
           else
             ./scripts/check/check_relay_ids.sh dogfood
@@ -283,7 +301,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pp-dude-ios-${{ steps.ver.outputs.marketing }}-${{ steps.ver.outputs.build }}
+          name: pp-dude-ios-${{ env.PP_CHANNEL }}-${{ steps.ver.outputs.marketing }}-${{ steps.ver.outputs.build }}
           path: out-ios/dist/*.ipa
           if-no-files-found: ignore
           retention-days: 14
@@ -295,14 +313,16 @@ jobs:
           CANDIDATE_TAG: ${{ inputs.candidate_tag }}
         run: |
           {
-            echo "## TestFlight upload"
+            echo "## TestFlight upload (${IOS_BUNDLE_IDENTIFIER})"
             echo ""
             echo "| | |"
             echo "|---|---|"
             echo "| Ref | \`${GITHUB_SHA}\` (\`${GITHUB_REF_NAME}\`) |"
             echo "| Version | ${{ steps.ver.outputs.marketing }} (${{ steps.ver.outputs.build }}) |"
-            if [[ -n "${CANDIDATE_TAG}" ]]; then
-              echo "| Build | release candidate \`${CANDIDATE_TAG}\` |"
+            if [[ "$PP_CHANNEL" == store ]]; then
+              echo "| Build | release candidate \`${CANDIDATE_TAG}\` (store app, prod only) |"
+            elif [[ -n "${CANDIDATE_TAG}" ]]; then
+              echo "| Build | release candidate \`${CANDIDATE_TAG}\` (dev app; staging and dev, no prod; never promoted) |"
             else
               echo "| Build | tester build (internal testers only; staging and dev, no prod; never promoted) |"
             fi
@@ -324,6 +344,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PP_CHANNEL: ${{ inputs.channel || 'dev' }}
           TAG: ${{ needs.testflight.outputs.tag }}
           COMMIT: ${{ needs.testflight.outputs.commit }}
           MARKETING: ${{ needs.testflight.outputs.marketing }}
@@ -333,7 +354,7 @@ jobs:
           set -euo pipefail
           what="dev build"
           if [[ -n "${CANDIDATE_TAG}" ]]; then
-            what="release candidate ${CANDIDATE_TAG}"
+            what="release candidate ${CANDIDATE_TAG} (${PP_CHANNEL})"
           fi
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           message="TestFlight ${MARKETING} (${BUILD}), ${what}: ${run_url}"
