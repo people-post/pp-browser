@@ -48,7 +48,10 @@ def A(t):
     return M(t) + O
 
 
-T = round(M(22) + O, 2)  # 30.24 s, one play
+# One play ends when the motion does: the last moves (the mascot's sway, the hat, the last gift popping) settle at
+# A(12.4) = 18.24 s, and from there the picture is the still scene. The mockup's own animations run on to M(22) + O =
+# 30.24 s holding still; here the act (and the lock on taps) ends at 18.5 s.
+T = round(A(12.4) + 0.26, 2)  # 18.5 s
 K = 3.84  # dp per cqw
 CX = 51.3  # the mascot's centre, cqw
 TOP = 105.6  # the mascot's top at rest, cqw
