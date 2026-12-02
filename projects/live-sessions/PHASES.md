@@ -30,16 +30,21 @@ before shows as silence, which is the right failure. **Size:** S (≈150 lines w
 
 ## S2 — The simulator and the pins (LS004)
 
-- [ ] Clocks injected into path code: `CallHopPath` (7 wall reads), `CallHopMediaChannel` (4), `CallDirectPath` (3)
-      take a `pp::adp::Clock`; no behaviour change.
-- [ ] `pp_live_testing`: the manual clock and owner, `SimNet` (links with delay / loss / reorder / down, addresses),
+- [x] Clocks injected into path code (#904): `CallHopPath` (8 `util::MonotonicNowMs` reads), `CallHopMediaChannel`
+      (4), `CallDirectPath` (3, and 2 `steady_clock`), `CallMediaDoorway` (2) take their owner's `pp::adp::Clock`; no
+      behaviour change.
+- [x] `pp_live_testing`: the manual clock and owner, `SimNet` (links with delay / loss / reorder / down, addresses),
       `SimRelay` (quote, refuse, full, forward, session drop, gone), the pair transport with NAT matrices, the engine
       port's 40 ms sender (DESIGN § The fake-network simulator).
-- [ ] Scenarios, as golden traces against today's classes: pair connect (direct / punched / circuit), link drop and
+- [x] Scenarios, as golden traces against today's classes: pair connect (direct / punched / circuit), link drop and
       quiet rebind (K011), re-anchor after an address change (K012–K014), relayed standby and its failover (K003,
       K013), TX-only escalation, Pair → Hop at the third join (V050), relay full and the one re-pick, guest reattach
       with a rotation in between (bug 1), mesh rewire while sending (bug 2), V067 quiet / gone / shut out / asleep,
       V068 hold; broadcaster relay loss and re-attach, viewer re-admission; broadcast never migrates or rotates.
+      Not traced yet: what the simulator does not model (the pair leg's sealing, glare, the transport's auto-migrate
+      to direct, active-silence failover, heartbeats and link counters, this device as the hop, relay-side
+      subscription limits), the broadcaster's own frames (sent on the engine's capture thread until S3's engine
+      port), and a mobility class flip mid-call (modelled, not written).
 - [ ] Byte pins for every path signal's JSON (`call_sfu_attach`, `call_sfu_attach_failed`, `call_hop_refuse`,
       `call_media_key`, `call_caps_update`, `call_punch_offer` / `_answer`, `call_connect_give_up`, `call_video_refresh`),
       a sealed hop frame and a sealed pair frame for fixed inputs, the call-media control codec's messages; the
