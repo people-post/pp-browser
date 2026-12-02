@@ -1,0 +1,41 @@
++0 C B accepted (3 joined)
++0 C report activity
++0 C report activity
++0 C report activity
++0 C report changed
++0 C report changed
++0 C report changed
++0 C report media-attempted
++0 C report progress Migrating
++25 relay quote q1 C
++75 relay attach refused (full) C
++100 C report activity
++100 C report changed
++125 relay2 quote q1 C
++175 relay2 seat C call:sim-hop
++200 C attached relay2 call:sim-hop
++200 C fan-out call_sfu_attach hop=relay2
++200 C fan-out call_sfu_attach hop=relay2
++200 C report activity
++200 C report changed
++200 C report media-attempted
++200 C report progress Live
++200 C send account:A call_video_refresh
++200 C send account:B call_video_refresh
++200 C sending
++225 relay2 quote q2 A
++225 relay2 quote q3 B
++275 relay2 seat A call:sim-hop
++275 relay2 seat B call:sim-hop
++300 A attached relay2 call:sim-hop
++300 A sending
++300 B attached relay2 call:sim-hop
++300 B sending
++2200 A opened B@1:47 C@1:46
++2200 A stopped sending
++2200 B opened A@1:47 C@1:46
++2200 B stopped sending
++2200 C fan-out call_sfu_attach hop=relay2
++2200 C fan-out call_sfu_attach hop=relay2
++2200 C frames A:47 B:47
++2200 C stopped sending

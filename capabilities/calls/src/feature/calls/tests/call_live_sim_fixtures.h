@@ -440,6 +440,11 @@ protected:
     std::unique_ptr<SimDial> dial;
     std::unique_ptr<SimReceiver> got;
     std::unique_ptr<SimSender> sender;
+    /** The call's keys it holds, by epoch (a rotation adds one); it seals with `seal_epoch`'s. */
+    std::map<uint32_t, ByteVector> keys{{1, CallKey()}};
+    uint32_t seal_epoch = 1;
+    /** Frames it opened, by sender and the epoch whose key opened them. */
+    std::map<std::string, std::map<uint32_t, size_t>> opened;
   };
 
   void SetUp() override {
@@ -476,8 +481,10 @@ protected:
     topo_->SetHostPorts(HostPorts());
     topo_->OnRelayDepsChanged();
 
-    for (const std::string name : {"A", "B"}) {
-      AddMember(name);
+    if (seat_members_at_setup_) {
+      for (const std::string name : {"A", "B"}) {
+        AddMember(name);
+      }
     }
   }
 
@@ -532,12 +539,20 @@ protected:
       return host_.call_media.Media(call_id);
     };
     ports.local_account_identity = []() -> Roe<std::string> { return std::string("account:C"); };
-    ports.fan_out_joined = [this](const std::string&, CallControlType, const std::string&, const std::string&,
-                                  const std::string&) -> Roe<void> {
-      sim_.Note("C", "fan-out");
+    ports.fan_out_joined = [this](const std::string&, CallControlType type, const std::string& detail_json,
+                                  const std::string&, const std::string&) -> Roe<void> {
+      sim_.Note("C", "fan-out " + CallControlTypeToWire(type) + HopNamed(detail_json));
+      if (on_fan_out_) {
+        on_fan_out_(type, detail_json);
+      }
       return {};
     };
-    ports.send_direct = [](const std::string&, CallControlType, const std::string&, const std::string&) -> Roe<void> {
+    ports.send_direct = [this](const std::string& peer_identity, CallControlType type, const std::string& detail_json,
+                               const std::string&) -> Roe<void> {
+      sim_.Note("C", "send " + peer_identity + " " + CallControlTypeToWire(type) + HopNamed(detail_json));
+      if (on_send_direct_) {
+        on_send_direct_(peer_identity, type, detail_json);
+      }
       return {};
     };
     return ports;
@@ -545,54 +560,103 @@ protected:
 
   /** A scripted member `name` (account:<name>): seated on the relay, subscribed to the others, sealing its frames. */
   void AddMember(const std::string& name) {
+    MakeMember(name);
+    std::optional<bool> seated;
+    SeatMember(name, kHop, [&](bool ok) { seated = ok; });
+    ASSERT_TRUE(sim_.AdvanceUntil([&] { return seated.has_value(); }, 10'000));
+    ASSERT_TRUE(*seated);
+  }
+
+  /** The multiaddr a hop is dialed at (its endpoint's address in the simulation). */
+  std::string HopMultiaddr(const std::string& hop_peer_id) {
+    return "/ip4/" + net_.AddressOf(net_.EndpointOf(hop_peer_id)) + "/udp/443/p2p/" + hop_peer_id;
+  }
+
+  /** Member `name`'s device: its relay client and dial registry, its key ring and sender; not seated anywhere yet. */
+  void MakeMember(const std::string& name) {
     Member& member = members_[name];
     member.identity = "account:" + name;
     member.client = std::make_unique<SimRelayClient>(net_, relays_, name);
     member.dial = std::make_unique<SimDial>(net_, name);
     member.got = std::make_unique<SimReceiver>(sim_, name);
     SimReceiver* got = member.got.get();
-    member.client->SetFrameTap([got](const mesh::MediaDataFrame& frame) {
-      auto opened = mesh::OpenMediaFrame(CallKey(), CallMediaSfuContext(kCall), 1, frame);
-      if (opened) {
-        got->Deliver(*opened);
-      } else {
-        got->NoteUnopened();
+    Member* self = &member; // members_ is a map: its elements stay put
+    member.client->SetFrameTap([got, self](const mesh::MediaDataFrame& frame) {
+      for (auto it = self->keys.rbegin(); it != self->keys.rend(); ++it) { // the newest key first
+        if (auto opened = mesh::OpenMediaFrame(it->second, CallMediaSfuContext(kCall), it->first, frame)) {
+          std::string sender;
+          uint32_t seq = 0;
+          if (SimSender::ParsePayload(*opened, sender, seq)) {
+            ++self->opened[sender][it->first];
+          }
+          got->Deliver(*opened);
+          return;
+        }
       }
+      got->NoteUnopened();
     });
     const uint32_t stream = PublisherStreamIdForIdentity(member.identity);
     SimRelayClient* client = member.client.get();
-    member.sender = std::make_unique<SimSender>(sim_, name, [client, stream](const SimPacket& p) {
+    member.sender = std::make_unique<SimSender>(sim_, name, [client, stream, self](const SimPacket& p) {
       mesh::MediaDataFrame frame;
       frame.stream_id = stream;
       frame.channel_id = p.channel;
       frame.seq = p.seq;
       frame.instance = p.instance;
       frame.capture_ts = p.capture_ts;
-      if (mesh::SealMediaFrame(CallKey(), CallMediaSfuContext(kCall), 1, frame, p.payload)) {
+      if (mesh::SealMediaFrame(self->keys[self->seal_epoch], CallMediaSfuContext(kCall), self->seal_epoch, frame,
+                               p.payload)) {
         (void)client->SendFrame(frame);
       }
     });
+  }
 
+  /**
+   * Member `name` attaches to the hop `hop_peer_id` (its relay client's one session: an earlier one is replaced), then
+   * reads frames and subscribes to the others' streams. `done` hears whether it is seated (on the simulation's owner).
+   */
+  void SeatMember(const std::string& name, const std::string& hop_peer_id, std::function<void(bool)> done = {}) {
+    Member& member = members_[name];
     mesh::MediaRelayAttachPorts ports;
-    ports.relay = client;
+    ports.relay = member.client.get();
     ports.dial = member.dial.get();
     mesh::MediaRelayAttachRequest request;
-    request.hop_peer_id = kHop;
-    request.hop_multiaddr = std::string("/ip4/1.2.3.4/udp/443/p2p/") + kHop;
+    request.hop_peer_id = hop_peer_id;
+    request.hop_multiaddr = HopMultiaddr(hop_peer_id);
     request.session_id = kCall;
     request.auth = kCall;
     request.quote.session_id = kCall;
-    std::optional<bool> attached;
+    Member* self = &member;
     mesh::AttachToMediaRelayAsync(
-        ports, request, {}, [&](mesh::MediaRelayRoe<mesh::MediaRelayAttached> r) { attached = static_cast<bool>(r); });
-    ASSERT_TRUE(sim_.AdvanceUntil([&] { return attached.has_value(); }, 10'000));
-    ASSERT_TRUE(*attached);
-    client->StartClientFrameReader();
-    for (const std::string other : {"account:A", "account:B", "account:C"}) {
-      if (other != member.identity) {
-        ASSERT_TRUE(client->Subscribe(PublisherStreamIdForIdentity(other), mesh::kMediaChannelAudio));
+        ports, request, {}, [this, self, done = std::move(done)](mesh::MediaRelayRoe<mesh::MediaRelayAttached> r) {
+          bool ok = static_cast<bool>(r);
+          if (ok) {
+            self->client->StartClientFrameReader();
+            for (const std::string other : {"account:A", "account:B", "account:C"}) {
+              if (other != self->identity) {
+                ok = static_cast<bool>(
+                         self->client->Subscribe(PublisherStreamIdForIdentity(other), mesh::kMediaChannelAudio)) &&
+                     ok;
+              }
+            }
+          } else {
+            sim_.Note(self->client->Name(), "attach failed");
+          }
+          if (done) {
+            done(ok);
+          }
+        });
+  }
+
+  /** ` hop=<relay>` when a signal's detail names a relay of the simulation (by its PeerId); empty otherwise. */
+  std::string HopNamed(const std::string& detail_json) const {
+    std::string named;
+    for (const auto& [peer_id, endpoint] : hop_names_) {
+      if (detail_json.find(peer_id) != std::string::npos) {
+        named += " hop=" + endpoint;
       }
     }
+    return named;
   }
 
   /** C attaches to the hop the call is on, as an inbound call_sfu_attach would have it. */
@@ -623,6 +687,14 @@ protected:
   SimRelay relay_{net_, SimRelaySpec{"relay"}};
   SimDial c_dial_{net_, "C"};
   std::map<std::string, Member> members_;
+  /** False: the members are made but seated by the test (an owner's scenario seats them on its fan-out). */
+  bool seat_members_at_setup_ = true;
+  /** Relay PeerIds the trace names by endpoint. */
+  std::map<std::string, std::string> hop_names_{{kHop, "relay"}};
+  /** What C's path fans out to the joined, and sends to one of them (the scripted members may act on it). */
+  std::function<void(CallControlType, const std::string& detail_json)> on_fan_out_;
+  std::function<void(const std::string& peer_identity, CallControlType, const std::string& detail_json)>
+      on_send_direct_;
   std::unique_ptr<SimSender> c_send_;
 
   std::filesystem::path data_dir_;
@@ -643,10 +715,21 @@ protected:
                                       topo_->Handle(event);
                                     }
                                   }};
+  /** Who C's path took as quiet (V067), as its last `changed` report left it. */
+  std::vector<std::string> quiet_noted_;
   SimOutbox<HopReport> reports_{sim_, [this](HopReport& report) {
                                   sim_.Note("C", HopReportText(report));
                                   if (const auto* progress = std::get_if<hop_report::Progress>(&report)) {
                                     host_.live.ReportHopProgress(progress->call_id, progress->phase);
+                                  }
+                                  if (std::holds_alternative<hop_report::Changed>(report) && topo_ &&
+                                      topo_->QuietParticipants() != quiet_noted_) {
+                                    quiet_noted_ = topo_->QuietParticipants();
+                                    std::string quiet;
+                                    for (const std::string& identity : quiet_noted_) {
+                                      quiet += " " + identity;
+                                    }
+                                    sim_.Note("C", "quiet" + (quiet.empty() ? std::string(" none") : quiet));
                                   }
                                 }};
   std::unique_ptr<CallHopPath> topo_;

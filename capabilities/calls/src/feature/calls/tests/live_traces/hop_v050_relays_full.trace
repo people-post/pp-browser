@@ -1,0 +1,24 @@
++0 C B accepted (3 joined)
++0 C report activity
++0 C report activity
++0 C report activity
++0 C report changed
++0 C report changed
++0 C report changed
++0 C report media-attempted
++0 C report progress Migrating
++25 relay quote q1 C
++75 relay attach refused (full) C
++100 C report activity
++100 C report changed
++125 relay2 quote q1 C
++175 relay2 attach refused (full) C
++200 C fan-out call_leave
++200 C report changed
++200 C report changed
++200 C report changed
++200 C report media-error
++200 C send account:B call_leave
++10000 A opened none
++10000 B opened none
++10000 C frames none
