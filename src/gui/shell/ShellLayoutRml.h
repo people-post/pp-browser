@@ -38,6 +38,12 @@ public:
   static std::string DropHintRml();
   /** True when a Cancel + OK pair would not fit side by side in the phone alert card: the buttons stack instead. */
   static bool DialogButtonsStacked(const std::string& cancel_label, const std::string& ok_label);
+  /**
+   * The wide layout's call slot the incoming-call card (and, later, the in-call card) goes into: the id suffix of
+   * `#pane-call-slot-<key>` - the main pane's key, or "empty" while the main pane shows its empty state. "" on the phone
+   * layout and where the layout has no main pane.
+   */
+  static std::string CallSlotKey(const ShellState& state);
   /** The PIN gate's field (field mode), focused when the gate is mounted. */
   static constexpr const char* kPinGateFieldId = "shell-pin-gate-pin";
   /**
@@ -48,7 +54,7 @@ public:
 
 private:
   std::string PaneSlot(const std::string& key, const char* extra_class, bool with_composer_slot = false,
-                       int flex_width_dp = 0) const;
+                       int flex_width_dp = 0, bool with_call_slot = false) const;
   std::string ExpandedBase() const;
   std::string CompactBase() const;
   std::string TransientLayer() const;

@@ -1726,49 +1726,88 @@ input.checkbox:checked {
   border: 1dp #3c3c434a;
 }
 
-.shell-call-ring-eyebrow {
+/* The wide layout's call cards (components.rcss, "The wide layout's call cards"). */
+.shell-pane-call-slot {
+  background-color: #f2f2f7;
+}
+
+.call-card {
+  background-color: #ffffff;
+  border-color: #3c3c434a;
+}
+
+.call-ring-float .call-card {
+  box-shadow: 0 6dp 24dp #00000026;
+}
+
+.call-card-pulse {
+  border-color: #34c759;
+}
+
+.call-card-name {
+  color: #000000;
+}
+
+.call-card-line,
+.call-card-hint,
+.call-card-step-text,
+.call-card-key-label {
   color: #3c3c4399;
 }
 
-.shell-call-ring {
-  border-color: #007aff1f;
+.call-card-step--current .call-card-step-text,
+.call-card-key-label--accept {
+  color: #000000;
 }
 
-.shell-call-ring--pulse {
-  border-color: #007aff;
+.call-card-step-dot {
+  border-color: #3c3c434c;
 }
 
-.shell-call-ring-action-label {
-  color: #3c3c4399;
+.call-card-step--done .call-card-step-dot {
+  background-color: #34c759;
 }
 
-.shell-call-ring-decline {
+.call-card-step--done .call-card-step-dot svg {
+  image-color: #ffffff;
+}
+
+.call-card-step--current .call-card-step-dot {
+  border-color: transparent #30b0c7 #30b0c7 #30b0c7;
+}
+
+.call-card-step-gap {
+  background-color: #3c3c434c;
+}
+
+.call-card-pill {
+  background-color: #78788033;
+  color: #000000;
+}
+
+.call-card-btn--decline {
   background-color: #ff3b30;
 }
 
-.shell-call-ring-decline svg {
+.call-card-btn--decline svg {
   image-color: #ffffff;
 }
 
-.shell-call-ring-voice {
-  background-color: #78788033;
+.call-card-btn--voice {
+  background-color: transparent;
+  border-color: #34c759;
 }
 
-.shell-call-ring-voice svg {
-  image-color: #000000;
+.call-card-btn--voice svg {
+  image-color: #34c759;
 }
 
-.shell-call-accept {
+.call-card-btn--accept {
   background-color: #34c759;
 }
 
-.shell-call-accept svg {
+.call-card-btn--accept svg {
   image-color: #ffffff;
-}
-
-.shell-call-accept--pulse {
-  background-color: #34c759;
-  box-shadow: 0 0 0 4dp #16a34a33, 0 4dp 14dp #00000026;
 }
 
 .chat-empty {

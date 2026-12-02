@@ -7647,68 +7647,283 @@ call-video-tile {
   line-height: 20dp;
 }
 
-.shell-call-ring-eyebrow {
-  margin: 0 0 4dp 0;
-  font-size: 12dp;
-}
-
-/* Stable geometry: pulse only paints (border-color / Accept glow), never size. */
-.shell-call-ring {
-  border-width: 2dp;
-}
-
-.shell-call-ring .shell-dialog-actions {
-  gap: 10dp;
-}
-
-.shell-call-ring .btn {
-  flex-grow: 1;
-}
-
-.shell-call-ring-actions {
-  justify-content: center;
-  gap: 28dp;
-  margin-top: 18dp;
-}
-
-.shell-call-ring-action {
+/* ---- The wide layout's call cards (DEV/PLAN-desktop-call-ui.md B; mockup call-desktop-2026-12-02) ----------------------
+   The slot is the cards' place at the top of a main pane, in the page's flow: no height while empty, and the card
+   (fixed height, kCallCardHeightDp) pushes what is under it down. Its own material hides what scrolls under it (the
+   chat's transcript runs up under the header). The incoming-call card floats over the window's top instead while the
+   pane's top is covered (.call-ring-float); no scrim. Keys take no keyboard focus: a ring never takes what is typed. */
+.shell-pane-call-slot {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6dp;
-  flex: 1 1 0;
-  min-width: 0;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
 
-.shell-call-ring-action-circle {
+/* An empty main pane centres its words: its slot hangs from the top and pushes nothing. */
+.shell-pane-call-slot--empty {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.call-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14dp;
+  box-sizing: border-box;
+  height: 100dp;
+  margin: 12dp 16dp 8dp 16dp;
+  padding: 0 18dp;
+  border-width: 1dp;
+  border-radius: 16dp;
+  pointer-events: auto;
+  focus: none;
+  tab-index: none;
+}
+
+.call-ring-float {
+  position: absolute;
+  top: 12dp;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.call-ring-float .call-card {
+  flex: 0 1 720dp;
+  min-width: 0;
+  margin: 0 16dp;
+}
+
+.call-card-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+  width: 64dp;
+  height: 64dp;
+}
+
+.call-card-avatar {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
+  width: 64dp;
+  height: 64dp;
+  border-radius: 32dp;
+  overflow: hidden;
+}
+
+.call-card-avatar .avatar-letter {
+  font-size: 26dp;
+}
+
+.call-card-avatar-image {
+  width: 100%;
+  height: 100%;
+}
+
+/* The green ring that widens and fades round the avatar for as long as it rings. */
+.call-card-pulse {
+  position: absolute;
+  top: -4dp;
+  left: -4dp;
+  right: -4dp;
+  bottom: -4dp;
+  border-width: 3dp;
+  border-radius: 36dp;
+  animation: 1.7s ease-out infinite call-card-pulse;
+}
+
+@keyframes call-card-pulse {
+  0% { opacity: 0.95; transform: scale(0.96); }
+  100% { opacity: 0; transform: scale(1.28); }
+}
+
+.call-card-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.call-card-name,
+.call-card-line,
+.call-card-hint {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-card-name {
+  font-size: 20dp;
+  line-height: 24dp;
+  font-weight: bold;
+}
+
+.call-card-line {
+  font-size: 15dp;
+  line-height: 20dp;
+}
+
+.call-card-hint {
+  font-size: 13dp;
+  line-height: 18dp;
+}
+
+.call-card-steps {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6dp;
+  margin-top: 4dp;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.call-card-step {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5dp;
+  flex-shrink: 0;
+}
+
+.call-card-step-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 15dp;
+  height: 15dp;
+  border-width: 1.5dp;
+  border-radius: 8dp;
+  box-sizing: border-box;
+}
+
+.call-card-step--done .call-card-step-dot {
+  border-width: 0;
+}
+
+.call-card-step--current .call-card-step-dot {
+  animation: 1s linear-in-out infinite call-phone-spin;
+}
+
+.call-card-step-text {
+  margin: 0;
+  font-size: 13dp;
+  line-height: 18dp;
+}
+
+.call-card-step-gap {
+  flex-shrink: 0;
+  width: 14dp;
+  height: 1dp;
+}
+
+.call-card-price {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8dp;
+}
+
+.call-card-pill {
+  flex-shrink: 0;
+  height: 26dp;
+  padding: 0 12dp;
+  border: 0;
+  border-radius: 13dp;
+  font-size: 13dp;
+  cursor: pointer;
+  focus: none;
+  tab-index: none;
+}
+
+/* Decline apart from the answers (28dp against 12dp between the answers); the answer that matches the call is the
+   right-most and the biggest. All three circles hang from the same line, so their labels line up. */
+.call-card-keys {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 28dp;
+  flex-shrink: 0;
+}
+
+.call-card-answers {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12dp;
+}
+
+.call-card-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4dp;
+  width: 68dp;
+}
+
+.call-card-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-width: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  focus: none;
+  tab-index: none;
+}
+
+.call-card-btn--decline {
+  width: 56dp;
+  height: 56dp;
+  margin: 2dp 0;
+  border-radius: 28dp;
+}
+
+.call-card-btn--voice {
+  width: 52dp;
+  height: 52dp;
+  margin: 4dp 0;
+  border-width: 2dp;
+  border-radius: 26dp;
+}
+
+.call-card-btn--accept {
   width: 60dp;
   height: 60dp;
-  min-width: 60dp;
-  padding: 0;
-  margin: 0;
-  border: 0;
   border-radius: 30dp;
-  cursor: pointer;
 }
 
-.shell-call-ring-action-circle svg {
-  flex-shrink: 0;
-  width: 26dp;
-  height: 26dp;
-}
-
-.shell-call-ring-action-label {
+.call-card-key-label {
   margin: 0;
+  max-width: 68dp;
+  font-size: 12dp;
+  line-height: 16dp;
   text-align: center;
-  max-width: 76dp;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.shell-call-accept {
-  box-shadow: 0 0 0 0 #00000000;
+/* A just-shown ring (the tap guard) or an invite still awaited: the keys are dimmed and do nothing. */
+.call-card--locked .call-card-keys,
+.call-card--waiting .call-card-keys {
+  opacity: 0.4;
+}
+
+.call-card--locked .call-card-btn,
+.call-card--waiting .call-card-btn {
+  cursor: default;
 }
 
 .shell-dialog-checkbox {

@@ -232,6 +232,8 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_ring_accept_charge_hint", &host.state_.call_ring.accept_charge_hint);
     ctor.Bind("call_ring_accept_short", &host.state_.call_ring.accept_short);
     ctor.Bind("call_ring_voice_short", &host.state_.call_ring.voice_short);
+    ctor.Bind("call_ring_guest_hint", &host.state_.call_ring.guest_hint);
+    ctor.Bind("call_ring_locked", &host.state_.call_ring_locked);
     ctor.Bind("call_in_progress_active", &host.state_.call_in_progress.active);
     ctor.Bind("call_in_progress_title", &host.state_.call_in_progress.title);
     ctor.Bind("call_in_progress_subtitle", &host.state_.call_in_progress.subtitle);
@@ -1616,6 +1618,8 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_ring_accept_charge_hint");
   DataModelHost::Instance().Dirty("window", "call_ring_accept_short");
   DataModelHost::Instance().Dirty("window", "call_ring_voice_short");
+  DataModelHost::Instance().Dirty("window", "call_ring_guest_hint");
+  DataModelHost::Instance().Dirty("window", "call_ring_locked");
   DataModelHost::Instance().Dirty("window", "call_in_progress_active");
   DataModelHost::Instance().Dirty("window", "call_in_progress_title");
   DataModelHost::Instance().Dirty("window", "call_in_progress_subtitle");
@@ -1721,8 +1725,24 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
           ? CallChromeChangedVariables(state_.call_in_progress, snapshot.in_progress)
           : std::vector<const char*>{};
   const bool awaiting_changed = state_.call_ring.awaiting_invite != snapshot.ring.awaiting_invite;
+  const bool ring_was_active = state_.call_ring.active;
+  const ui::String ring_was_call = state_.call_ring.call_id;
   state_.call_ring = snapshot.ring;
   state_.call_in_progress = snapshot.in_progress;
+  if (state_.layout_mode != LayoutMode::Compact) {
+    if (!state_.call_ring.active) {
+      ring_guard_on_ = false;
+      state_.call_ring_locked = false;
+    } else if (!ring_was_active || (!ring_was_call.empty() && !state_.call_ring.call_id.empty() &&
+                                    ring_was_call != state_.call_ring.call_id)) {
+      // A ring's card shows for the first time: no click counts for a moment, and a picture preview (above the ring's
+      // layer) is closed so the card can be seen.
+      StartRingTapGuard();
+      if (PhotoViewerOpen()) {
+        MountOverlayBody(kPhotoPreviewMountId, {});
+      }
+    }
+  }
   // The call page is no longer full screen (ended, hung up, cleared, shrunk to its chip): the pages under it show at
   // once, without waiting for the remount below. Hiding waits for the remount (ApplySafeAreaLayout), so the page is
   // mounted before what it covers goes.
@@ -3474,9 +3494,7 @@ void ShellHost::RemountCallChromeNow() {
   DiagCallChipRemount(doc, hold_chip);
   if (hold_chip) {
     call_chip_rebuild_held_ = true;
-    if (ui::Element* ring_mount = doc->GetElementById("shell-call-ring-mount")) {
-      RmlMount::MountInner(ring_mount, CallRingRml(state_));
-    }
+    MountRingCard(doc);
     DirtyCallChrome();
     return;
   }
@@ -3486,15 +3504,72 @@ void ShellHost::RemountCallChromeNow() {
   if (!state_.call_in_progress.story_sheet_open) {
     call_story_sheet_detent_ = SheetDetent::Large;
   }
-  if (ui::Element* ring_mount = doc->GetElementById("shell-call-ring-mount")) {
-    RmlMount::MountInner(ring_mount, CallRingRml(state_));
-  }
+  MountRingCard(doc);
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
     RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
   }
   DirtyCallChrome();
   AttachCallChromeGesture();
   ApplySafeAreaLayout(); // the phone call page reaches under the status bar and clears the home indicator
+}
+
+bool ShellHost::PhotoViewerOpen() const {
+  const auto it = overlay_bodies_.find(kPhotoPreviewMountId);
+  return it != overlay_bodies_.end() && !it->second.empty();
+}
+
+void ShellHost::StartRingTapGuard() {
+  ring_guard_on_ = true;
+  ring_guard_until_ = RingGuardNow() + kCallRingTapGuard;
+  state_.call_ring_locked = true;
+}
+
+bool ShellHost::RingTapGuarded() const {
+  return ring_guard_on_ && state_.call_ring.active && RingGuardNow() < ring_guard_until_;
+}
+
+void ShellHost::TickRingTapGuard() {
+  if (!ring_guard_on_ || RingGuardNow() < ring_guard_until_) {
+    return;
+  }
+  ring_guard_on_ = false;
+  if (state_.call_ring_locked) {
+    state_.call_ring_locked = false;
+    DataModelHost::Instance().Dirty("window", "call_ring_locked");
+    Backend::RequestForceFrame();
+  }
+}
+
+void ShellHost::MountRingCard(ui::ElementDocument* doc) {
+  ui::Element* ring_mount = doc->GetElementById("shell-call-ring-mount");
+  if (state_.layout_mode == LayoutMode::Compact) {
+    if (ring_mount) {
+      RmlMount::MountInner(ring_mount, CallRingRml(state_)); // the phone's ring page, as it always was
+    }
+    return;
+  }
+  // The wide layout: one card, in the current main pane's call slot, or - while the top of that pane is covered - at the
+  // top of the window. The card's markup is constant (every change is a bound value), so a remount that finds it already
+  // where it belongs leaves it alone: its keys are never rebuilt under a press, and the ring never restarts.
+  const std::string key = ShellLayoutRml::CallSlotKey(state_);
+  ui::Element* slot = key.empty() ? nullptr : doc->GetElementById(("pane-call-slot-" + key).c_str());
+  const bool floating = CallRingCardCovered(state_, PhotoViewerOpen()) || !slot;
+  ui::Element* target = floating ? ring_mount : slot;
+  ui::Element* other = floating ? slot : ring_mount;
+  const std::string markup = !state_.call_ring.active ? std::string{}
+                             : floating               ? CallRingFloatRml(state_)
+                                                      : CallRingRml(state_);
+  if (other && other->GetNumChildren() > 0) {
+    RmlMount::MountInner(other, {});
+  }
+  if (!target) {
+    return;
+  }
+  const bool in_place = (target->GetNumChildren() > 0) == !markup.empty() && ring_card_markup_ == markup;
+  if (!in_place) {
+    RmlMount::MountInner(target, markup);
+    ring_card_markup_ = markup;
+  }
 }
 
 void ShellHost::DiagCallChipRemount(ui::ElementDocument* doc, const bool held) {
@@ -3595,6 +3670,9 @@ void ShellHost::RemountDialogChromeNow() {
     RmlMount::MountInner(mount, Rml().Dialog());
   }
   DirtyFeedback();
+  if (state_.call_ring.active && state_.layout_mode != LayoutMode::Compact) {
+    MountRingCard(doc); // a dialog opened or closed: the ring's card moves between the pane and the window's top
+  }
 }
 
 void ShellHost::MountOverlayBody(const std::string& mount_id, const std::string& body) {
@@ -3618,6 +3696,10 @@ void ShellHost::MountOverlayBody(const std::string& mount_id, const std::string&
     }
     if (ui::Element* mount = doc->GetElementById(mount_id.c_str())) {
       RmlMount::MountInner(mount, body);
+    }
+    if (mount_id == kPhotoPreviewMountId && shell.state_.call_ring.active &&
+        shell.state_.layout_mode != LayoutMode::Compact) {
+      shell.MountRingCard(doc); // the picture preview came up or went: the ring's card moves with it
     }
     Backend::RequestForceFrame();
   });
@@ -3702,6 +3784,7 @@ void ShellHost::Update(ui::Context* context) {
     CommitDismiss(target);
   }
   TickTapCover(tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now());
+  TickRingTapGuard();
 
   const LayoutMode previous = state_.layout_mode;
   ApplyLayoutModeFromContext(context);
@@ -3786,6 +3869,12 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
   if (const std::optional<NotificationTapCover::Clock::time_point> until = tap_cover_.Until()) {
     const auto tap_now = tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now();
     const double remaining = std::chrono::duration<double>(*until - tap_now).count();
+    delay_sec = std::min(delay_sec, std::max(0.0, remaining));
+  }
+
+  // The incoming-call card's keys come alive when the tap guard ends: one frame then.
+  if (ring_guard_on_) {
+    const double remaining = std::chrono::duration<double>(ring_guard_until_ - RingGuardNow()).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
   }
 
@@ -3989,8 +4078,8 @@ void ShellHost::PinGateUsePinInstead() {
 }
 
 void ShellHost::CallAccept() {
-  if (state_.call_ring.awaiting_invite) {
-    return; // "Incoming call, connecting…": nothing to answer yet
+  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
+    return; // "Incoming call, connecting…": nothing to answer yet; or the card only just came up
   }
   log().warning << "call_accept click";
   if (call_actions_.accept_incoming) {
@@ -3999,7 +4088,7 @@ void ShellHost::CallAccept() {
 }
 
 void ShellHost::CallAcceptVoice() {
-  if (state_.call_ring.awaiting_invite) {
+  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
     return;
   }
   log().warning << "call_accept_voice click";
@@ -4009,7 +4098,7 @@ void ShellHost::CallAcceptVoice() {
 }
 
 void ShellHost::CallAcceptCharge() {
-  if (state_.call_ring.awaiting_invite) {
+  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
     return;
   }
   log().warning << "call_accept_charge click";
@@ -4019,7 +4108,7 @@ void ShellHost::CallAcceptCharge() {
 }
 
 void ShellHost::CallDecline() {
-  if (state_.call_ring.awaiting_invite) {
+  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
     return;
   }
   if (call_actions_.decline_incoming) {

@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -37,6 +38,146 @@ TEST(ShellCallChromeRmlTest, ARingingCallOffersItsAnswers) {
   EXPECT_TRUE(Has(rml, "call_accept"));
   EXPECT_TRUE(Has(rml, "call_decline()"));
   EXPECT_TRUE(Has(rml, "data-model=\"window\""));
+}
+
+// --- DEV/PLAN-desktop-call-ui.md B: the wide layout's incoming-call card ------------------------------------------------
+
+namespace {
+
+ShellState WideRing(const bool video = false) {
+  ShellState state;
+  state.layout_mode = LayoutMode::Expanded;
+  state.call_ring.active = true;
+  state.call_ring.video_allowed = video;
+  return state;
+}
+
+/** FNV-1a over the markup: the phone's ring page is pinned to the bytes it had before the card existed. */
+uint64_t Fnv(const std::string& text) {
+  uint64_t hash = 1469598103934665603ull;
+  for (const unsigned char c : text) {
+    hash = (hash ^ c) * 1099511628211ull;
+  }
+  return hash;
+}
+
+} // namespace
+
+// The wide ring is a card, not the centred dialog with its scrim; the card takes no focus and has no keyboard binding.
+TEST(ShellCallChromeRmlTest, TheWideRingIsACardWithNoScrimNoDialogAndNoKeyboardBinding) {
+  const std::string rml = CallRingRml(WideRing());
+  EXPECT_TRUE(Has(rml, "id=\"call-ring-card\""));
+  for (const char* gone : {"shell-scrim", "shell-dialog", "shell-layer", "shell-call-ring", "begin_modal"}) {
+    EXPECT_FALSE(Has(rml, gone)) << gone;
+  }
+  for (const char* key_binding :
+       {"data-event-keydown", "data-event-keyup", "data-event-key", "autofocus", "keep-focus"}) {
+    EXPECT_FALSE(Has(rml, key_binding)) << key_binding;
+  }
+  EXPECT_TRUE(Has(rml, "data-model=\"window\""));
+  EXPECT_TRUE(CallRingRml(ShellState{}).empty()) << "no ring: nothing";
+}
+
+// Voice ring: Decline then Answer; video ring: Decline, Voice answer, Video answer.
+TEST(ShellCallChromeRmlTest, TheWideRingsKeysAreInTheOrderDeclineVoiceVideo) {
+  const std::string voice = CallRingRml(WideRing(false));
+  const size_t decline = voice.find("call_decline()");
+  const size_t only_voice = voice.find("call_accept_voice()");
+  const size_t accept = voice.find("call_accept()");
+  ASSERT_NE(decline, std::string::npos);
+  ASSERT_NE(only_voice, std::string::npos);
+  ASSERT_NE(accept, std::string::npos);
+  EXPECT_LT(decline, only_voice);
+  EXPECT_LT(only_voice, accept);
+  // The voice-only key is there for a video ring only (a bound switch), the other two always.
+  EXPECT_TRUE(Has(voice, "data-if=\"call_ring_video_allowed\"><button id=\"call-ring-voice\""));
+  EXPECT_FALSE(Has(voice, "data-if=\"call_ring_video_allowed\"><button id=\"call-ring-decline\""));
+  EXPECT_FALSE(Has(voice, "data-if=\"call_ring_video_allowed\"><button id=\"call-ring-accept\""));
+}
+
+// A step moving on, the name or the photo arriving, a ring over a call, a group, a stranger: all bound, so the markup is
+// one string and ShellHost has no reason to rebuild the keys.
+TEST(ShellCallChromeRmlTest, TheWideRingCardIsOneMarkupWhateverTheRingSays) {
+  const std::string plain = CallRingRml(WideRing());
+  ShellState other = WideRing(true);
+  other.call_ring.phone_title = "Bob";
+  other.call_ring.step2_current = true;
+  other.call_ring.step3_done = true;
+  other.call_ring.has_avatar = true;
+  other.call_ring.avatar_src = "icons/bob.png";
+  other.call_ring.group = true;
+  other.call_ring.conflict = true;
+  other.call_ring.caller_unknown = true;
+  other.call_ring.show_pricing = true;
+  other.call_ring.guest_hint = "Joining shows you to the 3 people in this call.";
+  other.call_ring.thread_id = "t1";
+  EXPECT_EQ(plain, CallRingRml(other));
+  EXPECT_TRUE(Has(plain, "{{call_ring_phone_title}}"));
+  EXPECT_TRUE(Has(plain, "data-if=\"call_ring_group\""));
+  EXPECT_TRUE(Has(plain, "call_ring_caller_unknown"));
+  EXPECT_TRUE(Has(plain, "unknown-caller.svg")) << "the existing silhouette";
+  EXPECT_TRUE(Has(plain, "{{call_ring_conflict_hint}}"));
+  EXPECT_TRUE(Has(plain, "{{call_ring_guest_hint}}"));
+  EXPECT_TRUE(Has(plain, "{{call_ring_step1}}"));
+  EXPECT_TRUE(Has(plain, "{{call_ring_step3}}"));
+}
+
+// The floating form is the same card in a strip along the top that takes no clicks (and has no scrim).
+TEST(ShellCallChromeRmlTest, TheFloatingCardIsTheSameCardInAStripWithNoScrim) {
+  ShellState state = WideRing(true);
+  const std::string card = CallRingRml(state);
+  const std::string floating = CallRingFloatRml(state);
+  EXPECT_TRUE(Has(floating, "class=\"call-ring-float\""));
+  EXPECT_TRUE(Has(floating, card)) << "the same generator, the same keys in the same order";
+  EXPECT_FALSE(Has(floating, "shell-scrim"));
+  EXPECT_FALSE(Has(floating, "shell-layer"));
+  EXPECT_TRUE(CallRingFloatRml(ShellState{}).empty());
+  state.layout_mode = LayoutMode::Compact;
+  EXPECT_TRUE(CallRingFloatRml(state).empty()) << "the phone has no floating card";
+}
+
+// Wide layout: the main pane's top is covered by a layer, a dialog, the call picture filling the window, or the photo.
+TEST(ShellCallChromeRmlTest, ThePaneTopIsCoveredByALayerADialogTheFullWindowCallOrThePhotoViewer) {
+  ShellState state = WideRing();
+  EXPECT_FALSE(CallRingCardCovered(state, false)) << "nothing over it: the pane's slot";
+  EXPECT_TRUE(CallRingCardCovered(state, true)) << "the photo viewer";
+  ShellState layer = state;
+  layer.overlay_stack.push_back({1, OverlayKind::Generic, "dialog", "views/dialog.rml", {}});
+  EXPECT_TRUE(CallRingCardCovered(layer, false));
+  ShellState dialog = state;
+  dialog.dialog.active = true;
+  EXPECT_TRUE(CallRingCardCovered(dialog, false));
+  ShellState immersive = state;
+  immersive.call_in_progress.active = true;
+  immersive.call_in_progress.mode = CallChromeMode::Immersive;
+  EXPECT_TRUE(CallRingCardCovered(immersive, false)) << "the picture fills the window";
+  ShellState expanded = state;
+  expanded.call_in_progress.active = true;
+  expanded.call_in_progress.mode = CallChromeMode::Expanded;
+  EXPECT_FALSE(CallRingCardCovered(expanded, false)) << "a bar over the top is not covering the pane";
+  ShellState idle_immersive = state;
+  idle_immersive.call_in_progress.mode = CallChromeMode::Immersive;
+  EXPECT_FALSE(CallRingCardCovered(idle_immersive, false)) << "no call, no picture";
+  ShellState phone = layer;
+  phone.layout_mode = LayoutMode::Compact;
+  EXPECT_FALSE(CallRingCardCovered(phone, true)) << "the phone has no card";
+}
+
+// The phone's ring page, byte for byte as it was before the wide card existed (FNV-1a of its markup).
+TEST(ShellCallChromeRmlTest, ThePhoneRingPageMarkupIsUnchangedByteForByte) {
+  // The page writes a few words in (Tr): the English ones, whatever an earlier test left loaded.
+  ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
+  LocalizationService::Instance().SetPreferredLanguage("en");
+  ShellState plain;
+  plain.layout_mode = LayoutMode::Compact;
+  plain.call_ring.active = true;
+  ShellState guest = plain;
+  guest.call_ring.guest_hint = "Joining shows you to the 3 people in this call.";
+  // Taken from the code before the card existed (the phone's markup generator is untouched by it).
+  EXPECT_EQ(CallRingRml(plain).size(), 6946u);
+  EXPECT_EQ(Fnv(CallRingRml(plain)), 9505136981886875357ull);
+  EXPECT_EQ(CallRingRml(guest).size(), 7102u);
+  EXPECT_EQ(Fnv(CallRingRml(guest)), 13078472700432453719ull);
 }
 
 // Incoming call, connecting…: the same phone ring page before and after the invite arrives. Everything that differs

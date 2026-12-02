@@ -328,6 +328,9 @@ struct CallRingState {
   /** Take-all enabled only when settlement rails exist. */
   bool accept_charge_enabled = false;
   ui::String call_id;
+  /** The chat this ring belongs to (the caller's 1:1 chat, the group's chat); empty: the device has none (a guest in a
+   *  group it has no chat for). Answering opens it; never bound. */
+  ui::String thread_id;
   ui::String caller_label;
   ui::String media_label;
   /** True when initiator allowed video for this session (V035). */
@@ -683,6 +686,9 @@ struct ShellState {
   PinGateState pin_gate;
   CallRingState call_ring;
   CallInProgressState call_in_progress;
+  /** Wide layout: the incoming-call card's answer and decline keys are dimmed and dead for a moment after the card
+   *  first shows (ShellHost's ring tap guard), so a click aimed at the page under it cannot answer. Bound. */
+  bool call_ring_locked = false;
 
   bool activity_visible = false;
 

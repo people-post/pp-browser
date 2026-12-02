@@ -911,6 +911,7 @@
 
 /* ---- No chat open ---- */
 .shell-body--wide .shell-empty-state {
+  position: relative; /* its call slot hangs from the top */
   align-items: center;
   justify-content: center;
   padding: 0 32dp;

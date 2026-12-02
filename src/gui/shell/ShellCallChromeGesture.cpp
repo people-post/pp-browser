@@ -205,7 +205,9 @@ bool ShellCallChromeGesture::ShouldIgnoreOutsideDismiss(ui::Element* target) con
   }
   for (ui::Element* node = target; node; node = node->GetParentNode()) {
     const ui::String& id = node->GetId();
-    if (id == "shell-call-ring-mount" || id == "shell-dialog-mount" || id == "shell-pin-gate-mount") {
+    // The wide incoming-call card sits in its pane's call slot (or in the ring mount): a click on it is not an outside tap.
+    if (id == "shell-call-ring-mount" || id == "call-ring-card" || id == "shell-dialog-mount" ||
+        id == "shell-pin-gate-mount") {
       return true;
     }
     if (node->IsClassSet("shell-overlay-chrome-mount") || node->IsClassSet("shell-sheet-scrim") ||

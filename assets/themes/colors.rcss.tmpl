@@ -1736,49 +1736,88 @@ input.checkbox:checked {
   border: 1dp {{separator}};
 }
 
-.shell-call-ring-eyebrow {
+/* The wide layout's call cards (components.rcss, "The wide layout's call cards"). */
+.shell-pane-call-slot {
+  background-color: {{bg-grouped}};
+}
+
+.call-card {
+  background-color: {{bg-card}};
+  border-color: {{separator}};
+}
+
+.call-ring-float .call-card {
+  box-shadow: 0 6dp 24dp {{shadow}};
+}
+
+.call-card-pulse {
+  border-color: {{success}};
+}
+
+.call-card-name {
+  color: {{label}};
+}
+
+.call-card-line,
+.call-card-hint,
+.call-card-step-text,
+.call-card-key-label {
   color: {{label-2}};
 }
 
-.shell-call-ring {
-  border-color: {{accent-tint}};
+.call-card-step--current .call-card-step-text,
+.call-card-key-label--accept {
+  color: {{label}};
 }
 
-.shell-call-ring--pulse {
-  border-color: {{accent}};
+.call-card-step-dot {
+  border-color: {{label-3}};
 }
 
-.shell-call-ring-action-label {
-  color: {{label-2}};
+.call-card-step--done .call-card-step-dot {
+  background-color: {{success}};
 }
 
-.shell-call-ring-decline {
+.call-card-step--done .call-card-step-dot svg {
+  image-color: {{label-on-accent}};
+}
+
+.call-card-step--current .call-card-step-dot {
+  border-color: transparent {{secure}} {{secure}} {{secure}};
+}
+
+.call-card-step-gap {
+  background-color: {{label-3}};
+}
+
+.call-card-pill {
+  background-color: {{fill}};
+  color: {{label}};
+}
+
+.call-card-btn--decline {
   background-color: {{danger}};
 }
 
-.shell-call-ring-decline svg {
+.call-card-btn--decline svg {
   image-color: {{label-on-accent}};
 }
 
-.shell-call-ring-voice {
-  background-color: {{fill}};
+.call-card-btn--voice {
+  background-color: transparent;
+  border-color: {{success}};
 }
 
-.shell-call-ring-voice svg {
-  image-color: {{label}};
+.call-card-btn--voice svg {
+  image-color: {{success}};
 }
 
-.shell-call-accept {
+.call-card-btn--accept {
   background-color: {{success}};
 }
 
-.shell-call-accept svg {
+.call-card-btn--accept svg {
   image-color: {{label-on-accent}};
-}
-
-.shell-call-accept--pulse {
-  background-color: {{success}};
-  box-shadow: 0 0 0 4dp {{x-accept-pulse-ring}}, 0 4dp 14dp {{shadow}};
 }
 
 .chat-empty {

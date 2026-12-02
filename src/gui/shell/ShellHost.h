@@ -353,7 +353,8 @@ public:
 
   bool RegisterWindowModel(ui::Context* context);
 
-  friend struct ShellHostTestAccess; // tests press the call answer handlers
+  friend struct ShellHostTestAccess;     // tests press the call answer handlers
+  friend struct ShellHostRingCardAccess; // tests drive the incoming-call card's tap guard clock
 
 private:
   // Data-model events with more to them than one call.
@@ -428,6 +429,20 @@ private:
   void FlushPendingSyncLayout();
   void RemountCallChromeNow();
   void FlushRemountCallChrome();
+  /**
+   * The incoming-call card (wide layout): into the current main pane's call slot, or - while that pane's top is covered
+   * (CallRingCardCovered) - into #shell-call-ring-mount; the phone's ring page as before. Leaves a card already in place.
+   */
+  void MountRingCard(ui::ElementDocument* doc);
+  /** The photo preview (#shell-photo-mount, z 56, over the ring's 53) is up. */
+  bool PhotoViewerOpen() const;
+  /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
+  void StartRingTapGuard();
+  void TickRingTapGuard();
+  bool RingTapGuarded() const;
+  std::chrono::steady_clock::time_point RingGuardNow() const {
+    return ring_guard_now_ ? ring_guard_now_() : std::chrono::steady_clock::now();
+  }
   /** #166: the call layer's and the minimised chip's heights as laid out, for the chip's markup (ShellState). */
   void MeasureCallChip(ui::ElementDocument* doc);
   /** #166 diagnostics (call.chip): one line per call chrome remount while the chip is up (and the one leaving it). */
@@ -565,6 +580,12 @@ private:
   std::string running_sync_reason_ = "direct";
   int running_sync_requests_ = 1;
   bool remount_call_chrome_pending_ = false;
+  /** The markup last mounted for the wide incoming-call card ("" none): a remount that finds it in place does nothing. */
+  std::string ring_card_markup_;
+  /** The ring tap guard: whether it runs, which ring it is for, when it ends; the clock tests replace. */
+  bool ring_guard_on_ = false;
+  std::chrono::steady_clock::time_point ring_guard_until_{};
+  std::function<std::chrono::steady_clock::time_point()> ring_guard_now_;
   /** #166: a call chrome remount kept the minimised chip as it was (a drag still owned it): rebuild once it settles. */
   bool call_chip_rebuild_held_ = false;
   /** The chip's mode and place at the last call.chip remount line (its `reason`). */

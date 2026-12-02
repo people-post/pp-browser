@@ -800,6 +800,88 @@ std::string CallPhoneRml(const ShellState& state) {
   return out.str();
 }
 
+/**
+ * The wide layout's incoming-call card (DEV/PLAN-desktop-call-ui.md B; mockup call-desktop-2026-12-02, "来电"): the
+ * caller's round avatar inside a pulsing green ring, their name, one line of what is calling, one small line of the
+ * three steps, and the keys left to right: Decline, then the answers (a video ring: voice only, then video; the answer
+ * that matches the call is the right-most and the biggest). Everything that changes while it rings is a bound value, so
+ * the markup is one constant string per language: a step moving on, the name or the photo arriving never rebuilds the
+ * keys (a press and its release must land on the same button). The keys take no keyboard focus, and the card has no
+ * Enter / Esc binding and opens no modal: a ring never takes what the person is typing.
+ */
+std::string CallRingCardRml() {
+  const char* const check = "<svg src=\"../icons/v2/check.svg\" width=\"10\" height=\"10\"></svg>";
+  std::ostringstream out;
+  out << "<div id=\"call-ring-card\" class=\"call-card call-ring-card\" data-model=\"window\" "
+         "data-class-call-card--locked=\"call_ring_locked\" "
+         "data-class-call-card--waiting=\"call_ring_awaiting_invite\">";
+  // The avatar: a group's icon, a silhouette for a stranger (and while the invite is awaited), a photo, or the letter.
+  out << "<div class=\"call-card-avatar-wrap\"><div class=\"call-card-pulse\"></div>";
+  out << "<div class=\"call-card-avatar call-card-avatar--group avatar-tone-2\" data-if=\"call_ring_group\"><svg "
+         "src=\"../icons/v2/group.svg\" width=\"30\" height=\"30\"></svg></div>";
+  out << "<div class=\"call-card-avatar call-card-avatar--unknown avatar-tone-0\" "
+         "data-if=\"!call_ring_group && (call_ring_awaiting_invite || call_ring_caller_unknown)\"><svg "
+         "src=\"../icons/v2/unknown-caller.svg\" width=\"46\" height=\"46\"></svg></div>";
+  out << "<div class=\"call-card-avatar call-card-avatar--photo\" "
+         "data-if=\"!call_ring_group && !call_ring_awaiting_invite && !call_ring_caller_unknown && "
+         "call_ring_has_avatar\"><img class=\"call-card-avatar-image\" data-attr-src=\"call_ring_avatar_src\"/></div>";
+  out << "<div class=\"call-card-avatar\" data-if=\"!call_ring_group && !call_ring_awaiting_invite && "
+         "!call_ring_caller_unknown && !call_ring_has_avatar\"";
+  for (int tone = 0; tone < 8; ++tone) {
+    out << " data-class-avatar-tone-" << tone << "=\"call_ring_avatar_tone == " << tone << "\"";
+  }
+  out << "><p class=\"avatar-letter\">{{call_ring_avatar_letter}}</p></div>";
+  out << "</div>";
+  // Who, what, and where it is up to.
+  out << "<div class=\"call-card-text\">";
+  out << "<p class=\"call-card-name\">{{call_ring_phone_title}}</p>";
+  out << "<p class=\"call-card-line\" data-if=\"call_ring_conflict\">{{call_ring_conflict_hint}}</p>";
+  out << "<p class=\"call-card-line\" data-if=\"!call_ring_conflict && call_ring_group\">"
+         "{{call_ring_phone_subtitle}}</p>";
+  out << "<p class=\"call-card-line\" data-if=\"!call_ring_conflict && !call_ring_group\">{{call_ring_media}}</p>";
+  // The small line: the steps, or (in their place) the guest notice / the price, which matter more.
+  out << "<div class=\"call-card-steps\" data-if=\"call_ring_show_steps && call_ring_guest_hint == '' && "
+         "!call_ring_show_pricing\">";
+  out << "<span class=\"call-card-step call-card-step--done\"><span class=\"call-card-step-dot\">" << check
+      << "</span><span class=\"call-card-step-text\">{{call_ring_step1}}</span></span>";
+  out << "<span class=\"call-card-step-gap\"></span>";
+  out << "<span class=\"call-card-step\" data-class-call-card-step--current=\"call_ring_step2_current\" "
+         "data-class-call-card-step--done=\"!call_ring_step2_current\"><span class=\"call-card-step-dot\">"
+         "<svg data-if=\"!call_ring_step2_current\" src=\"../icons/v2/check.svg\" width=\"10\" height=\"10\"></svg>"
+         "</span><span class=\"call-card-step-text\">{{call_ring_step2}}</span></span>";
+  out << "<span class=\"call-card-step-gap\"></span>";
+  out << "<span class=\"call-card-step\" data-class-call-card-step--done=\"call_ring_step3_done\">"
+         "<span class=\"call-card-step-dot\"><svg data-if=\"call_ring_step3_done\" src=\"../icons/v2/check.svg\" "
+         "width=\"10\" height=\"10\"></svg></span><span "
+         "class=\"call-card-step-text\">{{call_ring_step3}}</span></span>";
+  out << "</div>";
+  out << "<p class=\"call-card-hint\" data-if=\"call_ring_guest_hint != ''\">{{call_ring_guest_hint}}</p>";
+  out << "<div class=\"call-card-price\" data-if=\"call_ring_show_pricing\"><p class=\"call-card-hint\">"
+         "{{call_ring_pricing_label}}</p><button class=\"call-card-pill\" type=\"button\" "
+         "data-attrif-disabled=\"!call_ring_accept_charge_enabled\" "
+         "data-event-click=\"call_accept_charge()\">{{call_ring_accept_charge_label}}</button></div>";
+  out << "</div>";
+  // The keys. Decline first; the answers sit apart from it (a bigger gap) so a slip lands on the neighbouring answer,
+  // not on the other end of the card.
+  out << "<div class=\"call-card-keys\">";
+  out << "<div class=\"call-card-key\"><button id=\"call-ring-decline\" class=\"call-card-btn call-card-btn--decline\" "
+         "type=\"button\" data-event-click=\"call_decline()\"><svg src=\"../icons/phone-hangup.svg\" width=\"24\" "
+         "height=\"24\" crop-to-content=\"true\"></svg></button><p class=\"call-card-key-label\">"
+      << Tr("call.ring.short.decline") << "</p></div>";
+  out << "<div class=\"call-card-answers\">";
+  out << "<div class=\"call-card-key\" data-if=\"call_ring_video_allowed\"><button id=\"call-ring-voice\" "
+         "class=\"call-card-btn call-card-btn--voice\" type=\"button\" data-event-click=\"call_accept_voice()\"><svg "
+         "src=\"../icons/phone.svg\" width=\"22\" height=\"22\" crop-to-content=\"true\"></svg></button>"
+         "<p class=\"call-card-key-label\">{{call_ring_voice_short}}</p></div>";
+  out << "<div class=\"call-card-key\"><button id=\"call-ring-accept\" class=\"call-card-btn call-card-btn--accept\" "
+         "type=\"button\" data-event-click=\"call_accept()\"><svg width=\"26\" height=\"26\" "
+         "crop-to-content=\"true\" data-attr-src=\"call_ring_video_allowed ? '../icons/video.svg' : "
+         "'../icons/phone.svg'\"></svg></button><p class=\"call-card-key-label call-card-key-label--accept\">"
+         "{{call_ring_accept_short}}</p></div>";
+  out << "</div></div></div>";
+  return out.str();
+}
+
 } // namespace
 
 std::string CallRingRml(const ShellState& state) {
@@ -811,55 +893,25 @@ std::string CallRingRml(const ShellState& state) {
   if (state.layout_mode == LayoutMode::Compact) {
     return CallRingPhoneRml(state);
   }
-  std::ostringstream out;
-  out << "<div class=\"shell-layer shell-layer-dialog\" data-model=\"window\">";
-  out << "<div class=\"shell-scrim\"></div>";
-  out << "<div class=\"shell-dialog shell-call-ring\" data-class-shell-call-ring--pulse=\"call_ring_pulse\">";
-  out << "<p class=\"text-sm shell-call-ring-eyebrow\">{{call_ring_eyebrow}}</p>";
-  out << "<h2 class=\"heading-2 shell-dialog-title\">{{call_ring_media}}</h2>";
-  out << "<p class=\"text shell-dialog-message\" data-if=\"!call_ring_conflict\">{{call_ring_caller}}</p>";
-  out << "<p class=\"text shell-dialog-message\" data-if=\"call_ring_conflict\">{{call_ring_conflict_hint}}</p>";
-  if (!state.call_ring.guest_hint.empty()) {
-    out << "<p class=\"text-sm shell-dialog-message\">" << Plain(state.call_ring.guest_hint.c_str())
-        << "</p>"; // V062 5
+  return CallRingCardRml();
+}
+
+std::string CallRingFloatRml(const ShellState& state) {
+  if (!state.call_ring.active || state.layout_mode == LayoutMode::Compact) {
+    return {};
   }
-  out << "<p class=\"text-sm shell-dialog-message\" data-if=\"call_ring_show_pricing\" "
-         ">{{call_ring_pricing_label}}</p>";
-  // WeChat-style round icon buttons with a short label underneath; long labels above
-  // (call_ring_decline_label / accept_label / voice_answer_label) stay bound for a11y.
-  out << "<div class=\"shell-call-ring-actions row\">";
-  out << "<div class=\"shell-call-ring-action\">";
-  out << "<button class=\"shell-call-ring-action-circle shell-call-ring-decline\" type=\"button\" "
-         "data-event-click=\"call_decline()\">";
-  out << "<svg src=\"../icons/phone-hangup.svg\" width=\"26\" height=\"26\" crop-to-content=\"true\"></svg>";
-  out << "</button>";
-  out << "<p class=\"text-xs shell-call-ring-action-label\">" << Tr("call.ring.short.decline") << "</p>";
-  out << "</div>";
-  out << "<div class=\"shell-call-ring-action\" data-if=\"call_ring_video_allowed\">";
-  out << "<button class=\"shell-call-ring-action-circle shell-call-ring-voice\" type=\"button\" "
-         "data-event-click=\"call_accept_voice()\">";
-  out << "<svg src=\"../icons/phone.svg\" width=\"26\" height=\"26\" crop-to-content=\"true\"></svg>";
-  out << "</button>";
-  out << "<p class=\"text-xs shell-call-ring-action-label\">{{call_ring_voice_short}}</p>";
-  out << "</div>";
-  out << "<div class=\"shell-call-ring-action\">";
-  out << "<button class=\"shell-call-ring-action-circle shell-call-accept\" "
-         "data-class-shell-call-accept--pulse=\"call_ring_pulse\" type=\"button\" "
-         "data-event-click=\"call_accept()\">";
-  out << "<svg width=\"26\" height=\"26\" crop-to-content=\"true\" "
-         "data-attr-src=\"call_ring_video_allowed ? '../icons/video.svg' : '../icons/phone.svg'\"></svg>";
-  out << "</button>";
-  out << "<p class=\"text-xs shell-call-ring-action-label\">{{call_ring_accept_short}}</p>";
-  out << "</div>";
-  out << "</div>";
-  out << "<div class=\"shell-dialog-actions column\" data-if=\"call_ring_show_pricing\">";
-  out << "<button class=\"btn btn-secondary\" type=\"button\" "
-         "data-attrif-disabled=\"!call_ring_accept_charge_enabled\" "
-         "data-event-click=\"call_accept_charge()\">{{call_ring_accept_charge_label}}</button>";
-  out << "<p class=\"text-xs shell-dialog-message\" data-if=\"!call_ring_accept_charge_enabled\" "
-         ">{{call_ring_accept_charge_hint}}</p>";
-  out << "</div></div></div>";
-  return out.str();
+  // No scrim and no layer of its own (a layer would take every click in the window): a strip along the top that takes
+  // none, and the card in it, which takes its own.
+  return "<div class=\"call-ring-float\">" + CallRingCardRml() + "</div>";
+}
+
+bool CallRingCardCovered(const ShellState& state, const bool photo_viewer_open) {
+  if (state.layout_mode == LayoutMode::Compact) {
+    return false;
+  }
+  const bool picture_fills_window =
+      state.call_in_progress.active && state.call_in_progress.mode == CallChromeMode::Immersive;
+  return !state.overlay_stack.empty() || state.dialog.active || picture_fills_window || photo_viewer_open;
 }
 
 float MinimizedChipTopDp(const ShellState& state) {

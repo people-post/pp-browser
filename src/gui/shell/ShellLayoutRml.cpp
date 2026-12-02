@@ -113,8 +113,29 @@ bool ShellLayoutRml::ChromeFrostEnabled() const {
   return !state_.reduce_transparency && state_.compact_chrome_frost;
 }
 
+std::string ShellLayoutRml::CallSlotKey(const ShellState& state) {
+  if (state.layout_mode != LayoutMode::Expanded) {
+    return {};
+  }
+  std::string key = state.primary_pane_key.c_str();
+  if (key.empty() && state.nav_tab == NavTab::Home) {
+    key = "home";
+  }
+  if (!key.empty()) {
+    for (const PaneState& pane : state.panes) {
+      if (pane.spec.key == key) {
+        return key;
+      }
+    }
+    return {};
+  }
+  const bool has_empty_state =
+      state.nav_tab == NavTab::Sessions || state.nav_tab == NavTab::Contacts || state.nav_tab == NavTab::Me;
+  return has_empty_state ? "empty" : std::string{};
+}
+
 std::string ShellLayoutRml::PaneSlot(const std::string& key, const char* extra_class, bool with_composer_slot,
-                                     int flex_width_dp) const {
+                                     int flex_width_dp, bool with_call_slot) const {
   std::ostringstream out;
   out << "<div class=\"shell-pane shell-pane-" << key;
   if (extra_class && extra_class[0] != '\0') {
@@ -125,6 +146,10 @@ std::string ShellLayoutRml::PaneSlot(const std::string& key, const char* extra_c
     out << " style=\"flex: 0 1 " << flex_width_dp << "dp;\"";
   }
   out << ">";
+  if (with_call_slot) {
+    // The call cards' place at the top of the pane, in the page's flow (the chat page has its own, under its header).
+    out << "<div class=\"shell-pane-call-slot\" id=\"pane-call-slot-" << key << "\"></div>";
+  }
   out << "<div class=\"shell-pane-body\" id=\"pane-body-" << key << "\"></div>";
   if (key == "chat") {
     out << DropHintRml();
@@ -174,7 +199,9 @@ std::string ShellLayoutRml::ExpandedBase() const {
   }
   if (!primary_key.empty()) {
     if (const PaneState* pane = FindPane(primary_key.c_str())) {
-      out << PaneSlot(pane->spec.key, "shell-pane-primary", pane->spec.provides_composer);
+      // The chat page carries its call slot itself (chat_wide.rml: under the header, which is part of that page).
+      out << PaneSlot(pane->spec.key, "shell-pane-primary", pane->spec.provides_composer, 0,
+                      /*with_call_slot=*/pane->spec.key != "chat");
     }
   } else if (state_.nav_tab == NavTab::Sessions || state_.nav_tab == NavTab::Contacts || state_.nav_tab == NavTab::Me) {
     // Nothing picked in the list: say what to do, where the page will be.
@@ -190,7 +217,7 @@ std::string ShellLayoutRml::ExpandedBase() const {
         << (chats      ? "chat"
             : contacts ? "contacts"
                        : "settings")
-        << "\">"
+        << "\"><div class=\"shell-pane-call-slot shell-pane-call-slot--empty\" id=\"pane-call-slot-empty\"></div>"
         << "<p class=\"shell-empty-title\">" << title << "</p><p class=\"shell-empty-body\">" << body << "</p></div>";
   }
   if (state_.auxiliary_open) {
