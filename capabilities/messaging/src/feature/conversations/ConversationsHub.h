@@ -509,8 +509,6 @@ public:
   Roe<void> RemoveOurRelay(const std::string& origin);
   /** Makes a relay of ours the preferred one; blocks: a worker. */
   Roe<void> MakeOurRelayPreferred(const std::string& origin);
-  /** The master gave out a transfer code valid until `until_ms`: a device joining with it is kept (OwnCards). */
-  void ExpectDeviceJoin(int64_t until_ms);
   /** The account locker (M023 s3): publish this account's state; fetch a seed's. Null until messaging is built. */
   AccountLockerWorkflow* AccountLocker() { return own_account_.Locker(); }
   /** Publish the account locker (M023) once a burst of changes settles; no-op before messaging or without a seed. */
