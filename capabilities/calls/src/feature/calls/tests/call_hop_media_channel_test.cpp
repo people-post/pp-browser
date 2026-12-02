@@ -138,8 +138,8 @@ TEST_F(CallHopMediaChannelTest, NoKeyNothingIsSent) {
 TEST_F(CallHopMediaChannelTest, ItsSealedFrameIsTheOnePinned) {
   SentFramesRelay relay;
   relay_->Set(&relay);
-  auto channel =
-      std::make_shared<CallHopMediaChannel>("call:pin", std::make_shared<CallEngine>("call:pin", engine_), relay_);
+  auto channel = std::make_shared<CallHopMediaChannel>("call:pin", std::make_shared<CallEngine>("call:pin", engine_),
+                                                       relay_, MonotonicNowClock::Process());
   channel->SetLocalStreamId(2267157479u); // PublisherStreamIdForIdentity("alice")
   auto keys = std::make_shared<SfuKeyRing>();
   keys->Install(3, ByteVector(32, 0x42), util::MonotonicNowMs()); // a key taken from a peer: it seals at once
