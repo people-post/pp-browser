@@ -26,8 +26,8 @@ namespace pbr {
  * decisions are HomeMascotModel's and MascotLook.h's. UI thread.
  *
  * The Christmas look (`h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene instead: while the Home is the page on
- * screen (SetOnScreen) the logo holds a glow behind the mascot, falling snow round it and a snow cap on the composer's
- * edge, and the mascot blinks and wiggles on endless keyframes (components.rcss, home-logo--xmas); the moment the Home
+ * screen (SetOnScreen) the logo holds a glow behind the mascot and falling snow round it, the composer's mount a snow
+ * cap on the composer's edge (CapRml), and the mascot blinks and wiggles on endless keyframes (components.rcss, home-logo--xmas); the moment the Home
  * is not on screen those elements and the live class are taken out of the DOM (not hidden: data-if keeps hidden
  * elements' bindings and animations), so nothing animates. The keyboard does not take the scene away; only when the
  * phone's column squeezes the logo so far that the mascot would stand over the field is the mascot hidden and its glow
@@ -92,13 +92,17 @@ public:
   void OnDetach(ui::Element* element) override;
 
   /**
-   * The RML put in #home-logo for `look` (a letter): the figure in a dot box; for Christmas with `scene`, also the glow,
-   * the snow and the snow cap round it and the mascot's live class. Public for the markup tests.
+   * The RML put in #home-logo for `look` (a letter): the figure in a dot box; for Christmas with `scene`, also the glow
+   * and the snow round it and the mascot's live class (`squeezed`: the mascot hidden, no glow or snow). Public for the
+   * markup tests.
    */
   static std::string MascotRml(char look, bool scene = false, bool squeezed = false);
   /** The sleigh act's stage behind the mascot (stars, reindeer, sleigh, the riding mascot) and the one in front of the
    * snow cap (flash, sparkles, gifts). Public for the markup tests. */
   static std::string ActBackRml();
+  /** The snow cap's pieces, put into the composer's mount (#home-composer-mount) while the scene is on. Public for the
+   * markup tests. */
+  static std::string CapRml();
   static std::string ActFrontRml();
   /** The act's length, and the spans while the reindeer run (the sleigh comes in; it leaves), from the tap. */
   static constexpr int64_t kActMs = 18500;
@@ -117,6 +121,11 @@ private:
   int64_t NowMs() const;
   /** Whether the mounted scene's mascot would stand over the field (its box reaches past the snow cap's line). */
   bool Squeezed();
+  /** The composer's mount, and the snow cap in it (nullptr: none). */
+  ui::Element* Mount() const;
+  ui::Element* Cap() const;
+  /** The cap in the composer's mount while the scene is mounted, out of it otherwise (and again after a remount). */
+  void SyncCap();
   void StartAct(int64_t now);
   /** Takes the act's elements and class out (safe when nothing plays). */
   void StopAct();

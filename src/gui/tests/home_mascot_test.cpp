@@ -342,14 +342,22 @@ TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyW
   EXPECT_NE(still.find("b-eyes-front.svg"), std::string::npos) << "look B's artwork";
   EXPECT_NE(still.find("h-hat.svg"), std::string::npos);
   EXPECT_NE(still.find("ai-dot--look-h"), std::string::npos);
-  for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-snowcap"}) {
+  for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-cap-"}) {
     EXPECT_EQ(still.find(scene_part), std::string::npos) << scene_part;
   }
   const std::string scene = ShellHomeMascot::MascotRml('h', true);
   EXPECT_NE(scene.find("home-mascot--live"), std::string::npos);
   EXPECT_LT(scene.find("home-xmas-glow"), scene.find("id=\"home-mascot\"")) << "the glow is behind the mascot";
   EXPECT_GT(scene.find("home-xmas-snow"), scene.find("id=\"home-mascot\"")) << "the snow in front of it";
-  EXPECT_NE(scene.find("h-snowcap.svg"), std::string::npos);
+  EXPECT_EQ(scene.find("h-cap-"), std::string::npos) << "the snow cap is the composer's, not the logo's";
+  const std::string cap = ShellHomeMascot::CapRml();
+  for (const char* piece : {"h-cap-end.svg", "h-cap-strip.svg", "h-cap-heap.svg", "home-xmas-cap-left",
+                            "home-xmas-cap-right", "home-xmas-cap-mid", "home-xmas-cap-heap"}) {
+    EXPECT_NE(cap.find(piece), std::string::npos) << piece;
+    if (std::string(piece).find(".svg") != std::string::npos) {
+      EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + piece).good()) << piece;
+    }
+  }
   size_t flakes = 0;
   for (size_t at = scene.find("h-flake.svg"); at != std::string::npos; at = scene.find("h-flake.svg", at + 1)) {
     ++flakes;
@@ -395,7 +403,8 @@ protected:
         "<rml><head><link type=\"text/rcss\" href=\"components.rcss\"/></head><body>"
         "<div id=\"outer\" class=\"shell-layer-compact\"><div class=\"home-landing--minimal\">"
         "<div class=\"home-logo\" id=\"home-logo\">" +
-        std::string(ShellHomeMascot::StaticRml()) + "</div></div></div></body></rml>";
+        std::string(ShellHomeMascot::StaticRml()) +
+        "</div><div class=\"home-composer-mount\" id=\"home-composer-mount\"></div></div></div></body></rml>";
     document =
         context->LoadDocumentFromMemory(rml, std::string(PP_BROWSER_ASSETS_DIR) + "/themes/home_mascot_test.rml");
     ASSERT_NE(document, nullptr);
@@ -898,6 +907,128 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
   // The act's length in C++ is the keyframes' (18.5 s in the generated rules): the lock on taps ends with the motion.
   EXPECT_NE(rcss.find("18.5s sine-in-out xmas-act-pp"), std::string::npos);
   EXPECT_EQ(ShellHomeMascot::kActMs, 18500);
+}
+
+// The snow cap over the real stylesheets and the AI Home's own markup (home.rml's landing block, its data bindings
+// left out; a plain composer box stands in for composer.rml, which ShellHost mounts into #home-composer-mount): at a
+// phone width and two desktop widths the cap spans exactly the composer and its heap is centred under the mascot.
+class XmasCapLayoutTest : public testing::Test {
+protected:
+  void SetUp() override {
+    ui::SetRenderInterface(&render);
+    ui::SetSystemInterface(&clock);
+    initialized = ui::Initialise();
+    ASSERT_TRUE(initialized);
+    context = ui::CreateContext("xmas-cap-layout-test", {1400, 900});
+    ASSERT_NE(context, nullptr);
+  }
+  void TearDown() override {
+    if (context) {
+      ui::RemoveContext("xmas-cap-layout-test");
+    }
+    if (initialized) {
+      ui::Shutdown();
+    }
+    ui::SetSystemInterface(nullptr);
+    ui::SetRenderInterface(nullptr);
+  }
+
+  struct Box {
+    float left, top, right, bottom;
+    float CentreX() const { return (left + right) / 2.f; }
+  };
+  static Box BoxOf(ui::Element* element) {
+    const ui::Vector2f at = element->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = element->GetBox().GetSize(ui::BoxArea::Border);
+    return {at.x, at.y, at.x + size.x, at.y + size.y};
+  }
+  ui::Element* First(const char* selector) const { return document->QuerySelector(selector); }
+
+  void Load(const bool wide, const int width) {
+    const std::string home = ReadAsset("views/home.rml");
+    const size_t from = home.find("<div class=\"home-landing-inner");
+    const size_t to = home.find("<div class=\"home-dock-seam\"");
+    ASSERT_NE(from, std::string::npos);
+    ASSERT_NE(to, std::string::npos);
+    std::string inner = std::regex_replace(home.substr(from, to - from), std::regex(" data-[a-z-]+=\"[^\"]*\""), "");
+    inner = std::regex_replace(inner, std::regex("<!--[^]*?-->"), "");
+    const std::string mount = "<div class=\"home-composer-mount\" id=\"home-composer-mount\"></div>";
+    const size_t at = inner.find(mount);
+    ASSERT_NE(at, std::string::npos) << "home.rml's composer mount";
+    inner.replace(at, mount.size(),
+                  "<div class=\"home-composer-mount\" id=\"home-composer-mount\"><div class=\"prompt-composer\">"
+                  "<div class=\"prompt-composer-pill\" style=\"height: 106dp;\"></div></div></div>");
+    const std::string w = std::to_string(width);
+    const std::string page =
+        "<div class=\"home-landing home-landing--minimal\" id=\"home-landing\">" + inner + "</div>";
+    const std::string column = "position: absolute; left: 0dp; top: 0dp; width: " + w +
+                               "dp; height: 800dp; display: flex; flex-direction: column;";
+    const std::string body =
+        wide ? "<div class=\"shell-body shell-body--wide\" style=\"" + column + "\">" + page + "</div>"
+             : "<div class=\"shell-layer-compact\" style=\"" + column + "\">" + page + "</div>";
+    const std::string rml =
+        "<rml><head><link type=\"text/rcss\" href=\"../themes/foundation.rcss\"/>"
+        "<link type=\"text/rcss\" href=\"../themes/components.rcss\"/>"
+        "<link type=\"text/rcss\" href=\"../themes/wide.rcss\"/>"
+        "<link type=\"text/rcss\" href=\"../themes/colors-light.rcss\"/></head><body>" +
+        body + "</body></rml>";
+    document = context->LoadDocumentFromMemory(rml, std::string(PP_BROWSER_ASSETS_DIR) + "/views/xmas_cap_test.rml");
+    ASSERT_NE(document, nullptr);
+    document->Show();
+    context->Update();
+    mascot.SetDateForTest(2026, 12, 21);
+    mascot.SetOnScreen(true);
+    for (int i = 0; i < 3; ++i) {
+      mascot.Update(context);
+      context->Update();
+    }
+  }
+
+  void ExpectCapOnTheComposer(const char* where) {
+    ui::Element* composer = First("#home-composer-mount .prompt-composer");
+    ui::Element* cap = First("#home-composer-mount .home-xmas-cap");
+    ui::Element* heap = First(".home-xmas-cap-heap");
+    ui::Element* figure = document->GetElementById("home-mascot");
+    ASSERT_NE(composer, nullptr) << where;
+    ASSERT_NE(cap, nullptr) << where << ": the cap is in the composer's mount";
+    ASSERT_NE(heap, nullptr) << where;
+    ASSERT_NE(figure, nullptr) << where;
+    EXPECT_FALSE(figure->IsClassSet("home-mascot--hidden")) << where << ": room enough, the whole scene";
+    const Box c = BoxOf(composer);
+    const Box k = BoxOf(cap);
+    EXPECT_NEAR(k.left, c.left, 1.f) << where;
+    EXPECT_NEAR(k.right, c.right, 1.f) << where;
+    EXPECT_NEAR(k.top + 20.f, c.top, 1.f) << where << ": the cap's middle line is the composer's top edge";
+    EXPECT_NEAR(BoxOf(heap).CentreX(), BoxOf(figure).CentreX(), 2.f) << where << ": the heap is under the mascot";
+    const Box left = BoxOf(First(".home-xmas-cap-left"));
+    const Box right = BoxOf(First(".home-xmas-cap-right"));
+    EXPECT_NEAR(left.left, c.left, 1.f) << where;
+    EXPECT_NEAR(right.right, c.right, 1.f) << where;
+    EXPECT_NEAR(right.right - right.left, 24.f, 0.5f) << where << ": the ends keep their size";
+    EXPECT_NEAR(BoxOf(heap).right - BoxOf(heap).left, 90.f, 0.5f) << where << ": so does the heap";
+  }
+
+  NullRender render;
+  FakeClock clock;
+  bool initialized = false;
+  ui::Context* context = nullptr;
+  ui::ElementDocument* document = nullptr;
+  ShellHomeMascot mascot;
+};
+
+TEST_F(XmasCapLayoutTest, OnAPhoneTheCapSpansTheComposerAndTheHeapIsUnderTheMascot) {
+  Load(false, 402);
+  ExpectCapOnTheComposer("phone 402dp");
+}
+
+TEST_F(XmasCapLayoutTest, OnTheDesktopTheCapSpansTheComposerAtEveryColumnWidth) {
+  Load(true, 600);
+  ExpectCapOnTheComposer("desktop 600dp");
+}
+
+TEST_F(XmasCapLayoutTest, OnAWideDesktopColumnTooTheCapSpansTheComposer) {
+  Load(true, 1100);
+  ExpectCapOnTheComposer("desktop 1100dp");
 }
 
 TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {
