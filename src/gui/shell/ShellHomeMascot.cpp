@@ -315,6 +315,15 @@ void ShellHomeMascot::Update(ui::Context* context) {
     StopAct(); // it ended, or the app was away (suspended in the background): back to the still scene
   }
   Sync(false); // mounts the mascot (or the static icon) first
+  if (debug_act_delay_ms_ >= 0 && mounted_scene_ && !mounted_squeezed_) {
+    if (debug_act_from_ms_ < 0) {
+      debug_act_from_ms_ = now;
+    }
+    if (!act_playing_ && now - debug_act_from_ms_ >= debug_act_delay_ms_) {
+      debug_act_delay_ms_ = -1; // once
+      StartAct(now);
+    }
+  }
   if (act_playing_) {
     act_seen_ms_ = now;
     SyncActRun(now);
@@ -342,6 +351,9 @@ std::optional<int64_t> ShellHomeMascot::MsUntilNext() const {
       }
     }
     return std::max<int64_t>(0, next - t);
+  }
+  if (debug_act_delay_ms_ >= 0 && debug_act_from_ms_ >= 0) {
+    return std::max<int64_t>(0, debug_act_from_ms_ + debug_act_delay_ms_ - NowMs());
   }
   return model_.MsUntilNext(NowMs());
 }

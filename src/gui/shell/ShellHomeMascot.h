@@ -67,6 +67,12 @@ public:
     return home_tab && foreground && AiDotModel::Shown(scene);
   }
 
+  /**
+   * PP_DEBUG_MASCOT_ACT (a development aid, CONFIGURATION.md): play the sleigh act once, as if the mascot were tapped,
+   * `ms` after the Christmas scene is first on screen (a simulator cannot be tapped); -1: off. No-op on other looks.
+   */
+  void SetDebugActDelayMs(int64_t ms) { debug_act_delay_ms_ = ms; }
+
   /** The sleigh act plays now. */
   bool ActPlaying() const { return act_playing_; }
 
@@ -133,6 +139,9 @@ private:
   /** When Update last ran while the act played: a long gap means the app was away and the act stops. */
   int64_t act_seen_ms_ = 0;
   bool act_run_ = false;
+  /** PP_DEBUG_MASCOT_ACT's delay (-1: off or done) and when the scene was first on screen (-1: not yet). */
+  int64_t debug_act_delay_ms_ = -1;
+  int64_t debug_act_from_ms_ = -1;
   ui::Element* act_back_ = nullptr;
   ui::Element* act_front_ = nullptr;
   std::string applied_class_;

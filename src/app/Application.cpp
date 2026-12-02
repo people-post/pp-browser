@@ -229,9 +229,10 @@ int64_t MsSinceStartup() {
       .count();
 }
 
-/** PP_DEBUG_CALL_TAP (a development aid, see CONFIGURATION.md): the delay in ms, or -1 when unset / not a number. */
-int64_t DebugCallTapDelayMs() {
-  const char* value = std::getenv("PP_DEBUG_CALL_TAP");
+/** PP_DEBUG_CALL_TAP / PP_DEBUG_MASCOT_ACT (development aids, see CONFIGURATION.md): the delay in ms, or -1 when unset /
+ * not a number. */
+int64_t DebugDelayMs(const char* name) {
+  const char* value = std::getenv(name);
   if (value == nullptr || value[0] == '\0') {
     return -1;
   }
@@ -1715,7 +1716,8 @@ void Application::WireShellPresenters(const SettingsToolPorts& settings_tool_por
   });
   // A tap that launched the app may have been recorded before the handler above existed.
   OnNotificationTapRecorded(PendingNotificationTap::Instance().TapSeq(), /*app_was_shown=*/false);
-  debug_call_tap_delay_ms_ = DebugCallTapDelayMs();
+  debug_call_tap_delay_ms_ = DebugDelayMs("PP_DEBUG_CALL_TAP");
+  shell_->SetDebugMascotActMs(DebugDelayMs("PP_DEBUG_MASCOT_ACT")); // the Christmas act without a tap
   if (debug_call_tap_delay_ms_ == 0) {
     RecordDebugCallTap(); // before the first frame
   }

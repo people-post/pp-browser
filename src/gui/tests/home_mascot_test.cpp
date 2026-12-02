@@ -750,6 +750,45 @@ TEST_F(ShellHomeMascotTest, AnActInterruptedByTheAppGoingAwayIsNotResumed) {
   EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9) << "the still scene is back";
 }
 
+// PP_DEBUG_MASCOT_ACT (a development aid): the act plays once, N ms after the Christmas scene is first on screen; on
+// another look it never does.
+TEST_F(ShellHomeMascotTest, TheDebugActPlaysOnceAfterItsDelayOnlyOnChristmas) {
+  GivePageHeight(document);
+  context->Update();
+  ShellHomeMascot mascot;
+  mascot.SetDateForTest(2026, 12, 21);
+  mascot.SetDebugActDelayMs(3000);
+  mascot.SetOnScreen(true);
+  mascot.SetNowForTest(1000);
+  mascot.Update(context); // the scene is on screen from here
+  ASSERT_TRUE(mascot.MsUntilNext().has_value());
+  EXPECT_EQ(*mascot.MsUntilNext(), 3000) << "a frame is asked for when it is due";
+  mascot.SetNowForTest(3999);
+  mascot.Update(context);
+  EXPECT_FALSE(mascot.ActPlaying());
+  mascot.SetNowForTest(4000);
+  mascot.Update(context);
+  EXPECT_TRUE(mascot.ActPlaying()) << "as if tapped";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 2);
+  for (int64_t t = 4500; t < 4000 + ShellHomeMascot::kActMs + 5000; t += 500) {
+    mascot.SetNowForTest(t);
+    mascot.Update(context);
+  }
+  EXPECT_FALSE(mascot.ActPlaying()) << "once: it does not play again by itself";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+
+  ShellHomeMascot plain;
+  plain.SetDateForTest(2026, 11, 10); // look b
+  plain.SetDebugActDelayMs(0);
+  plain.SetOnScreen(true);
+  plain.SetNowForTest(1000);
+  for (int i = 0; i < 3; ++i) {
+    plain.Update(context);
+  }
+  EXPECT_FALSE(plain.ActPlaying()) << "no act on another look";
+  EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+}
+
 TEST(HomeSceneTest, TheKeyboardKeepsTheChristmasSceneAndOnlyPagesSheetsAndTheBackgroundTakeIt) {
   AiDotScene scene;
   scene.enabled = false; // the floating dot's own settings do not matter
