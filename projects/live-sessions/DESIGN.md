@@ -259,7 +259,8 @@ sending and reading `call_*` while any supported release lacks `live_*`, so it n
 A deterministic, in-process network for live's tests, built **before** any path code moves (LS004), first against
 today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 
-- **Where:** `capabilities/live/src/feature/live/testing/` (`pp_live_testing`), used by live's and calls' tests.
+- **Where:** `pp_live_testing`, used by live's and calls' tests: in `capabilities/live/src/domain/call_media/testing/`
+  (the layer whose ports it fakes) until S3 brings `feature/live` into the gate; it moves to `feature/live/testing/` then.
 - **Clock and owner:** a manual clock (`pp::adp::Clock` and the wall reads rule 6 replaces), a `QueueOwnerExecutor`
   drained step by step (`DrainUntil`, [TEST_STRATEGY § Deterministic tests](../../docs/ops/TEST_STRATEGY.md#deterministic-tests)).
   No real threads: the data-plane "threads" are steps the simulator runs in a fixed order, and a seed per test drives

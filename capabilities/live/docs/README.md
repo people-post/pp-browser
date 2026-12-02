@@ -63,6 +63,12 @@ Move 4 is done: no step changed the wire or stored data. Calls' hop and direct d
 [live-sessions](../../../projects/live-sessions/README.md) builds one live-session engine here, which calls and
 broadcast compose (accepted 2026-12-01, LS001–LS006; in progress).
 
+Live-sessions S2 added its test library, `pp_live_testing` (`domain/call_media/testing/`, test builds only): the
+deterministic fake-network simulator live's and calls' tests run the paths on — a manual clock and one queue for the
+owner, the mesh's io lane and the data plane (`LiveSim`), links with delay, loss, reorder, down and roaming, and NAT
+kinds (`SimNet`), a media relay and its client (`SimRelay`), the pair transport with the mesh's dial and circuit reach
+(`SimPair`) and the engine port's 40 ms sender (`SimEngine`). Calls' `call_live_sim_test` runs today's paths on it.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
 [`src/domain/call_media/`](../src/domain/call_media/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) (all
