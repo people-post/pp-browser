@@ -7,8 +7,9 @@
 // under the paths) and call_live_traces_*_test (the golden traces of today's behaviour).
 //
 // What stays real: the media engine (its devices skipped). It paces its own silence on its threads; those sends are
-// not the simulation's (they are counted and dropped by the fakes), so the frames here come from each participant's
-// simulated 40 ms sender: the device's own through the path's send function (the hop channel's) or its transport.
+// not the simulation's (the pair fakes count and drop them; on the hop they go nowhere, see StartC), so the frames here
+// come from each participant's simulated 40 ms sender: the device's own through the path's send function (the hop
+// channel's) or its transport.
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallHopPath.h"
@@ -673,8 +674,15 @@ protected:
     return *done;
   }
 
-  /** C's engine port: its frames through the hop channel's send function (sealed with the call's ring). */
+  /**
+   * C's engine port: its frames through the hop channel's send function (sealed with the call's ring). The engine's
+   * own sends (its silence keeper, on a real thread) go nowhere from here: C's frames, and the drops the channel counts
+   * for them, are the simulated sender's alone.
+   */
   void StartC() {
+    if (media_.HealthSnapshot().active && media_.ActiveSessionId() == kCall) {
+      (void)media_.StartDuplex(kCall, [](const MediaEngine::MediaPacket& /*pkt*/) {}); // the same session: send swapped
+    }
     MediaEngine::PacketSendFn send = topo_->MediaChannelForTest()->MakeSendFn();
     c_send_ = std::make_unique<SimSender>(sim_, "C", [send](const SimPacket& p) { send(ToMediaPacket(p)); });
     c_send_->Start();
