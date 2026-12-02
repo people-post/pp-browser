@@ -70,6 +70,8 @@ public:
   void BindPeerLinkRefresh(std::function<void()> callback);
   /** Opens a chat; used to land on the ringing call's thread after a call-alert tap. */
   void BindOpenThread(std::function<void(const std::string& thread_id)> callback);
+  /** Whether this device still has the chat (deleted while the call went on: nothing is opened). Unbound: it has. */
+  void BindThreadExists(std::function<bool(const std::string& thread_id)> callback);
   /** PP's PIN gate is up (its vault is not open): a ring the phone's call screen rings stays there meanwhile. */
   void BindPinLocked(std::function<bool()> pin_locked);
   /**
@@ -343,6 +345,7 @@ private:
   ShellCallChromePorts shell_call_chrome_;
   std::function<void()> peer_link_refresh_;
   std::function<void(const std::string&)> open_thread_;
+  std::function<bool(const std::string&)> thread_exists_;
   /** Presenter-owned call chrome; pushed to ShellHost via apply_snapshot. */
   CallRingState ring_;
   CallInProgressState in_call_;

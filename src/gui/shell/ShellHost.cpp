@@ -1795,8 +1795,9 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   }
   // Wide layout: the card becoming the picture or back (a camera came on in a group, the call ended) changes the slot's
   // markup, whatever else the update is.
+  // The card's own markup also depends on whether the open chat is the call's (its Show video key): that is part of it.
   if (update != CallChromeUpdate::Remount && state_.layout_mode != LayoutMode::Compact &&
-      CallSlotContentFor(state_, InCallChat()) != live_slot_content_) {
+      (CallSlotContentFor(state_, InCallChat()) != live_slot_content_ || InCallChat() != live_slot_in_call_chat_)) {
     update = CallChromeUpdate::Remount;
   }
   // Layer appear/disappear: mount into #shell-call-*-mount only (never full SyncLayout —
@@ -3619,6 +3620,7 @@ void ShellHost::MountLiveSlot(ui::ElementDocument* doc) {
   ui::Element* live = key.empty() ? nullptr : doc->GetElementById(("pane-call-live-" + key).c_str());
   const bool in_call_chat = InCallChat();
   const CallSlotContent content = CallSlotContentFor(state_, in_call_chat);
+  live_slot_in_call_chat_ = in_call_chat;
   live_slot_content_ = content; // what the slot should hold, mounted or not: only a change of it asks for a remount
   if (!live) {
     live_slot_markup_.clear();
@@ -3771,6 +3773,12 @@ void ShellHost::RemountDialogChromeNow() {
 }
 
 void ShellHost::MountOverlayBody(const std::string& mount_id, const std::string& body) {
+  // The picture spinner's mount is above the ring's: on the wide layout it would hide the ring's card, so none comes up
+  // while a ring is (the system viewer still opens). Clearing one is never held back.
+  if (mount_id == kPhotoPreviewMountId && !body.empty() && state_.call_ring.active &&
+      state_.layout_mode != LayoutMode::Compact) {
+    return;
+  }
   // Remembered so SyncLayout can put it back: the wizard mounted right after unlock was wiped by
   // the full shell rebuild that follows (session list load / language apply) — fresh install on
   // the iPhone went straight to an empty home screen (Kenneth 2026-10-13).

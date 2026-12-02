@@ -509,6 +509,7 @@ TEST(ShellCallChromeRmlTest, ARosterTileOfAnUnknownMemberShowsTheSilhouetteByABo
 ShellState WideCall(const bool video = false) {
   ShellState state;
   state.layout_mode = LayoutMode::Expanded;
+  state.nav_tab = NavTab::Sessions; // its empty main pane has a call slot
   state.call_in_progress.active = true;
   state.call_in_progress.call_id = "c1";
   state.call_in_progress.thread_id = "t1";
@@ -573,6 +574,17 @@ TEST(ShellCallChromeRmlTest, EachPlaceHasItsOwnChromeAndEachCanHangUp) {
   EXPECT_TRUE(Has(window, "shell-layer-call-immersive"));
   EXPECT_TRUE(Has(window, "id=\"call-window-end\""));
   EXPECT_TRUE(Has(window, "call_picture_restore()"));
+}
+
+// The safety net: with no call slot for the current pane the card floats at the window's top in the root mount, with its
+// hang-up key.
+TEST(ShellCallChromeRmlTest, WithNoCallSlotTheWideCardFloatsAtTheWindowsTop) {
+  ShellState wide = WideCall(true);
+  wide.primary_pane_key = "not_a_registered_pane";
+  const std::string rml = CallInProgressRml(wide);
+  EXPECT_TRUE(Has(rml, "call-ring-float"));
+  EXPECT_TRUE(Has(rml, "id=\"call-live-card\""));
+  EXPECT_TRUE(Has(rml, "call_leave()"));
 }
 
 // "More" holds add people, make a group and flip the camera; it is on the card only when one of them is offered.
@@ -1487,6 +1499,7 @@ TEST(ShellCallChromeRmlTest, TheKeptFailedPageCannotShrinkToTheCallChip) {
 TEST(ShellCallChromeRmlTest, TheKeptFailedPageOnTheDesktopCardOnlyCallsAgainOrCloses) {
   ShellState kept = FailedCallPage(/*phone=*/false, /*group=*/false);
   kept.call_in_progress.failed_kept = true;
+  kept.nav_tab = NavTab::Sessions; // a pane with a call slot
   EXPECT_TRUE(CallInProgressRml(kept).empty()) << "on the card, never over the window";
   const std::string rml = CallLiveSlotRml(kept, true);
   EXPECT_FALSE(Has(rml, "call-picture")) << "no picture for it";

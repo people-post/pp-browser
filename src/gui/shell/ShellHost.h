@@ -606,6 +606,7 @@ private:
   /** The wide call slot's card / picture as last mounted ("" none), and what the slot was to hold then. */
   std::string live_slot_markup_;
   CallSlotContent live_slot_content_ = CallSlotContent::None;
+  bool live_slot_in_call_chat_ = false; // the open chat was the call's when the slot was last mounted
   /** The call the picture's size belongs to: a new call starts at TwoThirds. */
   std::string call_picture_call_id_;
   std::function<std::string()> open_chat_thread_;

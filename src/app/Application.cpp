@@ -1679,6 +1679,13 @@ void Application::WireShellPresenters(const SettingsToolPorts& settings_tool_por
       chat_->OnSelectThread(thread_id);
     }
   });
+  call_->BindThreadExists([this](const std::string& thread_id) {
+    if (!messaging_facade_) {
+      return false;
+    }
+    auto thread = messaging_facade_->GetThread(thread_id);
+    return thread && *thread;
+  });
   pin_gate_->BindShellPinGate(MakeShellPinGatePorts(shell));
   {
     // DEV/PLAN-pin-gate-redesign.md B: the number pad on phones only; desktops keep the field and the keyboard.

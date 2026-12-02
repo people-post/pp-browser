@@ -2,6 +2,7 @@
 
 #include "foundation/i18n/LocalizationService.h"
 #include "feature/presenters/CallStepScroll.h"
+#include "gui/shell/ShellLayoutRml.h"
 #include "lib/ui/CallChipDock.h"
 
 #include <algorithm>
@@ -1195,6 +1196,11 @@ std::string CallInProgressRml(const ShellState& state) {
     // The wide layout's card and picture are in the main pane's call slot (CallLiveSlotRml); here only the picture
     // filling the window, the former full-window call layer, with its own keys (End among them).
     if (!CallPictureFillsWindow(state)) {
+      // No call slot for the current pane (an unregistered pane, a tab with no empty state): the card must still be
+      // there, floating at the window's top like the ring's card, with its hang-up key.
+      if (ShellLayoutRml::CallSlotKey(state).empty()) {
+        return "<div class=\"call-ring-float\">" + CallLiveSlotRml(state, false) + "</div>";
+      }
       return {};
     }
     std::ostringstream out;

@@ -658,6 +658,10 @@ void CallController::BindOpenThread(std::function<void(const std::string& thread
   open_thread_ = std::move(callback);
 }
 
+void CallController::BindThreadExists(std::function<bool(const std::string& thread_id)> callback) {
+  thread_exists_ = std::move(callback);
+}
+
 void CallController::BindPinLocked(std::function<bool()> pin_locked) {
   pin_locked_ = std::move(pin_locked);
 }
@@ -1829,7 +1833,7 @@ void CallController::OpenCallChat() {
     return;
   }
   const std::string thread_id = in_call_.thread_id.c_str();
-  if (in_call_.active && !thread_id.empty() && open_thread_) {
+  if (in_call_.active && !thread_id.empty() && open_thread_ && (!thread_exists_ || thread_exists_(thread_id))) {
     open_thread_(thread_id);
   }
 }
@@ -1843,10 +1847,19 @@ void CallController::OpenChatOfAnswered(const std::string& answered_call_id, con
   if (answered_call_id.empty() || thread_id.empty() || phone || !open_thread_) {
     return;
   }
-  if (shell_call_chrome_.close_all_layers) {
-    shell_call_chrome_.close_all_layers();
-  }
-  open_thread_(thread_id);
+  // After the click handler that answered has returned: closing the layers and opening the chat rebuild the shell, and
+  // the card under the click must not be destroyed mid-dispatch (RemountCallChrome posts for the same reason).
+  AppRuntime::PostUI([this, thread_id]() {
+    if (thread_exists_ && !thread_exists_(thread_id)) {
+      return; // the chat was deleted meanwhile: no empty chat page
+    }
+    if (shell_call_chrome_.close_all_layers) {
+      shell_call_chrome_.close_all_layers();
+    }
+    if (open_thread_) {
+      open_thread_(thread_id);
+    }
+  });
 }
 
 void CallController::DeclineIncoming() {

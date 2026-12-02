@@ -56,21 +56,49 @@ TEST_F(CallRingAnswerTest, TheRingCarriesTheChatItBelongsTo) {
   EXPECT_TRUE(CallControllerTestAccess::Ring(*controller).thread_id.empty()) << "no chat for this call: empty";
 }
 
-TEST_F(CallRingAnswerTest, AnAnsweredCallClosesTheLayersThenOpensItsChatOnce) {
+// The jump runs after the click handler that answered returns (closing the layers and opening the chat remount the
+// shell: the card under the click must not be destroyed mid-dispatch), once, layers first.
+TEST_F(CallRingAnswerTest, AnAnsweredCallClosesTheLayersThenOpensItsChatOnceAfterTheHandlerReturns) {
   CallControllerTestAccess::OpenChatOfAnswered(*controller, "c1", "t1");
+  EXPECT_TRUE(events.empty()) << "nothing moves inside the click handler";
+  AppRuntime::RunUITasks();
   EXPECT_EQ(events, (std::vector<std::string>{"close", "open:t1"}));
+  AppRuntime::RunUITasks();
+  EXPECT_EQ(events.size(), 2u) << "once";
+}
+
+// A chat deleted while the call went on: the card's click and the answer's jump find nothing to open and move nothing.
+TEST_F(CallRingAnswerTest, AChatThatNoLongerExistsIsNotOpenedAndNoLayerIsClosed) {
+  std::vector<std::string> asked;
+  controller->BindThreadExists([&asked](const std::string& thread_id) {
+    asked.push_back(thread_id);
+    return false;
+  });
+  CallControllerTestAccess::OpenChatOfAnswered(*controller, "c1", "gone");
+  AppRuntime::RunUITasks();
+  EXPECT_TRUE(events.empty());
+  CallInProgressState& in_call = CallControllerTestAccess::InCall(*controller);
+  in_call.active = true;
+  in_call.thread_id = "gone";
+  controller->OpenCallChat();
+  AppRuntime::RunUITasks();
+  EXPECT_TRUE(events.empty());
+  EXPECT_FALSE(asked.empty()) << "it was looked for";
 }
 
 TEST_F(CallRingAnswerTest, NothingMovesWithoutAChatOrWithoutAnAnswer) {
   CallControllerTestAccess::OpenChatOfAnswered(*controller, "c1", "");
+  AppRuntime::RunUITasks();
   EXPECT_TRUE(events.empty()) << "a guest in a group this device has no chat for: no jump, no layers closed";
   CallControllerTestAccess::OpenChatOfAnswered(*controller, "", "t1");
+  AppRuntime::RunUITasks();
   EXPECT_TRUE(events.empty()) << "nothing was answered";
 }
 
 TEST_F(CallRingAnswerTest, ThePhonesFullScreenCallPageStaysAsItIs) {
   phone = true;
   CallControllerTestAccess::OpenChatOfAnswered(*controller, "c1", "t1");
+  AppRuntime::RunUITasks();
   EXPECT_TRUE(events.empty());
 }
 

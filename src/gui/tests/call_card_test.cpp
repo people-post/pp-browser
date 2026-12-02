@@ -15,6 +15,7 @@
 #include "gui/shell/ShellCallChromePorts.h"
 #include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellHost.h"
+#include "gui/shell/ShellLayoutRml.h"
 #include "lib/ui/ShellInterruption.h"
 #include "lib/ui/ShellLayout.h"
 #include "lib/ui/ViewCatalog.h"
@@ -699,6 +700,57 @@ TEST_F(CallCardTest, HidingThePictureLeavesTheCardWithShowVideoAndCopiesNothing)
   ASSERT_NE(Picture(), nullptr);
   EXPECT_NEAR(BoxOf(Picture()).H(), static_cast<float>(CallPictureHeightDp(776)), 1.f);
   EXPECT_TRUE(host_.CallPictureOnScreen());
+}
+
+// Review fix: the card's "Show video" key depends on whether the open chat is the call's, not only on card-or-picture.
+// The open chat changing under a call update that is not a remount (DirtyOnly) must not leave the key of the other chat.
+TEST_F(CallCardTest, TheShowVideoKeyFollowsTheOpenChatNotOnlyTheSlotsContent) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  Click(Id("call-picture-hide"));
+  ASSERT_EQ(host_.State().call_picture, CallPicture::Collapsed);
+  EXPECT_NE(Id("call-live-show-video"), nullptr) << "in the call's own chat, collapsed";
+
+  open_thread_ = "t2"; // another chat opens, and the next call update is a plain dirty
+  host_.ApplyCallChromeSnapshot(Call("t1", /*video=*/true), CallChromeUpdate::DirtyOnly);
+  Settle();
+  EXPECT_EQ(Id("call-live-show-video"), nullptr) << "another chat: just the card, no shortcut to the full window";
+  EXPECT_NE(Card(), nullptr);
+
+  open_thread_ = "t1";
+  host_.ApplyCallChromeSnapshot(Call("t1", /*video=*/true), CallChromeUpdate::DirtyOnly);
+  Settle();
+  EXPECT_NE(Id("call-live-show-video"), nullptr) << "back in the call's chat: Show video is there again";
+}
+
+// The same through a real chat switch (a sync of the layout, as OnSelectThread asks for).
+TEST_F(CallCardTest, ShowVideoIsRightAfterAChatToChatSwitchWithThePictureCollapsed) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  Click(Id("call-picture-hide"));
+  ASSERT_NE(Id("call-live-show-video"), nullptr);
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_EQ(Id("call-live-show-video"), nullptr);
+  Show("chat", NavTab::Sessions, "t1");
+  EXPECT_NE(Id("call-live-show-video"), nullptr);
+}
+
+// Review fix, the safety net: a wide layout with no call slot for the current pane still shows the card, with its
+// hang-up key, floating at the window's top in the root mount.
+TEST_F(CallCardTest, WithNoCallSlotTheCardFloatsAtTheWindowsTopWithItsHangUpKey) {
+  Show("chat");
+  host_.SetPrimaryPane("not_a_registered_pane");
+  host_.SyncLayout();
+  Settle();
+  ASSERT_TRUE(ShellLayoutRml::CallSlotKey(host_.State()).empty()) << "the premise: no slot here";
+  Apply(Call("t1", /*video=*/true));
+  ASSERT_NE(Card(), nullptr) << "a call is never without its card";
+  EXPECT_TRUE(Within(Card(), Id("shell-call-in-progress-mount")));
+  ASSERT_NE(Id("call-live-end"), nullptr);
+  EXPECT_TRUE(Reachable(Id("call-live-end")));
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1);
+  EXPECT_LT(BoxOf(Card()).top, 40.f) << "at the top of the window";
 }
 
 // Filling the chat column: the transcript and the composer go; Restore brings them back.

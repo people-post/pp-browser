@@ -602,6 +602,27 @@ TEST_F(CallRingCardTest, ARingClosesAPicturePreviewAndASlotCardIsSeen) {
   EXPECT_TRUE(Reachable(Id("call-ring-decline")));
 }
 
+// While a ring is up on the wide layout the in-app picture spinner is not mounted at all (it would sit over the ring's
+// card: its mount is above the ring's). The system viewer still opens; the spinner's own clearing is not held back.
+TEST_F(CallRingCardTest, APicturePreviewOpenedWhileARingIsUpIsNotMountedAndTheCardStaysReachable) {
+  Show("chat");
+  StartRing();
+  ASSERT_NE(Card(), nullptr);
+  host_.MountOverlayBody(kPhotoPreviewMountId, PhotoPreviewRml());
+  Settle();
+  EXPECT_EQ(Id("shell-photo-mount")->GetNumChildren(), 0) << "no spinner over the ring";
+  EXPECT_EQ(Holder(), "chat") << "the card did not have to move";
+  Later(700);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  EXPECT_TRUE(Reachable(Id("call-ring-decline")));
+  Click(Id("call-ring-decline"));
+  EXPECT_EQ(declines_, 1);
+  host_.MountOverlayBody(kPhotoPreviewMountId, {}); // clearing still works
+  Settle();
+  EXPECT_EQ(Id("shell-photo-mount")->GetNumChildren(), 0);
+}
+
 // A notification tap (and a profile reset) closes the layers; the ring is not a layer and stays.
 TEST_F(CallRingCardTest, ClosingEveryLayerDoesNotCloseTheCard) {
   Show("chat");
