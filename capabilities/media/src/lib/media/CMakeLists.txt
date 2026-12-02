@@ -39,11 +39,13 @@ if(WIN32)
     AutoreleasePool_Default.cpp
     AudioSession_Default.cpp
     CameraCaptureOrientation_Default.cpp
+    RemoteVideoLimit_Default.cpp
     SdlAudioBootstrap_Default.cpp
     SdlAudioReset_Default.cpp
     MicPermission_Default.cpp
     CameraPermission_Default.cpp
     VoiceProcessingIo_Stub.cpp)
+  set(_pp_expected_remote_video_limit 8)
   target_link_libraries(pp_lib_media PRIVATE mfplat mf mfuuid)
 elseif(APPLE)
   target_sources(pp_lib_media PRIVATE VideoCodec_Darwin.cpp DeviceVitals_Darwin.mm MicPermission_Darwin.mm
@@ -61,19 +63,23 @@ elseif(APPLE)
       CameraCandidates_Default.cpp
       CameraPermission_Ios.mm
       CameraCaptureOrientation_Ios.mm
+      RemoteVideoLimit_Ios.cpp
       SdlAudioBootstrap_Default.cpp
       SdlAudioReset_Default.cpp
       VoiceProcessingIo_Apple.cpp)
+    set(_pp_expected_remote_video_limit 4)
     target_link_libraries(pp_lib_media PRIVATE "-framework AVFoundation" "-framework UIKit" "-framework AudioToolbox" "-framework CoreMotion")
   else()
     target_sources(pp_lib_media PRIVATE
       AudioSession_Default.cpp
       CameraCandidates_Darwin.mm
       CameraCaptureOrientation_Default.cpp
+      RemoteVideoLimit_Default.cpp
       CameraPermission_Default.cpp
       SdlAudioBootstrap_Default.cpp
       SdlAudioReset_Default.cpp
         VoiceProcessingIo_Apple.cpp)
+    set(_pp_expected_remote_video_limit 8)
     target_link_libraries(pp_lib_media PRIVATE "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation")
   endif()
 elseif(ANDROID)
@@ -86,11 +92,13 @@ elseif(ANDROID)
     AutoreleasePool_Default.cpp
     AudioSession_Android.cpp
     CameraCaptureOrientation_Android.cpp
+    RemoteVideoLimit_Android.cpp
     SdlAudioBootstrap_Default.cpp
     SdlAudioReset_Android.cpp
     MicPermission_Android.cpp
     CameraPermission_Android.cpp
     VoiceProcessingIo_Stub.cpp)
+  set(_pp_expected_remote_video_limit 4)
   target_link_libraries(pp_lib_media PRIVATE mediandk camera2ndk)
 else()
   target_sources(pp_lib_media PRIVATE
@@ -102,11 +110,13 @@ else()
     AutoreleasePool_Default.cpp
     AudioSession_Default.cpp
     CameraCaptureOrientation_Default.cpp
+    RemoteVideoLimit_Default.cpp
     SdlAudioBootstrap_Linux.cpp
     SdlAudioReset_Default.cpp
     MicPermission_Default.cpp
     CameraPermission_Default.cpp
     VoiceProcessingIo_Stub.cpp)
+  set(_pp_expected_remote_video_limit 8)
   # Linux VA-API (libva + DRM render node) — soft dep; stub builds without it.
   find_package(PkgConfig QUIET)
   if(PkgConfig_FOUND)
@@ -124,6 +134,30 @@ else()
       "  Debian/Ubuntu: sudo apt install libva-dev\n"
       "  Runtime also needs a VA driver (e.g. intel-media-va-driver / mesa-va-drivers).")
   endif()
+endif()
+
+# The remote video limit is per platform (RemoteVideoLimit.h): phones 4, desktop 8. A branch above that registers
+# the wrong file would silently change it (an iPhone decoding 8), so the configure stops: exactly one
+# RemoteVideoLimit_* in the target, and the one this platform should have.
+if(PP_BROWSER_IS_IOS)
+  set(_pp_remote_video_limit_file RemoteVideoLimit_Ios.cpp)
+elseif(ANDROID)
+  set(_pp_remote_video_limit_file RemoteVideoLimit_Android.cpp)
+else()
+  set(_pp_remote_video_limit_file RemoteVideoLimit_Default.cpp)
+endif()
+get_target_property(_pp_media_sources pp_lib_media SOURCES)
+set(_pp_remote_video_limit_found "")
+foreach(_pp_source IN LISTS _pp_media_sources)
+  get_filename_component(_pp_source_name "${_pp_source}" NAME)
+  if(_pp_source_name MATCHES "^RemoteVideoLimit_")
+    list(APPEND _pp_remote_video_limit_found "${_pp_source_name}")
+  endif()
+endforeach()
+if(NOT _pp_remote_video_limit_found STREQUAL _pp_remote_video_limit_file)
+  message(FATAL_ERROR
+    "pp_lib_media must register exactly ${_pp_remote_video_limit_file} for this platform "
+    "(registered: '${_pp_remote_video_limit_found}'). See RemoteVideoLimit.h.")
 endif()
 
 option(PP_BROWSER_CALL_DENOISE "Run the capture-side noise suppressor in the media engine" ON)
