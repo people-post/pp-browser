@@ -1,0 +1,34 @@
++25 relay quote q1 P
++75 relay seat P live:show-1:1
++100 P attached relay live:show-1:1
++100 P sending
++100 V admission relay: no admission service
++100 V phase Admission hop=relay
++100 V phase Attaching hop=relay
++100 V phase Ticket
++100 V reach publisher
++100 V ticket
++125 relay quote q2 V
++175 relay seat V live:show-1:1
++200 V attached relay live:show-1:1
++200 V phase Listening hop=relay
++2200 V frames P:49 engine took 49
++2200 relay drop session V
++2225 V phase Recovering hop=relay recoveries=1
++2225 V session lost
++2725 V admission relay: no admission service
++2725 V phase Admission hop=relay recoveries=1
++2725 V phase Attaching hop=relay recoveries=1
++2750 relay quote q3 V
++2800 relay seat V live:show-1:1
++2825 V attached relay live:show-1:1
++2825 V phase Listening hop=relay recoveries=1
++7200 V frames P:108 engine took 108
++7200 V phase Recovering hop=relay recoveries=2
++7200 V session lost
++7200 net V-relay direct down
++7700 V admission relay: no admission service
++7700 V phase Admission hop=relay recoveries=2
++7700 V phase Attaching hop=relay recoveries=2
++12700 V phase Failed hop=relay recoveries=2
++67200 V frames P:0 engine stopped
