@@ -67,7 +67,9 @@ Live-sessions S2 added its test library, `pp_live_testing` (`domain/call_media/t
 deterministic fake-network simulator live's and calls' tests run the paths on — a manual clock and one queue for the
 owner, the mesh's io lane and the data plane (`LiveSim`), links with delay, loss, reorder, down and roaming, and NAT
 kinds (`SimNet`), a media relay and its client (`SimRelay`), the pair transport with the mesh's dial and circuit reach
-(`SimPair`) and the engine port's 40 ms sender (`SimEngine`). Calls' `call_live_sim_test` runs today's paths on it.
+(`SimPair`) and the engine port's 40 ms sender (`SimEngine`), and the golden-trace check (`SimGolden`,
+`PP_UPDATE_LIVE_TRACES=1` rewrites a trace). Calls' `call_live_sim_test` runs today's paths on it; their golden traces
+are calls' `call_live_traces_*_test` and broadcast's `broadcast_live_traces_test`.
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`): [`src/common/media/`](../src/common/media/), [`src/lib/live/`](../src/lib/live/),
