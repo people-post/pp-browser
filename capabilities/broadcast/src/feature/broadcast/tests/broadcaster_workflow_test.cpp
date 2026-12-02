@@ -291,6 +291,29 @@ TEST_F(BroadcasterWorkflowTest, RelayLossReattachesTheSameHopWithoutReannouncing
   EXPECT_TRUE(engine_.IsActive()) << "capture survives a re-attach";
 }
 
+// Live-sessions S2 (LS004): broadcast's loss budget, as the traces depend on it. 3 losses in a row without going live
+// again fail the show (kMaxConsecutiveLosses; the re-attach waits 500 ms × n, kRecoveryBackoff). As built, a loss
+// counts only while live and going live again sets the count back to 0, while a re-attach that no hop accepts fails
+// at once: so a show whose session drops right after each re-attach keeps going.
+TEST_F(BroadcasterWorkflowTest, TheLossBudgetIsPinned) {
+  EXPECT_EQ(BroadcasterWorkflow::kMaxConsecutiveLosses, 3);
+  ASSERT_TRUE(workflow_->GoLive({"topic", kProgram, {"hop1"}}));
+  Drain();
+  ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Live);
+  for (int loss = 1; loss <= BroadcasterWorkflow::kMaxConsecutiveLosses + 1; ++loss) {
+    relay_.Lose();
+    Drain();
+    EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Live) << "loss " << loss;
+    EXPECT_EQ(workflow_->CurrentStatus().reattaches, loss);
+  }
+  relay_.failing_hops["hop1"] = true;
+  relay_.Lose();
+  Drain();
+  EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Failed);
+  EXPECT_NE(workflow_->CurrentStatus().error.find("no media relay accepted"), std::string::npos)
+      << workflow_->CurrentStatus().error;
+}
+
 TEST_F(BroadcasterWorkflowTest, LossOnADeadHopMovesAndReannouncesTheNewHop) {
   ASSERT_TRUE(workflow_->GoLive({"topic", kProgram, {"hop1", "hop2"}}));
   Drain();
