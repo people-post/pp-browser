@@ -400,11 +400,11 @@ TEST_F(CallCardTest, EveryOtherPageShowsTheSameCardAtItsTop) {
     const char* thread;
     const char* holder;
   };
-  for (const Case& c : {Case{"another chat", "chat", NavTab::Sessions, "t2", "chat"},
-                        Case{"contact", "contact_detail", NavTab::Contacts, "", "contact_detail"},
-                        Case{"settings", "settings_detail", NavTab::Me, "", "settings_detail"},
-                        Case{"ai", "home", NavTab::Home, "", "home"},
-                        Case{"empty", "", NavTab::Sessions, "", "empty"}}) {
+  for (const Case& c :
+       {Case{"another chat", "chat", NavTab::Sessions, "t2", "chat"},
+        Case{"contact", "contact_detail", NavTab::Contacts, "", "contact_detail"},
+        Case{"settings", "settings_detail", NavTab::Me, "", "settings_detail"},
+        Case{"ai", "home", NavTab::Home, "", "home"}, Case{"empty", "", NavTab::Sessions, "", "empty"}}) {
     SCOPED_TRACE(c.what);
     Show(c.key, c.tab, c.thread);
     Apply(Call("t1", /*video=*/true));
@@ -459,10 +459,10 @@ TEST_F(CallCardTest, TheCardKeepsItsHeightAndSaysWhereTheCallIsUpTo) {
     const char* note;
     bool dim;
   };
-  for (const State& st : {State{"Finding the most secure line…", "", false},
-                          State{"Connected · 02:14", "Connected directly", false},
-                          State{"Bob stepped away. Please wait.", "", true},
-                          State{"Reconnecting…", "Their connection may be weak.", true}}) {
+  for (const State& st :
+       {State{"Finding the most secure line…", "", false}, State{"Connected · 02:14", "Connected directly", false},
+        State{"Bob stepped away. Please wait.", "", true},
+        State{"Reconnecting…", "Their connection may be weak.", true}}) {
     SCOPED_TRACE(st.status);
     CallChromeSnapshot call = Call();
     call.in_progress.card_status = st.status;

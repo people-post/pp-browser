@@ -3619,7 +3619,7 @@ void ShellHost::MountLiveSlot(ui::ElementDocument* doc) {
   ui::Element* live = key.empty() ? nullptr : doc->GetElementById(("pane-call-live-" + key).c_str());
   const bool in_call_chat = InCallChat();
   const CallSlotContent content = CallSlotContentFor(state_, in_call_chat);
-  live_slot_content_ = live ? content : CallSlotContent::None;
+  live_slot_content_ = content; // what the slot should hold, mounted or not: only a change of it asks for a remount
   if (!live) {
     live_slot_markup_.clear();
     return;
@@ -3667,7 +3667,9 @@ void ShellHost::SetOpenChatThread(std::function<std::string()> thread_id) {
 
 void ShellHost::DiagCallChipRemount(ui::ElementDocument* doc, const bool held) {
   const CallInProgressState& call = state_.call_in_progress;
-  const bool minimized = call.active && call.mode == CallChromeMode::Minimized;
+  // The chip is the phone's: a wide window keeps the mode a phone layout left but shows the card.
+  const bool minimized =
+      call.active && call.mode == CallChromeMode::Minimized && state_.layout_mode == LayoutMode::Compact;
   if (!minimized && !diag_chip_minimized_) {
     return; // only the minimised chip's remounts, and the one that leaves it
   }

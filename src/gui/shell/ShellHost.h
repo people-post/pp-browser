@@ -603,7 +603,7 @@ private:
   bool remount_call_chrome_pending_ = false;
   /** The markup last mounted for the wide incoming-call card ("" none): a remount that finds it in place does nothing. */
   std::string ring_card_markup_;
-  /** The wide call slot's card / picture as last mounted ("" none), and what it was. */
+  /** The wide call slot's card / picture as last mounted ("" none), and what the slot was to hold then. */
   std::string live_slot_markup_;
   CallSlotContent live_slot_content_ = CallSlotContent::None;
   /** The call the picture's size belongs to: a new call starts at TwoThirds. */
