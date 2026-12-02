@@ -4,6 +4,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+
 #include <map>
 #include <optional>
 #include <string>
@@ -198,6 +202,89 @@ TEST_F(CallVideoTilesTest, RosterFramesAreNotCopiedWhileThePictureIsNotOnScreen)
   (void)SubmitCallRosterTiles(media, tiles, roster, /*on_screen=*/true);
   EXPECT_EQ(media.copies, 2);
   EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 21), 3u);
+}
+
+// DEV/PLAN-desktop-call-ui.md D: of the group's tiles only those in view are copied. A tile out of view keeps what it
+// holds (and its stream stays live); coming back, its newer frame is copied.
+TEST_F(CallVideoTilesTest, OnlyTheTilesInViewAreCopied) {
+  media.streams = {{21, 3}, {22, 4}, {23, 5}};
+  std::vector<CallRosterParticipantState> roster = {Row(11, true), Row(21), Row(22), Row(23)};
+  const std::vector<uint32_t> in_view = {21, 23};
+  const std::vector<uint32_t> live = SubmitCallRosterTiles(media, tiles, roster, true, &in_view);
+  EXPECT_EQ(live.size(), 3u) << "all three are live; the flags and the tiles' lives do not depend on the view";
+  EXPECT_TRUE(roster[2].has_remote_video) << "their avatar is not shown for a tile that is only out of view";
+  EXPECT_EQ(media.copies, 2) << "21 and 23 only";
+  EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 22), 0u);
+
+  media.streams[22] = 9;
+  media.streams[21] = 4;
+  const std::vector<uint32_t> scrolled = {22};
+  (void)SubmitCallRosterTiles(media, tiles, roster, true, &scrolled);
+  EXPECT_EQ(media.copies, 3) << "22 came into view and 21 left it: one copy, for 22";
+  EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 22), 9u);
+  EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 21), 3u) << "21 keeps the frame it held";
+  EXPECT_EQ(tiles.HeldSeq(CallVideoTileKind::Peer, 23), 5u) << "and 23 is not let go of";
+
+  const std::vector<uint32_t> none;
+  media.streams[23] = 6;
+  (void)SubmitCallRosterTiles(media, tiles, roster, true, &none);
+  EXPECT_EQ(media.copies, 3) << "nothing in view: nothing copied";
+}
+
+/**
+ * Eight remote pictures of 640x360 RGBA with the engine's cost: every read of a new frame allocates and copies a
+ * frame-sized buffer. A new frame per stream every 66 ms (the UI's tick), so each tick finds eight new frames.
+ */
+struct BenchMedia {
+  static constexpr int kStreams = 8;
+  static constexpr int kWidth = 640;
+  static constexpr int kHeight = 360;
+  std::vector<uint8_t> source = std::vector<uint8_t>(static_cast<size_t>(kWidth) * kHeight * 4, 0x30);
+  uint64_t seq = 1;
+  int64_t bytes = 0;
+
+  FrameRead CopyRemoteVideoFrameForStreamIfNew(uint32_t, uint64_t last_seq, IMediaView::VideoTileFrame& out) {
+    if (last_seq == seq) {
+      return FrameRead::Same;
+    }
+    out.width = kWidth;
+    out.height = kHeight;
+    out.seq = seq;
+    out.rgba = source; // allocated and copied, as a read out of the engine is
+    bytes += static_cast<int64_t>(out.rgba.size());
+    return FrameRead::New;
+  }
+  bool HasRemoteVideoForStream(uint32_t) const { return true; }
+};
+
+// Run by hand (the number goes in the PR), never in CI:
+//   pp_browser_gui_test --gtest_also_run_disabled_tests --gtest_filter='*DISABLED_EightStreams*'
+// The UI side of the fetch path only: the engine's read and hand-over of 8 streams at one new frame each per 66 ms tick,
+// logical time (no sleeping) for 20 s. The GL upload is not in it (it needs the real window and renderer).
+TEST_F(CallVideoTilesTest, DISABLED_EightStreamsOfFullFramesCostOnTheUiTick) {
+  BenchMedia bench;
+  std::vector<CallRosterParticipantState> roster = {Row(1, true)};
+  for (uint32_t stream = 0; stream < BenchMedia::kStreams; ++stream) {
+    roster.push_back(Row(100 + stream));
+  }
+  constexpr int kTicks = 20 * 1000 / 66;
+  std::vector<double> ms;
+  ms.reserve(kTicks);
+  for (int tick = 0; tick < kTicks; ++tick) {
+    ++bench.seq; // every stream has a new frame
+    const auto start = std::chrono::steady_clock::now();
+    (void)SubmitCallRosterTiles(bench, tiles, roster, true, nullptr);
+    ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+  }
+  std::sort(ms.begin(), ms.end());
+  const double seconds = kTicks * 0.066;
+  std::printf(
+      "BENCH 8 streams 640x360 RGBA, %d ticks (%.1f s): fetch per tick median %.3f ms, p95 %.3f ms, max %.3f ms; "
+      "copied %.1f MB/s\n",
+      kTicks, seconds, ms[ms.size() / 2], ms[static_cast<size_t>(ms.size() * 0.95)], ms.back(),
+      static_cast<double>(bench.bytes) / seconds / 1e6);
+  EXPECT_EQ(bench.bytes,
+            static_cast<int64_t>(kTicks) * BenchMedia::kStreams * BenchMedia::kWidth * BenchMedia::kHeight * 4);
 }
 
 } // namespace

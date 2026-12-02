@@ -521,6 +521,12 @@ struct CallInProgressState {
   /** #189: the minimised chip is the small handle hanging on its side's edge (kSide* 1/2 only), not the full bar. */
   bool minimized_tucked = false;
   int participant_count = 0;
+  /**
+   * The wide layout's group tiles (DEV/PLAN-desktop-call-ui.md D), set by ShellHost from the roster: the columns, and how
+   * many rows share the area's height (more rows scroll). Bound; see CallGridShapeFor.
+   */
+  int grid_cols = 2;
+  int grid_rows_fit = 2;
   std::vector<CallRosterParticipantState> roster;
   /** Immersive's spotlit roster row (its stream_id; empty: the grid) — V059, CallSpotlight.h. */
   ui::String spotlight_stream;

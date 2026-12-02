@@ -249,6 +249,13 @@ public:
    * and not collapsed.
    */
   bool CallPictureOnScreen() const;
+  /**
+   * The people-tiles of the call's picture that can be seen right now (their stream ids): not those scrolled out of the
+   * grid or the strip, not those with no size yet. Nullopt: not known to be a picture of tiles (the phone, no picture
+   * mounted, collapsed, another page): the caller treats every stream as in view (it is gated by CallPictureOnScreen).
+   * Reads the boxes the layout already has; a handful of elements.
+   */
+  std::optional<std::vector<uint32_t>> CallVisiblePeerStreams() const;
   /** Wide layout: sets the call picture's size (CallPicture) and remounts the call chrome. */
   void SetCallPicture(CallPicture picture);
   /** Copy presenter PIN gate snapshot into State (binding target). */

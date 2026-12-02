@@ -3,7 +3,10 @@
 #include "lib/ui/ShellTypes.h"
 #include "gui/CallChromeSync.h"
 
+#include <cstdint>
 #include <functional>
+#include <optional>
+#include <vector>
 
 namespace pbr {
 
@@ -32,6 +35,9 @@ struct ShellCallChromePorts {
   /** The call's picture is on screen (ShellHost::CallPictureOnScreen; the phone: always). Unset: true. Frames are copied
    *  and uploaded only then (DEV/PLAN-desktop-call-ui.md C-2). */
   std::function<bool()> call_picture_on_screen;
+  /** The group tiles in view (ShellHost::CallVisiblePeerStreams): only their frames are copied (step D). Unset / nullopt:
+   *  every stream. */
+  std::function<std::optional<std::vector<uint32_t>>()> call_visible_peer_streams;
 };
 
 class ShellHost;

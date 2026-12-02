@@ -55,6 +55,7 @@
 #include <ui/base/SystemInterface.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -262,6 +263,8 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_show_camera", &host.state_.call_in_progress.show_camera);
     ctor.Bind("call_in_progress_show_flip", &host.state_.call_in_progress.show_flip);
     ctor.Bind("call_in_progress_participant_count", &host.state_.call_in_progress.participant_count);
+    ctor.Bind("call_in_progress_grid_cols", &host.state_.call_in_progress.grid_cols);
+    ctor.Bind("call_in_progress_grid_rows_fit", &host.state_.call_in_progress.grid_rows_fit);
     ctor.Bind("call_in_progress_mode", &host.state_.call_in_progress.mode_str);
     ctor.Bind("call_in_progress_minimized_side", &host.state_.call_in_progress.minimized_side);
     ctor.Bind("call_in_progress_minimized_y_permille", &host.state_.call_in_progress.minimized_y_permille);
@@ -1675,6 +1678,8 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_in_progress_show_camera");
   DataModelHost::Instance().Dirty("window", "call_in_progress_show_flip");
   DataModelHost::Instance().Dirty("window", "call_in_progress_participant_count");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_grid_cols");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_grid_rows_fit");
   DataModelHost::Instance().Dirty("window", "call_in_progress_roster");
   DataModelHost::Instance().Dirty("window", "call_in_progress_spotlight_rows");
   DataModelHost::Instance().Dirty("window", "call_in_progress_strip_rows");
@@ -1759,6 +1764,14 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   const ui::String ring_was_call = state_.call_ring.call_id;
   state_.call_ring = snapshot.ring;
   state_.call_in_progress = snapshot.in_progress;
+  {
+    // The group's tile grid follows the number of others (the roster has us too).
+    const auto& roster = state_.call_in_progress.roster;
+    const CallGridShape shape = CallGridShapeFor(static_cast<int>(std::count_if(
+        roster.begin(), roster.end(), [](const CallRosterParticipantState& row) { return !row.is_local; })));
+    state_.call_in_progress.grid_cols = shape.cols;
+    state_.call_in_progress.grid_rows_fit = shape.rows_fit;
+  }
   // The picture's size is the call's: a new call (or none) starts again at two thirds (DEV/PLAN-desktop-call-ui.md C-2).
   const std::string call_id = state_.call_in_progress.active ? state_.call_in_progress.call_id.c_str() : "";
   if (call_id != call_picture_call_id_) {
@@ -3653,6 +3666,48 @@ bool ShellHost::CallPictureOnScreen() const {
     return true;
   }
   return CallPictureFillsWindow(state_) || CallSlotContentFor(state_, InCallChat()) == CallSlotContent::Picture;
+}
+
+std::optional<std::vector<uint32_t>> ShellHost::CallVisiblePeerStreams() const {
+  if (state_.layout_mode == LayoutMode::Compact || !context_ || context_->GetNumDocuments() == 0) {
+    return std::nullopt;
+  }
+  ui::ElementDocument* doc = context_->GetDocument(0);
+  ui::Element* picture = doc ? doc->GetElementById("call-window-picture") : nullptr;
+  if (!picture && doc) {
+    picture = doc->GetElementById("call-picture");
+  }
+  if (!picture) {
+    return std::nullopt;
+  }
+  ui::ElementList tiles;
+  picture->GetElementsByTagName(tiles, "call-video-tile");
+  std::vector<uint32_t> streams;
+  for (ui::Element* tile : tiles) {
+    if (tile->GetAttribute<ui::String>("tile", "") != "peer" || !tile->IsVisible(true)) {
+      continue;
+    }
+    // The tile's box cut by every box around it up to the picture: the grid / strip areas clip what scrolls out of them.
+    const ui::Vector2f at = tile->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = tile->GetBox().GetSize(ui::BoxArea::Border);
+    float left = at.x;
+    float top = at.y;
+    float right = at.x + size.x;
+    float bottom = at.y + size.y;
+    for (ui::Element* up = tile->GetParentNode(); up; up = up == picture ? nullptr : up->GetParentNode()) {
+      const ui::Vector2f up_at = up->GetAbsoluteOffset(ui::BoxArea::Padding);
+      const ui::Vector2f up_size = up->GetBox().GetSize(ui::BoxArea::Padding);
+      left = std::max(left, up_at.x);
+      top = std::max(top, up_at.y);
+      right = std::min(right, up_at.x + up_size.x);
+      bottom = std::min(bottom, up_at.y + up_size.y);
+    }
+    if (right - left >= 1.f && bottom - top >= 1.f) {
+      streams.push_back(
+          static_cast<uint32_t>(std::strtoul(tile->GetAttribute<ui::String>("stream", "0").c_str(), nullptr, 10)));
+    }
+  }
+  return streams;
 }
 
 void ShellHost::SetCallPicture(const CallPicture picture) {

@@ -52,16 +52,31 @@ void AppendSpotlightFitButton(std::ostringstream& out, const char* button_class,
       << ".svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg></button>";
 }
 
+/** Where a roster card sits on the wide picture: in a grid cell (the cell takes the events), in the strip, or alone. */
+enum class RosterCardPlace { Alone, GridCell, StripCard };
+
 /**
  * One card per row of the bound array `rows` (data-for), with `events` on the card and its tile drawn `tile_fit`
  * ("fit": the whole frame; "fill": cover the tile, cropped).
  */
 void AppendRosterCards(std::ostringstream& out, const char* rows, const char* card_class, const char* events,
-                       const char* tile_fit) {
-  out << "<div data-for=\"p : " << rows << "\" class=\"shell-call-peer-card " << card_class
-      << "\" data-class-shell-call-peer-card--on-hold=\"p.on_hold\" "
+                       const char* tile_fit, const RosterCardPlace place = RosterCardPlace::Alone) {
+  // The grid's cell takes the click and the room (its padding is the gap between tiles); we are the corner window, so
+  // we are no tile of the grid or of the strip.
+  if (place == RosterCardPlace::GridCell) {
+    out << "<div data-for=\"p : " << rows << "\" data-if=\"!p.is_local\" class=\"call-grid-cell\" " << events << ">";
+  }
+  out << "<div ";
+  if (place != RosterCardPlace::GridCell) {
+    out << "data-for=\"p : " << rows << "\" ";
+  }
+  if (place == RosterCardPlace::StripCard) {
+    out << "data-if=\"!p.is_local\" ";
+  }
+  out << "class=\"shell-call-peer-card " << card_class << "\" data-class-shell-call-peer-card--on-hold=\"p.on_hold\" "
       << "data-class-shell-call-peer-card--reconnecting=\"p.reconnecting\" "
-      << "data-class-shell-call-peer-card--speaking=\"p.speaking\" " << events << ">";
+      << "data-class-shell-call-peer-card--speaking=\"p.speaking\" "
+      << (place == RosterCardPlace::GridCell ? "" : events) << ">";
   out << "<call-video-tile class=\"shell-call-peer-tile\" tile=\"local\" fit=\"" << tile_fit
       << "\" "
          "data-if=\"p.is_local && call_in_progress_local_preview\"></call-video-tile>";
@@ -100,6 +115,9 @@ void AppendRosterCards(std::ostringstream& out, const char* rows, const char* ca
   out << "<svg data-if=\"p.video_enabled\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
          "crop-to-content=\"true\"></svg>";
   out << "</div></div>";
+  if (place == RosterCardPlace::GridCell) {
+    out << "</div>";
+  }
 }
 
 /** Text written into the markup (names, the sheet's lines): no tags, no entities, no data expressions. */
@@ -1069,20 +1087,39 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
       << (window ? "" : " data-model=\"window\"") << ">"; // the full-window layer carries the model
   if (call.show_roster) {
     if (call.spotlight_stream.empty()) {
-      out << "<div class=\"call-picture-grid\">";
-      AppendRosterCards(out, "call_in_progress_roster", "", "data-event-click=\"call_spotlight(p.stream_id)\"", "fit");
+      // Equal tiles, the columns by the number of others (the bound classes follow the roster, CallGridShapeFor); a
+      // person with no picture is a tile of the same size with the round avatar and the name. Our own picture is the
+      // corner window below.
+      out << "<div id=\"" << (window ? "call-window-grid-area" : "call-picture-grid-area")
+          << "\" class=\"call-picture-grid\"";
+      for (const int cols : {1, 2, 3, 4}) {
+        out << " data-class-call-picture-grid--c" << cols << "=\"call_in_progress_grid_cols == " << cols << "\"";
+      }
+      for (const int rows : {1, 2, 3}) {
+        out << " data-class-call-picture-grid--r" << rows << "=\"call_in_progress_grid_rows_fit == " << rows << "\"";
+      }
+      out << ">";
+      AppendRosterCards(out, "call_in_progress_roster", "call-tile", "data-event-click=\"call_spotlight(p.stream_id)\"",
+                        "fit", RosterCardPlace::GridCell);
       out << "</div>";
     } else {
       out << "<div class=\"call-picture-spotlight\">";
-      AppendRosterCards(out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit",
+      AppendRosterCards(out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit call-tile",
                         "data-event-click=\"call_spotlight_grid()\"", call.spotlight_fill ? "fill" : "fit");
       AppendSpotlightFitButton(out, "shell-call-fit-btn", call.spotlight_fill);
       out << "</div>";
       out << "<div class=\"call-picture-strip\">";
-      AppendRosterCards(out, "call_in_progress_strip_rows", "shell-call-peer-card--strip",
-                        "data-event-click=\"call_spotlight(p.stream_id)\"", "fill");
+      AppendRosterCards(out, "call_in_progress_strip_rows", "shell-call-peer-card--strip call-tile",
+                        "data-event-click=\"call_spotlight(p.stream_id)\"", "fill", RosterCardPlace::StripCard);
       out << "</div>";
     }
+    // Our own picture: the small window in the corner, as in a 1:1 call.
+    out << "<call-video-tile class=\"call-picture-pip\" id=\"" << (window ? "call-window-local" : "call-local-tile")
+        << "\" tile=\"local\" data-if=\"call_in_progress_local_preview\"></call-video-tile>";
+    out << "<div class=\"call-picture-pip call-picture-pip--resuming\" "
+           "data-if=\"!call_in_progress_local_preview && call_in_progress_camera_resuming\"><p "
+           "class=\"call-picture-pip-note\">"
+        << Tr("call.placeholder.camera_resuming") << "</p></div>";
   } else {
     out << "<call-video-tile class=\"call-picture-remote\" id=\""
         << (window ? "call-window-remote" : "call-remote-tile") << "\" tile=\"remote\" fit=\""
@@ -1131,6 +1168,14 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
 }
 
 } // namespace
+
+CallGridShape CallGridShapeFor(const int others) {
+  CallGridShape shape;
+  shape.cols = others <= 1 ? 1 : others <= 4 ? 2 : others <= 6 ? 3 : 4;
+  const int rows = (std::max(others, 1) + shape.cols - 1) / shape.cols;
+  shape.rows_fit = rows <= 1 ? 1 : rows <= 2 ? 2 : 3;
+  return shape;
+}
 
 int CallPictureHeightDp(const int pane_height_dp) {
   const int two_thirds = static_cast<int>(std::lround(pane_height_dp * 2.0 / 3.0));

@@ -6086,6 +6086,111 @@ call-video-tile {
   margin-top: 2dp;
 }
 
+/* The group's tiles in the call's picture (DEV/PLAN-desktop-call-ui.md D; mockup "群视频"): every tile the same size, a
+   person with no picture a tile with the round avatar and the name. The name is under the picture (the theme's own
+   label colour sits on the card, not on a camera). The grid cell's padding is the gap; whoever speaks has the lit edge
+   (colors.rcss.tmpl, .shell-call-peer-card--speaking). */
+.call-grid-cell {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4dp;
+}
+
+.call-tile {
+  position: relative;
+  flex-grow: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0 6dp 0;
+  border-width: 2dp;
+  border-radius: 10dp;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.call-tile .shell-call-peer-tile {
+  flex-grow: 1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0 0 6dp 0;
+  border-radius: 0;
+}
+
+.call-tile .shell-call-peer-avatar {
+  width: 72dp;
+  height: 72dp;
+  border-radius: 36dp;
+  margin: 0 auto 8dp auto;
+}
+
+.call-tile .shell-call-peer-name {
+  max-width: 90%;
+  font-size: 13dp;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-tile .shell-call-peer-badges {
+  margin-top: 2dp;
+  min-height: 0;
+}
+
+.call-tile.shell-call-peer-card--spotlit {
+  width: auto;
+  margin: 4dp;
+  padding-bottom: 6dp;
+}
+
+.call-tile.shell-call-peer-card--spotlit .shell-call-peer-tile {
+  min-height: 0;
+  margin: 0 0 6dp 0;
+}
+
+.call-tile.shell-call-peer-card--spotlit .shell-call-peer-avatar {
+  width: 96dp;
+  height: 96dp;
+  border-radius: 48dp;
+  margin: 0 auto 8dp auto;
+}
+
+.call-tile.shell-call-peer-card--strip {
+  flex-grow: 0;
+  flex-shrink: 0;
+  width: 176dp;
+  min-width: 176dp;
+  height: 99dp;
+  margin: 4dp;
+  padding: 0 0 4dp 0;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-tile {
+  margin: 0 0 3dp 0;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-avatar {
+  width: 36dp;
+  height: 36dp;
+  border-radius: 18dp;
+  margin: 0 auto 3dp auto;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-name {
+  font-size: 11dp;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-badges {
+  display: none;
+}
+
 /* G022: "Make a group…" in a call with no group and 3+ people, and the banner of a group made there (Join / Not now). */
 .call-make-group-row {
   display: flex;
@@ -7817,41 +7922,71 @@ call-video-tile {
   font-size: 12dp;
 }
 
-/* A group: the cards the full-window grid had (step D brings the grid by head count), under the chip and over the bar. */
+/* A group (step D): the tiles take the whole picture as the mockup has it (4dp here and 4dp of cell padding: 8dp from the
+   edge and between tiles); the chip, the toggles and the keys float over them. The columns and the rows sharing the
+   height are bound classes (CallGridShapeFor): up to two rows share the height, three rows too, more scroll. */
 .call-picture-grid {
   position: absolute;
-  top: 56dp;
-  left: 12dp;
-  right: 12dp;
-  bottom: 84dp;
+  top: 4dp;
+  left: 4dp;
+  right: 4dp;
+  bottom: 4dp;
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 10dp;
   overflow-y: auto;
 }
 
+.call-picture-grid--r1 {
+  align-content: center;
+}
+
+.call-picture-grid--c1 .call-grid-cell {
+  width: 100%;
+}
+
+.call-picture-grid--c2 .call-grid-cell {
+  width: 50%;
+}
+
+.call-picture-grid--c3 .call-grid-cell {
+  width: 33.333%;
+}
+
+.call-picture-grid--c4 .call-grid-cell {
+  width: 25%;
+}
+
+.call-picture-grid--r1 .call-grid-cell,
+.call-picture-grid--r2 .call-grid-cell {
+  height: 50%;
+}
+
+.call-picture-grid--r3 .call-grid-cell {
+  height: 33.333%;
+}
+
+/* A tile spotlit: one big, and a column of the small ones on its right (the strip scrolls). */
 .call-picture-spotlight {
   position: absolute;
-  top: 56dp;
-  left: 12dp;
-  right: 12dp;
-  bottom: 196dp;
+  top: 4dp;
+  left: 4dp;
+  right: 192dp;
+  bottom: 4dp;
   display: flex;
   flex-direction: column;
 }
 
 .call-picture-strip {
   position: absolute;
-  left: 12dp;
-  right: 12dp;
-  bottom: 84dp;
-  height: 108dp;
+  top: 4dp;
+  right: 4dp;
+  bottom: 4dp;
+  width: 184dp;
   display: flex;
-  flex-direction: row;
-  gap: 8dp;
-  overflow-x: auto;
+  flex-direction: column;
+  overflow-y: auto;
 }
 
 .call-picture-chip {

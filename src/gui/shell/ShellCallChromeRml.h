@@ -48,6 +48,18 @@ inline constexpr int kCallPictureReserveDp = kCallPictureComposerDp + 2 * kCallP
 inline constexpr int kChatHeaderHeightDp = 64;
 int CallPictureHeightDp(int pane_height_dp);
 
+/**
+ * The group's tile grid in the call's picture (DEV/PLAN-desktop-call-ui.md D) for `others` people besides us: 2 -> 2
+ * columns, 3-4 -> 2, 5-6 -> 3, 7-8 -> 4, more -> 4 with extra rows. `rows_fit`: how many rows share the area's height,
+ * 1 for a single row (sized as two, centred), 2 for two rows, else 3 (ten to twelve others fill it with three rows, and
+ * still more rows scroll). One other: one column (the tile is not squeezed to half the width of a lonely call).
+ */
+struct CallGridShape {
+  int cols = 2;
+  int rows_fit = 2;
+};
+CallGridShape CallGridShapeFor(int others);
+
 /** What the wide layout's call slot of the current main pane holds for the call going on. */
 enum class CallSlotContent {
   None,

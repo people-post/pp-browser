@@ -13,6 +13,7 @@ ShellCallChromePorts MakeShellCallChromePorts(ShellHost& shell) {
   ports.call_page_height_dp = [&shell]() { return shell.CallPageHeightDp(); };
   ports.close_all_layers = [&shell]() { shell.CloseAllLayers(); };
   ports.call_picture_on_screen = [&shell]() { return shell.CallPictureOnScreen(); };
+  ports.call_visible_peer_streams = [&shell]() { return shell.CallVisiblePeerStreams(); };
   return ports;
 }
 

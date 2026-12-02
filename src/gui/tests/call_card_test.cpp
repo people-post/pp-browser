@@ -27,11 +27,15 @@
 #include <ui/paint/RenderInterface.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace pbr {
 
@@ -126,6 +130,36 @@ CallChromeSnapshot GroupCall(const char* thread = "g1", const std::string& spotl
   return snapshot;
 }
 
+/**
+ * A group video call of us and `remote` others in the chat t1 (streams 11..), the first `with_video` of them with a picture;
+ * `spotlit` as GroupCall. The people are named P1.. so a tile can be told by its name.
+ */
+CallChromeSnapshot GroupOf(const int remote, const int with_video, const std::string& spotlit = "") {
+  CallChromeSnapshot snapshot = Call("t1", true, "gc1");
+  CallInProgressState& call = snapshot.in_progress;
+  call.show_roster = true;
+  call.phone_title = "Hikers";
+  call.card_status = "group";
+  call.roster.clear();
+  for (int i = 0; i <= remote; ++i) {
+    CallRosterParticipantState row;
+    row.name = i == 0 ? "You" : ("P" + std::to_string(i)).c_str();
+    row.stream_id = std::to_string(10 + i).c_str();
+    row.is_local = i == 0;
+    row.video_enabled = i == 0 || i <= with_video;
+    row.has_remote_video = i != 0 && i <= with_video;
+    call.roster.push_back(row);
+  }
+  call.participant_count = remote + 1;
+  call.spotlight_stream = spotlit.c_str();
+  if (!spotlit.empty()) {
+    for (const CallRosterParticipantState& row : call.roster) {
+      (spotlit == row.stream_id.c_str() ? call.spotlight_rows : call.strip_rows).push_back(row);
+    }
+  }
+  return snapshot;
+}
+
 class CallCardTest : public testing::Test {
 protected:
   void SetUp() override {
@@ -198,6 +232,7 @@ protected:
     ports.toggle_mute = [this]() { ++mutes_; };
     ports.leave_active = [this]() { ++leaves_; };
     ports.spotlight_grid = [this]() { ++grids_; };
+    ports.spotlight_participant = [this](const std::string& stream) { spots_.push_back(stream); };
     ports.accept_incoming = [this]() { ++accepts_; };
     ports.decline_incoming = [this]() { ++declines_; };
     return ports;
@@ -250,6 +285,21 @@ protected:
     ui::ElementList found;
     document_->GetElementsByClassName(found, cls);
     return static_cast<int>(found.size());
+  }
+  /** The shown elements of class `cls` inside `root`, in document order (a data-for keeps its hidden template). */
+  static std::vector<ui::Element*> ShownIn(ui::Element* root, const char* cls) {
+    std::vector<ui::Element*> out;
+    if (!root) {
+      return out;
+    }
+    ui::ElementList found;
+    root->GetElementsByClassName(found, cls);
+    for (ui::Element* element : found) {
+      if (element->IsVisible(true)) {
+        out.push_back(element);
+      }
+    }
+    return out;
   }
   /** How many elements of class `cls` inside `root` are shown (a data-for keeps its hidden template). */
   static int Shown(ui::Element* root, const char* cls) {
@@ -353,6 +403,7 @@ protected:
   int mutes_ = 0;
   int leaves_ = 0;
   int grids_ = 0;
+  std::vector<std::string> spots_;
   int accepts_ = 0;
   int declines_ = 0;
 };
@@ -676,13 +727,231 @@ TEST_F(CallCardTest, AGroupVideoCallShowsThePeopleInItsChatsPicture) {
   Show("chat", NavTab::Sessions, "g1");
   Apply(GroupCall());
   ASSERT_NE(Picture(), nullptr);
-  EXPECT_EQ(Shown(Picture(), "shell-call-peer-card"), 4) << "everyone, cameras in the cards";
+  EXPECT_EQ(Shown(Picture(), "shell-call-peer-card"), 3)
+      << "the others, cameras in the cards (we are the corner window)";
   ui::ElementList tiles;
   Picture()->GetElementsByTagName(tiles, "call-video-tile");
   EXPECT_GE(tiles.size(), 3u);
   Apply(GroupCall("g1", "11"));
   EXPECT_EQ(Shown(Picture(), "shell-call-peer-card--spotlit"), 1);
   EXPECT_NE(Id("call-picture-grid"), nullptr) << "back to the grid";
+}
+
+// --- D: the group's tiles ----------------------------------------------------------------------------------------------
+
+// Equal tiles in a grid chosen by the number of the OTHERS (we are the small corner window, never a tile): 2 -> 2 columns,
+// 3-4 -> 2, 5-6 -> 3, 7-8 -> 4, more -> 4 with extra rows. Every tile the same size; they fill the picture's width.
+TEST_F(CallCardTest, TheGroupsTilesAreEqualAndTheColumnsFollowTheNumberOfOthers) {
+  PaneHeight(776.f);
+  struct Case {
+    int remote;
+    int columns;
+    int rows;
+  };
+  for (const Case& c : {Case{2, 2, 1}, Case{4, 2, 2}, Case{6, 3, 2}, Case{8, 4, 2}, Case{10, 4, 3}}) {
+    SCOPED_TRACE(c.remote);
+    Apply(GroupOf(c.remote, c.remote));
+    ASSERT_NE(Picture(), nullptr);
+    ui::Element* grid = Id("call-picture-grid-area");
+    ASSERT_NE(grid, nullptr);
+    const std::vector<ui::Element*> tiles = ShownIn(grid, "call-tile");
+    ASSERT_EQ(static_cast<int>(tiles.size()), c.remote) << "one per other person, none for us";
+    const Box first = BoxOf(tiles[0]);
+    std::set<int> lefts;
+    std::set<int> tops;
+    for (ui::Element* tile : tiles) {
+      const Box b = BoxOf(tile);
+      EXPECT_NEAR(b.W(), first.W(), 1.f) << "equal width";
+      EXPECT_NEAR(b.H(), first.H(), 1.f) << "equal height";
+      lefts.insert(static_cast<int>(std::lround(b.left)));
+      tops.insert(static_cast<int>(std::lround(b.top)));
+    }
+    EXPECT_EQ(static_cast<int>(lefts.size()), c.columns);
+    EXPECT_EQ(static_cast<int>(tops.size()), c.rows);
+    const Box area = BoxOf(grid);
+    EXPECT_NEAR(first.W(), area.W() / static_cast<float>(c.columns) - 8.f, 1.5f) << "the columns share the width";
+    const float row_share = std::max(c.rows, c.rows <= 2 ? 2 : 3);
+    EXPECT_NEAR(first.H(), area.H() / row_share - 8.f, 1.5f) << "two rows' height up to two rows, else three";
+    for (ui::Element* tile : tiles) {
+      EXPECT_GE(BoxOf(tile).left, area.left - 0.5f);
+      EXPECT_LE(BoxOf(tile).right, area.right + 0.5f);
+      EXPECT_LE(BoxOf(tile).bottom, area.bottom + 0.5f) << "up to three rows fit without scrolling";
+    }
+  }
+}
+
+// More than twelve others: four columns, rows of the same size, and the area scrolls inside the picture.
+TEST_F(CallCardTest, MoreThanTwelveOthersAddRowsAndScrollInsideThePicture) {
+  PaneHeight(776.f);
+  Apply(GroupOf(14, 14));
+  ui::Element* grid = Id("call-picture-grid-area");
+  ASSERT_NE(grid, nullptr);
+  const std::vector<ui::Element*> tiles = ShownIn(grid, "call-tile");
+  ASSERT_EQ(tiles.size(), 14u);
+  EXPECT_EQ(Shown(grid, "call-grid-cell--c4"), 0) << "the column count is on the area, not the cells";
+  const Box first = BoxOf(tiles[0]);
+  for (ui::Element* tile : tiles) {
+    EXPECT_NEAR(BoxOf(tile).W(), first.W(), 1.f);
+    EXPECT_NEAR(BoxOf(tile).H(), first.H(), 1.f);
+  }
+  EXPECT_GT(grid->GetScrollHeight(), grid->GetClientHeight() + 1.f) << "four rows do not fit three";
+  EXPECT_NEAR(BoxOf(tiles[0]).H(), BoxOf(grid).H() / 3.f - 8.f, 1.5f) << "three rows are seen at a time";
+  const float before = BoxOf(tiles[13]).top;
+  grid->SetScrollTop(grid->GetScrollHeight());
+  Settle();
+  EXPECT_LT(BoxOf(tiles[13]).top, before) << "scrolled";
+  EXPECT_LE(BoxOf(tiles[13]).bottom, BoxOf(grid).bottom + 1.f) << "the last row is in view at the end";
+}
+
+// A person with no picture (camera off, or beyond the decoder's limit) is a tile of the same size with the round
+// avatar and the name; the others show their picture.
+TEST_F(CallCardTest, APersonWithNoPictureIsAnAvatarTileOfTheSameSize) {
+  PaneHeight(776.f);
+  Apply(GroupOf(4, 2)); // P3 and P4 have no picture
+  ui::Element* grid = Id("call-picture-grid-area");
+  const std::vector<ui::Element*> tiles = ShownIn(grid, "call-tile");
+  ASSERT_EQ(tiles.size(), 4u);
+  for (size_t i = 0; i < tiles.size(); ++i) {
+    SCOPED_TRACE(i);
+    EXPECT_NEAR(BoxOf(tiles[i]).W(), BoxOf(tiles[0]).W(), 1.f);
+    EXPECT_NEAR(BoxOf(tiles[i]).H(), BoxOf(tiles[0]).H(), 1.f);
+    const int avatars = Shown(tiles[i], "shell-call-peer-avatar");
+    const int videos = static_cast<int>(ShownIn(tiles[i], "shell-call-peer-tile").size());
+    EXPECT_EQ(avatars, i < 2 ? 0 : 1) << "an avatar exactly where there is no picture";
+    EXPECT_EQ(videos, i < 2 ? 1 : 0);
+    EXPECT_EQ(Shown(tiles[i], "shell-call-peer-name"), 1) << "everyone has a name";
+  }
+  const Box avatar = BoxOf(ShownIn(tiles[2], "shell-call-peer-avatar")[0]);
+  const Box tile = BoxOf(tiles[2]);
+  EXPECT_NEAR((avatar.left + avatar.right) / 2, (tile.left + tile.right) / 2, 2.f) << "the avatar is centred";
+  EXPECT_NEAR(avatar.W(), avatar.H(), 0.5f) << "round";
+}
+
+// Our own picture is the small corner window of the picture, not a tile.
+TEST_F(CallCardTest, OurOwnPictureIsTheSmallCornerWindowAndNotATile) {
+  PaneHeight(776.f);
+  Apply(GroupOf(4, 4));
+  ui::Element* self = Id("call-local-tile");
+  ASSERT_NE(self, nullptr);
+  const Box s = BoxOf(self);
+  const Box p = BoxOf(Picture());
+  EXPECT_NEAR(s.W(), 160.f, 1.f);
+  EXPECT_NEAR(s.H(), 90.f, 1.f);
+  EXPECT_NEAR(s.right, p.right - 16.f, 2.f);
+  EXPECT_GT(s.top, (p.top + p.bottom) / 2) << "the lower right";
+  for (ui::Element* tile : ShownIn(Id("call-picture-grid-area"), "call-tile")) {
+    EXPECT_FALSE(Within(self, tile));
+  }
+}
+
+// Whoever speaks has the lit edge on their tile (step A's class), nobody else; the tiles keep their order.
+TEST_F(CallCardTest, TheSpeakerTileIsLitAndTheTilesKeepTheirOrder) {
+  PaneHeight(776.f);
+  CallChromeSnapshot call = GroupOf(4, 4);
+  call.in_progress.roster[2].speaking = true; // P2
+  Apply(call);
+  std::vector<ui::Element*> tiles = ShownIn(Id("call-picture-grid-area"), "call-tile");
+  ASSERT_EQ(tiles.size(), 4u);
+  for (size_t i = 0; i < tiles.size(); ++i) {
+    EXPECT_EQ(tiles[i]->IsClassSet("shell-call-peer-card--speaking"), i == 1) << i;
+  }
+  const float top = BoxOf(tiles[0]).top;
+  call.in_progress.roster[2].speaking = false;
+  call.in_progress.roster[4].speaking = true; // another speaks: the lit edge moves, nothing else does
+  Apply(call);
+  tiles = ShownIn(Id("call-picture-grid-area"), "call-tile");
+  ASSERT_EQ(tiles.size(), 4u);
+  EXPECT_TRUE(tiles[3]->IsClassSet("shell-call-peer-card--speaking"));
+  EXPECT_FALSE(tiles[1]->IsClassSet("shell-call-peer-card--speaking"));
+  EXPECT_FLOAT_EQ(BoxOf(tiles[0]).top, top);
+  ui::ElementList names;
+  Id("call-picture-grid-area")->GetElementsByClassName(names, "shell-call-peer-name");
+  std::vector<std::string> order;
+  for (ui::Element* name : names) {
+    if (name->IsVisible(true)) {
+      order.push_back(name->GetInnerRML().c_str());
+    }
+  }
+  EXPECT_EQ(order, (std::vector<std::string>{"P1", "P2", "P3", "P4"}))
+      << "the roster's order, speaking changes nothing";
+}
+
+// A tile click asks for the spotlight on that person; the spotlight is one big tile with a column of the small ones (not
+// us); a click on the big tile, or the Back to grid key, asks for the grid.
+TEST_F(CallCardTest, ATileClickSpotlightsThemAndClickingTheBigTileGoesBack) {
+  PaneHeight(776.f);
+  Apply(GroupOf(4, 4));
+  std::vector<ui::Element*> tiles = ShownIn(Id("call-picture-grid-area"), "call-tile");
+  ASSERT_EQ(tiles.size(), 4u);
+  Click(tiles[2]);
+  ASSERT_EQ(spots_.size(), 1u);
+  EXPECT_EQ(spots_[0], "13") << "P3";
+
+  Apply(GroupOf(4, 4, "13")); // the controller's answer
+  EXPECT_EQ(Id("call-picture-grid-area"), nullptr);
+  const std::vector<ui::Element*> big = ShownIn(Picture(), "shell-call-peer-card--spotlit");
+  const std::vector<ui::Element*> small = ShownIn(Picture(), "shell-call-peer-card--strip");
+  ASSERT_EQ(big.size(), 1u);
+  ASSERT_EQ(small.size(), 3u) << "the other three; we are the corner window";
+  for (ui::Element* tile : small) {
+    EXPECT_GT(BoxOf(tile).left, BoxOf(big[0]).right - 0.5f) << "in a column to the right of the big tile";
+    EXPECT_NEAR(BoxOf(tile).W(), BoxOf(small[0]).W(), 1.f);
+    EXPECT_LT(BoxOf(tile).W(), BoxOf(big[0]).W() / 2);
+    EXPECT_NEAR(BoxOf(tile).H(), BoxOf(small[0]).H(), 1.f);
+  }
+  EXPECT_NEAR(BoxOf(small[0]).left, BoxOf(small[1]).left, 1.f) << "one column";
+  EXPECT_GT(BoxOf(small[1]).top, BoxOf(small[0]).bottom - 0.5f);
+  ASSERT_NE(First("shell-call-fit-btn"), nullptr) << "the fill / fit button is on the big tile";
+  EXPECT_TRUE(Within(First("shell-call-fit-btn"), ShownIn(Picture(), "call-picture-spotlight")[0]));
+
+  Click(big[0]);
+  EXPECT_EQ(grids_, 1) << "the big tile goes back to the grid";
+  Click(Id("call-picture-grid"));
+  EXPECT_EQ(grids_, 2) << "so does the Back to grid key";
+  Escape();
+  EXPECT_EQ(grids_, 3) << "and Escape";
+}
+
+// Frames are fetched only for the tiles in view: a tile scrolled out of the area is not in the list the call asks
+// for; scrolled back it is. Nothing is listed where there is no picture on screen (collapsed, another page).
+TEST_F(CallCardTest, OnlyTheTilesInViewAreListedForFrames) {
+  PaneHeight(776.f);
+  Apply(GroupOf(14, 14));
+  ASSERT_NE(Picture(), nullptr);
+  std::optional<std::vector<uint32_t>> seen = host_.CallVisiblePeerStreams();
+  ASSERT_TRUE(seen.has_value());
+  auto has = [&seen](const uint32_t stream) { return std::count(seen->begin(), seen->end(), stream) > 0; };
+  EXPECT_TRUE(has(11)) << "the first row is in view";
+  EXPECT_TRUE(has(18)) << "the second row";
+  EXPECT_FALSE(has(24)) << "the last row (P13, P14) is below the area";
+  EXPECT_FALSE(has(23));
+  EXPECT_EQ(seen->size(), 12u) << "three rows of four";
+
+  Id("call-picture-grid-area")->SetScrollTop(Id("call-picture-grid-area")->GetScrollHeight());
+  Settle();
+  seen = host_.CallVisiblePeerStreams();
+  ASSERT_TRUE(seen.has_value());
+  EXPECT_TRUE(has(24)) << "scrolled into view: listed again";
+  EXPECT_FALSE(has(11)) << "the first row is out of view now";
+  EXPECT_FALSE(has(12));
+
+  Click(Id("call-picture-hide"));
+  EXPECT_FALSE(host_.CallPictureOnScreen());
+  EXPECT_FALSE(host_.CallVisiblePeerStreams().has_value()) << "collapsed: no picture, no list (and the picture is off)";
+  Show("settings_detail", NavTab::Me);
+  EXPECT_FALSE(host_.CallVisiblePeerStreams().has_value()) << "another page";
+}
+
+// A tile partly in view counts; the spotlight's strip is a scroll area of its own.
+TEST_F(CallCardTest, TheSpotlightsBigTileAndTheStripsVisibleTilesAreListed) {
+  PaneHeight(776.f);
+  Apply(GroupOf(10, 10, "13"));
+  const std::optional<std::vector<uint32_t>> seen = host_.CallVisiblePeerStreams();
+  ASSERT_TRUE(seen.has_value());
+  EXPECT_TRUE(std::count(seen->begin(), seen->end(), 13u) > 0) << "the big one";
+  EXPECT_TRUE(std::count(seen->begin(), seen->end(), 11u) > 0);
+  EXPECT_GE(seen->size(), 3u);
+  EXPECT_LT(seen->size(), 10u) << "ten small tiles do not fit the column: the ones below it are not listed";
 }
 
 // Collapsed: no picture (nothing copied for it), the card with Show video; Show video brings the two thirds back.

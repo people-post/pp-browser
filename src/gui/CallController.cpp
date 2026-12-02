@@ -2072,7 +2072,14 @@ void CallController::SubmitVideoTiles(IMediaView& media, const int64_t now_ms) {
 }
 
 void CallController::SubmitRosterTiles(IMediaView& media) {
-  SubmitCallRosterTiles(media, CallVideoTileRenderer::Instance(), in_call_.roster, PictureOnScreen());
+  const bool on_screen = PictureOnScreen();
+  // The group's tiles: only those in view are copied (a tile scrolled out of the picture's area waits for its return).
+  std::optional<std::vector<uint32_t>> in_view;
+  if (on_screen && shell_call_chrome_.call_visible_peer_streams) {
+    in_view = shell_call_chrome_.call_visible_peer_streams();
+  }
+  SubmitCallRosterTiles(media, CallVideoTileRenderer::Instance(), in_call_.roster, on_screen,
+                        in_view ? &*in_view : nullptr);
 }
 
 void CallController::RequestVideoRefreshes(IMediaView& media, CallUiBackend& backend, const CallMediaDecision& media_d,
