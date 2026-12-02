@@ -57,10 +57,11 @@ bool HomeBriefStale(const HomeBriefCache& cache, const std::string& feed, int64_
 
 /**
  * Whether Home should fetch the briefs now: the widget is on (a removed widget is never fetched), no fetch is
- * running, the cache is stale, and the last failed try (0: none) is older than kHomeBriefRetryMs.
+ * running, the cache is stale (its stored fetched_at_ms against `now_ms`, the wall clock), and the last failed try
+ * (`last_failed_ms`, util::MonotonicNowMs; 0: none) is older than kHomeBriefRetryMs at `mono_ms`.
  */
 bool ShouldFetchHomeBrief(bool widget_on, bool fetching, int64_t last_failed_ms, const HomeBriefCache& cache,
-                          const std::string& feed, int64_t now_ms);
+                          const std::string& feed, int64_t now_ms, int64_t mono_ms);
 
 /** The first kHomeBriefShown items with a link when the cache is for `feed` (even when old); none otherwise. */
 std::vector<HomeBriefItem> HomeBriefTop(const HomeBriefCache& cache, const std::string& feed);

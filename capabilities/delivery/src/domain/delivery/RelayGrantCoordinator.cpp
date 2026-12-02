@@ -55,6 +55,10 @@ int64_t RelayGrantCoordinator::Now() const {
   return now_ ? now_() : util::NowUnixMs();
 }
 
+int64_t RelayGrantCoordinator::MonoNow() const {
+  return mono_now_ ? mono_now_() : util::MonotonicNowMs();
+}
+
 void RelayGrantCoordinator::SetBlockedPeer(std::function<bool(const std::string&)> blocked) {
   std::lock_guard lock(mutex_);
   blocked_ = std::move(blocked);
@@ -85,7 +89,7 @@ std::string RelayGrantCoordinator::OwnAccount() const {
 
 bool RelayGrantCoordinator::Due(std::unordered_map<std::string, int64_t>& when, const std::string& key,
                                 const int64_t every_ms) {
-  const int64_t now = Now();
+  const int64_t now = MonoNow();
   std::lock_guard lock(mutex_);
   auto [it, added] = when.try_emplace(key, now);
   if (!added && now - it->second < every_ms) {
@@ -224,12 +228,12 @@ void RelayGrantCoordinator::NoteHeardFrom(const std::string& account) {
   if (received && *received && RelayGrantUsable(**received, Now())) {
     return;
   }
-  const int64_t now = Now();
+  const int64_t mono_ms = MonoNow();
   bool lacking_long = false;
   {
     std::lock_guard lock(mutex_);
-    const auto [it, first] = lacking_since_.try_emplace(account, now);
-    lacking_long = !first && now - it->second >= kAskAfterLackingMs;
+    const auto [it, first] = lacking_since_.try_emplace(account, mono_ms);
+    lacking_long = !first && mono_ms - it->second >= kAskAfterLackingMs;
   }
   if (lacking_long) {
     Ask(account, false);

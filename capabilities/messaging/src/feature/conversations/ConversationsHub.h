@@ -1016,7 +1016,7 @@ private:
     std::string record_id;
     std::shared_ptr<const ByteVector> plaintext;
     ByteVector dek;
-    int64_t started_ms = 0;
+    int64_t started_ms = 0; // util::MonotonicNowMs: the transfer metric's duration
     uint64_t bytes = 0;
   };
   Roe<Thread> AttachmentTargetThread(const std::string& thread_id);

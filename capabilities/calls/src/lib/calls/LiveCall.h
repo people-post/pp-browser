@@ -74,7 +74,7 @@ struct LiveCallMediaProgress {
   /** The answerer waits for the call's media key (MediaPending). */
   bool key_pending = false;
   /**
-   * When the call's media first went live (Unix ms; 0: never). Kept through a failure, a reconnect
+   * When the call's media first went live (util::MonotonicNowMs; 0: never). Kept through a failure, a reconnect
    * and a path change: the call timer counts the call, and "was connected" reads it.
    */
   int64_t live_since_ms = 0;
@@ -113,7 +113,6 @@ public:
   /** Remote roster identities in the call (account:…); a 1:1 call has one. */
   const std::vector<std::string>& Peers() const { return peers_; }
   std::optional<std::string> SolePeer() const;
-  int64_t AdmittedAtMs() const { return admitted_at_ms_; }
   const LiveCallMediaProgress& MediaProgress() const { return progress_; }
   /** What the call's media is busy with, for the in-call chrome ("Switching media path…"); empty: nothing. */
   const std::string& Activity() const { return activity_; }
@@ -134,7 +133,6 @@ private:
   LiveCallEndReason end_reason_ = LiveCallEndReason::None;
   LiveCallState state_at_close_ = LiveCallState::Ended;
   std::vector<std::string> peers_;
-  int64_t admitted_at_ms_ = 0;
   LiveCallMediaProgress progress_;
   std::string activity_;
 };

@@ -1093,7 +1093,7 @@ void AttachmentFetchWorkflow::SetBudgetWakeForTest(
 
 void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done) {
   const std::string key = JobKey(job);
-  const int64_t started_ms = util::NowUnixMs();
+  const int64_t started_ms = util::MonotonicNowMs();
   const uint64_t declared_bytes = job.fields.byte_length;
   AttachmentFetchContext context;
   context.thread_id = job.thread_id;
@@ -1146,12 +1146,12 @@ void AttachmentFetchWorkflow::RunJobAsync(Job job, std::function<void()> on_done
           // Reported at the end, after the bytes are stored, so the peak covers the whole receive.
           const auto report = [&](const bool ok) {
             if (emit_metrics) {
-              EmitAttachmentTransferMetric("receive", declared_bytes, util::NowUnixMs() - started_ms, ok);
+              EmitAttachmentTransferMetric("receive", declared_bytes, util::MonotonicNowMs() - started_ms, ok);
             }
           };
           const auto fetch_metric = [&](const ShareWord result) {
             if (emit_metrics) {
-              EmitAttachmentFetchMetric(source->load(), util::NowUnixMs() - started_ms, declared_bytes, result,
+              EmitAttachmentFetchMetric(source->load(), util::MonotonicNowMs() - started_ms, declared_bytes, result,
                                         job.queued_behind, job.sender == kLocalSelfContactId);
             }
           };

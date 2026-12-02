@@ -162,7 +162,10 @@ public:
   void NoteParticipantLost(const std::string& call_id, const std::string& identity);
   /** Test seam: the wait for call_leave after a peer's bye (production kPeerByeLeaveGrace). */
   void SetPeerByeLeaveGraceForTest(std::chrono::milliseconds grace) { peer_bye_leave_grace_ = grace; }
-  /** Calls owner: start `call_id`'s alone-in-a-group-call wait at `since_ms` (wall clock), as a peer leaving would. */
+  /**
+   * Calls owner: start `call_id`'s alone-in-a-group-call wait at `since_ms` (util::MonotonicNowMs), as a peer leaving
+   * would.
+   */
   void SetAloneSinceForTest(const std::string& call_id, int64_t since_ms) { alone_since_ms_[call_id] = since_ms; }
   /** Calls owner: how soon a decision put off by an unreadable roster is tried again (1 s). */
   void SetUnreadRosterRetryForTest(int64_t ms) { unread_roster_retry_ms_ = ms; }
@@ -214,7 +217,7 @@ public:
   /** A group call `identity` left (or declined) while its people could not be read: decided on a later sweep. */
   void DecideLaterUnread(const std::string& call_id, const std::string& identity, bool decline);
   /** The decisions DecideLaterUnread put off: made once readable, or from the live call after a few failed reads. */
-  void ResolveUnreadRosters(const std::string& local_identity, int64_t now);
+  void ResolveUnreadRosters(const std::string& local_identity, int64_t mono_ms);
   /**
    * The call's media key moved (ours rotated — `origin` Minted —, or a peer's taken in): epochs only move forward — a
    * newer one is recorded on the session — and the call's media installs it (the current one again too).
@@ -248,7 +251,7 @@ public:
 
   /** The newest invite still to answer, after sweeping the expired ones. */
   Roe<std::optional<PendingCallInvite>> TopPendingInvite();
-  /** V053: when this device leaves the group call it waits alone in (0: not waiting). */
+  /** V053: when this device leaves the group call it waits alone in, util::MonotonicNowMs (0: not waiting). */
   int64_t AloneUntilMs(const std::string& call_id) const;
   /** This device is Joined in the call (not left it). */
   bool StillInCall(const std::string& call_id) const;
@@ -306,8 +309,8 @@ private:
                              const std::string& display, const std::string& local_identity);
   /** The call is over: those last known in it are marked left (it is no longer joinable). */
   void MarkEveryoneLeft(const std::string& call_id, const std::string& local_identity);
-  /** Join requests nobody answered (the call ended); a group call left alone for 5 min. */
-  void SweepJoinsAndAloneCalls(const std::string& local_identity, int64_t now);
+  /** Join requests nobody answered (the call ended); a group call left alone for 5 min. `mono_ms`: MonotonicNowMs. */
+  void SweepJoinsAndAloneCalls(const std::string& local_identity, int64_t mono_ms);
   /** Ask everyone `call_id` was offered to for a way in (V053); the earliest joiner still in answers. */
   Roe<void> SendJoinRequest(const std::string& call_id, const std::string& local_identity);
   /** V067 8: whether `invite` answers this device's ask back into a call it is still in. */
@@ -474,7 +477,7 @@ private:
   bool pending_accept_voice_only_ = false;
   std::string pending_answerer_kick_call_id_;
   std::string pending_answerer_kick_peer_;
-  /** V053: calls this device asked to join → until when it waits for the invite. */
+  /** V053: calls this device asked to join → until when it waits for the invite (util::MonotonicNowMs). */
   std::unordered_map<std::string, int64_t> join_requested_until_ms_;
   /** V053: join requests re-sent to anyone in the call (no answer from the earliest joiner). */
   std::unordered_set<std::string> join_any_retry_sent_;
@@ -512,7 +515,7 @@ private:
     size_t sent = 0;
   };
   std::unordered_map<std::string, MediaKeyResend> media_key_resends_;
-  void ResendRotatedMediaKeys(const std::string& local_identity, int64_t now);
+  void ResendRotatedMediaKeys(const std::string& local_identity, int64_t mono_ms);
   /** V053: the group's members at the last check, per group call this device is in or rung for. */
 };
 

@@ -374,13 +374,15 @@ TEST(CallMediaFrameTest, AnsweringStepsOnlyTheStoryFromYouAnswered) {
   CallScreen ring;
   ring.kind = CallScreen::Kind::Answering;
   ring.ring_call_id = "call-2";
-  const CallMediaScreen& v = frame.StepAnswering(ring, 50'000);
+  const CallMediaScreen& v = frame.StepAnswering(ring, 50'000, 1'700'000'050'000);
   EXPECT_FALSE(v.in_call);
   EXPECT_EQ(v.call_id, "call-2");
   EXPECT_TRUE(v.story.connecting);
   EXPECT_FALSE(v.story.outgoing);
   EXPECT_EQ(v.story.stage, CallConnectStory::kStageAnswered);
   EXPECT_EQ(v.reconnect.kind, CallReconnectKind::None);
+  ASSERT_FALSE(v.story.events.empty());
+  EXPECT_EQ(v.story.events[0].wall_ms, 1'700'000'050'000) << "the time of day is the wall clock's, not now_ms's";
 }
 
 TEST(CallMediaFrameTest, ResetStartsOver) {

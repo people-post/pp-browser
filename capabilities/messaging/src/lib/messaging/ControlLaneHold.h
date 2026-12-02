@@ -15,13 +15,22 @@ namespace pbr {
 inline constexpr size_t kControlLaneHoldPerSender = 16;
 /** At most this many wait in all, whoever sent them; the oldest goes first. */
 inline constexpr size_t kControlLaneHoldTotal = 128;
-/** How long one waits (this device's clock): long enough for a card ask's answer, short of a call's patience. */
+/** How long one waits (the monotonic clock): long enough for a card ask's answer, short of a call's patience. */
 inline constexpr int64_t kControlLaneHoldMaxMs = 2 * 60 * 1000;
 
-/** A lane envelope waiting for its sender's card, and since when (this device's clock, ms). */
+/**
+ * When a lane envelope began to wait, on both clocks: `mono_ms` (util::MonotonicNowMs) times the wait; `at_ms`
+ * (util::NowUnixMs) is the moment, the relay time a linked one is given (AgedByHold), which a call may store.
+ */
+struct ControlHoldStart {
+  int64_t mono_ms = 0;
+  int64_t at_ms = 0;
+};
+
+/** A lane envelope waiting for its sender's card, and since when. */
 struct HeldControlEnvelope {
   RelayEnvelope envelope;
-  int64_t held_since_ms = 0;
+  ControlHoldStart since;
 };
 
 /** What a hold dropped to stay in its bounds. */
@@ -44,11 +53,11 @@ struct ControlLaneHoldDrops {
 class ControlLaneHold {
 public:
   /**
-   * Hold `envelope` from `sender`, waiting since `held_since_ms` (a replayed one keeps its first hold time). True
-   * when it waits now — held already counts (the same sender and message id: a copy that came both ways, kept
-   * once); false when its time is up.
+   * Hold `envelope` from `sender`, waiting since `since` (a replayed one keeps its first hold time). True when it
+   * waits now — held already counts (the same sender and message id: a copy that came both ways, kept once); false
+   * when its time is up. `now_ms` here and below: util::MonotonicNowMs, against `since.mono_ms`.
    */
-  bool Hold(const std::string& sender, RelayEnvelope envelope, int64_t held_since_ms, int64_t now_ms,
+  bool Hold(const std::string& sender, RelayEnvelope envelope, ControlHoldStart since, int64_t now_ms,
             ControlLaneHoldDrops* drops = nullptr);
   /** `sender`'s held envelopes still in time, oldest first; they leave the hold. */
   std::vector<HeldControlEnvelope> Take(const std::string& sender, int64_t now_ms,
@@ -71,10 +80,11 @@ private:
 };
 
 /**
- * `envelope` as checked again after waiting in the hold since `held_since_ms`: the wait counts as time at the relay
- * (`relay_server_time_ms` moved on by it; through a link, the wait is all the relay time it has), so the lane's
- * freshness (ControlLaneFresh) and a family's own (a call invite's) see how old it really is.
+ * `envelope` as checked again after waiting in the hold since `since` (the wait: `mono_now_ms` -
+ * `since.mono_ms`): the wait counts as time at the relay (`relay_server_time_ms` moved on by it; through a link, the
+ * wait is all the relay time it has, from `since.at_ms`, a wall moment), so the lane's freshness (ControlLaneFresh)
+ * and a family's own (a call invite's) see how old it really is.
  */
-RelayEnvelope AgedByHold(RelayEnvelope envelope, int64_t held_since_ms, int64_t now_ms);
+RelayEnvelope AgedByHold(RelayEnvelope envelope, ControlHoldStart since, int64_t mono_now_ms);
 
 } // namespace pbr

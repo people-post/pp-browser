@@ -19,7 +19,7 @@ inline constexpr size_t kPeerUpdateMarksMax = 512;
  * kept as "update to view", or an account card of a newer version (U2). The chat with such a peer says so in its
  * header, and the user is told once per peer per kNeedsUpdateNoticeGapMs. In memory: the next such message marks
  * the peer again after a restart (its stored "update to view" rows stay). Pure: the caller locks, and gives the
- * clock.
+ * clock (util::MonotonicNowMs).
  */
 class PeerUpdateMarks {
 public:

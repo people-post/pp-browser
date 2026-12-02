@@ -50,7 +50,7 @@ ChatMentionPicker::ChatMentionPicker(ChatMenusHost& host, ChatPresenter& present
               return facade ? ChatPresenter::ReadMentionCandidates(facade, thread_id) : std::vector<MentionCandidate>{};
             };
           },
-          []() { return GroupRosterVersion::Get(); }, []() { return util::NowUnixMs(); }) {
+          []() { return GroupRosterVersion::Get(); }, []() { return util::MonotonicNowMs(); }) {
   // Lines that landed: an open picker (or one waiting for its first lines) shows them.
   preload_.SetOnLoaded([this]() {
     if (at_ && (waiting_ || ContextMenuHost::Instance().IsOpen())) {

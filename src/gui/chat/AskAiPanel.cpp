@@ -124,7 +124,10 @@ AgentEvent Event(const AgentEventType type, const std::string& thread_id) {
 } // namespace
 
 AskAiPanel::AskAiPanel(AskAiPanelHost& host, AgentTurnController& agent)
-    : host_(host), agent_(agent), now_ms_([] { return util::NowUnixMs(); }) {
+    : host_(host),
+      agent_(agent),
+      now_ms_([] { return util::NowUnixMs(); }),
+      mono_ms_([] { return util::MonotonicNowMs(); }) {
   ContextMenuHost::Instance().SetTextMenuOverride(
       [this](const ContextMenuRequest& request) { return TextMenuFor(request); });
   image_ports_.pick = [this](std::function<void(std::string)> picked) { agent_.PickAiImage(std::move(picked)); };
@@ -599,7 +602,7 @@ void AskAiPanel::StartSupport(const std::string& question) {
   if (!host_.AskAiMessagingReady()) {
     // Just unlocked: nothing is found, sent or queued now; asked once messaging is up (TickSupport), seconds at most.
     support_.pending = question;
-    support_.ready_by_ms = now_ms_() + kSupportReadyWaitMs;
+    support_.ready_by_ms = mono_ms_() + kSupportReadyWaitMs;
     view_.support_note = Tr("ask_ai.support.preparing").c_str();
     Refresh();
     return;
@@ -622,9 +625,9 @@ void AskAiPanel::StartSupport(const std::string& question) {
 }
 
 void AskAiPanel::AskSupportQuestion(const std::string& text, const bool typed) {
-  const int64_t now = now_ms_();
+  const int64_t now = now_ms_(); // wall: against the stored messages' times
   if (!typed && !ShouldAutoSend(support_.messages, text, now)) {
-    StartSupportWait(now); // asked moments ago: the line follows that question's reply
+    StartSupportWait(mono_ms_()); // asked moments ago: the line follows that question's reply
     SyncSupportWait();
     return;
   }
@@ -637,17 +640,17 @@ void AskAiPanel::AskSupportQuestion(const std::string& text, const bool typed) {
     Dirty("support_note");
     return;
   }
-  StartSupportWait(now);
+  StartSupportWait(mono_ms_());
   view_.support_note = "";
   Refresh();
   host_.AskAiSyncInbox();
   scroll_frames_ = kScrollFrames;
 }
 
-void AskAiPanel::StartSupportWait(const int64_t now) {
+void AskAiPanel::StartSupportWait(const int64_t mono_ms) {
   support_.awaiting = true;
-  support_.fetch_until_ms = now + kSupportSlowAfterMs;
-  support_.next_fetch_ms = now + kSupportFetchEveryMs;
+  support_.fetch_until_ms = mono_ms + kSupportSlowAfterMs;
+  support_.next_fetch_ms = mono_ms + kSupportFetchEveryMs;
 }
 
 void AskAiPanel::SyncSupportWait() {
@@ -671,7 +674,7 @@ void AskAiPanel::TickSupport() {
   if (!IsOpen() || !view_.support) {
     return;
   }
-  const int64_t now = now_ms_();
+  const int64_t now = mono_ms_();
   if (support_.pending) {
     if (host_.AskAiMessagingReady()) {
       const std::string question = *support_.pending;

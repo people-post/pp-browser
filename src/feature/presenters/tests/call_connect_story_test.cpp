@@ -27,6 +27,7 @@ CallStoryInput At(int64_t now_ms, Status status, bool live = false, const char* 
   in.quality = quality;
   in.quality_bars = bars;
   in.now_ms = now_ms;
+  in.wall_ms = now_ms; // the time of day the events show: the same numbers keep the expectations plain
   return in;
 }
 

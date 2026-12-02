@@ -1008,7 +1008,7 @@ private:
   /** The chats list's decisions and buttons (pp-app-probe drives the same presenter). */
   ChatPresenter presenter_;
   /** When each muted group last alerted on a mention (G015: at most once a minute). */
-  std::unordered_map<std::string, int64_t> muted_mention_alert_ms_;
+  std::unordered_map<std::string, int64_t> muted_mention_alert_ms_; // util::MonotonicNowMs
   std::function<void(ToolRegistry&)> register_messaging_tools_;
   ContactsNotifyPorts contacts_notify_;
   PeoplePickerNotifyPorts people_picker_notify_;
@@ -1234,7 +1234,7 @@ private:
   HomeBriefCache home_brief_;
   std::string home_brief_dir_; // the profile directory the cache was read from
   bool home_brief_fetching_ = false;
-  int64_t home_brief_failed_ms_ = 0; // the last fetch that failed; 0 none
+  int64_t home_brief_failed_ms_ = 0; // the last fetch that failed (util::MonotonicNowMs); 0 none
   int reactors_layer_ = -1;          // the reactions sheet while it is open
   std::string reactors_message_id_;  // the message it lists
   /** The news reader while it is open: its chat, the list it walks (one item for a news pick) and where it is. */

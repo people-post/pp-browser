@@ -80,7 +80,7 @@ bool RelaySendCoordinator::AudienceMismatch(const std::string& recipient_account
 }
 
 int64_t RelaySendCoordinator::Now() const {
-  return now_ms_ ? now_ms_() : util::NowUnixMs();
+  return now_ms_ ? now_ms_() : util::MonotonicNowMs();
 }
 
 std::shared_ptr<IRelayClient> RelaySendCoordinator::Preferred() const {

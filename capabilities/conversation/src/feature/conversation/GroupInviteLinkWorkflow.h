@@ -122,7 +122,7 @@ private:
     std::string group_id;
     std::string link_id;
     ByteVector secret;
-    int64_t at = 0;
+    int64_t at = 0; // util::MonotonicNowMs
   };
   Roe<std::string> LocalAccount() const;
   /**
@@ -150,7 +150,7 @@ private:
   mutable std::mutex mutex_;
   /** Requests we answered with a preview, by request id (the answerer's side). */
   std::map<std::string, Answering> answering_;
-  /** Our joins, by request id, with when they were asked (the joiner's side). */
+  /** Our joins, by request id, with when they were asked (the joiner's side; util::MonotonicNowMs). */
   std::map<std::string, std::pair<GroupJoinState, int64_t>> joins_;
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };

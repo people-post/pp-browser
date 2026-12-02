@@ -263,6 +263,20 @@ Each component tree on an owner thread is run by **one runner**, its root — th
 8. **Hardware never blocks control** ([L016](../../projects/media-client-layers/DECISIONS.md#l016--no-control-thread-waits-on-hardware-per-session-media-a-background-cleanup-devices-with-budgets)) — the calls owner, UI and mesh I/O never join a media thread or wait on an OS device or codec. `MediaEngine::Stop` retires the session and returns; the session joins its threads and releases its devices on a cleanup thread of its own. `MediaDeviceArbiter` runs each device family (audio, camera) on its own device thread; an operation past its budget makes that family "not responding" (refused at once, recovers by itself when the operation returns). Hardware video codecs run behind `GuardedVideoCodec`: a thread of their own, every call at most its budget, a hung one dropped and replaced.
 9. **Join on shutdown** — abort inflight → stop L4 (MeshPump still drives their posted completions) → join MeshPump → free L4 → join general pool / coordinator. `AppRuntime::Shutdown` clears `ThreadRuntime::running_` then joins **before** uninstalling `WorkerDispatch`. In-flight `PostWorker` no-ops once `!IsRunning()` (and the pool no-ops once `stopped_`), so nested posts during join neither assert nor race onto another live worker. `ConversationsHub::RequestShutdown` (asked through the session, `ProductStack::RequestShutdown`) must run **before** that join so unlock → `EnsureMessagingReady` discards mesh bring-up instead of finishing Amp during join (StopMesh after a dead pool segfaulted).
 
+
+### Clocks
+
+| What | Clock |
+|------|-------|
+| A duration, a timeout, a backoff, a rate window, "how long ago" within this process | `util::MonotonicNowMs()` (pp-cpp-common v1.7.0) |
+| A moment that is stored, sent, or compared with another device's (a message's time, a card's `issued_at`, an expiry from a server or a peer) | `util::NowUnixMs()` — Unix epoch ms, UTC |
+| Days, dates, "Today", the time of day | local time, in the display only (`MessageTimeLabel`, the date strips) |
+
+- **Why not the wall clock for durations:** `NowUnixMs` moves when the clock is set (network time, a manual change, a phone waking), and every duration measured with it moves too: a call taken as gone, a timeout at once, a backoff that never ends ([#896](https://github.com/people-post/pp-dude/issues/896)).
+- **Why not `steady_clock` either:** it never jumps, but it is `CLOCK_MONOTONIC`, which stops while Linux and Android are suspended. `MonotonicNowMs` counts the time asleep (`CLOCK_BOOTTIME`; `CLOCK_MONOTONIC` on Apple; `GetTickCount64` on Windows), so code that tells "the app slept" by a gap between two steps (call liveness, the group-call sweeps, the no-media watch) still sees it. A short wait that never spans a suspend (a budget, a join, a poll) may use `steady_clock`.
+- **One `now` never serves both kinds.** A function that checks a stored expiry and runs an in-memory timeout reads both clocks. A value of one is never compared with a value of the other, and a monotonic value is never stored or sent.
+- **Times that cross modules move together:** the engine's receive / send / start times, the call's live-since, alone and join times and the route-change time are read by the call screen; all of them are monotonic.
+- **Tests:** a class that takes a clock for its tests (`SetClockForTest`, a `now_ms` port) keeps taking it.
 ---
 
 ## Shutdown order (product)

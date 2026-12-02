@@ -277,7 +277,7 @@ struct AgentSession::Impl : public Module {
     LocalAsk ask;
     AgentTurnMode mode = AgentTurnMode::Conversation;
     std::string thread_id;
-    int64_t expires_at_ms = 0;
+    int64_t expires_at_ms = 0; // util::MonotonicNowMs
     bool asked_twice = false;
   };
   std::optional<PendingLocalAction> pending_local_action;
@@ -486,7 +486,7 @@ ApprovalResumeError AgentSession::ValidateParkedResume(const std::optional<Parke
     return ApprovalResumeError::AlreadyResolved;
   }
   constexpr int64_t kApprovalTtlMs = 30LL * 60LL * 1000LL;
-  if (park->created_at_ms > 0 && util::NowUnixMs() - park->created_at_ms > kApprovalTtlMs) {
+  if (park->created_at_ms > 0 && util::MonotonicNowMs() - park->created_at_ms > kApprovalTtlMs) {
     return ApprovalResumeError::Expired;
   }
   return ApprovalResumeError::Ok;
@@ -505,7 +505,7 @@ void AgentSession::ParkForPermission(const std::shared_ptr<Impl>& state, TurnExe
   park.tools_executed = execution.tools_executed;
   park.offered_tools = std::move(execution.offered_tools);
   park.state = ParkedApprovalState::Pending;
-  park.created_at_ms = util::NowUnixMs();
+  park.created_at_ms = util::MonotonicNowMs();
   park.turn_mode = state->turn_mode;
 
   state->turn_trace.tools_executed = park.tools_executed;
@@ -1447,7 +1447,7 @@ bool AgentSession::TryPendingLocalAnswer(const std::shared_ptr<Impl>& state) {
   }
   const Impl::PendingLocalAction taken = *std::exchange(state->pending_local_action, std::nullopt);
   state->local_ask_expires_ms = 0;
-  if (util::NowUnixMs() > taken.expires_at_ms) {
+  if (util::MonotonicNowMs() > taken.expires_at_ms) {
     state->Log().info << "local action question expired (" << taken.ask.tool << "); routing the message normally";
     return false;
   }
@@ -1543,7 +1543,7 @@ void AgentSession::HandleLocalPlan(const std::shared_ptr<Impl>& state, LocalPlan
         .ask = *ask,
         .mode = state->turn_mode,
         .thread_id = state->pending_thread_id,
-        .expires_at_ms = util::NowUnixMs() + static_cast<int64_t>(state->local_ask_ttl.count()),
+        .expires_at_ms = util::MonotonicNowMs() + static_cast<int64_t>(state->local_ask_ttl.count()),
         .asked_twice = asked_twice,
     };
     state->local_ask_expires_ms = state->pending_local_action->expires_at_ms;
@@ -2650,7 +2650,7 @@ bool AgentSession::CanClose() const {
       return false;
     }
   }
-  return impl_->local_ask_expires_ms.load() <= util::NowUnixMs();
+  return impl_->local_ask_expires_ms.load() <= util::MonotonicNowMs();
 }
 
 void AgentSession::SetTurnReleasedHookForTests(std::function<void()> hook) {

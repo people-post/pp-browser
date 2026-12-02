@@ -90,7 +90,7 @@ public:
    * relay answered `wrong_audience`) within kAudienceRefusedMs: the contact page's *identity doesn't match*.
    */
   bool AudienceMismatch(const std::string& recipient_account_id, const std::string& origin) const;
-  /** Tests: the clock (Unix ms). */
+  /** Tests: the clock its in-memory windows count on (production: util::MonotonicNowMs). */
   void SetClock(std::function<int64_t()> now_ms) { now_ms_ = std::move(now_ms); }
   RelayHealth& Health() { return health_; }
   /**

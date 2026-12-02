@@ -913,7 +913,7 @@ Roe<void> CallSessionWorkflow::RotateMediaKeyAmong(const std::string& call_id,
       (void)host_.wire.send_direct(peer, CallControlType::CallRoster, *roster_json, "Call roster", true);
     }
   }
-  media_key_resends_[call_id] = MediaKeyResend{key->epoch, util::NowUnixMs(), 0};
+  media_key_resends_[call_id] = MediaKeyResend{key->epoch, util::MonotonicNowMs(), 0};
   return {};
 }
 
@@ -923,14 +923,14 @@ namespace {
 constexpr int64_t kMediaKeyResendAfterMs[] = {2'000, 6'000, 15'000};
 } // namespace
 
-void CallSessionWorkflow::ResendRotatedMediaKeys(const std::string& local_identity, const int64_t now) {
+void CallSessionWorkflow::ResendRotatedMediaKeys(const std::string& local_identity, const int64_t mono_ms) {
   for (auto it = media_key_resends_.begin(); it != media_key_resends_.end();) {
     MediaKeyResend& resend = it->second;
     if (resend.sent >= std::size(kMediaKeyResendAfterMs)) {
       it = media_key_resends_.erase(it);
       continue;
     }
-    if (now - resend.rotated_at_ms < kMediaKeyResendAfterMs[resend.sent]) {
+    if (mono_ms - resend.rotated_at_ms < kMediaKeyResendAfterMs[resend.sent]) {
       ++it;
       continue;
     }
@@ -1222,7 +1222,8 @@ void CallSessionWorkflow::SweepExpiredInvites() {
   if (!local) {
     return;
   }
-  const int64_t now = util::NowUnixMs();
+  const int64_t now = util::NowUnixMs();          // the invites' stored expiry and the calls' created_at
+  const int64_t mono_ms = util::MonotonicNowMs(); // this process's waits: joins, alone calls, retries
   bool changed = false;
   if (auto pending = sessions_.ListPendingInvitesForInvitee(*local); pending) {
     for (PendingCallInvite& invite : *pending) {
@@ -1250,7 +1251,7 @@ void CallSessionWorkflow::SweepExpiredInvites() {
     }
   }
 
-  SweepJoinsAndAloneCalls(*local, now);
+  SweepJoinsAndAloneCalls(*local, mono_ms);
   // CALLS outbound unanswered: clear sticky Calling bar without waiting on GUI LeaveClicked.
   const LiveCall* calling = live_calls_.Active();
   if (calling && calling->State() == LiveCallState::Calling && !call_media_.MediaRunning()) {
@@ -1943,7 +1944,7 @@ Roe<void> CallSessionWorkflow::ParticipantGone(const std::string& call_id, const
     const CallSessionState next = CallSessionLogic::TransitionOnLeave((*session)->state, remaining, group);
     if (group && next != CallSessionState::Ended && remaining == 1 &&
         call_queries::JoinedRemoteIdentities(sessions_, call_id, local_identity).empty()) {
-      alone_since_ms_[call_id] = util::NowUnixMs(); // V053: waiting for others, for a while
+      alone_since_ms_[call_id] = util::MonotonicNowMs(); // V053: waiting for others, for a while
       log().info << "Alone in group call call_id=" << call_id;
     }
     if (next == CallSessionState::Ended) {
@@ -2222,7 +2223,7 @@ Roe<void> CallSessionWorkflow::SendJoinRequest(const std::string& call_id, const
     return detail.error();
   }
   // The earliest joiner still in it answers with a fresh invite (the roster, hop and key it has now).
-  join_requested_until_ms_[call_id] = util::NowUnixMs() + CallSessionLogic::kJoinRequestTimeoutMs;
+  join_requested_until_ms_[call_id] = util::MonotonicNowMs() + CallSessionLogic::kJoinRequestTimeoutMs;
   join_any_retry_sent_.erase(call_id);
   SendToEveryoneOffered(call_id, CallControlType::CallJoinRequest, *detail, "Joining the call", local_identity);
   log().info << "Join requested call_id=" << call_id;
@@ -2518,13 +2519,14 @@ void CallSessionWorkflow::DecideLaterUnread(const std::string& call_id, const st
   pending.leavers.push_back(identity);
   pending.decline = pending.decline || decline;
   pending.left = pending.left || !decline;
-  pending.next_try_ms = util::NowUnixMs() + unread_roster_retry_ms_;
+  pending.next_try_ms = util::MonotonicNowMs() + unread_roster_retry_ms_;
 }
 
-void CallSessionWorkflow::ResolveUnreadRosters(const std::string& local_identity, const int64_t now) {
+void CallSessionWorkflow::ResolveUnreadRosters(const std::string& local_identity, const int64_t mono_ms) {
+  const int64_t now = util::NowUnixMs(); // the calls' durations, from their stored created_at
   std::vector<std::pair<std::string, UnreadRosterDecision>> due;
   for (auto it = unread_roster_.begin(); it != unread_roster_.end();) {
-    if (now < it->second.next_try_ms) {
+    if (mono_ms < it->second.next_try_ms) {
       ++it;
       continue;
     }
@@ -2554,7 +2556,7 @@ void CallSessionWorkflow::ResolveUnreadRosters(const std::string& local_identity
     } else if (++pending.failed_reads < kUnreadRosterMaxReads) {
       log().warning << "group call's people still unreadable; asking again call_id=" << call_id
                     << " reads=" << pending.failed_reads << " err=" << rows.error().message;
-      pending.next_try_ms = now + unread_roster_retry_ms_;
+      pending.next_try_ms = mono_ms + unread_roster_retry_ms_;
       unread_roster_[call_id] = std::move(pending);
       continue;
     } else {
@@ -2588,7 +2590,7 @@ void CallSessionWorkflow::ResolveUnreadRosters(const std::string& local_identity
         continue;
       }
       if (!remote_joined && !alone_since_ms_.contains(call_id)) {
-        alone_since_ms_[call_id] = now; // V053: waiting for others, for a while
+        alone_since_ms_[call_id] = mono_ms; // V053: waiting for others, for a while
         log().info << "Alone in group call call_id=" << call_id;
       }
       (*session)->state = next;
@@ -2600,13 +2602,13 @@ void CallSessionWorkflow::ResolveUnreadRosters(const std::string& local_identity
   }
 }
 
-void CallSessionWorkflow::SweepJoinsAndAloneCalls(const std::string& local_identity, const int64_t now) {
-  ResendRotatedMediaKeys(local_identity, now);
-  ResolveUnreadRosters(local_identity, now);
+void CallSessionWorkflow::SweepJoinsAndAloneCalls(const std::string& local_identity, const int64_t mono_ms) {
+  ResendRotatedMediaKeys(local_identity, mono_ms);
+  ResolveUnreadRosters(local_identity, mono_ms);
   for (auto it = join_requested_until_ms_.begin(); it != join_requested_until_ms_.end();) {
-    if (now < it->second) {
+    if (mono_ms < it->second) {
       // Halfway with no answer (our view of who joined first may be stale): anyone in it may answer.
-      if (now >= it->second - CallSessionLogic::kJoinRequestTimeoutMs / 2 &&
+      if (mono_ms >= it->second - CallSessionLogic::kJoinRequestTimeoutMs / 2 &&
           join_any_retry_sent_.insert(it->first).second) {
         CallJoinRequestDetail again;
         again.call_id = it->first;
@@ -2634,15 +2636,15 @@ void CallSessionWorkflow::SweepJoinsAndAloneCalls(const std::string& local_ident
     it = join_requested_until_ms_.erase(it);
     reports_.Emit(workflow_report::Changed{});
   }
-  const bool slept = last_alone_sweep_ms_ > 0 && now - last_alone_sweep_ms_ > CallSessionLogic::kAppSleptGapMs;
-  last_alone_sweep_ms_ = now;
+  const bool slept = last_alone_sweep_ms_ > 0 && mono_ms - last_alone_sweep_ms_ > CallSessionLogic::kAppSleptGapMs;
+  last_alone_sweep_ms_ = mono_ms;
   for (auto it = alone_since_ms_.begin(); it != alone_since_ms_.end();) {
     // Asleep (backgrounded): the wait starts over. (Someone ringing is not waited on: an offer nobody
     // answers stays Invited with no end, and the wait is longer than a ring anyway.)
     if (slept) {
-      it->second = now;
+      it->second = mono_ms;
     }
-    if (now - it->second < CallSessionLogic::kAloneInGroupCallMs) {
+    if (mono_ms - it->second < CallSessionLogic::kAloneInGroupCallMs) {
       ++it;
       continue;
     }
@@ -2658,7 +2660,7 @@ void CallSessionWorkflow::SweepJoinsAndAloneCalls(const std::string& local_ident
       // A failed read is not "nobody else": looked at again in a second (DEV/PLAN-call-ui-never-detached.md, B199).
       log().warning << "Alone in group call: the call's people could not be read; asking again call_id=" << call_id
                     << " err=" << joined.error().message;
-      it->second = now - CallSessionLogic::kAloneInGroupCallMs + unread_roster_retry_ms_;
+      it->second = mono_ms - CallSessionLogic::kAloneInGroupCallMs + unread_roster_retry_ms_;
       ++it;
       continue;
     } else {

@@ -64,9 +64,15 @@ public:
   void AddRemoteStream(uint32_t id);
   /** V067: `id`'s publisher left: its frames are dropped from now, its liveness and keyframe ask forgotten. */
   void DropRemoteStream(uint32_t id);
-  /** When a fresh frame of `id` last opened (V067: PublisherFrameFreshness), wall ms; 0: none since it was added. */
+  /**
+   * When a fresh frame of `id` last opened (V067: PublisherFrameFreshness), util::MonotonicNowMs; 0: none since it was
+   * added.
+   */
   int64_t LastFreshFrameMs(uint32_t id) const;
-  /** When a frame last came that no key of the ring opened (the others seal with a key we lack), wall ms; 0: none. */
+  /**
+   * When a frame last came that no key of the ring opened (the others seal with a key we lack), util::MonotonicNowMs;
+   * 0: none.
+   */
   int64_t LastUnopenedFrameMs() const { return last_unopened_ms_.load(std::memory_order_relaxed); }
   /** Frames that came and no key of the ring opened, since the hop was joined (media health; V068). */
   uint64_t UnopenedFrames() const { return unopened_frames_.load(std::memory_order_relaxed); }

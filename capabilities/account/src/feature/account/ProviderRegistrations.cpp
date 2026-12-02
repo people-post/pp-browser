@@ -110,7 +110,7 @@ Roe<void> ProviderRegistrations::RegisterIdentity(const std::string& nickname) {
   return FinishRegistration(*result, job->account_id);
 }
 
-void ProviderRegistrations::HealPreferredRegistration(const int64_t now_ms) {
+void ProviderRegistrations::HealPreferredRegistration(const int64_t now_ms, const int64_t mono_ms) {
   IdentityStore* const store = Identity();
   if (store == nullptr) {
     return; // no profile open: nothing of ours to make again
@@ -123,7 +123,7 @@ void ProviderRegistrations::HealPreferredRegistration(const int64_t now_ms) {
   if (status != RegistrationStatus::Active && status != RegistrationStatus::ExpiringSoon) {
     return;
   }
-  if (!PreferredHealDue(now_ms)) {
+  if (!PreferredHealDue(mono_ms)) {
     return; // lost again soon after the last heal: after its backoff
   }
   log().warning << "the preferred relay no longer holds our registration; registering again";
@@ -137,12 +137,12 @@ void ProviderRegistrations::HealPreferredRegistration(const int64_t now_ms) {
   (void)PushDeviceCoordinator::Register(relays_); // push binds again; polling resumes on its own
 }
 
-bool ProviderRegistrations::PreferredHealDue(const int64_t now_ms) {
+bool ProviderRegistrations::PreferredHealDue(const int64_t mono_ms) {
   std::lock_guard lock(preferred_loss_mu_);
   if (preferred_heal_due_ms_ == 0) {
-    preferred_heal_due_ms_ = preferred_loss_.Lost(now_ms);
+    preferred_heal_due_ms_ = preferred_loss_.Lost(mono_ms);
   }
-  if (now_ms < preferred_heal_due_ms_) {
+  if (mono_ms < preferred_heal_due_ms_) {
     return false; // lost again soon after the last heal: after its backoff
   }
   preferred_heal_due_ms_ = 0;
@@ -237,7 +237,7 @@ bool ProviderRegistrations::RegisteredAt(const std::string& origin) {
 void ProviderRegistrations::NotRegisteredAt(const std::string& origin) {
   const std::vector<std::string> ours = relays_.OurRelayOrigins();
   if (!ours.empty() && SameRelay(origin, ours.front())) {
-    HealPreferredRegistration(util::NowUnixMs());
+    HealPreferredRegistration(util::NowUnixMs(), util::MonotonicNowMs());
     return;
   }
   // Another relay of ours (a relay not ours, the org's origin alone, is not healed: nothing of ours is there).

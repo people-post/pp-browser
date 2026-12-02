@@ -87,7 +87,7 @@ private:
   /** After a failed renewal the next is not asked before this long (the token still holds until it expires). */
   static constexpr int64_t kRetryMs = 30 * 60 * 1000;
   std::atomic<bool> renewing_{false};
-  std::atomic<int64_t> next_try_ms_{0};
+  std::atomic<int64_t> next_try_ms_{0}; // util::MonotonicNowMs (0: now)
   std::mutex renewed_mu_;
   std::function<void()> on_renewed_;
 };

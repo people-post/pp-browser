@@ -228,8 +228,10 @@ public:
   AskAiImagePorts& ImagePorts() { return image_ports_; }
   /** Tests: the panel's draft as if typed. */
   void SetDraftForTest(const std::string& text) { view_.draft = text.c_str(); }
-  /** Tests: the clock the PP 客服 waiting line and fetches go by (unix ms). */
+  /** Tests: the wall clock (unix ms) the PP 客服 waiting line reads the stored messages' times by. */
   void SetClockForTest(std::function<int64_t()> now_ms) { now_ms_ = std::move(now_ms); }
+  /** Tests: the monotonic clock its fetches and the wait for messaging go by (production: util::MonotonicNowMs). */
+  void SetMonotonicClockForTest(std::function<int64_t()> mono_ms) { mono_ms_ = std::move(mono_ms); }
 
 private:
   struct FakeStream {
@@ -247,6 +249,7 @@ private:
     std::vector<SupportMessage> messages;
     /** A question asked from here waits for its reply (the waiting line follows ReplyState). */
     bool awaiting = false;
+    /** On the monotonic clock (mono_ms_), as ready_by_ms. */
     int64_t next_fetch_ms = 0;
     int64_t fetch_until_ms = 0;
     /** Messaging was not up yet: this question is asked once it is (one retry), until `ready_by_ms`. */
@@ -266,7 +269,7 @@ private:
   /** Sends into the PP 客服 chat; a "?"'s question (not `typed`) only when SupportAsk says it is not a repeat. */
   void AskSupportQuestion(const std::string& text, bool typed);
   /** A reply is awaited from `now`: the waiting line follows it and the inbox is fetched anew for a while. */
-  void StartSupportWait(int64_t now);
+  void StartSupportWait(int64_t mono_ms);
   void SyncSupportWait();
   /** The PP 客服 chat shown is read when someone looks at it (SupportAsk::ShouldReadSupportThread). */
   void ReadSupportIfLooking();
@@ -314,7 +317,8 @@ private:
   std::string failed_question_;
 
   SupportState support_;
-  std::function<int64_t()> now_ms_;
+  std::function<int64_t()> now_ms_;  // wall: the stored messages' times (ShouldAutoSend, ReplyState)
+  std::function<int64_t()> mono_ms_; // monotonic: the fetch window and the wait for messaging
 
   std::function<std::string(const std::string&)> fake_answer_;
   std::optional<FakeStream> fake_;

@@ -227,7 +227,6 @@ private:
   RelayGrantCoordinator relay_grants_;
   /** A recipient's relays from its kept card, and its newest card fetched when they are stale (multi-relay R2). */
   RecipientRelays recipient_relays_;
-  uint64_t last_relay_poll_ms_ = 0;
   std::atomic<bool> inbox_sync_held_{false};
   /** 0 = Unknown, 1 = Ok, 2 = Failed — see BriefRelayHealthState. */
   std::atomic<int> brief_relay_health_{0};

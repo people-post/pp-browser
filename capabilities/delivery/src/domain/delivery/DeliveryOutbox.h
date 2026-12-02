@@ -128,7 +128,8 @@ public:
    * When the send of transcript row `message_id` that is still under way started: from its first request's Send
    * until its last request ends (delivered, failed and not queued again, dropped, cancelled), counting each of a
    * group's members and each copy. None when nothing of it is in flight or queued. In memory only (none after a
-   * restart); the control lane is not tracked. It changes nothing that is reported or retried. Any thread.
+   * restart); the control lane is not tracked. It changes nothing that is reported or retried. Any thread. On the
+   * monotonic clock (util::MonotonicNowMs): never compared with a message's stored time.
    */
   std::optional<int64_t> SendStartedMs(const std::string& message_id) const;
   /** How long a direct (Amp) send may go unanswered before it counts as a retryable failure (tests: shorter). */
@@ -151,7 +152,7 @@ private:
     std::string copy_device;
     /** The relay inbox it goes to (the request's relay_recipient). */
     std::string relay_recipient;
-    /** Not tried again before this (Unix ms): a send refused for the recipient's stranger quota waits it out. */
+    /** Not tried again before this (util::MonotonicNowMs): a send refused for the recipient's stranger quota waits it out. */
     int64_t not_before_ms = 0;
     /** Its request's (BeginActive): a Cancel after the Send stops it. */
     uint64_t serial = 0;
@@ -222,7 +223,7 @@ private:
   std::atomic<IRelayClient*> relay_{nullptr};
   std::function<void(const DeliveryOutcome&)> on_outcome_;
   std::function<bool(const std::string&)> paused_;
-  /** A row's sends under way: when the first started, and how many requests have not ended. */
+  /** A row's sends under way: when the first started (util::MonotonicNowMs), and how many requests have not ended. */
   struct ActiveSend {
     int64_t started_ms = 0;
     int requests = 0;

@@ -53,7 +53,7 @@ public:
     std::function<void(std::function<void(bool ok)> done)> update_my_card;
     /** The registration recovery is not Ok: a poll that gets through is still to come (OnPollOk). */
     std::function<bool()> poll_ok_pending;
-    /** The clock (unix ms) the update's time limit is read from; tests set it. */
+    /** The clock the update's time limit is read from (util::MonotonicNowMs); tests set it. */
     std::function<int64_t()> now_ms;
     /** A progress note, and the answer (the bottom pill). */
     std::function<void(const std::string& text)> progress;

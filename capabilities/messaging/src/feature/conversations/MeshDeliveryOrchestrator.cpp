@@ -190,7 +190,7 @@ void MeshDeliveryOrchestrator::WireReceivePipeline(GroupInviteGate* invite_gate)
   receive_pipeline_->SetOnUnreadableSenderCard([this](const std::string& account) {
     {
       std::lock_guard lock(card_asks_mutex_);
-      card_ask_gate_.NoteUnreadable(account, util::NowUnixMs());
+      card_ask_gate_.NoteUnreadable(account, util::MonotonicNowMs());
     }
     NotePeerNeedsUpdate(account, "account card of a newer card_version");
   });
@@ -417,7 +417,7 @@ void MeshDeliveryOrchestrator::AskForNewerCard(const std::string& account, const
                                                const int64_t issued_at, const CardAskGate::Source source) {
   {
     std::lock_guard lock(card_asks_mutex_);
-    if (!card_ask_gate_.Allow(account, issued_at, source, util::NowUnixMs())) {
+    if (!card_ask_gate_.Allow(account, issued_at, source, util::NowUnixMs(), util::MonotonicNowMs())) {
       return; // asked lately (or too many unverified asks just now)
     }
   }
@@ -442,7 +442,7 @@ void MeshDeliveryOrchestrator::ShowCardTo(const std::string& account) {
   }
   {
     std::lock_guard lock(card_asks_mutex_);
-    const int64_t now = util::NowUnixMs();
+    const int64_t now = util::MonotonicNowMs();
     auto [it, fresh] = cards_shown_.try_emplace(account, now);
     if (!fresh && now - it->second < kShowCardGapMs) {
       return;
@@ -823,7 +823,7 @@ void MeshDeliveryOrchestrator::NotePeerNeedsUpdate(const std::string& account, c
   bool tell = false;
   {
     std::lock_guard lock(receive_failure_mutex_);
-    tell = peer_update_marks_.Note(account, util::NowUnixMs());
+    tell = peer_update_marks_.Note(account, util::MonotonicNowMs());
   }
   log().info << "needs a newer app: sender=" << account << " detail=" << detail << (tell ? " (told)" : "");
   if (!tell) {
@@ -871,18 +871,18 @@ void MeshDeliveryOrchestrator::MaybeSurfaceReceiveFailure(const RelayReceiveOutc
 
   // One toast/system line per sender+reason within the cooldown — old relay backlog must not flood UI.
   const std::string rate_key = notice.peer + "|" + ReceiveFailureWire(notice.receive) + "|" + notice.family;
-  const int64_t now_ms = util::NowUnixMs();
+  const int64_t mono_ms = util::MonotonicNowMs(); // the cooldown
   {
     std::lock_guard lock(receive_failure_mutex_);
     const auto it = receive_failure_last_ms_.find(rate_key);
-    if (it != receive_failure_last_ms_.end() && now_ms - it->second < kReceiveFailureNoticeCooldownMs) {
+    if (it != receive_failure_last_ms_.end() && mono_ms - it->second < kReceiveFailureNoticeCooldownMs) {
       return;
     }
-    receive_failure_last_ms_[rate_key] = now_ms;
+    receive_failure_last_ms_[rate_key] = mono_ms;
     if (receive_failure_last_ms_.size() > 64) {
       // Drop stale entries so the map cannot grow without bound.
       for (auto iter = receive_failure_last_ms_.begin(); iter != receive_failure_last_ms_.end();) {
-        if (now_ms - iter->second >= kReceiveFailureNoticeCooldownMs) {
+        if (mono_ms - iter->second >= kReceiveFailureNoticeCooldownMs) {
           iter = receive_failure_last_ms_.erase(iter);
         } else {
           ++iter;
@@ -907,7 +907,7 @@ void MeshDeliveryOrchestrator::MaybeSurfaceReceiveFailure(const RelayReceiveOutc
     payload.set("control_type", "receive_failure");
     payload.set("detail", DumpJson(detail));
     local.payload_json = DumpJson(payload);
-    local.timestamp = now_ms;
+    local.timestamp = util::NowUnixMs(); // the stored row's time: the wall clock
     local.delivery = MessageDelivery::Local;
     local.relay_visible = false;
     local.generation = "local";
@@ -2266,7 +2266,7 @@ std::optional<int64_t> MeshDeliveryOrchestrator::SendStartedMs(const std::string
   std::lock_guard lock(resume_mu_);
   for (const QueuedRow& row : awaiting_resume_) {
     if (row.message_id == message_id) {
-      return created_ms_; // the start sends it again: queued, not red, before it is handed over
+      return created_mono_ms_; // the start sends it again: queued, not red, before it is handed over
     }
   }
   return std::nullopt;
@@ -2703,7 +2703,7 @@ void MeshDeliveryOrchestrator::NoteMention(const RelayReceiveOutcome& outcome, c
                                          .thread_id = outcome.thread_id,
                                          .message = message,
                                          .local_account = local_account,
-                                         .held_at_ms = util::NowUnixMs()});
+                                         .held_at_ms = util::MonotonicNowMs()});
     return;
   }
   // Same rule as the unread count: the open chat counts too when nobody is looking at it.
@@ -2724,7 +2724,7 @@ void MeshDeliveryOrchestrator::DecideHeldMentions(const std::string& group_id) {
     deciding.assign(std::make_move_iterator(split), std::make_move_iterator(held_mentions_.end()));
     held_mentions_.erase(split, held_mentions_.end());
   }
-  const int64_t now_ms = util::NowUnixMs();
+  const int64_t now_ms = util::MonotonicNowMs(); // against held_at_ms
   std::vector<HeldMention> still_held;
   for (HeldMention& held : deciding) {
     const auto blocked = contacts_.IsAccountBlocked(held.message.sender_contact_id);

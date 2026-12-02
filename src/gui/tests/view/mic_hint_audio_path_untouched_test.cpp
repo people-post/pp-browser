@@ -152,7 +152,7 @@ const std::vector<Pin>& Pins() {
       {kEngine, "bool RunPendingRouteChange() {", 0x2b80b97a92904f54ULL},
       {kEngine, "bool WaitedAudioGrantable() {", 0xf6ade8b9aa534811ULL},
       {kEngine, "void TryAcquireVoiceDuplex(const SessionSpec& want_spec", 0xc806268a86bb0efbULL},
-      {kEngine, "void StartCaptureLoop() {", 0x1279ef63e56708a8ULL},
+      {kEngine, "void StartCaptureLoop() {", 0x65d29be5ab9a6f8eULL},
       {kIosSession, "void ConfigureVoipSession(AVAudioSession* session) {", 0x62ea8bfcaff0241eULL},
       {kIosSession, "void ActivateForVoip() {", 0xe3e90388299ad245ULL},
       {kIosSession, "void Deactivate() {", 0xd0d1bfba5214f980ULL},

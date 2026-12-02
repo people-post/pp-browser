@@ -177,7 +177,6 @@ void DeliveryHost::SyncInbox(const bool force) {
   if (inbox_sync_held_.load(std::memory_order_acquire)) {
     return;
   }
-  last_relay_poll_ms_ = util::NowUnixMs();
   auto identity = identity_.Get();
   if (!identity) {
     return;

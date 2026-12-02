@@ -94,14 +94,15 @@ public:
   Roe<void> FinishRegistration(const RegistrationResult& result, const std::string& account_id);
   /**
    * The preferred relay's lost registration (MR007 self-heal; a worker): made again whatever the auto-renew preference,
-   * when we believe it current, at once or after its backoff (PreferredHealDue); push binds again.
+   * when we believe it current, at once or after its backoff (PreferredHealDue); push binds again. `now_ms` (wall)
+   * judges the stored registration's expiry, `mono_ms` (util::MonotonicNowMs) the backoff.
    */
-  void HealPreferredRegistration(int64_t now_ms);
+  void HealPreferredRegistration(int64_t now_ms, int64_t mono_ms);
   /**
-   * The preferred relay's lost registration may be made again at `now_ms`: at once, or after a backoff when it was lost
-   * again soon after the last heal (RegistrationLossBackoff). Any thread.
+   * The preferred relay's lost registration may be made again at `mono_ms` (util::MonotonicNowMs): at once, or after a
+   * backoff when it was lost again soon after the last heal (RegistrationLossBackoff). Any thread.
    */
-  bool PreferredHealDue(int64_t now_ms);
+  bool PreferredHealDue(int64_t mono_ms);
   /**
    * A preferred change (My relays' `register_preferred`, MR006; a worker): the registration is renewed at the new
    * preferred relay, whatever the auto-renew preference (the card lists the new order), then push binds there.
@@ -148,7 +149,7 @@ private:
   /** The preferred relay's lost registration (MR007 self-heal): when it is made again. */
   std::mutex preferred_loss_mu_;
   RegistrationLossBackoff preferred_loss_;
-  int64_t preferred_heal_due_ms_ = 0;
+  int64_t preferred_heal_due_ms_ = 0; // util::MonotonicNowMs, as preferred_loss_'s times (0: none)
 };
 
 } // namespace pbr

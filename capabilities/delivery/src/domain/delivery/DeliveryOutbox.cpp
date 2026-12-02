@@ -86,7 +86,7 @@ uint64_t DeliveryOutbox::BeginActive(const std::string& thread_id, const std::st
   }
   ActiveSend& active = active_[message_id];
   if (active.requests == 0) {
-    active.started_ms = util::NowUnixMs();
+    active.started_ms = util::MonotonicNowMs();
     active.thread_id = thread_id;
     active.first_serial = serial;
     active.group = group;
@@ -282,7 +282,7 @@ void DeliveryOutbox::Send(DeliveryRequest request) {
                         .serial = serial,
                         .last_failure = sent.error()};
         if (RelayStrangerQuota(sent.error())) {
-          pending.not_before_ms = util::NowUnixMs() + StrangerQuotaRetryAfter(1).count();
+          pending.not_before_ms = util::MonotonicNowMs() + StrangerQuotaRetryAfter(1).count();
         }
         const bool control_lane = request.thread_id.empty();
         bool again = false;
@@ -608,8 +608,9 @@ void DeliveryOutbox::ReleaseHeldFor(const std::string& recipient) {
 
 void DeliveryOutbox::Retry(const std::string& only_thread) {
   std::vector<Pending> pending;
-  std::vector<std::string> lanes; // the order lanes this batch takes (no other batch runs them meanwhile)
-  const int64_t now_ms = util::NowUnixMs();
+  std::vector<std::string> lanes;           // the order lanes this batch takes (no other batch runs them meanwhile)
+  const int64_t now_ms = util::NowUnixMs(); // wall: the age of a stored send time (envelope.timestamp)
+  const int64_t mono_ms = util::MonotonicNowMs(); // monotonic: a stranger-quota backoff (not_before_ms)
   {
     std::lock_guard lock(mutex_);
     std::vector<Pending> all;
@@ -624,7 +625,7 @@ void DeliveryOutbox::Retry(const std::string& only_thread) {
       const bool lane_busy = batch_lanes_.contains(lane); // another batch is sending it: it keeps the order
       const auto holder = held.find(lane);
       const bool held_back = holder != held.end() && holder->second != item.message_id;
-      if (other_thread || lane_busy || held_back || item.not_before_ms > now_ms) {
+      if (other_thread || lane_busy || held_back || item.not_before_ms > mono_ms) {
         if (!other_thread && holder == held.end()) {
           held.emplace(lane, item.message_id);
         }
@@ -715,7 +716,7 @@ void DeliveryOutbox::Retry(const std::string& only_thread) {
           item.last_failure = result.error();
           blocked->emplace(OrderLane(item), item.message_id);
           if (RelayStrangerQuota(result.error())) {
-            item.not_before_ms = util::NowUnixMs() + StrangerQuotaRetryAfter(item.attempt_count).count();
+            item.not_before_ms = util::MonotonicNowMs() + StrangerQuotaRetryAfter(item.attempt_count).count();
           }
           still_pending->push_back(std::move(item));
         } else {

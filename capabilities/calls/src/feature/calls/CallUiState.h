@@ -23,7 +23,7 @@ struct CallUiState {
   /** Which path carries the shown call (the call's one value). */
   CallMediaPath media_path = CallMediaPath::Undecided;
   std::string active_call_id;
-  /** When the shown call's media first went live (0: never) — the call timer, "was connected". */
+  /** When the shown call's media first went live, util::MonotonicNowMs (0: never) — the call timer, "was connected". */
   int64_t live_since_ms = 0;
   std::string accepting_call_id;
   std::string last_ring_call_id;
@@ -44,7 +44,7 @@ struct CallUiState {
   CallHopHealth hop_health;
   std::string media_path_kind;
   CallLinkCounters media_link;
-  /** V053: the active group call this device waits alone in ends for it then (0: not waiting). */
+  /** V053: the active group call this device waits alone in ends for it then, util::MonotonicNowMs (0: not waiting). */
   int64_t alone_until_ms = 0;
   /** V067: the shown call's participants nothing has come from for a few seconds (their tiles: "Reconnecting…"). */
   std::vector<std::string> quiet_participants;

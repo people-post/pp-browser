@@ -89,7 +89,10 @@ std::string FormatAttachmentLimit(uint64_t bytes);
  */
 class AttachmentSendLimiter {
 public:
-  /** True and recorded when another send is allowed at `now_ms`; false when `max_per_minute` are already in the window. */
+  /**
+   * True and recorded when another send is allowed at `now_ms` (util::MonotonicNowMs); false when `max_per_minute` are
+   * already in the window.
+   */
   bool TryAcquire(int64_t now_ms, int max_per_minute);
 
 private:
@@ -139,7 +142,10 @@ int BlobSpaceWarnLevel(int used_percent, const AttachmentLimits& limits);
  */
 class BlobSpaceMonitor {
 public:
-  /** True when the space should be read now; records the look. `force`: after a "space full" answer. */
+  /**
+   * True when the space should be read now (`now_ms`: util::MonotonicNowMs); records the look. `force`: after a "space
+   * full" answer.
+   */
   bool ShouldCheck(int64_t now_ms, bool force);
   /** The level (80 / 90) to tell the person about for this usage, or 0 when it was already said or is below. */
   int NextWarning(int used_percent, const AttachmentLimits& limits);

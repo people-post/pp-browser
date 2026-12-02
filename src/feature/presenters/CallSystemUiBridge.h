@@ -49,7 +49,7 @@ public:
     std::function<void()> leave;
     std::function<void()> toggle_mute;
     std::function<std::string(const std::string& identity)> display_name;
-    /** Unix ms (tests set it). */
+    /** util::MonotonicNowMs when unset (tests set it): the bridge measures only how long ago. */
     std::function<int64_t()> now_ms;
     /**
      * Where the ring shows changed outside a frame (Reevaluate): redraw now. On a hand-back it runs before the

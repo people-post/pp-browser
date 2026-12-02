@@ -47,7 +47,7 @@ inline bool MutedMentionMayAlert(int64_t last_alert_ms, int64_t now_ms) {
 /**
  * Whether a background notice alerts (G015): an unmuted chat always; a muted one only for a message that mentions
  * us — not when its mentions are muted too — and then once per kMutedMentionAlertGapMs at most (`last_alert_ms`,
- * this chat's last mention alert, is moved on when it does).
+ * this chat's last mention alert, is moved on when it does). `now_ms` is read against it only: util::MonotonicNowMs.
  */
 inline bool NoticeAlerts(bool muted, bool mute_mentions, bool mentions_us, int64_t& last_alert_ms, int64_t now_ms) {
   if (!muted) {

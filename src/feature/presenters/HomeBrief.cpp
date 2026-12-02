@@ -81,11 +81,12 @@ bool HomeBriefStale(const HomeBriefCache& cache, const std::string& feed, const 
 }
 
 bool ShouldFetchHomeBrief(const bool widget_on, const bool fetching, const int64_t last_failed_ms,
-                          const HomeBriefCache& cache, const std::string& feed, const int64_t now_ms) {
+                          const HomeBriefCache& cache, const std::string& feed, const int64_t now_ms,
+                          const int64_t mono_ms) {
   if (!widget_on || fetching || !HomeBriefStale(cache, feed, now_ms)) {
     return false;
   }
-  return last_failed_ms <= 0 || now_ms - last_failed_ms >= kHomeBriefRetryMs || now_ms < last_failed_ms;
+  return last_failed_ms <= 0 || mono_ms - last_failed_ms >= kHomeBriefRetryMs || mono_ms < last_failed_ms;
 }
 
 std::vector<HomeBriefItem> HomeBriefTop(const HomeBriefCache& cache, const std::string& feed) {

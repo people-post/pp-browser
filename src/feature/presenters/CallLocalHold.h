@@ -73,7 +73,7 @@ public:
      * so there the camera keeps opening without it.
      */
     bool open_needs_active = true;
-    /** Wall clock: the publish retry only. */
+    /** util::MonotonicNowMs: the publish retry only. */
     int64_t now_ms = 0;
     /** Monotonic: every gate and settle time. */
     int64_t mono_ms = 0;

@@ -2536,7 +2536,7 @@ TEST_F(CallSessionInboundComposeTest, AGroupEveryoneLeftWithARosterReadableAgain
   Sweep();
   EXPECT_GT(device_->AloneUntilMs(call_id), 0) << "nobody else: the alone wait (V053) starts";
   OnCallsOwner([&] {
-    device_->Workflow().SetAloneSinceForTest(call_id, util::NowUnixMs() - CallSessionLogic::kAloneInGroupCallMs);
+    device_->Workflow().SetAloneSinceForTest(call_id, util::MonotonicNowMs() - CallSessionLogic::kAloneInGroupCallMs);
   });
   Sweep();
   EXPECT_EQ(device_->Live().Phase(), CallPhase::Idle) << "alone for the whole wait: left";
@@ -2553,7 +2553,7 @@ TEST_F(CallSessionInboundComposeTest, AGroupEveryoneLeftWithARosterThatNeverRead
   }
   EXPECT_GT(device_->AloneUntilMs(call_id), 0) << "the live call has nobody else: the alone wait starts";
   OnCallsOwner([&] {
-    device_->Workflow().SetAloneSinceForTest(call_id, util::NowUnixMs() - CallSessionLogic::kAloneInGroupCallMs);
+    device_->Workflow().SetAloneSinceForTest(call_id, util::MonotonicNowMs() - CallSessionLogic::kAloneInGroupCallMs);
   });
   for (int i = 0; i < 6 && device_->Live().Phase() != CallPhase::Idle; ++i) {
     Sweep();
@@ -2565,7 +2565,7 @@ TEST_F(CallSessionInboundComposeTest, AGroupEveryoneLeftWithARosterThatNeverRead
 TEST_F(CallSessionInboundComposeTest, AloneInAGroupCallWithAnUnreadableRosterIsAskedAgainNotLeft) {
   const std::string call_id = "call:alone-unread";
   ASSERT_NO_FATAL_FAILURE(SeedConnectedCall(call_id, /*group=*/true));
-  const int64_t long_ago = util::NowUnixMs() - CallSessionLogic::kAloneInGroupCallMs - 1'000;
+  const int64_t long_ago = util::MonotonicNowMs() - CallSessionLogic::kAloneInGroupCallMs - 1'000;
   OnCallsOwner([&] { device_->Workflow().SetAloneSinceForTest(call_id, long_ago); });
   sessions_->fail_participants = true;
   Sweep();

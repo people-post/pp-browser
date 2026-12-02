@@ -183,18 +183,18 @@ private:
    * that sends it on the lane while fresh and not seen before. Never stored.
    */
   RelayReceiveOutcome ProcessControlEnvelope(const RelayEnvelope& envelope, const std::string& local_account_id,
-                                             std::optional<int64_t> held_since_ms = std::nullopt);
+                                             std::optional<ControlHoldStart> held_since = std::nullopt);
   /**
    * The lane message's sender check (InboundSender::Check). When it fails, the warning and the `control.unverified` line
-   * say why; one that could not be checked for want of the sender's card is held for it (`held_since_ms`: a replayed
+   * say why; one that could not be checked for want of the sender's card is held for it (`held_since`: a replayed
    * one's first hold) — a signature that does not verify is not.
    */
   bool CheckControlSender(const RelayEnvelope& envelope, const DirectChatTarget& target,
-                          std::optional<int64_t> held_since_ms, RelayReceiveOutcome& outcome);
+                          std::optional<ControlHoldStart> held_since, RelayReceiveOutcome& outcome);
   /** The failed check's warning (developer log) and `control.unverified` line. */
   void ReportUnverifiedControl(const RelayEnvelope& envelope, const SenderSignatureCheck& check, bool held) const;
   /** Hold a lane message for its sender's card (ControlLaneHold); false when its time is up (held already: waits). */
-  bool HoldForCard(const RelayEnvelope& envelope, std::optional<int64_t> held_since_ms);
+  bool HoldForCard(const RelayEnvelope& envelope, std::optional<ControlHoldStart> held_since);
   /**
    * A control record from another account with copies for our other devices only (M024): once it verifies, its
    * sender is told our card (`show_card_to`) — it may not know this device yet.

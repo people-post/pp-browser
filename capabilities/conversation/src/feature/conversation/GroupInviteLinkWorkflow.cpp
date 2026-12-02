@@ -182,15 +182,18 @@ group_link_join::JoinJudgement GroupInviteLinkWorkflow::Judge(const std::string&
                                  .local_identity = *local,
                                  .now_ms = now_ms};
   if (count_rate) {
-    // Counted only once the secret matched: a stranger's guesses spend no link's hour.
-    join.within_rate = [this, &link_id, now_ms]() { return limiter_.Allow(link_id, now_ms); };
+    // Counted only once the secret matched: a stranger's guesses spend no link's hour (an in-memory window: the
+    // monotonic clock; the link's expiry above stays on the wall clock).
+    join.within_rate = [this, &link_id, mono_ms = util::MonotonicNowMs()]() {
+      return limiter_.Allow(link_id, mono_ms);
+    };
   }
   return group_link_join::JudgeJoin(join);
 }
 
 void GroupInviteLinkWorkflow::Dropped() {
   // No reply, and no requester or link in the log: one line a minute says how many.
-  if (const std::optional<uint64_t> count = dropped_.Note(util::NowUnixMs())) {
+  if (const std::optional<uint64_t> count = dropped_.Note(util::MonotonicNowMs())) {
     log().info << "join by link: dropped " << *count << " request(s) for no link here or a wrong secret";
   }
 }
@@ -237,15 +240,15 @@ void GroupInviteLinkWorkflow::OnRequest(const GroupJoinRequest& request, const s
     Refuse(joiner, request.request_id, GroupJoinRefusal::Revoked); // the secret matched: they may hear it
     return;
   }
-  const int64_t now_ms = util::NowUnixMs();
+  const int64_t mono_ms = util::MonotonicNowMs(); // the preview's lifetime
   bool full = false;
   {
     std::lock_guard lock(mutex_);
-    DropStale(now_ms);
+    DropStale(mono_ms);
     full = answering_.size() >= kMaxOpenJoins;
     if (!full) {
       answering_[request.request_id] = {
-          .joiner = joiner, .group_id = group_id, .link_id = request.link_id, .secret = request.secret, .at = now_ms};
+          .joiner = joiner, .group_id = group_id, .link_id = request.link_id, .secret = request.secret, .at = mono_ms};
     }
   }
   if (full) {
@@ -271,7 +274,7 @@ void GroupInviteLinkWorkflow::OnConfirm(const GroupJoinConfirm& confirm, const s
   Answering answering;
   {
     std::lock_guard lock(mutex_);
-    DropStale(util::NowUnixMs());
+    DropStale(util::MonotonicNowMs());
     auto found = answering_.find(confirm.request_id);
     if (found == answering_.end() || found->second.joiner != joiner) {
       return; // not a preview of ours to them, or forgotten: they ask again
@@ -313,7 +316,8 @@ Roe<std::string> GroupInviteLinkWorkflow::AskToJoin(const std::string& link_text
   if (link->maker == *local) {
     return Error(kOwnLinkError);
   }
-  const int64_t now_ms = util::NowUnixMs();
+  const int64_t now_ms = util::NowUnixMs();       // wall: the link's expiry
+  const int64_t mono_ms = util::MonotonicNowMs(); // monotonic: how long our join has waited
   GroupJoinState state{.request_id = util::GenerateUuid(), .maker = link->maker};
   const bool expired = link->expires_at <= now_ms;
   if (expired) {
@@ -323,9 +327,9 @@ Roe<std::string> GroupInviteLinkWorkflow::AskToJoin(const std::string& link_text
   {
     std::lock_guard lock(mutex_);
     for (auto it = joins_.begin(); it != joins_.end() && joins_.size() >= kMaxOpenJoins;) {
-      it = now_ms - it->second.second > group_link_join::kPreviewLifetimeMs ? joins_.erase(it) : std::next(it);
+      it = mono_ms - it->second.second > group_link_join::kPreviewLifetimeMs ? joins_.erase(it) : std::next(it);
     }
-    joins_[state.request_id] = {state, now_ms};
+    joins_[state.request_id] = {state, mono_ms};
   }
   if (!expired) {
     Send(link->maker,
@@ -366,7 +370,7 @@ void GroupInviteLinkWorkflow::OnPreview(const GroupJoinPreview& preview, const s
   }
   found->second.first.phase = GroupJoinState::Phase::Preview;
   found->second.first.preview = preview;
-  found->second.second = util::NowUnixMs();
+  found->second.second = util::MonotonicNowMs();
 }
 
 void GroupInviteLinkWorkflow::OnRefused(const GroupJoinRefused& refused, const std::string& answerer) {
@@ -391,7 +395,7 @@ Roe<Thread> GroupInviteLinkWorkflow::ConfirmJoin(const std::string& request_id) 
         !found->second.first.preview) {
       return Error("group_join.err.no_preview");
     }
-    if (util::NowUnixMs() - found->second.second > group_link_join::kPreviewLifetimeMs) {
+    if (util::MonotonicNowMs() - found->second.second > group_link_join::kPreviewLifetimeMs) {
       found->second.first.phase = GroupJoinState::Phase::NoAnswer;
       return Error("group_join.err.no_preview");
     }

@@ -374,12 +374,12 @@ TEST_F(DeliveryOutboxTest, NoRouteAndNoDirectTransportFailsAsNoAddress) {
 TEST_F(DeliveryOutboxTest, AFailedFirstSendStaysActiveUntilItsRetriesAreUsedUp) {
   FakeRelay relay(100);
   auto outbox = MakeOutbox(relay);
-  const int64_t before = util::NowUnixMs();
+  const int64_t before = util::MonotonicNowMs();
   outbox->Send(ToRelay("t1", "m1"));
   const std::optional<int64_t> started = outbox->SendStartedMs("m1");
   ASSERT_TRUE(started) << "active from the Send call itself";
   EXPECT_GE(*started, before);
-  EXPECT_LE(*started, util::NowUnixMs());
+  EXPECT_LE(*started, util::MonotonicNowMs());
   Drain();
   ASSERT_EQ(Outcomes().size(), 1u);
   EXPECT_FALSE(Outcomes()[0].ok);
