@@ -342,12 +342,18 @@ TEST_F(MediaDeviceArbiterTest, IoDuringReopenNeverTouchesAClosedEndpoint) {
       (void)(*lease)->Write("x", 1);
     }
   });
+  // The writer is running before the reopens start: under load it could otherwise be scheduled only after all 20.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (log_.writes.load() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  const int before = log_.writes.load();
   for (int i = 0; i < 20; ++i) {
     ASSERT_TRUE((*lease)->Reopen());
   }
   run = false;
   writer.join();
-  EXPECT_GT(log_.writes.load(), 0);
+  EXPECT_GT(before, 0) << "the writer never started";
   EXPECT_FALSE(log_.overlapped.load());
 }
 
