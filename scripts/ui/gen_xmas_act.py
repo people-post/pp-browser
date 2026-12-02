@@ -190,7 +190,9 @@ def team_rules():
     # left (split into stage percent + dp round the centre), top, and rotate/scale, each on its own element with the
     # mockup's own key times
     def tx(p, q):
-        return {"transform": f"translateX({f(p)}%) translateX({f(q)}dp)"}
+        # The percentage is `left` (of the stage), not a translate: RmlUi turns a transform's percentages into pixels
+        # when the animation starts, and the stage's elements have no size yet then.
+        return {"left": f"{f(p)}%", "transform": f"translateX({f(q)}dp)"}
 
     left = [((0, O), tx(-50, -360)), (A(2.5), tx(0, X(30))), ((A(3.2), A(3.7)), tx(0, X(26))), (A(4.4), tx(0, X(29))),
             ((A(5.1), A(8.1)), tx(0, X(31))), ((A(11.0), T), tx(50, 10))]
@@ -218,7 +220,8 @@ def mascot_rules():
                                          (.9, {"filter": "brightness(2.3)"})], total=.9)
 
     def b(r=0, y=0, sx=1, sy=1):
-        return {"transform": f"rotate({f(r)}deg) translateY({f(y)}%) scale({f(sx)}, {f(sy)})"}
+        # y in % of the 96dp figure, written in dp (a transform's percentages are fixed when the animation starts)
+        return {"transform": f"rotate({f(r)}deg) translateY({f(y * .96)}dp) scale({f(sx)}, {f(sy)})"}
 
     body = keyframes("xmas-act-body", [
         ((0, O, A(3.2)), b()), (A(3.7), b(0, 0, 1.12, .86)), (A(4.4), b(-200)), (A(5.1), b(-360)),
@@ -362,7 +365,7 @@ def piece_rules():
         # pieces placed round the mascot's middle sit in a zero-size anchor at the stage's centre (RmlUi has no calc())
         rule(".xmas-centre", left="50%", top="0dp", width="0dp", height="0dp"),
         rule(".xmas-team-x, .xmas-team-y", left="0dp", top="0dp", width="100%", height="100%"),
-        rule(".xmas-team-x", transform="translateX(-50%) translateX(-360dp)",
+        rule(".xmas-team-x", left="-50%", transform="translateX(-360dp)",
              animation=f"{t} cubic-out xmas-act-team-x"),
         rule(".xmas-team-y", animation=f"{t} cubic-out xmas-act-team-y"),
         rule(".xmas-team", left="50%", top="230dp", width=f"{f(TEAM_W)}dp", height=f"{f(300 * TEAM_U)}dp",
