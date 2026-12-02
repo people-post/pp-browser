@@ -269,6 +269,8 @@ public:
   std::optional<std::vector<uint32_t>> CallVisiblePeerStreams() const;
   /** Wide layout: sets the call picture's size (CallPicture) and remounts the call chrome. */
   void SetCallPicture(CallPicture picture);
+  /** Fill window: hide or show the call's chat strip beside the picture (per call). */
+  void SetCallStripHidden(bool hidden);
   /** Copy presenter PIN gate snapshot into State (binding target). */
   void ApplyPinGateState(const PinGateState& state);
   /**
@@ -467,6 +469,8 @@ private:
   void RestoreFocus();
   void FlushPendingSyncLayout();
   void RemountCallChromeNow();
+  /** The call's chat strip beside the picture filling the window: ShellState::call_strip_shown and the body's class. */
+  void ApplyCallStrip(ui::ElementDocument* doc);
   void FlushRemountCallChrome();
   /**
    * The incoming-call card (wide layout): into the current main pane's call slot, or - while that pane's top is covered

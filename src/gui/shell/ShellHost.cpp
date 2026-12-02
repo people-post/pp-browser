@@ -528,6 +528,8 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.BindEventCallback("call_picture_fill_window",
                            DataEvent<>([this]() { SetCallPicture(CallPicture::FillWindow); }));
     ctor.BindEventCallback("call_picture_restore", DataEvent<>([this]() { SetCallPicture(CallPicture::TwoThirds); }));
+    ctor.BindEventCallback("call_strip_toggle",
+                           DataEvent<>([this]() { SetCallStripHidden(!state_.call_strip_hidden); }));
     ctor.BindEventCallback("call_spotlight", DataEvent<std::string>([this](const std::string& stream_id) {
                              if (call_actions_.spotlight_participant) {
                                call_actions_.spotlight_participant(stream_id);
@@ -1795,6 +1797,7 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   if (call_id != call_picture_call_id_) {
     call_picture_call_id_ = call_id;
     state_.call_picture = CallPicture::TwoThirds;
+    state_.call_strip_hidden = false; // the call's chat strip shows by default, for each call
   }
   if (state_.layout_mode != LayoutMode::Compact) {
     if (!state_.call_ring.active) {
@@ -3599,6 +3602,7 @@ void ShellHost::RemountCallChromeNow() {
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
     RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
   }
+  ApplyCallStrip(doc);
   // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
   picture_keys_.Attach(doc);
   picture_keys_.Remounted(state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active &&
@@ -3766,7 +3770,33 @@ void ShellHost::SetCallPicture(const CallPicture picture) {
     return;
   }
   state_.call_picture = picture;
+  // The full window keeps the call's own chat as its strip: from another page, that chat opens first (as the card's
+  // click does); the strip shows once it is the main pane (ApplyCallStrip on the remount that follows).
+  if (picture == CallPicture::FillWindow && !state_.call_in_progress.thread_id.empty() && !InCallChat() &&
+      call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
+  }
   RemountCallChrome();
+}
+
+void ShellHost::SetCallStripHidden(const bool hidden) {
+  if (state_.call_strip_hidden == hidden) {
+    return;
+  }
+  state_.call_strip_hidden = hidden;
+  RemountCallChrome(); // the toggle's words, and the strip (ApplyCallStrip)
+}
+
+void ShellHost::ApplyCallStrip(ui::ElementDocument* doc) {
+  // Fill window with the call's chat beside it (mockup "铺满窗口"): no icon rail, no list, the main pane - the call's
+  // own chat, the one chat view with its transcript and composer - narrowed to kCallChatStripWidthDp on the right and
+  // the picture over the rest (components.rcss, .shell-body--call-strip). A class on the body: no pane is remounted, so
+  // the composer keeps its focus and its text and the transcript its place.
+  const bool shown = CallPictureFillsWindow(state_) && !state_.call_strip_hidden && InCallChat();
+  state_.call_strip_shown = shown;
+  if (doc && doc->IsClassSet("shell-body--call-strip") != shown) {
+    doc->SetClass("shell-body--call-strip", shown);
+  }
 }
 
 void ShellHost::SetOpenChatThread(std::function<std::string()> thread_id) {

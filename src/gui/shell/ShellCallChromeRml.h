@@ -61,6 +61,11 @@ inline constexpr int kCallPictureMessageRowDp = 44;
 inline constexpr int kCallPictureReserveDp = kCallPictureComposerDp + 2 * kCallPictureMessageRowDp;
 inline constexpr int kChatHeaderHeightDp = 64;
 int CallPictureHeightDp(int pane_height_dp);
+/**
+ * Fill window keeps the call's own chat as a narrow strip on the right (mockup call-desktop-2026-12-02, "铺满窗口": a
+ * 1280-wide window, the picture 960 wide): the chat pane narrowed to this width, the picture over the rest.
+ */
+inline constexpr int kCallChatStripWidthDp = 320;
 
 /**
  * The group's tile grid in the call's picture (DEV/PLAN-desktop-call-ui.md D) for `others` people besides us: 2 -> 2

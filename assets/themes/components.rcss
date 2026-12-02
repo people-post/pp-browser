@@ -5974,6 +5974,31 @@ call-video-tile {
   pointer-events: auto;
 }
 
+/* Fill window with the call's chat strip (mockup "铺满窗口"; ShellHost::ApplyCallStrip): the icon rail, the list and
+   the side pane fold away, the main pane - the call's own chat - is the strip on the right (kCallChatStripWidthDp) and
+   the picture takes the rest. The pane's rule outranks wide.rcss's min-width for the primary pane. */
+.shell-body--call-strip .shell-nav-rail,
+.shell-body--call-strip .shell-pane-secondary,
+.shell-body--call-strip .shell-splitter,
+.shell-body--call-strip .shell-pane-auxiliary {
+  display: none;
+}
+
+.shell-body--call-strip .shell-pane-row {
+  justify-content: flex-end;
+}
+
+.shell-body--wide.shell-body--call-strip .shell-pane-primary {
+  flex: 0 0 320dp;
+  width: 320dp;
+  min-width: 320dp;
+  max-width: 320dp;
+}
+
+.shell-body--call-strip .shell-layer-call-immersive {
+  right: 320dp;
+}
+
 .shell-call-peer-card {
   width: 46%;
   min-width: 140dp;

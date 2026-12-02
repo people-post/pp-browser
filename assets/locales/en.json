@@ -1774,6 +1774,8 @@
     "call.picture.fill_column": "Fill chat column",
     "call.picture.fill_window": "Fill window",
     "call.picture.restore": "Restore",
+    "call.picture.hide_chat": "Hide chat",
+    "call.picture.show_chat": "Show chat",
     "call.picture.grid": "Back to grid",
     "call.make_group": "Make a group…",
     "call.group_invite.banner": "{name} made a group “{group}” with everyone here",

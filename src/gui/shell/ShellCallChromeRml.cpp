@@ -1229,6 +1229,11 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
   if (window) {
     AppendPictureToggle(out, "call-window-restore", "call_picture_restore()", "collapse.svg",
                         Tr("call.picture.restore"));
+    // The call's own chat as a strip beside the picture (mockup "铺满窗口"); a call with no chat here has none.
+    if (!call.thread_id.empty()) {
+      AppendPictureToggle(out, "call-window-strip", "call_strip_toggle()", "chat-strip.svg",
+                          Tr(state.call_strip_hidden ? "call.picture.show_chat" : "call.picture.hide_chat"));
+    }
   } else {
     AppendPictureToggle(out, "call-picture-hide", "call_picture_hide()", "chevron-up.svg", Tr("call.picture.hide"));
     if (fill_column) {
@@ -1285,6 +1290,9 @@ CallSlotContent CallSlotContentFor(const ShellState& state, const bool in_call_c
   const bool picture_here =
       in_call_chat && !call.failed_kept && CallHasVideo(call) &&
       (state.call_picture == CallPicture::TwoThirds || state.call_picture == CallPicture::FillColumn);
+  if (in_call_chat && CallPictureFillsWindow(state)) {
+    return CallSlotContent::None; // the picture fills the window and this chat is its strip: no card in the strip
+  }
   return picture_here ? CallSlotContent::Picture : CallSlotContent::Card;
 }
 

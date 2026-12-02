@@ -1723,6 +1723,8 @@
     "call.picture.fill_column": "铺满聊天栏",
     "call.picture.fill_window": "铺满窗口",
     "call.picture.restore": "还原",
+    "call.picture.hide_chat": "收起聊天",
+    "call.picture.show_chat": "展开聊天",
     "call.picture.grid": "返回格子",
     "call.make_group": "建立群聊…",
     "call.group_invite.banner": "{name} 和这次通话里的所有人建立了群聊「{group}」",

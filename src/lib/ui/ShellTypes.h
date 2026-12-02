@@ -728,6 +728,11 @@ struct ShellState {
   CallInProgressState call_in_progress;
   /** Wide layout: the call picture's size (CallPicture); ShellHost sets it back to TwoThirds for each new call. */
   CallPicture call_picture = CallPicture::TwoThirds;
+  /** Wide layout, the picture filling the window: the person hid the call's chat strip (per call; shown by default). */
+  bool call_strip_hidden = false;
+  /** Wide layout: the call's chat shows as the narrow strip beside the picture filling the window (ShellHost sets it:
+   *  FillWindow, not hidden, and the main pane is the call's chat). The chat is usable then: the call is not the top. */
+  bool call_strip_shown = false;
   /** Wide layout: the incoming-call card's answer and decline keys are dimmed and dead for a moment after the card
    *  first shows (ShellHost's ring tap guard), so a click aimed at the page under it cannot answer. Bound. */
   bool call_ring_locked = false;
