@@ -1,4 +1,4 @@
-#include "feature/calls/CallMediaConnectCoordinator.h"
+#include "feature/live/LivePairLeg.h"
 
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
@@ -20,24 +20,31 @@ constexpr int kConnectAttemptTimeoutMs = 15000;
 /** Drain abandoned stream callbacks before the next attempt. */
 constexpr int kRetryDelayMs = 1500;
 
-} // namespace
+std::atomic<uint32_t> g_inbound_unbound_drops{0};
 
-CallMediaConnectCoordinator::CallMediaConnectCoordinator(ICallMediaTransport& transport,
-                                                         mesh::PeerReachCoordinator& reach)
-    : transport_(transport), reach_(reach), attempt_timeout_ms_(kConnectAttemptTimeoutMs) {
-  redirectLogger("CallMediaConnect");
+/** The receive side logs from the transport's I/O thread (no owner there). */
+logging::Logger& ReceiveLog() {
+  static logging::Logger logger = logging::getLogger("LivePairLeg");
+  return logger;
 }
 
-CallMediaConnectCoordinator::~CallMediaConnectCoordinator() {
+} // namespace
+
+LivePairLeg::LivePairLeg(ICallMediaTransport& transport, mesh::PeerReachCoordinator& reach)
+    : transport_(transport), reach_(reach), attempt_timeout_ms_(kConnectAttemptTimeoutMs) {
+  redirectLogger("LivePairLeg");
+}
+
+LivePairLeg::~LivePairLeg() {
   shut_down_.store(true, std::memory_order_release);
   Abort();
 }
 
-void CallMediaConnectCoordinator::SetOutbox(OwnerOutbox<ConnectEvent> outbox) {
+void LivePairLeg::SetOutbox(OwnerOutbox<ConnectEvent> outbox) {
   outbox_ = std::move(outbox);
 }
 
-void CallMediaConnectCoordinator::Handle(ConnectEvent& event) {
+void LivePairLeg::Handle(ConnectEvent& event) {
   std::visit(
       [this](auto& e) {
         using E = std::decay_t<decltype(e)>;
@@ -69,29 +76,29 @@ void CallMediaConnectCoordinator::Handle(ConnectEvent& event) {
       event);
 }
 
-void CallMediaConnectCoordinator::SetAttemptTimeoutMsForTest(const int timeout_ms) {
+void LivePairLeg::SetAttemptTimeoutMsForTest(const int timeout_ms) {
   attempt_timeout_ms_ = timeout_ms > 0 ? timeout_ms : kConnectAttemptTimeoutMs;
 }
 
-bool CallMediaConnectCoordinator::Current(const uint64_t seq) const {
+bool LivePairLeg::Current(const uint64_t seq) const {
   return seq_.load(std::memory_order_acquire) == seq && !shut_down_.load(std::memory_order_acquire);
 }
 
-bool CallMediaConnectCoordinator::MediaReady() const {
+bool LivePairLeg::MediaReady() const {
   // A bundle merely in hello / AwaitingMedia (glare) is not a connection — only MediaReady is.
   return transport_.Phase() == CallMediaSessionPhase::MediaReady;
 }
 
-const char* CallMediaConnectCoordinator::Role() const {
+const char* LivePairLeg::Role() const {
   return request_.params.offerer ? "offerer" : "answerer";
 }
 
-void CallMediaConnectCoordinator::CancelTimers() {
+void LivePairLeg::CancelTimers() {
   outbox_.Cancel(retry_timer_id_);
   outbox_.Cancel(watchdog_timer_id_);
 }
 
-void CallMediaConnectCoordinator::Abort() {
+void LivePairLeg::Abort() {
   // Sequence state is calls-owner only (no lock).
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   seq_.fetch_add(1, std::memory_order_acq_rel);
@@ -104,25 +111,25 @@ void CallMediaConnectCoordinator::Abort() {
   inflight_.store(false, std::memory_order_release);
 }
 
-void CallMediaConnectCoordinator::Shutdown() {
+void LivePairLeg::Shutdown() {
   shut_down_.store(true, std::memory_order_release);
   Abort();
 }
 
-void CallMediaConnectCoordinator::SetDiagProbe(CallConnectEnvProbe probe) {
+void LivePairLeg::SetDiagProbe(CallConnectEnvProbe probe) {
   diag_probe_ = std::move(probe);
 }
 
-CallConnectEnv CallMediaConnectCoordinator::DiagEnv() const {
+CallConnectEnv LivePairLeg::DiagEnv() const {
   return diag_probe_ ? diag_probe_(request_.params.peer_key) : CallConnectEnv{};
 }
 
-int64_t CallMediaConnectCoordinator::DiagMs() const {
+int64_t LivePairLeg::DiagMs() const {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - diag_started_)
       .count();
 }
 
-void CallMediaConnectCoordinator::Start(CallMediaConnectRequest request, CallMediaConnectHooks hooks) {
+void LivePairLeg::Start(LivePairConnectRequest request, LivePairConnectHooks hooks) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   Abort();
   if (AppRuntime::IsShuttingDown() || shut_down_.load(std::memory_order_acquire)) {
@@ -141,7 +148,7 @@ void CallMediaConnectCoordinator::Start(CallMediaConnectRequest request, CallMed
   // V049 / B31: simultaneous open — both roles dial immediately. Carrier / home NAT only pass
   // flows the inside host started. Amp A026 elects one PeerLink; the transport claims one stream.
   reach_.AbandonDial(request_.params.peer_key);
-  // The reach the call's path policy asked for (CallDirectPath::ApplyReachPolicy).
+  // The reach the owner's path policy asked for (calls: CallDirectPath::ApplyReachPolicy).
   log().info << "Connect start call_id=" << request_.params.call_id << " peer=" << request_.params.peer_key
              << " role=" << Role() << " exclude_direct=" << (request_.reach.exclude_direct ? 1 : 0)
              << " allow_punch=" << (request_.reach.allow_punch ? 1 : 0)
@@ -159,7 +166,7 @@ void CallMediaConnectCoordinator::Start(CallMediaConnectRequest request, CallMed
   BeginAttempt(seq_.load(std::memory_order_acquire), 1);
 }
 
-void CallMediaConnectCoordinator::BeginAttempt(const uint64_t seq, const int attempt) {
+void LivePairLeg::BeginAttempt(const uint64_t seq, const int attempt) {
   if (!Current(seq)) {
     return;
   }
@@ -179,8 +186,7 @@ void CallMediaConnectCoordinator::BeginAttempt(const uint64_t seq, const int att
       });
 }
 
-void CallMediaConnectCoordinator::OnLinkReady(const uint64_t seq, const int attempt,
-                                              mesh::PeerReachCoordinator::ReachRoe reached) {
+void LivePairLeg::OnLinkReady(const uint64_t seq, const int attempt, mesh::PeerReachCoordinator::ReachRoe reached) {
   diag_attempts_ = std::max(diag_attempts_, attempt);
   const bool diag_room = CallDiagBudget::Shared().Allow(request_.params.call_id, CallDiagEvent::Reach);
   if (!reached) {
@@ -210,7 +216,7 @@ void CallMediaConnectCoordinator::OnLinkReady(const uint64_t seq, const int atte
   }
 }
 
-void CallMediaConnectCoordinator::OpenBundle(const uint64_t seq, const int attempt) {
+void LivePairLeg::OpenBundle(const uint64_t seq, const int attempt) {
   if (MediaReady()) {
     Finish(seq, {});
     return;
@@ -239,7 +245,7 @@ void CallMediaConnectCoordinator::OpenBundle(const uint64_t seq, const int attem
       attempt_timeout_ms_);
 }
 
-void CallMediaConnectCoordinator::ArmWatchdog(const uint64_t seq, const int attempt) {
+void LivePairLeg::ArmWatchdog(const uint64_t seq, const int attempt) {
   // CallMediaLeg TickDeadlines may not fire while OpenChannel / dial is stuck on a nested
   // MeshRuntime::Pump (dogfood 19f845 / 612b). B42: the watchdog fails only this attempt — it
   // goes through the normal failure path, so remaining attempts still run.
@@ -248,7 +254,7 @@ void CallMediaConnectCoordinator::ArmWatchdog(const uint64_t seq, const int atte
       outbox_.After(std::chrono::milliseconds(attempt_timeout_ms_ + 1000), connect_event::WatchdogDue{seq, attempt});
 }
 
-void CallMediaConnectCoordinator::OnWatchdog(const uint64_t seq, const int attempt) {
+void LivePairLeg::OnWatchdog(const uint64_t seq, const int attempt) {
   if (watchdog_timer_id_ == 0 || !Current(seq) || !InFlight() || attempt_current_ != attempt) {
     return;
   }
@@ -261,10 +267,10 @@ void CallMediaConnectCoordinator::OnWatchdog(const uint64_t seq, const int attem
                     CallMediaFailure::Of(CallMediaErr::Timeout, "amp call-media connect timed out (watchdog)"));
 }
 
-void CallMediaConnectCoordinator::OnAttemptFinished(const uint64_t seq, const int attempt, CallMediaRoe connected) {
+void LivePairLeg::OnAttemptFinished(const uint64_t seq, const int attempt, CallMediaRoe connected) {
   if (!Current(seq)) {
     // Superseded sequence: drop its bundle (Abort / restart already settled InFlight) — unless
-    // a newer sequence is connecting the same call and may adopt it.
+    // a newer sequence is connecting the same session and may adopt it.
     if (!InFlight() || transport_.ActiveParams().call_id != request_.params.call_id) {
       transport_.Detach(request_.params.call_id);
     }
@@ -295,7 +301,7 @@ void CallMediaConnectCoordinator::OnAttemptFinished(const uint64_t seq, const in
   retry_timer_id_ = outbox_.After(std::chrono::milliseconds(kRetryDelayMs), connect_event::RetryDue{seq, attempt});
 }
 
-CallMediaFailure CallMediaConnectCoordinator::WrapReachFailure(const mesh::PeerReachCoordinator::Failure& child) {
+CallMediaFailure LivePairLeg::WrapReachFailure(const mesh::PeerReachCoordinator::Failure& child) {
   using ReachErr = mesh::PeerReachCoordinator::Err;
   CallMediaErr code = CallMediaErr::Generic;
   switch (child.GetCode()) {
@@ -314,7 +320,7 @@ CallMediaFailure CallMediaConnectCoordinator::WrapReachFailure(const mesh::PeerR
     case ReachErr::Refused:
     case ReachErr::CircuitFailed:
     case ReachErr::NotConnected:
-    // The peer answered in another version: not reachable for the call; the diag line says why (version_mismatch).
+    // The peer answered in another version: not reachable for the session; the diag line says why (version_mismatch).
     case ReachErr::VersionMismatch:
       code = CallMediaErr::Unreachable;
       break;
@@ -332,7 +338,7 @@ CallMediaFailure CallMediaConnectCoordinator::WrapReachFailure(const mesh::PeerR
   return CallMediaFailure::Of(code, detail::AppendFrom("call-media: peer not reached", "reach", child.message));
 }
 
-void CallMediaConnectCoordinator::Finish(const uint64_t seq, CallMediaRoe result) {
+void LivePairLeg::Finish(const uint64_t seq, CallMediaRoe result) {
   if (!Current(seq) || !InFlight()) {
     return; // superseded, or already finished (duplicate completion)
   }
@@ -358,8 +364,44 @@ void CallMediaConnectCoordinator::Finish(const uint64_t seq, CallMediaRoe result
     }
     CallResultLine(request_.params.call_id, facts, result ? CallConnectEnv{} : DiagEnv()).Emit();
   }
-  // An event, not inline: the owner's handler may restart or stop the call.
+  // An event, not inline: the owner's handler may restart or stop the session.
   outbox_.Emit(connect_event::Finished{seq, std::move(result)});
+}
+
+void LivePairLeg::Receive(ReceiveGate& gate, LiveEngineHandle& engine,
+                          const OwnerOutbox<LivePairStreamUnbound>& unbound, const pp::adp::Clock& wait_clock,
+                          const std::string& session_id, const uint32_t fixed_stream, const uint8_t channel,
+                          const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
+  // The data plane stays on I/O, like the relay seat's frames: only atomics and the engine's thread-safe surface here.
+  // Owner state it needs (the bound stream) is published into the gate.
+  if (!gate.open.load(std::memory_order_acquire) || !engine.Runs() ||
+      (gate.relay_carries_media && gate.relay_carries_media->load(std::memory_order_acquire))) {
+    return;
+  }
+  // Outbound bundles know the dialed participant; inbound ones use the bound (or deferred) stream.
+  const uint32_t remote_stream = fixed_stream != 0 ? fixed_stream : gate.remote_stream.load(std::memory_order_acquire);
+  if (remote_stream == 0) {
+    const int64_t now = wait_clock.NowMs();
+    int64_t not_before = gate.rebind_not_before_ms.load(std::memory_order_acquire);
+    if (now >= not_before && gate.rebind_not_before_ms.compare_exchange_strong(not_before, now + 250)) {
+      unbound.Emit(LivePairStreamUnbound{session_id});
+    }
+    const uint32_t n = g_inbound_unbound_drops.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n == 1 || (n % 50) == 0) {
+      ReceiveLog().warning << "Inbound pair frame dropped: stream not bound yet session=" << session_id
+                           << " drops=" << n;
+    }
+    return;
+  }
+  MediaPacket pkt;
+  pkt.stream_id = remote_stream;
+  pkt.channel_id = channel;
+  pkt.seq = info.seq;
+  pkt.mark = info.mark;
+  pkt.instance = info.instance;
+  pkt.capture_ts = info.capture_ts;
+  pkt.payload = payload;
+  (void)engine.Deliver(pkt);
 }
 
 } // namespace pbr

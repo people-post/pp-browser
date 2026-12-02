@@ -80,7 +80,7 @@ public:
   const std::string& CallId() const { return call_id_; }
   /** The call's "the hop carries its media" flag: once set, 1:1 frames are dropped (before any traffic). */
   void SetHopCarriesMediaFlag(std::shared_ptr<const std::atomic<bool>> flag) {
-    receive_->hop_carries_media = std::move(flag);
+    receive_->relay_carries_media = std::move(flag);
   }
   ~CallDirectPath();
 
@@ -306,11 +306,7 @@ private:
   bool YieldsToHop(const std::string& call_id, const std::string& reason, bool soft_close, bool direct_ready);
   /** The call this path serves is closed (or gone) on this device: its media stops for good. */
   bool CallOverHere() const;
-  struct ReceiveGate;
-  /** Transport I/O: hand a 1:1 frame to the engine (thread-safe), gated by `gate`. */
-  static void ReceiveDirectMedia(ReceiveGate& gate, CallEngine& engine, const OwnerOutbox<DirectPathEvent>& outbox,
-                                 const pp::adp::Clock& wait_clock, const std::string& call_id, uint32_t fixed_stream,
-                                 uint8_t channel, const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload);
+  using ReceiveGate = LivePairLeg::ReceiveGate;
   void RebindInboundStream(const std::string& call_id);
   void ReleaseDirectTransportBody();
   /** NAT dogfood: dialable "direct" with TX-only → force circuit ensure + re-dial. */
@@ -491,16 +487,7 @@ private:
   /** The sender instance of audio_seq_'s numbering: drawn anew whenever it restarts (A029 H2 media frame nonce). */
   std::atomic<uint64_t> audio_instance_{0};
   /** What 1:1 receive reads on the transport's I/O thread; the owner publishes it. */
-  struct ReceiveGate {
-    /** Cleared when the bridge goes: frames still in flight on I/O drop. */
-    std::atomic<bool> open{true};
-    /** Inbound remote mixer stream; 0 = defer until the peer's account is known (BeginSession). */
-    std::atomic<uint32_t> remote_stream{0};
-    /** `wait_clock_` ms before which I/O does not ask for another rebind (one in flight / just failed). */
-    std::atomic<int64_t> rebind_not_before_ms{0};
-    /** The call's "the hop carries its media" flag (its hop path writes it); null: no hop. Set before traffic. */
-    std::shared_ptr<const std::atomic<bool>> hop_carries_media;
-  };
+  /** The pair leg's receive gate: what the 1:1 frames on the transport's I/O read of this path. */
   std::shared_ptr<ReceiveGate> receive_ = std::make_shared<ReceiveGate>();
 };
 

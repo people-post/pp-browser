@@ -39,7 +39,7 @@
 #include <map>
 #include <atomic>
 #include <optional>
-#include "feature/calls/tests/call_media_inbound_fake.h"
+#include "feature/live/testing/InboundHelloFake.h"
 #include "feature/calls/tests/call_direct_driver_fake.h"
 
 #include <gtest/gtest.h>

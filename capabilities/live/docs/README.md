@@ -118,6 +118,20 @@ callback run only then, on the owner. Which relay, when to attach, move or reatt
 products' signals) stay with its owner — today calls' group path. Its tests (`live_relay_seat_test`) run it on the
 simulator's relay.
 
+A session's pair leg is `LivePairLeg` (calls' `CallMediaConnectCoordinator`, aliased until S5): one Amp bundle to one
+participant. Its connect sequence — per attempt a link from `PeerReachCoordinator`, then the bundle opened on it, a
+watchdog per attempt, retries on a fresh link, the give-up — with the Diag channel's connect lines (`CallConnectDiag`,
+moved with it), and its receive side on the transport's I/O (`Receive`, reading only the atomics of its
+`ReceiveGate`: open, the bound stream, the next bind ask, whether the relay seat carries the media). The pieces of the
+pair leg are now: the bundle, its failover and its io-lane lock, `domain/call_media` (`CallMediaAmpTransport`,
+`CallMediaLegCoordinator`, unchanged); the glare and the session phases, `lib/live` (`CallMediaSessionLogic`); the
+connect sequence, the Diag lines and the receive side, `feature/live` (`LivePairLeg`, `CallConnectDiag`); an inbound
+hello's answer-once holder, `feature/live` (`CallMediaInboundReply`). Still calls': the doorway that parks inbound
+hellos until their key (`CallMediaDoorway`, LiveDevice's in S3's last item), the key wait (the 1:1 path's KeyWait phase
+on calls' key store: the products mint and send keys), and the path's decisions and resilience (standby, upgrade,
+re-anchor, TX-only escalation, rebind: S4's path manager). Its tests: `live_pair_leg_test` (the sequence, the Diag lines,
+the receive side with an I/O-against-owner race) and `call_connect_diag_test`.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

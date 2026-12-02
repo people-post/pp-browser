@@ -1,7 +1,7 @@
 #pragma once
 
 #include "domain/call_media/ICallMediaTransport.h"
-#include "feature/calls/CallMediaInboundReply.h"
+#include "feature/live/CallMediaInboundReply.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/Module.h"

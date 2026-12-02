@@ -1,5 +1,6 @@
 #pragma once
 
+#include "feature/live/LivePairEvents.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
@@ -7,7 +8,7 @@
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/live/CallMediaError.h"
-#include "feature/calls/CallMediaInboundReply.h"
+#include "feature/live/CallMediaInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
 
 #include <cstdint>
@@ -195,41 +196,6 @@ struct KeyPollTick {};
 } // namespace doorway_event
 
 using DoorwayEvent = std::variant<doorway_event::InboundHello, doorway_event::KeyAvailable, doorway_event::KeyPollTick>;
-
-namespace connect_event {
-
-/** Attempt `attempt` of sequence `seq` has its link (or failed to get one). */
-struct LinkReady {
-  uint64_t seq = 0;
-  int attempt = 0;
-  mesh::PeerReachCoordinator::ReachRoe reached;
-};
-/** Attempt `attempt`'s bundle open finished. */
-struct AttemptDone {
-  uint64_t seq = 0;
-  int attempt = 0;
-  CallMediaRoe connected;
-};
-/** Attempt `attempt` ran past its watchdog. */
-struct WatchdogDue {
-  uint64_t seq = 0;
-  int attempt = 0;
-};
-/** The pause before attempt `attempt + 1` ended. */
-struct RetryDue {
-  uint64_t seq = 0;
-  int attempt = 0;
-};
-/** Sequence `seq` ended: hand its result to the owner (never inside the step that ended it). */
-struct Finished {
-  uint64_t seq = 0;
-  CallMediaRoe result;
-};
-
-} // namespace connect_event
-
-using ConnectEvent = std::variant<connect_event::LinkReady, connect_event::AttemptDone, connect_event::WatchdogDue,
-                                  connect_event::RetryDue, connect_event::Finished>;
 
 namespace direct_event {
 

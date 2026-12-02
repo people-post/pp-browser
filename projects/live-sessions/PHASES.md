@@ -80,13 +80,16 @@ miss what matters); keep them at the level of events up and frames delivered, no
       in flight — #890's `CallHopRelaySend`, gone); the hop path takes the new port in `OnRelayDepsChanged`. Calls keep
       `using CallHopMediaChannel = LiveFrameChannel` until S5; `call_hop_media_channel_test` is live's
       `live_frame_channel_test` (headless, a fake engine port), the sealed-frame pin unchanged.
-- [ ] `LiveRelaySeat` (attach, reattach, subscriptions, publisher announce mechanism, loss watch from `CallHopPath`) and
+- [x] `LiveRelaySeat` (attach, reattach, subscriptions, publisher announce mechanism, loss watch from `CallHopPath`) and
       `LivePairLeg` (`CallMediaConnectCoordinator`, `CallConnectDiag`, the pair parts of `CallDirectPath`).
       `LiveRelaySeat` done: the seat request, the attach through `AttachToMediaRelayAsync` (its answer an event back
       to the seat, the completion a callback on the owner), the frame reader, the subscriptions, the transport-loss
       watch. A reattach is the same attach; its loop and backoff stay `CallHopPath`'s until S4's path manager, the
       announce (`call_sfu_attach` and its 2 s repeat) until the products' signals (`ILiveSignals`). `LivePairLeg`
-      next.
+      done: the connect sequence (`CallMediaConnectCoordinator`, aliased), `CallConnectDiag`, the receive side and its
+      gate from `CallDirectPath`, `CallMediaInboundReply`; the bundle and glare were live's already
+      (`domain/call_media`, `lib/live`). The doorway stays calls' until `LiveDevice`; the key wait (on calls' key
+      store) and the path's resilience (S4) stay `CallDirectPath`'s.
 - [ ] `LiveDevice`: the doorway (`CallMediaDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
       calls (LS006). Calls' paths call these; their decisions stay where they are.
 

@@ -1,4 +1,4 @@
-#include "feature/calls/CallConnectDiag.h"
+#include "feature/live/CallConnectDiag.h"
 
 #include "foundation/diagnostics/DiagnosticsSelfCheck.h"
 
