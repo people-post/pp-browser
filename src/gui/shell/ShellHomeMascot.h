@@ -19,24 +19,6 @@ class Event;
 namespace pbr {
 
 /**
- * The AI Home's logo (#home-logo in home.rml, the phone's minimal Home; Kenneth 2026-11-09): by default the static app
- * icon in the markup; with Me → AI assistant → Animated home logo on, the AI dot's figure drawn large, in the look
- * of the day (LookForDate). A tap plays the poke and then one random action (HomeMascotModel); between taps nothing
- * animates and nothing asks for a frame. It only animates: it never opens the drawer or the ask panel. DOM only; the
- * decisions are HomeMascotModel's and MascotLook.h's. UI thread.
- *
- * The Christmas look (`h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene instead: while the Home is the page on
- * screen (SetOnScreen) the logo holds a glow behind the mascot and falling snow round it, the composer's mount a snow
- * cap on the composer's edge (CapRml), and the mascot blinks and wiggles on endless keyframes (components.rcss, home-logo--xmas); the moment the Home
- * is not on screen those elements and the live class are taken out of the DOM (not hidden: data-if keeps hidden
- * elements' bindings and animations), so nothing animates. The keyboard does not take the scene away; only when the
- * phone's column squeezes the logo so far that the mascot would stand over the field is the mascot hidden and its glow
- * and snow left out, the snow cap staying on the composer. No action plays on it by itself. A tap plays the sleigh act
- * once (ActBackRml / ActFrontRml, components.rcss home-logo--act, 18.5 s); taps while it plays are ignored, and when
- * it ends, or the Home goes off screen, or the app was away, its elements and classes are removed and the still scene is
- * what is left.
- */
-/**
  * One picture of the Christmas snow cap (assets/icons/mascot): its size in pixels and the composer box drawn into it
  * (its left and right x and its top edge's y, in the same pixels). ShellHomeMascot scales it uniformly so that box lies
  * on the real composer. The numbers belong to the files: change them together.
@@ -48,6 +30,26 @@ struct SnowCapPicture {
   float box_left, box_right, box_top;
 };
 
+/**
+ * The AI Home's logo (#home-logo in home.rml, the phone's minimal Home; Kenneth 2026-11-09): by default the static app
+ * icon in the markup; with Me → AI assistant → Animated home logo on, the AI dot's figure drawn large, in the look
+ * of the day (LookForDate). A tap plays the poke and then one random action (HomeMascotModel); between taps nothing
+ * animates and nothing asks for a frame (the Christmas look excepted: its still scene runs endless keyframes). It
+ * only animates: it never opens the drawer or the ask panel. DOM only; the decisions are HomeMascotModel's and
+ * MascotLook.h's. UI thread.
+ *
+ * The Christmas look (`h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene instead: while the Home is the page on
+ * screen (SetOnScreen) the logo holds a glow behind the mascot and falling snow round it, the composer's mount a snow
+ * cap on the composer's edge (CapRml), and the scene runs on endless keyframes (components.rcss, home-logo--xmas: the
+ * mascot floats and blinks, its hat sways and its tail wags, the flakes fall); the moment the Home
+ * is not on screen those elements and the live class are taken out of the DOM (not hidden: data-if keeps hidden
+ * elements' bindings and animations), so nothing animates. The keyboard does not take the scene away; only when the
+ * phone's column squeezes the logo so far that the mascot would stand over the field is the mascot hidden and its glow
+ * and snow left out, the snow cap staying on the composer. Only the sleigh act needs a tap: it plays
+ * once (ActBackRml / ActFrontRml, components.rcss home-logo--act, 18.5 s); taps while it plays are ignored, and when
+ * it ends, or the Home goes off screen, or the app was away, its elements and classes are removed and the still scene is
+ * what is left.
+ */
 class ShellHomeMascot : public ui::EventListener {
 public:
   ShellHomeMascot() = default;

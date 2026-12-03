@@ -160,9 +160,17 @@ endif()
 # does (the key still wins); it enables that override by itself, for test installs without PP_BROWSER_DEV_TOOLS. Never
 # set for release, TestFlight or store builds. Only the app target sees it (src/app/CMakeLists.txt).
 set(PP_DEV_MASCOT_DATE "" CACHE STRING "Test builds only: the date (YYYY-MM-DD) the mascot's look is taken from")
-if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL ""
-   AND NOT PP_DEV_MASCOT_DATE MATCHES "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$")
-  message(FATAL_ERROR "PP_DEV_MASCOT_DATE must be YYYY-MM-DD (got '${PP_DEV_MASCOT_DATE}')")
+if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL "")
+  if(NOT PP_DEV_MASCOT_DATE MATCHES "^[0-9][0-9][0-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")
+    message(FATAL_ERROR "PP_DEV_MASCOT_DATE must be YYYY-MM-DD (got '${PP_DEV_MASCOT_DATE}')")
+  endif()
+  # Only a tester, developer or test build may bake the override in. (PP_TESTER_BUILD is passed with -D by the
+  # tester-build scripts; no CMake file defines it, so it is a plain variable here.)
+  if(NOT (PP_TESTER_BUILD OR PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL ""
+          OR PP_BROWSER_UI_DEMO OR PP_BROWSER_BUILD_TESTS))
+    message(FATAL_ERROR "PP_DEV_MASCOT_DATE is for tester / developer / test builds only; set PP_TESTER_BUILD, "
+                        "PP_BROWSER_DEV_TOOLS, PP_BROWSER_DEV_PIN or PP_BROWSER_BUILD_TESTS, or leave it empty")
+  endif()
 endif()
 
 include(UiDemo) # after PP_BROWSER_DEV_TOOLS and the PP_API_URL_* settings it checks

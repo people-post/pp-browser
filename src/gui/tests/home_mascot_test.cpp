@@ -840,7 +840,10 @@ TEST_F(ShellHomeMascotTest, AnActInterruptedByTheAppGoingAwayIsNotResumed) {
   mascot.Update(context);
   document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
   ASSERT_TRUE(mascot.ActPlaying());
-  mascot.SetNowForTest(4000);
+  mascot.SetNowForTest(3000); // a 2 s hitch on the main thread does not stop it
+  mascot.Update(context);
+  EXPECT_TRUE(mascot.ActPlaying());
+  mascot.SetNowForTest(7000);
   mascot.Update(context);
   EXPECT_FALSE(mascot.ActPlaying());
   EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
