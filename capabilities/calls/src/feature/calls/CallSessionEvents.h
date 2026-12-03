@@ -3,6 +3,7 @@
 #include "feature/live/LivePairEvents.h"
 #include "feature/live/LivePairPathManager.h"
 #include "feature/live/LivePathManager.h"
+#include "feature/live/LiveRelayLeg.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
@@ -152,16 +153,12 @@ struct RefuseGuest {
 struct Continue {
   uint64_t id = 0;
 };
-/** V067: the participant watch's next step (armed as `armed`; a stop or a re-arm since makes it stale). */
-struct LivenessTick {
-  uint64_t armed = 0;
-};
 
 } // namespace hop_path_event
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
 using HopPathEvent = std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
+                                  hop_path_event::Continue, LiveRelayLegEvent, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */

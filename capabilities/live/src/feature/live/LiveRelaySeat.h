@@ -87,6 +87,8 @@ public:
   bool IsWatching() const { return loss_observer_ != 0; }
   /** The loss is the current watch's (not one from before an unwatch or a rewire). */
   bool IsCurrent(const live_seat_event::TransportLost& lost) const { return lost.watch == watch_; }
+  /** The mesh has a relay client now (one to subscribe on). */
+  bool HasRelay() const { return Relay() != nullptr; }
 
 private:
   /** The relay client now (null: the mesh has none). */

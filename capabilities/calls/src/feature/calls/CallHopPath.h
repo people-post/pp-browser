@@ -9,6 +9,7 @@
 #include "feature/calls/CallEngine.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LivePathManager.h"
+#include "feature/live/LiveRelayLeg.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "lib/calls/SoftMigrateLogic.h"
@@ -216,7 +217,7 @@ public:
   /** Hop health when SFU attached (V032). */
   CallHopHealth HopHealth() const override;
   void OnParticipantGone(const std::string& call_id, const std::string& identity) override;
-  std::vector<std::string> QuietParticipants() const override { return liveness_.Quiet(); }
+  std::vector<std::string> QuietParticipants() const override { return leg_.Quiet(); }
 
   /** V039 Hop planner Apply. */
   void Apply(CallHopPlannerEvent ev, const std::string& call_id = {});
@@ -254,15 +255,12 @@ private:
   void FlushPendingHopPrefer(const std::string& call_id);
   /** Apply deferred CallSfuAttach after SoftMigrate finishes (calls owner). */
   void FlushPendingInboundSfuAttach();
-  void SubscribePublisherStream(uint32_t stream_id);
   void SetHopPlannerPhase(CallHopPlannerPhase next, CallHopPlannerEvent ev, const std::string& call_id);
   void ReportHopProgress(CallHopPlannerPhase phase, const std::string& call_id);
   CallHopPlannerApplyContext BuildHopPlannerContext(const std::string& call_id, size_t joined_count,
                                                     bool has_sfu_hint) const;
   /** The attach wait's deadline came (its manager's current arm): the planner's expiry, then the poll's word. */
   void OnAttachWaitTimerFire();
-  /** First subscribe: ask publisher for an IDR (V034). */
-  void MaybeRequestPublisherKeyframe(uint32_t stream_id);
   /** Learn publisher_stream_id from CallSfuAttach even when roster lacks that peer (dogfood). */
   void NoteRemotePublisherFromAttach(const CallSfuAttachDetail& attach);
   /** Fan-out our publisher stream so peers with incomplete Joined roster still subscribe. */
@@ -488,26 +486,28 @@ private:
   /** V050: a joined remote this device invited whose CallAccept has not arrived yet. */
   bool AwaitsOwnInviteeAccept(const std::string& call_id, const std::string& local_identity) const;
 
-  // --- V067: each participant's liveness (the windows: lib/calls CallParticipantLiveness; the clocks: lib/live) ---
-  /** From the first live attach until the call's media stops, the watch steps every kParticipantLivenessStepMs. */
-  void StartLivenessWatch();
-  void StopLivenessWatch();
-  void ScheduleLivenessTick();
-  void OnLivenessTick();
-  /** V067 8: the step's word on this device being cut off (the line, a rejoin, a leave); true: leaving. */
-  bool StepCutOffReports(const ParticipantLivenessStep& step, bool our_media_live);
-  /** Our side, and when each joined participant's stream last brought a fresh frame. */
-  ParticipantLivenessSample LivenessSample() const;
+  // --- V067: each participant's liveness (the windows: lib/calls CallParticipantLiveness; the clocks and their tick:
+  // live's relay leg, which reports what each step finds; the words and what the call does about it: here) ---
+  /** The leg's step came due: step it, re-judge the adaptation, act on what it found. */
+  void OnLivenessDue(const live_leg_event::LivenessDue& due);
+  void OnLiveEvent(const live_event::Left& left);
+  void OnLiveEvent(const live_event::Quiet& quiet);
+  void OnLiveEvent(const live_event::CutOff& cut_off);
+  void OnLiveEvent(const live_event::TakenAsGone& taken);
+  void OnLiveEvent(const live_event::GaveUp& gave_up);
   /** The call's live session's participant clocks (built on calls' windows, CallLivenessWindows). */
   ParticipantLivenessWatch& liveness_;
-  bool liveness_watching_ = false;
-  /** Bumped at each stop: a tick armed before it is stale. */
-  uint64_t liveness_armed_ = 0;
-  uint64_t liveness_timer_ = 0;
   /** RefreshAdaptation: a pause for path pressure ends only once the path has been steady (re-judged every tick). */
   CallAdaptationSteadier adaptation_steadier_;
   /** The last adaptation decision logged ("video=… reason=…"): logged again only when it changes. */
   std::string adaptation_logged_;
+  /**
+   * The call's relay leg (live-sessions S5, live's LiveRelayLeg): the streams the hop carries (announced and joined,
+   * the keyframe ask on a first subscribe, a leaver's stream dropped) and the participants' liveness tick (V067) — on
+   * this path's channel and seat, the session's engine handle and clocks, its signals; the roster read through its
+   * ports. This path says when, and what the call does about what it reports.
+   */
+  LiveRelayLeg leg_{call_id_, *channel_, relay_seat_, *engine_, liveness_, signals_, clock_};
 };
 
 } // namespace pbr

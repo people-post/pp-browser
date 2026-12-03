@@ -21,6 +21,7 @@ pp_browser_add_lib_library(pp_lib_live
     CallMobility.cpp
     CallPathMobility.cpp
     CallPathPolicy.cpp
+    LiveErrorCode.cpp
     LiveRole.cpp
     LiveSignal.cpp
     MediaKeyWrap.cpp
