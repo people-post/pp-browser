@@ -498,22 +498,22 @@ All five settled: the default (Hongwei, 2026-12-01). Each is recorded under the 
    behaviour (a viewer watches its seat, not each viewer). Turning on publisher liveness for viewers is a product
    change for later.
 
-### LS007's (open, proposed 2026-12-03)
+### LS007's (settled by Hongwei, 2026-12-03)
 
-6. **Objects or snapshots for the UI?** Default: snapshots. The UI reads `LiveSessionView` inside its product's
+6. **Objects or snapshots for the UI?** Settled: the default (Hongwei, 2026-12-03). Snapshots. The UI reads `LiveSessionView` inside its product's
    snapshot and sends commands by participant id, because a participant lives on the owner thread (THREADING §
    Owner threads rule 2). Alternative: the UI holds participant objects that post to the owner. That gives a nicer
    call site, but every getter would then be a cross-thread read.
-7. **Per-participant volume and "mute for me" in scope?** Default: not now. The view leaves room for them. The
+7. **Per-participant volume and "mute for me" in scope?** Settled: the default (Hongwei, 2026-12-03). Not now. The view leaves room for them. The
    engine has no gain per stream (it mixes every track, then applies one gain), so either one is a new engine knob and
    a product change. Alternative: add `SetVolume` and `SetMutedForMe` to `LiveParticipant` with S5c.
-8. **Whose is a participant's sender state (muted, camera, on hold, paused)?** Default: the product's wire (calls'
+8. **Whose is a participant's sender state (muted, camera, on hold, paused)?** Settled: the default (Hongwei, 2026-12-03). The product's wire (calls'
    `CallRoster`, V060), which calls hands to the participant (`SetSenderState`). Live carries it and does not derive it.
    Alternative: live infers "camera on" from video arriving. This would be one fewer wire field later, but it is wrong
    while a camera is paused.
-9. **Where does a pair's link sit?** Default: in the participant (it is that peer's link), driven by the session's
+9. **Where does a pair's link sit?** Settled: the alternative (Hongwei, 2026-12-03, with the vocabulary in LS003: the session's `LivePairPath` owns the link, as the Path card says; the participant holds that peer's state only). Was the default: in the participant (it is that peer's link), driven by the session's
    pair path manager. Alternative: the session holds the pair leg and the participant only points at it. This keeps
    every leg in one place, but in 1:1 the participant would then hold nothing about its link.
-10. **The broadcast viewer's publisher liveness.** Default: unchanged in S6. B010's stop counts from a relay loss, so a
+10. **The broadcast viewer's publisher liveness.** Settled: the default (Hongwei, 2026-12-03). Unchanged in S6. B010's stop counts from a relay loss, so a
    silent publisher on a healthy relay is not noticed; LS001 settled that no liveness is added. With a participant it
    would be one window on its last-heard time, but that is a product change for later (B010).

@@ -1,7 +1,7 @@
 # Live sessions — decisions
 
-Prefix **LS**. LS001–LS006 proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01 (LS007, proposed
-2026-12-03, awaits him), with DESIGN's five open
+Prefix **LS**. LS001–LS006 proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01 (LS007 accepted
+2026-12-03), with DESIGN's five open
 questions on their defaults (each under the decision it belongs to, "Settled with it"). The Status lines of the
 decisions they supersede or amend changed in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
 Context for all of them: Hongwei's direction of 2026-11-30 — think beyond earlier decisions that were shaped by caution
@@ -94,6 +94,27 @@ read "call" everywhere; L002's test (no *call*, *roster*, *program*, *ticket* in
 `call_id` field (L006), the seal contexts, the Amp protocol id, the `call.*` text keys. Products pass wire strings
 in (e.g. the frame context), so live never spells them. The renames come last (S5), mechanically, in one PR.
 
+**The vocabulary (Hongwei, 2026-12-03),** applied by S5b's rename PR:
+1. **Pair** is the 1:1 link, whatever transport carries it; **Relay** is a seat on a media relay. *Direct* stays only
+   as a transport kind (a direct link, as against a punched or a circuit-relayed one). *Hop* and *SFU* leave live's
+   names (they stay calls' wire words): `CallDirectPlannerLogic` → `LivePairPlanner`, `CallHopPlannerLogic` →
+   `LiveRelayPlanner`, `SfuKeyRing` → `LiveKeyRing`.
+2. **Seat** is the relay's only. The device's "which session holds the microphone and camera" (`CallMediaSeat`)
+   becomes `LiveMediaClaim`.
+3. **Path** is a session's one way to its peers, of two kinds: `LivePairPath` and `LiveRelayPath`, each owning its
+   link or seat, its streams and its recovery (the two path managers fold in); `LiveRelaySeat` stays the relay
+   path's seat. *Leg* leaves live's names.
+4. **Folders:** `common/media/` → `common/live/` (media is another capability's name); `domain/call_media/` →
+   `domain/transport/` (the Amp transport, the frame crypto, the protocol, the control codec).
+5. **Decisions stay the product's:** the neutral `LivePathPolicy` struct stays in live; `DecideCallPathPolicy`
+   (K013/K015) moves to calls beside `CallLivePolicy`.
+6. **People:** `LiveParticipant` (the class), `LiveParticipantId` (its id), `LiveParticipantView` (the UI's snapshot).
+Everything else by one rule: `CallMedia*` / `Call*` in live → `Live*`, dropping *Media* where live implies it
+(`CallMediaFrameCrypto` → `LiveFrameCrypto`, `CallMediaDoorway` → `LiveDoorway`, `CallMediaHealth` → `LiveHealth`,
+`CallConnectDiag` → `LiveConnectDiag`, `CallTxOnlyEscalateLogic` → `LiveTxOnlyEscalation`); calls' aliases into live go;
+calls' own types keep *Call* (`CallLivePolicy`, `CallHopPath`, `CallDirectPath`). Unchanged: wire strings (`call_*`,
+`call-media|`, `/pp/realtime/1.0.0`), the `call.*` text keys, metric names and stored values (the byte pins hold them).
+
 **Rationale:** Names say what a thing is (V057 5); the wire is a contract and is pinned separately.
 
 **Alternatives:** Keep `Call*` until a second app arrives (the rename then crosses a repo boundary: a release and a
@@ -177,7 +198,7 @@ arbitrates it as today; the engine itself does not block it.
 ## LS007 — Session and participants: the only things a product and its UI see
 
 **Date:** 2026-12-03  
-**Status:** Proposed (awaiting Hongwei). Builds on [LS001](#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)
+**Status:** Accepted (Hongwei, 2026-12-03; its open questions settled in [DESIGN § Open questions](DESIGN.md#open-questions-hongwei-with-the-default-taken-if-none)). Builds on [LS001](#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)
 (a `LiveSession` per session, by composition) and [LS002](#ls002--the-single-writer-moves-with-the-state) (one writer;
 data threads read published views). Keeps [V050](../p2p-av-calls/DECISIONS.md#v050--group-call-topology-11-first-planned-hop-monotonic),
 [V055](../p2p-av-calls/DECISIONS.md#v055--call-model-first-one-owner-per-fact-calls-down--events-up-one-media-call-per-device)–[V057](../p2p-av-calls/DECISIONS.md#v057--the-calls-media-is-the-paths-only-way-to-the-engine-parts-report-events),
@@ -235,7 +256,7 @@ is moved twice: S3–S5 built the hidden parts, and this step is about who holds
 - **A participant per leg instead of per person.** In a Hop there is one leg for everyone, so this is the same
   thing as the session.
 
-**Open:** five questions with defaults in [DESIGN § Open questions](DESIGN.md#ls007s-open-proposed-2026-12-03)
+**Settled** (Hongwei, 2026-12-03): five questions in [DESIGN § Open questions](DESIGN.md#ls007s-settled-by-hongwei-2026-12-03)
 (6–10): objects or snapshots for the UI, per-participant volume, whose sender state it is, where a pair's link sits,
 and the broadcast viewer's publisher liveness. Steps: [PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)
 (S5b, S5c) and [S6](PHASES.md#s6--broadcast-adopts-the-engine-after-the-lab-confirms).

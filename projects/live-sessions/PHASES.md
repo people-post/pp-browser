@@ -159,6 +159,8 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
 - [ ] LS003's renames in one mechanical PR (types, files, the `common/media/` and `domain/call_media/` paths); a
       `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless. (S5b, after S5a.) With them: the
       `LiveParticipant` id alias becomes `LiveParticipantId` (35 uses in 14 files) so LS007's class can take the name;
+      the vocabulary of [LS003](DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged) (Pair / Relay, `LiveMediaClaim`,
+      `LivePairPath` / `LiveRelayPath`, `common/live/`, `domain/transport/`, `DecideCallPathPolicy` to calls);
       the calls' aliases (`CallEngine`, `CallHopMediaChannel`, `CallMediaConnectCoordinator`) go; the session owns its
       legs' give-ups as events through its outbox; `CallMediaHealth`'s label keys go to the app.
 - [ ] S5c — session and participants ([LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
@@ -180,6 +182,8 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
          and the active speaker read people and stream ids from it, so the UI no longer hashes.
       5. **The 1:1 assumptions go.** `CallReachSignals` and `CallPathMobility` are addressed by participant.
 - [x] CALLS.md, THREADING.md and live's docs README updated to the new homes (S5a).
+- [ ] Later (after S5c): the engine's per-stream decode becomes the Receiver card's own (today `MediaEngine` holds it, so the
+      Receiver cannot own its state end to end — COMPONENTS.md rule 1); an audio/video engine change, its own design step.
 
 **Pinned:** S2's traces and byte pins; the compose tests; for S5c also its step 1's per-participant pins. **Risk:**
 low per change, wide in files; renames alone in their PR; in S5c the screen reading people from a new source. **Size:** M (≈1500 lines changed, plus the rename).
