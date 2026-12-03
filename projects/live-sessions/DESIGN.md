@@ -213,7 +213,9 @@ I/O thread, where a call into the product's object would hold owner state on a d
 request and its rates as S3 left it. `LiveLoss` has one kind so far, a relay seat's transport (the guest reattach);
 the pair's losses join it with the pair side (S4c), and broadcast's B010 brings the steps' start-over after a stable
 window and the viewer's give-up (S6). A pair's own move onto a direct link (K013: never for a Mobile pair) stays
-the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer.
+the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer. Calls answer the port with
+`CallLivePolicy` (today's decisions, each pinned); a live session takes its product's policy when it is made
+(`LiveSession(id, engine, policy)`, the participants' windows from `Liveness`) and lends it to its legs.
 
 Commands down are plain methods on the owner: `Start(spec)`, `ConnectPair(participant, offerer)`,
 `TakeSeat(relay, auth)`, `MoveSeat(relay)`, `InstallKey(epoch, key, hold_for)`, `AddParticipant` /
@@ -306,7 +308,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 | Blocker | Where | Step |
 |---|---|---|
 | The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` — done: `IMediaSessionEngine` and `MediaPacket` in `common/media_engine`, `MediaEngineAdapter` in media's lib, built beside the engine (`CallStack`; `ProductStack` with `LiveDevice`) |
-| The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::QuoteGate` |
+| The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::QuoteGate` — done: calls' `CallLivePolicy` holds the pricing call; the hop path asks the port |
 | User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) |
 | Contacts and caps in relay ranking (`IContactBook`, `MeshNodeReputation`, V030 caps learned from call control) | `CallHopRanking` | stays calls, behind `ILivePolicy::RelayCandidates` |
 | Call vocabulary in live's names (`Call*` files, `common/media/`, `domain/call_media/`) | live | S5 renames (LS003); wire names unchanged |

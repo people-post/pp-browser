@@ -4,7 +4,7 @@
 // times, so a copy defined elsewhere that the code read instead would show. Broadcast's loss budget is pinned in
 // broadcast's own tests (BroadcasterWorkflowTest / BroadcastViewerWorkflowTest, TheLossBudgetIsPinned): calls does not
 // see broadcast.
-#include "feature/calls/CallHopPath.h"
+#include "feature/calls/CallLivePolicy.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/calls/CallScreen.h"
@@ -47,10 +47,12 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   EXPECT_EQ(SfuKeyRing::kSealHoldMaxMs, 3'000);
   EXPECT_EQ(SfuKeyRing::kPreviousEpochGraceMs, 3'000);
 
-  // Guest reattach (CallHopPath): 3 quick attempts, 400 ms × n apart (a literal in StartGuestReattachAttempt), then
-  // every 3 s while the call is on the hop.
-  EXPECT_EQ(CallHopPath::kMaxGuestSfuReattachAttempts, 3);
-  EXPECT_EQ(CallHopPath::kGuestSfuSlowRetry.count(), 3'000);
+  // Guest reattach (calls' answer to ILivePolicy::Recovery, read by CallHopPath since live-sessions S4): 3 quick
+  // attempts, 400 ms × n apart, then the slow retry 3 s after the last backoff while the call is on the hop (the
+  // schedule itself: HopOnTheSimulatorTest.AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenKeepsASlowPace).
+  EXPECT_EQ(CallLivePolicy::kGuestReattachQuickAttempts, 3);
+  EXPECT_EQ(CallLivePolicy::kGuestReattachBackoffStep.count(), 400);
+  EXPECT_EQ(CallLivePolicy::kGuestReattachSlowRetry.count(), 3'000);
 
   // K008: the active path heartbeats every 500 ms, a standby every 10 s (hot); the active path silent 1.5 s fails over
   // (≈ 3 missed heartbeats); a call with no path waits 30 s for one.

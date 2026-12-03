@@ -31,6 +31,7 @@
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallHopPath.h"
+#include "feature/calls/CallLivePolicy.h"
 #include "feature/calls/CallSessionWorkflow.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "feature/calls/SharedPorts.h"
@@ -279,6 +280,11 @@ private:
   uint64_t doorway_generation_ = 0;
   /** The device's hop side (V056): relay deps, hop ranking and planning; the hop path reads it. */
   CallHopService hop_service_;
+  /**
+   * Calls' answers to live's policy port (live-sessions S4): lent to every call's live session and 1:1 path; reads the
+   * hop ranking above. Before the calls' media, which hold it.
+   */
+  CallLivePolicy live_policy_;
   /** Before workflow_: the workflow drives it. */
   LiveCalls live_calls_;
   /** Each live call's `CallMedia` (after live_calls_, which it reads). */

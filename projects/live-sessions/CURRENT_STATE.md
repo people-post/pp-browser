@@ -1,7 +1,8 @@
 # Live sessions — current state
 
-**Updated:** 2026-12-02  
-**Phase:** S3 done on `refactor/live-s3` (one PR, verified locally); next S4 — the path manager behind `ILivePolicy`.
+**Updated:** 2026-12-03  
+**Phase:** S4 in progress on `refactor/live-s4` (one PR at the end of S4): S4a — the port and calls' policy — done;
+next S4b, the path manager's hop side. S3 merged (#923).
 S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
@@ -59,9 +60,17 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    - `refactor(live): LivePairLeg — a session's pair leg; calls' 1:1 path connects and receives through it (S3)`;
    - `refactor(live): LiveDevice — this device's side of every session, built by ProductStack and lent to calls (S3)`.
    Calls keep `CallEngine`, `CallHopMediaChannel` and `CallMediaConnectCoordinator` as aliases until S5's rename.
-6. **Next: S4** ([PHASES § S4](PHASES.md#s4--the-path-manager-behind-ilivepolicy)) — `LivePathManager` behind
-   `ILivePolicy`: what stays in calls' paths for it now — the guest reattach loop and its backoff and the quote's
-   payment gate (`CallHopPath`), standby, upgrade, re-anchor, TX-only escalation and rebind (`CallDirectPath`).
+6. **S4, the path manager behind `ILivePolicy`** ([PHASES § S4](PHASES.md#s4--the-path-manager-behind-ilivepolicy)),
+   on `refactor/live-s4`, one commit per step; every refactor keeps S2's 25 traces and the byte pins equal:
+   - `test(calls): pin the guest reattach's schedule` — it was a literal (400 ms × n) pinned nowhere; on the
+     simulator it runs at once, 400 / 800 / 1200 ms after the quick failures, then every 4.2 s (the last backoff and
+     the 3 s slow retry: not every 3 s, as the constant alone reads);
+   - `refactor(live): ILivePolicy — what a live session may do, asked of the product (S4)` (the port and
+     `FakeLivePolicy`; it differs from the sketch: `QuoteGate`, no `Rates` yet, one loss kind);
+   - `refactor(calls): calls answer ILivePolicy with today's decisions (S4)` (`CallLivePolicy`; `LiveSession` takes
+     the policy; calls' hop path, 1:1 path and media read through it).
+   Next: S4b (the attach wait, the migrate flight, relay move and the reattach loop from `CallHopPath` into live's
+   `LivePathManager`), then S4c (standby, upgrade, re-anchor, TX-only escalation, rebind from `CallDirectPath`).
    Open from S3 for later steps: the announce (`call_sfu_attach` and its 2 s repeat) waits for the products' signals
    port; one shared media engine (calls' stack still builds it) for S6.
 

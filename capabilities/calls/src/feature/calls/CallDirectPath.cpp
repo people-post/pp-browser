@@ -1787,7 +1787,6 @@ void CallDirectPath::AttachReach(const CallDirectPathDeps& deps) {
   SetSeedWarm(deps.seed_warm);
   SetSeedReserve(deps.seed_reserve);
   SetSeedParkAwait(deps.seed_park_await);
-  SetPathPolicyProvider(deps.path_policy);
   SetAdvertisedRelaysProvider(deps.advertised_relays);
 }
 

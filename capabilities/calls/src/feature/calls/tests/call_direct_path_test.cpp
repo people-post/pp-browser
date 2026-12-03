@@ -27,6 +27,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/InboundHelloFake.h"
 #include "common/MeshAlias.h"
 
@@ -524,6 +525,7 @@ protected:
         call_id, *host_, *sessions_, *keys_, std::make_shared<CallEngine>(call_id, *media_port_), *transport_,
         mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()}, *path_clock_,
         *wait_clock_);
+    bridge_->SetLivePolicy(&live_policy_);
     bridge_->SetDirectArmingPorts(TestDirectArmingPorts(&host_->live));
     bridge_->SetOutbox(bridge_events_.Get());
     bridge_->SetReports(bridge_reports_.Get());
@@ -585,6 +587,8 @@ protected:
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeCircuitHopReach> circuit_;
   std::unique_ptr<FakeCallMediaTransport> transport_;
+  /** The product's policy the path asks (live-sessions S4): its pair path policy is what a test sets. */
+  live_testing::FakeLivePolicy live_policy_;
   std::unique_ptr<CallDirectPath> bridge_;
   std::unique_ptr<CallMediaDoorway> doorway_;
   CallsLoopbackOutbox<DoorwayEvent> doorway_events_{[this](DoorwayEvent& event) {
@@ -1378,8 +1382,9 @@ TEST_F(CallDirectPathTest, AnAnchorPairsReanchorRacesTheCircuit) {
   host_->account_to_peer["account:peer"] = "12D3KooWReanchorRace";
   transport_->link_kind = CallMediaLinkKind::Relayed;
   bridge_->SetReanchorRetryMsForTest(20);
-  bridge_->SetPathPolicyProvider(
-      [](const std::string&) { return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Mobile); });
+  live_policy_.path_policy = [](const std::string&) {
+    return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Mobile);
+  };
   ASSERT_NO_FATAL_FAILURE(ConnectOfferer(call_id));
 
   circuit_->ClearReachLog();
@@ -1406,7 +1411,7 @@ TEST_F(CallDirectPathTest, ARelayOnlyCallReanchorsOnlyOverARelay) {
   host_->account_to_peer["account:peer"] = "12D3KooWReanchorRelayOnly";
   transport_->link_kind = CallMediaLinkKind::Relayed;
   bridge_->SetReanchorRetryMsForTest(20);
-  bridge_->SetPathPolicyProvider([](const std::string&) { return RelayOnlyPolicy(CallPathPolicy{}); });
+  live_policy_.path_policy = [](const std::string&) { return RelayOnlyPolicy(CallPathPolicy{}); };
   ASSERT_NO_FATAL_FAILURE(ConnectOfferer(call_id));
 
   circuit_->ClearReachLog();
@@ -1546,8 +1551,9 @@ TEST_F(CallDirectPathTest, MobilePairStaysOnTheRelayUntilThePolicyAllowsAnUpgrad
   transport_->link_kind = CallMediaLinkKind::Relayed;
   bridge_->SetDirectUpgradeDelayMsForTest(20);
   std::atomic<MobilityClass> remote{MobilityClass::Mobile};
-  bridge_->SetPathPolicyProvider(
-      [&](const std::string&) { return DecideCallPathPolicy(MobilityClass::Stationary, remote.load()); });
+  live_policy_.path_policy = [&](const std::string&) {
+    return DecideCallPathPolicy(MobilityClass::Stationary, remote.load());
+  };
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
   OnCallsOwner([&] { return bridge_->ScheduleStartMediaAsOfferer(call_id, "account:peer"); });
@@ -1581,8 +1587,9 @@ TEST_F(CallDirectPathTest, AnAnchorPairsOffererRacesTheCircuitBesideItsDial) {
   dial_->endpoints["12D3KooWAnchorRace"] = "/ip4/203.0.113.7/udp/4001/adp/2/p2p/12D3KooWAnchorRace"; // public
   dial_->hang_dial = true;
   transport_->link_kind = CallMediaLinkKind::Relayed;
-  bridge_->SetPathPolicyProvider(
-      [](const std::string&) { return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary); });
+  live_policy_.path_policy = [](const std::string&) {
+    return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+  };
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
   OnCallsOwner([&] { return bridge_->ScheduleStartMediaAsOfferer(call_id, "account:peer"); });
@@ -1604,8 +1611,9 @@ TEST_F(CallDirectPathTest, AStationaryPairsOffererDialsBeforeTheCircuit) {
   host_->account_to_peer["account:peer"] = "12D3KooWStationaryDial";
   dial_->endpoints["12D3KooWStationaryDial"] = "/ip4/203.0.113.8/udp/4001/adp/2/p2p/12D3KooWStationaryDial";
   dial_->hang_dial = true;
-  bridge_->SetPathPolicyProvider(
-      [](const std::string&) { return DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Stationary); });
+  live_policy_.path_policy = [](const std::string&) {
+    return DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Stationary);
+  };
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
   OnCallsOwner([&] { return bridge_->ScheduleStartMediaAsOfferer(call_id, "account:peer"); });
@@ -1627,9 +1635,9 @@ TEST_F(CallDirectPathTest, ARelayOnlyPairsOffererNeverDials) {
   host_->account_to_peer["account:peer"] = "12D3KooWRelayOnlyStart";
   dial_->endpoints["12D3KooWRelayOnlyStart"] = "/ip4/203.0.113.9/udp/4001/adp/2/p2p/12D3KooWRelayOnlyStart";
   transport_->link_kind = CallMediaLinkKind::Relayed;
-  bridge_->SetPathPolicyProvider([](const std::string&) {
+  live_policy_.path_policy = [](const std::string&) {
     return RelayOnlyPolicy(DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary));
-  });
+  };
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
   OnCallsOwner([&] { return bridge_->ScheduleStartMediaAsOfferer(call_id, "account:peer"); });
@@ -1652,8 +1660,9 @@ TEST_F(CallDirectPathTest, MobilePairAnswererDoesNotPunch) {
   dial_->endpoints.clear();
   dial_->connected.clear();
   dial_->force_dialable.clear();
-  bridge_->SetPathPolicyProvider(
-      [](const std::string&) { return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary); });
+  live_policy_.path_policy = [](const std::string&) {
+    return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+  };
   Answered(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
   OnCallsOwner([&] { return bridge_->ScheduleStartMediaAsAnswerer(call_id, "account:peer"); });

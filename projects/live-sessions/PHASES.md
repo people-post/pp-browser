@@ -106,9 +106,17 @@ splits along the wrong line (V047's mistake): only what DESIGN's table moves, mo
 
 ## S4 — The path manager behind `ILivePolicy`
 
-- [ ] `LivePathManager`: standby, upgrade, re-anchor, TX-only escalation, attach wait, the migrate flight, relay
-      move, the reattach loop, give-up — from `CallDirectPath` and `CallHopPath`, each choice asked of `ILivePolicy`.
-- [ ] The quote gate (`InitiationPricing`) and relay candidates (`CallHopRanking`) behind `ILivePolicy`; calls fills it.
+- [x] S4a — the port and calls' policy: `ILivePolicy` (`feature/live/ILivePolicy.h`: `PathPolicy`, `MayMigrate`,
+      `RelayCandidates`, `QuoteGate`, `Recovery`, `Liveness`; DESIGN § Ports as built) with `FakeLivePolicy` in
+      `pp_live_testing`, and calls' answers, `CallLivePolicy` (one per device, in `CallDevice`): the quote gate
+      (`InitiationPricing`), relay candidates (`CallHopRanking`), the pair policy (the stack's `DecideCallPathPolicy` /
+      T1), V050's moves, the guest reattach's pace (its constants named there) and V067's windows. A `LiveSession` takes
+      the policy; calls' paths read these through it, the mechanics unmoved. The reattach's schedule was pinned first
+      (it was a literal).
+- [ ] S4b — `LivePathManager`, hop side: attach wait, the migrate flight, relay move, the reattach loop, give-up — from
+      `CallHopPath`, each choice asked of `ILivePolicy`.
+- [ ] S4c — `LivePathManager`, pair side: standby, upgrade, re-anchor, TX-only escalation, rebind — from
+      `CallDirectPath`.
 
 **Pinned:** S2's traces equal; the pure planners' tests unchanged. **Risk:** a choice that was implicit in a path (a
 backoff, an "only for N ≥ 3") becomes a policy default that differs; every such constant is pinned in S2.

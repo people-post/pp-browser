@@ -200,7 +200,8 @@ TEST_F(HopOnTheSimulatorTest, AMeshStopAndStartUnderALiveCallReattachesThroughTh
     hops_->SetMediaRelayDeps(std::move(deps));
     topo_->OnRelayDepsChanged();
   });
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return c_client_->IsAttached(); }, CallHopPath::kGuestSfuSlowRetry.count()))
+  ASSERT_TRUE(
+      sim_.AdvanceUntil([&] { return c_client_->IsAttached(); }, CallLivePolicy::kGuestReattachSlowRetry.count()))
       << sim_.Trace().TextWithout({"frame-in", "got"});
   EXPECT_EQ(c_client_->AttachCalls(), 1);
   EXPECT_EQ(c_client_->ReaderStarts(), 1);

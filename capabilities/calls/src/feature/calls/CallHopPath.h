@@ -7,6 +7,7 @@
 #include "lib/calls/ICallSessionReader.h"
 #include "feature/calls/ICallSessionNotes.h"
 #include "feature/calls/CallEngine.h"
+#include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "lib/calls/SoftMigrateLogic.h"
@@ -220,10 +221,6 @@ public:
   CallHopPlannerPhase HopPlannerPhase() const;
   /** The engine runs `call_id` on the hop (attached, SFU mode). */
   bool IsLiveOnHopFor(const std::string& call_id) const;
-  static constexpr int kMaxGuestSfuReattachAttempts = 3;
-  /** Past the quick attempts a guest keeps trying at this pace while the call is on the hop: a phone
-   *  out of coverage comes back without its network moving. */
-  static constexpr std::chrono::milliseconds kGuestSfuSlowRetry{3000};
 
   /**
    * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
@@ -377,6 +374,11 @@ private:
    * reattach or a move to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
    */
   const std::shared_ptr<SfuKeyRing> keys_;
+  /**
+   * Calls' policy, as the call's live session was lent it (live-sessions S4, ILivePolicy): the relays a pick ranks, the
+   * quote's payment gate, the guest reattach's pace.
+   */
+  const ILivePolicy& policy_;
   /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
   std::shared_ptr<CallHopMediaChannel> channel_;
 
@@ -454,7 +456,6 @@ private:
   /** Call policy for a relay attach: session id / auth = call id; quote sized by roster + video. */
   mesh::MediaRelayAttachRequest MakeRelayAttachRequest(const std::string& call_id,
                                                        const CallSfuAttachDetail& attach) const;
-  static std::function<Roe<void>(const mesh::MediaRelayQuote&)> RelayQuotePricingGate();
 
   /** The move-to-hop / attach flows' follow-ups (their events; steps share `steps_`). */
   OwnerOutbox<HopMigrateEvent> migrate_outbox_;

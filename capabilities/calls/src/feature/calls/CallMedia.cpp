@@ -1,6 +1,6 @@
 #include "feature/calls/CallMedia.h"
 
-#include "lib/calls/CallParticipantLiveness.h"
+#include "feature/calls/CallLivePolicy.h"
 
 #include "common/Logger.h"
 
@@ -45,7 +45,7 @@ LiveLegKind LegOf(const CallMediaPath path) {
 CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
     : call_id_(std::move(call_id)),
       resources_(resources),
-      session_(call_id_, *resources.engine, CallLivenessWindows()) {}
+      session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {}
 
 CallMedia::~CallMedia() = default;
 
@@ -157,8 +157,9 @@ CallMediaPath CallMedia::DecideOnRemoteAccept(const size_t n_joined, const std::
                                               const CallMediaPath current) {
   CallHopDriver* hop = Hop();
   CallMediaPath path = CallMediaPath::Direct;
-  if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) || current == CallMediaPath::Hop) {
-    path = CallMediaPath::Hop; // a group call never goes back to 1:1
+  if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) ||
+      (current == CallMediaPath::Hop && !session_.Policy().MayMigrate(call_id_, LiveMigration::HopToPair))) {
+    path = CallMediaPath::Hop; // a group call never goes back to 1:1 (V050)
   }
   CallMediaLog().info << "remote accept call_id=" << call_id_ << " n=" << n_joined << " joiner=" << joiner_identity
                       << " mode=" << CallMediaPathName(path);

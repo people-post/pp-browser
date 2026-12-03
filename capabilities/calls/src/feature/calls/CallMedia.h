@@ -4,6 +4,7 @@
 #include "feature/calls/CallDirectDriver.h"
 #include "feature/calls/CallHopDriver.h"
 #include "feature/calls/CallEngine.h"
+#include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/live/CallMediaSeat.h"
@@ -44,6 +45,11 @@ struct CallMediaResources {
   CallHopPathFactory make_hop;
   /** Names each path built (shared by the calls' media). */
   uint64_t next_path_serial = 0;
+  /**
+   * Calls' answers to live's policy port (live-sessions S4), lent to each call's live session; null: calls' answers
+   * with no device behind them (`CallLivePolicy::Unbound`, a harness). Outlives every call's media.
+   */
+  const ILivePolicy* policy = nullptr;
 };
 
 /**

@@ -36,7 +36,6 @@
 #include "common/MeshAlias.h"
 #include "lib/live/SfuKeyRing.h"
 #include "lib/live/CallMediaSeat.h"
-#include "lib/pricing/InitiationPricing.h"
 #include "lib/calls/SoftMigrateLogic.h"
 #include <functional>
 
@@ -46,6 +45,7 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
                          const IContactBook& contacts, LiveSession& session, CallHopService& hops,
                          const pp::adp::Clock& clock)
     : keys_(session.Keys()),
+      policy_(session.Policy()),
       call_id_(std::move(call_id)),
       sessions_(sessions),
       notes_(notes),
@@ -1418,7 +1418,7 @@ void CallHopPath::FlushPendingInboundSfuAttach() {
 
 std::vector<std::string> CallHopPath::DialableHopPeerIds() const {
   std::vector<std::string> out;
-  for (const mesh::MeshHopCandidate& hop : ranking_.Ranked()) {
+  for (const LiveRelayCandidate& hop : policy_.RelayCandidates(call_id_)) {
     if (hop.peer_id.empty()) {
       continue;
     }
@@ -1996,8 +1996,8 @@ std::vector<mesh::MeshHopCandidate> CallHopPath::RankHopsForSoftMigrate(HopPick&
   if (prefer_local_flag && local_ma.empty()) {
     log().warning << "PreferLocal skipped: no advertise multiaddr for local hop";
   }
-  auto ranked =
-      SelectCallMediaHop(ranking_.Ranked(), hop_scope, pick.local_peer_id, prefer_local_flag, local_ma, lan_ok);
+  auto ranked = SelectCallMediaHop(policy_.RelayCandidates(pick.call_id), hop_scope, pick.local_peer_id,
+                                   prefer_local_flag, local_ma, lan_ok);
   log().info << "SoftMigrate PickHop scope=" << static_cast<int>(hop_scope) << " lan_ok=" << (lan_ok ? 1 : 0)
              << " prefer_local=" << (prefer_local_flag ? 1 : 0)
              << " first=" << (ranked.empty() ? "" : ranked.front().peer_id) << " call_id=" << pick.call_id;
@@ -2155,13 +2155,6 @@ mesh::MediaRelayAttachRequest CallHopPath::MakeRelayAttachRequest(const std::str
   const int64_t down_bps = up_bps * std::max(1, participants - 1);
   return LiveRelaySeat::Request(LiveRole::PublisherAndSubscriber, call_id, participants, up_bps, down_bps,
                                 attach.hop_peer_id, attach.hop_multiaddr);
-}
-
-std::function<Roe<void>(const mesh::MediaRelayQuote&)> CallHopPath::RelayQuotePricingGate() {
-  // Calls only take volunteer / free hops today (pricing project gate).
-  return [](const mesh::MediaRelayQuote& quote) -> Roe<void> {
-    return InitiationPricing::CheckRelayQuotePayable(quote.rate);
-  };
 }
 
 /** One attach of this call to a media_relay hop (remote or our own): what the completion checks against. */
@@ -2367,7 +2360,7 @@ void CallHopPath::AttachThroughRelay(HopAttach at, std::function<void(Roe<void>)
     at.attach.hop_multiaddr = ranking_.HopMultiaddr(at.attach.hop_peer_id);
   }
   mesh::MediaRelayAttachHooks hooks;
-  hooks.accept_quote = RelayQuotePricingGate();
+  hooks.accept_quote = policy_.QuoteGate(call_id_);
   hooks.on_frame = MakeHopFrameSink(at);
   AttachThroughSeat(std::move(at), std::move(hooks), std::move(on_done), /*guest=*/false);
 }
@@ -2708,7 +2701,7 @@ void CallHopPath::OnGuestSfuTransportLost() {
   if (!call_id) {
     return;
   }
-  if (guest_.reattach_attempts >= kMaxGuestSfuReattachAttempts) {
+  if (guest_.reattach_attempts >= policy_.Recovery(call_id_, LiveLoss::RelaySeat).quick_attempts) {
     ScheduleSlowGuestReattach(*call_id);
     return;
   }
@@ -2719,15 +2712,16 @@ void CallHopPath::ScheduleSlowGuestReattach(const std::string& call_id) {
   if (guest_.slow_retry_pending) {
     return;
   }
+  const LiveRecovery recovery = policy_.Recovery(call_id_, LiveLoss::RelaySeat);
   log().warning << "Guest SFU reattach quick attempts spent=" << guest_.reattach_attempts << ", again every "
-                << kGuestSfuSlowRetry.count() << " ms call_id=" << call_id;
+                << recovery.steady_retry.count() << " ms call_id=" << call_id;
   // Prefer guest-path copy over "no hop available" (reattach lost duplex, hop may still exist).
   // The call reads Reconnecting (not Connected: nothing flows) while the guest keeps trying at a
   // steady pace: a phone out of coverage comes back without its network moving, and waiting for
   // a move (OnLocalNetworkMoved) left it out of the call for good (lab: group_call_on_the_road).
   reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.hop_unreachable_guest")});
   guest_.slow_retry_pending =
-      migrate_outbox_.After(kGuestSfuSlowRetry, hop_migrate_event::GuestReattachRetry{.slow = true}) != 0;
+      migrate_outbox_.After(recovery.steady_retry, hop_migrate_event::GuestReattachRetry{.slow = true}) != 0;
 }
 
 void CallHopPath::OnGuestReattachRetry(const hop_migrate_event::GuestReattachRetry& retry) {
@@ -2777,8 +2771,8 @@ void CallHopPath::StartGuestReattachAttempt(const std::string& call_id) {
     }
     log().warning << "Guest SFU reattach failed attempt=" << attempt << " err=" << ok.error().message
                   << " call_id=" << call_id;
-    const int backoff_ms = 400 * std::min(attempt, kMaxGuestSfuReattachAttempts);
-    migrate_outbox_.After(std::chrono::milliseconds(backoff_ms), hop_migrate_event::GuestReattachRetry{});
+    migrate_outbox_.After(policy_.Recovery(call_id_, LiveLoss::RelaySeat).BackoffAfter(attempt),
+                          hop_migrate_event::GuestReattachRetry{});
   });
 }
 
@@ -2788,7 +2782,8 @@ void CallHopPath::OnLocalNetworkMoved() {
   }
   // Attempts spent while the network was down say nothing about the network now: a fresh budget,
   // and a guest that had given up tries again (a retry still pending picks the budget up).
-  const bool gave_up = guest_.reattach_attempts >= kMaxGuestSfuReattachAttempts && !guest_.reattach_in_flight;
+  const bool gave_up = guest_.reattach_attempts >= policy_.Recovery(call_id_, LiveLoss::RelaySeat).quick_attempts &&
+                       !guest_.reattach_in_flight;
   guest_.reattach_attempts = 0;
   if (gave_up) {
     log().info << "Guest SFU reattach again: the local network moved call_id=" << call_id_;
@@ -2841,7 +2836,7 @@ void CallHopPath::StartGuestReattach(const std::string& call_id, const CallSfuAt
     at.attach.hop_multiaddr = ranking_.HopMultiaddr(at.attach.hop_peer_id);
   }
   mesh::MediaRelayAttachHooks hooks;
-  hooks.accept_quote = RelayQuotePricingGate();
+  hooks.accept_quote = policy_.QuoteGate(call_id_);
   hooks.still_wanted = [this, gen = at.gen_at_start]() { return IsMigrateGenerationCurrent(gen); };
   hooks.on_frame = MakeHopFrameSink(at);
   AttachThroughSeat(std::move(at), std::move(hooks), std::move(on_done), /*guest=*/true);

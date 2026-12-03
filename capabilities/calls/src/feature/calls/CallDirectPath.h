@@ -1,5 +1,6 @@
 #pragma once
 
+#include "feature/live/ILivePolicy.h"
 #include "lib/live/CallPathPolicy.h"
 #include "common/media_engine/MediaPacket.h"
 #include "lib/calls/ICallSessionReader.h"
@@ -137,11 +138,11 @@ public:
    */
   void OnLocalNetworkChanged() override;
   /**
-   * k6: the call's pair path policy (both mobility classes). Unset → the default policy
-   * (Stationary pair: punch, upgrade, relay standby).
+   * Calls' answers to live's policy port (live-sessions S4): the call's pair path policy (k6: both mobility classes,
+   * K013) is its `PathPolicy`. Unset → the default policy (Stationary pair: punch, upgrade, relay standby). Outlives
+   * this path.
    */
-  using PathPolicyProvider = std::function<CallPathPolicy(const std::string& call_id)>;
-  void SetPathPolicyProvider(PathPolicyProvider provider) { path_policy_ = std::move(provider); }
+  void SetLivePolicy(const ILivePolicy* policy) { live_policy_ = policy; }
   /** H013: the relays the call's answerer advertised in its CallAccept (the caller's reach tries them first). */
   using AdvertisedRelaysProvider = std::function<std::vector<std::string>(const std::string& call_id)>;
   void SetAdvertisedRelaysProvider(AdvertisedRelaysProvider provider) { advertised_relays_ = std::move(provider); }
@@ -348,7 +349,7 @@ private:
   /** k6: the transport's own relayed → direct move follows the pair policy (anchor = stay). */
   void ApplyPathPolicyToTransport(const std::string& call_id);
   CallPathPolicy PathPolicyFor(const std::string& call_id) const {
-    return path_policy_ ? path_policy_(call_id) : CallPathPolicy{};
+    return live_policy_ ? live_policy_->PathPolicy(call_id) : CallPathPolicy{};
   }
   /** Amp PeerId for a call roster key (account: → PeerId); unchanged otherwise. */
   std::string ReachPeerIdFor(const std::string& key);
@@ -460,7 +461,7 @@ private:
   int reanchor_retry_ms_ = 2000;
   /** Past Amp's network-change grace (2 s): the links left are the ones that answered. */
   int network_settle_ms_ = 2500;
-  PathPolicyProvider path_policy_;
+  const ILivePolicy* live_policy_ = nullptr;
   AdvertisedRelaysProvider advertised_relays_;
   int64_t answerer_await_hold_ms_ = kCallAnswererAwaitHoldMs;
   /** Inside the 15 s StartReserve lease so consecutive leases overlap. */

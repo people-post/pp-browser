@@ -149,8 +149,11 @@ hop, hop to pair, to another relay), the relays it could take a seat on, best fi
 gate on a relay's quote (`QuoteGate`: a function the relay client's I/O runs, holding nothing of the owner's), how it
 recovers a loss (`Recovery`: quick attempts, the backoff each failure earns, then a steady pace; `LiveRecovery`) and its
 participants' liveness windows (`Liveness`). Live owns the mechanism and asks at each choice; the product answers from
-its own decisions, and its object outlives every session it is lent to. The simulator's library has a product's
-policy as a test writes it (`FakeLivePolicy`: each answer a field, each ask recorded). Its tests: `live_policy_test`.
+its own decisions, and its object outlives every session it is lent to. A `LiveSession` takes its product's policy
+when it is made (its participants' windows are the policy's `Liveness`) and lends it to what drives its legs (`Policy()`);
+calls answer with `CallLivePolicy` (today's decisions, each pinned), which calls' paths ask until the path manager moves
+here (S4b, S4c). The simulator's library has a product's policy as a test writes it (`FakeLivePolicy`: each answer a
+field, each ask recorded). Its tests: `live_policy_test`.
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
