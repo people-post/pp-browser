@@ -119,6 +119,7 @@ bool PictureSendController::RegisterModel(ui::Context* context) {
     ctor.Bind("ps_current_ext", &current_ext_);
     ctor.Bind("ps_current_kind", &current_kind_);
     ctor.Bind("ps_show_original", &show_original_);
+    ctor.Bind("ps_allow_original", &allow_original_);
     ctor.Bind("ps_desktop", &desktop_);
     ctor.Bind("ps_recipient", &recipient_);
     ctor.Bind("ps_recipient_prefix", &recipient_prefix_);
@@ -419,6 +420,7 @@ void PictureSendController::Refresh() {
   }
   show_original_ = std::any_of(items.begin(), items.end(),
                                [](const PictureSendItem& item) { return item.kind == PictureSendKind::Picture; });
+  allow_original_ = !host_.allow_original || host_.allow_original();
   desktop_ = host_.is_desktop && host_.is_desktop();
   recipient_ = host_.recipient ? host_.recipient().c_str() : "";
   NameWords words;

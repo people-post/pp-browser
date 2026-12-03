@@ -373,7 +373,48 @@ void AgentTurnController::SendSharedAssistantRelay(const std::string& thread_id,
 }
 
 void AgentTurnController::OnAttachAiImage() {
-  PickAiImage([this](std::string path) { StartAiImagePrepare(std::move(path)); });
+  PickAiImage([this](std::string path) { OnAiImagePicked(std::move(path)); });
+}
+
+void AgentTurnController::OnAiImagePicked(std::string path) {
+  const std::string thread_id = host_.ActiveThreadId();
+  if (!thread_id.empty() && host_.OpenAiPicturePreview(thread_id, path)) {
+    return; // the preview page has it (its queue releases the file)
+  }
+  StartAiImagePrepare(std::move(path));
+}
+
+bool AgentTurnController::MayStartAiPicture(const std::string& thread_id) {
+  if (!AgentCloudReady()) {
+    UserFeedback::Fail(Tr("ai.image.not_ready"));
+    return false;
+  }
+  if (const TurnStart start = CanStart(thread_id); start != TurnStart::Yes) {
+    UserFeedback::Fail(Tr(start == TurnStart::Full ? "chat.ai_queue.image_busy" : "chat.ai_queue.image_busy_here"));
+    return false;
+  }
+  return true;
+}
+
+void AgentTurnController::SendAiPicture(const std::string& thread_id, std::string path, std::string caption,
+                                        std::function<void(bool started)> done) {
+  PrepareAiImage(std::move(path), [this, thread_id, caption = std::move(caption),
+                                   done = std::move(done)](Roe<PendingAiImage> prepared) mutable {
+    if (!prepared) {
+      UserFeedback::Fail(Tr(AiImagePrepErrorKey(AiImagePrepErrorOf(prepared.error()))));
+      done(false);
+      return;
+    }
+    const std::string thumb = prepared->file_path;
+    const ImageSend sent = SendAiImageTo(thread_id, caption, std::move(*prepared));
+    if (sent != ImageSend::Started) {
+      RemoveSessionFile(thumb);
+      UserFeedback::Fail(Tr(sent == ImageSend::Full       ? "chat.ai_queue.image_busy"
+                            : sent == ImageSend::BusyHere ? "chat.ai_queue.image_busy_here"
+                                                          : "ai.image.not_ready"));
+    }
+    done(sent == ImageSend::Started);
+  });
 }
 
 std::vector<ContextMenuAction> AgentTurnController::HomeAttachActions(std::function<void()> camera,
@@ -389,10 +430,10 @@ std::vector<ContextMenuAction> AgentTurnController::HomeAttachActions(std::funct
 }
 
 void AgentTurnController::ShowHomeAttachMenu(ui::Element* anchor, const bool above) {
-  auto camera = [this]() { CaptureAiPhoto([this](std::string path) { StartAiImagePrepare(std::move(path)); }); };
+  auto camera = [this]() { CaptureAiPhoto([this](std::string path) { OnAiImagePicked(std::move(path)); }); };
   const auto picker = [this](const bool files_app) {
     return [this, files_app]() {
-      PickAiImageFrom(files_app, [this](std::string path) { StartAiImagePrepare(std::move(path)); });
+      PickAiImageFrom(files_app, [this](std::string path) { OnAiImagePicked(std::move(path)); });
     };
   };
   ContextMenuHost::Instance().ShowActionsPopoverLeftAligned(
@@ -759,7 +800,9 @@ void AgentTurnController::DecorateAiImageRows(std::vector<MessageDisplayRow>& ro
         height = ref->height;
       }
     }
-    row.content_rml = DecorateAiImageBubble(std::move(rml), src, width, height, Tr("chat.image.marker")).c_str();
+    row.content_rml =
+        DecorateAiImageBubble(std::move(rml), src, width, height, Tr("chat.image.marker"))
+            .c_str();
   }
 }
 

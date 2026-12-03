@@ -87,6 +87,16 @@ public:
    * comes back to OnBriefKeyMintEnded. The default does nothing (no mint).
    */
   virtual void MintBriefGuestKey(const std::string& llm_base_url) { (void)llm_base_url; }
+  /**
+   * A picture was chosen for the assistant (picker, camera, drop) in the open AI conversation `thread_id`: the chat's
+   * picture preview page opens on it (picture + caption + Send). False: it cannot (no conversation yet, the
+   * home composer): the picture waits in the composer as a chip instead. The default: false.
+   */
+  virtual bool OpenAiPicturePreview(const std::string& thread_id, std::string path) {
+    (void)thread_id;
+    (void)path;
+    return false;
+  }
 };
 
 /**
@@ -247,6 +257,19 @@ public:
     int height = 0;
   };
   void OnAttachAiImage();
+  /** A picture chosen for the assistant: the preview page when a conversation is open, else the composer chip. */
+  void OnAiImagePicked(std::string path);
+  /**
+   * The preview page's Send in conversation `thread_id`: whether a turn may start now (said with a pill when not).
+   * The picture is not queued, so a busy assistant keeps the page open.
+   */
+  bool MayStartAiPicture(const std::string& thread_id);
+  /**
+   * The page's Send: prepares `path` (<= 1.5 MB, metadata stripped) off the UI thread and starts the turn with
+   * `caption` as the question; nothing else of the chat goes along. `done(true)` when a turn started. UI thread.
+   */
+  void SendAiPicture(const std::string& thread_id, std::string path, std::string caption,
+                     std::function<void(bool started)> done);
   /** The Home composer's plus (and a phone AI conversation's): a floating menu with Camera, Photos and File; each hands
    *  its image to StartAiImagePrepare like a picked photo. `above`: the card opens above `anchor` (a composer at the
    *  bottom of the screen). */

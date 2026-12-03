@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <filesystem>
 #include <fstream>
+#include "feature/presenters/AiPictureSend.h"
 #include "feature/presenters/QuickReactions.h"
 #include "feature/presenters/StrangerChat.h"
 #include "gui/chat/ChatController.h"
@@ -3999,9 +4000,47 @@ PictureSendQueue* ChatController::BeginPictureQueue(const std::string& thread_id
   if (picture_queue_ || !messaging_ready_ || !facade_ || thread_id.empty()) {
     return nullptr;
   }
-  picture_queue_ = std::make_unique<PictureSendQueue>(thread_id, facade_->CurrentAttachmentLimits(),
-                                                      MakePictureSendPorts(++picture_queue_serial_));
+  const uint64_t serial = ++picture_queue_serial_;
+  PictureSendPorts ports = MakePictureSendPorts(serial);
+  if (IsAiThread(thread_id)) {
+    // The assistant's page: the same queue and preview, but each picture is one AI turn whose question is the page's line.
+    AiPictureSendDeps deps;
+    deps.send = [this](const std::string& thread, const std::string& path, const std::string& caption,
+                       std::function<void(bool)> done) {
+      agent_.SendAiPicture(thread, path, caption, std::move(done));
+    };
+    deps.caption = [this]() { return picture_queue_ ? picture_queue_->Text() : std::string(); };
+    deps.finished = [this, serial, alive = std::weak_ptr<int>(send_mark_alive_)](const uint64_t id,
+                                                                                 const AttachmentSendOutcome outcome) {
+      AppRuntime::PostUI([this, serial, alive, id, outcome]() {
+        if (alive.lock() && picture_queue_ && picture_queue_serial_ == serial) {
+          picture_queue_->OnItemFinished(id, outcome);
+          SettlePictureQueue();
+        }
+      });
+    };
+    ApplyAiPictureSend(ports, thread_id, std::move(deps));
+  }
+  picture_queue_ = std::make_unique<PictureSendQueue>(thread_id, facade_->CurrentAttachmentLimits(), std::move(ports));
   return picture_queue_.get();
+}
+
+bool ChatController::IsAiThread(const std::string& thread_id) const {
+  if (!facade_ || thread_id.empty()) {
+    return false;
+  }
+  const auto thread = facade_->GetThread(thread_id);
+  return thread && *thread && (*thread)->kind == ThreadKind::Ai;
+}
+
+bool ChatController::OpenAiPicturePreview(const std::string& thread_id, std::string path) {
+  if (!messaging_ready_ || !facade_ || thread_id != ActiveThreadId() || !IsAiThread(thread_id)) {
+    return false;
+  }
+  std::vector<AttachCandidate> candidates;
+  candidates.push_back(AttachCandidate{std::move(path), false});
+  OpenAttachPreview(std::move(candidates), AttachSource::Picker);
+  return true;
 }
 
 PictureSendPorts ChatController::MakePictureSendPorts(const uint64_t serial) {
@@ -4183,7 +4222,14 @@ PictureSendHost ChatController::MakePictureSendHost() {
     }
   };
   // B236: the preview's Send in a held chat says why and leaves the page open (nothing is queued).
-  host.may_send = [this]() { return !RefuseSendWhileHeld(ActiveThreadId()); };
+  host.may_send = [this]() {
+    // The assistant's page: Send waits while the assistant answers (the picture is not queued), with its own pill.
+    if (picture_queue_ && IsAiThread(picture_queue_->ThreadId())) {
+      return agent_.MayStartAiPicture(picture_queue_->ThreadId());
+    }
+    return !RefuseSendWhileHeld(ActiveThreadId());
+  };
+  host.allow_original = [this]() { return !(picture_queue_ && IsAiThread(picture_queue_->ThreadId())); };
   host.send_label = [](const size_t sendable) {
     return sendable <= 1 ? Tr("picture_send.send_one") : Tr("picture_send.send_n", {{"n", std::to_string(sendable)}});
   };
@@ -4283,6 +4329,8 @@ AttachState ChatController::CurrentAttachState() const {
   // The "+" button's own gate (a dissolved group, G016; the mesh not ready).
   state.attach_unavailable = state.chat_open && !chat_.show_attach_button;
   state.ai_composer = InAiComposerContext();
+  // An open AI conversation takes a picture (one, to the assistant) when its "+" is there; the home composer has no thread yet.
+  state.ai_pictures = state.ai_composer && state.chat_open && !state.attach_unavailable && IsAiThread(thread_id);
   state.editing_message = chat_.editing_message;
   state.input_disabled = chat_.composer_input_disabled;
   state.send_held = state.chat_open && presenter_.SendHeld(thread_id);

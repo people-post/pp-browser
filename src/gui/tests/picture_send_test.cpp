@@ -59,6 +59,8 @@ struct Fakes {
   /** B236: whether the host lets Send go (a held chat: no), and how often it was asked. */
   bool may_send = true;
   int send_asks = 0;
+  /** The "original" choice is offered (false: the assistant's page, which always shrinks). */
+  bool allow_original = true;
   /** A computer window (ps_desktop): the recipient line and the file card show only there. */
   bool desktop = false;
   /** The chat's display name the chip shows. */
@@ -136,6 +138,7 @@ protected:
       ++fakes_.send_asks;
       return fakes_.may_send;
     };
+    host.allow_original = [this]() { return fakes_.allow_original; };
     host.send_label = [](size_t n) { return n <= 1 ? std::string("Send") : "Send (" + std::to_string(n) + ")"; };
     host.size_label = [](uint64_t bytes) { return FormatPickedSize(bytes) + " total"; };
     host.post_worker = [this](std::function<void()> work) {
@@ -206,6 +209,13 @@ TEST_F(PictureSendControllerTest, ThePageOpensOnTheFirstPictureAndHoldsOneLayer)
   EXPECT_EQ(fakes_.pushed, 1) << "one page for the whole pick; later pictures only join it";
   ASSERT_EQ(controller_.Cells().size(), 2U);
   EXPECT_EQ(fakes_.first_preview, 1) << "the first picture shown is timed once";
+}
+
+TEST_F(PictureSendControllerTest, TheAssistantsPageDoesNotOfferTheOriginalChoice) {
+  fakes_.allow_original = false;
+  Arrive("a.jpg");
+  EXPECT_TRUE(controller_.ShowOriginal()) << "there is a picture";
+  EXPECT_FALSE(controller_.AllowOriginal()) << "but the choice is not offered";
 }
 
 TEST_F(PictureSendControllerTest, AFileGetsNoPreviewJobAndItsCellCarriesNameSizeAndTypeLabel) {
@@ -979,6 +989,21 @@ TEST_P(PictureSendPageTest, TheSizeShowsOnlyWithOriginalCheckedAndCheckingItMark
   EXPECT_FALSE(queue_->Original());
   EXPECT_EQ(Count(".ps-original-check--on"), 0U);
   EXPECT_EQ(Width(One(".ps-original-size")), 0.f);
+}
+
+TEST_P(PictureSendPageTest, TheOriginalControlIsOnThePageForAChatAndNotForTheAssistant) {
+  Arrive("a.jpg", 3 * kMb);
+  Frames();
+  EXPECT_EQ(Count(".ps-original"), 1U);
+  EXPECT_EQ(Count(".ps-send"), 1U);
+  queue_ = std::make_unique<PictureSendQueue>("ai-origin", AttachmentLimits{}, QueuePorts(fakes_));
+  controller_.CloseForExit();
+  fakes_.allow_original = false;
+  Arrive("b.jpg", 3 * kMb);
+  Frames();
+  EXPECT_EQ(Count(".ps-original"), 0U) << "the assistant always gets a shrunk copy: no choice, no size";
+  EXPECT_EQ(Count(".ps-send"), 1U) << "Send is still there";
+  EXPECT_GT(Width(One("#ps-text")), 0.f) << "and the caption field";
 }
 
 TEST_P(PictureSendPageTest, RemovingThePictureOnShowThroughItsBadgeUpdatesTheCountAndThePosition) {
