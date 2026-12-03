@@ -35,8 +35,9 @@ constexpr int64_t kLookRecheckMs = 60000;
 constexpr const char* kActClass = "home-logo--act";
 /** The hooves throw snow only under this class on the back stage (the reindeer leap all through the act). */
 constexpr const char* kActRunClass = "home-xmas-act--run";
-/** Frames come every few milliseconds while the act plays (its keyframes run); a gap this long means the app was away. */
-constexpr int64_t kActGapMs = 1000;
+/** Frames come every few milliseconds while the act plays (its keyframes run); a gap this long means the app was away
+ *  (long enough that a main-thread hitch, e.g. decoding the snow PNG, does not cut the act short). */
+constexpr int64_t kActGapMs = 3000;
 /** Gifts tossed during the hops, sparkles round the flash, snow puffs behind the hooves (components.rcss). */
 constexpr int kGifts = 7; // four boxes, a teddy bear, a little tree, a bell (mockup v20)
 constexpr int kSparks = 10;

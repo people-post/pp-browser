@@ -840,7 +840,10 @@ TEST_F(ShellHomeMascotTest, AnActInterruptedByTheAppGoingAwayIsNotResumed) {
   mascot.Update(context);
   document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
   ASSERT_TRUE(mascot.ActPlaying());
-  mascot.SetNowForTest(4000);
+  mascot.SetNowForTest(3000); // a 2 s hitch on the main thread does not stop it
+  mascot.Update(context);
+  EXPECT_TRUE(mascot.ActPlaying());
+  mascot.SetNowForTest(7000);
   mascot.Update(context);
   EXPECT_FALSE(mascot.ActPlaying());
   EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
@@ -1255,6 +1258,17 @@ protected:
     ui::Element* dot_tail = First(".floating-dot-stand-in .ai-dot-hat-tail");
     ASSERT_NE(dot_tail, nullptr) << where;
     EXPECT_EQ(AnimationsOf(dot_tail), "") << where << ": nor does its hat's tail swing";
+    // Only while its own Sway action runs do the dot's hat and tail move.
+    First(".floating-dot-stand-in")
+        ->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--sway floating-dot-stand-in");
+    context->Update();
+    EXPECT_EQ(AnimationsOf(dot_hat), "ai-dot-hat-sway-h") << where << ": the hat rocks during the dot's Sway";
+    EXPECT_EQ(AnimationsOf(dot_tail), "ai-dot-hat-tail-h") << where << ": and its tail swings";
+    First(".floating-dot-stand-in")
+        ->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--blink floating-dot-stand-in");
+    context->Update();
+    EXPECT_EQ(AnimationsOf(dot_hat), "") << where << ": and stops when the action is over";
+    EXPECT_EQ(AnimationsOf(dot_tail), "") << where;
 
     // The act: its stages span the composer column, their centre on the mascot's middle.
     document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});

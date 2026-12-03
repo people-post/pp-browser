@@ -3714,6 +3714,36 @@ select selectbox option {
   animation: 1.56s sine-in-out ai-dot-wiggle-h;
 }
 
+/* While the floating dot plays its Sway the hat moves too, only for those 1.56 s (nothing on the dot's hat runs
+   otherwise: it is on every page): the whole hat box rocks +-3 degrees about the brim's bottom middle, a little more
+   than the head, and its tail (inside the box) swings +-10 degrees about the same pivot the Home's tail uses, two
+   back-and-forths, ending at 0. */
+@keyframes ai-dot-hat-sway-h {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(3deg); }
+  75% { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes ai-dot-hat-tail-h {
+  0.00% { transform: rotate(0deg); }
+  12.50% { transform: rotate(10deg); }
+  37.50% { transform: rotate(-10deg); }
+  62.50% { transform: rotate(10deg); }
+  87.50% { transform: rotate(-10deg); }
+  100.00% { transform: rotate(0deg); }
+}
+
+.ai-dot--look-h.ai-dot--sway .ai-dot-hat {
+  transform-origin: 42.8% 41.4%;
+  animation: 1.56s sine-in-out ai-dot-hat-sway-h;
+}
+
+.ai-dot--look-h.ai-dot--sway .ai-dot-hat-tail {
+  transform-origin: 12.06% 30.74%;
+  animation: 1.56s sine-in-out ai-dot-hat-tail-h;
+}
+
 .shell-banner {
   display: flex;
   flex-direction: row;
