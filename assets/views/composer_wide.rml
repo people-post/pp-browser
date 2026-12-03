@@ -118,7 +118,7 @@
             data-event-click="voice_cancel()" title="{{i18n:common.cancel}}">
       <svg src="../icons/close.svg" width="12" height="12" crop-to-content="true"></svg>
     </button>
-    <button class="prompt-send-btn" type="button" data-if="draft != '' && !voice_recording"
+    <button class="prompt-send-btn" type="button" data-if="draft != '' && !loading && !voice_recording"
             data-event-click="send_message()" data-attrif-disabled="composer_input_disabled">
       <span class="prompt-send-disc"><svg src="../icons/send.svg" width="14" height="14" crop-to-content="true"></svg></span>
     </button>
