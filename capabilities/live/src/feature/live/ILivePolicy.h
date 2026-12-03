@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lib/live/CallPathPolicy.h"
+#include "lib/live/LiveIds.h"
 #include "lib/live/ParticipantLiveness.h"
 #include "mesh/l4/media_relay/MediaRelayTypes.h"
 #include "mesh/types/MeshHopTypes.h"
@@ -18,8 +19,6 @@
 
 namespace pbr {
 
-/** A session's id as its product names it (a call id; a show's join handle): opaque to live. */
-using LiveSessionId = std::string;
 /** A pair's path policy (lib/live, K013: punch, race the circuit, upgrade, the relay's role); renamed in S5 (LS003). */
 using LivePathPolicy = CallPathPolicy;
 /** A media relay a session could take a seat on, as the product ranked it. */
