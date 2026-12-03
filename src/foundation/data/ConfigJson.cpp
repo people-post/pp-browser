@@ -638,6 +638,8 @@ void ProfilePrefsFromObject(const Object& object, ProfilePreferences& prefs) {
   if (auto look = object.getString("ai_dot_look")) {
     prefs.ai_dot_look = *look;
   }
+  // `auto` or one of the looks Settings offers (the built-in pack's pickable looks, gui/shell/MascotPack.cpp: the gui is
+  // above this layer, so the set is spelled out here; MascotPackGoldenTest keeps the two the same).
   if (prefs.ai_dot_look != "auto" &&
       !(prefs.ai_dot_look.size() == 1 && prefs.ai_dot_look[0] >= 'a' && prefs.ai_dot_look[0] <= 'g')) {
     prefs.ai_dot_look = "auto";

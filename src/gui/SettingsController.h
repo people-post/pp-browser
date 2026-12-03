@@ -96,6 +96,15 @@ public:
     bool enabled = true;
   };
 
+  /** A look's button in Me → AI assistant → Look (after the fixed "Auto"): its id, picture and name. */
+  struct AiLookOption {
+    ui::String id;
+    ui::String icon; ///< Relative to the settings views.
+    ui::String name;
+  };
+  /** The look buttons: the built-in pack's pickable looks, in its order (MascotPack.h; no holiday looks). */
+  static std::vector<AiLookOption> AiLookOptions();
+
   SettingsController();
   ~SettingsController() override;
 
@@ -513,6 +522,7 @@ private:
   /** Me → AI assistant (phones): the AI dot's switch, its look and size (with the size's name for its row). */
   bool ai_dot_shown_ = true;
   ui::String ai_dot_look_ = "auto";
+  std::vector<AiLookOption> ai_look_options_;
   ui::String ai_dot_size_ = "m";
   ui::String ai_dot_size_label_;
   bool compact_layout_ = false;

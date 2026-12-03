@@ -24,6 +24,7 @@ set(PP_GUI_VIEW_SOURCES
     scan/ElementScanPreview.cpp
     shell/DataModelHost.cpp
     shell/MascotFigure.cpp
+    shell/MascotPack.cpp
     shell/SessionSwipeGesture.cpp
     shell/ShellAiDot.cpp
     shell/ShellCallChromeGesture.cpp

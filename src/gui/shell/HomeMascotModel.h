@@ -39,20 +39,20 @@ public:
     next_idle_ms_ = active ? std::optional<int64_t>(now_ms + IdleDelayMs(roll)) : std::nullopt;
   }
 
-  /** A tap at `now_ms`; `roll` is any random number. False when an action is already playing. */
-  bool Tap(const int64_t now_ms, const AiDotLook look, const uint32_t roll) {
+  /** A tap at `now_ms` on a look moving with `motion`; `roll` is any random number. False when an action is already
+   * playing. */
+  bool Tap(const int64_t now_ms, const AiDotMotion& motion, const uint32_t roll) {
     if (idle_ != AiDotIdle::None) {
       return false;
     }
-    look_ = look;
     roll_ = roll;
     next_idle_ms_.reset();
-    Start(AiDotIdle::Poke, now_ms);
+    Start(AiDotIdle::Poke, now_ms, motion.tempo);
     return true;
   }
 
-  /** Moves the action on; true when Idle() changed. `look` and `roll` pick and time the next action by itself. */
-  bool Advance(const int64_t now_ms, const AiDotLook look, const uint32_t roll) {
+  /** Moves the action on; true when Idle() changed. The look's `motion` and `roll` pick and time the next action. */
+  bool Advance(const int64_t now_ms, const AiDotMotion& motion, const uint32_t roll) {
     if (idle_ == AiDotIdle::None) {
       if (!active_ || !next_idle_ms_ || now_ms < *next_idle_ms_) {
         return false;
@@ -61,16 +61,15 @@ public:
         next_idle_ms_ = now_ms + IdleDelayMs(roll);
         return false;
       }
-      look_ = look;
       next_idle_ms_.reset();
-      Start(AiDotModel::PickIdle(look_, AiDotIdle::Poke, roll), now_ms);
+      Start(AiDotModel::PickIdle(motion.idle, AiDotIdle::Poke, roll), now_ms, motion.tempo);
       return true;
     }
     if (now_ms < end_ms_) {
       return false;
     }
     if (idle_ == AiDotIdle::Poke) {
-      Start(AiDotModel::PickIdle(look_, AiDotIdle::Poke, roll_), now_ms);
+      Start(AiDotModel::PickIdle(motion.idle, AiDotIdle::Poke, roll_), now_ms, motion.tempo);
     } else {
       idle_ = AiDotIdle::None;
       if (active_) {
@@ -94,13 +93,12 @@ public:
   AiDotIdle Idle() const { return idle_; }
 
 private:
-  void Start(const AiDotIdle idle, const int64_t now_ms) {
+  void Start(const AiDotIdle idle, const int64_t now_ms, const AiDotTempo tempo) {
     idle_ = idle;
-    end_ms_ = now_ms + AiDotModel::IdleLengthMs(idle, look_) + AiDotModel::kIdleTailMs;
+    end_ms_ = now_ms + AiDotModel::IdleLengthMs(idle, tempo) + AiDotModel::kIdleTailMs;
   }
 
   AiDotIdle idle_ = AiDotIdle::None;
-  AiDotLook look_ = AiDotLook::TwoEyes;
   uint32_t roll_ = 0;
   int64_t end_ms_ = 0;
   bool active_ = false;

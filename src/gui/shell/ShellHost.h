@@ -333,7 +333,7 @@ public:
    * Phone AI dot (DESIGN-pp-ui §8.14): the Me → AI assistant switch, look (`a`–`d`) and size (`s` / `m` / `l`); takes
    * effect at once.
    */
-  /** `look` is the pref: `auto` (the day's look, LookForDate) or `a`-`d`. */
+  /** `look` is the pref: `auto` (the day's look, LookForDate) or a pickable look's id (MascotPack.h). */
   void SetAiDot(bool enabled, const std::string& look, const std::string& size);
   /** PP_DEBUG_MASCOT_ACT (a development aid, CONFIGURATION.md): ShellHomeMascot::SetDebugActDelayMs. */
   void SetDebugMascotActMs(int64_t ms) { home_mascot_.SetDebugActDelayMs(ms); }
@@ -642,7 +642,7 @@ private:
   std::function<std::optional<int64_t>()> drop_hint_wake_;
   ShellAiDot ai_dot_{state_};
   ShellHomeMascot home_mascot_;
-  /** The look pref (`auto`, `a`-`d`) and when `auto` was last resolved to state_.ai_dot_look (a day can turn over). */
+  /** The look pref (`auto` or a look's id) and when `auto` was last resolved to state_.ai_dot_look (a day can turn over). */
   std::string ai_dot_look_pref_ = "auto";
   int64_t ai_dot_look_checked_ms_ = 0;
   std::function<void()> on_ai_dot_tap_;

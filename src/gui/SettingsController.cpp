@@ -25,7 +25,7 @@
 #include "feature/settings/SettingsPages.h"
 #include "feature/settings/SettingsPortsViews.h"
 #include "gui/shell/DataModelHost.h"
-#include "gui/shell/MascotLook.h"
+#include "gui/shell/MascotPack.h"
 #include "gui/ProfileSettingsSection.h"
 #include "gui/shell/RmlMount.h"
 #include "gui/UnlockEnsurePorts.h"
@@ -611,6 +611,7 @@ void SettingsController::SyncBindingsFromSession() {
   }
   ai_dot_shown_ = bootstrap.profile_prefs.ai_dot_shown;
   ai_dot_look_ = bootstrap.profile_prefs.ai_dot_look.c_str();
+  ai_look_options_ = AiLookOptions(); // its names follow the language
   ai_dot_size_ = bootstrap.profile_prefs.ai_dot_size.c_str();
   ai_dot_size_label_ = Tr("settings.ai_dot.size_" + bootstrap.profile_prefs.ai_dot_size).c_str();
   if (commands_.last_mesh_error) {
@@ -688,6 +689,12 @@ bool SettingsController::RegisterModel(ui::Context* context) {
     ctor.RegisterArray<std::vector<SettingsChoicePage::Option>>();
     ctor.RegisterArray<std::vector<SectionListRow>>();
     ctor.RegisterArray<std::vector<McpServerRow>>();
+    if (auto look_handle = ctor.RegisterStruct<AiLookOption>()) {
+      look_handle.RegisterMember("id", &AiLookOption::id);
+      look_handle.RegisterMember("icon", &AiLookOption::icon);
+      look_handle.RegisterMember("name", &AiLookOption::name);
+    }
+    ctor.RegisterArray<std::vector<AiLookOption>>();
     ctor.Bind("sections", &controller.sections_);
     ctor.Bind("selected_id", &controller.selected_id_);
     ctor.Bind("selected_title", &controller.selected_title_);
@@ -834,6 +841,7 @@ bool SettingsController::RegisterModel(ui::Context* context) {
     ctor.Bind("status", &controller.status_);
     ctor.Bind("ai_dot_shown", &controller.ai_dot_shown_);
     ctor.Bind("ai_dot_look", &controller.ai_dot_look_);
+    ctor.Bind("ai_look_options", &controller.ai_look_options_);
     ctor.Bind("ai_dot_size_label", &controller.ai_dot_size_label_);
     ctor.BindEventCallback("select_section",
                            DataEvent<std::string>([this](const std::string& id) { OnSelectSection(id); }));
@@ -1064,6 +1072,7 @@ void SettingsController::DirtyAll(bool include_profile_nickname) {
   host.Dirty("settings", "show_advanced_settings");
   host.Dirty("settings", "ai_dot_shown");
   host.Dirty("settings", "ai_dot_look");
+  host.Dirty("settings", "ai_look_options");
   host.Dirty("settings", "ai_dot_size_label");
   host.Dirty("settings", "advanced");
   host.Dirty("settings", "show_tester_options");
@@ -2589,6 +2598,16 @@ void SettingsController::ToggleHomeShowDynamic() {
 
 void SettingsController::ToggleAiDot() {
   SaveAiDot(!ai_dot_shown_, ai_dot_look_.c_str(), ai_dot_size_.c_str());
+}
+
+std::vector<SettingsController::AiLookOption> SettingsController::AiLookOptions() {
+  std::vector<AiLookOption> options;
+  for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+    if (IsPickable(look)) {
+      options.push_back({look.id.c_str(), ("../icons/mascot/" + look.icon).c_str(), Tr(look.name_key).c_str()});
+    }
+  }
+  return options;
 }
 
 void SettingsController::SetAiDotLook(const std::string& look) {

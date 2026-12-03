@@ -131,7 +131,7 @@ struct ProfilePreferences {
   /** Phone AI dot (DESIGN-pp-ui §8.14): Me → AI assistant → Show AI dot. */
   bool ai_dot_shown = true;
   /**
-   * Its look, also the AI Home's mascot's: `auto` (default; a different look each weekday, gui/shell/MascotLook.h), or
+   * Its look, also the AI Home's mascot's: `auto` (default; a different look each weekday, gui/shell/MascotPack.h), or
    * a fixed one: `a` one eye, `b` two eyes, `c` cool, `d` plain, `e` Friday, `f` Saturday, `g` Sunday.
    */
   std::string ai_dot_look = "auto";

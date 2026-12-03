@@ -32,7 +32,7 @@
 #include "gui/QrDisplay.h"
 #include "gui/shell/RmlMount.h"
 #include "gui/shell/MascotFigure.h"
-#include "gui/shell/MascotLook.h"
+#include "gui/shell/MascotPack.h"
 #include "gui/shell/ShellLayoutRml.h"
 #include "gui/shell/ShellStatusbar.h"
 #include "gui/shell/ShellBaseHide.h"
@@ -349,7 +349,6 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("unlock_in_progress", &host.state_.unlock_in_progress);
     ctor.Bind("startup_cover_visible", &host.state_.startup_cover_visible);
     ctor.Bind("ai_dot_shown", &host.state_.ai_dot_shown);
-    ctor.Bind("ai_dot_look", &host.state_.ai_dot_look);
     ctor.Bind("ai_dot_size", &host.state_.ai_dot_size);
     ctor.Bind("ai_dot_idle", &host.state_.ai_dot_idle);
     ctor.Bind("ai_dot_asleep", &host.state_.ai_dot_asleep);
@@ -1504,7 +1503,6 @@ void ShellHost::DirtyWindow() {
 
 void ShellHost::DirtyAiDot() {
   DataModelHost::Instance().Dirty("window", "ai_dot_shown");
-  DataModelHost::Instance().Dirty("window", "ai_dot_look");
   DataModelHost::Instance().Dirty("window", "ai_dot_size");
   DataModelHost::Instance().Dirty("window", "ai_dot_idle");
   DataModelHost::Instance().Dirty("window", "ai_dot_asleep");
@@ -1531,10 +1529,9 @@ AiDotScene ShellHost::AiDotSceneNow() const {
 }
 
 bool ShellHost::ResolveAiDotLook() {
-  // The dot is drawn with the artwork of the pref's look; "auto" is the day's (LookForDate), asked again on every
-  // call so a day that turned over while the app was open changes it.
-  const char parts = PartsFor(ResolveLookToday(ai_dot_look_pref_));
-  const ui::String next(1, parts);
+  // The dot is drawn with the pref's look (ShellAiDot puts its figure in); "auto" is the day's (LookForDate), asked
+  // again on every call so a day that turned over while the app was open changes it.
+  const std::string next = ResolveLookToday(ai_dot_look_pref_);
   if (state_.ai_dot_look == next) {
     return false;
   }

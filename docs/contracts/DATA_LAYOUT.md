@@ -429,7 +429,7 @@ refused (`AccountKeyResolver`), so nothing relabels our record.
 | `crash_reports_enabled` | `preferences.json` | boolean, schema v14 — opt-in upload of compact crash envelopes to `{relay}/v1/crash-reports` |
 | `call_invite_policy` | `preferences.json` | string, `contacts_only` \| `everyone` \| `nobody`; default `everyone` (Kenneth, 2026-11-11). Who may call this profile |
 | `ai_dot_shown` | `preferences.json` | boolean, optional (added after schema v14, no version bump); default true. Me → AI assistant → Show AI dot (phones) |
-| `ai_dot_look` | `preferences.json` | string `auto` (default: a different look each weekday, `gui/shell/MascotLook.h`) \| `a` (one eye) \| `b` (two eyes) \| `c` (cool) \| `d` (plain) \| `e` (Friday) \| `f` (Saturday) \| `g` (Sunday); anything else reads back as `auto`. Also the AI Home's mascot |
+| `ai_dot_look` | `preferences.json` | string `auto` (default: a different look each weekday, the built-in looks in `gui/shell/MascotPack.cpp`) \| `a` (one eye) \| `b` (two eyes) \| `c` (cool) \| `d` (plain) \| `e` (Friday) \| `f` (Saturday) \| `g` (Sunday); anything else reads back as `auto`. Also the AI Home's mascot |
 | `ai_dot_size` | `preferences.json` | string `s` (52dp) \| `m` (64dp, default) \| `l` (76dp); anything else reads back as `m`. Me → AI assistant → Assistant size (phones) |
 | `ai_dot_left` | `preferences.json` | boolean, optional; default false (right edge). The side the phone AI dot rests on, written after a drag |
 | `ai_dot_y_permille` | `preferences.json` | integer 0–1000, optional; default 600. How far down its band (under the navigation bar, above the tab bar) the dot rests |

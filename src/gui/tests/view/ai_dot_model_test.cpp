@@ -3,6 +3,7 @@
 // action from the mockups (never the same twice running) every 3–6 s while it is out, sleep after two minutes without
 // a touch, a poke before the panel opens, and hidden wherever it would be in the way.
 #include "gui/shell/AiDotModel.h"
+#include "gui/shell/MascotPack.h"
 
 #include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>
@@ -29,7 +30,15 @@ namespace {
 constexpr AiDotArea kArea{402.f, 874.f, 62.f, 34.f, AiDotModel::kMediumDp};
 constexpr float kSize = kArea.size_dp;
 const float kGap = AiDotModel::EdgeGapDp(kSize);
-constexpr AiDotLook kLook = AiDotLook::TwoEyes;
+constexpr const char* kLook = "b";
+
+const AiDotMotion& Motion(const std::string_view look) {
+  return LookOrDefault(look).motion;
+}
+
+AiDotTempo Tempo(const std::string_view look) {
+  return Motion(look).tempo;
+}
 
 AiDotScene Home() {
   return AiDotScene{};
@@ -198,67 +207,68 @@ TEST(AiDotModelTest, IdleActionsComeEveryThreeToSixSeconds) {
 }
 
 TEST(AiDotModelTest, EachLookPlaysEveryMockupActionThePlainOneWithoutEyes) {
-  for (const AiDotLook look : {AiDotLook::OneEye, AiDotLook::TwoEyes, AiDotLook::Cool}) {
-    const std::set<AiDotIdle> actions(AiDotModel::IdleActions(look).begin(), AiDotModel::IdleActions(look).end());
+  for (const char* look : {"a", "b", "c"}) {
+    const std::set<AiDotIdle> actions(Motion(look).idle.begin(), Motion(look).idle.end());
     EXPECT_EQ(actions, (std::set<AiDotIdle>{AiDotIdle::Sway, AiDotIdle::Blink, AiDotIdle::Look, AiDotIdle::Talk,
                                             AiDotIdle::Shy, AiDotIdle::Wave, AiDotIdle::Listen, AiDotIdle::Think,
                                             AiDotIdle::Five, AiDotIdle::Happy, AiDotIdle::Private, AiDotIdle::Float}));
   }
-  const auto plain = AiDotModel::IdleActions(AiDotLook::Plain);
+  const auto plain = Motion("d").idle;
   EXPECT_EQ(
       std::set<AiDotIdle>(plain.begin(), plain.end()),
       (std::set<AiDotIdle>{AiDotIdle::Sway, AiDotIdle::Talk, AiDotIdle::Shy, AiDotIdle::Wave, AiDotIdle::Listen,
                            AiDotIdle::Think, AiDotIdle::Five, AiDotIdle::Happy, AiDotIdle::Private, AiDotIdle::Float}))
       << "no eyes: no blink or glance";
-  for (const AiDotLook look : {AiDotLook::OneEye, AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain}) {
-    for (const AiDotIdle idle : AiDotModel::IdleActions(look)) {
+  for (const char* look : {"a", "b", "c", "d"}) {
+    for (const AiDotIdle idle : Motion(look).idle) {
       EXPECT_NE(idle, AiDotIdle::Sleep) << "sleep comes only after a long time alone";
       EXPECT_NE(idle, AiDotIdle::Poke) << "a poke is the answer to a tap";
       EXPECT_NE(idle, AiDotIdle::Pop) << "so is the jump out of the tuck";
     }
   }
-  EXPECT_EQ(AiDotModel::LookFrom("a"), AiDotLook::OneEye);
-  EXPECT_EQ(AiDotModel::LookFrom("b"), AiDotLook::TwoEyes);
-  EXPECT_EQ(AiDotModel::LookFrom("c"), AiDotLook::Cool);
-  EXPECT_EQ(AiDotModel::LookFrom("d"), AiDotLook::Plain);
-  EXPECT_EQ(AiDotModel::LookFrom("?"), AiDotLook::TwoEyes);
+  EXPECT_EQ(LookOrDefault("a").id, "a");
+  EXPECT_EQ(LookOrDefault("b").id, "b");
+  EXPECT_EQ(LookOrDefault("c").id, "c");
+  EXPECT_EQ(LookOrDefault("d").id, "d");
+  EXPECT_EQ(LookOrDefault("?").id, "b");
 }
 
 TEST(AiDotModelTest, ChristmasPlaysOnlyTheStillScenesBlinkAndWiggleTakingTurns) {
   // DEV/PLAN-mascot-look-packs.md P0: during Christmas the dot's usual actions give way to the AI Home's still motions.
-  EXPECT_EQ(AiDotModel::LookFrom("h"), AiDotLook::Christmas);
-  const auto actions = AiDotModel::IdleActions(AiDotLook::Christmas);
+  EXPECT_EQ(LookOrDefault("h").id, "h");
+  const auto actions = Motion("h").idle;
   EXPECT_EQ(std::set<AiDotIdle>(actions.begin(), actions.end()),
             (std::set<AiDotIdle>{AiDotIdle::Blink, AiDotIdle::Sway}));
   for (uint32_t roll = 0; roll < 16; ++roll) {
-    EXPECT_EQ(AiDotModel::PickIdle(AiDotLook::Christmas, AiDotIdle::Blink, roll), AiDotIdle::Sway);
-    EXPECT_EQ(AiDotModel::PickIdle(AiDotLook::Christmas, AiDotIdle::Sway, roll), AiDotIdle::Blink);
+    EXPECT_EQ(AiDotModel::PickIdle(Motion("h").idle, AiDotIdle::Blink, roll), AiDotIdle::Sway);
+    EXPECT_EQ(AiDotModel::PickIdle(Motion("h").idle, AiDotIdle::Sway, roll), AiDotIdle::Blink);
   }
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Blink, AiDotLook::Christmas), AiDotModel::kBlinkMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Sway, AiDotLook::Christmas), AiDotModel::kSwayMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, AiDotLook::Christmas), AiDotModel::kPokeMs)
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Blink, Tempo("h")), AiDotModel::kBlinkMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Sway, Tempo("h")), AiDotModel::kSwayMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, Tempo("h")), AiDotModel::kPokeMs)
       << "a tap still pokes it and opens the panel";
 }
 
 TEST(AiDotModelTest, TheFloatIsOneTimedActionOfAboutThreeAndAQuarterSecondsForEveryLook) {
   EXPECT_STREQ(AiDotModel::IdleName(AiDotIdle::Float), "float");
-  for (const AiDotLook look : {AiDotLook::OneEye, AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain}) {
-    const auto actions = AiDotModel::IdleActions(look);
+  for (const char* look : {"a", "b", "c", "d"}) {
+    const auto actions = Motion(look).idle;
     EXPECT_NE(std::find(actions.begin(), actions.end(), AiDotIdle::Float), actions.end());
-    EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Float, look), 3250);
+    EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Float, Tempo(look)), 3250);
     for (uint32_t roll = 0; roll < 64; ++roll) {
-      EXPECT_NE(AiDotModel::PickIdle(look, AiDotIdle::Float, roll), AiDotIdle::Float) << "never twice in a row";
+      EXPECT_NE(AiDotModel::PickIdle(Motion(look).idle, AiDotIdle::Float, roll), AiDotIdle::Float)
+          << "never twice in a row";
     }
   }
 }
 
 TEST(AiDotModelTest, APickIsNeverTheActionJustPlayed) {
-  for (const AiDotLook look : {AiDotLook::TwoEyes, AiDotLook::Plain}) {
-    const auto actions = AiDotModel::IdleActions(look);
+  for (const char* look : {"b", "d"}) {
+    const auto actions = Motion(look).idle;
     for (const AiDotIdle previous : actions) {
       std::set<AiDotIdle> picked;
       for (uint32_t roll = 0; roll < 64; ++roll) {
-        const AiDotIdle idle = AiDotModel::PickIdle(look, previous, roll);
+        const AiDotIdle idle = AiDotModel::PickIdle(Motion(look).idle, previous, roll);
         EXPECT_NE(idle, previous);
         EXPECT_NE(std::find(actions.begin(), actions.end(), idle), actions.end());
         picked.insert(idle);
@@ -269,7 +279,7 @@ TEST(AiDotModelTest, APickIsNeverTheActionJustPlayed) {
 }
 
 /** Leaves a seeded dot alone for `count` actions and lists them. */
-std::vector<AiDotIdle> PlayedActions(const uint32_t seed, const AiDotLook look, const int count) {
+std::vector<AiDotIdle> PlayedActions(const uint32_t seed, const char* look, const int count) {
   AiDotModel model;
   model.Seed(seed);
   int64_t now = 0;
@@ -284,7 +294,7 @@ std::vector<AiDotIdle> PlayedActions(const uint32_t seed, const AiDotLook look, 
     now += *wait;
     model.Touch(now); // someone is using the app: it does not fall asleep
     const AiDotIdle before = model.Idle();
-    model.Advance(now, look);
+    model.Advance(now, Motion(look));
     if (model.Idle() != AiDotIdle::None && model.Idle() != before) {
       played.push_back(model.Idle());
     }
@@ -293,17 +303,17 @@ std::vector<AiDotIdle> PlayedActions(const uint32_t seed, const AiDotLook look, 
 }
 
 TEST(AiDotModelTest, ARandomActionNeverTheSameTwiceInARow) {
-  for (const AiDotLook look : {AiDotLook::OneEye, AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain}) {
+  for (const char* look : {"a", "b", "c", "d"}) {
     const std::vector<AiDotIdle> played = PlayedActions(20261104u, look, 300);
     for (size_t i = 1; i < played.size(); ++i) {
       ASSERT_NE(played[i], played[i - 1]) << "action " << i;
     }
-    const auto actions = AiDotModel::IdleActions(look);
+    const auto actions = Motion(look).idle;
     EXPECT_EQ(std::set<AiDotIdle>(played.begin(), played.end()), std::set<AiDotIdle>(actions.begin(), actions.end()))
         << "every action of the look comes up, and no other";
   }
-  EXPECT_EQ(PlayedActions(7u, AiDotLook::TwoEyes, 40), PlayedActions(7u, AiDotLook::TwoEyes, 40)) << "seeded";
-  EXPECT_NE(PlayedActions(7u, AiDotLook::TwoEyes, 40), PlayedActions(8u, AiDotLook::TwoEyes, 40)) << "random";
+  EXPECT_EQ(PlayedActions(7u, "b", 40), PlayedActions(7u, "b", 40)) << "seeded";
+  EXPECT_NE(PlayedActions(7u, "b", 40), PlayedActions(8u, "b", 40)) << "random";
 }
 
 TEST(AiDotModelTest, AnIdleActionRunsOnlyAsLongAsItsKeyframes) {
@@ -311,12 +321,12 @@ TEST(AiDotModelTest, AnIdleActionRunsOnlyAsLongAsItsKeyframes) {
   model.Show(0);
   const int64_t first = AiDotModel::IdleDelayMs(0);
   EXPECT_EQ(model.MsUntilNext(0), first);
-  EXPECT_TRUE(model.Advance(first, kLook).idle);
+  EXPECT_TRUE(model.Advance(first, Motion(kLook)).idle);
   const AiDotIdle idle = model.Idle();
   ASSERT_NE(idle, AiDotIdle::None);
-  const int64_t end = first + AiDotModel::IdleLengthMs(idle, kLook) + AiDotModel::kIdleTailMs;
+  const int64_t end = first + AiDotModel::IdleLengthMs(idle, Tempo(kLook)) + AiDotModel::kIdleTailMs;
   EXPECT_EQ(model.MsUntilNext(first), end - first);
-  EXPECT_TRUE(model.Advance(end, kLook).idle);
+  EXPECT_TRUE(model.Advance(end, Motion(kLook)).idle);
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
   const auto next = model.MsUntilNext(end);
   ASSERT_TRUE(next.has_value());
@@ -343,7 +353,7 @@ TEST(AiDotModelTest, NeverTucksOnATimer) {
     ASSERT_TRUE(wait.has_value()) << "out and in use, it always has a next action";
     now += *wait;
     model.Touch(now);
-    model.Advance(now, kLook);
+    model.Advance(now, Motion(kLook));
     ASSERT_FALSE(model.Tucked());
   }
   EXPECT_GT(now, 600000) << "minutes alone";
@@ -403,10 +413,10 @@ TEST(AiDotModelTest, ASlowOrStoppedDragIsNoFling) {
 }
 
 TEST(AiDotModelTest, ATapOnATuckedDotMakesItJumpOutThenOpensThePanelAndItStaysOut) {
-  for (const AiDotLook look : {AiDotLook::TwoEyes, AiDotLook::Plain}) {
+  for (const char* look : {"b", "d"}) {
     AiDotModel model;
     model.Show(0, /*tucked=*/true);
-    model.Advance(0, look);
+    model.Advance(0, Motion(look));
     EXPECT_FALSE(model.MsUntilNext(0).has_value());
     const AiDotPoint rest = AiDotModel::Rest(AiDotPlace{}, kArea, true);
     model.Press({rest.x_dp + 5.f, rest.y_dp + 5.f}, rest);
@@ -419,8 +429,8 @@ TEST(AiDotModelTest, ATapOnATuckedDotMakesItJumpOutThenOpensThePanelAndItStaysOu
     EXPECT_EQ(model.Idle(), AiDotIdle::Pop) << "with a jump";
     const int64_t end = 1000 + AiDotModel::kPopMs + AiDotModel::kIdleTailMs;
     EXPECT_EQ(model.MsUntilNext(1000), end - 1000) << "one wake: the landing";
-    EXPECT_FALSE(model.Advance(end - 1, look).open);
-    EXPECT_TRUE(model.Advance(end, look).open) << "then the panel opens";
+    EXPECT_FALSE(model.Advance(end - 1, Motion(look)).open);
+    EXPECT_TRUE(model.Advance(end, Motion(look)).open) << "then the panel opens";
     // The panel hides the dot; closed again, it comes back out, as the tap left it.
     model.Hide();
     model.Show(60000, model.Tucked());
@@ -457,14 +467,14 @@ TEST(AiDotModelTest, DraggingATuckedDotOutBringsItBackAndTheActionsResume) {
 TEST(AiDotModelTest, TuckedItPlaysNothingSoTheAppCanSleep) {
   AiDotModel model;
   model.Show(0);
-  model.Advance(AiDotModel::IdleDelayMs(0), kLook);
+  model.Advance(AiDotModel::IdleDelayMs(0), Motion(kLook));
   ASSERT_NE(model.Idle(), AiDotIdle::None) << "an action is running when it is flung away";
   const AiDotPoint rest = AiDotModel::Rest(AiDotPlace{}, kArea, false);
   const AiDotModel::Release release = DragAndRelease(model, rest, -150.f, 0.f, 100, 0, 4000);
   ASSERT_TRUE(release.tucked);
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
   EXPECT_FALSE(model.MsUntilNext(4100).has_value()) << "no wake at all while it sits tucked";
-  EXPECT_FALSE(model.Advance(600000, kLook).idle);
+  EXPECT_FALSE(model.Advance(600000, Motion(kLook)).idle);
 }
 
 TEST(AiDotModelTest, ShownAgainItIsAsTheUserLeftIt) {
@@ -487,13 +497,13 @@ TEST(AiDotModelTest, HiddenNothingIsDueSoTheAppCanSleep) {
   ASSERT_TRUE(model.MsUntilNext(0).has_value());
   model.Hide();
   EXPECT_FALSE(model.MsUntilNext(100).has_value());
-  EXPECT_FALSE(model.Advance(60000, kLook).idle);
+  EXPECT_FALSE(model.Advance(60000, Motion(kLook)).idle);
 }
 
 TEST(AiDotModelTest, APressStopsAnIdleAction) {
   AiDotModel model;
   model.Show(0);
-  model.Advance(AiDotModel::IdleDelayMs(0), kLook);
+  model.Advance(AiDotModel::IdleDelayMs(0), Motion(kLook));
   ASSERT_NE(model.Idle(), AiDotIdle::None);
   const AiDotPoint rest = AiDotModel::Rest(AiDotPlace{}, kArea, false);
   model.Press({rest.x_dp, rest.y_dp}, rest);
@@ -502,55 +512,54 @@ TEST(AiDotModelTest, APressStopsAnIdleAction) {
 }
 
 TEST(AiDotModelTest, CalmLooksWaveAndPokeMoreSlowly) {
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Wave, AiDotLook::TwoEyes), AiDotModel::kWaveMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Wave, AiDotLook::Cool), AiDotModel::kWaveCalmMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, AiDotLook::OneEye), AiDotModel::kPokeMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, AiDotLook::Plain), AiDotModel::kPokeCalmMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::None, AiDotLook::TwoEyes), 0);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Wave, Tempo("b")), AiDotModel::kWaveMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Wave, Tempo("c")), AiDotModel::kWaveCalmMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, Tempo("a")), AiDotModel::kPokeMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, Tempo("d")), AiDotModel::kPokeCalmMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::None, Tempo("b")), 0);
 }
 
 TEST(AiDotModelTest, TheLazyLookIsSlowerAndTheOtherWeekendLooksShareTheLengths) {
-  EXPECT_TRUE(AiDotModel::Slow(AiDotLook::Lazy));
-  for (const AiDotLook look : {AiDotLook::OneEye, AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain,
-                               AiDotLook::Evening, AiDotLook::Outing}) {
-    EXPECT_FALSE(AiDotModel::Slow(look));
+  EXPECT_EQ(Tempo("g"), AiDotTempo::Slow);
+  for (const char* look : {"a", "b", "c", "d", "e", "f"}) {
+    EXPECT_NE(Tempo(look), AiDotTempo::Slow);
   }
-  for (const AiDotLook look : {AiDotLook::Evening, AiDotLook::Outing}) {
+  for (const char* look : {"e", "f"}) {
     for (const AiDotIdle idle : {AiDotIdle::Wave, AiDotIdle::Poke, AiDotIdle::Talk, AiDotIdle::Float}) {
-      EXPECT_EQ(AiDotModel::IdleLengthMs(idle, look), AiDotModel::IdleLengthMs(idle, AiDotLook::TwoEyes));
+      EXPECT_EQ(AiDotModel::IdleLengthMs(idle, Tempo(look)), AiDotModel::IdleLengthMs(idle, Tempo("b")));
     }
   }
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Talk, AiDotLook::Lazy), AiDotModel::kTalkSlowMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Wave, AiDotLook::Lazy), AiDotModel::kWaveSlowMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Five, AiDotLook::Lazy), AiDotModel::kFiveSlowMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Happy, AiDotLook::Lazy), AiDotModel::kHappySlowMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, AiDotLook::Lazy), AiDotModel::kPokeSlowMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Float, AiDotLook::Lazy), AiDotModel::kFloatSlowMs);
-  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Sleep, AiDotLook::Lazy), AiDotModel::kSleepMs);
-  EXPECT_EQ(AiDotModel::LookFrom("e"), AiDotLook::Evening);
-  EXPECT_EQ(AiDotModel::LookFrom("f"), AiDotLook::Outing);
-  EXPECT_EQ(AiDotModel::LookFrom("g"), AiDotLook::Lazy);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Talk, Tempo("g")), AiDotModel::kTalkSlowMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Wave, Tempo("g")), AiDotModel::kWaveSlowMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Five, Tempo("g")), AiDotModel::kFiveSlowMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Happy, Tempo("g")), AiDotModel::kHappySlowMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, Tempo("g")), AiDotModel::kPokeSlowMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Float, Tempo("g")), AiDotModel::kFloatSlowMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Sleep, Tempo("g")), AiDotModel::kSleepMs);
+  EXPECT_EQ(LookOrDefault("e").id, "e");
+  EXPECT_EQ(LookOrDefault("f").id, "f");
+  EXPECT_EQ(LookOrDefault("g").id, "g");
 }
 
 TEST(AiDotModelTest, ATapPokesItAndThePanelOpensWhenThePokeHasPlayed) {
-  for (const AiDotLook look : {AiDotLook::TwoEyes, AiDotLook::Cool}) {
+  for (const char* look : {"b", "c"}) {
     AiDotModel model;
     model.Show(0);
-    model.Advance(0, look);
+    model.Advance(0, Motion(look));
     const AiDotPoint rest = AiDotModel::Rest(AiDotPlace{}, kArea, false);
     model.Press({rest.x_dp + 5.f, rest.y_dp + 5.f}, rest);
     const AiDotModel::Release release = model.Up(kArea, 1000);
     EXPECT_TRUE(release.tap);
     EXPECT_FALSE(release.untucked);
     EXPECT_EQ(model.Idle(), AiDotIdle::Poke);
-    const int64_t end = 1000 + AiDotModel::IdleLengthMs(AiDotIdle::Poke, look) + AiDotModel::kIdleTailMs;
+    const int64_t end = 1000 + AiDotModel::IdleLengthMs(AiDotIdle::Poke, Tempo(look)) + AiDotModel::kIdleTailMs;
     EXPECT_EQ(model.MsUntilNext(1000), end - 1000) << "one wake: the end of the poke";
-    EXPECT_FALSE(model.Advance(end - 1, look).open);
-    const AiDotModel::Changes changes = model.Advance(end, look);
+    EXPECT_FALSE(model.Advance(end - 1, Motion(look)).open);
+    const AiDotModel::Changes changes = model.Advance(end, Motion(look));
     EXPECT_TRUE(changes.open);
     EXPECT_TRUE(changes.idle);
     EXPECT_EQ(model.Idle(), AiDotIdle::None);
-    EXPECT_FALSE(model.Advance(end + 10, look).open) << "once";
+    EXPECT_FALSE(model.Advance(end + 10, Motion(look)).open) << "once";
   }
 }
 
@@ -564,7 +573,7 @@ TEST(AiDotModelTest, APressOrAHideDuringThePokeOpensNothing) {
   ASSERT_TRUE(pressed.Move({rest.x_dp - 60.f, rest.y_dp}, kArea, 1100).has_value());
   pressed.Up(kArea, 1400);
   for (int64_t t = 1400; t < 5000; t += 50) {
-    EXPECT_FALSE(pressed.Advance(t, kLook).open) << "dragged away instead: no panel";
+    EXPECT_FALSE(pressed.Advance(t, Motion(kLook)).open) << "dragged away instead: no panel";
   }
   AiDotModel hidden;
   hidden.Show(0);
@@ -572,7 +581,7 @@ TEST(AiDotModelTest, APressOrAHideDuringThePokeOpensNothing) {
   hidden.Up(kArea, 1000);
   hidden.Hide();
   hidden.Show(1200);
-  EXPECT_FALSE(hidden.Advance(5000, kLook).open);
+  EXPECT_FALSE(hidden.Advance(5000, Motion(kLook)).open);
 }
 
 /** Leaves a shown dot alone (no touch) from 0 until `until`; the actions it played. */
@@ -587,7 +596,7 @@ std::vector<AiDotIdle> LeftAlone(AiDotModel& model, const int64_t until, int64_t
     }
     now += *wait;
     const AiDotIdle before = model.Idle();
-    model.Advance(now, kLook);
+    model.Advance(now, Motion(kLook));
     if (model.Idle() != AiDotIdle::None && model.Idle() != before) {
       played.push_back(model.Idle());
     }
@@ -611,7 +620,7 @@ TEST(AiDotModelTest, AfterTwoMinutesWithoutATouchItFallsAsleepAndThenNothingIsSc
   EXPECT_TRUE(model.Asleep());
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
   EXPECT_FALSE(model.MsUntilNext(now).has_value()) << "asleep: no wake at all";
-  EXPECT_FALSE(model.Advance(now + 3600000, kLook).idle);
+  EXPECT_FALSE(model.Advance(now + 3600000, Motion(kLook)).idle);
 }
 
 TEST(AiDotModelTest, ATouchWakesItWithOneNextAction) {
@@ -626,7 +635,7 @@ TEST(AiDotModelTest, ATouchWakesItWithOneNextAction) {
   ASSERT_TRUE(next.has_value());
   EXPECT_GE(*next, AiDotModel::kIdleMinMs);
   EXPECT_LE(*next, AiDotModel::kIdleMaxMs);
-  ASSERT_TRUE(model.Advance(touch + *next, kLook).idle);
+  ASSERT_TRUE(model.Advance(touch + *next, Motion(kLook)).idle);
   EXPECT_NE(model.Idle(), AiDotIdle::Sleep) << "the two minutes start again at the touch";
   EXPECT_FALSE(model.Touch(touch + *next)) << "awake, a touch changes nothing it shows";
 }
@@ -637,7 +646,7 @@ TEST(AiDotModelTest, ATouchWhileItFallsAsleepWakesItAtOnce) {
   int64_t now = 0;
   while (model.Idle() != AiDotIdle::Sleep) {
     now += *model.MsUntilNext(now);
-    model.Advance(now, kLook);
+    model.Advance(now, Motion(kLook));
   }
   EXPECT_TRUE(model.Asleep()) << "its eyes shut as it falls asleep";
   EXPECT_TRUE(model.Touch(now + 500));
@@ -649,7 +658,7 @@ TEST(AiDotModelTest, ATouchWhileItFallsAsleepWakesItAtOnce) {
 TEST(AiDotModelTest, TuckedItNeverFallsAsleep) {
   AiDotModel model;
   model.Show(0, /*tucked=*/true);
-  EXPECT_FALSE(model.Advance(3600000, kLook).idle);
+  EXPECT_FALSE(model.Advance(3600000, Motion(kLook)).idle);
   EXPECT_FALSE(model.Asleep());
   EXPECT_FALSE(model.MsUntilNext(3600000).has_value());
 }
@@ -797,13 +806,18 @@ std::vector<AiDotIdle> AllActions() {
 }
 
 /** The dot's look classes as window_shell.rml binds them (calm: C and D; plain: D). */
-void SetLook(ui::Element* dot, const AiDotLook look) {
-  dot->SetClass("ai-dot--calm", AiDotModel::Calm(look));
-  dot->SetClass("ai-dot--plain", look == AiDotLook::Plain);
-  dot->SetClass("ai-dot--look-e", look == AiDotLook::Evening);
-  dot->SetClass("ai-dot--look-f", look == AiDotLook::Outing);
-  dot->SetClass("ai-dot--look-g", look == AiDotLook::Lazy);
-  dot->SetClass("ai-dot--look-h", look == AiDotLook::Christmas);
+void SetLook(ui::Element* dot, const char* id) {
+  // As ShellAiDot does: the other looks' classes off, this one's on.
+  for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+    std::istringstream words(look.classes);
+    for (std::string word; words >> word;) {
+      dot->SetClass(word, false);
+    }
+  }
+  std::istringstream words(LookOrDefault(id).classes);
+  for (std::string word; words >> word;) {
+    dot->SetClass(word, true);
+  }
 }
 
 // Every action with every particle (all layers of all looks are in the document), in the full (A, B), calm (C) and
@@ -811,17 +825,16 @@ void SetLook(ui::Element* dot, const AiDotLook look) {
 // is gone. So the dot draws only while an action runs: exactly one wake per action, nothing between them.
 TEST_F(AiDotKeyframesTest, EveryActionAsksForFramesOnlyWhileItRuns) {
   ui::Element* dot = document->GetElementById("dot");
-  for (const AiDotLook look : {AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain, AiDotLook::Evening,
-                               AiDotLook::Outing, AiDotLook::Lazy, AiDotLook::Christmas}) {
+  for (const char* look : {"b", "c", "d", "e", "f", "g", "h"}) {
     for (const AiDotIdle idle : AllActions()) {
       const std::string name = AiDotModel::IdleName(idle);
-      SCOPED_TRACE(name + " look " + std::to_string(static_cast<int>(look)));
+      SCOPED_TRACE(name + " look " + look);
       SetLook(dot, look);
       ASSERT_FALSE(Frame(kFrame));
       ASSERT_TRUE(Idle());
       dot->SetClass("ai-dot--" + name, true);
       const int frames = FramesUntilIdle();
-      const int64_t length_ms = AiDotModel::IdleLengthMs(idle, look);
+      const int64_t length_ms = AiDotModel::IdleLengthMs(idle, Tempo(look));
       EXPECT_GE(frames, length_ms * 60 / 1000 - 1) << "it animates for its whole length";
       EXPECT_LE(frames, length_ms * 60 / 1000 + 3) << "and its keyframes are no longer than AiDotModel says";
       EXPECT_FALSE(Frame(kFrame));
@@ -835,7 +848,7 @@ TEST_F(AiDotKeyframesTest, EveryActionAsksForFramesOnlyWhileItRuns) {
 
 TEST_F(AiDotKeyframesTest, AsleepItHoldsStillAndAsksForNoFrames) {
   ui::Element* dot = document->GetElementById("dot");
-  for (const AiDotLook look : {AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain}) {
+  for (const char* look : {"b", "c", "d"}) {
     SetLook(dot, look);
     dot->SetClass("ai-dot--asleep", true);
     EXPECT_FALSE(Frame(kFrame));
@@ -883,7 +896,7 @@ TEST_F(AiDotKeyframesTest, EachActionShowsItsParticlesOnlyWhileItRuns) {
     EXPECT_FALSE(shown(id)) << id << " at rest";
   }
   for (const bool calm : {false, true}) {
-    SetLook(dot, calm ? AiDotLook::Cool : AiDotLook::TwoEyes);
+    SetLook(dot, calm ? "c" : "b");
     for (const AiDotIdle idle : AllActions()) {
       const std::string name = AiDotModel::IdleName(idle);
       SCOPED_TRACE(name + (calm ? " calm" : ""));
@@ -937,7 +950,7 @@ TEST_F(AiDotKeyframesTest, TheEyesTurnHappyOrShutForTheirActions) {
                                             {AiDotIdle::Sleep, true, "shut", "shut"}}) {
     const std::string name = AiDotModel::IdleName(want.idle);
     SCOPED_TRACE(name + (want.calm ? " calm" : ""));
-    SetLook(dot, want.calm ? AiDotLook::Cool : AiDotLook::TwoEyes);
+    SetLook(dot, want.calm ? "c" : "b");
     dot->SetClass("ai-dot--" + name, true);
     Frame(kFrame);
     EXPECT_EQ(eyes("front"), want.front);
@@ -948,7 +961,7 @@ TEST_F(AiDotKeyframesTest, TheEyesTurnHappyOrShutForTheirActions) {
   }
 }
 
-TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayers) {
+TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayersInThePack) {
   std::ifstream file(std::string(PP_BROWSER_ASSETS_DIR) + "/samples/window_shell.rml");
   ASSERT_TRUE(file.good());
   std::stringstream buffer;
@@ -959,12 +972,22 @@ TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayers) {
     EXPECT_NE(rml.find("data-class-ai-dot--" + name + "=\"ai_dot_idle == '" + name + "'\""), std::string::npos) << name;
   }
   EXPECT_NE(rml.find("data-class-ai-dot--asleep=\"ai_dot_asleep\""), std::string::npos);
-  EXPECT_NE(rml.find("data-class-ai-dot--plain=\"ai_dot_look == 'd'\""), std::string::npos);
-  for (const char look : {'e', 'f', 'g', 'h'}) {
-    EXPECT_NE(rml.find(std::string("data-class-ai-dot--look-") + look + "=\"ai_dot_look == '" + look + "'\""),
-              std::string::npos)
-        << look;
+  // The look's classes and layers are no longer in the markup: ShellAiDot puts the pack's in (MascotPack.h).
+  EXPECT_EQ(rml.find("ai_dot_look"), std::string::npos);
+  EXPECT_EQ(LookOrDefault("d").classes, "ai-dot--calm ai-dot--plain");
+  for (const char* look : {"e", "f", "g", "h"}) {
+    EXPECT_EQ(LookOrDefault(look).classes, std::string("ai-dot--look-") + look) << look;
   }
+  const auto in_pack = [](const std::string& file) {
+    for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+      for (const MascotPackLayer& layer : look.layers) {
+        if (layer.src == file) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
   std::vector<std::string> files = {
       "body-back.svg", "body-front.svg", "body-back-c.svg", "body-front-c.svg", "a-mouth.svg", "b-mouth.svg",
       "a-blush.svg",   "b-blush.svg",    "d-check.svg",     "d-lock.svg",       "bubble.svg",  "bubble-c.svg",
@@ -996,10 +1019,10 @@ TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayers) {
   files.push_back("h-hat-tail.svg");
   files.push_back("h-hat-body.svg");
   for (const std::string& layer : files) {
-    EXPECT_NE(rml.find("../icons/mascot/" + layer), std::string::npos) << layer;
+    EXPECT_TRUE(in_pack(layer)) << layer;
     EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + layer).good()) << layer;
   }
-  EXPECT_EQ(rml.find("c-blush.svg"), std::string::npos) << "the cool look does not blush";
+  EXPECT_FALSE(in_pack("c-blush.svg")) << "the cool look does not blush";
 }
 
 // The phone home mascot is 96dp (was 120dp) in a 116dp box; the small-screen rule stays 80dp and the desktop dot is not
