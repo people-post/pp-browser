@@ -50,7 +50,7 @@ struct LivePairConnectHooks {
 };
 
 /**
- * A session's pair leg (live-sessions S3, DESIGN § Components; calls' CallMediaConnectCoordinator made neutral): one
+ * A session's pair leg (live-sessions S3, DESIGN § Components; calls' LivePairLeg made neutral): one
  * Amp bundle to one participant. Its connect sequence: per attempt, reach a link (PeerReachCoordinator) then open the
  * bundle on it (ILiveTransport::ConnectAsync), with a per-attempt watchdog (B42) and up to kConnectAttempts
  * retries; a failed attempt that ran on a reused or dead link asks the next reach for a fresh link (B39); the Diag

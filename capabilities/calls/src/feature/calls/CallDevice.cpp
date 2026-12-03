@@ -586,14 +586,14 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
   live_policy_.SetPathPolicySource(deps.path_policy); // the 1:1 paths built or kept ask it (k6)
   direct_deps_ = std::move(deps);
   call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                           std::shared_ptr<CallEngine> engine,
+                                           std::shared_ptr<LiveEngineHandle> engine,
                                            std::shared_ptr<std::atomic<bool>> carries) {
     return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
   });
 }
 
 std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
-                                                             std::shared_ptr<CallEngine> engine,
+                                                             std::shared_ptr<LiveEngineHandle> engine,
                                                              std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   if (!direct_deps_.IsUsable()) {
     return nullptr;
@@ -647,7 +647,7 @@ void CallDevice::SetDirectPathFactoryForTest(CallDirectPathFactory make) {
     call_media_.BindDirectPathFactory(std::move(make));
   } else if (direct_deps_.IsUsable()) {
     call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                             std::shared_ptr<CallEngine> engine,
+                                             std::shared_ptr<LiveEngineHandle> engine,
                                              std::shared_ptr<std::atomic<bool>> carries) {
       return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
     });

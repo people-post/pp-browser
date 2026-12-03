@@ -28,7 +28,7 @@
 namespace pbr {
 
 CallDirectPath::CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
-                               ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine,
+                               ICallMediaKeyStore& media_keys, std::shared_ptr<LiveEngineHandle> engine,
                                ILiveTransport& direct, mesh::PeerReachPorts reach, const pp::adp::Clock& clock,
                                const pp::adp::Clock& wait_clock)
     : call_id_(std::move(call_id)),
@@ -1240,8 +1240,8 @@ void CallDirectPath::ApplyReachPolicy(mesh::PeerReachRequest& request, const std
   }
 }
 
-CallMediaConnectHooks CallDirectPath::MakeConnectHooks(const std::string& call_id) {
-  CallMediaConnectHooks hooks;
+LivePairConnectHooks CallDirectPath::MakeConnectHooks(const std::string& call_id) {
+  LivePairConnectHooks hooks;
   hooks.key_needed = [this, call_id](const live_event::KeyNeeded& needed) {
     // Live's KeyNeeded: the answerer often defers waiting on the relay — the offerer resends the epoch key each
     // attempt. MediaKey is addressed by roster account:, not the mesh dial PeerId.
@@ -1432,7 +1432,7 @@ void CallDirectPath::StartDirectConnect(const std::string& call_id, const std::s
   // V049 / B31: both roles dial immediately (simultaneous open). CallMediaDirect claims one
   // stream and elects under A026; inbound still wins if it lands first (keep_inbound).
   ApplyPathPolicyToTransport(call_id);
-  CallMediaConnectRequest request;
+  LivePairConnectRequest request;
   request.reach = BuildReachRequest(params);
   request.params = std::move(params);
   request.callbacks = MakeBundleCallbacks(call_id, PublisherStreamIdForIdentity(peer_identity), "Call-media");

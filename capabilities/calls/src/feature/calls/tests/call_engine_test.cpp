@@ -1,4 +1,4 @@
-#include "feature/calls/CallEngine.h"
+#include "feature/live/LiveEngineHandle.h"
 #include "feature/calls/CallMedia.h"
 #include "feature/calls/tests/call_direct_driver_fake.h"
 #include "lib/media/MediaEngineAdapter.h"
@@ -20,7 +20,7 @@ protected:
     engine_.SetSkipDeviceOpenForTest(true);
     resources_.engine = &port_;
     // Keep the handle each call's 1:1 path is built with: what the path sees.
-    resources_.make_direct = [this](const std::string& call_id, uint64_t, std::shared_ptr<CallEngine> engine,
+    resources_.make_direct = [this](const std::string& call_id, uint64_t, std::shared_ptr<LiveEngineHandle> engine,
                                     std::shared_ptr<std::atomic<bool>>) -> std::unique_ptr<CallDirectDriver> {
       lent_[call_id] = std::move(engine);
       return std::make_unique<test::NullDirectDriver>();
@@ -29,7 +29,7 @@ protected:
   void TearDown() override { engine_.Stop(); }
 
   /** The handle `media`'s 1:1 path was built with. */
-  std::shared_ptr<CallEngine> LentTo(CallMedia& media) {
+  std::shared_ptr<LiveEngineHandle> LentTo(CallMedia& media) {
     (void)media.Direct();
     return lent_[media.CallId()];
   }
@@ -41,7 +41,7 @@ protected:
   MediaEngine engine_;
   MediaEngineAdapter port_{engine_};
   CallMediaResources resources_;
-  std::map<std::string, std::shared_ptr<CallEngine>> lent_;
+  std::map<std::string, std::shared_ptr<LiveEngineHandle>> lent_;
 };
 
 TEST_F(CallEngineTest, APathKnowsWhetherTheEngineRunsItsCallAndOnWhichPath) {

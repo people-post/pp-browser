@@ -164,7 +164,7 @@ using HopPathEvent = std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_ev
                                   hop_path_event::Continue, LiveRelayLegEvent, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
-/** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */
+/** What the 1:1 connect sequence (`LivePairLeg`) reports to itself. */
 
 namespace direct_event {
 

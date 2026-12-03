@@ -26,7 +26,7 @@
 namespace pbr {
 
 /**
- * A relay seat's data plane (live-sessions S3, DESIGN § Components; calls' CallHopMediaChannel made neutral): seals
+ * A relay seat's data plane (live-sessions S3, DESIGN § Components; calls' LiveFrameChannel made neutral): seals
  * the engine's packets with the session's key ring under the product's frame context and hands them to the send port,
  * opens the seat's frames and hands the wanted ones to the session's engine handle, and keeps the publisher streams.
  *

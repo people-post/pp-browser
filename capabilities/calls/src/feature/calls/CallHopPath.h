@@ -6,7 +6,7 @@
 #include "lib/calls/CallHopPlan.h"
 #include "lib/calls/ICallSessionReader.h"
 #include "feature/calls/ICallSessionNotes.h"
-#include "feature/calls/CallEngine.h"
+#include "feature/live/LiveEngineHandle.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LivePathManager.h"
 #include "feature/live/LiveRelayLeg.h"
@@ -46,7 +46,7 @@
 #include <vector>
 #include <chrono>
 #include "mesh/media_plane/MediaRelayAttach.h"
-#include "feature/calls/CallHopMediaChannel.h"
+#include "feature/live/LiveFrameChannel.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {
@@ -228,7 +228,7 @@ public:
    * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
    * function the engine gets (`MakeSendFn`) and reads what the channel opened. Never used by the product.
    */
-  std::shared_ptr<CallHopMediaChannel> MediaChannelForTest() const { return channel_; }
+  std::shared_ptr<LiveFrameChannel> MediaChannelForTest() const { return channel_; }
 
 private:
   void ReportSfuAttachFailedToInitiator(const std::string& call_id, const std::string& failed_hop,
@@ -324,7 +324,7 @@ private:
    */
   const ILivePolicy& policy_;
   /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
-  std::shared_ptr<CallHopMediaChannel> channel_;
+  std::shared_ptr<LiveFrameChannel> channel_;
 
   // --- The move to the hop and the attach (was CallHopMigrateWorkflow; V046 / V047, merged by V057 6) ---
   /** A follow-up of those flows, back from the calls owner's queue. */
@@ -411,7 +411,7 @@ private:
   ICallSessionNotes& notes_;
   const IContactBook& contacts_;
   /** This call's handle on the engine (V057). */
-  std::shared_ptr<CallEngine> engine_;
+  std::shared_ptr<LiveEngineHandle> engine_;
   ICallMediaKeyStore* media_keys_ = nullptr;
   SharedPorts<CallHopPathSeatPorts> seat_;
   SharedPorts<CallHopArmingPorts> arming_;

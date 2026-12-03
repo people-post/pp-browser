@@ -61,8 +61,8 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
                          const pp::adp::Clock& clock)
     : keys_(session.Keys()),
       policy_(session.Policy()),
-      channel_(std::make_shared<CallHopMediaChannel>(call_id, CallMediaSfuContext(call_id), session.Engine(),
-                                                     hops.RelayPort(), clock)),
+      channel_(std::make_shared<LiveFrameChannel>(call_id, CallMediaSfuContext(call_id), session.Engine(),
+                                                  hops.RelayPort(), clock)),
       call_id_(std::move(call_id)),
       sessions_(sessions),
       notes_(notes),

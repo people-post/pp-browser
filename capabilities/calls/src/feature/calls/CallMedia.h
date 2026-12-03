@@ -3,7 +3,7 @@
 #include "common/media_engine/IMediaSessionEngine.h"
 #include "feature/calls/CallDirectDriver.h"
 #include "feature/calls/CallHopDriver.h"
-#include "feature/calls/CallEngine.h"
+#include "feature/live/LiveEngineHandle.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/CallLifecycleTypes.h"
@@ -28,7 +28,7 @@ namespace pbr {
  * and the 1:1 path reads on I/O.
  */
 using CallDirectPathFactory = std::function<std::unique_ptr<CallDirectDriver>(
-    const std::string& call_id, uint64_t serial, std::shared_ptr<CallEngine> engine,
+    const std::string& call_id, uint64_t serial, std::shared_ptr<LiveEngineHandle> engine,
     std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 using CallHopPathFactory =
     std::function<std::unique_ptr<CallHopDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,

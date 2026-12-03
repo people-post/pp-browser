@@ -523,7 +523,7 @@ protected:
   /** The call's 1:1 path (V056: one per call), as its `CallMedia` builds it; the fixture plays the owner. */
   void BuildBridge(const std::string& call_id) {
     bridge_ = std::make_unique<CallDirectPath>(
-        call_id, *host_, *sessions_, *keys_, std::make_shared<CallEngine>(call_id, *media_port_), *transport_,
+        call_id, *host_, *sessions_, *keys_, std::make_shared<LiveEngineHandle>(call_id, *media_port_), *transport_,
         mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()}, *path_clock_,
         *wait_clock_);
     // Calls' schedules (upgrade, standby, re-anchor) as the device's policy answers them; the pair policy per test.

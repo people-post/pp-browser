@@ -7,7 +7,7 @@
 #include "common/media_engine/MediaPacket.h"
 #include "lib/calls/ICallSessionReader.h"
 #include "lib/calls/ICallMediaKeyStore.h"
-#include "feature/calls/CallEngine.h"
+#include "feature/live/LiveEngineHandle.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallDirectDriver.h"
 #include "lib/calls/CallMediaError.h"
@@ -16,7 +16,7 @@
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/live/LivePairPlanner.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "feature/calls/CallMediaConnectCoordinator.h"
+#include "feature/live/LivePairLeg.h"
 #include "feature/live/LiveDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "domain/transport/ILiveTransport.h"
@@ -66,7 +66,7 @@ struct CallDirectSeatPorts {
 
 /**
  * 1:1 call media (m1 / V026) — V036 Phase 3 **Direct path** plugin under LiveMediaClaim.
- * Runs the engine through its call's CallEngine (V057) with Opus frames over ILiveTransport
+ * Runs the engine through its call's LiveEngineHandle (V057) with Opus frames over ILiveTransport
  * (Amp; [A020]). Path Start / ReleaseTransport require a seat token when the seat is wired.
  */
 class CallDirectPath : public Module, public CallDirectDriver {
@@ -79,7 +79,7 @@ public:
    * to read from any thread and outlive the path and every callback it hands out.
    */
   CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
-                 ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine, ILiveTransport& direct,
+                 ICallMediaKeyStore& media_keys, std::shared_ptr<LiveEngineHandle> engine, ILiveTransport& direct,
                  mesh::PeerReachPorts reach, const pp::adp::Clock& clock, const pp::adp::Clock& wait_clock);
   const std::string& CallId() const { return call_id_; }
   /** The call's "the hop carries its media" flag: once set, 1:1 frames are dropped (before any traffic). */
@@ -281,7 +281,7 @@ private:
   /** The pair's path policy and H013 advertised relays on a reach for the call (first connect and re-anchor). */
   void ApplyReachPolicy(mesh::PeerReachRequest& request, const std::string& call_id, bool offerer) const;
   /** Call-side reactions to the connect sequence (media key resend, path label, commit / fail). */
-  CallMediaConnectHooks MakeConnectHooks(const std::string& call_id);
+  LivePairConnectHooks MakeConnectHooks(const std::string& call_id);
   /**
    * The 1:1 connect gave up: chrome ConnectFailed + Direct Idle, the peer told (H013); optionally StopMeshMedia
    * (zombie TX / teardown). `kind` says what the screen tells of it (ConnectTimeout: its own failed page).
@@ -398,7 +398,7 @@ private:
   const ICallSessionReader& sessions_;
   ICallMediaKeyStore& media_keys_;
   /** This call's handle on the engine (V057): whether it runs this call, and the data plane. */
-  std::shared_ptr<CallEngine> engine_;
+  std::shared_ptr<LiveEngineHandle> engine_;
   ILiveTransport& direct_;
   /** Monotonic ms that count a suspend (the constructor says which waits). */
   const pp::adp::Clock& clock_;
@@ -412,7 +412,7 @@ private:
   /** Peer link establishment (reach loop); owns no call state. */
   mesh::PeerReachCoordinator reach_;
   /** Connect attempts (reach + bundle open, watchdog, retry); owns no call product state. */
-  CallMediaConnectCoordinator connect_;
+  LivePairLeg connect_;
   /** Link kind the last successful reach settled on (calls owner). */
   mesh::PeerLinkKind reach_kind_ = mesh::PeerLinkKind::Unknown;
   /** Next connect sequence must insist on a relayed link (TX-only escalate). */
