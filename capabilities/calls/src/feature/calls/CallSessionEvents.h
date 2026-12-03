@@ -1,6 +1,8 @@
 #pragma once
 
 #include "feature/live/LivePairEvents.h"
+#include "feature/live/LivePairPathManager.h"
+#include "feature/live/LivePathManager.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
@@ -113,10 +115,6 @@ struct ReleaseDirectWhenHopHeard {
   int64_t attached_ms = 0;
   int64_t deadline_ms = 0;
 };
-/** The guest's re-attach backoff ended: try again (`slow`: the steady pace past the quick attempts). */
-struct GuestReattachRetry {
-  bool slow = false;
-};
 /** A stored step's turn (a deferred step, or the circuit reach answered for a picked hop). */
 struct Continue {
   uint64_t id = 0;
@@ -124,8 +122,7 @@ struct Continue {
 } // namespace hop_migrate_event
 
 using HopMigrateEvent = std::variant<hop_migrate_event::RefanOutPickedHop, hop_migrate_event::ReleaseDirectAfterAttach,
-                                     hop_migrate_event::ReleaseDirectWhenHopHeard,
-                                     hop_migrate_event::GuestReattachRetry, hop_migrate_event::Continue>;
+                                     hop_migrate_event::ReleaseDirectWhenHopHeard, hop_migrate_event::Continue>;
 
 /** V050 hop planning's own events. */
 namespace planning_event {
@@ -146,11 +143,6 @@ using PlanningEvent = std::variant<planning_event::ProbeAnswered>;
 /** The topology controller's own events. */
 namespace hop_path_event {
 
-/** The attach-wait deadline armed as `armed` came. */
-struct AttachWaitDeadline {
-  std::string call_id;
-  uint64_t armed = 0;
-};
 /** 2 s after announcing our publisher: once more, if the call is still on that hop / stream. */
 struct ReannouncePublisher {
   std::string call_id;
@@ -177,8 +169,8 @@ struct LivenessTick {
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
 using HopPathEvent =
-    std::variant<LiveRelaySeatEvent, hop_path_event::AttachWaitDeadline, hop_path_event::ReannouncePublisher,
-                 hop_path_event::RefuseGuest, hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
+    std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::ReannouncePublisher, hop_path_event::RefuseGuest,
+                 hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */
@@ -189,14 +181,6 @@ namespace direct_event {
 struct HealthTick {};
 /** Circuit reservation renewal tick (re-armed by its handler). */
 struct ReserveRenewTick {};
-/** The next direct-upgrade attempt is due. */
-struct UpgradeDue {};
-/** The next relay-standby attempt is due. */
-struct StandbyDue {};
-/** Re-anchor a call that lost its last path. */
-struct ReanchorDue {
-  std::string call_id;
-};
 /** The grace for the peer's in-progress hello ended. */
 struct RecoveryGraceOver {
   std::string call_id;
@@ -261,13 +245,11 @@ struct StepReady {
 
 } // namespace direct_event
 
-using DirectPathEvent =
-    std::variant<direct_event::HealthTick, direct_event::ReserveRenewTick, direct_event::UpgradeDue,
-                 direct_event::StandbyDue, direct_event::ReanchorDue, direct_event::RecoveryGraceOver,
-                 direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost,
-                 direct_event::PeerEnded, direct_event::PathChanged, direct_event::EscalateRestart,
-                 direct_event::StartOfferer, direct_event::MediaKeyReady, direct_event::KeyPollDue,
-                 direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
+using DirectPathEvent = std::variant<
+    direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent, direct_event::RecoveryGraceOver,
+    direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost, direct_event::PeerEnded,
+    direct_event::PathChanged, direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
+    direct_event::KeyPollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
 
 /**
  * What the 1:1 path reports to the calls it serves (V055: events up, in its own terms). The calls'

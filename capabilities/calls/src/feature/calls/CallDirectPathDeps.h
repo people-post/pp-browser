@@ -31,6 +31,7 @@ struct CallDirectPathDeps {
   std::function<void()> seed_warm;
   std::function<void()> seed_reserve;
   std::function<void(std::function<void(bool)> done, int timeout_ms)> seed_park_await;
+  /** The pair's path policy per call (the stack's): the device's `CallLivePolicy` answers each 1:1 path's ask with it. */
   std::function<CallPathPolicy(const std::string& call_id)> path_policy;
   /** Read by the connect sequence's Diag lines on the calls owner (this device and the mesh as it stands). */
   CallConnectEnvProbe diag_env;

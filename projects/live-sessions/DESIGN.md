@@ -178,17 +178,21 @@ public:
   virtual void Send(const LiveSessionId&, const std::vector<LiveParticipant>& to, LiveSignal) = 0;
 };                                   // inbound: the product decodes its wire, then LiveSession::OnSignal(from, signal)
 
-class ILivePolicy {                  // what the session may do
+class ILivePolicy {                  // what the session may do (S4: feature/live/ILivePolicy.h, as built)
 public:
   virtual ~ILivePolicy() = default;
   virtual LivePathPolicy PathPolicy(const LiveSessionId&) const = 0;     // today's DecideCallPathPolicy (K013)
-  virtual bool MayMigrate(const LiveSessionId&, LiveMigration) const = 0; // Pair→Hop, relay move; B001: never for Tree
-  virtual std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId&) const = 0; // ordered
-  virtual LiveRates Rates(const LiveSessionId&, int participants) const = 0;           // the seat's up / down
-  virtual Roe<void> AcceptQuote(const LiveSessionId&, const LiveRelayQuote&) const = 0; // the payment gate
-  virtual LiveRecovery Recovery(const LiveSessionId&, LiveLoss) const = 0;  // attempts, backoff, then give up or ask
+  virtual bool MayMigrate(const LiveSessionId&, LiveMigration) const = 0; // PairToHop, HopToPair, RelayMove; B001: Tree none
+  virtual std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId&) const = 0; // best first
+  virtual LiveQuoteGate QuoteGate(const LiveSessionId&) const = 0;        // the payment gate, run on the relay's I/O
+  virtual std::chrono::milliseconds AttachWait(const LiveSessionId&) const = 0; // waiting to be told the relay (45 s)
+  virtual LiveRecovery Recovery(const LiveSessionId&, LiveLoss) const = 0;  // quick attempts, backoff, steady pace
   virtual LiveLivenessWindows Liveness(const LiveSessionId&) const = 0;     // quiet / gone (V067: 3 s / 30 s)
 };
+struct LiveRecovery { ms first_wait, after_network_move; int quick_attempts; std::vector<ms> backoff; ms steady_retry; };
+enum class LiveLoss { RelaySeat, PairPath, PairDirect, PairStandby };  // a seat; a pair's path, direct link, standby
+// LiveRelayCandidate, LiveRelayQuote: the mesh's MeshHopCandidate, MediaRelayQuote; LivePathPolicy: lib/live's
+// CallPathPolicy (renamed in S5); LiveQuoteGate: std::function<Roe<void>(const LiveRelayQuote&)>.
 
 namespace live_event {               // up, through the session's OwnerOutbox<LiveEvent>
 struct Joined { LiveParticipant who; LiveRole role; };
@@ -203,6 +207,22 @@ struct ShutOut {};                                        // V067 8: frames come
 struct GaveUp { LiveErrorCode code; };                    // codes; the product owns the words
 }
 ```
+
+`ILivePolicy` as built in S4 (step a) differs from the first sketch in three places. The quote's gate is handed out
+(`QuoteGate`, a function holding nothing) rather than asked (`AcceptQuote`): the mesh runs it on the relay client's
+I/O thread, where a call into the product's object would hold owner state on a data thread (§ Threads rule 2).
+There is no `Rates`: the product builds the seat request per attach (`LiveRelaySeat::Request`, its rates
+included), so the path manager never sizes a seat and stays neutral (S4b's choice; calls size it as before:
+`QuoteWantUpBps` up, times the others down). `LiveLoss` names what a session recovers: a relay
+seat's transport (the guest reattach), and the pair's (S4c) — its last path (the re-anchor: at once, `after_network_move`
+once the links settle, `steady_retry` after a miss), its direct link (the upgrade's punches) and its relayed standby (the
+standby's asks); the last two give up (no steady pace), their first try after `first_wait`. Broadcast's B010 brings the
+steps' start-over after a stable window and the viewer's give-up (S6). The path manager is two classes so far, one per
+leg kind — `LivePathManager` (relay seat, S4b) and `LivePairPathManager` (pair, S4c) — each held by the path that drives
+it until the session routes them (S5). A pair's own move onto a direct link (K013: never for a Mobile pair) stays
+the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer. Calls answer the port with
+`CallLivePolicy` (today's decisions, each pinned); a live session takes its product's policy when it is made
+(`LiveSession(id, engine, policy)`, the participants' windows from `Liveness`) and lends it to its legs.
 
 Commands down are plain methods on the owner: `Start(spec)`, `ConnectPair(participant, offerer)`,
 `TakeSeat(relay, auth)`, `MoveSeat(relay)`, `InstallKey(epoch, key, hold_for)`, `AddParticipant` /
@@ -295,7 +315,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 | Blocker | Where | Step |
 |---|---|---|
 | The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` — done: `IMediaSessionEngine` and `MediaPacket` in `common/media_engine`, `MediaEngineAdapter` in media's lib, built beside the engine (`CallStack`; `ProductStack` with `LiveDevice`) |
-| The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::AcceptQuote` |
+| The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::QuoteGate` — done: calls' `CallLivePolicy` holds the pricing call; the hop path asks the port |
 | User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) |
 | Contacts and caps in relay ranking (`IContactBook`, `MeshNodeReputation`, V030 caps learned from call control) | `CallHopRanking` | stays calls, behind `ILivePolicy::RelayCandidates` |
 | Call vocabulary in live's names (`Call*` files, `common/media/`, `domain/call_media/`) | live | S5 renames (LS003); wire names unchanged |

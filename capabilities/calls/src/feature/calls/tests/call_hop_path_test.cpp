@@ -3,6 +3,7 @@
 #include "domain/call_media/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
 #include "feature/calls/CallHopRelayDeps.h"
+#include "feature/calls/CallLivePolicy.h"
 #include "lib/live/CallMediaSeat.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "lib/calls/CallLifecycleTypes.h"
@@ -377,6 +378,7 @@ protected:
     dial_ = std::make_unique<FakeDialRegistry>();
     relay_ = std::make_unique<FakeMediaRelayClient>();
     hops_ = std::make_unique<CallHopService>(*sessions_, *contacts_);
+    live_policy_.SetRanking(&hops_->Ranking());
 
     CallHopPath::MediaRelayDeps deps;
     deps.relay = relay_.get();
@@ -504,6 +506,8 @@ protected:
   std::unique_ptr<ContactsStore> contacts_;
   std::unique_ptr<MediaEngine> media_;
   std::unique_ptr<MediaEngineAdapter> media_port_;
+  /** Calls' answers to live's policy port, as the device holds them (over the hop service's ranking). */
+  CallLivePolicy live_policy_;
   /** Each call's live session (the topology's engine handle, key ring and participant clocks); outlives it. */
   std::map<std::string, std::unique_ptr<LiveSession>> live_sessions_;
   std::unique_ptr<FakeTopologyHost> host_;
@@ -533,7 +537,7 @@ protected:
   std::unique_ptr<CallHopPath> BuildTopology(const std::string& call_id, OwnerOutbox<HopPathEvent> events) {
     auto& session = live_sessions_[call_id];
     if (!session) {
-      session = std::make_unique<LiveSession>(call_id, *media_port_, CallLivenessWindows());
+      session = std::make_unique<LiveSession>(call_id, *media_port_, live_policy_);
     }
     auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_, *session, *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
@@ -1844,14 +1848,14 @@ TEST_F(CallHopPathTest, GuestKeepsReattachingPastQuickAttempts) {
   relay_->attach_ok = false;
   relay_->Detach();
   relay_->FireSessionEnd();
-  const int quick = CallHopPath::kMaxGuestSfuReattachAttempts;
+  const int quick = CallLivePolicy::kGuestReattachQuickAttempts;
   ASSERT_TRUE(run_until([&] { return relay_->attach_calls >= attaches_after_first + quick; }, std::chrono::seconds(5)))
       << "the quick attempts";
 
   // Coverage is back on the same network: no move, the guest must still get back on the hop.
   relay_->attach_ok = true;
-  EXPECT_TRUE(
-      run_until([&] { return relay_->IsAttached(); }, CallHopPath::kGuestSfuSlowRetry + std::chrono::seconds(4)))
+  EXPECT_TRUE(run_until([&] { return relay_->IsAttached(); },
+                        CallLivePolicy::kGuestReattachSlowRetry + std::chrono::seconds(4)))
       << "a guest whose quick attempts are spent must keep trying while the call is on the hop";
   EXPECT_GT(relay_->attach_calls, attaches_after_first + quick);
   EXPECT_TRUE(topo_->IsSfuAttached());

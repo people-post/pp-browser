@@ -99,6 +99,7 @@ CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcr
       call->OnMediaKeyReady();
     }
   });
+  live_policy_.SetRanking(&hop_service_.Ranking());
   BindSeat();
   call_media_.BindHopPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                         std::shared_ptr<std::atomic<bool>> carries) {
@@ -541,7 +542,7 @@ CallDirectArmingPorts CallDevice::DirectArmingPorts() {
 }
 
 void CallDevice::BindSeat() {
-  call_media_.BindMediaResources(&media_, &seat_);
+  call_media_.BindMediaResources(&media_, &seat_, &live_policy_);
   seat_.SetTeardownHooks(
       [this](const std::string& call_id) {
         if (CallMedia* call = call_media_.Find(call_id)) {
@@ -579,6 +580,7 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
   } else {
     call_media_.ForEachDirectPath([&deps](CallDirectDriver& path) { path.AttachReach(deps); });
   }
+  live_policy_.SetPathPolicySource(deps.path_policy); // the 1:1 paths built or kept ask it (k6)
   direct_deps_ = std::move(deps);
   call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
                                            std::shared_ptr<CallEngine> engine,
@@ -604,6 +606,7 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
     return SessionEvent{session_event::FromDirectPath{call_id, serial, std::move(report)}};
   }));
   path->AttachReach(direct_deps_);
+  path->SetLivePolicy(&live_policy_);
   path->SetDirectArmingPorts(DirectArmingPorts());
   path->SetSeatPorts(DirectSeatPorts());
   path->SetHopCarriesMediaFlag(std::move(hop_carries_media));

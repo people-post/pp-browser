@@ -142,6 +142,38 @@ go. Passive: the runner that holds it drives it. Its tests: `live_device_test`, 
 engine and its adapter stay with calls' stack until broadcast shares it (S6: today broadcast runs two engines of its
 own).
 
+Live-sessions S4 gives a session's choices a port, `ILivePolicy` (`feature/live/ILivePolicy.h`, DESIGN § Ports): what a
+session may do, asked of the product that holds it, in neutral words — the pair leg's path policy (`PathPolicy`: punch,
+race the circuit, upgrade, the relay's role), whether its media may move between topologies (`MayMigrate`: pair to
+hop, hop to pair, to another relay), the relays it could take a seat on, best first (`RelayCandidates`), the payment
+gate on a relay's quote (`QuoteGate`: a function the relay client's I/O runs, holding nothing of the owner's), how it
+recovers a loss (`Recovery`: quick attempts, the backoff each failure earns, then a steady pace; `LiveRecovery`) and its
+participants' liveness windows (`Liveness`). Live owns the mechanism and asks at each choice; the product answers from
+its own decisions, and its object outlives every session it is lent to. A `LiveSession` takes its product's policy
+when it is made (its participants' windows are the policy's `Liveness`) and lends it to what drives its legs (`Policy()`);
+calls answer with `CallLivePolicy` (today's decisions, each pinned), which calls' paths ask until the path manager moves
+here (S4b, S4c). The simulator's library has a product's policy as a test writes it (`FakeLivePolicy`: each answer a
+field, each ask recorded). Its tests: `live_policy_test`.
+
+A session's path manager, relay-seat side, is `LivePathManager` (S4b, DESIGN § Components): the mechanism of moving a
+session onto a relay and keeping it there — the migrate flight (one move at a time; a generation fences every
+continuation of an older one, read on any thread by an attach's still-wanted check) with the relay being attached and
+attached, a move asked while a flight runs (it waits for the flight), the attach wait (the policy's `AttachWait`, its
+deadline on the owner's clock and its timer), and the seat's recovery loop (the policy's `Recovery`: quick attempts, the
+backoff each failure earns, the steady pace; started over on success and on a network move). Leaving a relay for
+another, and moving onto one from a pair leg, are asked of the policy (`MayMigrate`). Which relay, who picks it, when
+to attach, the attach's checks, what to tell the others and when a wait gives up stay the product's — today calls'
+group path, which drives the manager. Passive: its timers come back through its owner's outbox (`LivePathEvent`). The
+seat request (and so its rates) stays the product's, built per attach as S3 left it. Its tests: `live_path_manager_test`.
+
+Its pair side is `LivePairPathManager` (S4c): the mechanism that keeps a pair leg on its best path — the upgrade's
+punches for a direct link (whether: the policy's `PathPolicy`, never for a Mobile pair, K013; how often:
+`Recovery(PairDirect)`), the asks for a relayed standby (`PathPolicy`, `Recovery(PairStandby)`), the re-anchor of a pair
+that lost its last path (`Recovery(PairPath)`: at once, once the links settle after a network move, again after a miss)
+and their timers, and the TX-only escalation's once per session. The attempts themselves (the reach, the migration, the
+standby's add, the escalation's circuit) and the pair's facts stay its owner's — today calls' 1:1 path; the leg's own
+failover, quiet rebind and io-lane lock stay the leg coordinator's. Its tests: `live_pair_path_manager_test`.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

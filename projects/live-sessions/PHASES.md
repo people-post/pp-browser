@@ -106,11 +106,30 @@ splits along the wrong line (V047's mistake): only what DESIGN's table moves, mo
 
 ## S4 — The path manager behind `ILivePolicy`
 
-- [ ] `LivePathManager`: standby, upgrade, re-anchor, TX-only escalation, attach wait, the migrate flight, relay
-      move, the reattach loop, give-up — from `CallDirectPath` and `CallHopPath`, each choice asked of `ILivePolicy`.
-- [ ] The quote gate (`InitiationPricing`) and relay candidates (`CallHopRanking`) behind `ILivePolicy`; calls fills it.
+- [x] S4a — the port and calls' policy: `ILivePolicy` (`feature/live/ILivePolicy.h`: `PathPolicy`, `MayMigrate`,
+      `RelayCandidates`, `QuoteGate`, `Recovery`, `Liveness`; DESIGN § Ports as built) with `FakeLivePolicy` in
+      `pp_live_testing`, and calls' answers, `CallLivePolicy` (one per device, in `CallDevice`): the quote gate
+      (`InitiationPricing`), relay candidates (`CallHopRanking`), the pair policy (the stack's `DecideCallPathPolicy` /
+      T1), V050's moves, the guest reattach's pace (its constants named there) and V067's windows. A `LiveSession` takes
+      the policy; calls' paths read these through it, the mechanics unmoved. The reattach's schedule was pinned first
+      (it was a literal).
+- [x] S4b — `LivePathManager`, hop side: the migrate flight and its generation, the relays attached / attaching and a
+      move waiting for the flight, the attach wait (`ILivePolicy::AttachWait`), the reattach loop (`Recovery`) and their
+      timers — from `CallHopPath` into `feature/live`; relay moves and Pair → Hop asked of `MayMigrate`. `CallHopPath`
+      keeps who picks (V054), the planned hop (V050), guests and refusals (V029, V062), the attach's commit checks, the
+      give-up's word (the attach-wait poll, with calls' N ≥ 3) and `call_*`; it drives the manager. No `Rates`: the seat
+      request stays per attach, the product's.
+- [x] S4c — the path manager, pair side (`LivePairPathManager`): the upgrade's and the relayed standby's schedules
+      (whether: `PathPolicy`; how often: `Recovery(PairDirect / PairStandby)`), the re-anchor's (`Recovery(PairPath)`:
+      at once, after a network move, after a miss) and their timers, the TX-only escalation's once — from
+      `CallDirectPath`, whose timings were pinned first. `CallDirectPath` keeps the acts (the reach, the migration, the
+      standby's add, the escalation's circuit), the planner, the failure decision and its reports; the leg's failover,
+      quiet rebind and io-lane lock stay the leg coordinator's; the inbound stream's rebind stays calls' (it resolves an
+      account).
 
-**Pinned:** S2's traces equal; the pure planners' tests unchanged. **Risk:** a choice that was implicit in a path (a
+**Pinned:** S2's traces equal; the pure planners' tests unchanged. Done (`refactor/live-s4`): every refactor kept the
+25 traces and the byte pins equal; the pins S4 added first (the guest reattach's schedule, the 1:1 path's timings)
+held through the moves; one behaviour fix, the guest reattach's 3 s pace. **Risk:** a choice that was implicit in a path (a
 backoff, an "only for N ≥ 3") becomes a policy default that differs; every such constant is pinned in S2.
 **Size:** L (≈2500 lines moved).
 

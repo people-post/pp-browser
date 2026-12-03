@@ -8,11 +8,12 @@
 
 namespace pbr {
 
-LiveSession::LiveSession(std::string session_id, IMediaSessionEngine& engine, const LiveLivenessWindows& liveness)
+LiveSession::LiveSession(std::string session_id, IMediaSessionEngine& engine, const ILivePolicy& policy)
     : session_id_(std::move(session_id)),
       engine_(engine),
+      policy_(policy),
       engine_handle_(std::make_shared<LiveEngineHandle>(session_id_, engine)),
-      liveness_(liveness) {}
+      liveness_(policy.Liveness(session_id_)) {}
 
 Roe<void> LiveSession::StartEngine(MediaPacketSendFn send) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);

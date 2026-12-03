@@ -2,6 +2,7 @@
 
 #include "common/media_engine/IMediaSessionEngine.h"
 #include "common/media_engine/MediaPacket.h"
+#include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "lib/live/LiveLegKind.h"
 #include "lib/live/ParticipantLiveness.h"
@@ -27,19 +28,27 @@ namespace pbr {
  *   seat (DESIGN § Threads rule 3): a reattach or a move to another relay changes the seat, never the ring. The product
  *   mints and sends keys (settled question 1); the ring holds them and V068's hold. The ring is thread-safe: the data
  *   threads seal and open with it.
- * - **The participants' liveness.** The per-participant clocks (V067: `Liveness()`), on the product's windows.
+ * - **The participants' liveness.** The per-participant clocks (V067: `Liveness()`), on the windows the product's policy
+ *   gives for the session (`ILivePolicy::Liveness`).
+ * - **The product's policy** (`Policy()`, live-sessions S4): what the session may do, asked at each choice (DESIGN §
+ *   Ports); the product's object, lent for the session's life.
  *
- * The legs and the path manager it will route come in the next steps (S3–S4); until then the product's paths drive
- * them through what this lends.
+ * The path manager it will route comes in the next steps (S4); until then the product's paths drive the legs through
+ * what this lends, and ask its policy.
  */
 class LiveSession {
 public:
-  /** `engine` outlives the session (the one who builds the engine keeps both). */
-  LiveSession(std::string session_id, IMediaSessionEngine& engine, const LiveLivenessWindows& liveness);
+  /**
+   * `engine` outlives the session (the one who builds the engine keeps both); so does `policy`, the product's, which
+   * gives the participants' liveness windows here and answers the session's choices later.
+   */
+  LiveSession(std::string session_id, IMediaSessionEngine& engine, const ILivePolicy& policy);
   LiveSession(const LiveSession&) = delete;
   LiveSession& operator=(const LiveSession&) = delete;
 
   const std::string& Id() const { return session_id_; }
+  /** The product's policy for the session (owner; its quote gate on any thread). */
+  const ILivePolicy& Policy() const { return policy_; }
 
   // --- The engine (owner) ------------------------------------------------------------------------
   /** The session's handle on the engine, lent (shared) to its legs. */
@@ -71,6 +80,7 @@ public:
 private:
   const std::string session_id_;
   IMediaSessionEngine& engine_;
+  const ILivePolicy& policy_;
   const std::shared_ptr<LiveEngineHandle> engine_handle_;
   const std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
   ParticipantLivenessWatch liveness_;

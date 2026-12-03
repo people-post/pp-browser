@@ -7,6 +7,8 @@
 #include "lib/calls/ICallSessionReader.h"
 #include "feature/calls/ICallSessionNotes.h"
 #include "feature/calls/CallEngine.h"
+#include "feature/live/ILivePolicy.h"
+#include "feature/live/LivePathManager.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "lib/calls/SoftMigrateLogic.h"
@@ -220,10 +222,6 @@ public:
   CallHopPlannerPhase HopPlannerPhase() const;
   /** The engine runs `call_id` on the hop (attached, SFU mode). */
   bool IsLiveOnHopFor(const std::string& call_id) const;
-  static constexpr int kMaxGuestSfuReattachAttempts = 3;
-  /** Past the quick attempts a guest keeps trying at this pace while the call is on the hop: a phone
-   *  out of coverage comes back without its network moving. */
-  static constexpr std::chrono::milliseconds kGuestSfuSlowRetry{3000};
 
   /**
    * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
@@ -240,7 +238,6 @@ private:
   /** Run `step` as the next event (owner). */
   void Defer(std::function<void()> step);
   std::vector<std::string> DialableHopPeerIds() const;
-  bool IsMigrateGenerationCurrent(uint64_t gen) const;
   /**
    * A migrate finished with its generation current: release the flight. True when the call is on the hop now (the
    * attach wait, subscriptions and the deferred attach settled, the ring refreshed) — nothing more to do.
@@ -262,9 +259,8 @@ private:
   void ReportHopProgress(CallHopPlannerPhase phase, const std::string& call_id);
   CallHopPlannerApplyContext BuildHopPlannerContext(const std::string& call_id, size_t joined_count,
                                                     bool has_sfu_hint) const;
-  void ArmAttachWaitTimer(const std::string& call_id, int64_t deadline_ms);
-  void CancelAttachWaitTimer();
-  void OnAttachWaitTimerFire(const std::string& call_id);
+  /** The attach wait's deadline came (its manager's current arm): the planner's expiry, then the poll's word. */
+  void OnAttachWaitTimerFire();
   /** First subscribe: ask publisher for an IDR (V034). */
   void MaybeRequestPublisherKeyframe(uint32_t stream_id);
   /** Learn publisher_stream_id from CallSfuAttach even when roster lacks that peer (dogfood). */
@@ -276,9 +272,7 @@ private:
    * Calls owner (the relay-loss observer emits an event).
    */
   void OnGuestSfuTransportLost();
-  /** Bump the migrate generation and own the flight for `call_id`; returns the new generation. */
-  uint64_t ClaimMigrateFlight(const std::string& call_id);
-  void ReleaseMigrateFlight();
+  /** A migrate flight runs for `call_id` (this path's call). */
   bool MigrateFlightBusyFor(const std::string& call_id) const;
   // Local accept steps (OnLocalAcceptJoined → invite hint / group without hint / stay direct).
   void AttachFromInviteHint(const std::string& call_id, const std::string& hop_peer_id);
@@ -311,26 +305,6 @@ private:
   void FinishSupersededInboundSfuAttach(const std::string& call_id, uint64_t gen, const Roe<void>& ok);
 
   /** SoftMigrate in-flight / hop pick race state. */
-  struct SoftMigrateFlight {
-    bool in_flight = false;
-    uint64_t flight_gen = 0;
-    /** The flight is this path's call's. */
-    bool for_call = false;
-    std::atomic<uint64_t> migrate_generation{0};
-    std::string attaching_hop_peer_id;
-    std::string attached_hop_peer_id;
-    std::string pending_hop_prefer;
-  };
-
-  struct AttachWait {
-    /** This path's call waits for the hop's attach. */
-    bool waiting = false;
-    int64_t deadline_ms = 0;
-    uint64_t timer_id = 0;
-    /** Bumped at each arm: a deadline event for an earlier arm is stale. */
-    uint64_t armed = 0;
-  };
-
   /** Deferred inbound CallSfuAttach + last failure. Calls owner only (hop migrate and topology). */
   struct InboundAttachGate {
     std::optional<CallSfuAttachDetail> pending_attach;
@@ -343,12 +317,8 @@ private:
 
   struct GuestSfuSession {
     std::optional<CallSfuAttachDetail> active_attach;
-    /** This path's call is a guest on the hop. */
+    /** This path's call is a guest on the hop (its seat's recovery counts: the path manager's). */
     bool active = false;
-    int reattach_attempts = 0;
-    bool reattach_in_flight = false;
-    /** A steady-pace retry is scheduled (the quick attempts are spent). */
-    bool slow_retry_pending = false;
   };
 
   struct SfuSurface {
@@ -366,9 +336,8 @@ private:
     CallHopPlannerPhase hop_planner_phase = CallHopPlannerPhase::Idle;
   };
 
-  // The hop state (V057 6: one owner — this path).
-  SoftMigrateFlight flight_;
-  AttachWait attach_wait_;
+  // The hop state (V057 6: one owner — this path; the migrate flight, the attach wait and the seat's recovery are its
+  // path manager's, paths_, live's since live-sessions S4b).
   InboundAttachGate inbound_gate_;
   GuestSfuSession guest_;
   SfuSurface sfu_;
@@ -377,6 +346,11 @@ private:
    * reattach or a move to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
    */
   const std::shared_ptr<SfuKeyRing> keys_;
+  /**
+   * Calls' policy, as the call's live session was lent it (live-sessions S4, ILivePolicy): the relays a pick ranks, the
+   * quote's payment gate, the guest reattach's pace.
+   */
+  const ILivePolicy& policy_;
   /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
   std::shared_ptr<CallHopMediaChannel> channel_;
 
@@ -393,7 +367,10 @@ private:
   /** The call whose hop transport a guest should re-attach now, if any. */
   std::optional<std::string> GuestReattachCallId() const;
   void StartGuestReattachAttempt(const std::string& call_id);
-  void OnGuestReattachRetry(const hop_migrate_event::GuestReattachRetry& retry);
+  /** The reattach loop's next attempt came due (`steady`: past the quick attempts). */
+  void OnGuestReattachRetry(bool steady);
+  /** The path manager's timers, back from the queue. */
+  void HandlePathEvent(LivePathEvent& event);
   void ScheduleSlowGuestReattach(const std::string& call_id);
 
   // SoftMigrate steps (MaybeSoftMigrateToSfuAsync → gate → control thread → pick hops in order).
@@ -454,7 +431,6 @@ private:
   /** Call policy for a relay attach: session id / auth = call id; quote sized by roster + video. */
   mesh::MediaRelayAttachRequest MakeRelayAttachRequest(const std::string& call_id,
                                                        const CallSfuAttachDetail& attach) const;
-  static std::function<Roe<void>(const mesh::MediaRelayQuote&)> RelayQuotePricingGate();
 
   /** The move-to-hop / attach flows' follow-ups (their events; steps share `steps_`). */
   OwnerOutbox<HopMigrateEvent> migrate_outbox_;
@@ -481,6 +457,12 @@ private:
   CallHopPlanning& planning_;
   /** The path's clock (monotonic ms; any thread may read it). */
   const pp::adp::Clock& clock_;
+  /**
+   * The call's path manager, hop side (live-sessions S4b, live's LivePathManager): the migrate flight and its
+   * generation, the relay attached / attaching and a move waiting for the flight, the attach wait, the guest reattach
+   * loop — each asking calls' policy. This path decides; the manager keeps the mechanism and its timers.
+   */
+  LivePathManager paths_{call_id_, policy_, clock_};
   /**
    * The call's seat on its hop (live-sessions S3: live's LiveRelaySeat): the attach, the frame reader, the
    * subscriptions and the transport-loss watch, on the device's relay client (read each time from the deps).

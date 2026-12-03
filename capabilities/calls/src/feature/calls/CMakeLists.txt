@@ -21,6 +21,7 @@ pp_browser_add_feature_library(pp_feature_calls
     CallReachSignals.cpp
     CallHopRanking.cpp
     CallHopPlanning.cpp
+    CallLivePolicy.cpp
   PUBLIC_LIBS
     pp_core_crypto
     pp_lib_media

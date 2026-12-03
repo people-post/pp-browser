@@ -1,7 +1,8 @@
 # Live sessions — current state
 
-**Updated:** 2026-12-02  
-**Phase:** S3 done on `refactor/live-s3` (one PR, verified locally); next S4 — the path manager behind `ILivePolicy`.
+**Updated:** 2026-12-03  
+**Phase:** S4 done on `refactor/live-s4` (one PR, verified locally): the port and calls' policy (S4a), the path manager's
+relay-seat side (S4b) and pair side (S4c); next S5 — calls' paths shrink to policy. S3 merged (#923).
 S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
@@ -59,9 +60,26 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    - `refactor(live): LivePairLeg — a session's pair leg; calls' 1:1 path connects and receives through it (S3)`;
    - `refactor(live): LiveDevice — this device's side of every session, built by ProductStack and lent to calls (S3)`.
    Calls keep `CallEngine`, `CallHopMediaChannel` and `CallMediaConnectCoordinator` as aliases until S5's rename.
-6. **Next: S4** ([PHASES § S4](PHASES.md#s4--the-path-manager-behind-ilivepolicy)) — `LivePathManager` behind
-   `ILivePolicy`: what stays in calls' paths for it now — the guest reattach loop and its backoff and the quote's
-   payment gate (`CallHopPath`), standby, upgrade, re-anchor, TX-only escalation and rebind (`CallDirectPath`).
+6. **S4, the path manager behind `ILivePolicy` — done** ([PHASES § S4](PHASES.md#s4--the-path-manager-behind-ilivepolicy)),
+   on `refactor/live-s4`, one commit per step; every refactor keeps S2's 25 traces and the byte pins equal:
+   - `test(calls): pin the guest reattach's schedule` — it was a literal (400 ms × n) pinned nowhere; on the
+     simulator it runs at once, 400 / 800 / 1200 ms after the quick failures, then every 4.2 s (the last backoff and
+     the 3 s slow retry: not every 3 s, as the constant alone reads);
+   - `refactor(live): ILivePolicy — what a live session may do, asked of the product (S4)` (the port and
+     `FakeLivePolicy`; it differs from the sketch: `QuoteGate`, no `Rates` yet, one loss kind);
+   - `refactor(calls): calls answer ILivePolicy with today's decisions (S4)` (`CallLivePolicy`; `LiveSession` takes
+     the policy; calls' hop path, 1:1 path and media read through it);
+   - `refactor(live): LivePathManager — a session's moves onto relays, its attach wait and seat recovery (S4b)` (from
+     `CallHopPath`; `ILivePolicy::AttachWait`);
+   - `fix(calls): the guest reattach retries every 3 s once its quick attempts are spent` — the one behaviour change
+     so far: the steady pace is the named 3 s (`kGuestReattachSlowRetry`, CALLS.md), not 4.2 s; the pin moved with it
+     (failing first), no golden trace changed.
+   - `test(calls): pin the 1:1 path's timings — re-anchor, settle, reserve, grace, connect, key wait, answerer hold
+     (S4c)` — named where tests reach them; a finding kept: the settle's 2.5 s is overtaken by the re-anchor's 2 s
+     retry when a reach is in flight;
+   - `refactor(live): LivePairPathManager — a pair's upgrade, standby, re-anchor and TX-only escalation (S4c)` (from
+     `CallDirectPath`; `LiveLoss` gains the pair's path, direct link and standby).
+   Next: S5 ([PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)).
    Open from S3 for later steps: the announce (`call_sfu_attach` and its 2 s repeat) waits for the products' signals
    port; one shared media engine (calls' stack still builds it) for S6.
 
