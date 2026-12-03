@@ -33,8 +33,8 @@ media with its epoch and attach ticket (`CallMediaSeat`, V036); this device's mo
 gives media's engine `MediaTargets`, and the N-way topology); the direct and hop planners' phase tables and decisions
 (`CallDirectPlannerLogic`, `CallDirectPathLogic`, `CallHopPlannerLogic`, the N→planner choice
 `CallMediaPlannerSelectLogic`, the TX-only escalation `CallTxOnlyEscalateLogic`, the seeds' park outcome
-`SeedParkOutcome`, V039); the leg's errors and their words (`CallMediaError`, `CallMediaErrorText`: the `call.notice.*`
-and `call.error.*` keys are as they were); and a hop attach's epoch key ring (`SfuKeyRing`, V068, from calls'
+`SeedParkOutcome`, V039); the leg's errors and their words (`CallMediaError`, `CallMediaErrorText`, calls' again since
+live-sessions S5: words are the product's); and a hop attach's epoch key ring (`SfuKeyRing`, V068, from calls'
 `feature/calls`). None of it knew calls' vocabulary; calls' paths (`CallDirectPath`, `CallHopPath`) and device run it,
 the app's call presenter and call page its words.
 
@@ -114,8 +114,8 @@ role (`Request`: `MakeLiveRelaySeatRequest` made the mesh's at one hop), the att
 the client's transport loss (a stale watch's loss is dropped). Passive: the relay's answers come back as its events
 (`LiveRelaySeatEvent`) through its owner's outbox and the owner hands each back to it; an attach's completion is a
 callback run only then, on the owner. Which relay, when to attach, move or reattach, the reattach loop and its backoff
-(S4's path manager), the quote's payment gate (S4, `ILivePolicy::AcceptQuote`) and the announce to the others (S5, the
-products' signals) stay with its owner — today calls' group path. Its tests (`live_relay_seat_test`) run it on the
+(S4's path manager) and the quote's payment gate (S4, `ILivePolicy::QuoteGate`) are not its; the announce to the others
+is the path manager's since S5, through the product's signals. Its tests (`live_relay_seat_test`) run it on the
 simulator's relay.
 
 A session's pair leg is `LivePairLeg` (calls' `CallMediaConnectCoordinator`, aliased until S5): one Amp bundle to one
@@ -173,6 +173,24 @@ that lost its last path (`Recovery(PairPath)`: at once, once the links settle af
 and their timers, and the TX-only escalation's once per session. The attempts themselves (the reach, the migration, the
 standby's add, the escalation's circuit) and the pair's facts stay its owner's — today calls' 1:1 path; the leg's own
 failover, quiet rebind and io-lane lock stay the leg coordinator's. Its tests: `live_pair_path_manager_test`.
+
+Live-sessions S5 gives a session's control a port, `ILiveSignals` (`feature/live/ILiveSignals.h`, DESIGN § Ports):
+live speaks neutral signals (`lib/live/LiveSignal.h`: a seat notice, a seat's trouble, a refused seat, a punch, a
+pair given up, a keyframe wanted, caps — no words in any of them) and the product carries them on its own wire, fire
+and forget, to the participants it names or, naming none, to everyone else it counts in the session; inbound, it
+decodes its wire, keeps what is its own and hands the session the rest. Calls carry them as today's `call_*`
+messages byte for byte (`CallLiveSignals`). The path manager announces a session's seat through it (`Announce`: now
+and once more 2 s later while the seat is still the one announced). A session's leg on its relay seat is
+`LiveRelayLeg`: the streams the seat carries (each publisher announced — the session's part of an inbound seat notice,
+`OnSignal` — and each participant the product counts in, subscribed while seated; a publisher's first subscribe asks
+it for a keyframe; a participant out of the session loses its stream) and the participants' liveness tick (V067: every
+`step_ms` of the product's windows, from the first live attach until the media stops), whose findings come back as
+`LiveEvent`s (`feature/live/LiveEvents.h`: who left and why, who is quiet, cut off, taken as gone, `GaveUp` with a
+`LiveErrorCode`); it reads the product's roster through its ports and the product says each event in its own words.
+A pair leg's offerer raises `KeyNeeded` before each attempt opens its bundle (the other end may lack the key); the
+product answers by sending its key again. Live's lib holds no words: the call screen's error kinds and the text they
+map to went to calls (`CallMediaError`, `CallMediaErrorText`). Its tests: `live_signals_test`, `live_relay_leg_test`,
+and the path manager's and pair leg's.
 
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),

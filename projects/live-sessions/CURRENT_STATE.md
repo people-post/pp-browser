@@ -1,8 +1,9 @@
 # Live sessions — current state
 
 **Updated:** 2026-12-03  
-**Phase:** S4 done on `refactor/live-s4` (one PR, verified locally): the port and calls' policy (S4a), the path manager's
-relay-seat side (S4b) and pair side (S4c); next S5 — calls' paths shrink to policy. S3 merged (#923).
+**Phase:** S5's first PR (S5a) on `refactor/live-s5`, verified locally: the signals port, the announce, the relay leg,
+`KeyNeeded`, the error codes and words; next S5b — the mechanical renames and the `capabilities` CI job. S4 merged
+(#939), S3 (#923).
 S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
@@ -79,9 +80,23 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
      retry when a reach is in flight;
    - `refactor(live): LivePairPathManager — a pair's upgrade, standby, re-anchor and TX-only escalation (S4c)` (from
      `CallDirectPath`; `LiveLoss` gains the pair's path, direct link and standby).
-   Next: S5 ([PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)).
-   Open from S3 for later steps: the announce (`call_sfu_attach` and its 2 s repeat) waits for the products' signals
-   port; one shared media engine (calls' stack still builds it) for S6.
+   Merged (#939).
+7. **S5a, calls' paths toward policy** ([PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)), on
+   `refactor/live-s5`, one commit per step; every commit keeps S2's 25 traces and the byte pins equal:
+   - `refactor(live): ILiveSignals — how a session's control reaches its participants (S5)`;
+   - `refactor(calls): calls answer ILiveSignals with today's call_* wire (S5)` (`EncodeCallLiveSignal` pinned against
+     call_path_signal_pins_test's bytes; the group path's seat notices, trouble, refusal and keyframe asks go through
+     it; the device's punches and give-up encode through it);
+   - `refactor(live): a seat's announce and its 2 s repeat move to live, through ILiveSignals (S5)`;
+   - `refactor(live): LiveRelayLeg — a seat's streams and the participants' liveness tick, reported as LiveEvents (S5)`
+     (the first `live_event` types and `LiveErrorCode`);
+   - `refactor(calls): calls' error words leave live; calls' notices carry their keys, the copy check goes (S5)` (only
+     the app probe's `last_error` reads differently: the key for those four notices);
+   - `refactor(live): a pair's offerer reports KeyNeeded; calls' 1:1 path answers with its key resend (S5)`.
+   `CallHopPath` 3346 → 3156 lines, `CallDirectPath` 2422 → 2419: what is left in each is in PHASES § S5. Next: S5b
+   (the renames, LS003; the `capabilities` CI job for `-DPP_CAPABILITIES=live` headless).
+   Open: one shared media engine (calls' stack still builds it) for S6; the quality label keys in live's
+   `common/media/CallMediaHealth` are the app's words (with S5b's moves or after).
 
 ## Waiting on
 

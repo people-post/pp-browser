@@ -138,10 +138,19 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
 - [ ] `CallHopPath` → calls' hop policy: who picks (V054), the planned hop (V050), guest hints and refusal (V029),
       ejection, and the `call_*` mapping as calls' `ILiveSignals`; `CallDirectPath` → failed-open Retry and the
       offerer's key resend answering `KeyNeeded`. `CallMedia` keeps the call → session map and V050's decide-on-accept.
-- [ ] Live reports `LiveErrorCode`s; the `call.*` words move to calls / the app (`CallMediaErrorText`'s copy check goes).
+      S5a (`refactor/live-s5`) did: `ILiveSignals` and calls' mapping onto `call_*` (`CallLiveSignals`, byte-pinned),
+      every signal the group path sends through it; the announce and its 2 s repeat in the path manager; the seat's
+      streams (subscriptions, keyframe asks, a leaver's stream) and V067's liveness tick in live's `LiveRelayLeg`,
+      reporting `LiveEvent`s; the offerer's key resend answering the pair leg's `KeyNeeded`. Left: in `CallHopPath`
+      the attach and its commit checks, the guest reattach attempt, adaptation and the key install (2641 + 515 lines);
+      in `CallDirectPath` the planner, the connect start and key wait, the failure decision and S4c's acts (1908 + 511).
+- [x] Live reports `LiveErrorCode`s; the `call.*` words move to calls / the app (`CallMediaErrorText`'s copy check goes).
+      S5a: `LiveErrorCode` in `live_event::GaveUp` (the liveness give-ups), worded by calls; `CallMediaError` and
+      `CallMediaErrorText` are calls'; the copy check is gone (calls' own notices carry their key). Left for the app:
+      the quality label keys in `common/media/CallMediaHealth`.
 - [ ] LS003's renames in one mechanical PR (types, files, the `common/media/` and `domain/call_media/` paths); a
-      `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless.
-- [ ] CALLS.md, THREADING.md and live's docs README updated to the new homes.
+      `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless. (S5b, after S5a.)
+- [x] CALLS.md, THREADING.md and live's docs README updated to the new homes (S5a).
 
 **Pinned:** S2's traces and byte pins; the compose tests. **Risk:** low per change, wide in files; renames alone in
 their PR. **Size:** M (≈1500 lines changed, plus the rename).
