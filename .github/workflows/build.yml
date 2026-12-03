@@ -95,6 +95,8 @@ jobs:
       android: ${{ steps.filter.outputs.android }}
       # calls or anything below it, or the standalone root: the capabilities job (CR023 step 4).
       calls_standalone: ${{ steps.filter.outputs.calls_standalone }}
+      # live or anything below it, or the standalone root: the capabilities job's headless live build (LS005).
+      live_standalone: ${{ steps.filter.outputs.live_standalone }}
       # The filters that matched, as a JSON list: the Test step reads the capability folders' from it.
       changes: ${{ steps.filter.outputs.changes }}
     steps:
@@ -237,6 +239,10 @@ jobs:
             # The standalone calls build (capabilities/CMakeLists.txt; the capabilities job): calls and what is below it.
             calls_standalone:
               - *calls
+              - 'capabilities/CMakeLists.txt'
+            # The standalone headless live build (the capabilities job; live-sessions LS005): live and what is below it.
+            live_standalone:
+              - *live
               - 'capabilities/CMakeLists.txt'
 
   lint:
@@ -806,13 +812,15 @@ jobs:
 
   # Calls on its own (projects/capability-repos CR023 step 4): the standalone configure of capabilities/ with calls and
   # what is below it — no app — builds calls' tests and runs them (label capability:calls). A link to something above
-  # calls fails its configure. Linux only. Release and the build job's tree layout, so its ccache (restored, never
-  # saved here) serves most objects.
+  # calls fails its configure. Then live on its own and headless (live-sessions LS005: live is repo-ready, no app-only
+  # dependency): capabilities/ with live and -DPP_BROWSER_HEADLESS=ON builds live's tests and runs them (label
+  # capability:live). Linux only. Release and the build job's tree layout, so its ccache (restored, never saved here)
+  # serves most objects.
   capabilities:
     needs: changes
     if: >-
       !cancelled() && needs.changes.result == 'success' &&
-      (needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.calls_standalone == 'true'))))
+      (needs.changes.outputs.platforms == 'true' && (github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && (github.base_ref != 'main' || needs.changes.outputs.calls_standalone == 'true' || needs.changes.outputs.live_standalone == 'true'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -858,6 +866,21 @@ jobs:
           TRACE_DEBUG: "1"
         run: ctest --test-dir build -j --output-on-failure -L '^capability:calls$'
 
+      - name: Configure (capabilities/, live, headless)
+        run: |
+          cmake -B build-live -S capabilities -DCMAKE_BUILD_TYPE=Release \
+            -DPP_BROWSER_COMPILER_CACHE=ON \
+            -DPP_CAPABILITIES=live \
+            -DPP_BROWSER_HEADLESS=ON
+
+      - name: Build live's tests
+        run: cmake --build build-live --target pp_capability_live_tests -j "$(cmake -P cmake/HostCores.cmake)"
+
+      - name: Test (capability:live)
+        env:
+          TRACE_DEBUG: "1"
+        run: ctest --test-dir build-live -j --output-on-failure -L '^capability:live$'
+
       - name: ccache stats
         if: always()
         run: ccache --show-stats || true
@@ -888,6 +911,7 @@ jobs:
             "headless, tests:.:-DPP_BROWSER_HEADLESS=ON"
             "headless, no tests:.:-DPP_BROWSER_HEADLESS=ON -DPP_BROWSER_BUILD_TESTS=OFF"
             "capabilities/, calls:capabilities:-DPP_CAPABILITIES=calls"
+            "capabilities/, live headless:capabilities:-DPP_CAPABILITIES=live -DPP_BROWSER_HEADLESS=ON"
           )
           failed=0
           for i in "${!modes[@]}"; do
