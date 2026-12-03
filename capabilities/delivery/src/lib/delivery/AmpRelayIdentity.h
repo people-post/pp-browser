@@ -18,9 +18,9 @@ namespace pbr {
  * (empty: a first use), naming the relay id the answer names, serving Amp (`bindings` bit 1), and certifying
  * `peer_id` — the PeerId the Amp session dialled and authenticated, so calls are signed for the relay we reach.
  *
- * Refused (nothing pinned, nothing signed): no answer or a refused one, and any check that fails, as
- * Err::Network::RelayIdentityUnavailable; a certificate newer than this app reads, AppError::NewerFormat. Blocks:
- * a worker thread.
+ * Refused (nothing pinned, nothing signed): no answer, the transport's error (Err::Network Unreachable, Timeout); a
+ * refused answer or any check that fails, Err::Network::RelayIdentityUnavailable; a certificate newer than this app
+ * reads, AppError::NewerFormat. Blocks: a worker thread.
  */
 Roe<RelayCertificate> FetchAmpRelayIdentity(IRelayTransport& transport, const std::string& peer_id,
                                             const RelayId& pinned, int64_t now_ms);
