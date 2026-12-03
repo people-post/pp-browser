@@ -597,12 +597,7 @@ void SettingsController::SyncBindingsFromSession() {
     if (SettingsPageHas(*page, SettingsPageAction::RefreshDevices)) {
       own_devices_.Refresh();
     }
-    // My relays sits inside Advanced: the desktop shows it inline (refresh with the page), a phone refreshes when
-    // the relays sub-page is entered (OpenSecurityPage), not on every open of Advanced.
-    if (SettingsPageHas(*page, SettingsPageAction::RefreshRelays) &&
-        ChromeSnapshot().layout_mode != LayoutMode::Compact) {
-      my_relays_.Refresh();
-    }
+    // My relays is a page of its own under Advanced on both layouts: read when it is entered (OpenSecurityPage).
   }
 
   const BootstrapResult& bootstrap = Store().Snapshot();
@@ -1319,12 +1314,6 @@ void SettingsController::SyncLayoutMode() {
   if (had_detail && !selected_id_.empty()) {
     OpenSettingsDetailPane();
     storage_manager_.RestoreBackStack();
-    // Advanced shows My relays inline in the wide layout: a list that was last read for the phone page (or never) is
-    // read again now that it is on screen (iPad split view, a window resize).
-    if (const SettingsPage* page = FindSettingsPage(selected_id_.c_str());
-        page && SettingsPageHas(*page, SettingsPageAction::RefreshRelays)) {
-      my_relays_.Refresh();
-    }
   }
   DirtyAll();
 }

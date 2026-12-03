@@ -127,6 +127,7 @@ protected:
         "<button id=\"done\" data-event-click=\"hide_recovery_phrase()\">x</button>"
         "<button id=\"close_sub\" data-event-click=\"close_security_page()\">x</button>"
         "<button id=\"open_pin\" data-event-click=\"open_security_page('pin')\">x</button>"
+        "<button id=\"open_relays\" data-event-click=\"open_security_page('relays')\">x</button>"
         "<p id=\"sp\">{{security_page}}</p>"
         "</div></body></rml>");
     ASSERT_NE(document, nullptr);
@@ -614,13 +615,25 @@ TEST_P(RecoveryPhraseExitsTest, AVoidedRevealWipesTheDecodedPhraseBeforeReturnin
 }
 
 } // namespace
-// My relays sits inline in Advanced on the wide layout and is read when that page opens there. A layout that turns
-// wide while Advanced is already open (iPad split view, a window resize) must read it too: the inline list would be
-// empty or stale.
-TEST_P(RecoveryPhraseExitsTest, MyRelaysIsReadAgainWhenTheLayoutTurnsWideWithAdvancedOpen) {
-  if (GetParam() != LayoutMode::Compact) {
-    GTEST_SKIP() << "turns a phone wide";
-  }
+// My relays is its own page under Advanced on both layouts: the list is read when that page opens (OpenSecurityPage),
+// not when Advanced opens and not when the layout turns (a turn closes any pushed page, so the list is not on screen).
+TEST_P(RecoveryPhraseExitsTest, MyRelaysIsReadWhenItsPageOpensNotWhenAdvancedOpens) {
+  std::atomic<int> reads{0};
+  commands.my_relays = [&reads]() -> Roe<MyRelaysView> {
+    ++reads;
+    return MyRelaysView{};
+  };
+  settings.BindCommands(commands);
+  Click("sel_adv");
+  Settle();
+  EXPECT_EQ(reads.load(), 0) << "opening Advanced does not read the relays";
+  Click("open_relays");
+  ASSERT_EQ(Text("sp"), "relays");
+  Settle();
+  EXPECT_EQ(reads.load(), 1) << "read once, on entering its page";
+}
+
+TEST_P(RecoveryPhraseExitsTest, MyRelaysIsNotReadWhenTheLayoutTurnsWithAdvancedOpen) {
   std::atomic<int> reads{0};
   commands.my_relays = [&reads]() -> Roe<MyRelaysView> {
     ++reads;
@@ -630,26 +643,9 @@ TEST_P(RecoveryPhraseExitsTest, MyRelaysIsReadAgainWhenTheLayoutTurnsWideWithAdv
   Click("sel_adv");
   Settle();
   const int before = reads.load();
-  layout_mode = LayoutMode::Expanded;
+  layout_mode = GetParam() == LayoutMode::Compact ? LayoutMode::Expanded : LayoutMode::Compact;
+  settings_pane_primary = layout_mode != LayoutMode::Compact;
   settings.SyncLayoutMode();
-  Settle();
-  EXPECT_GT(reads.load(), before) << "the inline list is read for the wide layout";
-}
-
-TEST_P(RecoveryPhraseExitsTest, MyRelaysIsNotReadWhenTheLayoutTurnsWideOnAnotherPage) {
-  if (GetParam() != LayoutMode::Compact) {
-    GTEST_SKIP() << "turns a phone wide";
-  }
-  std::atomic<int> reads{0};
-  commands.my_relays = [&reads]() -> Roe<MyRelaysView> {
-    ++reads;
-    return MyRelaysView{};
-  };
-  settings.BindCommands(commands);
-  Settle();
-  const int before = reads.load();
-  layout_mode = LayoutMode::Expanded;
-  settings.SyncLayoutMode(); // Account & security is open
   Settle();
   EXPECT_EQ(reads.load(), before);
 }
