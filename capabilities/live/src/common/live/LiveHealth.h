@@ -178,12 +178,7 @@ struct LiveHealthView {
 /** Pure evaluation for chrome + logs (V032 instrumentation). */
 LiveHealthView EvaluateLiveHealth(const LiveHealthInput& in);
 
-/** i18n key for Tier A quality label (empty when Excellent/Good — chrome may omit). */
-const char* LivePathQualityLabelKey(LivePathQuality q);
-/** i18n key for Call details sheet (always non-empty). */
-const char* LivePathQualityDetailsLabelKey(LivePathQuality q);
-/** i18n key for asymmetry coaching hint (empty when None). */
-const char* LiveAudioAsymmetryHintKey(LiveAudioAsymmetry a);
+// The words for a quality and an asymmetry (their locale keys) are the app's (live-sessions S5b, LS005).
 
 /** Compact debug subtitle: `SFU · 24k · p0.4 · rx120ms`. */
 std::string FormatLiveDebugSubtitle(const LiveHealthView& v, int64_t now_ms);

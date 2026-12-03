@@ -35,6 +35,7 @@
 #include "foundation/platform/ILocalNotifier.h"
 #include "foundation/platform/PendingNotificationTap.h"
 #include "gui/CallStatusHint.h"
+#include "feature/presenters/CallQualityText.h"
 #include "feature/presenters/CallRingSteps.h"
 #include "feature/presenters/CallRingerOutput.h"
 #include "feature/presenters/CallStepScroll.h"
@@ -2142,7 +2143,7 @@ void CallController::ApplyMediaHealth(IMediaView& media, CallUiBackend& backend,
   in_call.quality_warn = network == LivePathQuality::Fair;
   in_call.quality_error = network == LivePathQuality::Poor || network == LivePathQuality::NoAudio ||
                           network == LivePathQuality::Reconnecting;
-  const char* label_key = LivePathQualityLabelKey(view.quality);
+  const char* label_key = CallPathQualityLabelKey(view.quality);
   in_call.quality_label = label_key && label_key[0] ? Tr(label_key).c_str() : "";
   ApplyDebugSubtitle(media, view, now_ms);
   if (now_ms - last_media_health_log_ms_ >= 2000) {
@@ -2257,7 +2258,7 @@ LiveDetailsCopy CallController::DetailsCopy(const CallMediaScreen& frame) const 
   copy.elapsed = in_call.elapsed.empty() ? std::string(in_call.subtitle.c_str()) : std::string(in_call.elapsed.c_str());
   const char* path_key = CallPathWordKey(view.path_kind);
   copy.path_label = Tr(path_key[0] ? path_key : "call.details.path.direct");
-  copy.quality_label = Tr(LivePathQualityDetailsLabelKey(view.quality));
+  copy.quality_label = Tr(CallPathQualityDetailsLabelKey(view.quality));
   copy.mic_label = LevelHint(in_call.mic_level, false, in_call.muted);
   copy.incoming_label = LevelHint(in_call.peer_level, true, false);
   if (!frame.hint_key.empty()) {

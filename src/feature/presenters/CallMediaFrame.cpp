@@ -1,5 +1,7 @@
 #include "feature/presenters/CallMediaFrame.h"
 
+#include "feature/presenters/CallQualityText.h"
+
 #include <algorithm>
 
 namespace pbr {
@@ -105,7 +107,7 @@ CallStatusLine DecideStatusLine(const CallScreen& screen, const CallMediaFacts& 
   // Seat Live / Status Live can still be TX-only (NAT one-way): no Connected claim. Reconnecting says it all. The
   // quality hint line carries the sentence when there is one (#181, not the same text twice); else the label.
   if (MediaBroken(facts, health) && facts.media_status != CallMediaStatus::Reconnecting && hint_key.empty()) {
-    if (const char* label = LivePathQualityLabelKey(health.quality); label && label[0]) {
+    if (const char* label = CallPathQualityLabelKey(health.quality); label && label[0]) {
       line = Words(label);
     }
   }

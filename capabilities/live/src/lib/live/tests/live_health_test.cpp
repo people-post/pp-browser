@@ -22,7 +22,6 @@ TEST(LiveHealthTest, ExcellentWhenLowPressure) {
   EXPECT_EQ(v.quality, LivePathQuality::Excellent);
   EXPECT_EQ(v.quality_bars, 4);
   EXPECT_EQ(v.asymmetry, LiveAudioAsymmetry::None);
-  EXPECT_STREQ(LivePathQualityLabelKey(v.quality), "");
 }
 
 TEST(LiveHealthTest, FairWhenModeratePressure) {
@@ -31,7 +30,6 @@ TEST(LiveHealthTest, FairWhenModeratePressure) {
   const auto v = EvaluateLiveHealth(in);
   EXPECT_EQ(v.quality, LivePathQuality::Fair);
   EXPECT_EQ(v.quality_bars, 2);
-  EXPECT_STREQ(LivePathQualityLabelKey(v.quality), "call.quality.fair");
 }
 
 TEST(LiveHealthTest, LifetimeUnderrunsDoNotForceFair) {
@@ -461,11 +459,9 @@ TEST(LiveHealthTest, WhereTheHintDoesNotApplyAMissingMicrophoneIsNotGraded) {
   EXPECT_EQ(v.engine.mic_missing_ms, 30'000);
 }
 
-TEST(LiveHealthTest, NoMicKeepsTheOlderNumbersAndWordsNoNetworkLabel) {
+TEST(LiveHealthTest, NoMicKeepsTheOlderNumbers) {
   EXPECT_EQ(static_cast<int>(LivePathQuality::NoAudio), 5);
   EXPECT_EQ(static_cast<int>(LivePathQuality::NoMic), 6) << "appended last: metrics history keeps its meaning";
-  EXPECT_STREQ(LivePathQualityLabelKey(LivePathQuality::NoMic), "") << "the network is fine";
-  EXPECT_STREQ(LivePathQualityDetailsLabelKey(LivePathQuality::NoMic), "call.quality.no_mic");
 }
 
 TEST(LiveHealthTest, ReconnectingStillComesBeforeNoMic) {

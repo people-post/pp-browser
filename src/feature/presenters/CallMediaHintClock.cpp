@@ -1,5 +1,7 @@
 #include "feature/presenters/CallMediaHintClock.h"
 
+#include "feature/presenters/CallQualityText.h"
+
 namespace pbr {
 
 void CallMediaHintClock::Update(const std::string& call_id, const bool sending_only, const int64_t now_ms) {
@@ -27,7 +29,7 @@ const char* CallMediaHintClock::KeyFor(const LiveAudioAsymmetry asymmetry, const
   if (asymmetry == LiveAudioAsymmetry::SendingOnly) {
     return SendingOnlyKey(video);
   }
-  return LiveAudioAsymmetryHintKey(asymmetry);
+  return CallAudioAsymmetryHintKey(asymmetry);
 }
 
 } // namespace pbr

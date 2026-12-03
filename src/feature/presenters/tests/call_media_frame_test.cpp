@@ -1,5 +1,7 @@
 #include "feature/presenters/CallMediaFrame.h"
 
+#include "feature/presenters/CallQualityText.h"
+
 #include <gtest/gtest.h>
 
 #include <functional>
@@ -202,7 +204,7 @@ TEST(CallMediaFrameTest, CouldntConnectExplainsItselfFromTheScreensHint) {
 TEST(CallMediaFrameTest, ABrokenLineSaysItsQualityUnlessTheHintLineSaysIt) {
   CallMediaFrame frame;
   CallMediaScreen v = frame.Step(InCallScreen(), LiveFacts(160'000), Health("direct", LivePathQuality::NoAudio));
-  EXPECT_EQ(v.line.key, LivePathQualityLabelKey(LivePathQuality::NoAudio));
+  EXPECT_EQ(v.line.key, CallPathQualityLabelKey(LivePathQuality::NoAudio));
   EXPECT_EQ(v.line.kind, LineKind::Words);
   EXPECT_EQ(v.line.path_key, "call.details.path.direct");
 
@@ -478,7 +480,7 @@ TEST(CallHintPromptTest, TheMiddleOfAOneToOnePageNeverCarriesASentence) {
         in.asymmetry = asymmetry;
         in.capture_lost = lost;
         in.one_way_ms = 20'000;
-        in.hint_key = lost ? "call.quality.hint.mic_lost" : LiveAudioAsymmetryHintKey(asymmetry);
+        in.hint_key = lost ? "call.quality.hint.mic_lost" : CallAudioAsymmetryHintKey(asymmetry);
         in.hint_shown = !in.hint_key.empty();
         in.now_ms = 500'000;
         EXPECT_TRUE(DecideCallHintPrompt(in, {}).center_key.empty())
@@ -912,7 +914,7 @@ TEST(CallMediaFrameTest, NoMicIsNotAMediaBrokenLineAndNamesNoNetworkLabel) {
   CallMediaFacts f = LiveFacts(160'000);
   f.engine.capture_lost = false;
   const CallMediaScreen& v = frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic));
-  EXPECT_STREQ(LivePathQualityLabelKey(v.health.quality), "");
+  EXPECT_STREQ(CallPathQualityLabelKey(v.health.quality), "");
   EXPECT_EQ(v.line.key, "call.quality.no_mic");
   EXPECT_TRUE(v.hint_key.empty()) << "the sentence is the pill's; no hint line says it again";
 }

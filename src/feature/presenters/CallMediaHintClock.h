@@ -21,7 +21,7 @@ public:
   void Update(const std::string& call_id, bool sending_only, int64_t now_ms);
   /** The locale key for the sending-only line of a voice or video call. */
   const char* SendingOnlyKey(bool video) const;
-  /** `LiveAudioAsymmetryHintKey` with the sending-only case replaced by SendingOnlyKey. */
+  /** `CallAudioAsymmetryHintKey` with the sending-only case replaced by SendingOnlyKey. */
   const char* KeyFor(LiveAudioAsymmetry asymmetry, bool video) const;
 
 private:
