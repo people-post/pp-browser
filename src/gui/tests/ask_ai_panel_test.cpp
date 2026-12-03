@@ -16,6 +16,12 @@
 #include "foundation/platform/AiImagePrep.h"
 #include "gui/tests/run_log_sentinel_capture.h"
 
+#include <ui/base/SystemInterface.h>
+#include <ui/core/Core.h>
+#include <ui/dom/Context.h>
+#include <ui/dom/Element.h>
+#include <ui/dom/ElementDocument.h>
+#include <ui/paint/RenderInterface.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -901,6 +907,93 @@ TEST(AskAiPanelSourceTest, APanelCardIsAnsweredInItsOwnChat) {
   ASSERT_FALSE(handle.empty());
   EXPECT_NE(handle.find("CloseApprovalCard(thread_id,"), std::string::npos);
   EXPECT_EQ(handle.find("CloseApprovalCard(ActiveThreadId()"), std::string::npos);
+}
+
+// --- copying one answer (a long press / right click on a bubble) -------------------------------------------------
+
+class CopyNullRender : public ui::RenderInterface {
+public:
+  ui::CompiledGeometryHandle CompileGeometry(ui::Span<const ui::Vertex>, ui::Span<const int>) override { return 1; }
+  void RenderGeometry(ui::CompiledGeometryHandle, ui::Vector2f, ui::TextureHandle) override {}
+  void ReleaseGeometry(ui::CompiledGeometryHandle) override {}
+  ui::TextureHandle LoadTexture(ui::Vector2i&, const ui::String&) override { return 0; }
+  ui::TextureHandle GenerateTexture(ui::Span<const ui::byte>, ui::Vector2i) override { return 1; }
+  void ReleaseTexture(ui::TextureHandle) override {}
+  void EnableScissorRegion(bool) override {}
+  void SetScissorRegion(ui::Rectanglei) override {}
+};
+
+class CopyClipboardSystem : public ui::SystemInterface {
+public:
+  double GetElapsedTime() override { return 0.0; }
+  void SetClipboardText(const ui::String& text) override { clipboard = text.c_str(); }
+  std::string clipboard;
+};
+
+class AskAiPanelCopyTest : public AskAiPanelTest {
+protected:
+  void SetUp() override {
+    ui::SetRenderInterface(&renderer_);
+    ui::SetSystemInterface(&system_);
+    ASSERT_TRUE(ui::Initialise());
+    context_ = ui::CreateContext("ask-ai-panel-copy-test", {400, 800});
+    ASSERT_NE(context_, nullptr);
+    document_ = context_->LoadDocumentFromMemory(
+        "<rml><head><style>body { width: 400px; }</style></head><body><div id='ask-ai-scroll'>"
+        "<div class='message-row ask-ai-row'><div class='bubble bubble-user'><p>How do I add a friend?</p></div></div>"
+        "<div class='message-row ask-ai-row'><div class='bubble bubble-assistant'><p id='inside'>Open "
+        "<b>Contacts</b>, then tap Add.</p></div></div>"
+        "</div></body></rml>");
+    ASSERT_NE(document_, nullptr);
+    document_->Show();
+    context_->Update();
+  }
+  void TearDown() override {
+    ui::RemoveContext("ask-ai-panel-copy-test");
+    ui::Shutdown();
+    ui::SetSystemInterface(nullptr);
+    ui::SetRenderInterface(nullptr);
+  }
+  /** What a long press / right click on `target` offers, and runs its "Copy"; the clipboard afterwards. */
+  std::string CopyFrom(ui::Element* target) {
+    ContextMenuRequest request;
+    request.target = target;
+    request.context = context_;
+    const auto actions = panel_.TextMenuFor(request);
+    if (!actions || actions->size() != 1 || (*actions)[0].id != "copy") {
+      return "<no single Copy item>";
+    }
+    system_.clipboard = "<untouched>";
+    (*actions)[0].run();
+    return system_.clipboard;
+  }
+
+  CopyNullRender renderer_;
+  CopyClipboardSystem system_;
+  ui::Context* context_ = nullptr;
+  ui::ElementDocument* document_ = nullptr;
+};
+
+// One answer, and one of the user's own questions, copy just their own plain text; outside the bubbles there is no menu.
+TEST_F(AskAiPanelCopyTest, LongPressOnOneItemCopiesJustThatItemsPlainText) {
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ui::ElementList rows;
+  document_->GetElementsByClassName(rows, "ask-ai-row");
+  ASSERT_EQ(rows.size(), 2u);
+  EXPECT_EQ(CopyFrom(document_->GetElementById("inside")), "Open Contacts, then tap Add.")
+      << "an answer, from inside it";
+  EXPECT_EQ(CopyFrom(rows[0]), "How do I add a friend?") << "the user's own question";
+  ContextMenuRequest outside;
+  outside.target = document_->GetElementById("ask-ai-scroll");
+  outside.context = context_;
+  EXPECT_FALSE(panel_.TextMenuFor(outside).has_value()) << "between the bubbles: the usual menu";
+}
+
+TEST_F(AskAiPanelCopyTest, ClosedPanelOffersNoMenu) {
+  ContextMenuRequest request;
+  request.target = document_->GetElementById("inside");
+  request.context = context_;
+  EXPECT_FALSE(panel_.TextMenuFor(request).has_value());
 }
 
 // --- "Send run logs" sentinels (DEV/PLAN-send-run-logs.md step 1; the rest in run_log_sentinel_test.cpp) ----------
