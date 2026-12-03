@@ -69,5 +69,5 @@ if(PP_BROWSER_BUILD_TESTS)
       pp_conversation_common
       pp_lib_conversation
       pp_lib_delivery)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

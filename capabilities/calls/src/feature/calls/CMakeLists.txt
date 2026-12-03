@@ -35,7 +35,5 @@ pp_browser_add_feature_library(pp_feature_calls
     pp_core_runtime
     pp_core_runtime_app)
 
-if(PP_BROWSER_BUILD_TESTS)
-  # Harness-based call tests live under feature/conversations/tests and feature/product/tests.
-  add_subdirectory(tests)
-endif()
+# Harness-based call tests live under feature/conversations/tests and feature/product/tests.
+pp_add_test_subdirectory(tests)

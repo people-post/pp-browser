@@ -15,6 +15,4 @@ pp_browser_add_foundation_library(pp_foundation_data
     pp_foundation_platform_core
     pp_core_crypto)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

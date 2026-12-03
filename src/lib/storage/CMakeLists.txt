@@ -34,6 +34,4 @@ pp_browser_add_lib_library(pp_lib_storage
     sodium
     SQLite::SQLite3)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

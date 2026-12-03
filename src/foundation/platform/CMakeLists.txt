@@ -408,6 +408,4 @@ if(PP_BROWSER_DESKTOP_OS STREQUAL "LINUX" AND NOT PP_BROWSER_IS_ANDROID)
   target_link_libraries(pp_foundation_platform PUBLIC PkgConfig::PP_DBUS X11::X11)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

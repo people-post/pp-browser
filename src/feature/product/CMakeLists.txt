@@ -29,6 +29,4 @@ pp_browser_add_feature_library(pp_feature_product
     pp_lib_storage
     pp_foundation_platform)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

@@ -6,6 +6,4 @@ target_include_directories(pp_common_ui PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(pp_common_ui PUBLIC pp_core_base)
 pp_browser_apply_warnings(pp_common_ui)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

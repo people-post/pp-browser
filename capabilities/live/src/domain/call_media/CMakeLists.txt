@@ -19,6 +19,4 @@ pp_browser_add_domain_library(pp_domain_call_media
     pp_core_crypto
     pp_amp_link)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

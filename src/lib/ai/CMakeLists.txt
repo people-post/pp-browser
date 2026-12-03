@@ -35,9 +35,7 @@ pp_browser_add_lib_library(pp_lib_ai
     pp_foundation_i18n
     CURL::libcurl)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)
 
 add_subdirectory(conversation)
 add_subdirectory(mcp)

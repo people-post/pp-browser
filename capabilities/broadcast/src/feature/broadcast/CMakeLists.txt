@@ -20,6 +20,4 @@ pp_browser_add_feature_library(pp_feature_broadcast
     pp_core_runtime
     pp_core_runtime_app)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

@@ -9,6 +9,4 @@ pp_browser_add_lib_library(pp_lib_ai_mcp
     pp_foundation_platform
     CURL::libcurl)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

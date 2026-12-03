@@ -53,5 +53,5 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/MockRelayClients.cpp
     PUBLIC_LIBS
       pp_lib_delivery)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

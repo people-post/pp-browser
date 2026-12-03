@@ -17,5 +17,5 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/InMemoryPostStore.cpp
     PUBLIC_LIBS
       pp_lib_posts)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

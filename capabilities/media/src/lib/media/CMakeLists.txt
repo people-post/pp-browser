@@ -133,6 +133,4 @@ if(PP_BROWSER_CALL_DENOISE)
   target_compile_definitions(pp_lib_media PRIVATE PP_BROWSER_CALL_DENOISE=1)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

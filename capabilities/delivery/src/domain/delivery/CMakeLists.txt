@@ -27,6 +27,4 @@ pp_browser_add_domain_library(pp_domain_delivery
     pp_mesh
     pp_amp_link)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)
