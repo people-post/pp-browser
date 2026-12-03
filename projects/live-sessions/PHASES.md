@@ -141,9 +141,12 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
       S5a (`refactor/live-s5`) did: `ILiveSignals` and calls' mapping onto `call_*` (`CallLiveSignals`, byte-pinned),
       every signal the group path sends through it; the announce and its 2 s repeat in the path manager; the seat's
       streams (subscriptions, keyframe asks, a leaver's stream) and V067's liveness tick in live's `LiveRelayLeg`,
-      reporting `LiveEvent`s; the offerer's key resend answering the pair leg's `KeyNeeded`. Left: in `CallHopPath`
-      the attach and its commit checks, the guest reattach attempt, adaptation and the key install (2641 + 515 lines);
-      in `CallDirectPath` the planner, the connect start and key wait, the failure decision and S4c's acts (1908 + 511).
+      reporting `LiveEvent`s; the offerer's key resend answering the pair leg's `KeyNeeded`; then the key install and
+      adaptation, and taking and keeping the seat (the attach, its commit's generation fence and engine start, the
+      reattach attempt) in `LiveRelayLeg`, behind a neutral host port (`ILiveRelayLegHost`) calls answer. Left in
+      `CallHopPath` (2806 lines): calls' policy and words, plus the pick walk, the inbound attach's coalescing gate and
+      the hop planner's phase bookkeeping; in `CallDirectPath` the planner, the connect start and key wait, the failure
+      decision and S4c's acts (1908 + 511).
 - [x] Live reports `LiveErrorCode`s; the `call.*` words move to calls / the app (`CallMediaErrorText`'s copy check goes).
       S5a: `LiveErrorCode` in `live_event::GaveUp` (the liveness give-ups), worded by calls; `CallMediaError` and
       `CallMediaErrorText` are calls'; the copy check is gone (calls' own notices carry their key). Left for the app:
