@@ -1,5 +1,7 @@
 #include "feature/calls/CallDevice.h"
 
+#include "lib/calls/CallLiveSignalWire.h"
+
 #include "core/types/Localized.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "feature/calls/CallControlClient.h"
@@ -958,16 +960,13 @@ void CallDevice::DropFollowUps() {
 }
 
 void CallDevice::SendConnectGiveUp(const std::string& call_id, const std::string& peer_identity) {
-  CallConnectGiveUpDetail detail;
-  detail.call_id = call_id;
-  if (auto local = control_.LocalAccountIdentity()) {
-    detail.identity = *local;
-  }
-  auto encoded = CallControlCodec::EncodeConnectGiveUp(detail);
-  if (!encoded) {
+  // Live's "gave up reaching" on calls' wire (H013: call_connect_give_up).
+  auto local = control_.LocalAccountIdentity();
+  auto wire = EncodeCallLiveSignal(call_id, local ? *local : std::string(), peer_identity, LiveGaveUpReaching{});
+  if (!wire) {
     return;
   }
-  if (auto sent = control_.SendDirect(peer_identity, CallControlType::CallConnectGiveUp, *encoded, ""); !sent) {
+  if (auto sent = control_.SendDirect(peer_identity, wire->type, wire->detail_json, wire->display); !sent) {
     log().warning << "CallConnectGiveUp send failed call_id=" << call_id << " err=" << sent.error().message;
     return;
   }

@@ -20,6 +20,7 @@
 #include "feature/calls/CallHopPathHostPorts.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "feature/calls/CallHopRelayDeps.h"
+#include "feature/calls/CallLiveSignals.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/OwnerSteps.h"
 #include "lib/live/CallMediaAdaptation.h"
@@ -249,8 +250,8 @@ private:
   /** Joined remotes of the call (local excluded) — the peers SoftMigrate scope / LAN checks cover. */
   std::vector<std::string> JoinedRemoteIdentities(const std::string& call_id, const std::string& local_identity) const;
   bool IsActiveCallForTopology(const std::string& call_id) const;
-  void FanOutSfuAttachForHop(const std::string& call_id, const std::string& hop_peer_id,
-                             const std::string& local_identity);
+  /** Tell the joined that the call is on `hop_peer_id` (our publisher stream with it): a seat notice. */
+  void FanOutSfuAttachForHop(const std::string& call_id, const std::string& hop_peer_id);
   void FlushPendingHopPrefer(const std::string& call_id);
   /** Apply deferred CallSfuAttach after SoftMigrate finishes (calls owner). */
   void FlushPendingInboundSfuAttach();
@@ -390,8 +391,7 @@ private:
   void OnPickedHopAttached(const std::shared_ptr<HopPick>& pick, size_t index, bool self_hop,
                            const CallSfuAttachDetail& attach, Roe<void> attached);
   void RecordPickedHop(HopPick& pick, const std::string& hop_peer_id);
-  void FanOutPickedHop(const std::string& call_id, const CallSfuAttachDetail& attach,
-                       const std::string& local_identity);
+  void FanOutPickedHop(const std::string& call_id, const CallSfuAttachDetail& attach);
 
   // Hop attach steps (AttachLocalToSfuAsync → claim → key → local hop / relay → CompleteHopAttach on the calls owner).
   /** True = this attempt owns the attach; false = coalesced into another (done, not an error). */
@@ -441,6 +441,8 @@ private:
   /** The one call this path serves. */
   const std::string call_id_;
   HostPorts host_;
+  /** Calls' wire for live's signals (seat notices, a seat's trouble, a refusal, a keyframe ask), on `host_`'s lane. */
+  CallLiveSignals signals_;
   const ICallSessionReader& sessions_;
   /** The call's row changes go to its one writer (the session workflow). */
   ICallSessionNotes& notes_;

@@ -1,5 +1,7 @@
 #include "feature/calls/CallReachSignals.h"
 
+#include "lib/calls/CallLiveSignalWire.h"
+
 #include "feature/live/CallConnectDiag.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/live/CallMobility.h"
@@ -130,17 +132,18 @@ Roe<void> CallReachSignals::SendPunch(const CallControlType type, const mesh::Pu
   if (!target) {
     return Error("signaling punch: no active call peer");
   }
-  CallPunchDetail detail;
-  detail.call_id = target->first;
-  detail.epoch_id = signal.epoch_id;
-  detail.window_ms = signal.window_ms;
-  detail.addrs = signal.addrs;
-  detail.peer_id = signal.peer_id;
-  auto encoded = CallControlCodec::EncodePunch(detail);
-  if (!encoded) {
-    return encoded.error();
+  // Live's punch on calls' wire (call_punch_offer / call_punch_answer).
+  LivePunch punch;
+  punch.offer = type == CallControlType::CallPunchOffer;
+  punch.epoch_id = signal.epoch_id;
+  punch.window_ms = signal.window_ms;
+  punch.addrs = signal.addrs;
+  punch.peer_id = signal.peer_id;
+  auto wire = EncodeCallLiveSignal(target->first, {}, target->second, punch);
+  if (!wire) {
+    return wire.error();
   }
-  if (auto sent = control_.SendDirect(target->second, type, *encoded, ""); !sent) {
+  if (auto sent = control_.SendDirect(target->second, wire->type, wire->detail_json, wire->display); !sent) {
     return sent.error();
   }
   log().info << (type == CallControlType::CallPunchOffer ? "CallPunchOffer" : "CallPunchAnswer")

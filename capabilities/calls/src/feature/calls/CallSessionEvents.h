@@ -7,6 +7,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/calls/CallTypes.h"
+#include "lib/live/LiveSignal.h"
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/live/CallMediaError.h"
@@ -98,9 +99,8 @@ namespace hop_migrate_event {
 /** 2 s after a picked hop's fan-out: send it once more if the call is still on that hop. */
 struct RefanOutPickedHop {
   std::string call_id;
-  std::string encoded_attach;
-  std::string local_identity;
-  std::string hop_peer_id;
+  /** The picked hop, as fanned out (calls' `call_sfu_attach`). */
+  LiveSeatNotice notice;
 };
 /** After a hop attach settled: drop the 1:1 path (and, for a self hop, fan out once more). */
 struct ReleaseDirectAfterAttach {
@@ -146,10 +146,8 @@ namespace hop_path_event {
 /** 2 s after announcing our publisher: once more, if the call is still on that hop / stream. */
 struct ReannouncePublisher {
   std::string call_id;
-  std::string encoded_attach;
-  std::string local_identity;
-  std::string hop_peer_id;
-  uint32_t publisher_stream_id = 0;
+  /** Our seat as announced: the hop and our publisher stream. */
+  LiveSeatNotice notice;
 };
 /** No hop every participant reaches: refuse the guest (never on the receive path that found it). */
 struct RefuseGuest {
