@@ -177,6 +177,8 @@ public class MainActivity extends SDLActivity {
     private boolean mHaveSystemInsets;
     /** Bottom gap (rootH - visible.bottom) while IME is hidden; usually nav-bar overlay. */
     private int mBaselineBottomGap = -1;
+    /** Soft-keyboard height (px) from the last probe; 0 while it is hidden. Read by native ScreenKeyboard_Android. */
+    private volatile int mKeyboardBottomPx;
     private int mPublishedLeft = -1;
     private int mPublishedRight = -1;
     private int mPublishedTop = -1;
@@ -883,6 +885,7 @@ public class MainActivity extends SDLActivity {
      */
     private void publishSafeAreaFromVisibleFrame(View root, int imeBottomFromInsets) {
         final int keyboardBottom = probeKeyboardHeightPx(root, imeBottomFromInsets);
+        mKeyboardBottomPx = keyboardBottom;
 
         if (mHaveSystemInsets) {
             // Edge-to-edge / API 30+: keep system bars; replace bottom with max(sys, IME).
@@ -1495,6 +1498,14 @@ public class MainActivity extends SDLActivity {
 
     public void endIncomingCall(String callId) {
         PpCallNotifications.endIncoming(callId);
+    }
+
+    /**
+     * For native ScreenKeyboard_Android: the system's on-screen keyboard is up (a hardware keyboard's Enter is then not
+     * the soft Return). Taken from the height the safe-area publisher last measured.
+     */
+    public boolean isSoftKeyboardShowing() {
+        return mKeyboardBottomPx > 0;
     }
 
     /**
