@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <cstdint>
 

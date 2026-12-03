@@ -3,7 +3,7 @@
 // "文字去向" table), the files it releases, and the once-only end of one send.
 #include "feature/presenters/PictureSendQueue.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 

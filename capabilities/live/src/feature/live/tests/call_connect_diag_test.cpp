@@ -1,6 +1,6 @@
 #include "feature/live/CallConnectDiag.h"
 
-#include "foundation/diagnostics/DiagnosticsSelfCheck.h"
+#include "core/diagnostics/DiagnosticsSelfCheck.h"
 
 #include <gtest/gtest.h>
 

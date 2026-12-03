@@ -1,15 +1,15 @@
 #pragma once
 
 #include "common/chat/SystemControl.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/DirectoryShadowCache.h"
 #include "feature/account/KnownPeople.h"
 #include "feature/account/OwnAccount.h"
 #include "feature/account/ProviderRegistrations.h"
 #include "feature/delivery/LinkStatus.h"
 #include "feature/delivery/RelayAccess.h"
-#include "lib/people/PeerKemKeyStore.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerKemKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 
 #include <memory>
 #include "common/PbrCompat.h"

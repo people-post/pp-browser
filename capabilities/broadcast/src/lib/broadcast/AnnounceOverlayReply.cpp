@@ -1,7 +1,7 @@
 #include "lib/broadcast/AnnounceOverlayReply.h"
 
 #include "common/ValueJson.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/chat/ThreadChannel.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"

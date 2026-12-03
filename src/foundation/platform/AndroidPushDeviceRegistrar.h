@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/IPushDeviceRegistrar.h"
+#include "core/types/IPushDeviceRegistrar.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {

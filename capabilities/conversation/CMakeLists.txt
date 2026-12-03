@@ -13,7 +13,7 @@ include(PpBrowserFeature)
 add_library(pp_conversation_common STATIC
   src/common/thread/ThreadJson.cpp)
 target_include_directories(pp_conversation_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
-target_link_libraries(pp_conversation_common PUBLIC pp_pbr_common pp_delivery_common)
+target_link_libraries(pp_conversation_common PUBLIC pp_core_base pp_delivery_common)
 pp_browser_apply_warnings(pp_conversation_common)
 
 # Membership and its store in memory sit on delivery's sessions, which headless configures do not build.

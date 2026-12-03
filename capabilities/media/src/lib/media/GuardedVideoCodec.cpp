@@ -1,6 +1,6 @@
 #include "lib/media/GuardedVideoCodec.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/Logger.h"
 
 #include <atomic>

@@ -261,6 +261,8 @@ jobs:
           ./scripts/check/check_base_public_libs.sh
       - name: Capability edges
         run: ./scripts/check/check_capability_edges.py
+      - name: Test folders (only through pp_add_test_subdirectory)
+        run: python3 scripts/check/check_test_subdirs.py
       - name: Owner runners
         run: ./scripts/check/check_owner_runners.sh
       - name: Platform ifdef locations
@@ -278,10 +280,10 @@ jobs:
         run: |
           ./scripts/check/check_private_infra.sh --self-test
           ./scripts/check/check_private_infra.sh
-      # Only the self-test: the check itself still fails on main (hard-coded colours in components.rcss).
       # pp-ledger RL013 / pp-node RELEASE.md: a release branch pins only library tags a released product contains.
       - name: Release pins (a release branch ships only tested pp-node / pp-ledger library code)
         run: ./scripts/check/check_release_pins.sh
+      # Only the self-test: the check itself still fails on main (hard-coded colours in components.rcss).
       - name: Theme colour check (self-test)
         run: python3 ./scripts/check/check_theme_colors.py --self-test
       - name: App lab selection (tags, --changed, the registry self-check)
@@ -859,11 +861,55 @@ jobs:
       - name: ccache stats
         if: always()
         run: ccache --show-stats || true
+  # Configure only, once per mode a user or a pipeline builds (pp-specs cpp-source-layout CS010): a folder that breaks
+  # one mode (a test folder added with the tests off, a helper loaded in one root only) fails here, before a release
+  # or phone build meets it. The libraries are fetched once, into one folder all modes share.
+  configure-modes:
+    needs: changes
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux deps
+        # The build job's packages: SDL's configure looks for them.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxcursor-dev libxinerama-dev libxi-dev libxrandr-dev libxfixes-dev libxrender-dev libxss-dev libgl-dev libdbus-1-dev libssl-dev libpulse-dev libasound2-dev
+      - name: Configure each mode
+        shell: bash
+        run: |
+          # name, source folder and arguments
+          modes=(
+            "desktop, tests:.:"
+            "desktop, no tests (a release; the phones):.:-DPP_BROWSER_BUILD_TESTS=OFF"
+            "headless, tests:.:-DPP_BROWSER_HEADLESS=ON"
+            "headless, no tests:.:-DPP_BROWSER_HEADLESS=ON -DPP_BROWSER_BUILD_TESTS=OFF"
+            "capabilities/, calls:capabilities:-DPP_CAPABILITIES=calls"
+          )
+          failed=0
+          for i in "${!modes[@]}"; do
+            IFS=: read -r name src args <<< "${modes[$i]}"
+            read -r -a extra <<< "$args"
+            echo "::group::${name}"
+            if cmake -S "$src" -B "build-mode-$i" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DFETCHCONTENT_BASE_DIR="$PWD/build-mode-deps" "${extra[@]}"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::configure failed: ${name}"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   # The one check branch protection requires (release-compatibility P2): it passes when every job above passed or was
   # skipped (a docs-only PR, a platform the PR does not touch), and fails on any failure or cancellation. A skipped
   # matrix job reports under its bare name, so the matrix checks themselves cannot be the required ones.
   required:
-    needs: [changes, lint, build, ios, android, capabilities]
+    needs: [changes, lint, build, ios, android, capabilities, configure-modes]
     if: always()
     runs-on: ubuntu-24.04
     steps:

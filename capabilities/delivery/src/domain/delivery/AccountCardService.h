@@ -1,10 +1,10 @@
 #pragma once
 
 #include "domain/delivery/AmpAccountCardTransport.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/OwnCards.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/OwnCards.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 
 #include "common/Error.h"
 #include "common/Module.h"

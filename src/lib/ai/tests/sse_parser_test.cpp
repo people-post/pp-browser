@@ -1,4 +1,4 @@
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "lib/ai/SseParser.h"
 
 #include <gtest/gtest.h>
@@ -118,6 +118,6 @@ TEST(SseParserTest, IncompleteEventIsNotEmitted) {
 TEST(SseParserTest, OversizeLineReturnsFalse) {
   pbr::SseParser parser;
   std::vector<pbr::SseEvent> out;
-  const std::string big(pbr::kMaxLlmResponseBytes + 1, 'x');
+  const std::string big(pp::core::kMaxLlmResponseBytes + 1, 'x');
   EXPECT_FALSE(parser.Feed(big, out));
 }

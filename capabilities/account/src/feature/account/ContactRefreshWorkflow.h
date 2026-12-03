@@ -1,10 +1,10 @@
 #pragma once
 
-#include "domain/peers/AccountKeyResolver.h"
+#include "core/people/AccountKeyResolver.h"
 #include "feature/account/ContactCardExchange.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/PeerCards.h"
-#include "lib/net/OrgBackendClientsImpl.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/PeerCards.h"
+#include "core/net/OrgBackendClientsImpl.h"
 
 #include <cstdint>
 #include <deque>

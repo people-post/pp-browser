@@ -17,9 +17,7 @@ pp_browser_add_feature_library(pp_feature_broadcast
     pp_lib_broadcast
     pp_domain_call_media
     pp_mesh
-    pp_foundation_runtime_core
-    pp_foundation_runtime)
+    pp_core_runtime
+    pp_core_runtime_app)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

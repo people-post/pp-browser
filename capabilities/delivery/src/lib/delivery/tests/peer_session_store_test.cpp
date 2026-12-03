@@ -3,7 +3,7 @@
 // store keeps them, is the conversation's store's (lib/conversation/tests).
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <gtest/gtest.h>
 

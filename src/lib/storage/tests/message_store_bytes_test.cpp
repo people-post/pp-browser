@@ -3,7 +3,7 @@
 #include "lib/storage/SqliteThreadSchema.h"
 
 #include "common/Utilities.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 
 #include <gtest/gtest.h>
 

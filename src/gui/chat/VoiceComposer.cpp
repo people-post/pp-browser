@@ -1,7 +1,7 @@
 #include "gui/chat/VoiceComposer.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "common/runtime/AppRuntime.h"
 #include "lib/voice/VoiceSupport.h"
 

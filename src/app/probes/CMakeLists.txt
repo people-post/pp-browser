@@ -8,9 +8,9 @@ set(_pp_node_tools_out "${CMAKE_BINARY_DIR}/src/app/node")
 set(_pp_probe_libs
   pp_mesh
   pp_amp_link
-  pp_foundation_crypto
+  pp_core_crypto
   pp_amp_l1
-  pp_pbr_common
+  pp_core_base
   Threads::Threads
   sodium
 )
@@ -86,7 +86,7 @@ if(TARGET pp_feature_product)
     pp_feature_product
     pp_feature
     pp_base
-    pp_pbr_common
+    pp_core_base
     pp_mesh
     CURL::libcurl
     Threads::Threads

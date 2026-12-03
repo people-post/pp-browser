@@ -3,9 +3,9 @@
 #include "feature/delivery/PushDeviceCoordinator.h"
 #include "feature/delivery/RelayAccess.h"
 #include "lib/delivery/BackendClientSet.h"
-#include "lib/net/certificate/RelayOrigins.h"
-#include "lib/people/RegistrationStatus.h"
-#include "foundation/error/AppError.h"
+#include "core/net/certificate/RelayOrigins.h"
+#include "core/people/RegistrationStatus.h"
+#include "core/error/AppError.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
 

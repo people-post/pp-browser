@@ -5,19 +5,19 @@
 #include "common/ValueJson.h"
 #include <map>
 #include "foundation/platform/IncomingLink.h"
-#include "foundation/platform/os/OsThreadName.h"
+#include "core/product/os/OsThreadName.h"
 #include "app/ConfigApplyBridge.h"
 #include "feature/product/DemoDataSeeder.h"
 #include "feature/product/HubSettingsProjection.h"
 #include "foundation/data/LlmPreset.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 #include "foundation/platform/ProfileIconImagePrep.h"
 #include "foundation/platform/PlatformAppBadge.h"
 #include "foundation/platform/PlatformUserHints.h"
-#include "common/Localized.h"
-#include "lib/net/BriefGuestLlmClient.h"
-#include "lib/net/HttpClient.h"
-#include "domain/registration/BriefLlmKeyRenewal.h"
+#include "core/types/Localized.h"
+#include "core/net/BriefGuestLlmClient.h"
+#include "core/net/HttpClient.h"
+#include "core/net/BriefLlmKeyRenewal.h"
 
 #include "foundation/data/ConfigSecretsStore.h"
 #include "gui/onboarding/OnboardingController.h"
@@ -35,22 +35,22 @@
 #include <thread>
 #include <unordered_map>
 #include <utility>
-#include "foundation/crypto/ProfileSecretsEngine.h"
-#include "foundation/crypto/ProfileUnlockGate.h"
-#include "foundation/crypto/PinRules.h"
-#include "foundation/data/AppPaths.h"
-#include "foundation/data/ProfileRegistry.h"
+#include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/ProfileUnlockGate.h"
+#include "core/crypto/PinRules.h"
+#include "core/product/AppPaths.h"
+#include "core/product/ProfileRegistry.h"
 #include "foundation/platform/OsSecureBlobStore.h"
 #include "foundation/platform/os/OsProtectedData.h"
 #include "foundation/platform/os/OsDebugFlag.h"
 #include "foundation/platform/os/OsAppState.h"
-#include "foundation/crypto/GraceUnlock.h"
-#include "foundation/crypto/BiometricUnlock.h"
+#include "core/crypto/GraceUnlock.h"
+#include "core/crypto/BiometricUnlock.h"
 #include "foundation/platform/os/OsBiometry.h"
-#include "common/Diag.h"
-#include "lib/people/RetiredKeychainBackup.h"
+#include "core/base/Diag.h"
+#include "core/people/RetiredKeychainBackup.h"
 #include "foundation/data/SessionStore.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "common/Error.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/media/MediaDeviceArbiter.h"
@@ -62,7 +62,7 @@
 #include "lib/storage/SqliteChatStoreGate.h"
 #include "lib/storage/SqliteThreadSchema.h"
 #include "common/chat/MessagingLimits.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "foundation/product/ProductBranding.h"
 #include "lib/ui/InputCoordinator.h"
 #include "lib/ui/ContextMenuHost.h"
@@ -77,8 +77,8 @@
 #include "feature/product/ProductOwners.h"
 #include "foundation/platform/IAssetLocator.h"
 #include "foundation/platform/ILocalNotifier.h"
-#include "foundation/platform/IPathProvider.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/IPathProvider.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/PlatformHooks.h"
 #include "foundation/platform/AppEventHooks.h"
 #include "foundation/platform/MobileWindowSizing.h"
@@ -124,6 +124,7 @@
 #include "gui/SupportDiscoveryPorts.h"
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/DeferredStartup.h"
+#include "gui/shell/MascotFigure.h"
 #include "gui/shell/WindowTitle.h"
 #include "gui/FlowCoordinator.h"
 #include "gui/PinGateController.h"
@@ -135,7 +136,7 @@
 #include "gui/contacts/PeoplePickerNotifyPorts.h"
 #include "gui/EmojiPickerController.h"
 #include "gui/UiPerfTestController.h"
-#include "foundation/product/DevTools.h"
+#include "core/product/DevTools.h"
 #include "gui/EmojiPickerNotifyPorts.h"
 #include "gui/SettingsController.h"
 #include "app/StorageManagerBridge.h"
@@ -145,8 +146,8 @@
 #include "gui/shell/ShellSetupPorts.h"
 #include "gui/shell/ShellNavigationPorts.h"
 #include "gui/UserFeedback.h"
-#include "lib/people/ContactTypes.h"
-#include "lib/people/SupportContact.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/SupportContact.h"
 #include "common/Utilities.h"
 #include "feature/conversations/MessagingCompatPorts.h"
 #include "feature/conversations/MessagingContactsPorts.h"
@@ -157,8 +158,8 @@
 #include "gui/shell/ShellPinGatePorts.h"
 #include "ElementCallVideoTile.h"
 #include "lib/ui/Theme.h"
-#include "common/StartupTiming.h"
-#include "common/Metrics.h"
+#include "core/base/StartupTiming.h"
+#include "core/base/Metrics.h"
 #include "mesh/reachability/Reachability.h"
 #include "amp/link/IoLaneMutex.h"
 #include "foundation/platform/SdlEventWatchScope.h"
@@ -228,9 +229,17 @@ int64_t MsSinceStartup() {
       .count();
 }
 
-/** PP_DEBUG_CALL_TAP (a development aid, see CONFIGURATION.md): the delay in ms, or -1 when unset / not a number. */
-int64_t DebugCallTapDelayMs() {
-  const char* value = std::getenv("PP_DEBUG_CALL_TAP");
+/** CMake PP_DEV_MASCOT_DATE (test builds only, docs/ops/BUILD.md): the mascot's baked-in date override, or empty. */
+#ifdef PP_DEV_MASCOT_DATE
+constexpr const char* kDevMascotDate = PP_DEV_MASCOT_DATE;
+#else
+constexpr const char* kDevMascotDate = "";
+#endif
+
+/** PP_DEBUG_CALL_TAP / PP_DEBUG_MASCOT_ACT (development aids, see CONFIGURATION.md): the delay in ms, or -1 when unset /
+ * not a number. */
+int64_t DebugDelayMs(const char* name) {
+  const char* value = std::getenv(name);
   if (value == nullptr || value[0] == '\0') {
     return -1;
   }
@@ -1714,7 +1723,8 @@ void Application::WireShellPresenters(const SettingsToolPorts& settings_tool_por
   });
   // A tap that launched the app may have been recorded before the handler above existed.
   OnNotificationTapRecorded(PendingNotificationTap::Instance().TapSeq(), /*app_was_shown=*/false);
-  debug_call_tap_delay_ms_ = DebugCallTapDelayMs();
+  debug_call_tap_delay_ms_ = DebugDelayMs("PP_DEBUG_CALL_TAP");
+  shell_->SetDebugMascotActMs(DebugDelayMs("PP_DEBUG_MASCOT_ACT")); // the Christmas act without a tap
   if (debug_call_tap_delay_ms_ == 0) {
     RecordDebugCallTap(); // before the first frame
   }
@@ -3026,6 +3036,10 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
     prefs.schema_version = ProfilePreferences::kSchemaVersion;
     (void)store_.SaveProfilePrefs(prefs);
   });
+  // Developer builds only: config.json's `dev_mascot_date` pretends today is that day for the mascot's look (a holiday
+  // look seen before its day); the others ignore it. A test build may bake a date in (CMake PP_DEV_MASCOT_DATE, never
+  // set for release builds); the config key still wins.
+  SetMascotDateOverride(MascotDateOverride(bootstrap.config.dev_mascot_date, kDevToolsBuild, kDevMascotDate));
   // Phone AI dot (DESIGN-pp-ui §8.14): on / look / size follow Me → AI assistant through ConfigApplyBridge; where it rests
   // is written here after a drag. A tap opens the ask-AI panel; it keeps off Me → Account & security.
   shell_->SetAiDot(bootstrap.profile_prefs.ai_dot_shown, bootstrap.profile_prefs.ai_dot_look,

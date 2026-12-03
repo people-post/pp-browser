@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/ShareableLine.h"
+#include "core/base/ShareableLine.h"
 
 #include <string_view>
 #include <vector>

@@ -7,7 +7,8 @@
 #include <memory>
 #include <string>
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /** A 1:1 path that does nothing: fakes derive from it and override what they watch. */
 struct NullDirectDriver : CallDirectDriver {
@@ -126,4 +127,4 @@ inline CallHopPathFactory ForwardHopTo(CallHopDriver& target) {
   };
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

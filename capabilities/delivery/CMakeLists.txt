@@ -14,11 +14,9 @@ add_library(pp_delivery_common STATIC
   src/common/chat/RelayStreamKey.cpp
   src/common/chat/SystemControl.cpp)
 target_include_directories(pp_delivery_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
-target_link_libraries(pp_delivery_common PUBLIC pp_pbr_common pp_people_common pp_content_common)
+target_link_libraries(pp_delivery_common PUBLIC pp_core_base pp_core_people_types pp_content_common)
 pp_browser_apply_warnings(pp_delivery_common)
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(src/common/chat/tests)
-endif()
+pp_add_test_subdirectory(src/common/chat/tests)
 
 # Sessions, envelopes and the relay client keep state in the profile's SQLite, which headless configures do not build.
 if(NOT PP_BROWSER_HEADLESS)

@@ -7,4 +7,4 @@ include(PpBrowserTesting)
 pp_browser_add_feature_folder_tests(
   pp_feature_live
   pp_browser_feature_live_test
-  LINK_LIBS pp_live_testing pp_foundation_diagnostics)
+  LINK_LIBS pp_live_testing pp_core_diagnostics)

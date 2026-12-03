@@ -1,7 +1,7 @@
 #include "gui/chat/PictureSendController.h"
 
 #include "common/runtime/AppRuntime.h"
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "gui/chat/TranscriptRml.h"
 #include "gui/shell/DataModelHost.h"
 #include "lib/messaging/AttachmentCache.h"

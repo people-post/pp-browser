@@ -6,8 +6,8 @@
 #include "feature/account/ProviderRegistrations.h"
 
 #include "feature/delivery/RelayAccess.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/error/AppError.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
 

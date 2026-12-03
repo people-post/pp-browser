@@ -8,11 +8,11 @@
 #include "common/PbrCompat.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/chat/MessagingLimits.h"
-#include "foundation/error/AppError.h"
-#include "lib/net/OrgBackendClients.h"
+#include "core/error/AppError.h"
+#include "core/net/OrgBackendClients.h"
 #include "common/Utilities.h"
-#include "common/tests/TeardownLikeTheApp.h"
-#include "foundation/runtime/BackgroundActivity.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
+#include "core/runtime/BackgroundActivity.h"
 
 #include <gtest/gtest.h>
 

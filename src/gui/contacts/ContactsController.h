@@ -35,7 +35,6 @@ class Context;
 
 namespace pbr {
 
-struct Contact;
 class SessionStore;
 
 /**

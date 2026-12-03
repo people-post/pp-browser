@@ -1,6 +1,6 @@
 #include "foundation/platform/ImageEncode.h"
 
-#include "common/ImageMetadata.h"
+#include "core/base/ImageMetadata.h"
 
 #include <SDL3_image/SDL_image.h>
 

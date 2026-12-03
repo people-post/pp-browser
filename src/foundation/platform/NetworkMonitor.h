@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/NetworkChange.h"
+#include "core/types/NetworkChange.h"
 #include "foundation/platform/NetworkConnectivity.h"
 
 #include <cstdint>

@@ -6,7 +6,7 @@
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/broadcast/BroadcastMedia.h"
 #include "lib/broadcast/BroadcastRecovery.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "feature/broadcast/tests/broadcast_test_fakes.h"
 
 #include "common/runtime/AppRuntime.h"

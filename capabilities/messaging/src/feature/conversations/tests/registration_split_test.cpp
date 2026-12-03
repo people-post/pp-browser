@@ -4,9 +4,9 @@
 // needs a running hub: RegistrationJobTest (domain/registration) covers what the job sends and stores, a device the rest.
 #include "feature/conversations/ConversationsHub.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 
 #include <gtest/gtest.h>
 

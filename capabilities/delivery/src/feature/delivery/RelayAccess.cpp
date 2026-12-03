@@ -1,8 +1,8 @@
 #include "feature/delivery/RelayAccess.h"
 
 #include "feature/delivery/PushDeviceCoordinator.h"
-#include "lib/net/OrgBackendClientsImpl.h"
-#include "lib/net/certificate/RelayOrigins.h"
+#include "core/net/OrgBackendClientsImpl.h"
+#include "core/net/certificate/RelayOrigins.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
 

@@ -3,26 +3,26 @@
 #include "app/CrashReportUpload.h"
 #include "app/MediaHost.h"
 #include "common/Logger.h"
-#include "common/StartupTiming.h"
+#include "core/base/StartupTiming.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/media/CallMediaHealth.h"
 #include "lib/live/CallMobility.h"
-#include "foundation/data/AppPaths.h"
+#include "core/product/AppPaths.h"
 #include "feature/settings/RunLogPrefs.h"
 #include "foundation/platform/IncomingLink.h"
 #include "gui/UiPerfTestController.h"
-#include "foundation/diagnostics/CrashDump.h"
-#include "foundation/diagnostics/LogFile.h"
-#include "foundation/platform/Platform.h"
-#include "foundation/platform/PlatformLogDefaults.h"
+#include "core/diagnostics/CrashDump.h"
+#include "core/diagnostics/LogFile.h"
+#include "core/product/Platform.h"
+#include "core/product/PlatformLogDefaults.h"
 #include "foundation/platform/PlatformLogSink.h"
 #include "foundation/platform/PlatformStartupHints.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 #include "foundation/platform/PlatformHooks.h"
-#include "foundation/product/AppVersion.h"
-#include "foundation/product/BuildInfo.h"
-#include "foundation/product/DevTools.h"
+#include "core/product/AppVersion.h"
+#include "core/product/BuildInfo.h"
+#include "core/product/DevTools.h"
 #include "foundation/product/ProductBranding.h"
 
 #include <SDL3/SDL_main.h>
@@ -98,17 +98,17 @@ int main(int argc, char** argv) {
   }
 
   auto root = pbr::logging::getRootLogger();
-  const auto default_level = pbr::DefaultRootLogLevel(debug_mode);
+  const auto default_level = pp::core::DefaultRootLogLevel(debug_mode);
   root.setLevel(default_level);
-  pbr::logging::setEmitFloor(pbr::DefaultEmitFloor(debug_mode));
+  pbr::logging::setEmitFloor(pp::core::DefaultEmitFloor(debug_mode));
   pbr::SetCallDiagnosticsCliOverride(debug_mode);
   // Install early so [startup] marks reach logcat before Bootstrap.
   pbr::InstallPlatformLogSink();
   if (startup_timing) {
-    pbr::EnableStartupTimingLogs();
+    pp::core::EnableStartupTimingLogs();
   }
-  (void)pbr::StartupEpoch();
-  pbr::StartupMark("main_enter");
+  (void)pp::core::StartupEpoch();
+  pp::core::StartupMark("main_enter");
   root.info << "Logging level set to " << LevelName(root.getLevel())
             << " emit_floor=" << LevelName(pbr::logging::getEmitFloor())
             << (startup_timing ? " (startup timing enabled)" : "");
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     root.error << "Platform early init failed";
     return 1;
   }
-  pbr::StartupMark("after_early_init");
+  pp::core::StartupMark("after_early_init");
 
   // Path providers before anything resolves AppPaths::DataDir(): without this the
   // desktop default answers, which on Android is a relative path in a read-only cwd,
@@ -128,15 +128,15 @@ int main(int argc, char** argv) {
   pbr::InstallMediaHost();
 
   // Capture fatal signals / terminate into data_dir/diagnostics/crash_pending.txt.
-  pbr::CrashDump::Install(pbr::AppPaths::DataDir(),
-                          {pbr::kProductSlug, pbr::AppVersionString(), pbr::BuildCommit(), pbr::BuildTag()});
+  pbr::CrashDump::Install(pbr::AppPaths::DataDir(), {pbr::kProductSlug, pp::core::AppVersionString(),
+                                                     pp::core::BuildCommit(), pp::core::BuildTag()});
 
   if (log_file_enabled) {
     const std::string log_path = pbr::LogFile::Install(
         log_file_override.empty() ? pbr::LogFile::DefaultPath(pbr::AppPaths::DataDir()) : log_file_override);
     if (!log_path.empty()) {
       // WARNING so the header survives the desktop default level (every log starts with it).
-      root.warning << "Log file " << log_path << " version=" << pbr::AppVersionString()
+      root.warning << "Log file " << log_path << " version=" << pp::core::AppVersionString()
                    << " level=" << LevelName(root.getLevel());
       pbr::LogFile::InstallMetrics(log_path);
       pbr::LogFile::InstallDiag(log_path);
@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
       // data_dir (a config override only takes effect later, in Bootstrap).
       pbr::RunLogPrefs::SetMachineDir(pbr::AppPaths::DataDir());
       if (!pbr::RunLogPrefs::PruneAtStartup(pbr::RunLogPrefs::MachineDir(""), log_path,
-                                            pbr::RunLogsAllowed(pbr::kUiDemoBuild))) {
+                                            pp::core::RunLogsAllowed(pp::core::kUiDemoBuild))) {
         root.warning << "Old log files kept: the collect-run-logs setting could not be read";
       }
     }
@@ -154,8 +154,8 @@ int main(int argc, char** argv) {
 
   // Which build this is, so a run log names it. WARNING like the header above, so it survives the desktop default
   // level. The commit, tag and version are the build's own words, no user data (DiagLine takes no runtime text).
-  root.warning << "app.build version=" << pbr::AppVersionString() << " commit=" << pbr::BuildCommit()
-               << " tag=" << (*pbr::BuildTag() != '\0' ? pbr::BuildTag() : "-");
+  root.warning << "app.build version=" << pp::core::AppVersionString() << " commit=" << pp::core::BuildCommit()
+               << " tag=" << (*pp::core::BuildTag() != '\0' ? pp::core::BuildTag() : "-");
 
   if (!profile_override.empty()) {
     root.warning << "Using profile label '" << profile_override
@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
   if (auto applied = app.Store().ApplyConfigSecrets(); !applied) {
     root.warning << "config secrets not applied: " << applied.error().message;
   }
-  pbr::StartupMark("after_session_store");
+  pp::core::StartupMark("after_session_store");
 
   if (![&] {
         pbr::StartupPhase phase("Application::Initialize");
@@ -198,15 +198,15 @@ int main(int argc, char** argv) {
   // cannot hold the window back. The pending dump is cleared only after the worker's upload succeeds.
   {
     const auto& snapshot = app.Store().Snapshot();
-    pbr::RunIfUploadAllowed(pbr::kUiDemoBuild, [&snapshot] {
+    pp::core::RunIfUploadAllowed(pp::core::kUiDemoBuild, [&snapshot] {
       pbr::AppRuntime::PostWorkerBackground([data_dir = snapshot.data_dir, backend_data_dir = snapshot.backend_data_dir,
                                              enabled = snapshot.profile_prefs.crash_reports_enabled,
-                                             base_url = pbr::ActiveBackendTable().crash_intake_url]() {
+                                             base_url = pp::core::ActiveBackendTable().crash_intake_url]() {
         pbr::MaybeUploadPendingCrashReport(data_dir, backend_data_dir, enabled, base_url);
       });
     });
   }
-  pbr::StartupMark("enter_Application::Run");
+  pp::core::StartupMark("enter_Application::Run");
   app.Run();
   app.Shutdown();
   return 0;

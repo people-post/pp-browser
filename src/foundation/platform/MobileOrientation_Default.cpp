@@ -1,6 +1,6 @@
 #include "foundation/platform/MobileOrientation.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 namespace pbr {
 

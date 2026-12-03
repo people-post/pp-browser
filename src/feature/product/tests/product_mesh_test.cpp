@@ -2,11 +2,11 @@
 
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "feature/product/ProductOwners.h"
 #include "mesh/l4/circuit/serve/CircuitRelayServer.h"
 #include "mesh/l4/media_relay/serve/MediaRelayServer.h"
-#include "lib/people/MeshHopPolicy.h"
+#include "core/people/MeshHopPolicy.h"
 #include "mesh/types/RelayScope.h"
 
 #include <atomic>

@@ -5,7 +5,7 @@
 #include "lib/conversation/GroupTypes.h"
 #include "lib/conversation/IGroupCopyReader.h"
 #include "common/thread/ThreadTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 
 #include "common/Error.h"

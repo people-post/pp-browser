@@ -3,7 +3,7 @@
 // its input and its Copy / Share / QR buttons; the registration, renewal and PIN entries keep their gates.
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/ProfileSettingsSection.h"
-#include "lib/people/RegistrationStatus.h"
+#include "core/people/RegistrationStatus.h"
 
 #include <gtest/gtest.h>
 

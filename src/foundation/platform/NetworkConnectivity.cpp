@@ -1,6 +1,6 @@
 #include "foundation/platform/NetworkConnectivity.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>

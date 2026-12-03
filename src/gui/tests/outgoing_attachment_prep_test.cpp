@@ -1,4 +1,4 @@
-#include "common/ImageMetadata.h"
+#include "core/base/ImageMetadata.h"
 #include "gui/chat/OutgoingAttachmentPrep.h"
 #include "lib/voice/VoiceFile.h"
 

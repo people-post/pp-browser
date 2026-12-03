@@ -6,7 +6,7 @@
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/AttachmentPlaintextMemoryCache.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 
 #include <filesystem>
 #include "common/PbrCompat.h"

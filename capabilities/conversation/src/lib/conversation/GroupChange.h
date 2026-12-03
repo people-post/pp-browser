@@ -1,7 +1,7 @@
 #pragma once
 
-#include "lib/people/AccountCard.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/people/AccountCard.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/Error.h"
 #include "common/ExtArea.h"
 #include "common/Value.h"

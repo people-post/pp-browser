@@ -1,7 +1,7 @@
 #include "feature/presenters/AttachIntake.h"
 
-#include "common/ImageMetadata.h"
-#include "common/PathUtf8.h"
+#include "core/base/ImageMetadata.h"
+#include "core/base/PathUtf8.h"
 #include "common/Logger.h"
 #include "lib/messaging/AttachmentCache.h"
 

@@ -2,8 +2,8 @@
 
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
-#include "lib/people/RelayGrantSigner.h"
-#include "foundation/error/AppError.h"
+#include "core/people/RelayGrantSigner.h"
+#include "core/error/AppError.h"
 
 namespace pbr {
 namespace relay_grant {

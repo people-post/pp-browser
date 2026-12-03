@@ -1,6 +1,6 @@
 #include "domain/delivery/AmpRelayTransport.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "amp/L3/ChannelPolicy.h"
 #include "amp/L3/ChannelSession.h"
 

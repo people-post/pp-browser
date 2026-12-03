@@ -1,21 +1,21 @@
 #pragma once
 
-#include "common/ContextBudget.h"
+#include "common/PbrCompat.h"
+#include "core/types/ContextBudget.h"
 #include "foundation/data/LlmConfig.h"
 #include "common/Error.h"
 #include "common/Module.h"
 #include "mesh/types/AddressDisclosure.h"
-#include "common/MeshConfig.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/product/DevTools.h"
-#include "common/ServiceEndpoints.h"
+#include "core/types/MeshConfig.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DevTools.h"
+#include "core/types/ServiceEndpoints.h"
 #include "common/Value.h"
-#include "foundation/data/ConfigSectionsJson.h"
+#include "core/product/ConfigSectionsJson.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 
 namespace pbr {
@@ -107,6 +107,12 @@ struct AppConfig {
    * Default 0 (free).
    */
   int64_t initiation_floor = 0;
+  /**
+   * `dev_mascot_date` (`YYYY-MM-DD`): developer builds pretend today is this day for the mascot's look, to see a holiday
+   * look before its day (MascotFigure.h MascotDateOverride; release, TestFlight and store builds ignore it). No settings
+   * UI; written back only when set.
+   */
+  std::string dev_mascot_date;
   /**
    * `node`: the settings of a node's optional services (projects/node-relay NR001), `node.<service>.…`, kept as the
    * file has them. A build with the service reads its own section; pp-node itself reads only each `enabled` (an

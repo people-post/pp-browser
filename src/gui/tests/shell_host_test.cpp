@@ -10,7 +10,7 @@
 
 #include <ui/base/SystemInterface.h>
 
-#include "foundation/crypto/LinkHandshake.h"
+#include "core/crypto/LinkHandshake.h"
 #include "foundation/i18n/LocalizationService.h"
 #include <gtest/gtest.h>
 #include <filesystem>

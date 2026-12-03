@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/people/AccountCardRequest.h"
+#include "core/people/AccountCardRequest.h"
 #include "mesh/host/MeshPorts.h"
 
 #include "common/Error.h"

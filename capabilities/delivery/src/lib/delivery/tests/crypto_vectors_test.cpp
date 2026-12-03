@@ -1,8 +1,8 @@
 #include "lib/delivery/CanonicalAad.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/EncryptedPayload.h"
-#include "foundation/crypto/MessageCipher.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/EncryptedPayload.h"
+#include "core/crypto/MessageCipher.h"
 #include "lib/delivery/PskFingerprint.h"
 #include "lib/delivery/SessionKeyDeriver.h"
 

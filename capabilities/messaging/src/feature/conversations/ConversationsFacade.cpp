@@ -1,7 +1,7 @@
 #include "feature/conversations/ConversationsFacade.h"
 
-#include "foundation/crypto/DataKeyVault.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/DataKeyVault.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "feature/conversations/GroupMentions.h"
 #include "domain/content/AttachmentMetrics.h"
 #include "common/chat/MessagingLimits.h"
@@ -13,12 +13,12 @@
 #include "common/runtime/AppRuntime.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/voice/AudioContainerSniff.h"
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/pricing/InitiationPricing.h"
-#include "domain/registration/RegistrationClient.h"
+#include "core/net/RegistrationClient.h"
 #include "feature/account/PeopleSearch.h"
-#include "foundation/crypto/RecoveryPhrase.h"
+#include "core/crypto/RecoveryPhrase.h"
 #include "domain/attachments/AttachmentContent.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "feature/conversations/ConversationsHub.h"
@@ -72,19 +72,19 @@ std::string ConversationsFacade::RegistrationBackendUrl() {
 }
 
 Roe<bool> ConversationsFacade::MaybeAutoRenewRegistration(const bool auto_renew_registration) {
-  return pbr::MaybeAutoRenewRegistration(*hub_.Registration(), hub_.Identity(), auto_renew_registration,
-                                         hub_.RegistrationCard(), hub_.PreferredRegistrationHome());
+  return pp::core::MaybeAutoRenewRegistration(*hub_.Registration(), hub_.Identity(), auto_renew_registration,
+                                              hub_.RegistrationCard(), hub_.PreferredRegistrationHome());
 }
 
 Roe<std::optional<RegistrationResult>> ConversationsFacade::MaybeAutoRenewRegistrationNetworkOnly(
     const bool auto_renew_registration) {
-  return pbr::MaybeAutoRenewNetworkOnly(*hub_.Registration(), hub_.Identity(), auto_renew_registration,
-                                        hub_.RegistrationCard());
+  return pp::core::MaybeAutoRenewNetworkOnly(*hub_.Registration(), hub_.Identity(), auto_renew_registration,
+                                             hub_.RegistrationCard());
 }
 
 Roe<LocalIdentity> ConversationsFacade::PersistRegistrationRenewal(const RegistrationResult& result,
                                                                    const std::string& expected_account_id) {
-  return pbr::PersistRenewal(hub_.Identity(), result, expected_account_id, hub_.PreferredRegistrationHome());
+  return pp::core::PersistRenewal(hub_.Identity(), result, expected_account_id, hub_.PreferredRegistrationHome());
 }
 
 Roe<void> ConversationsFacade::SyncPushDevices() {
@@ -1540,8 +1540,8 @@ Roe<LocalIdentity> ConversationsFacade::ModifyLocalIdentity(
 }
 
 Roe<LocalIdentity> ConversationsFacade::FinishAndPersistRegistration(const std::string& nickname) {
-  auto registered = pbr::FinishAndPersistRegistration(*hub_.Registration(), hub_.Identity(), nickname, {},
-                                                      hub_.RegistrationCard(), hub_.PreferredRegistrationHome());
+  auto registered = pp::core::FinishAndPersistRegistration(*hub_.Registration(), hub_.Identity(), nickname, {},
+                                                           hub_.RegistrationCard(), hub_.PreferredRegistrationHome());
   if (registered) {
     hub_.RegisterOnOtherRelaysSoon(); // our other relays follow the preferred one (multi-relay R2)
   }
@@ -1549,7 +1549,7 @@ Roe<LocalIdentity> ConversationsFacade::FinishAndPersistRegistration(const std::
 }
 
 Roe<RegistrationResult> ConversationsFacade::UpdateRegisteredNickname(const std::string& nickname) {
-  return pbr::UpdateRegisteredNickname(*hub_.Registration(), hub_.Identity(), nickname);
+  return pp::core::UpdateRegisteredNickname(*hub_.Registration(), hub_.Identity(), nickname);
 }
 
 Roe<void> ConversationsFacade::LeaveRelaysOnReset() {
@@ -1564,7 +1564,7 @@ Roe<void> ConversationsFacade::LeaveRelaysOnReset() {
   }
   auto identity = hub_.Identity().Get();
   const std::string registration_id = identity ? identity->registration_id : std::string();
-  return pbr::RevokeRegistrationWithIdentity(*hub_.Registration(), hub_.Identity(), registration_id);
+  return pp::core::RevokeRegistrationWithIdentity(*hub_.Registration(), hub_.Identity(), registration_id);
 }
 
 } // namespace pbr

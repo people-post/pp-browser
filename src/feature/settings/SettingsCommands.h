@@ -1,15 +1,15 @@
 #pragma once
 
-#include "common/Secret.h"
+#include "core/base/Secret.h"
 
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/PickedFileLease.h"
 #include "foundation/platform/ProfileIconImagePrep.h"
-#include "lib/people/ProfileIdentityView.h"
+#include "core/people/ProfileIdentityView.h"
 #include "lib/messaging/OutgoingAttachment.h"
 #include "foundation/data/SessionStore.h"
-#include "lib/net/BlobQuota.h"
-#include "lib/net/ClientCompat.h"
+#include "core/net/BlobQuota.h"
+#include "core/net/ClientCompat.h"
 #include "common/Error.h"
 #include "feature/settings/SettingsPortsViews.h"
 #include "feature/settings/StorageManagerPorts.h"

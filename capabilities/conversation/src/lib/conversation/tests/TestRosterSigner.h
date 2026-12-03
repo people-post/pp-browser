@@ -2,16 +2,17 @@
 
 // An account that signs roster statements (G012) with its own ML-DSA key, as IdentityStore does.
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "common/directory/IAccountSigningAccess.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/people/types/IAccountSigningAccess.h"
 
 #include <gtest/gtest.h>
 
 #include <string>
 #include "common/PbrCompat.h"
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /** An account that signs with its own ML-DSA key, as IdentityStore does. */
 class TestSigner final : public IAccountSigningAccess {
@@ -40,4 +41,4 @@ private:
   std::string account_id_;
 };
 
-} // namespace pbr::test
+} // namespace pp::core::test

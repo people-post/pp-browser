@@ -5,7 +5,7 @@
 
 #include "foundation/data/ConfigJson.h"
 #include "foundation/data/UserPreferences.h"
-#include "foundation/diagnostics/LogFile.h"
+#include "core/diagnostics/LogFile.h"
 #include "common/ValueJson.h"
 
 #include <gtest/gtest.h>

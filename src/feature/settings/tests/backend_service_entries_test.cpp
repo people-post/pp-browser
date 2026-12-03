@@ -10,8 +10,8 @@
 #include "foundation/data/Config.h"
 #include "foundation/data/SessionStore.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <gtest/gtest.h>
 
@@ -73,7 +73,8 @@ TEST(BackendServiceEntriesTest, ARemovedServiceKeepsItsEntryWithAReason) {
     SCOPED_TRACE(test.entry);
     pbr::CustomServices services = FullCustom();
     test.remove(services);
-    const auto entries = pbr::BackendServiceEntries(pbr::CustomBackendTable(services, pbr::BuildKind::Store), false);
+    const auto entries =
+        pbr::BackendServiceEntries(pp::core::CustomBackendTable(services, pbr::BuildKind::Store), false);
     ASSERT_EQ(entries.size(), 7U) << "no entry disappears";
     for (const pbr::BackendServiceEntry& entry : entries) {
       EXPECT_FALSE(entry.title.empty());
@@ -96,7 +97,7 @@ TEST(BackendServiceEntriesTest, ARemovedServiceKeepsItsEntryWithAReason) {
 TEST(BackendServiceEntriesTest, TheReasonIsInBothLanguages) {
   pbr::CustomServices services = FullCustom();
   services.llm_gateway_url.clear();
-  const pbr::BackendTable table = pbr::CustomBackendTable(services, pbr::BuildKind::Store);
+  const pbr::BackendTable table = pp::core::CustomBackendTable(services, pbr::BuildKind::Store);
   LoadLocale("en");
   EXPECT_EQ(Find(pbr::BackendServiceEntries(table, false), "ai")->reason, "This custom service has no AI address set.");
   LoadLocale("zh-Hans");
@@ -111,12 +112,12 @@ TEST(BackendServiceEntriesTest, ABuiltInBackendHasEveryServiceAndAUsersOwnFeedNe
   LoadLocale("en");
   pbr::CompiledOrigins compiled{.prod = "https://prod.example.test", .prod_relay_id = "relay:prod"};
   for (const pbr::BackendServiceEntry& entry :
-       pbr::BackendServiceEntries(pbr::BuiltInBackendTable(pbr::BackendEnv::Prod, compiled), false)) {
+       pbr::BackendServiceEntries(pp::core::BuiltInBackendTable(pbr::BackendEnv::Prod, compiled), false)) {
     EXPECT_TRUE(entry.available) << entry.id;
   }
   pbr::CustomServices services = FullCustom();
   services.promoted_mcp_url.clear();
-  const pbr::BackendTable table = pbr::CustomBackendTable(services, pbr::BuildKind::Store);
+  const pbr::BackendTable table = pp::core::CustomBackendTable(services, pbr::BuildKind::Store);
   EXPECT_FALSE(Find(pbr::BackendServiceEntries(table, false), "feeds")->available);
   EXPECT_TRUE(Find(pbr::BackendServiceEntries(table, true), "feeds")->available);
 }
@@ -129,7 +130,7 @@ TEST(BackendServiceEntriesTest, TheSettingsSectionsListThemFromTheActiveTable) {
   pbr::CustomServices services = FullCustom();
   services.llm_gateway_url.clear();
   services.crash_intake_url.clear();
-  pbr::LatchActiveBackend(pbr::BackendEnv::Custom, services);
+  pp::core::LatchActiveBackend(pbr::BackendEnv::Custom, services);
   pbr::BootstrapResult bootstrap;
   bootstrap.config = pbr::Config::DefaultAppConfig(false);
   bootstrap.config.backend.env = "custom";
@@ -178,7 +179,7 @@ TEST(NetworkRegistrationTest, ACustomBackendWithoutAnAccountServerUrlIsNotSaved)
 // (`set_by_user`) and saved. Clearing the field removes the entry and its marker.
 TEST(IntegrationsPromotedMcpTest, OnlyAnAddressTheUserTypedIsMarkedAndClearingRemovesIt) {
   const pbr::ScopedCompiledOriginsForTest compiled(pbr::CompiledOrigins{.prod = "https://prod.example.test"});
-  pbr::LatchActiveBackend(pbr::BackendEnv::Prod);
+  pp::core::LatchActiveBackend(pbr::BackendEnv::Prod);
   pbr::AppConfig base = pbr::Config::DefaultAppConfig(false);
   ASSERT_EQ(base.promoted_mcp.url, "https://prod.example.test/mcp");
   pbr::SettingsUiState state;

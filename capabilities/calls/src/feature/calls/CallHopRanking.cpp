@@ -1,5 +1,5 @@
 #include "feature/calls/CallHopRanking.h"
-#include "lib/people/RelaySetRules.h"
+#include "core/people/RelaySetRules.h"
 
 #include "lib/calls/PeerCapsLogic.h"
 

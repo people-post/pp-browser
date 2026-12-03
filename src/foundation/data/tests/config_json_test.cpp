@@ -1,4 +1,4 @@
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "foundation/data/ConfigJson.h"
 #include "common/ValueJson.h"
 #include "foundation/platform/ICredentialStore.h"
@@ -158,9 +158,9 @@ TEST(ConfigJsonTest, RoundTripsDirectoryProviders) {
 
   pbr::DirectoryConfig providers_only;
   providers_only.providers = {{"https://only.example", "http"}};
-  pbr::NormalizeDirectoryConfig(providers_only);
+  pp::core::NormalizeDirectoryConfig(providers_only);
   EXPECT_EQ(providers_only.base_url, "https://only.example");
-  ASSERT_EQ(pbr::EffectiveDirectoryProviders(providers_only).size(), 1u);
+  ASSERT_EQ(pp::core::EffectiveDirectoryProviders(providers_only).size(), 1u);
 }
 
 TEST(ConfigJsonTest, ProfilePrefsSidebarFieldsDefaultWhenAbsentAndRoundTrip) {
@@ -295,7 +295,7 @@ TEST(ConfigJsonTest, ProfilePrefsUnlockGraceMinutesRoundTripsAndRejectsOddValues
   pbr::ProfilePrefsFromObject(*absent, loaded);
   EXPECT_EQ(loaded.unlock_grace_minutes, 15);
 
-  for (int minutes : {0, 5, 15, 60, pbr::kUnlockGraceAlways}) {
+  for (int minutes : {0, 5, 15, 60, pp::core::kUnlockGraceAlways}) {
     pbr::ProfilePreferences edited;
     edited.unlock_grace_minutes = minutes;
     pbr::ProfilePreferences parsed;
@@ -644,4 +644,16 @@ TEST(ConfigJsonTest, KeepsTheNodeServicesSectionAsWritten) {
   ASSERT_NE(out.getObject("node"), nullptr);
   EXPECT_EQ(out.getObject("node")->getObject("relay")->getIf<int64_t>("retention_days"), 3);
   EXPECT_FALSE(pbr::AppConfigToObject(pbr::AppConfig{}).contains("node")) << "nothing written when there is none";
+}
+
+// Developer builds read `dev_mascot_date` (MascotFigure.h MascotDateOverride decides whether it counts); a file keeps it
+// through saves, and a config without it writes nothing.
+TEST(ConfigJsonTest, KeepsTheDevMascotDateOnlyWhenSet) {
+  auto file = pbr::TryParseObject(R"({ "dev_mascot_date": "2026-12-21" })");
+  ASSERT_TRUE(file.has_value());
+  pbr::AppConfig config;
+  pbr::AppConfigFromObject(*file, config);
+  EXPECT_EQ(config.dev_mascot_date, "2026-12-21");
+  EXPECT_EQ(pbr::AppConfigToObject(config).getString("dev_mascot_date"), "2026-12-21");
+  EXPECT_FALSE(pbr::AppConfigToObject(pbr::AppConfig{}).contains("dev_mascot_date"));
 }

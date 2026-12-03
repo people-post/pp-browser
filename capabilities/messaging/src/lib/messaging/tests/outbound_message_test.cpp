@@ -2,11 +2,11 @@
 // pipeline of the peer it goes to.
 #include "lib/delivery/OutboundMessage.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/conversation/testing/InMemoryGroupStores.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 #include "lib/messaging/EditMessage.h"
@@ -14,10 +14,10 @@
 #include "lib/messaging/tests/TestAccount.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/chat/RelayStreamKey.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/Utilities.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <filesystem>
 #include <map>

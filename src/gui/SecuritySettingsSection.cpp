@@ -1,6 +1,6 @@
 #include "gui/SecuritySettingsSection.h"
 
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 
 #include "foundation/data/SessionStore.h"
 #include "foundation/data/ToolPermissions.h"

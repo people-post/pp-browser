@@ -64,8 +64,8 @@ enum class AiDotIdle {
 
 /** The assistant look (Me → AI assistant): `a` one eye, `b` two eyes (default), `c` cool, `d` plain (no face), and the
  * weekend looks `e` Friday (sunglasses, a lazy sway), `f` Saturday (cap, the liveliest), `g` Sunday (nightcap, half-open
- * eyes, a mug; slow). */
-enum class AiDotLook { OneEye, TwoEyes, Cool, Plain, Evening, Outing, Lazy };
+ * eyes, a mug; slow); `h` Christmas (two eyes and a Santa hat; only from the date table, MascotLook.h). */
+enum class AiDotLook { OneEye, TwoEyes, Cool, Plain, Evening, Outing, Lazy, Christmas };
 
 /** Where the dot rests: the side it sticks to and how far down the band it stands (0 top, 1000 bottom). */
 struct AiDotPlace {
@@ -172,6 +172,7 @@ public:
            : look == "e" ? AiDotLook::Evening
            : look == "f" ? AiDotLook::Outing
            : look == "g" ? AiDotLook::Lazy
+           : look == "h" ? AiDotLook::Christmas
                          : AiDotLook::TwoEyes;
   }
 
@@ -182,7 +183,9 @@ public:
   static bool Slow(const AiDotLook look) { return look == AiDotLook::Lazy; }
 
   /** The random rotation of a look: every mockup action but Sleep and Poke; the plain look has no eyes, so no blink and
-   * no glance (its talk, listen, think, happy and private show symbols in its bubble instead). */
+   * no glance (its talk, listen, think, happy and private show symbols in its bubble instead). Christmas has only the
+   * still scene's two motions (Kenneth 2026-12-02: they replace the usual actions): its Blink is a double blink and its
+   * Sway the mockup's wiggle with a hop (components.rcss, ai-dot--look-h). */
   static std::span<const AiDotIdle> IdleActions(const AiDotLook look) {
     static constexpr AiDotIdle kFace[] = {AiDotIdle::Sway, AiDotIdle::Blink, AiDotIdle::Look,    AiDotIdle::Talk,
                                           AiDotIdle::Shy,  AiDotIdle::Wave,  AiDotIdle::Listen,  AiDotIdle::Think,
@@ -190,6 +193,10 @@ public:
     static constexpr AiDotIdle kPlain[] = {AiDotIdle::Sway,    AiDotIdle::Talk,  AiDotIdle::Shy,  AiDotIdle::Wave,
                                            AiDotIdle::Listen,  AiDotIdle::Think, AiDotIdle::Five, AiDotIdle::Happy,
                                            AiDotIdle::Private, AiDotIdle::Float};
+    static constexpr AiDotIdle kChristmas[] = {AiDotIdle::Blink, AiDotIdle::Sway};
+    if (look == AiDotLook::Christmas) {
+      return kChristmas;
+    }
     return look == AiDotLook::Plain ? std::span<const AiDotIdle>(kPlain) : std::span<const AiDotIdle>(kFace);
   }
 

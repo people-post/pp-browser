@@ -1,14 +1,12 @@
 #pragma once
 
-#include "lib/net/OrgBackendClients.h"
+#include "core/net/OrgBackendClients.h"
 
 #include <functional>
 #include <memory>
 #include <string>
 
 namespace pbr {
-
-class IClientCompatClient;
 
 /**
  * Client-compat fetch ports. Application fills from ConversationsHub.

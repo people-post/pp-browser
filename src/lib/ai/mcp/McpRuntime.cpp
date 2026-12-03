@@ -1,6 +1,6 @@
 #include "lib/ai/mcp/McpRuntime.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include <mutex>
 

@@ -182,6 +182,7 @@ source packaging/ios/signing.env
 |----------|-------------|---------|
 | `IOS_BUNDLE_IDENTIFIER` | `org.ppdude.app` | Must match the profile's App ID (`ios_sign.sh` fails otherwise) |
 | `IOS_DISPLAY_NAME` | unset | Optional `CFBundleDisplayName` (CI: `PP` / `PP Dev`) |
+| `IOS_APP_ICON_PNG` | `assets/branding/app-icon.png` | 1024² icon master for `ios_prepare_app_icons.sh` (CI: `app-icon-dev.png`, red DEV banner, for PP Dev) |
 | `IOS_DEVELOPMENT_TEAM` | `YOUR_TEAM_ID` | 10-character Team ID |
 | `IOS_SIGNING_IDENTITY` | `Apple Development: …` | From Keychain |
 | `IOS_PROVISIONING_PROFILE_PATH` | `packaging/ios/*.mobileprovision` | Development profile (gitignored) |
@@ -298,7 +299,7 @@ Defaults: PP Dev's marketing version on a by-hand run is `PP_BROWSER_VERSION` in
 | `IOS_ASC_KEY_ID` / `IOS_ASC_ISSUER_ID` / `IOS_ASC_P8_BASE64` | App Store Connect API key for `altool` upload |
 | `IOS_EXPORT_COMPLIANCE_CODE` | Optional — paste after ASC issues an encryption compliance code |
 
-The certificate, team and ASC API key secrets are shared by both apps; the workflow sets `IOS_BUNDLE_IDENTIFIER` and `IOS_DISPLAY_NAME` (`PP` / `PP Dev`) per channel.
+The certificate, team and ASC API key secrets are shared by both apps; the workflow sets `IOS_BUNDLE_IDENTIFIER` and `IOS_DISPLAY_NAME` (`PP` / `PP Dev`) per channel; PP Dev also gets the red-DEV-banner icon (`IOS_APP_ICON_PNG`).
 
 Encode locally (same pattern as [MACOS_SIGNING.md](MACOS_SIGNING.md)):
 

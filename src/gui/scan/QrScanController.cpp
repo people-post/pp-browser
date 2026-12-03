@@ -1,6 +1,6 @@
 #include "gui/scan/QrScanController.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include "gui/scan/ElementScanPreview.h"
 #include "gui/UserFeedback.h"

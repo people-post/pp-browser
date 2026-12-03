@@ -1,13 +1,13 @@
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "domain/attachments/AttachmentContent.h"
 #include "domain/content/AttachmentMetrics.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include "common/Utilities.h"
 
 #include "common/chat/MessagingLimits.h"
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/runtime/BackgroundActivity.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/runtime/BackgroundActivity.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/AttachmentPlaintextMemoryCache.h"
 #include "lib/content/CasStore.h"
@@ -18,7 +18,7 @@
 #include "domain/attachments/AttachmentFetch.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/thread/ThreadRecordTypes.h"
-#include "common/ImageMetadata.h"
+#include "core/base/ImageMetadata.h"
 
 #include <sodium.h>
 

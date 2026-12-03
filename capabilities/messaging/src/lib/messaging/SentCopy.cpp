@@ -2,7 +2,7 @@
 
 #include "lib/delivery/ChatPayloadCodec.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
 

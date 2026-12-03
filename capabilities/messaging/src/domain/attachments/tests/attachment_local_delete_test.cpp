@@ -5,9 +5,9 @@
 #include "common/Utilities.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
-#include "common/tests/TeardownLikeTheApp.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
+#include "core/crypto/CryptoConstants.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/messaging/AiImageRef.h"
@@ -34,7 +34,7 @@ namespace pbr {
 namespace {
 
 using State = AttachmentFetchWorkflow::DownloadState;
-using pbr::test::ScriptedHttpServer;
+using pp::core::test::ScriptedHttpServer;
 
 bool WaitFor(const std::function<bool()>& done, const std::chrono::milliseconds budget = std::chrono::seconds(10)) {
   const auto deadline = std::chrono::steady_clock::now() + budget;

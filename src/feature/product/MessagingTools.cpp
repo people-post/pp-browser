@@ -3,8 +3,8 @@
 #include "lib/messaging/ModelFacingJson.h"
 
 #include "common/chat/MessagingJson.h"
-#include "common/directory/DirectoryJson.h"
-#include "lib/people/ContactJson.h"
+#include "core/people/types/DirectoryJson.h"
+#include "core/people/ContactJson.h"
 #include "common/ValueJson.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"

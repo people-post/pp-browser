@@ -25,8 +25,8 @@ pp_browser_add_lib_library(pp_lib_media
     VideoYuv.cpp
   PUBLIC_LIBS
     pp_media_common
-    pp_pbr_common
-    pp_foundation_error
+    pp_core_base
+    pp_core_error
     ${PP_BROWSER_SDL3_TARGET}
     Opus::opus)
 
@@ -133,6 +133,4 @@ if(PP_BROWSER_CALL_DENOISE)
   target_compile_definitions(pp_lib_media PRIVATE PP_BROWSER_CALL_DENOISE=1)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

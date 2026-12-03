@@ -4,7 +4,7 @@
 #include "lib/ai/ArticleFeedBlocks.h"
 #include "lib/ai/mcp/McpClient.h"
 #include "lib/ai/mcp/McpRuntime.h"
-#include "lib/net/HttpClient.h"
+#include "core/net/HttpClient.h"
 
 #include <map>
 

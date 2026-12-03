@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/pricing/PaymentPromiseTypes.h"
 #include "common/Error.h"
 

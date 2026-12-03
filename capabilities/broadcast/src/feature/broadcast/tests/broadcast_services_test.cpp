@@ -2,7 +2,7 @@
 #include "feature/broadcast/BroadcastServices.h"
 
 #include "lib/broadcast/PeerAnnounceCodec.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "mesh/testing/mesh_test_harness.h"
 
 #include <gtest/gtest.h>
