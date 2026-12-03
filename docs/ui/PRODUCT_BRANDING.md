@@ -57,7 +57,7 @@ Locales: `assets/locales/*/app.name` should match `kProductName`. Most UI binds 
 
 ## Icon
 
-**Asset:** [`assets/branding/app-icon.png`](../../assets/branding/app-icon.png) (1024² master; Windows uses [`app-icon.ico`](../../assets/branding/app-icon.ico)).
+**Asset:** [`assets/branding/app-icon.png`](../../assets/branding/app-icon.png) (1024² master; Windows uses [`app-icon.ico`](../../assets/branding/app-icon.ico)). iOS PP Dev (TestFlight tester app) uses [`app-icon-dev.png`](../../assets/branding/app-icon-dev.png): the same icon with a red DEV banner across the bottom, so the two apps differ on the home screen.
 
 Mark: two stacked speech-bubble frames (sessions silhouette) in dual materials — matte teal in front, glossy sky-blue behind — on a light squircle.
 
