@@ -15982,22 +15982,19 @@ textarea:composing ~ .prompt-composer-label,
    with mask-image, which RmlUi has not: here each flake falls only along its own chord of that circle and fades in and
    out); on the composer's top edge a snow cap with small drips (in the composer's mount, below), the mascot on its
    heap. The mascot blinks twice every 4.8 s and wiggles with a hop every 9 s, the mockup's endless loops, and its hat
-   sways (home-mascot--live). The logo box lets the scene spill over it (the glow and the flakes above). Sizes in dp,
-   the glow and the snow centred 38dp over the mascot's middle; all of it is narrower than the composer column. */
-/* (Selectors one class stronger than the phone's and the desktop's logo rules they override.) */
+   sways (home-mascot--live). The mascot stands where it stands every day (the logo rules above, wide.rcss). The logo
+   box lets the scene spill over it (the glow and the flakes above). Sizes in dp, the glow and the snow centred 38dp
+   over the mascot's middle; all of it is narrower than the composer column. */
+/* (Selector one class stronger than the phone's and the desktop's logo rules it overrides.) */
 .home-landing--minimal .home-logo.home-logo--mascot.home-logo--xmas {
   position: relative;
   overflow: visible;
 }
 
-.home-landing--minimal .home-logo--mascot.home-logo--xmas .home-mascot.ai-dot.ai-dot--look-h {
-  margin-top: 28dp;
-}
-
 .home-xmas-glow {
   position: absolute;
   left: 50%;
-  top: -62dp;
+  top: -80dp;
   width: 200dp;
   height: 200dp;
   margin-left: -100dp;
@@ -16007,7 +16004,7 @@ textarea:composing ~ .prompt-composer-label,
 .home-xmas-snow {
   position: absolute;
   left: 50%;
-  top: -50dp;
+  top: -68dp;
   width: 176dp;
   height: 176dp;
   margin-left: -88dp;
@@ -16020,11 +16017,14 @@ textarea:composing ~ .prompt-composer-label,
 }
 
 /* The snow cap is the composer's own: ShellHomeMascot puts it into #home-composer-mount (home-composer-mount--xmas), so
-   it is exactly the composer's width at every width (the mount pads the composer 40dp each side on phones, not at all on
-   the desktop, wide.rcss) and follows it when the keyboard moves it. It is one whole image stretched to that width
-   (preserveAspectRatio none): h-snowcap.svg on phones, h-snowcap-wide.svg (drawn for the desktop's 560dp composer) on
-   the wide layout, chosen by width (wide.rcss), its heap in the middle, under the mascot. The cap's base line (y 20 of
-   its 34) lies on the composer's top edge. Nothing in it takes a tap. */
+   it follows the composer when the keyboard moves it, and draws over it. Its box is the strip round the composer's top
+   edge, exactly the composer's width (the mount pads the composer 40dp each side on phones, not at all on the desktop,
+   wide.rcss), 20dp over the edge and 14dp under it (the mascot's squeeze line and the sleigh act's stage are measured
+   from it). The snow is one whole picture that spills out of that box: h-snowcap.png on phones, h-snowcap-wide.png
+   (drawn for the desktop's 560dp composer) on the wide layout, chosen by width (wide.rcss); ShellHomeMascot::PlaceCap
+   scales it uniformly so the composer drawn into it lies on the real one, its heap in the middle, under the mascot
+   (until then it has no size). The other layout's picture is display: none, so it is never decoded. Nothing in it
+   takes a tap. */
 .home-composer-mount.home-composer-mount--xmas {
   position: relative;
 }
@@ -16039,12 +16039,12 @@ textarea:composing ~ .prompt-composer-label,
   pointer-events: none;
 }
 
-.home-xmas-cap svg {
+.home-xmas-cap img {
   position: absolute;
   left: 0dp;
   top: 0dp;
-  width: 100%;
-  height: 34dp;
+  width: 0dp;
+  height: 0dp;
 }
 
 .home-xmas-cap-wide {
@@ -16205,7 +16205,7 @@ textarea:composing ~ .prompt-composer-label,
   position: absolute;
   left: 40dp;
   right: 40dp;
-  top: -202dp;
+  top: -220dp;
   bottom: -26dp;
   overflow: hidden;
   /* RmlUi clips only when the layout overflows; transformed and off-left pieces do not count, so clip always. */
@@ -16217,9 +16217,17 @@ textarea:composing ~ .prompt-composer-label,
   z-index: 2;
 }
 
+/* (The short screens' mascot: 80dp, its top 8dp down the logo box.) */
 @media (max-height: 599dp) {
   .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-act {
+    top: -222dp;
     bottom: -32dp;
+  }
+  .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-glow {
+    top: -82dp;
+  }
+  .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-snow {
+    top: -70dp;
   }
 }
 

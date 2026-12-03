@@ -106,9 +106,13 @@ std::string ShellHomeMascot::MascotRml(const char look, const bool scene, const 
 }
 
 std::string ShellHomeMascot::CapRml() {
-  // One whole image stretched to the composer's width; the stylesheet shows the phone's or the desktop's by width.
-  return "<svg class=\"home-xmas-cap-phone\" src=\"../icons/mascot/h-snowcap.svg\"></svg>"
-         "<svg class=\"home-xmas-cap-wide\" src=\"../icons/mascot/h-snowcap-wide.svg\"></svg>";
+  // One whole picture per width, sized and placed on the composer by PlaceCap; the stylesheet shows the phone's or the
+  // desktop's by width (the hidden one is never laid out or drawn, so its file is not decoded).
+  std::string rml;
+  for (const SnowCapPicture* picture : {&kCapPhone, &kCapWide}) {
+    rml += std::string("<img class=\"") + picture->css_class + "\" src=\"../icons/mascot/" + picture->file + "\"/>";
+  }
+  return rml;
 }
 
 std::string ShellHomeMascot::ActBackRml() {
@@ -251,8 +255,9 @@ bool ShellHomeMascot::Squeezed() {
   if (!mascot || !cap || mascot->GetOffsetHeight() <= 0.f || cap->GetOffsetHeight() <= 0.f) {
     return mounted_squeezed_; // not laid out yet: keep what is mounted
   }
-  // Layout boxes (no transforms): the mascot stands on the cap, whose base line (20 of its 34) is the composer's top
-  // edge; past 25.5 of 34 (three quarters down the cap) the mascot would stand in the field.
+  // Layout boxes (no transforms): the cap's box is the strip round the composer's top edge (20dp over it, 14dp under,
+  // components.rcss; its picture spills out of it); past three quarters down the strip the mascot would stand in the
+  // field.
   const float mascot_bottom = mascot->GetAbsoluteTop() + mascot->GetOffsetHeight();
   const float field_line = cap->GetAbsoluteTop() + cap->GetOffsetHeight() * 0.75f;
   return mascot_bottom > field_line;
@@ -300,12 +305,14 @@ void ShellHomeMascot::StopAct() {
 }
 
 namespace {
-/** Sets an inline length in px, only when it moved (a change re-lays the element out). */
-void SetPx(ui::Element* element, const char* name, const float px) {
+/** Sets an inline length in px, only when it moved (a change re-lays the element out); true when it did. */
+bool SetPx(ui::Element* element, const char* name, const float px) {
   const ui::Property* now = element->GetLocalProperty(name);
   if (!now || now->unit != ui::Unit::PX || std::abs(now->Get<float>() - px) > 0.25f) {
     element->SetProperty(name, std::to_string(px) + "px");
+    return true;
   }
+  return false;
 }
 /** Sets `auto`, only when it is not already (the stylesheet gives a length). */
 void SetAuto(ui::Element* element, const char* name) {
@@ -351,6 +358,36 @@ void ShellHomeMascot::PlaceScene() {
       SetPx(anchor, "left", mascot_x - c.x);
     }
   }
+}
+
+bool ShellHomeMascot::PlaceCap() {
+  // From the layout: the composer box drawn into each picture lies on the real composer (its border box), the picture
+  // scaled uniformly to the composer's width. Relative to the cap, which holds the pictures (absolute, components.rcss).
+  ui::Element* cap = Cap();
+  ui::Element* mount = Mount();
+  ui::Element* composer = mount ? mount->QuerySelector(".prompt-composer") : nullptr;
+  if (!cap || !composer || composer->GetOffsetWidth() <= 0.f) {
+    return false;
+  }
+  if (cap->GetOffsetWidth() <= 0.f) {
+    return true; // just put in, not laid out yet: the next frame places the pictures
+  }
+  const ui::Vector2f c = composer->GetAbsoluteOffset(ui::BoxArea::Border);
+  const ui::Vector2f k = cap->GetAbsoluteOffset(ui::BoxArea::Padding);
+  const float width = composer->GetOffsetWidth();
+  bool moved = false;
+  for (const SnowCapPicture* picture : {&kCapPhone, &kCapWide}) {
+    ui::Element* image = cap->QuerySelector(std::string(".") + picture->css_class);
+    if (!image) {
+      continue;
+    }
+    const float scale = width / (picture->box_right - picture->box_left);
+    moved |= SetPx(image, "left", c.x - k.x - picture->box_left * scale);
+    moved |= SetPx(image, "top", c.y - k.y - picture->box_top * scale);
+    moved |= SetPx(image, "width", picture->width * scale);
+    moved |= SetPx(image, "height", picture->height * scale);
+  }
+  return moved;
 }
 
 void ShellHomeMascot::SyncActRun(const int64_t now) {
@@ -431,8 +468,10 @@ void ShellHomeMascot::Update(ui::Context* context) {
     act_seen_ms_ = now;
     SyncActRun(now);
   }
+  cap_moved_ = false;
   if (mounted_scene_) {
     PlaceScene();
+    cap_moved_ = PlaceCap();
   }
   seed_ = seed_ * 1664525u + 1013904223u;
   const uint32_t roll = seed_ >> 8;
@@ -447,6 +486,9 @@ int64_t ShellHomeMascot::NowMs() const {
 }
 
 std::optional<int64_t> ShellHomeMascot::MsUntilNext() const {
+  if (cap_moved_) {
+    return 0; // lay the cap's pictures out where PlaceCap put them, and check once more
+  }
   if (act_playing_) {
     // The next change of the reindeer's run, or the act's end (its keyframes ask for every frame meanwhile anyway).
     const int64_t t = NowMs() - act_start_ms_;

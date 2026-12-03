@@ -6,6 +6,7 @@
 #include "gui/shell/ShellHomeMascot.h"
 #include "gui/shell/ShellHost.h"
 #include "gui/shell/ShellLayoutRml.h"
+#include "foundation/platform/ImageEncode.h"
 #include "lib/ui/ShellTypes.h"
 
 #include <ui/base/Animation.h>
@@ -20,7 +21,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <regex>
 #include <set>
@@ -356,12 +360,14 @@ TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyW
   EXPECT_GT(scene.find("home-xmas-snow"), scene.find("id=\"home-mascot\"")) << "the snow in front of it";
   EXPECT_EQ(scene.find("h-snowcap"), std::string::npos) << "the snow cap is the composer's, not the logo's";
   const std::string cap = ShellHomeMascot::CapRml();
-  for (const char* piece : {"h-snowcap.svg", "h-snowcap-wide.svg", "home-xmas-cap-phone", "home-xmas-cap-wide"}) {
-    EXPECT_NE(cap.find(piece), std::string::npos) << piece;
-    if (std::string(piece).find(".svg") != std::string::npos) {
-      EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + piece).good()) << piece;
-    }
+  for (const SnowCapPicture* picture : {&ShellHomeMascot::kCapPhone, &ShellHomeMascot::kCapWide}) {
+    EXPECT_NE(cap.find(std::string("<img class=\"") + picture->css_class + "\" src=\"../icons/mascot/" + picture->file),
+              std::string::npos)
+        << picture->file;
+    EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + picture->file).good())
+        << picture->file;
   }
+  EXPECT_EQ(cap.find(".svg"), std::string::npos) << "pictures, not drawings";
   EXPECT_EQ(cap.find("h-cap-"), std::string::npos) << "one whole image, not pieces";
   size_t flakes = 0;
   for (size_t at = scene.find("h-flake.svg"); at != std::string::npos; at = scene.find("h-flake.svg", at + 1)) {
@@ -379,7 +385,8 @@ public:
   ui::CompiledGeometryHandle CompileGeometry(ui::Span<const ui::Vertex>, ui::Span<const int>) override { return 1; }
   void RenderGeometry(ui::CompiledGeometryHandle, ui::Vector2f, ui::TextureHandle) override {}
   void ReleaseGeometry(ui::CompiledGeometryHandle) override {}
-  ui::TextureHandle LoadTexture(ui::Vector2i& dimensions, const ui::String&) override {
+  ui::TextureHandle LoadTexture(ui::Vector2i& dimensions, const ui::String& source) override {
+    loaded.push_back(source);
     dimensions = {64, 64};
     return 2;
   }
@@ -387,6 +394,9 @@ public:
   void ReleaseTexture(ui::TextureHandle) override {}
   void EnableScissorRegion(bool) override {}
   void SetScissorRegion(ui::Rectanglei) override {}
+
+  /** The files the engine decoded (it loads a file only when an element using it is laid out or drawn). */
+  std::vector<std::string> loaded;
 };
 
 class FakeClock : public ui::SystemInterface {
@@ -917,9 +927,11 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
 // The snow cap and the act's stages in the real shell: ShellLayoutRml's root (the phone's or the desktop's, with its
 // rail and conversation list) over the real stylesheets, home.rml in the Home pane (its data bindings and the dynamic
 // widgets' block left out; a plain composer box stands in for composer.rml, which ShellHost mounts into
-// #home-composer-mount). At a phone width and two desktop widths: the cap spans exactly the composer with the layout's
-// own image (the phone's or the desktop's, the other hidden) centred under the mascot, the act's stages span the
-// composer column with their centre on the mascot, and the hat sways in the still scene only.
+// #home-composer-mount). At a phone width (a tall and a short screen) and two desktop widths: the mascot stands where
+// the everyday one does, its glow and flakes round it; the cap's strip spans exactly the composer, with the layout's own
+// picture (the phone's or the desktop's, the other hidden and never decoded) scaled uniformly so the composer drawn into
+// it lies on the real one, the mascot standing on its heap; the act's stages span the composer column with their centre
+// on the mascot, and the hat sways in the still scene only.
 class XmasCapLayoutTest : public testing::Test {
 protected:
   void TearDown() override {
@@ -937,6 +949,7 @@ protected:
   struct Box {
     float left, top, right, bottom;
     float CentreX() const { return (left + right) / 2.f; }
+    float CentreY() const { return (top + bottom) / 2.f; }
   };
   static Box BoxOf(ui::Element* element) {
     const ui::Vector2f at = element->GetAbsoluteOffset(ui::BoxArea::Border);
@@ -945,12 +958,12 @@ protected:
   }
   ui::Element* First(const char* selector) const { return document->QuerySelector(selector); }
 
-  void Load(const bool wide, const int width) {
+  void Load(const bool wide, const int width, const int height = 860) {
     ui::SetRenderInterface(&render);
     ui::SetSystemInterface(&clock);
     initialized = ui::Initialise();
     ASSERT_TRUE(initialized);
-    context = ui::CreateContext("xmas-cap-layout-test", {width, 860});
+    context = ui::CreateContext("xmas-cap-layout-test", {width, height});
     ASSERT_NE(context, nullptr);
     ShellState state;
     state.layout_mode = wide ? LayoutMode::Expanded : LayoutMode::Compact;
@@ -995,10 +1008,48 @@ protected:
     mascot->SetDateForTest(2026, 12, 21);
     mascot->SetOnScreen(true);
     mascot->SetNowForTest(1000);
+    Settle();
+  }
+
+  void Settle() {
     for (int i = 0; i < 3; ++i) {
       mascot->Update(context);
       context->Update();
     }
+  }
+
+  /** The everyday mascot's box in this layout (a December day before Christmas), then back to Christmas. */
+  Box EverydayMascot() {
+    mascot->SetDateForTest(2026, 12, 1);
+    Settle();
+    ui::Element* figure = document->GetElementById("home-mascot");
+    const Box box = figure ? BoxOf(figure) : Box{};
+    EXPECT_FALSE(First("#home-logo.home-logo--xmas")) << "an everyday look";
+    mascot->SetDateForTest(2026, 12, 21);
+    Settle();
+    return box;
+  }
+
+  /** The first row of the picture whose pixel in column `x` is mostly opaque: the snow's top there (-1: none). */
+  static int SnowTopAt(const char* file, const int x) {
+    std::ifstream in(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + file, std::ios::binary);
+    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    SDL_Surface* surface = DecodeImageUpright(bytes.data(), bytes.size(), "png");
+    if (!surface) {
+      return -1;
+    }
+    SDL_Surface* rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(surface);
+    int row = -1;
+    if (rgba && x >= 0 && x < rgba->w) {
+      for (int y = 0; y < rgba->h && row < 0; ++y) {
+        if (static_cast<const uint8_t*>(rgba->pixels)[static_cast<size_t>(y) * rgba->pitch + x * 4 + 3] > 128) {
+          row = y;
+        }
+      }
+    }
+    SDL_DestroySurface(rgba);
+    return row;
   }
 
   /** The names of the animations the stylesheet gives `element` (comma-separated; empty: none). */
@@ -1012,7 +1063,10 @@ protected:
     return names;
   }
 
-  void ExpectSceneOnTheComposer(const char* where, const bool wide) {
+  /** `glow_over_middle`: how far over the mascot's middle its glow and flakes are centred (dp; less for the short
+   * screens' smaller mascot, as before). */
+  void ExpectSceneOnTheComposer(const char* where, const bool wide, const float glow_over_middle = 38.f) {
+    const Box everyday = EverydayMascot();
     ui::Element* composer = First("#home-composer-mount .prompt-composer");
     ui::Element* cap = First("#home-composer-mount .home-xmas-cap");
     ui::Element* figure = document->GetElementById("home-mascot");
@@ -1023,24 +1077,76 @@ protected:
     ui::Element* hidden = cap->QuerySelector(wide ? ".home-xmas-cap-phone" : ".home-xmas-cap-wide");
     ASSERT_NE(shown, nullptr) << where;
     ASSERT_NE(hidden, nullptr) << where;
-    EXPECT_EQ(shown->GetAttribute<std::string>("src", ""),
-              std::string("../icons/mascot/") + (wide ? "h-snowcap-wide.svg" : "h-snowcap.svg"))
-        << where;
-    EXPECT_TRUE(shown->IsVisible()) << where << ": this layout's image";
-    EXPECT_FALSE(hidden->IsVisible()) << where << ": the other layout's image is hidden";
+    const SnowCapPicture& picture = wide ? ShellHomeMascot::kCapWide : ShellHomeMascot::kCapPhone;
+    const SnowCapPicture& other = wide ? ShellHomeMascot::kCapPhone : ShellHomeMascot::kCapWide;
+    EXPECT_EQ(shown->GetAttribute<std::string>("src", ""), std::string("../icons/mascot/") + picture.file) << where;
+    EXPECT_TRUE(shown->IsVisible()) << where << ": this layout's picture";
+    EXPECT_FALSE(hidden->IsVisible()) << where << ": the other layout's picture is hidden";
+    const auto decoded = [this](const char* file) {
+      return std::any_of(render.loaded.begin(), render.loaded.end(), [file](const std::string& source) {
+        return source.size() >= std::strlen(file) + 1 &&
+               source.compare(source.size() - std::strlen(file) - 1, std::string::npos, std::string("/") + file) == 0;
+      });
+    };
+    EXPECT_TRUE(decoded(picture.file)) << where << ": this layout's picture is loaded";
+    EXPECT_FALSE(decoded(other.file)) << where << ": the other one never is";
     EXPECT_FALSE(figure->IsClassSet("home-mascot--hidden")) << where << ": room enough, the whole scene";
+
+    // The mascot stands where the everyday one stands; its glow and flakes are centred over its middle.
+    const Box m = BoxOf(figure);
+    EXPECT_GT(everyday.bottom - everyday.top, 50.f) << where;
+    EXPECT_NEAR(m.top, everyday.top, 0.5f) << where << ": the everyday mascot's place";
+    EXPECT_NEAR(m.left, everyday.left, 0.5f) << where;
+    EXPECT_NEAR(m.bottom - m.top, everyday.bottom - everyday.top, 0.5f) << where << ": and size";
+    for (const char* round : {"#home-logo .home-xmas-glow", "#home-logo .home-xmas-snow"}) {
+      ui::Element* element = First(round);
+      ASSERT_NE(element, nullptr) << where << round;
+      EXPECT_NEAR(BoxOf(element).CentreX(), m.CentreX(), 1.f) << where << round;
+      EXPECT_NEAR(BoxOf(element).CentreY(), m.CentreY() - glow_over_middle, 1.f) << where << round;
+    }
+
+    // The cap's strip spans the composer round its top edge; the picture, scaled uniformly, puts its composer box on
+    // the real composer.
     const Box c = BoxOf(composer);
     const Box k = BoxOf(cap);
     const Box image = BoxOf(shown);
     EXPECT_GT(c.right - c.left, 200.f) << where;
     EXPECT_NEAR(k.left, c.left, 1.f) << where;
     EXPECT_NEAR(k.right, c.right, 1.f) << where;
-    EXPECT_NEAR(image.left, c.left, 1.f) << where << ": the image is stretched to the composer's width";
-    EXPECT_NEAR(image.right, c.right, 1.f) << where;
-    EXPECT_NEAR(image.bottom - image.top, 34.f, 0.5f) << where;
-    EXPECT_NEAR(k.top + 20.f, c.top, 1.f) << where << ": the cap's base line (y 20 of 34) is the composer's top edge";
-    EXPECT_NEAR(image.CentreX(), BoxOf(figure).CentreX(), 2.f)
-        << where << ": its heap (the middle) is under the mascot";
+    EXPECT_NEAR(k.top + 20.f, c.top, 1.f) << where << ": the strip starts 20dp over the composer's top edge";
+    const float scale = (c.right - c.left) / (picture.box_right - picture.box_left);
+    EXPECT_NEAR(image.right - image.left, picture.width * scale, 0.5f) << where;
+    EXPECT_NEAR(image.bottom - image.top, picture.height * scale, 0.5f) << where;
+    EXPECT_NEAR((image.right - image.left) / (image.bottom - image.top), picture.width / picture.height, 0.005f)
+        << where << ": uniformly scaled, never stretched";
+    EXPECT_NEAR(image.left + picture.box_left * scale, c.left, 1.f) << where << ": the drawn composer's left edge";
+    EXPECT_NEAR(image.left + picture.box_right * scale, c.right, 1.f) << where << ": its right edge";
+    EXPECT_NEAR(image.top + picture.box_top * scale, c.top, 1.f) << where << ": its top edge";
+    EXPECT_FALSE(mascot->MsUntilNext().has_value()) << where << ": placed, it asks for no more frames";
+    // The picture's clear margins spill past the composer's sides: nothing round it grows wider for that (no box can
+    // scroll sideways).
+    for (ui::Element* up = cap->GetParentNode(); up; up = up->GetParentNode()) {
+      EXPECT_LE(up->GetScrollWidth(), up->GetClientWidth() + 0.5f) << where << ": " << up->GetAddress();
+    }
+
+    // The mascot stands on the heap: its visible bottom (12% up its box) at or a little under the snow's top in the
+    // picture's column under its middle, never over it.
+    const float feet = m.bottom - 0.12f * (m.bottom - m.top);
+    const int snow_row = SnowTopAt(picture.file, static_cast<int>((m.CentreX() - image.left) / scale));
+    ASSERT_GE(snow_row, 0) << where << ": the picture decodes and has snow under the mascot";
+    const float sink = feet - (image.top + static_cast<float>(snow_row) * scale);
+    std::printf("[ %s ] mascot top %.1f, composer top %.1f, heap top %.1f, feet %.1f: sunk %.1fdp into the snow\n",
+                where, m.top, c.top, image.top + static_cast<float>(snow_row) * scale, feet, sink);
+    EXPECT_GE(sink, -0.5f) << where << ": the feet do not float over the snow";
+    EXPECT_LE(sink, 16.f) << where << ": nor sink deep into it";
+
+    // A tap where the picture lies over the mascot's feet still reaches the logo (the picture takes no taps).
+    ui::Element* hit = context->GetElementAtPoint({m.CentreX(), feet - 2.f});
+    ui::Element* logo = document->GetElementById("home-logo");
+    while (hit && hit != logo) {
+      hit = hit->GetParentNode();
+    }
+    EXPECT_EQ(hit, logo) << where;
 
     // The hat sways in the still scene; the floating dot's hat (the same figure without home-mascot--live) does not.
     ui::Element* hat = figure->QuerySelector(".ai-dot-hat");
@@ -1089,6 +1195,30 @@ protected:
 TEST_F(XmasCapLayoutTest, OnAPhoneThePhonesCapAndTheStageSpanTheComposerAndTheHatSways) {
   Load(false, 402);
   ExpectSceneOnTheComposer("phone 402dp", false);
+}
+
+TEST_F(XmasCapLayoutTest, OnAShortPhoneScreenTooTheMascotStandsWhereItDoesEveryDay) {
+  Load(false, 375, 560);
+  ExpectSceneOnTheComposer("phone 375x560dp", false, 30.f);
+}
+
+TEST_F(XmasCapLayoutTest, WhenTheComposerWidensThePictureFollowsItAndThenAsksForNoMoreFrames) {
+  Load(false, 375);
+  context->SetDimensions({430, 860});
+  context->Update();
+  mascot->Update(context);
+  EXPECT_EQ(mascot->MsUntilNext(), 0) << "moved: one more frame lays the picture out";
+  Settle();
+  EXPECT_FALSE(mascot->MsUntilNext().has_value());
+  const Box c = BoxOf(First("#home-composer-mount .prompt-composer"));
+  const Box image = BoxOf(First("#home-composer-mount .home-xmas-cap-phone"));
+  const SnowCapPicture& picture = ShellHomeMascot::kCapPhone;
+  const float scale = (c.right - c.left) / (picture.box_right - picture.box_left);
+  EXPECT_NEAR(c.right - c.left, 430.f - 80.f, 1.f) << "the wider phone's composer";
+  EXPECT_NEAR(image.left + picture.box_left * scale, c.left, 1.f);
+  EXPECT_NEAR(image.left + picture.box_right * scale, c.right, 1.f);
+  EXPECT_NEAR(image.top + picture.box_top * scale, c.top, 1.f);
+  EXPECT_NEAR(image.bottom - image.top, picture.height * scale, 0.5f);
 }
 
 TEST_F(XmasCapLayoutTest, OnTheDesktopTheDesktopsCapAndTheStageSpanTheComposer) {
