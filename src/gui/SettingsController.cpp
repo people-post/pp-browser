@@ -1180,9 +1180,13 @@ void SettingsController::OnShellLayoutSynced() {
   const ShellChromeSnapshot chrome = ChromeSnapshot();
   // Wide layout shows the phrase on its page in the settings detail pane. A chat selected from a notification replaces
   // that pane without changing the tab (no OnMeSurfaceClosed), even under the PIN gate: as soon as the pane is gone the
-  // words are cleared, or a reveal still on the gate is void.
+  // words are cleared, or a reveal still on the gate is void. Any other page pushed in the pane goes with it too (its
+  // back entry, a link reply), as when another section is picked; the section shows again when Settings comes back.
   if (chrome.layout_mode != LayoutMode::Compact && chrome.nav_tab == NavTab::Me && !chrome.settings_detail_primary &&
       !chrome.settings_detail_transient) {
+    if (!security_page_.empty()) {
+      ResetSecurityPage();
+    }
     CloseRecoveryPhraseOrVoidReveal();
   }
   if (!suppress_auto_save_) {

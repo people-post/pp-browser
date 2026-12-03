@@ -25,12 +25,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -190,7 +193,7 @@ protected:
       ShellChromeSnapshot chrome;
       chrome.layout_mode = layout_mode;
       chrome.nav_tab = NavTab::Me;
-      chrome.settings_detail_primary = layout_mode != LayoutMode::Compact;
+      chrome.settings_detail_primary = layout_mode != LayoutMode::Compact && !chat_in_pane;
       return chrome;
     };
     nav.push_local_back = [this](const std::string& id, std::function<void()> commit) {
@@ -263,6 +266,29 @@ protected:
     ui::Element* page = PageRoot();
     return page && page->IsVisible(true);
   }
+  /** Clicks the element of the pushed page that carries `event`. */
+  void ClickInPage(const std::string& event) {
+    ui::Element* page = PageRoot();
+    ASSERT_NE(page, nullptr);
+    ui::ElementList found;
+    page->QuerySelectorAll(found, "[data-event-click^=\"" + event + "\"]");
+    ASSERT_FALSE(found.empty()) << event;
+    found[0]->DispatchEvent(ui::EventId::Click, {});
+    context->Update();
+    Settle();
+  }
+  /** Runs the workers and the UI until `done` holds or the budget passes (TEST_STRATEGY "Deterministic tests" 1). */
+  bool RunUntil(const std::function<bool()>& done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!done()) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return false;
+      }
+      Settle();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+  }
   std::string Text(const char* id) { return document->GetElementById(id)->GetInnerRML().c_str(); }
   bool DocumentHoldsAWord() {
     const std::string text = document->GetInnerRML().c_str();
@@ -286,6 +312,7 @@ protected:
   PinGateCheck held_check;
   std::function<void()> held_ok;
   LayoutMode layout_mode = LayoutMode::Compact;
+  bool chat_in_pane = false; // wide: a chat has replaced the settings pane on the Me tab
   std::filesystem::path root;
   std::vector<std::pair<std::string, std::function<void()>>> back_stack;
 };
@@ -413,6 +440,77 @@ TEST_P(SettingsPushedPagesTest, TheRecoveryWordsAreNotInTheDocumentBeforeThePinO
   Click("sel_dev");
   EXPECT_FALSE(DocumentHoldsAWord());
   EXPECT_FALSE(Actions().RecoveryPhraseShown());
+}
+
+// A chat replacing the wide right pane on the Me tab (a desktop notification click) takes the pushed page with it, as
+// the back arrow would: no page entry stays on the back stack (the next Escape is the chat's), what the page held (a
+// link reply, the recovery words) is gone, and the pane comes back on the section. The PIN page holds no field (the PIN
+// gate keeps them, B2).
+TEST_P(SettingsPushedPagesTest, AChatReplacingTheWidePaneTakesEveryPushedPageWithIt) {
+  if (!Wide()) {
+    GTEST_SKIP() << "the wide right pane";
+  }
+  std::atomic<int> sealed{0};
+  commands.scan_link_offer = [](std::function<void(std::string)> done) { done("offer"); };
+  commands.link_offer_code = [](const std::string&) -> Roe<std::string> { return std::string("1234"); };
+  commands.seal_link_reply = [&sealed](const std::string&) -> Roe<std::vector<uint8_t>> {
+    ++sealed;
+    return std::vector<uint8_t>{1, 2, 3};
+  };
+  commands.load_pin_protection = []() { return PinProtectionView{.ready = true, .unlocked = true}; };
+  commands.verify_pin = [](const SecretText&) -> Roe<void> { return {}; };
+  settings.BindCommands(commands);
+  ports.show_confirm = [](const std::string&, const std::string&, std::function<void(bool)> on_result,
+                          const std::string&) { on_result(true); };
+  settings.BindShellFeedback(ports);
+
+  const struct {
+    const char* select;
+    const char* section;
+    const char* row;
+    const char* page;
+  } entries[] = {
+      {"sel_sec", "security", "open_security_page('pin')", "pin"},
+      {"sel_sec", "security", "show_recovery_phrase()", "recovery"},
+      {"sel_dev", "devices", "open_security_page('transfer')", "transfer"},
+      {"sel_adv", "advanced", "open_security_page('backend_custom')", "backend_custom"},
+      {"sel_adv", "advanced", "open_security_page('relays')", "relays"},
+      {"sel_adv", "advanced", "open_security_page('ai_endpoint')", "ai_endpoint"},
+      {"sel_adv", "advanced", "open_security_page('integrations')", "integrations"},
+  };
+  ui::Element* mount = document->GetElementById("settings-section-mount-pane");
+  ASSERT_NE(mount, nullptr);
+  for (const auto& entry : entries) {
+    SCOPED_TRACE(entry.page);
+    Click(entry.select);
+    ClickRow(entry.row);
+    ASSERT_EQ(Text("sp"), entry.page);
+    ASSERT_EQ(PagesOnTheBackStack(), 1u);
+    if (std::string(entry.page) == "transfer") {
+      ClickInPage("link_scan_offer()");
+      ASSERT_TRUE(RunUntil([&] { return Actions().LinkReplyShown(); })) << "the link reply is up";
+    }
+
+    chat_in_pane = true;
+    settings.OnShellLayoutSynced();
+    Settle();
+    EXPECT_EQ(Text("sp"), "") << "the page goes with the pane";
+    EXPECT_EQ(PagesOnTheBackStack(), 0u) << "the next Escape is the chat's";
+    EXPECT_FALSE(secret_page_open);
+    EXPECT_FALSE(Actions().LinkReplyShown()) << "the link reply does not wait behind the chat";
+    EXPECT_FALSE(Actions().RecoveryPhraseShown());
+    EXPECT_FALSE(DocumentHoldsAWord());
+    EXPECT_FALSE(Escape()) << "nothing of Settings answers Escape";
+
+    chat_in_pane = false;
+    settings.OnShellLayoutSynced();
+    Settle();
+    EXPECT_EQ(Text("sel"), entry.section) << "back on Settings: the section";
+    EXPECT_EQ(Text("sp"), "");
+    EXPECT_FALSE(PageShown());
+    EXPECT_TRUE(mount->IsVisible(true));
+  }
+  EXPECT_EQ(sealed.load(), 1);
 }
 
 INSTANTIATE_TEST_SUITE_P(Layouts, SettingsPushedPagesTest, testing::Values(LayoutMode::Compact, LayoutMode::Expanded),
