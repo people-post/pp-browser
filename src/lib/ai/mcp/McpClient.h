@@ -3,7 +3,7 @@
 #include "foundation/platform/os/OsProcess.h"
 #include "common/Error.h"
 #include "common/Module.h"
-#include "common/net/HttpTransport.h"
+#include "core/types/HttpTransport.h"
 #include "common/PbrCompat.h"
 
 #include <atomic>

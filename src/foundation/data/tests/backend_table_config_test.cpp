@@ -6,8 +6,8 @@
 #include "foundation/data/BackendProfile.h"
 #include "foundation/data/Config.h"
 #include "foundation/data/ConfigJson.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <gtest/gtest.h>
 
@@ -146,7 +146,7 @@ TEST_F(BackendTableConfigTest, BuiltInBackendsKeepTodaysResolvedUrls) {
                          {"dev", "https://dev.example.test", "relay:dev"}};
   for (const Expect& row : rows) {
     SCOPED_TRACE(row.env);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig config =
         Load(std::string("builtin_") + row.env,
              std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") + row.env + "\" } }");
@@ -161,13 +161,13 @@ TEST_F(BackendTableConfigTest, BuiltInBackendsKeepTodaysResolvedUrls) {
     EXPECT_EQ(config.relay.relay_id, row.relay_id);
     EXPECT_EQ(config.registration.relay_id, row.relay_id);
     EXPECT_TRUE(config.backend.has_saved_urls);
-    const pbr::BackendTable table = pbr::ActiveBackendTable();
+    const pbr::BackendTable table = pp::core::ActiveBackendTable();
     EXPECT_EQ(table.id, row.env);
     EXPECT_EQ(table.llm_token_url, origin + "/api/llm/v1");
     EXPECT_EQ(table.account_locker_url, origin + "/api/relay");
     EXPECT_EQ(table.client_compat_url, origin + "/api/relay");
     EXPECT_EQ(table.crash_intake_url, origin + "/api/relay");
-    EXPECT_EQ(pbr::BriefOrgRelayIdentity().relay_id, row.relay_id);
+    EXPECT_EQ(pp::core::BriefOrgRelayIdentity().relay_id, row.relay_id);
   }
 }
 
@@ -179,9 +179,9 @@ TEST_F(BackendTableConfigTest, ARemovedServiceIsAbsentAndNothingFallsBackToAnoth
                                   "crash_intake", "account_locker", "client_compat"};
   for (const char* removed : services) {
     SCOPED_TRACE(removed);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig config = Load(std::string("custom_without_") + removed, CustomFile(removed));
-    const pbr::BackendTable table = pbr::ActiveBackendTable();
+    const pbr::BackendTable table = pp::core::ActiveBackendTable();
     EXPECT_EQ(config.backend.env, "custom");
     EXPECT_EQ(table.id, "custom");
     const std::string gone = removed;
@@ -194,10 +194,10 @@ TEST_F(BackendTableConfigTest, ARemovedServiceIsAbsentAndNothingFallsBackToAnoth
     EXPECT_EQ(table.client_compat_url.empty(), gone == "client_compat");
     // What every caller reads (AppConfig and the accessors) says the same.
     EXPECT_EQ(config.llm.base_url.empty(), gone == "llm_gateway");
-    EXPECT_EQ(pbr::BriefLlmBaseUrl().empty(), gone == "llm_gateway");
+    EXPECT_EQ(pp::core::BriefLlmBaseUrl().empty(), gone == "llm_gateway");
     EXPECT_EQ(config.directory.base_url.empty(), gone == "directory");
     EXPECT_EQ(config.promoted_mcp.url.empty(), gone == "promoted_mcp");
-    EXPECT_EQ(pbr::BriefMcpUrl().empty(), gone == "promoted_mcp");
+    EXPECT_EQ(pp::core::BriefMcpUrl().empty(), gone == "promoted_mcp");
     for (const std::string& address : AddressesOf(config)) {
       EXPECT_FALSE(NamesAnotherBackend(address)) << address;
     }
@@ -215,11 +215,11 @@ TEST_F(BackendTableConfigTest, ACustomRelayOrRegistrationWithoutARelayIdNamesNon
            "directory": { "base_url": "https://custom.example.test/api/relay" } })");
   EXPECT_TRUE(config.relay.relay_id.empty());
   EXPECT_TRUE(config.registration.relay_id.empty());
-  EXPECT_TRUE(pbr::BriefRelayId().empty());
-  EXPECT_TRUE(pbr::BriefOrgRelayIdentity().certificate_b64.empty());
+  EXPECT_TRUE(pp::core::BriefRelayId().empty());
+  EXPECT_TRUE(pp::core::BriefOrgRelayIdentity().certificate_b64.empty());
   EXPECT_EQ(config.relay.base_url, "https://custom.example.test/api/relay");
   // Named, it is kept.
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   const pbr::AppConfig named = Load("custom_relay_id", CustomFile());
   EXPECT_EQ(named.relay.relay_id, "relay:custom");
   EXPECT_EQ(named.registration.relay_id, "relay:custom");
@@ -232,21 +232,21 @@ TEST_F(BackendTableConfigTest, ACustomConfigThatNamesNothingHasNoBackendAddressA
     EXPECT_TRUE(address.empty()) << address;
   }
   EXPECT_TRUE(config.relay.relay_id.empty());
-  EXPECT_TRUE(pbr::ActiveBackendTable().directory_providers.empty());
+  EXPECT_TRUE(pp::core::ActiveBackendTable().directory_providers.empty());
 }
 
 // #743: a `directory.providers` list in config.json does not steer a built-in backend's directory.
 TEST_F(BackendTableConfigTest, DirectoryProvidersInTheConfigCannotOverrideABuiltInBackendsDirectory) {
   for (const char* env : {"prod", "staging", "dev"}) {
     SCOPED_TRACE(env);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig config =
         Load(std::string("providers_") + env, std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") + env +
                                                   "\" }, \"directory\": { \"providers\": [ { \"base_url\": "
                                                   "\"https://elsewhere.example.test/api/relay\" } ] } }");
-    const std::vector<pbr::ServiceEndpointConfig> effective = pbr::EffectiveDirectoryProviders(config.directory);
+    const std::vector<pbr::ServiceEndpointConfig> effective = pp::core::EffectiveDirectoryProviders(config.directory);
     ASSERT_EQ(effective.size(), 1U);
-    EXPECT_EQ(effective.front().base_url, pbr::ActiveBackendTable().DirectoryUrl());
+    EXPECT_EQ(effective.front().base_url, pp::core::ActiveBackendTable().DirectoryUrl());
     EXPECT_NE(effective.front().base_url.find(std::string(env) + ".example.test"), std::string::npos);
     // The file's list is kept for a save (a later switch to a custom backend finds it), only ignored while it runs.
     ASSERT_EQ(config.backend.saved_directory.providers.size(), 1U);
@@ -258,7 +258,7 @@ TEST_F(BackendTableConfigTest, DirectoryProvidersInTheConfigCannotOverrideABuilt
 TEST_F(BackendTableConfigTest, AUsersPromotedMcpUrlSurvivesAStartOnProdStagingAndDev) {
   for (const char* env : {"prod", "staging", "dev"}) {
     SCOPED_TRACE(env);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig config =
         Load(std::string("mcp_user_") + env,
              std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") + env +
@@ -274,11 +274,11 @@ TEST_F(BackendTableConfigTest, AUsersPromotedMcpUrlSurvivesAStartOnProdStagingAn
 TEST_F(BackendTableConfigTest, TheBackendsOwnPromotedMcpSeedIsNeverWrittenBack) {
   for (const char* env : {"prod", "staging", "dev"}) {
     SCOPED_TRACE(env);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig config =
         Load(std::string("mcp_seed_") + env,
              std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") + env + "\" } }");
-    EXPECT_EQ(config.promoted_mcp.url, pbr::ActiveBackendTable().promoted_mcp_url)
+    EXPECT_EQ(config.promoted_mcp.url, pp::core::ActiveBackendTable().promoted_mcp_url)
         << "the profile starts with the seed";
     EXPECT_EQ(config.promoted_mcp.url, std::string("https://") + env + ".example.test/mcp");
     const Object saved = pbr::ConfigToObject(config, pbr::Config::kConfigVersion);
@@ -290,7 +290,7 @@ TEST_F(BackendTableConfigTest, TheBackendsOwnPromotedMcpSeedIsNeverWrittenBack) 
 // custom services a file names come back out of a save.
 TEST_F(BackendTableConfigTest, TheNewConfigKeysAreOptionalAndRoundTrip) {
   EXPECT_EQ(pbr::Config::kConfigVersion, 1);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   const pbr::AppConfig plain = Load("plain", R"({ "config_version": 1, "backend": { "env": "prod" } })");
   const Object plain_saved = pbr::ConfigToObject(plain, pbr::Config::kConfigVersion);
   const Object* plain_backend = plain_saved.getObject("backend");
@@ -298,14 +298,14 @@ TEST_F(BackendTableConfigTest, TheNewConfigKeysAreOptionalAndRoundTrip) {
   EXPECT_EQ(plain_backend->getObject("services"), nullptr) << "no services named: no key written";
   EXPECT_EQ(plain_saved.getIf<int64_t>("config_version").value_or(0), 1);
 
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   const pbr::AppConfig custom = Load("custom_roundtrip", CustomFile());
   const Object saved = pbr::ConfigToObject(custom, pbr::Config::kConfigVersion);
   const Object* services = saved.getObject("backend")->getObject("services");
   ASSERT_NE(services, nullptr);
   EXPECT_EQ(services->getString("llm_gateway").value_or(""), "https://custom.example.test/api/llm/v1");
   EXPECT_EQ(services->getString("crash_intake").value_or(""), "https://custom.example.test/api/relay");
-  const pbr::CustomServices reread = pbr::CustomServicesFromObject(saved);
+  const pbr::CustomServices reread = pp::core::CustomServicesFromObject(saved);
   EXPECT_EQ(reread.account_locker_url, "https://custom.example.test/api/relay");
   EXPECT_EQ(reread.org_relay_id, "relay:custom");
   ASSERT_EQ(reread.directory_providers.size(), 1U);
@@ -328,7 +328,7 @@ TEST(BackendIdTest, ACustomBackendIdIsStableUnderEditsOfTheOtherServices) {
   services.org_relay_url = "https://org.example.test/api/relay";
   services.org_relay_id = "relay:org";
   const std::string before =
-      pbr::BackendTableId(pbr::CustomBackendTable(services, pbr::BuildKind::Store), pbr::BuildKind::Store);
+      pbr::BackendTableId(pp::core::CustomBackendTable(services, pbr::BuildKind::Store), pbr::BuildKind::Store);
   EXPECT_EQ(before, id);
   services.account_locker_url = "https://locker.example.test";
   services.client_compat_url = "https://compat.example.test";
@@ -339,7 +339,8 @@ TEST(BackendIdTest, ACustomBackendIdIsStableUnderEditsOfTheOtherServices) {
   services.promoted_mcp_url = "https://mcp.example.test/mcp";
   services.mesh_nodes_url = "https://nodes.example.test";
   services.seed_relays = {"https://extra.example.test/api/relay"};
-  EXPECT_EQ(pbr::BackendTableId(pbr::CustomBackendTable(services, pbr::BuildKind::Store), pbr::BuildKind::Store), id);
+  EXPECT_EQ(pbr::BackendTableId(pp::core::CustomBackendTable(services, pbr::BuildKind::Store), pbr::BuildKind::Store),
+            id);
 }
 
 TEST(BackendIdTest, ACustomBackendIdChangesWithTheRegistrationUrlOrTheOrgRelay) {
@@ -364,8 +365,9 @@ TEST(BackendIdTest, ACustomBackendIdChangesWithTheRegistrationUrlOrTheOrgRelay) 
   EXPECT_EQ(tester.rfind("test-custom-", 0), 0U);
   EXPECT_NE(tester, id) << "the prefix names the network";
   // Built-in tables keep their own ids.
-  EXPECT_EQ(pbr::BackendTableId(pbr::BuiltInBackendTable(pbr::BackendEnv::Staging, kCompiled), pbr::BuildKind::Store),
-            "staging");
+  EXPECT_EQ(
+      pbr::BackendTableId(pp::core::BuiltInBackendTable(pbr::BackendEnv::Staging, kCompiled), pbr::BuildKind::Store),
+      "staging");
 }
 
 // The id profile selection uses (profile-model P1): a custom backend's is PM010's, so an edit of a service outside it
@@ -373,16 +375,16 @@ TEST(BackendIdTest, ACustomBackendIdChangesWithTheRegistrationUrlOrTheOrgRelay) 
 TEST_F(BackendTableConfigTest, TheProfileSelectionKeyIsThePm010Id) {
   const pbr::AppConfig config = Load("selection_key", CustomFile());
   const std::string key = pbr::BackendProfileKey(config);
-  EXPECT_EQ(key, pbr::BackendTableId(pbr::ActiveBackendTable(), pbr::ThisBuildKind()));
+  EXPECT_EQ(key, pbr::BackendTableId(pp::core::ActiveBackendTable(), pp::core::ThisBuildKind()));
   EXPECT_EQ(key, pbr::CustomBackendId("https://custom.example.test/api/relay", "https://custom.example.test/api/relay",
-                                      "relay:custom", pbr::ThisBuildKind()));
+                                      "relay:custom", pp::core::ThisBuildKind()));
   EXPECT_EQ(pbr::SavedBackendKey(config), key);
   // The same config, edited in a service that is not part of the id, keeps it.
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   const pbr::AppConfig edited = Load("selection_key_edited", CustomFile("crash_intake"));
   EXPECT_EQ(pbr::BackendProfileKey(edited), key);
   // Built-in backends keep their plain ids.
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   const pbr::AppConfig prod = Load("selection_prod", R"({ "config_version": 1, "backend": { "env": "prod" } })");
   EXPECT_EQ(pbr::BackendProfileKey(prod), "prod");
 }
@@ -398,10 +400,10 @@ TEST_F(BackendTableConfigTest, AStoreCustomFileHoldingProdsMcpSeedCallsNoMcpAtAl
       "promoted_mcp": { "url": "https://prod.example.test/mcp" } })");
   EXPECT_FALSE(config.promoted_mcp.IsConfigured());
   EXPECT_FALSE(pbr::ResolvePromotedMcp(config, pbr::Config::DefaultAppConfig(false)).IsConfigured());
-  EXPECT_TRUE(pbr::BriefMcpUrl().empty());
+  EXPECT_TRUE(pp::core::BriefMcpUrl().empty());
   EXPECT_EQ(pbr::ConfigToObject(config, 1).getObject("promoted_mcp"), nullptr) << "and nothing is written back";
   // The same file, the custom table naming its own feed: that one.
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   const pbr::AppConfig named = Load("mcp_old_custom_named", R"({ "config_version": 1, "backend": { "env": "custom",
       "services": { "promoted_mcp": "https://custom.example.test/mcp" } },
       "promoted_mcp": { "url": "https://PROD.example.test/mcp/" } })");
@@ -444,7 +446,7 @@ TEST_F(BackendTableConfigTest, ASwitchSavedWithoutARestartThenAnUpgradeGetsTheNe
 TEST_F(BackendTableConfigTest, AMarkedPromotedMcpEntryIsTheUsersOnEveryBackendAndSavedWhole) {
   for (const char* env : {"prod", "staging", "dev", "custom"}) {
     SCOPED_TRACE(env);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig off =
         Load(std::string("mcp_marked_") + env,
              std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") + env +
@@ -479,11 +481,11 @@ TEST_F(BackendTableConfigTest, AnUnmarkedPromotedMcpEntryIsALeftoverOnEveryBacke
     SCOPED_TRACE(env);
     for (const char* entry : {R"({ "url": "https://mine.example.test/mcp" })",
                               R"({ "id": "feeds", "enabled": false, "url": "https://mine.example.test/mcp" })"}) {
-      pbr::ResetActiveBackendForTest();
+      pp::core::ResetActiveBackendForTest();
       const pbr::AppConfig config =
           Load(std::string("mcp_unmarked_") + env, std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") +
                                                        env + "\" }, \"promoted_mcp\": " + entry + " }");
-      EXPECT_EQ(config.promoted_mcp.url, pbr::ActiveBackendTable().promoted_mcp_url) << entry;
+      EXPECT_EQ(config.promoted_mcp.url, pp::core::ActiveBackendTable().promoted_mcp_url) << entry;
       EXPECT_NE(config.promoted_mcp.url, "https://mine.example.test/mcp");
       EXPECT_TRUE(config.promoted_mcp.id.empty());
       EXPECT_TRUE(config.promoted_mcp.enabled);
@@ -498,7 +500,7 @@ TEST_F(BackendTableConfigTest, AnUnmarkedPromotedMcpEntryIsALeftoverOnEveryBacke
 TEST_F(BackendTableConfigTest, AnUnmarkedCommandEntryIsTheUsersAndIsMarkedOnSave) {
   for (const char* env : {"prod", "custom"}) {
     SCOPED_TRACE(env);
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     const pbr::AppConfig config =
         Load(std::string("mcp_command_") + env,
              std::string("{ \"config_version\": 1, \"backend\": { \"env\": \"") + env +
@@ -525,11 +527,12 @@ TEST_F(BackendTableConfigTest, ACustomInstallWithNoRegistrationUrlIsNamedByWhatI
   const pbr::AppConfig config =
       Load("key_no_registration", R"({ "config_version": 1, "backend": { "env": "custom" } })");
   EXPECT_TRUE(config.registration.base_url.empty());
-  const std::string key = pbr::CustomBackendId("", config.relay.base_url, config.relay.relay_id, pbr::ThisBuildKind());
+  const std::string key =
+      pbr::CustomBackendId("", config.relay.base_url, config.relay.relay_id, pp::core::ThisBuildKind());
   EXPECT_EQ(pbr::BackendProfileKey(config), key);
   EXPECT_EQ(pbr::SavedBackendKey(config), key);
   EXPECT_NE(key, pbr::CustomBackendId("https://prod.example.test/api/relay", "https://prod.example.test/api/relay", "",
-                                      pbr::ThisBuildKind()))
+                                      pp::core::ThisBuildKind()))
       << "not prod's relay";
 }
 

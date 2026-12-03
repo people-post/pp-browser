@@ -1,10 +1,10 @@
 #include "lib/delivery/BackendClientSet.h"
 
 #include "common/ValueJson.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
-#include "lib/net/testing/TestRelayCertificates.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
+#include "core/net/testing/TestRelayCertificates.h"
 
-#include "lib/net/testing/FakeRelaySigner.h"
+#include "core/net/testing/FakeRelaySigner.h"
 
 #include <gtest/gtest.h>
 

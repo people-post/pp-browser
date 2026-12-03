@@ -1,6 +1,6 @@
-#include "lib/people/DevicePeerId.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/people/DevicePeerId.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/messaging/ChatHistoryResponder.h"
 #include "lib/messaging/EditMessage.h"
 #include "lib/messaging/RelayReceivePipeline.h"
@@ -11,7 +11,7 @@
 #include "lib/messaging/tests/TestAccount.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "common/chat/RelayStreamKey.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "common/Utilities.h"
 
 #include <filesystem>

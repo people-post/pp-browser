@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/directory/ILocalAccount.h"
+#include "core/people/types/ILocalAccount.h"
 #include "common/thread/ILiveSessionConversation.h"
 #include "common/thread/IThreadCatalog.h"
 #include "lib/calls/CallGuests.h"

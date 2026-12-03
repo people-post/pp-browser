@@ -1,7 +1,7 @@
 #pragma once
 
 #include "foundation/platform/PlatformShareImage.h"
-#include "lib/people/ProfileIdentityView.h"
+#include "core/people/ProfileIdentityView.h"
 
 #include <cstdint>
 #include <functional>

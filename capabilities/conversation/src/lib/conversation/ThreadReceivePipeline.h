@@ -31,7 +31,6 @@
 namespace pbr {
 
 class GroupInviteGate;
-class IContactTrustAccess;
 
 /**
  * How a chat copy went: the membership step's part (MembershipOutcome: what it leaves to show and to send), then the

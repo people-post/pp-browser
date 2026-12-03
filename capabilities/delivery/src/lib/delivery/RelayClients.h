@@ -7,7 +7,7 @@
 #include "common/chat/IDirectMessageClient.h"
 #include "common/chat/ChatBlobTypes.h"
 #include "common/chat/ChatHistoryTypes.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/IDekConsumer.h"
 
 #include <cstdint>
 #include <functional>

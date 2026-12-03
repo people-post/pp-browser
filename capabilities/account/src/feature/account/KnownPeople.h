@@ -1,13 +1,13 @@
 #pragma once
 
 #include "common/Module.h"
-#include "common/ServiceEndpoints.h"
+#include "core/types/ServiceEndpoints.h"
 #include "feature/account/ContactCardExchange.h"
 #include "feature/account/ContactRefreshWorkflow.h"
 #include "feature/account/PeopleSearch.h"
-#include "lib/people/ContactTypes.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 #include "mesh/types/DirectoryTypes.h"
 
 #include <chrono>
@@ -25,7 +25,6 @@
 
 namespace pbr {
 
-class AccountKeyResolver;
 class ContactProfileRefresh;
 class RelayAccess;
 

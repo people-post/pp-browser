@@ -1,6 +1,6 @@
 #include "lib/ai/SseParser.h"
 
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 
 namespace pbr {
 

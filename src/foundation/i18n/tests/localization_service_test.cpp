@@ -1,5 +1,5 @@
 #include "foundation/i18n/LocalizationService.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include <gtest/gtest.h>
 
@@ -80,10 +80,10 @@ TEST(LocalizationServiceTest, LoadedCatalogsAnswerTheBasesTranslator) {
   auto& loc = pbr::LocalizationService::Instance();
   ASSERT_TRUE(loc.LoadFromAssets(AssetsRoot()));
   loc.SetPreferredLanguage("en");
-  EXPECT_EQ(pbr::Localized("call.status.reconnecting"), "Reconnecting…");
+  EXPECT_EQ(pp::core::Localized("call.status.reconnecting"), "Reconnecting…");
 
-  loc.SetKeyAlias(pbr::kPlatformNetworkHintKey, "hints.network.lan_linux");
-  EXPECT_EQ(pbr::Localized(pbr::kPlatformNetworkHintKey),
+  loc.SetKeyAlias(pp::core::kPlatformNetworkHintKey, "hints.network.lan_linux");
+  EXPECT_EQ(pp::core::Localized(pp::core::kPlatformNetworkHintKey),
             "Check both devices are on the same network and UDP is not blocked.");
 }
 

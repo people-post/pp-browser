@@ -1,6 +1,6 @@
 #include "gui/shell/ShellCallChromeGesture.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 
 #include <ui/base/SystemInterface.h>
 #include <ui/base/Tween.h>

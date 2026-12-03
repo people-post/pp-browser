@@ -1,9 +1,9 @@
 #include "domain/delivery/RelayInboxCoordinator.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/chat/MessagingLimits.h"
-#include "lib/net/RelayAudience.h"
-#include "lib/net/certificate/RelayOrigins.h"
+#include "core/net/RelayAudience.h"
+#include "core/net/certificate/RelayOrigins.h"
 
 #include <algorithm>
 #include <chrono>

@@ -1,10 +1,10 @@
 #include "feature/calls/CallStack.h"
 #include "lib/calls/CallControlFamily.h"
 
-#include "common/MeshConfig.h"
+#include "core/types/MeshConfig.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/calls/PeerCapsLogic.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
 #include "mesh/reachability/Reachability.h"

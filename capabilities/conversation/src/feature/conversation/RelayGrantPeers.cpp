@@ -1,6 +1,6 @@
 #include "feature/conversation/RelayGrantPeers.h"
 
-#include "lib/people/ContactIdentity.h"
+#include "core/people/ContactIdentity.h"
 
 #include <set>
 

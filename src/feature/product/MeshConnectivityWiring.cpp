@@ -2,8 +2,8 @@
 
 #include "amp/L1/Types.h"
 
-#include "lib/people/MeshHopPolicy.h"
-#include "common/MeshConfig.h"
+#include "core/people/MeshHopPolicy.h"
+#include "core/types/MeshConfig.h"
 #include "common/runtime/AppRuntime.h"
 
 #include <algorithm>

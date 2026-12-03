@@ -7,13 +7,13 @@
 #include "lib/delivery/EnvelopeSigner.h"
 
 #include "common/chat/MessagingJson.h"
-#include "common/tests/VectorFile.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/HybridKem.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/base/testing/VectorFile.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/HybridKem.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "crypto/PeerId.h"
 
@@ -29,10 +29,10 @@
 namespace pbr {
 namespace {
 
-using ::pp::kMlDsa65SeedBytes;
 using pp::common::Array;
 using pp::common::Object;
 using pp::common::Value;
+using ::pp::crypto::kMlDsa65SeedBytes;
 using test::VectorFile;
 using test::WithoutKeys;
 
@@ -56,7 +56,7 @@ const MlDsaKeyPair& Forger() {
   return keys;
 }
 
-std::string TypedB64(const pp::BlobKind kind, const size_t body_bytes, const uint8_t salt) {
+std::string TypedB64(const pp::crypto::BlobKind kind, const size_t body_bytes, const uint8_t salt) {
   ByteVector body(body_bytes);
   for (size_t i = 0; i < body.size(); ++i) {
     body[i] = static_cast<uint8_t>((i * 7 + salt) & 0xff);
@@ -79,7 +79,7 @@ RelayEnvelope FixedEnvelope() {
   envelope.envelope_version = kRelayEnvelopeVersion;
   envelope.message_id = "8d7f6e5c-4b3a-4291-8f0e-1d2c3b4a5968";
   envelope.sender_contact_id = "account:vector-sender";
-  envelope.sender_device = pp::PeerIdFromMlDsaPublicKey(Sender().public_key).value();
+  envelope.sender_device = pp::crypto::PeerIdFromMlDsaPublicKey(Sender().public_key).value();
   envelope.route.kind = kRelayRouteDirect;
   envelope.route.channel = ThreadChannel::E2ePublic;
   envelope.timestamp = 1'762'646'400'123;
@@ -87,12 +87,12 @@ RelayEnvelope FixedEnvelope() {
       RelayCopy{.recipient_device = "QmRecipientPhone",
                 .session_epoch = 3,
                 .sender_seq = 17,
-                .key_init_b64 = TypedB64(pp::BlobKind::kKemCiphertext, kHybridKemCiphertextBytes, 0x11),
-                .payload_b64 = TypedB64(pp::BlobKind::kAeadSealed, 24 + 16 + 32, 0x22)},
+                .key_init_b64 = TypedB64(pp::crypto::BlobKind::kKemCiphertext, kHybridKemCiphertextBytes, 0x11),
+                .payload_b64 = TypedB64(pp::crypto::BlobKind::kAeadSealed, 24 + 16 + 32, 0x22)},
       RelayCopy{.recipient_device = "QmRecipientLaptop",
                 .session_epoch = 1,
                 .sender_seq = 5,
-                .payload_b64 = TypedB64(pp::BlobKind::kAeadSealed, 24 + 16 + 8, 0x33)},
+                .payload_b64 = TypedB64(pp::crypto::BlobKind::kAeadSealed, 24 + 16 + 8, 0x33)},
   };
   return envelope;
 }

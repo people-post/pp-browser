@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/people/ContactsStore.h"
+#include "core/people/ContactsStore.h"
 #include "mesh/types/IDirectoryClient.h"
 
 #include <cstdint>

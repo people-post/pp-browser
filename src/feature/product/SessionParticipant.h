@@ -2,7 +2,7 @@
 
 #include "feature/conversations/HubPolicyPrefs.h"
 #include "feature/conversations/ProfileData.h"
-#include "common/NetworkChange.h"
+#include "core/types/NetworkChange.h"
 #include "mesh/host/LocalNetworkChange.h"
 #include "common/Error.h"
 #include "lib/conversation/IGroupRosterStore.h"
@@ -13,8 +13,6 @@
 #include "common/MeshAlias.h"
 
 namespace pbr {
-
-class IDekConsumer;
 
 /**
  * A feature riding the profile session (ProductStack, capability-repos CR029 move 2a step 2a-3): calls, live

@@ -4,9 +4,9 @@
 
 #include "domain/delivery/AmpDirectChatTransport.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"
-#include "lib/people/ContactTypes.h"
-#include "lib/people/MeshHopPolicy.h"
-#include "common/MultiaddrPeerId.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/MeshHopPolicy.h"
+#include "core/types/MultiaddrPeerId.h"
 #include "common/runtime/AppRuntime.h"
 #include "mesh/reachability/AmpObservedAddrs.h"
 #include "mesh/reachability/Reachability.h"

@@ -1,7 +1,7 @@
 #include "lib/live/MediaKeyWrap.h"
 
-#include "foundation/crypto/EncryptedPayload.h"
-#include "foundation/crypto/MessageCipher.h"
+#include "core/crypto/EncryptedPayload.h"
+#include "core/crypto/MessageCipher.h"
 
 #include "common/PbrCompat.h"
 

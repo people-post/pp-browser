@@ -2,8 +2,8 @@
 // one of a file's downloads.
 #include "domain/content/RelayFileTransfer.h"
 
-#include "foundation/error/AppError.h"
-#include "lib/net/testing/MockOrgBackendClients.h"
+#include "core/error/AppError.h"
+#include "core/net/testing/MockOrgBackendClients.h"
 
 #include <gtest/gtest.h>
 

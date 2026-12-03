@@ -4,9 +4,9 @@
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/net/OrgBackendClients.h"
+#include "core/net/OrgBackendClients.h"
 #include "common/Utilities.h"
-#include "foundation/runtime/BackgroundActivity.h"
+#include "core/runtime/BackgroundActivity.h"
 
 #include <algorithm>
 #include <iterator>

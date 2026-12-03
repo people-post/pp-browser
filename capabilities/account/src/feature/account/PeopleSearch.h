@@ -10,8 +10,6 @@
 
 namespace pbr {
 
-class IdentityStore;
-
 /**
  * What the people search reads, filled by whoever holds them (the conversations hub today): the directory, null when
  * no HTTP directory provider is configured, and our own identities, to drop them from the hits (null: none dropped).

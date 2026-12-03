@@ -23,7 +23,6 @@
 
 namespace pbr {
 
-class BackgroundActivity;
 class IRelayClient;
 
 /** One envelope to get to a peer. */

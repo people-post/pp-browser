@@ -1,6 +1,6 @@
 #include "lib/calls/PeerCapsLogic.h"
 
-#include "common/MultiaddrPeerId.h"
+#include "core/types/MultiaddrPeerId.h"
 #include "common/MeshAlias.h"
 
 #include <unordered_set>

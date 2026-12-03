@@ -8,7 +8,7 @@
 #include "foundation/data/SessionStore.h"
 #include "foundation/data/UserPreferences.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 #include "gui/SettingsController.h"
 #include "gui/SettingsHost.h"
 #include "gui/UserFeedback.h"

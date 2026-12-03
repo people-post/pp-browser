@@ -4,8 +4,8 @@
 #include "common/chat/MessageRecordTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
-#include "lib/people/AccountCard.h"
-#include "lib/people/PeerKemKeyStore.h"
+#include "core/people/AccountCard.h"
+#include "core/people/PeerKemKeyStore.h"
 
 #include <cstdint>
 #include <optional>

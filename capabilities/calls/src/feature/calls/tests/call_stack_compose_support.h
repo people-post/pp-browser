@@ -15,11 +15,11 @@
 #include "lib/delivery/OutboundMessage.h"
 #include "lib/conversation/testing/FakeLiveSessionConversation.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "common/MeshConfig.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/types/MeshConfig.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "common/Utilities.h"
@@ -42,7 +42,8 @@
 #include <unordered_map>
 #include <vector>
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 inline ByteVector TestDek(uint8_t seed) {
   ByteVector dek(kDataEncryptionKeySize);
@@ -343,4 +344,4 @@ inline void DestroyStackSide(StackSide& side) {
   }
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

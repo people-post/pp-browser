@@ -6,7 +6,7 @@
 // (CR024) are the thread store's in memory, above delivery.
 
 #include "common/chat/IMessageRows.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/delivery/IControlLaneSeenStore.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/IRelayGrantStore.h"

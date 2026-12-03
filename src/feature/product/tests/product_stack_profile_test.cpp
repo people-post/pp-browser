@@ -2,10 +2,10 @@
 
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 #include "feature/product/ProductOwners.h"
 #include "feature/product/SessionParticipant.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "foundation/platform/PlatformOpenFile.h"
 #include "lib/messaging/AttachmentPlatform.h"
 

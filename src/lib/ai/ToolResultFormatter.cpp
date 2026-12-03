@@ -1,7 +1,7 @@
 #include "lib/ai/ToolResultFormatter.h"
 
 #include "lib/ai/PromptBuilder.h"
-#include "common/directory/PeopleDiscoveryBlocks.h"
+#include "core/people/types/PeopleDiscoveryBlocks.h"
 
 namespace pbr {
 

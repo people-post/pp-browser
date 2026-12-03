@@ -1,8 +1,8 @@
 #include "lib/broadcast/BroadcastSignedJson.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/error/AppError.h"
 
 #include "common/PbrCompat.h"
 
@@ -64,7 +64,7 @@ TypedRead PublisherSigningKey(const ByteVector& raw_public_key) {
     refused.detail = "publisher key: not an ML-DSA-65 public key";
     return refused;
   }
-  return ReadTypedBlob(pp::BlobKind::kSignaturePublicKey, *typed, "publisher key");
+  return ReadTypedBlob(pp::crypto::BlobKind::kSignaturePublicKey, *typed, "publisher key");
 }
 
 } // namespace pbr

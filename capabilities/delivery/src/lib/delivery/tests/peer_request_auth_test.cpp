@@ -6,11 +6,11 @@
 
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/error/AppError.h"
-#include "lib/people/PeerSigningKeyStore.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/error/AppError.h"
+#include "core/people/PeerSigningKeyStore.h"
+#include "core/people/tests/TestAccount.h"
 
 #include <gtest/gtest.h>
 

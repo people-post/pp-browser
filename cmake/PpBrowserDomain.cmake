@@ -1,0 +1,15 @@
+include(PpBrowserCapability)
+include(PpBrowserWarnings)
+
+# A domain module: a capability composed from lib peers. It links only what it names.
+function(pp_browser_add_domain_library target)
+  cmake_parse_arguments(ARG "" "" "SOURCES;PUBLIC_LIBS;PRIVATE_LIBS" ${ARGN})
+  add_library(${target} STATIC ${ARG_SOURCES})
+  pp_browser_own_include_root(_pp_own_root)
+  target_include_directories(${target} PUBLIC ${_pp_own_root})
+  target_link_libraries(${target} PUBLIC pp_core_base ${ARG_PUBLIC_LIBS})
+  if(ARG_PRIVATE_LIBS)
+    target_link_libraries(${target} PRIVATE ${ARG_PRIVATE_LIBS})
+  endif()
+  pp_browser_apply_warnings(${target})
+endfunction()

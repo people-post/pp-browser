@@ -4,9 +4,9 @@
 
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "lib/delivery/SendRelayOptions.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <utility>
 #include "common/PbrCompat.h"

@@ -3682,6 +3682,68 @@ select selectbox option {
   display: block;
 }
 
+/* The Christmas look `h` (DEV/PLAN-mascot-look-packs.md P0, the mockup pp-marketing app-animation/2026-12-christmas
+   mockup-v14.html): look B's artwork with a Santa hat (h-hat-tail.svg under h-hat-body.svg in one
+   ai-dot-hat box, on the front bubble; gen_xmas_act.py cuts them from scripts/ui/xmas_hat.svg), chosen only by the date table
+   (MascotLook.h HolidayLooks). Its only motions are the mockup's still-scene ones: a double blink and a little wiggle
+   with a hop (its `wait` keyframes); the floating dot plays them as its Blink and Sway (AiDotModel, the same lengths),
+   the AI Home's mascot loops them while the Home is on screen (ShellHomeMascot, home-mascot--live below). */
+@keyframes ai-dot-blink-h {
+  0% { transform: scaleY(1); }
+  20% { transform: scaleY(0.08); }
+  40% { transform: scaleY(1); }
+  60% { transform: scaleY(0.08); }
+  80% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes ai-dot-wiggle-h {
+  0% { transform: translateY(0%) rotate(0deg); }
+  25% { transform: translateY(0%) rotate(-7deg); }
+  50% { transform: translateY(0%) rotate(6deg); }
+  75% { transform: translateY(-6%) rotate(-2deg); }
+  100% { transform: translateY(0%) rotate(0deg); }
+}
+
+.ai-dot--look-h.ai-dot--blink .ai-dot-eyes-front,
+.ai-dot--look-h.ai-dot--blink .ai-dot-eyes-back {
+  animation: 0.65s linear ai-dot-blink-h;
+}
+
+.ai-dot--look-h.ai-dot--sway .ai-dot-figure {
+  animation: 1.56s sine-in-out ai-dot-wiggle-h;
+}
+
+/* While the floating dot plays its Sway the hat moves too, only for those 1.56 s (nothing on the dot's hat runs
+   otherwise: it is on every page): the whole hat box rocks +-3 degrees about the brim's bottom middle, a little more
+   than the head, and its tail (inside the box) swings +-10 degrees about the same pivot the Home's tail uses, two
+   back-and-forths, ending at 0. */
+@keyframes ai-dot-hat-sway-h {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(3deg); }
+  75% { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes ai-dot-hat-tail-h {
+  0.00% { transform: rotate(0deg); }
+  12.50% { transform: rotate(10deg); }
+  37.50% { transform: rotate(-10deg); }
+  62.50% { transform: rotate(10deg); }
+  87.50% { transform: rotate(-10deg); }
+  100.00% { transform: rotate(0deg); }
+}
+
+.ai-dot--look-h.ai-dot--sway .ai-dot-hat {
+  transform-origin: 42.8% 41.4%;
+  animation: 1.56s sine-in-out ai-dot-hat-sway-h;
+}
+
+.ai-dot--look-h.ai-dot--sway .ai-dot-hat-tail {
+  transform-origin: 12.06% 30.74%;
+  animation: 1.56s sine-in-out ai-dot-hat-tail-h;
+}
+
 .shell-banner {
   display: flex;
   flex-direction: row;
@@ -15944,6 +16006,1158 @@ textarea:composing ~ .prompt-composer-label,
     padding-bottom: 24dp;
   }
 }
+
+/* The Christmas scene on the AI Home (look `h`, DEV/PLAN-mascot-look-packs.md P0; mockup-v14.html's still scene):
+   ShellHomeMascot puts it into #home-logo, around the mascot, only while the Home is the page on screen with nothing
+   over it and the app in front (home-logo--xmas); anywhere else the elements are gone, not hidden (data-if only hides),
+   so nothing animates and nothing asks for frames. Behind the mascot a soft pale-blue glow (a radial-gradient
+   decorator, colors.rcss.tmpl); in front of it a ring of nine falling flakes (the mockup clips them to a faded circle
+   with mask-image, which RmlUi has not: here each flake falls only along its own chord of that circle and fades in and
+   out); on the composer's top edge a snow cap with small drips (in the composer's mount, below), the mascot on its
+   heap. The mascot blinks twice every 4.8 s and wiggles with a hop every 9 s, the mockup's endless loops, and its hat
+   sways (home-mascot--live). The mascot stands where it stands every day (the logo rules above, wide.rcss). The logo
+   box lets the scene spill over it (the glow and the flakes above). Sizes in dp, the glow and the snow centred 38dp
+   over the mascot's middle; all of it is narrower than the composer column. */
+/* (Selector one class stronger than the phone's and the desktop's logo rules it overrides.) */
+.home-landing--minimal .home-logo.home-logo--mascot.home-logo--xmas {
+  position: relative;
+  overflow: visible;
+}
+
+.home-xmas-glow {
+  position: absolute;
+  left: 50%;
+  top: -80dp;
+  width: 200dp;
+  height: 200dp;
+  margin-left: -100dp;
+  pointer-events: none;
+}
+
+.home-xmas-snow {
+  position: absolute;
+  left: 50%;
+  top: -68dp;
+  width: 176dp;
+  height: 176dp;
+  margin-left: -88dp;
+  pointer-events: none;
+}
+
+.home-xmas-flake {
+  position: absolute;
+  opacity: 0;
+}
+
+/* The snow cap is the composer's own: ShellHomeMascot puts it into #home-composer-mount (home-composer-mount--xmas), so
+   it follows the composer when the keyboard moves it, and draws over it. Its box is the strip round the composer's top
+   edge, exactly the composer's width (the mount pads the composer 40dp each side on phones, not at all on the desktop,
+   wide.rcss), 20dp over the edge and 14dp under it (the mascot's squeeze line and the sleigh act's stage are measured
+   from it). The snow is one whole picture that spills out of that box: h-snowcap.png on phones, h-snowcap-wide.png
+   (drawn for the desktop's 560dp composer) on the wide layout, chosen by width (wide.rcss); ShellHomeMascot::PlaceCap
+   scales it uniformly so the composer drawn into it lies on the real one, its heap in the middle, under the mascot
+   (until then it has no size). The other layout's picture is display: none, so it is never decoded. Nothing in it
+   takes a tap. */
+.home-composer-mount.home-composer-mount--xmas {
+  position: relative;
+}
+
+.home-xmas-cap {
+  position: absolute;
+  left: 40dp;
+  right: 40dp;
+  top: -20dp;
+  height: 34dp;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.home-xmas-cap img {
+  position: absolute;
+  left: 0dp;
+  top: 0dp;
+  width: 0dp;
+  height: 0dp;
+}
+
+.home-xmas-cap-wide {
+  display: none;
+}
+
+@keyframes home-xmas-fall-long {
+  0% { transform: translate(0dp, 0dp) rotate(0deg); opacity: 0; }
+  20% { transform: translate(3.2dp, 32dp) rotate(48deg); opacity: 1; }
+  50% { transform: translate(8dp, 80dp) rotate(120deg); opacity: 1; }
+  75% { transform: translate(4dp, 120dp) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(0dp, 160dp) rotate(240deg); opacity: 0; }
+}
+
+@keyframes home-xmas-fall-mid {
+  0% { transform: translate(0dp, 0dp) rotate(0deg); opacity: 0; }
+  20% { transform: translate(-2.4dp, 27.2dp) rotate(48deg); opacity: 1; }
+  50% { transform: translate(-6dp, 68dp) rotate(120deg); opacity: 1; }
+  75% { transform: translate(-3dp, 102dp) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(0dp, 136dp) rotate(240deg); opacity: 0; }
+}
+
+@keyframes home-xmas-fall-short {
+  0% { transform: translate(0dp, 0dp) rotate(0deg); opacity: 0; }
+  20% { transform: translate(2dp, 20dp) rotate(48deg); opacity: 1; }
+  50% { transform: translate(5dp, 50dp) rotate(120deg); opacity: 1; }
+  75% { transform: translate(2.5dp, 75dp) rotate(180deg); opacity: 0.8; }
+  100% { transform: translate(0dp, 100dp) rotate(240deg); opacity: 0; }
+}
+
+.home-xmas-flake-1 {
+  left: 23.5dp;
+  top: 33.5dp;
+  width: 9dp;
+  height: 9dp;
+  animation: 3.6s -0.5s linear infinite home-xmas-fall-short;
+}
+
+.home-xmas-flake-2 {
+  left: 40dp;
+  top: 14dp;
+  width: 12dp;
+  height: 12dp;
+  animation: 4.4s -2.1s linear infinite home-xmas-fall-mid;
+}
+
+.home-xmas-flake-3 {
+  left: 61dp;
+  top: 3dp;
+  width: 10dp;
+  height: 10dp;
+  animation: 4.0s -3.3s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-4 {
+  left: 75.5dp;
+  top: 1.5dp;
+  width: 13dp;
+  height: 13dp;
+  animation: 4.8s -1.0s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-5 {
+  left: 93.5dp;
+  top: 3.5dp;
+  width: 9dp;
+  height: 9dp;
+  animation: 3.4s -2.6s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-6 {
+  left: 108.5dp;
+  top: 2.5dp;
+  width: 11dp;
+  height: 11dp;
+  animation: 4.6s -4.0s linear infinite home-xmas-fall-long;
+}
+
+.home-xmas-flake-7 {
+  left: 127dp;
+  top: 15dp;
+  width: 10dp;
+  height: 10dp;
+  animation: 3.8s -0.2s linear infinite home-xmas-fall-mid;
+}
+
+.home-xmas-flake-8 {
+  left: 142dp;
+  top: 32dp;
+  width: 12dp;
+  height: 12dp;
+  animation: 4.2s -1.7s linear infinite home-xmas-fall-short;
+}
+
+.home-xmas-flake-9 {
+  left: 118dp;
+  top: 16dp;
+  width: 8dp;
+  height: 8dp;
+  animation: 5.0s -3.7s linear infinite home-xmas-fall-mid;
+}
+
+@keyframes home-xmas-blink {
+  0% { transform: scaleY(1); }
+  88% { transform: scaleY(1); }
+  90% { transform: scaleY(0.08); }
+  92% { transform: scaleY(1); }
+  94% { transform: scaleY(0.08); }
+  96% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+
+/* The hop is in dp, not %: RmlUi fixes a transform's percentages when the animation starts, and the mascot mounted with
+   this class has no size yet then (the hop came out as 0). */
+@keyframes home-xmas-wait {
+  0% { transform: translateY(0dp) rotate(0deg); }
+  78% { transform: translateY(0dp) rotate(0deg); }
+  81% { transform: translateY(0dp) rotate(-7deg); }
+  84% { transform: translateY(0dp) rotate(6deg); }
+  87% { transform: translateY(-5.76dp) rotate(-2deg); }
+  90% { transform: translateY(0dp) rotate(0deg); }
+  100% { transform: translateY(0dp) rotate(0deg); }
+}
+
+.home-mascot--live.ai-dot--look-h .ai-dot-figure {
+  animation: 9s sine-in-out infinite home-xmas-wait;
+}
+
+.home-mascot--live.ai-dot--look-h .ai-dot-eyes-front,
+.home-mascot--live.ai-dot--look-h .ai-dot-eyes-back {
+  animation: 4.8s linear infinite home-xmas-blink;
+}
+
+/* The hat sways gently, back and forth every 3.4 s, about the bottom middle of its brim (456, 402 of the hat's
+   16 -24 1028 1028 viewBox; the ai-dot-hat box holds the tail and the body, the tail's own swing rides on it, see the
+   generated block below). Only the still scene's mascot (home-mascot--live); the selector is one class weaker than
+   the act's hat rule, so during the act its own hat motion runs instead. */
+@keyframes home-xmas-hat-sway {
+  0% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+  100% { transform: rotate(-2.5deg); }
+}
+
+.home-mascot--live .ai-dot-hat {
+  transform-origin: 42.8% 41.4%;
+  animation: 3.4s sine-in-out infinite home-xmas-hat-sway;
+}
+
+/* The Christmas sleigh act (phase 2 of P0; mockup-v14.html's tap act, 18.5 s until the still scene): a tap on the AI
+   Home's mascot puts two stages into the logo (ShellHomeMascot, home-logo--act): the back one (before the mascot)
+   holds the trailing stars and the team (two reindeer, the sleigh, the mascot riding in it between the sleigh's back
+   and its front panel); the front one (after the snow cap, over it) holds the gold flash, the sparkles and the gifts.
+   Each stage is the composer column (the cap's width) from 230dp over the mascot's top down to the cap's bottom,
+   clipped, so the sleigh comes in at the composer's left edge and leaves at its right edge on any width, and never
+   draws over the page round the column. Nothing in them takes a tap. The mascot itself floats up and vanishes, then
+   leaps back from the sleigh, hops and tosses the gifts (the generated rules below). When it ends, or the Home goes
+   off screen, the stages and the class are taken out and the still scene is all that is left. */
+.home-xmas-act {
+  position: absolute;
+  left: 40dp;
+  right: 40dp;
+  top: -220dp;
+  bottom: -26dp;
+  overflow: hidden;
+  /* RmlUi clips only when the layout overflows; transformed and off-left pieces do not count, so clip always. */
+  clip: always;
+  pointer-events: none;
+}
+
+.home-xmas-act--front {
+  z-index: 2;
+}
+
+/* (The short screens' mascot: 80dp, its top 8dp down the logo box.) */
+@media (max-height: 599dp) {
+  .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-act {
+    top: -222dp;
+    bottom: -32dp;
+  }
+  .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-glow {
+    top: -82dp;
+  }
+  .shell-layer-compact .home-landing--minimal .home-logo--xmas .home-xmas-snow {
+    top: -70dp;
+  }
+}
+
+/* With the keyboard up the phone's column may squeeze the logo box so the mascot would stand over the field: then the
+   mascot is hidden (and its glow and snow left out, ShellHomeMascot); the snow cap stays on the composer's edge. */
+.home-mascot.home-mascot--hidden {
+  opacity: 0;
+}
+
+/* BEGIN xmas act (generated by scripts/ui/gen_xmas_act.py; do not edit by hand) */
+
+@keyframes xmas-act-team-x {
+  0.00%, 7.03% { left: -50%; transform: translateX(-192.8dp); }
+  30.00% { left: 0%; transform: translateX(-58.75dp); }
+  36.43%, 69.54% { left: 0%; transform: translateX(-74.11dp); }
+  89.14%, 100.00% { left: 50%; transform: translateX(10dp); }
+}
+
+@keyframes xmas-act-team-y {
+  0.00%, 7.03% { transform: translateY(-21.5dp); }
+  16.22% { transform: translateY(-6.14dp); }
+  22.65% { transform: translateY(-13.82dp); }
+  30.00%, 36.43%, 69.54% { transform: translateY(-9.98dp); }
+  89.14%, 100.00% { transform: translateY(-67.58dp); }
+}
+
+@keyframes xmas-act-team {
+  0.00%, 7.03% { transform: rotate(-3deg) scale(1); }
+  16.22% { transform: rotate(-2deg) scale(1); }
+  22.65% { transform: rotate(-3deg) scale(1); }
+  30.00% { transform: rotate(3.5deg) scale(1); }
+  33.22% { transform: rotate(-1.5deg) scale(1); }
+  36.43%, 69.54% { transform: rotate(0deg) scale(1); }
+  74.27% { transform: rotate(-4deg) scale(1); }
+  89.14%, 100.00% { transform: rotate(-8deg) scale(0.7); }
+}
+
+@keyframes xmas-act-pp {
+  0.00% { transform: translate(0dp, 0dp) scale(1); opacity: 1; }
+  3.89% { opacity: 1; }
+  4.86% { transform: translate(17.28dp, -44.54dp) scale(0.64); opacity: 0; }
+  39.65% { opacity: 0; }
+  39.81% { transform: translate(-16.9dp, -7.68dp) scale(0.45); opacity: 1; }
+  44.54% { transform: translate(-8.83dp, -98.3dp) scale(0.76); }
+  49.27%, 100.00% { transform: translate(0dp, 0dp) scale(1); opacity: 1; }
+}
+
+@keyframes xmas-act-shine {
+  0.00% { filter: brightness(1); }
+  80.00% { filter: brightness(1.8); }
+  100.00% { filter: brightness(2.3); }
+}
+
+@keyframes xmas-act-body {
+  0.00%, 7.03%, 39.81% { transform: rotate(0deg) translateY(0dp) scale(1, 1); }
+  44.54% { transform: rotate(-180deg) translateY(0dp) scale(1, 1); }
+  49.27%, 56.36% { transform: rotate(-360deg) translateY(0dp) scale(1, 1); }
+  58.73% { transform: rotate(-366deg) translateY(-9.6dp) scale(0.96, 1.05); }
+  61.09% { transform: rotate(-360deg) translateY(0dp) scale(1.08, 0.93); }
+  63.46% { transform: rotate(-354deg) translateY(-9.6dp) scale(0.96, 1.05); }
+  65.82% { transform: rotate(-360deg) translateY(0dp) scale(1.08, 0.93); }
+  68.19% { transform: rotate(-366deg) translateY(-9.6dp) scale(0.96, 1.05); }
+  70.55% { transform: rotate(-360deg) translateY(0dp) scale(1.06, 0.95); }
+  72.92%, 88.46% { transform: rotate(-360deg) translateY(0dp) scale(1, 1); }
+  91.84% { transform: rotate(-370deg) translateY(-5.76dp) scale(1, 1); }
+  95.22% { transform: rotate(-350deg) translateY(0dp) scale(1, 1); }
+  98.59%, 100.00% { transform: rotate(-360deg) translateY(0dp) scale(1, 1); }
+}
+
+@keyframes xmas-act-hat {
+  0.00%, 38.46% { transform: rotate(0deg); }
+  44.54% { transform: rotate(-20deg); }
+  50.28% { transform: rotate(14deg); }
+  55.01% { transform: rotate(-6deg); }
+  58.73% { transform: rotate(8deg); }
+  63.46% { transform: rotate(-8deg); }
+  68.19% { transform: rotate(8deg); }
+  72.92% { transform: rotate(0deg); }
+  89.14% { transform: rotate(6deg); }
+  93.86% { transform: rotate(-5deg); }
+  98.59%, 100.00% { transform: rotate(0deg); }
+}
+
+@keyframes xmas-act-rider {
+  0.00%, 4.97% { opacity: 0; }
+  5.41%, 39.81% { opacity: 1; }
+  39.97%, 100.00% { opacity: 0; }
+}
+
+@keyframes xmas-act-spray {
+  0.00%, 29.54% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2); }
+  34.14% { opacity: 1; transform: translate(0dp, 0dp) scale(1.1); }
+  45.89%, 100.00% { opacity: 0; transform: translate(17dp, -23.8dp) scale(1.7); }
+}
+
+@keyframes xmas-act-trail {
+  0.00%, 10.24% { opacity: 0; transform: translateY(0dp) scale(0.3); }
+  16.68% { opacity: 1; transform: translateY(0dp) scale(1); }
+  32.76%, 100.00% { opacity: 0; transform: translateY(3.07dp) scale(0.2); }
+}
+
+@keyframes xmas-act-gift-1 {
+  0.00%, 57.24% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  57.38% { opacity: 1; }
+  59.74% { transform: translate(-44.16dp, -92.16dp) rotate(-170deg) scale(1, 1); }
+  62.11% { transform: translate(-88.32dp, 68.35dp) rotate(-359deg) scale(1.08, 0.9); }
+  63.46% { transform: translate(-88.32dp, 54.91dp) rotate(-375deg) scale(1, 1); }
+  64.81% { opacity: 1; transform: translate(-88.32dp, 68.35dp) rotate(-369deg) scale(1, 1); }
+  78.32% { opacity: 1; transform: translate(-88.32dp, 68.35dp) rotate(-369deg) scale(1, 1); }
+  81.03%, 100.00% { opacity: 0; transform: translate(-88.32dp, 56.83dp) rotate(-369deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-gift-2 {
+  0.00%, 58.26% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  58.39% { opacity: 1; }
+  60.76% { transform: translate(-61.44dp, -92.16dp) rotate(-170deg) scale(1, 1); }
+  63.12% { transform: translate(-122.88dp, 62.98dp) rotate(-357deg) scale(1.08, 0.9); }
+  64.47% { transform: translate(-122.88dp, 49.54dp) rotate(-373deg) scale(1, 1); }
+  65.82% { opacity: 1; transform: translate(-122.88dp, 62.98dp) rotate(-367deg) scale(1, 1); }
+  79.34% { opacity: 1; transform: translate(-122.88dp, 62.98dp) rotate(-367deg) scale(1, 1); }
+  82.04%, 100.00% { opacity: 0; transform: translate(-122.88dp, 51.46dp) rotate(-367deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-gift-3 {
+  0.00%, 58.93% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  59.07% { opacity: 1; }
+  61.43% { transform: translate(34.56dp, -92.16dp) rotate(170deg) scale(1, 1); }
+  63.80% { transform: translate(69.12dp, 68.35dp) rotate(357deg) scale(1.08, 0.9); }
+  65.15% { transform: translate(69.12dp, 54.91dp) rotate(373deg) scale(1, 1); }
+  66.50% { opacity: 1; transform: translate(69.12dp, 68.35dp) rotate(367deg) scale(1, 1); }
+  80.01% { opacity: 1; transform: translate(69.12dp, 68.35dp) rotate(367deg) scale(1, 1); }
+  82.72%, 100.00% { opacity: 0; transform: translate(69.12dp, 56.83dp) rotate(367deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-gift-4 {
+  0.00%, 61.97% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  62.11% { opacity: 1; }
+  64.47% { transform: translate(50.88dp, -92.16dp) rotate(170deg) scale(1, 1); }
+  66.84% { transform: translate(101.76dp, 59.9dp) rotate(355deg) scale(1.08, 0.9); }
+  68.19% { transform: translate(101.76dp, 46.46dp) rotate(371deg) scale(1, 1); }
+  69.54% { opacity: 1; transform: translate(101.76dp, 59.9dp) rotate(365deg) scale(1, 1); }
+  83.05% { opacity: 1; transform: translate(101.76dp, 59.9dp) rotate(365deg) scale(1, 1); }
+  85.76%, 100.00% { opacity: 0; transform: translate(101.76dp, 48.38dp) rotate(365deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-gift-5 {
+  0.00%, 63.66% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  63.80% { opacity: 1; }
+  66.16% { transform: translate(-41.09dp, -92.16dp) rotate(-170deg) scale(1, 1); }
+  68.53% { transform: translate(-82.18dp, 50.69dp) rotate(-337deg) scale(1.08, 0.9); }
+  69.88% { transform: translate(-82.18dp, 37.25dp) rotate(-353deg) scale(1, 1); }
+  71.23% { opacity: 1; transform: translate(-82.18dp, 50.69dp) rotate(-347deg) scale(1, 1); }
+  84.74% { opacity: 1; transform: translate(-82.18dp, 50.69dp) rotate(-347deg) scale(1, 1); }
+  87.45%, 100.00% { opacity: 0; transform: translate(-82.18dp, 39.17dp) rotate(-347deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-gift-6 {
+  0.00%, 67.38% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  67.51% { opacity: 1; }
+  69.88% { transform: translate(-25.92dp, -92.16dp) rotate(-170deg) scale(1, 1); }
+  72.24% { transform: translate(-51.84dp, 73.73dp) rotate(-312deg) scale(1.08, 0.9); }
+  73.59% { transform: translate(-51.84dp, 60.29dp) rotate(-328deg) scale(1, 1); }
+  74.95% { opacity: 1; transform: translate(-51.84dp, 73.73dp) rotate(-322deg) scale(1, 1); }
+  88.46% { opacity: 1; transform: translate(-51.84dp, 73.73dp) rotate(-322deg) scale(1, 1); }
+  91.16%, 100.00% { opacity: 0; transform: translate(-51.84dp, 62.21dp) rotate(-322deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-gift-7 {
+  0.00%, 68.39% { opacity: 0; transform: translate(0dp, 0dp) rotate(0deg) scale(0.5, 0.5); }
+  68.53% { opacity: 1; }
+  70.89% { transform: translate(20.16dp, -92.16dp) rotate(170deg) scale(1, 1); }
+  73.26% { transform: translate(40.32dp, 70.66dp) rotate(440deg) scale(1.08, 0.9); }
+  74.61% { transform: translate(40.32dp, 57.22dp) rotate(456deg) scale(1, 1); }
+  75.96% { opacity: 1; transform: translate(40.32dp, 70.66dp) rotate(450deg) scale(1, 1); }
+  89.47% { opacity: 1; transform: translate(40.32dp, 70.66dp) rotate(450deg) scale(1, 1); }
+  92.18%, 100.00% { opacity: 0; transform: translate(40.32dp, 59.14dp) rotate(450deg) scale(1.6, 1.6); }
+}
+
+@keyframes xmas-act-flash {
+  0.00%, 46.15% { opacity: 0; transform: scale(0.4); }
+  63.08% { opacity: 1; transform: scale(1.1); }
+  100.00% { opacity: 0; transform: scale(1.3); }
+}
+
+@keyframes xmas-act-spark-1 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(19.05dp, -2dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(35.71dp, -15.26dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-2 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(17.66dp, 17.05dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(33.12dp, 20.45dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-3 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(7.83dp, 17.51dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(14.69dp, 21.31dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-4 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(-10.75dp, 22.12dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(-20.16dp, 29.95dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-5 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(-14.28dp, 12.9dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(-26.78dp, 12.67dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-6 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(-24.27dp, -3.38dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(-45.5dp, -17.86dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-7 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(-16.59dp, -9.68dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(-31.1dp, -29.66dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-8 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(-4.3dp, -24.27dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(-8.06dp, -57.02dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-9 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(3.99dp, -18.74dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(7.49dp, -46.66dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-spark-10 {
+  0.00%, 28.75%, 45.00% { opacity: 0; transform: translate(0dp, 0dp) scale(0.2) rotate(0deg); }
+  57.50% { opacity: 1; transform: translate(21.66dp, -11.52dp) scale(1) rotate(20deg); }
+  100.00% { opacity: 0; transform: translate(40.61dp, -33.12dp) scale(0.5) rotate(60deg); }
+}
+
+@keyframes xmas-act-reindeer-1-hind {
+  0.00% { transform: rotate(28deg); }
+  4.17% { transform: rotate(27.17deg); }
+  8.33% { transform: rotate(24.48deg); }
+  12.50% { transform: rotate(20.13deg); }
+  16.67% { transform: rotate(14.41deg); }
+  20.83% { transform: rotate(7.71deg); }
+  25.00% { transform: rotate(0.48deg); }
+  29.17% { transform: rotate(-6.79deg); }
+  33.33% { transform: rotate(-13.59deg); }
+  37.50% { transform: rotate(-19.46deg); }
+  41.67% { transform: rotate(-24.01deg); }
+  45.83% { transform: rotate(-26.92deg); }
+  50.00% { transform: rotate(-28deg); }
+  54.17% { transform: rotate(-27.17deg); }
+  58.33% { transform: rotate(-24.48deg); }
+  62.50% { transform: rotate(-20.13deg); }
+  66.67% { transform: rotate(-14.41deg); }
+  70.83% { transform: rotate(-7.71deg); }
+  75.00% { transform: rotate(-0.48deg); }
+  79.17% { transform: rotate(6.79deg); }
+  83.33% { transform: rotate(13.59deg); }
+  87.50% { transform: rotate(19.46deg); }
+  91.67% { transform: rotate(24.01deg); }
+  95.83% { transform: rotate(26.92deg); }
+  100.00% { transform: rotate(28deg); }
+}
+
+@keyframes xmas-act-reindeer-1-front {
+  0.00% { transform: rotate(-32deg); }
+  4.17% { transform: rotate(-31.05deg); }
+  8.33% { transform: rotate(-27.98deg); }
+  12.50% { transform: rotate(-23.01deg); }
+  16.67% { transform: rotate(-16.47deg); }
+  20.83% { transform: rotate(-8.81deg); }
+  25.00% { transform: rotate(-0.54deg); }
+  29.17% { transform: rotate(7.76deg); }
+  33.33% { transform: rotate(15.53deg); }
+  37.50% { transform: rotate(22.24deg); }
+  41.67% { transform: rotate(27.44deg); }
+  45.83% { transform: rotate(30.76deg); }
+  50.00% { transform: rotate(32deg); }
+  54.17% { transform: rotate(31.05deg); }
+  58.33% { transform: rotate(27.98deg); }
+  62.50% { transform: rotate(23.01deg); }
+  66.67% { transform: rotate(16.47deg); }
+  70.83% { transform: rotate(8.81deg); }
+  75.00% { transform: rotate(0.54deg); }
+  79.17% { transform: rotate(-7.76deg); }
+  83.33% { transform: rotate(-15.53deg); }
+  87.50% { transform: rotate(-22.24deg); }
+  91.67% { transform: rotate(-27.44deg); }
+  95.83% { transform: rotate(-30.76deg); }
+  100.00% { transform: rotate(-32deg); }
+}
+
+@keyframes xmas-act-reindeer-1-head {
+  0.00% { transform: rotate(3.77deg); }
+  4.17% { transform: rotate(6.86deg); }
+  8.33% { transform: rotate(9.48deg); }
+  12.50% { transform: rotate(11.46deg); }
+  16.67% { transform: rotate(12.66deg); }
+  20.83% { transform: rotate(12.99deg); }
+  25.00% { transform: rotate(12.44deg); }
+  29.17% { transform: rotate(11.04deg); }
+  33.33% { transform: rotate(8.89deg); }
+  37.50% { transform: rotate(6.14deg); }
+  41.67% { transform: rotate(2.96deg); }
+  45.83% { transform: rotate(-0.42deg); }
+  50.00% { transform: rotate(-3.77deg); }
+  54.17% { transform: rotate(-6.86deg); }
+  58.33% { transform: rotate(-9.48deg); }
+  62.50% { transform: rotate(-11.46deg); }
+  66.67% { transform: rotate(-12.66deg); }
+  70.83% { transform: rotate(-12.99deg); }
+  75.00% { transform: rotate(-12.44deg); }
+  79.17% { transform: rotate(-11.04deg); }
+  83.33% { transform: rotate(-8.89deg); }
+  87.50% { transform: rotate(-6.14deg); }
+  91.67% { transform: rotate(-2.96deg); }
+  95.83% { transform: rotate(0.42deg); }
+  100.00% { transform: rotate(3.77deg); }
+}
+
+@keyframes xmas-act-reindeer-1-bob {
+  0.00% { transform: translateY(-0.54dp); }
+  4.17% { transform: translateY(-0.53dp); }
+  8.33% { transform: translateY(-0.5dp); }
+  12.50% { transform: translateY(-0.46dp); }
+  16.67% { transform: translateY(-0.41dp); }
+  20.83% { transform: translateY(-0.34dp); }
+  25.00% { transform: translateY(-0.27dp); }
+  29.17% { transform: translateY(-0.2dp); }
+  33.33% { transform: translateY(-0.14dp); }
+  37.50% { transform: translateY(-0.08dp); }
+  41.67% { transform: translateY(-0.04dp); }
+  45.83% { transform: translateY(-0.01dp); }
+  50.00% { transform: translateY(0dp); }
+  54.17% { transform: translateY(-0.01dp); }
+  58.33% { transform: translateY(-0.03dp); }
+  62.50% { transform: translateY(-0.08dp); }
+  66.67% { transform: translateY(-0.13dp); }
+  70.83% { transform: translateY(-0.2dp); }
+  75.00% { transform: translateY(-0.26dp); }
+  79.17% { transform: translateY(-0.33dp); }
+  83.33% { transform: translateY(-0.4dp); }
+  87.50% { transform: translateY(-0.46dp); }
+  91.67% { transform: translateY(-0.5dp); }
+  95.83% { transform: translateY(-0.53dp); }
+  100.00% { transform: translateY(-0.54dp); }
+}
+
+@keyframes xmas-act-reindeer-2-hind {
+  0.00% { transform: rotate(-30deg); }
+  4.17% { transform: rotate(-28.98deg); }
+  8.33% { transform: rotate(-25.98deg); }
+  12.50% { transform: rotate(-21.21deg); }
+  16.67% { transform: rotate(-15deg); }
+  20.83% { transform: rotate(-7.76deg); }
+  25.00% { transform: rotate(0deg); }
+  29.17% { transform: rotate(7.76deg); }
+  33.33% { transform: rotate(15deg); }
+  37.50% { transform: rotate(21.21deg); }
+  41.67% { transform: rotate(25.98deg); }
+  45.83% { transform: rotate(28.98deg); }
+  50.00% { transform: rotate(30deg); }
+  54.17% { transform: rotate(28.98deg); }
+  58.33% { transform: rotate(25.98deg); }
+  62.50% { transform: rotate(21.21deg); }
+  66.67% { transform: rotate(15deg); }
+  70.83% { transform: rotate(7.76deg); }
+  75.00% { transform: rotate(0deg); }
+  79.17% { transform: rotate(-7.76deg); }
+  83.33% { transform: rotate(-15deg); }
+  87.50% { transform: rotate(-21.21deg); }
+  91.67% { transform: rotate(-25.98deg); }
+  95.83% { transform: rotate(-28.98deg); }
+  100.00% { transform: rotate(-30deg); }
+}
+
+@keyframes xmas-act-reindeer-2-front {
+  0.00% { transform: rotate(36deg); }
+  4.17% { transform: rotate(34.77deg); }
+  8.33% { transform: rotate(31.18deg); }
+  12.50% { transform: rotate(25.46deg); }
+  16.67% { transform: rotate(18deg); }
+  20.83% { transform: rotate(9.32deg); }
+  25.00% { transform: rotate(0deg); }
+  29.17% { transform: rotate(-9.32deg); }
+  33.33% { transform: rotate(-18deg); }
+  37.50% { transform: rotate(-25.46deg); }
+  41.67% { transform: rotate(-31.18deg); }
+  45.83% { transform: rotate(-34.77deg); }
+  50.00% { transform: rotate(-36deg); }
+  54.17% { transform: rotate(-34.77deg); }
+  58.33% { transform: rotate(-31.18deg); }
+  62.50% { transform: rotate(-25.46deg); }
+  66.67% { transform: rotate(-18deg); }
+  70.83% { transform: rotate(-9.32deg); }
+  75.00% { transform: rotate(0deg); }
+  79.17% { transform: rotate(9.32deg); }
+  83.33% { transform: rotate(18deg); }
+  87.50% { transform: rotate(25.46deg); }
+  91.67% { transform: rotate(31.18deg); }
+  95.83% { transform: rotate(34.77deg); }
+  100.00% { transform: rotate(36deg); }
+}
+
+@keyframes xmas-act-reindeer-2-head {
+  0.00% { transform: rotate(-14deg); }
+  4.17% { transform: rotate(-13.52deg); }
+  8.33% { transform: rotate(-12.12deg); }
+  12.50% { transform: rotate(-9.9deg); }
+  16.67% { transform: rotate(-7deg); }
+  20.83% { transform: rotate(-3.62deg); }
+  25.00% { transform: rotate(0deg); }
+  29.17% { transform: rotate(3.62deg); }
+  33.33% { transform: rotate(7deg); }
+  37.50% { transform: rotate(9.9deg); }
+  41.67% { transform: rotate(12.12deg); }
+  45.83% { transform: rotate(13.52deg); }
+  50.00% { transform: rotate(14deg); }
+  54.17% { transform: rotate(13.52deg); }
+  58.33% { transform: rotate(12.12deg); }
+  62.50% { transform: rotate(9.9deg); }
+  66.67% { transform: rotate(7deg); }
+  70.83% { transform: rotate(3.62deg); }
+  75.00% { transform: rotate(0deg); }
+  79.17% { transform: rotate(-3.62deg); }
+  83.33% { transform: rotate(-7deg); }
+  87.50% { transform: rotate(-9.9deg); }
+  91.67% { transform: rotate(-12.12deg); }
+  95.83% { transform: rotate(-13.52deg); }
+  100.00% { transform: rotate(-14deg); }
+}
+
+@keyframes xmas-act-reindeer-2-bob {
+  0.00% { transform: translateY(0dp); }
+  4.17% { transform: translateY(-0.01dp); }
+  8.33% { transform: translateY(-0.04dp); }
+  12.50% { transform: translateY(-0.09dp); }
+  16.67% { transform: translateY(-0.15dp); }
+  20.83% { transform: translateY(-0.22dp); }
+  25.00% { transform: translateY(-0.29dp); }
+  29.17% { transform: translateY(-0.37dp); }
+  33.33% { transform: translateY(-0.44dp); }
+  37.50% { transform: translateY(-0.5dp); }
+  41.67% { transform: translateY(-0.54dp); }
+  45.83% { transform: translateY(-0.57dp); }
+  50.00% { transform: translateY(-0.58dp); }
+  54.17% { transform: translateY(-0.57dp); }
+  58.33% { transform: translateY(-0.54dp); }
+  62.50% { transform: translateY(-0.5dp); }
+  66.67% { transform: translateY(-0.44dp); }
+  70.83% { transform: translateY(-0.37dp); }
+  75.00% { transform: translateY(-0.29dp); }
+  79.17% { transform: translateY(-0.22dp); }
+  83.33% { transform: translateY(-0.15dp); }
+  87.50% { transform: translateY(-0.09dp); }
+  91.67% { transform: translateY(-0.04dp); }
+  95.83% { transform: translateY(-0.01dp); }
+  100.00% { transform: translateY(0dp); }
+}
+
+@keyframes xmas-act-puff {
+  0% { transform: translate(0dp, 0dp) scale(0.3); opacity: 0.81; }
+  100% { transform: translate(-44dp, -16dp) scale(1.5); opacity: 0; }
+}
+
+.home-logo--act .home-mascot.ai-dot--look-h {
+  transform-origin: 0 0;
+  animation: 18.5s sine-in-out xmas-act-pp;
+}
+
+.home-logo--act .home-mascot--live.ai-dot--look-h .ai-dot-figure {
+  transform-origin: 50% 55%;
+  animation: 18.5s sine-in-out xmas-act-body, 0.9s sine-in-out xmas-act-shine;
+}
+
+.home-logo--act .ai-dot--look-h .ai-dot-hat {
+  transform-origin: 22% 41%;
+  animation: 18.5s sine-in-out xmas-act-hat;
+}
+
+.home-xmas-act svg, .home-xmas-act div {
+  position: absolute;
+}
+
+.xmas-centre {
+  left: 50%;
+  top: 0dp;
+  width: 0dp;
+  height: 0dp;
+}
+
+.xmas-team-x, .xmas-team-y {
+  left: 0dp;
+  top: 0dp;
+  width: 100%;
+  height: 100%;
+}
+
+.xmas-team-x {
+  left: -50%;
+  transform: translateX(-360dp);
+  animation: 18.5s cubic-out xmas-act-team-x;
+}
+
+.xmas-team-y {
+  animation: 18.5s cubic-out xmas-act-team-y;
+}
+
+.xmas-team {
+  left: 50%;
+  top: 230dp;
+  width: 172.8dp;
+  height: 68.21dp;
+  transform-origin: 30% 90%;
+  animation: 18.5s cubic-out xmas-act-team;
+}
+
+.xmas-team-back, .xmas-team-front {
+  left: 0dp;
+  top: 0dp;
+  width: 760dp;
+  height: 300dp;
+  transform: scale(0.22737);
+  transform-origin: 0 0;
+}
+
+.xmas-harness {
+  left: 246dp;
+  top: 184dp;
+  width: 314dp;
+  height: 44dp;
+}
+
+.xmas-sleigh-back {
+  left: 10dp;
+  top: 98dp;
+  width: 274dp;
+  height: 190dp;
+}
+
+.xmas-sleigh-front {
+  left: 22dp;
+  top: 122dp;
+  width: 270dp;
+  height: 130dp;
+}
+
+.xmas-spray {
+  left: 250dp;
+  top: 237dp;
+  width: 70dp;
+  height: 53dp;
+  transform-origin: 0dp 53dp;
+  opacity: 0;
+  animation: 18.5s quadratic-out xmas-act-spray;
+}
+
+.home-xmas-act .ai-dot.xmas-rider {
+  display: block;
+  left: 9.22dp;
+  top: 2.3dp;
+  width: 43.2dp;
+  height: 43.2dp;
+  opacity: 0;
+  pointer-events: none;
+  animation: 18.5s linear xmas-act-rider;
+}
+
+.xmas-rider .ai-dot-figure {
+  transform-origin: 50% 55%;
+  animation: 18.5s sine-in-out xmas-act-body;
+}
+
+.xmas-rider .ai-dot-eyes-front, .xmas-rider .ai-dot-eyes-back {
+  animation: 4.8s linear infinite home-xmas-blink;
+}
+
+.xmas-trail {
+  width: 11.52dp;
+  height: 11.52dp;
+  opacity: 0;
+  animation: 18.5s quadratic-out xmas-act-trail;
+}
+
+.xmas-trail-1 {
+  left: -143.23dp;
+  top: 193.14dp;
+}
+
+.xmas-trail-2 {
+  left: -104.83dp;
+  top: 223.86dp;
+  animation: 18.5s 0.12s quadratic-out xmas-act-trail;
+}
+
+.xmas-reindeer-bob, .xmas-reindeer-part {
+  left: 0dp;
+  top: 0dp;
+  width: 100%;
+  height: 100%;
+}
+
+.xmas-puff {
+  opacity: 0;
+}
+
+.xmas-reindeer-1 {
+  left: 331.39dp;
+  top: 42.68dp;
+  width: 46.68dp;
+  height: 49.22dp;
+  transform: scale(4.39815);
+  transform-origin: 0 0;
+}
+
+.xmas-reindeer-1 .xmas-reindeer-bob {
+  animation: 1.85s linear infinite xmas-act-reindeer-1-bob;
+}
+
+.xmas-reindeer-1 .xmas-reindeer-head {
+  transform-origin: 73.72% 53.50%;
+  animation: 3.1s linear infinite xmas-act-reindeer-1-head;
+}
+
+.xmas-reindeer-1 .xmas-reindeer-hind {
+  transform-origin: 27.56% 60.79%;
+  animation: 1.85s linear infinite xmas-act-reindeer-1-hind;
+}
+
+.xmas-reindeer-1 .xmas-reindeer-front {
+  transform-origin: 84.87% 66.14%;
+  animation: 1.85s linear infinite xmas-act-reindeer-1-front;
+}
+
+.xmas-reindeer-2 {
+  left: 510.46dp;
+  top: 30.89dp;
+  width: 50.41dp;
+  height: 53.16dp;
+  transform: scale(4.39815);
+  transform-origin: 0 0;
+}
+
+.xmas-reindeer-2 .xmas-reindeer-bob {
+  animation: 1.5s linear infinite xmas-act-reindeer-2-bob;
+}
+
+.xmas-reindeer-2 .xmas-reindeer-head {
+  transform-origin: 73.72% 53.50%;
+  animation: 2.6s linear infinite xmas-act-reindeer-2-head;
+}
+
+.xmas-reindeer-2 .xmas-reindeer-hind {
+  transform-origin: 27.56% 60.79%;
+  animation: 1.5s linear infinite xmas-act-reindeer-2-hind;
+}
+
+.xmas-reindeer-2 .xmas-reindeer-front {
+  transform-origin: 84.87% 66.14%;
+  animation: 1.5s linear infinite xmas-act-reindeer-2-front;
+}
+
+.xmas-puff-1 {
+  left: 575dp;
+  top: 260dp;
+  width: 14dp;
+  height: 14dp;
+  transform-origin: 50% 50%;
+}
+
+.home-xmas-act--run .xmas-puff-1 {
+  animation: 0.55s 0s quadratic-out infinite xmas-act-puff;
+}
+
+.xmas-puff-2 {
+  left: 567dp;
+  top: 265dp;
+  width: 10dp;
+  height: 10dp;
+  transform-origin: 50% 50%;
+}
+
+.home-xmas-act--run .xmas-puff-2 {
+  animation: 0.55s -0.27s quadratic-out infinite xmas-act-puff;
+}
+
+.xmas-puff-3 {
+  left: 392dp;
+  top: 255dp;
+  width: 12dp;
+  height: 12dp;
+  transform-origin: 50% 50%;
+}
+
+.home-xmas-act--run .xmas-puff-3 {
+  animation: 0.55s -0.14s quadratic-out infinite xmas-act-puff;
+}
+
+.xmas-puff-4 {
+  left: 384dp;
+  top: 260dp;
+  width: 8dp;
+  height: 8dp;
+  transform-origin: 50% 50%;
+}
+
+.home-xmas-act--run .xmas-puff-4 {
+  animation: 0.55s -0.4s quadratic-out infinite xmas-act-puff;
+}
+
+.xmas-puff-5 {
+  left: 13dp;
+  top: 273dp;
+  width: 14dp;
+  height: 14dp;
+  transform-origin: 50% 50%;
+}
+
+.home-xmas-act--run .xmas-puff-5 {
+  animation: 0.55s -0.2s quadratic-out infinite xmas-act-puff;
+}
+
+.xmas-flash {
+  left: -57.6dp;
+  top: 162.42dp;
+  width: 115.2dp;
+  height: 115.2dp;
+  opacity: 0;
+  animation: 1.3s quadratic-out xmas-act-flash;
+}
+
+.xmas-spark-1 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 16.9dp;
+  height: 16.9dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-1;
+}
+
+.xmas-spark-2 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 12.29dp;
+  height: 12.29dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-2;
+}
+
+.xmas-spark-3 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 16.9dp;
+  height: 16.9dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-3;
+}
+
+.xmas-spark-4 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 12.29dp;
+  height: 12.29dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-4;
+}
+
+.xmas-spark-5 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 16.9dp;
+  height: 16.9dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-5;
+}
+
+.xmas-spark-6 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 12.29dp;
+  height: 12.29dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-6;
+}
+
+.xmas-spark-7 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 16.9dp;
+  height: 16.9dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-7;
+}
+
+.xmas-spark-8 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 12.29dp;
+  height: 12.29dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-8;
+}
+
+.xmas-spark-9 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 16.9dp;
+  height: 16.9dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-9;
+}
+
+.xmas-spark-10 {
+  left: -7.68dp;
+  top: 212.34dp;
+  width: 12.29dp;
+  height: 12.29dp;
+  opacity: 0;
+  animation: 1.6s cubic-out xmas-act-spark-10;
+}
+
+.xmas-gift {
+  left: -16.51dp;
+  top: 223.86dp;
+  opacity: 0;
+  transform-origin: 50% 60%;
+}
+
+.xmas-gift-1 {
+  width: 28.8dp;
+  height: 28.8dp;
+  animation: 18.5s sine-in-out xmas-act-gift-1;
+}
+
+.xmas-gift-2 {
+  width: 27.65dp;
+  height: 27.65dp;
+  animation: 18.5s sine-in-out xmas-act-gift-2;
+}
+
+.xmas-gift-3 {
+  width: 28.8dp;
+  height: 28.8dp;
+  animation: 18.5s sine-in-out xmas-act-gift-3;
+}
+
+.xmas-gift-4 {
+  width: 27.65dp;
+  height: 27.65dp;
+  animation: 18.5s sine-in-out xmas-act-gift-4;
+}
+
+.xmas-gift-5 {
+  width: 26.88dp;
+  height: 26.88dp;
+  animation: 18.5s sine-in-out xmas-act-gift-5;
+}
+
+.xmas-gift-6 {
+  width: 19.97dp;
+  height: 19.97dp;
+  animation: 18.5s sine-in-out xmas-act-gift-6;
+}
+
+.xmas-gift-7 {
+  width: 25.34dp;
+  height: 25.34dp;
+  animation: 18.5s sine-in-out xmas-act-gift-7;
+}
+
+@keyframes home-xmas-hat-tail {
+  0.00% { transform: rotate(10deg); }
+  50.00% { transform: rotate(-10deg); }
+  100.00% { transform: rotate(10deg); }
+}
+
+/* The hat's tail swings on its own in the still scene (riding on the whole hat's sway); not during the act (the act's
+   own hat motion only) and never on the floating dot (no home-mascot--live). */
+.home-mascot--live .ai-dot-hat-tail {
+  transform-origin: 12.06% 30.74%;
+  animation: 1.7s sine-in-out infinite home-xmas-hat-tail;
+}
+
+.home-logo--act .ai-dot--look-h .ai-dot-hat-tail {
+  animation: none;
+}
+
+/* END xmas act */
 
 /* The field on the Home root is two lines tall; its placeholder label is the "what can I do for you" line (the draft
    label for a conversation stays with the conversation's own composer). */

@@ -11,9 +11,9 @@
 #include "lib/conversation/GroupTypes.h"
 #include "lib/delivery/PairwiseFanoutLogic.h"
 #include "lib/delivery/SendRelayOptions.h"
-#include "lib/people/ContactJson.h"
+#include "core/people/ContactJson.h"
 
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 #include "common/runtime/AppRuntime.h"
 
 #include "common/Utilities.h"

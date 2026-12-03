@@ -4,10 +4,8 @@ pp_browser_add_lib_library(pp_lib_account
   SOURCES
     ContactLocator.cpp
   PUBLIC_LIBS
-    pp_lib_people
-    pp_foundation_error
-    pp_foundation_crypto)
+    pp_core_people
+    pp_core_error
+    pp_core_crypto)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

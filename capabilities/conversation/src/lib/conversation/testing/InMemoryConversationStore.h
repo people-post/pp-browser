@@ -14,7 +14,7 @@
 // eligible).
 
 #include "common/thread/IThreadStore.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/delivery/IPeerSessionStore.h"
 
 #include <functional>

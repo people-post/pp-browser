@@ -4,8 +4,8 @@
 #include "foundation/platform/AppEventHooks.h"
 #include "foundation/platform/ui/DropCollector.h"
 #include "foundation/platform/IncomingLink.h"
-#include "foundation/runtime/AppLifecycle.h"
-#include "foundation/platform/Platform.h"
+#include "core/runtime/AppLifecycle.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/ui/PlatformNavigation.h"
 
 #include "foundation/platform/ui/RmlUi_Backend.h"

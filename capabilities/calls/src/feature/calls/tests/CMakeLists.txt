@@ -4,4 +4,4 @@
 # (PP_UPDATE_LIVE_TRACES=1 rewrites them).
 pp_browser_add_feature_folder_tests(pp_feature_calls pp_browser_feature_calls_test
   PRIVATE_DEFINITIONS PP_LIVE_TRACES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/live_traces"
-  LINK_LIBS pp_foundation_diagnostics pp_foundation_identity pp_mesh_testing pp_lib_delivery_testing pp_lib_conversation_testing pp_lib_calls_testing pp_live_testing)
+  LINK_LIBS pp_core_diagnostics pp_crypto pp_core_base pp_mesh_testing pp_lib_delivery_testing pp_lib_conversation_testing pp_lib_calls_testing pp_live_testing)

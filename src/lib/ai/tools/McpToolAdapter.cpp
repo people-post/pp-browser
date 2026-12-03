@@ -2,7 +2,7 @@
 
 #include "lib/ai/LlmClient.h"
 #include "lib/ai/mcp/SchemaAdapter.h"
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
 
 #include <unordered_set>

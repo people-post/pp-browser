@@ -2,8 +2,8 @@
 
 #include "lib/live/MediaKeyWrap.h"
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/SignedReceive.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/SignedReceive.h"
 
 #include "common/Error.h"
 #include "common/ExtArea.h"

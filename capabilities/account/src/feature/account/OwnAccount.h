@@ -1,18 +1,18 @@
 #pragma once
 
-#include "domain/peers/OwnCards.h"
-#include "domain/registration/RegistrationClient.h"
+#include "core/people/OwnCards.h"
+#include "core/net/RegistrationClient.h"
 #include "feature/account/AccountLockerWorkflow.h"
-#include "lib/net/ProfileIconClient.h"
-#include "lib/people/AccountCard.h"
-#include "lib/people/AccountLocker.h"
-#include "lib/people/AccountStateCodec.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/LinkOffer.h"
-#include "lib/people/ProfileIdentityView.h"
+#include "core/net/ProfileIconClient.h"
+#include "core/people/AccountCard.h"
+#include "core/people/AccountLocker.h"
+#include "core/people/AccountStateCodec.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/LinkOffer.h"
+#include "core/people/ProfileIdentityView.h"
 #include "common/Module.h"
-#include "common/Secret.h"
+#include "core/base/Secret.h"
 
 #include <atomic>
 #include <cstdint>
@@ -26,10 +26,7 @@
 
 namespace pbr {
 
-class AccountKeyResolver;
 class OwnProfileIconSync;
-class PeerCards;
-class ProfileSecretsEngine;
 class ProviderRegistrations;
 class RelayAccess;
 

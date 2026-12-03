@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/SecureBlobStore.h"
+#include "core/types/SecureBlobStore.h"
 
 #include <cstdint>
 #include <optional>

@@ -14,10 +14,10 @@
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/delivery/InboundCopy.h"
 #include "common/chat/MessagingJson.h"
-#include "common/directory/ShortPersonId.h"
+#include "core/people/types/ShortPersonId.h"
 #include "common/chat/MessagingLimits.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
 #include "lib/delivery/IControlLaneSeenStore.h"

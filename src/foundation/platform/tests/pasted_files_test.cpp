@@ -1,6 +1,6 @@
 // DEV/PLAN-desktop-drop-paste.md, D1: the one folder pasted pictures are written to, and the rule that only files inside
 // it are ever deleted. Everything runs on the real file system inside the test's own temp folder.
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "foundation/platform/PastedFiles.h"
 
 #include <gtest/gtest.h>

@@ -9,7 +9,7 @@ pp_browser_capability(media)
 # engine needs none of the GUI-only engine.
 add_library(pp_media_common INTERFACE)
 target_include_directories(pp_media_common INTERFACE ${PP_BROWSER_CAPABILITY_SRC})
-target_link_libraries(pp_media_common INTERFACE pp_pbr_common)
+target_link_libraries(pp_media_common INTERFACE pp_core_base)
 
 # SDL3 devices and the platform codecs: GUI configures only.
 if(NOT PP_BROWSER_HEADLESS)

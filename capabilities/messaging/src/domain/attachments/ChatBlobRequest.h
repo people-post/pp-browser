@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/thread/ThreadTypes.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 
 #include "common/Error.h"
 

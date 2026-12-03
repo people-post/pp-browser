@@ -1,10 +1,10 @@
 #include "feature/product/ProductStack.h"
 
 #include "feature/conversations/ConversationsFacade.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "foundation/platform/ImageThumbnail.h"
 #include "foundation/platform/PlatformOpenFile.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/VideoPosterExtractor.h"
 #include "foundation/platform/os/OsDownloadMark.h"
 #include "lib/media/AudioSession.h"

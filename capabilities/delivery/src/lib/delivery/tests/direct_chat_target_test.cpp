@@ -1,6 +1,6 @@
 #include "lib/delivery/DirectChatTargetFromContact.h"
 #include "common/chat/MessagingJson.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>

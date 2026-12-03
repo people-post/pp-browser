@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/directory/IContactTrustAccess.h"
+#include "core/people/types/IContactTrustAccess.h"
 #include "lib/pricing/PaymentPromiseStore.h"
 #include "common/Error.h"
 

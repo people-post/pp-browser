@@ -1,7 +1,7 @@
 #pragma once
 
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/OwnCards.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/OwnCards.h"
 #include "lib/delivery/ControlLaneEnvelope.h"
 #include "lib/delivery/ControlSend.h"
 #include "common/Lifetime.h"
@@ -25,7 +25,6 @@ namespace pbr {
 
 class DeliveryOutbox;
 class E2ePublicSessionKeys;
-class IdentityStore;
 
 /** What a notice to this account's other devices is: what it carries and how long the relay keeps it. */
 enum class SiblingNotice {

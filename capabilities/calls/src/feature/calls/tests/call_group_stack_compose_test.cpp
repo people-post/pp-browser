@@ -12,9 +12,9 @@
 #include "mesh/l4/media_relay/client/IMediaRelayClient.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallSummaryLogic.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "lib/calls/SoftMigrateLogic.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/MeshAlias.h"
 
 #include <algorithm>

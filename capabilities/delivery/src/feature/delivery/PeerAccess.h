@@ -21,8 +21,6 @@
 
 namespace pbr {
 
-struct Contact;
-
 /**
  * Reaching peers directly, on the records plane below the products (capability-repos CR029 move 2b, its third cut out
  * of messaging's MeshDeliveryOrchestrator): the mesh's peer links for one Amp instance ([A020] single entry), behind

@@ -1,6 +1,6 @@
 #include "lib/conversation/E2eIngestClassifier.h"
 
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 
 #include <algorithm>
 

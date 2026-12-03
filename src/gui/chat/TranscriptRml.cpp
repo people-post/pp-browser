@@ -23,7 +23,7 @@
 #include "lib/delivery/PskRotateCodec.h"
 #include "lib/messaging/QuoteReply.h"
 #include "lib/delivery/TextSpans.h"
-#include "lib/people/AvatarGlyph.h"
+#include "core/people/AvatarGlyph.h"
 #include "lib/ui/ChatFormHelper.h"
 #include "common/chat/MessagingJson.h"
 #include "common/ui/WorkingSetCodec.h"

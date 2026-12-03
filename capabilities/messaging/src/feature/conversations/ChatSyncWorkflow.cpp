@@ -7,17 +7,17 @@
 #include "lib/conversation/ThreadTimelineIngest.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "common/chat/MessagingJson.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "lib/delivery/RelayWirePayload.h"
 #include "common/chat/MessagingLimits.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <algorithm>
 #include <chrono>
 #include <future>
 #include <thread>
 #include "common/runtime/AppRuntime.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 

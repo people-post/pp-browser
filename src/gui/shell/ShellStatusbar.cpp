@@ -1,7 +1,7 @@
 #include "gui/shell/ShellStatusbar.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/ui/RmlUi_Backend.h"
 #include "gui/shell/DataModelHost.h"
 #include "lib/ui/ContextMenuHost.h"

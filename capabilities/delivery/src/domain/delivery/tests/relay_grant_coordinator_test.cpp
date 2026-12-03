@@ -3,22 +3,22 @@
 #include "domain/delivery/ControlLane.h"
 #include "domain/delivery/DeliveryOutbox.h"
 #include "domain/delivery/E2ePublicSessionKeys.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/OwnCards.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/OwnCards.h"
 #include "lib/delivery/RelayClients.h"
-#include "lib/people/RelayGrantSigner.h"
-#include "lib/people/CardKeys.h"
+#include "core/people/RelayGrantSigner.h"
+#include "core/people/CardKeys.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/testing/InMemoryPeerCards.h"
+#include "core/people/tests/TestAccount.h"
 #include "common/Utilities.h"
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/HybridKem.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/HybridKem.h"
 
 #include <gtest/gtest.h>
 
@@ -57,7 +57,8 @@ public:
   AnyPeerKem() : public_key_(HybridKem::GenerateKeyPair().value().public_key) {}
   Roe<PeerKemKeyRecord> Resolve(const std::string&, const std::string&) override {
     PeerKemKeyRecord record;
-    record.kem_public_key_b64 = WriteTypedBlobB64(pp::BlobKind::kKemPublicKey, public_key_).value(); // held typed
+    record.kem_public_key_b64 =
+        WriteTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, public_key_).value(); // held typed
     return record;
   }
 
@@ -101,7 +102,8 @@ protected:
     ASSERT_TRUE(identity_->SetDek(TestDek()));
     ASSERT_TRUE(identity_->LoadOrCreate());
     me_ = identity_->Get()->account_id;
-    me_key_ = TypedKeyB64(pp::BlobKind::kSignaturePublicKey, identity_->Get()->account_signing_public_key_b64).value();
+    me_key_ = TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, identity_->Get()->account_signing_public_key_b64)
+                  .value();
     cards_ = std::make_unique<InMemoryPeerCards>();
     account_keys_ = std::make_unique<AccountKeyResolver>(signing_, kem_store_, *cards_, directory_);
     own_ = std::make_unique<OwnCards>(*identity_, *account_keys_);

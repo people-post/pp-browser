@@ -4,7 +4,7 @@
 
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/delivery/InboundCopy.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/tests/TestAccount.h"
 
 #include <gtest/gtest.h>
 
@@ -31,8 +31,8 @@ RelayEnvelope SignedBy(const test::TestDevice& device) {
   envelope.route.kind = kRelayRouteControl;
   envelope.route.channel = ThreadChannel::E2ePublic;
   envelope.timestamp = 1'762'646'400'000;
-  envelope.body.e2e.copies = {
-      RelayCopy{.payload_b64 = Base64Encode(WriteTypedBlob(pp::BlobKind::kAeadSealed, ByteVector(48, 0x5a)).value())}};
+  envelope.body.e2e.copies = {RelayCopy{
+      .payload_b64 = Base64Encode(WriteTypedBlob(pp::crypto::BlobKind::kAeadSealed, ByteVector(48, 0x5a)).value())}};
   EXPECT_TRUE(EnvelopeSigner::Sign(envelope, [&](const std::vector<uint8_t>& bytes) { return device.Sign(bytes); }));
   return envelope;
 }

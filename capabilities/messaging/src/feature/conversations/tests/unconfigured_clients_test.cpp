@@ -3,7 +3,7 @@
 // client is not handed out: each use takes the hub's copy and reports "not configured" when there is none.
 #include "feature/conversations/ConversationsHub.h"
 
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 
 #include <gtest/gtest.h>
 

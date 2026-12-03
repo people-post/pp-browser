@@ -1,11 +1,11 @@
 #include "feature/settings/SettingsLogic.h"
 
-#include "common/ArgsText.h"
+#include "core/base/ArgsText.h"
 #include "foundation/data/Config.h"
-#include "foundation/data/MeshRole.h"
+#include "core/product/MeshRole.h"
 #include "foundation/data/LlmPreset.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 #include "feature/settings/SettingsUiState.h"
 
 #include "common/PbrCompat.h"

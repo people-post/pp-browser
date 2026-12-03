@@ -1,7 +1,7 @@
 #include "lib/pricing/PaymentPromiseInbound.h"
 
 #include "lib/pricing/PaymentPromiseCodec.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 
 #include <gtest/gtest.h>
 #include "common/PbrCompat.h"
