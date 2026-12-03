@@ -11,10 +11,10 @@ pp_browser_add_domain_library(pp_domain_content
     RelayFileUrl.cpp
   PUBLIC_LIBS
     pp_lib_content
-    pp_lib_net
-    pp_foundation_error
-    pp_foundation_diagnostics
-    pp_foundation_runtime_core)
+    pp_core_net
+    pp_core_error
+    pp_core_diagnostics
+    pp_core_runtime)
 
 if(PP_BROWSER_BUILD_TESTS)
   add_subdirectory(tests)

@@ -5,7 +5,7 @@
 #include "common/thread/ThreadRecordTypes.h"
 #include "feature/conversations/ContactShareResult.h"
 #include "feature/presenters/MessageForward.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <cstddef>
 #include <functional>

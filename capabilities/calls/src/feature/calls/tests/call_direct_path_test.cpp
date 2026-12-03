@@ -20,7 +20,7 @@
 #include "lib/calls/CallTypes.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "domain/call_media/ICallMediaTransport.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "common/Utilities.h"

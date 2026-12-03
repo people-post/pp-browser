@@ -28,8 +28,8 @@ pp_browser_add_lib_library(pp_lib_calls
     pp_delivery_common
     pp_conversation_common
     pp_lib_pricing
-    pp_foundation_error
-    pp_foundation_crypto
+    pp_core_error
+    pp_core_crypto
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)

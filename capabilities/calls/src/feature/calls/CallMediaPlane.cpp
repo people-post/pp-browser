@@ -1,7 +1,7 @@
 #include "feature/calls/CallMediaPlane.h"
 
 #include "domain/call_media/MonotonicClock.h"
-#include "common/MeshConfig.h"
+#include "core/types/MeshConfig.h"
 #include "mesh/reach/PeerReachSelect.h"
 
 #include <functional>

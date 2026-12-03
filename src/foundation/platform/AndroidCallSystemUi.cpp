@@ -3,7 +3,7 @@
 #include "foundation/platform/CallSystemUi.h"
 
 #include "common/runtime/AppRuntime.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #include <SDL3/SDL_system.h>
 #include <jni.h>

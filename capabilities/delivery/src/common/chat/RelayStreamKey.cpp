@@ -63,7 +63,7 @@ std::string BuildGroupRelayStreamKey(const std::string& group_id, const std::str
   }
   const std::string input = oss.str();
   std::array<unsigned char, kGroupStreamHashBytes> digest{};
-  ::pp::EnsureSodiumInit();
+  ::pp::crypto::EnsureSodiumInit();
   crypto_generichash(digest.data(), digest.size(), reinterpret_cast<const unsigned char*>(input.data()), input.size(),
                      nullptr, 0);
   static constexpr char kHex[] = "0123456789abcdef";

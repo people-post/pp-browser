@@ -1,9 +1,9 @@
 #include "lib/broadcast/PeerAnnounceKeyResolve.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "crypto/PeerId.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/MeshAlias.h"
 
 namespace pbr {
@@ -31,7 +31,7 @@ std::optional<std::vector<uint8_t>> ResolvePeerAnnouncePublisherKey(const std::s
   if (!pk || pk->empty()) {
     return std::nullopt;
   }
-  if (auto derived = pp::PeerIdFromMlDsaPublicKey(*pk); !derived || *derived != tip_peer_id) {
+  if (auto derived = pp::crypto::PeerIdFromMlDsaPublicKey(*pk); !derived || *derived != tip_peer_id) {
     return std::nullopt;
   }
   return *pk;

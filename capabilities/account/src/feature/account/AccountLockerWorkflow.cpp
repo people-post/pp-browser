@@ -1,14 +1,14 @@
 #include "feature/account/AccountLockerWorkflow.h"
 
 #include <set>
-#include "common/PlatformLimits.h"
-#include "common/BoundedRead.h"
+#include "core/types/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/RecoverySeed.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/RecoverySeed.h"
+#include "core/error/AppError.h"
 #include "common/AtomicFileWrite.h"
-#include "common/DeviceName.h"
+#include "core/base/DeviceName.h"
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
 

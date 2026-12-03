@@ -9,7 +9,7 @@ target_link_libraries(pp_browser_gui_view_test PRIVATE
   GTest::gtest
   GTest::gtest_main
   pp_gui_view
-  pp_pbr_common)
+  pp_core_base)
 target_compile_definitions(pp_browser_gui_view_test PRIVATE
   PP_BROWSER_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
   PP_SOURCE_DIR="${CMAKE_SOURCE_DIR}"

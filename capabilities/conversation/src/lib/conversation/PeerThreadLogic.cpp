@@ -1,6 +1,6 @@
 #include "lib/conversation/PeerThreadLogic.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/chat/ThreadChannel.h"
 #include "common/MeshAlias.h"
 #include "common/PbrCompat.h"

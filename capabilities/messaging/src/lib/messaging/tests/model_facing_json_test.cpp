@@ -7,7 +7,7 @@
 
 // PB-057: the model sees names and ids, never keys, addresses, endpoints, icons or message text.
 TEST(ModelFacingJsonTest, ContactKeepsNamesAndIdOnly) {
-  pbr::Contact contact;
+  pp::core::Contact contact;
   contact.id = "contact:1";
   contact.local.display_name = "Owes-me Ada"; // remark
   contact.local.trust = pbr::TrustLevel::Friendly;

@@ -1,11 +1,11 @@
 #pragma once
 
 #include "lib/conversation/GroupTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/Error.h"
 #include "common/ExtArea.h"
 #include "common/Value.h"
-#include "common/directory/IAccountSigningAccess.h"
+#include "core/people/types/IAccountSigningAccess.h"
 
 #include <cstdint>
 #include <optional>

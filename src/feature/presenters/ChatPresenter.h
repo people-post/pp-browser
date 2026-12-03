@@ -15,8 +15,8 @@
 #include "lib/conversation/GroupTypes.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
 #include "lib/messaging/TranscriptAssembly.h"
-#include "lib/people/PeerDisplayLabel.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/PeerDisplayLabel.h"
+#include "core/people/ContactTypes.h"
 
 #include <cstdint>
 #include <functional>

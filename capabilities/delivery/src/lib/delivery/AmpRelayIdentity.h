@@ -1,9 +1,9 @@
 #pragma once
 
-#include "lib/net/RelayTransport.h"
-#include "lib/net/certificate/RelayCertificate.h"
+#include "core/net/RelayTransport.h"
+#include "core/net/certificate/RelayCertificate.h"
 
-#include "foundation/crypto/RelayId.h"
+#include "core/crypto/RelayId.h"
 
 #include <cstdint>
 #include <string>

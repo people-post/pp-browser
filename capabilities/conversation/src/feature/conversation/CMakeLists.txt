@@ -19,12 +19,12 @@ pp_browser_add_feature_library(pp_feature_conversation
   PUBLIC_LIBS
     pp_lib_conversation
     pp_lib_delivery
-    pp_domain_peers
-    pp_lib_people
-    pp_foundation_crypto
-    pp_foundation_error
-    pp_foundation_runtime_core
-    pp_foundation_runtime)
+    pp_core_people_peers
+    pp_core_people
+    pp_core_crypto
+    pp_core_error
+    pp_core_runtime
+    pp_core_runtime_app)
 
 if(PP_BROWSER_BUILD_TESTS)
   add_subdirectory(tests)

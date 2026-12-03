@@ -48,7 +48,7 @@ std::string ColumnText(sqlite3_stmt* stmt, const int column) {
 
 /** The grant's extension entries as stored (`ext_b64`: the entries in standard base64, "" for none). */
 std::string ExtText(const pp::ExtArea& ext) {
-  return ext.empty() ? std::string() : pp::Base64Encode(ext.EncodeEntries());
+  return ext.empty() ? std::string() : pp::crypto::Base64Encode(ext.EncodeEntries());
 }
 
 /** A stored grant's columns 0–5 (recipient, sender, issued, expires, ext, signature): what was kept, read back. */
@@ -59,7 +59,7 @@ RelayGrant GrantColumns(sqlite3_stmt* stmt) {
   grant.issued_at = sqlite3_column_int64(stmt, 2);
   grant.expires_at = sqlite3_column_int64(stmt, 3);
   // Written by this store from a grant that read: it decodes; a damaged row reads as no entries.
-  if (auto entries = pp::Base64Decode(ColumnText(stmt, 4)); entries && !entries->empty()) {
+  if (auto entries = pp::crypto::Base64Decode(ColumnText(stmt, 4)); entries && !entries->empty()) {
     if (auto ext = pp::ExtArea::DecodeEntries(*entries)) {
       grant.ext = std::move(ext.value());
     }

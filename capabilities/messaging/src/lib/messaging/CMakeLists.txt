@@ -33,11 +33,11 @@ pp_browser_add_lib_library(pp_lib_messaging
     pp_lib_delivery
     pp_lib_conversation
     pp_lib_content
-    pp_lib_people
-    pp_lib_net
-    pp_foundation_error
-    pp_foundation_crypto
-    pp_foundation_identity
+    pp_core_people
+    pp_core_net
+    pp_core_error
+    pp_core_crypto
+    pp_crypto pp_core_base
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)

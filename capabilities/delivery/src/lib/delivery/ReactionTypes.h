@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/EmojiKey.h"
+#include "core/types/EmojiKey.h"
 
 #include <string>
 

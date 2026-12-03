@@ -1,6 +1,6 @@
 #include "lib/content/testing/InMemoryObjectIndex.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <algorithm>
 #include <chrono>

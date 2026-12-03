@@ -4,8 +4,8 @@
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/Utilities.h"
 
 #include <filesystem>

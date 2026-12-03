@@ -1,10 +1,10 @@
 #pragma once
 
-#include "common/directory/RelayGrant.h"
+#include "core/people/types/RelayGrant.h"
 #include "lib/delivery/RelayClients.h"
-#include "lib/net/RelayTransport.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/net/RelayAudience.h"
+#include "core/net/RelayTransport.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/net/RelayAudience.h"
 
 #include <functional>
 #include <memory>

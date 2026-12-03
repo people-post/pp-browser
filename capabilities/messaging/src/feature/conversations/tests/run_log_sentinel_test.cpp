@@ -5,13 +5,13 @@
 //
 // Run only these: --gtest_filter='RunLogSentinel*' (the rest of this binary opens the microphone and camera).
 #include "common/Logger.h"
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/people/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/PeerDisplaySources.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/net/testing/MockOrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
+#include "core/net/testing/MockOrgBackendClients.h"
+#include "core/people/ContactsStore.h"
 #include "common/Utilities.h"
 
 #include <gtest/gtest.h>

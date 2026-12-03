@@ -8,9 +8,9 @@ function(pp_browser_add_feature_library target)
   target_include_directories(${target} PUBLIC ${_pp_own_root})
   if(PP_BROWSER_CAPABILITY)
     # A capability's feature module links only what it names (CR022): pp_base bundles every lib peer, the app's too.
-    target_link_libraries(${target} PUBLIC pp_pbr_common ${ARG_PUBLIC_LIBS})
+    target_link_libraries(${target} PUBLIC pp_core_base ${ARG_PUBLIC_LIBS})
   else()
-    target_link_libraries(${target} PUBLIC pp_base pp_pbr_common ${ARG_PUBLIC_LIBS})
+    target_link_libraries(${target} PUBLIC pp_base pp_core_base ${ARG_PUBLIC_LIBS})
   endif()
   if(ARG_PRIVATE_LIBS)
     target_link_libraries(${target} PRIVATE ${ARG_PRIVATE_LIBS})
@@ -43,7 +43,7 @@ function(pp_browser_add_feature_folder_tests lib_target test_target)
     GTest::gtest_main
     ${lib_target}
     ${_pp_bundles}
-    pp_pbr_common
+    pp_core_base
     ${ARG_LINK_LIBS})
   if(ARG_PRIVATE_DEFINITIONS)
     target_compile_definitions(${test_target} PRIVATE ${ARG_PRIVATE_DEFINITIONS})

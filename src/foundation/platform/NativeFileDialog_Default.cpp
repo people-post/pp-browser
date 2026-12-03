@@ -7,7 +7,7 @@
 #include "foundation/platform/CameraCapture.h"
 #include "foundation/platform/CapturePathRules.h"
 #include "foundation/platform/PickedFileName.h"
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 
 #include <cstdio>
 #include <filesystem>

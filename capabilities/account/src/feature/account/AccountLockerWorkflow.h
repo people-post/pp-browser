@@ -1,11 +1,11 @@
 #pragma once
 
-#include "lib/people/PeerCards.h"
-#include "lib/net/LockerClient.h"
-#include "lib/people/AccountLocker.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
-#include "domain/peers/OwnCards.h"
+#include "core/people/PeerCards.h"
+#include "core/net/LockerClient.h"
+#include "core/people/AccountLocker.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/OwnCards.h"
 
 #include "common/Error.h"
 #include "common/Module.h"

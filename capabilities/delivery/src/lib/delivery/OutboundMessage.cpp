@@ -14,8 +14,8 @@
 #include <climits>
 #include <cstdint>
 #include <string_view>
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
 
 #include <algorithm>
 #include <utility>

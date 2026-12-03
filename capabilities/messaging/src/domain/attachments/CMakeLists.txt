@@ -19,13 +19,13 @@ pp_browser_add_domain_library(pp_domain_attachments
   PUBLIC_LIBS
     pp_lib_messaging
     pp_lib_voice
-    pp_lib_people
-    pp_lib_net
+    pp_core_people
+    pp_core_net
     pp_lib_content
     pp_domain_content
-    pp_foundation_crypto
-    pp_foundation_diagnostics
-    pp_foundation_runtime_core
+    pp_core_crypto
+    pp_core_diagnostics
+    pp_core_runtime
     pp_mesh
     pp_amp_link)
 

@@ -5,7 +5,7 @@
 #include "foundation/data/Config.h"
 #include "foundation/data/SessionStore.h"
 #include "foundation/data/UserPreferences.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <gtest/gtest.h>
 

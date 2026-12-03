@@ -2,7 +2,7 @@
 
 #include "lib/calls/CallScreen.h"
 #include "lib/calls/CallTypes.h"
-#include "common/ShareableLine.h"
+#include "core/base/ShareableLine.h"
 
 #include <cstdint>
 #include <optional>

@@ -2,14 +2,14 @@
 // messages of the thread. They are never drawn (also after a restart), never move the chat in the list or change its
 // preview or unread count, stay in what the model is sent, and the list item stays read. A chat with a person never
 // gets a news item, whatever its text.
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/people/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/PeerDisplaySources.h"
 #include "feature/presenters/NewsReader.h"
 #include "gui/chat/ChatAnswer.h"
 #include "gui/chat/TranscriptRml.h"
-#include "lib/net/testing/MockOrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
+#include "core/net/testing/MockOrgBackendClients.h"
+#include "core/people/ContactsStore.h"
 #include "lib/storage/SqliteThreadStore.h"
 #include "lib/ui/ChatFormHelper.h"
 

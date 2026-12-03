@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/Error.h"
-#include "lib/people/AccountCard.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/AccountCard.h"
+#include "core/people/ContactTypes.h"
 
 #include <string>
 #include <vector>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/people/MeshNodeReputation.h"
+#include "core/people/MeshNodeReputation.h"
 #include "mesh/l4/circuit/client/AmpCircuitHopRegistry.h"
 #include "mesh/reach/MeshReachPorts.h"
 #include "domain/call_media/ICallMediaTransport.h"

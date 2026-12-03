@@ -4,7 +4,7 @@
 #include "lib/calls/CallTypes.h"
 #include "lib/conversation/GroupTypes.h"
 #include "common/thread/ThreadTypes.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 #include "common/Error.h"
 
 #include <functional>

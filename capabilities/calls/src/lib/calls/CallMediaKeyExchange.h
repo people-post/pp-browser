@@ -4,7 +4,7 @@
 #include "common/Module.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionReader.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 
 #include <cstdint>
 #include <functional>

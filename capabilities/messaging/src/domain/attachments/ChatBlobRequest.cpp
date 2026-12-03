@@ -1,9 +1,9 @@
 #include "domain/attachments/ChatBlobRequest.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 #include "lib/messaging/AttachmentCache.h"
-#include "lib/people/ContactTypes.h"
-#include "lib/people/ContactJson.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/ContactJson.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 

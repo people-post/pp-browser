@@ -1,14 +1,14 @@
 #include "domain/content/RelayFileTransfer.h"
 
 #include "domain/content/RelayFileUrl.h"
-#include "foundation/error/AppError.h"
-#include "foundation/runtime/BackgroundActivity.h"
+#include "core/error/AppError.h"
+#include "core/runtime/BackgroundActivity.h"
 #include "lib/content/SealedContent.h"
-#include "lib/net/BlobQuota.h"
-#include "lib/net/HttpClient.h"
+#include "core/net/BlobQuota.h"
+#include "core/net/HttpClient.h"
 #include "common/Logger.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "common/PlatformLimits.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/types/PlatformLimits.h"
 #include "common/Utilities.h"
 
 #include <filesystem>

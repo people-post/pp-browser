@@ -18,12 +18,12 @@ pp_browser_add_domain_library(pp_domain_delivery
     RelayInboxCoordinator.cpp
     RecipientRelays.cpp
   PUBLIC_LIBS
-    pp_domain_peers
+    pp_core_people_peers
     pp_lib_delivery
-    pp_lib_people
-    pp_lib_net
-    pp_foundation_crypto
-    pp_foundation_runtime_core
+    pp_core_people
+    pp_core_net
+    pp_core_crypto
+    pp_core_runtime
     pp_mesh
     pp_amp_link)
 

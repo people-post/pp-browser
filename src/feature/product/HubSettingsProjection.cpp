@@ -1,11 +1,11 @@
 #include "feature/product/HubSettingsProjection.h"
 
-#include "foundation/data/AppPaths.h"
+#include "core/product/AppPaths.h"
 #include "foundation/data/BackendProfile.h"
 #include "foundation/platform/os/OsDeviceName.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
-#include "foundation/product/DevTools.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
+#include "core/product/DevTools.h"
 #include "lib/messaging/AttachmentDownloadPolicy.h"
 #include "lib/conversation/GroupTypes.h"
 

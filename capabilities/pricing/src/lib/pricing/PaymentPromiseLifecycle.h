@@ -1,7 +1,7 @@
 #pragma once
 
-#include "common/directory/IAccountSigningAccess.h"
-#include "common/directory/IContactTrustAccess.h"
+#include "core/people/types/IAccountSigningAccess.h"
+#include "core/people/types/IContactTrustAccess.h"
 #include "lib/pricing/PaymentPromiseTypes.h"
 #include "lib/pricing/PaymentPromiseInbound.h"
 #include "lib/pricing/PaymentPromiseStore.h"

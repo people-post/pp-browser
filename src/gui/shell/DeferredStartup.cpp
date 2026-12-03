@@ -3,8 +3,8 @@
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/IAssetLocator.h"
 #include "common/Logger.h"
-#include "common/StartupTiming.h"
-#include "foundation/crypto/ProfileUnlockGate.h"
+#include "core/base/StartupTiming.h"
+#include "core/crypto/ProfileUnlockGate.h"
 #include "gui/ClientCompatController.h"
 #include "gui/shell/ShellNavigationPorts.h"
 

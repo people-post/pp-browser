@@ -6,15 +6,15 @@
 // nickname never reaches the logs. Its work runs on the test's queues (Runner), one task at a time, on this thread.
 #include "feature/account/KnownPeople.h"
 
-#include "domain/peers/AccountKeyResolver.h"
+#include "core/people/AccountKeyResolver.h"
 #include "feature/delivery/RelayAccess.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "lib/delivery/BackendClientSet.h"
-#include "lib/net/OrgBackendClientsImpl.h"
-#include "lib/people/PeerKemKeyStore.h"
-#include "lib/people/PeerSigningKeyStore.h"
-#include "lib/people/ProfileIconCache.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
+#include "core/net/OrgBackendClientsImpl.h"
+#include "core/people/PeerKemKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
+#include "core/people/ProfileIconCache.h"
+#include "core/people/testing/InMemoryPeerCards.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
 

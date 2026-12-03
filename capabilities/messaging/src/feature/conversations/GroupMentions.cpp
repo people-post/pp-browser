@@ -1,7 +1,7 @@
 #include "feature/conversations/GroupMentions.h"
 
 #include "common/Utilities.h"
-#include "common/directory/ShortPersonId.h"
+#include "core/people/types/ShortPersonId.h"
 #include "lib/messaging/QuoteReply.h"
 
 #include <algorithm>

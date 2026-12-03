@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/content/CasStore.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/Error.h"
 #include "common/thread/ThreadTypes.h"
 

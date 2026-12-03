@@ -3,7 +3,7 @@
 #include "lib/delivery/RelayWirePayload.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/delivery/testing/TypedBlobFakes.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>

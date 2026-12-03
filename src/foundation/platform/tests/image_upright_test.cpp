@@ -3,7 +3,7 @@
 // 2026-11-04, PLAN-ui-refresh-impl 62.3: "这张图就没有正过来").
 #include "foundation/platform/ImageEncode.h"
 
-#include "common/ImageMetadata.h"
+#include "core/base/ImageMetadata.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>

@@ -4,7 +4,7 @@
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "lib/ui/ShellTypes.h"
-#include "common/EmojiKey.h"
+#include "core/types/EmojiKey.h"
 #include "gui/shell/DataModelHost.h"
 
 #include <ui/dom/Context.h>

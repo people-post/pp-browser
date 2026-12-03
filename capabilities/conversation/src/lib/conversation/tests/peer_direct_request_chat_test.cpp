@@ -4,7 +4,7 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ChatPayloadValidator.h"
 #include "common/chat/MessageRecordTypes.h"
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 
 #include <gtest/gtest.h>
 

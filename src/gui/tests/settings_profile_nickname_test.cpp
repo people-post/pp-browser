@@ -2,7 +2,7 @@
 // (DEV/PLAN-my-profile-page-a.md, commit 2). A skipped or failed save leaves the saved name on the page.
 #include "feature/settings/SettingsCommands.h"
 #include "foundation/data/SessionStore.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/SettingsController.h"
 #include "gui/SettingsHost.h"

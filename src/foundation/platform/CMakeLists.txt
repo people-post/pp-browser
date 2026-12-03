@@ -207,7 +207,7 @@ pp_browser_add_foundation_library(pp_foundation_platform_core
     ${_pp_platform_core_sources}
   PUBLIC_LIBS
     CURL::libcurl
-    pp_product_platform
+    pp_core_platform
 )
 
 # Mobile packaged AssetIO uses SDL_IOFromFile; pp-node is desktop-only so this
@@ -251,7 +251,7 @@ pp_browser_add_foundation_library(pp_foundation_platform
   PUBLIC_LIBS
     pp_foundation_platform_core
     pp_foundation_i18n
-    pp_foundation_runtime
+    pp_core_runtime_app
     pp_ui
     ui::core
     ${PP_BROWSER_SDL3_TARGET}

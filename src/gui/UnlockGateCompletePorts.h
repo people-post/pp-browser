@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Secret.h"
+#include "core/base/Secret.h"
 
 #include "common/Error.h"
 #include "common/PbrCompat.h"

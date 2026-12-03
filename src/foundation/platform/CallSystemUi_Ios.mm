@@ -13,11 +13,11 @@
 #include "foundation/platform/CallKitDiagnostics.h"
 #include "foundation/platform/CallPushAge.h"
 #include "foundation/platform/CallSystemUi.h"
-#include "common/Diag.h"
-#include "common/IPushDeviceRegistrar.h"
+#include "core/base/Diag.h"
+#include "core/types/IPushDeviceRegistrar.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
-#include "foundation/runtime/BackgroundSyncScheduler.h"
+#include "core/runtime/BackgroundSyncScheduler.h"
 
 #import <AVFoundation/AVFoundation.h>
 #import <CallKit/CallKit.h>

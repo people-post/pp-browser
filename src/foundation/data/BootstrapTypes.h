@@ -1,9 +1,9 @@
 #pragma once
 
-#include "common/Secret.h"
+#include "core/base/Secret.h"
 
 #include "foundation/data/Config.h"
-#include "foundation/data/ProfileRegistry.h"
+#include "core/product/ProfileRegistry.h"
 #include "foundation/data/UserPreferences.h"
 
 #include <string>

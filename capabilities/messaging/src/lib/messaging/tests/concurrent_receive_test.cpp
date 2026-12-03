@@ -1,8 +1,8 @@
 // The receive pipeline taken from more than one thread at once, as the app does (relay batches, peer links and history
 // sync each ingest on a worker): a chat's copies taken together leave it as if taken one after another — every message
 // stored once, the tail at the last seq, a private chat not marked compromised.
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"

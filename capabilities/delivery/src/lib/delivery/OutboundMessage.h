@@ -7,7 +7,7 @@
 #include "common/chat/IChatTargets.h"
 #include "common/chat/IMessageRows.h"
 #include "common/chat/MessageRecordTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 
 #include <chrono>

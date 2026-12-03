@@ -1,6 +1,6 @@
 #include "lib/ai/BriefTurnRunner.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "lib/ai/LlmClient.h"
 
 #include <gtest/gtest.h>

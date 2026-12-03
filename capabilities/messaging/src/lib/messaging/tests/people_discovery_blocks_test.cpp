@@ -1,4 +1,4 @@
-#include "common/directory/PeopleDiscoveryBlocks.h"
+#include "core/people/types/PeopleDiscoveryBlocks.h"
 
 #include <gtest/gtest.h>
 #include "common/chat/MessagingLimits.h"
@@ -317,7 +317,7 @@ TEST(PeopleDiscoveryBlocksTest, SeventeenKeyedHitsFitTheStoredMessage) {
     hit.endpoints.push_back(mesh::DirectoryEndpoint{.peer_id = "Qm" + std::string(44, 'p')});
     hits.push_back(hit);
   }
-  const std::string json = pbr::BuildPeopleDiscoveryBlocksJson(hits, {}, pbr::PeopleDiscoveryBuildOptions{});
+  const std::string json = pp::core::BuildPeopleDiscoveryBlocksJson(hits, {}, pbr::PeopleDiscoveryBuildOptions{});
   EXPECT_LE(json.size(), pbr::kMaxComposeTextBytes) << "list json bytes=" << json.size();
   EXPECT_EQ(json.find("signing_public_key_b64"), std::string::npos);
   EXPECT_EQ(json.find("directory_hit"), std::string::npos);
@@ -339,7 +339,7 @@ TEST(PeopleDiscoveryBlocksTest, ThreeHundredKeyedHitsStayUnderTheStoreLimitAndOf
     hits.push_back(hit);
   }
   const pbr::PeopleDiscoveryBuildOptions options;
-  const std::string json = pbr::BuildPeopleDiscoveryBlocksJson(hits, {}, options);
+  const std::string json = pp::core::BuildPeopleDiscoveryBlocksJson(hits, {}, options);
   EXPECT_LE(json.size(), pbr::kMaxComposeTextBytes) << "list json bytes=" << json.size();
   EXPECT_NE(json.find(options.labels.refine_label), std::string::npos);
   EXPECT_NE(json.find("Show more (90 left)"), std::string::npos);
@@ -348,7 +348,7 @@ TEST(PeopleDiscoveryBlocksTest, ThreeHundredKeyedHitsStayUnderTheStoreLimitAndOf
   // Revealing every cut-off-free row leaves the refine action, drops show-more.
   std::string current = json;
   for (int i = 0; i < 9; ++i) {
-    auto next = pbr::RevealMoreRowsInBlocksJson(current, 1, 10, options.labels);
+    auto next = pp::core::RevealMoreRowsInBlocksJson(current, 1, 10, options.labels);
     ASSERT_TRUE(next.has_value());
     current = *next;
   }

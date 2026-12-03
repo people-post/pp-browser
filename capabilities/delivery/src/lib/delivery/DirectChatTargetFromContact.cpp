@@ -1,7 +1,7 @@
 #include "lib/delivery/DirectChatTargetFromContact.h"
 
-#include "lib/people/ContactIdentity.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/ContactIdentity.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/MeshAlias.h"
 
 namespace pbr {

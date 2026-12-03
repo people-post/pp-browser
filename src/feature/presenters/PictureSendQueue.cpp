@@ -1,7 +1,7 @@
 #include "feature/presenters/PictureSendQueue.h"
 
-#include "foundation/error/AppError.h"
-#include "common/PathUtf8.h"
+#include "core/error/AppError.h"
+#include "core/base/PathUtf8.h"
 #include "lib/messaging/AttachmentCache.h"
 
 #include <algorithm>

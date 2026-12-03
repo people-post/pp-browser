@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/people/PeerCards.h"
+#include "core/people/PeerCards.h"
 
 #include <mutex>
 #include <string>

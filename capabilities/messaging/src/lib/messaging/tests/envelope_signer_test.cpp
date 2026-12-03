@@ -1,9 +1,9 @@
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/TypedBlob.h"
 #include "lib/delivery/EnvelopeSigner.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "common/chat/MessagingJson.h"
 
 #include <gtest/gtest.h>
@@ -44,7 +44,7 @@ const MlDsaKeyPair& DeviceKeys() {
 
 /** A device key as its account card lists it: typed, base64. */
 std::string TypedKey(const MlDsaKeyPair& keys) {
-  return WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, keys.public_key).value();
+  return WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, keys.public_key).value();
 }
 
 pp::ExtArea Area(const uint16_t type) {
@@ -300,7 +300,8 @@ TEST(PeerSigningKeyStoreTest, AKeyIsKeptOnlyUnderTheAccountItHashesTo) {
   auto other_account = AccountIdFromMlDsaPublicKey(other->public_key);
   ASSERT_TRUE(my_account && other_account);
   PeerSigningKeyRecord record;
-  record.signing_public_key_b64 = WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, mine->public_key).value();
+  record.signing_public_key_b64 =
+      WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, mine->public_key).value();
   record.source = "test";
 
   PeerSigningKeyStore store;

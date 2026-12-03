@@ -4,7 +4,7 @@
 #include "common/Module.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/pricing/IInitiationBillingBook.h"
-#include "common/directory/ILocalAccount.h"
+#include "core/people/types/ILocalAccount.h"
 #include "lib/pricing/PricingTypes.h"
 
 #include <cstdint>

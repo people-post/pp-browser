@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "foundation/diagnostics/LogFile.h"
+#include "core/diagnostics/LogFile.h"
 #include "common/PbrCompat.h"
 
 #include <optional>

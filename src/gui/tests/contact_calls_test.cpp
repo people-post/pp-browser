@@ -3,9 +3,9 @@
 #include "gui/chat/ChatPeerSheet.h"
 #include "gui/contacts/ContactsController.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <gtest/gtest.h>
 

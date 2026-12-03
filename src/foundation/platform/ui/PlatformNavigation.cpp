@@ -1,6 +1,6 @@
 #include "foundation/platform/ui/PlatformNavigation.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include "foundation/platform/ui/RmlUi_Backend.h"
 

@@ -1,9 +1,9 @@
 #include "feature/delivery/DeliveryHost.h"
 
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/OwnCards.h"
-#include "lib/people/ContactIdentity.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/OwnCards.h"
+#include "core/people/ContactIdentity.h"
+#include "core/people/IdentityStore.h"
 #include "common/CivilTime.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"

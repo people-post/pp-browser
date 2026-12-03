@@ -2,7 +2,7 @@
 
 #include "common/Error.h"
 #include "common/thread/ThreadRecordTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/SendRelayOptions.h"
 #include "lib/messaging/OutgoingAttachment.h"
 

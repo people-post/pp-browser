@@ -27,8 +27,8 @@ pp_browser_add_lib_library(pp_lib_live
     SfuKeyRing.cpp
   PUBLIC_LIBS
     pp_live_common
-    pp_foundation_error
-    pp_foundation_crypto
+    pp_core_error
+    pp_core_crypto
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)

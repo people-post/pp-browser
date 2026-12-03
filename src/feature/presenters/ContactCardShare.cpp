@@ -1,7 +1,7 @@
 #include "feature/presenters/ContactCardShare.h"
 
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/people/PeerDisplayLabel.h"
+#include "core/people/PeerDisplayLabel.h"
 
 #include <algorithm>
 #include <cctype>

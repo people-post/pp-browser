@@ -5,7 +5,7 @@
 #include "lib/storage/SqliteMigrations.h"
 #include "lib/storage/SqliteThreadSchema.h"
 #include "common/thread/IThreadTranscript.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/Utilities.h"
 

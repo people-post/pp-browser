@@ -1,6 +1,6 @@
 #include "lib/delivery/OurRelaysDirectory.h"
 
-#include "lib/people/PeopleLookupFailure.h"
+#include "core/people/PeopleLookupFailure.h"
 
 #include <gtest/gtest.h>
 

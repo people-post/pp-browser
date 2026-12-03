@@ -1,7 +1,7 @@
 #pragma once
 
-#include "common/MeshConfig.h"
-#include "common/ServiceEndpoints.h"
+#include "core/types/MeshConfig.h"
+#include "core/types/ServiceEndpoints.h"
 #include "feature/conversations/HubPolicyPrefs.h"
 
 #include <cstdint>

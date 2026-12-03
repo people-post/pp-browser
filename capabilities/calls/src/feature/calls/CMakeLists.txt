@@ -22,7 +22,7 @@ pp_browser_add_feature_library(pp_feature_calls
     CallHopRanking.cpp
     CallHopPlanning.cpp
   PUBLIC_LIBS
-    pp_foundation_crypto
+    pp_core_crypto
     pp_lib_media
     pp_lib_delivery
     pp_lib_pricing
@@ -31,9 +31,9 @@ pp_browser_add_feature_library(pp_feature_calls
     pp_mesh
     pp_domain_call_media
     pp_feature_live
-    pp_lib_people
-    pp_foundation_runtime_core
-    pp_foundation_runtime)
+    pp_core_people
+    pp_core_runtime
+    pp_core_runtime_app)
 
 if(PP_BROWSER_BUILD_TESTS)
   # Harness-based call tests live under feature/conversations/tests and feature/product/tests.

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "foundation/i18n/LocalizationService.h"
 
 #include <string>

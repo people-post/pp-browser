@@ -2,8 +2,8 @@
 
 #include "lib/delivery/TextSpans.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/chat/ChatPayloadTypes.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/Serialize.hpp"

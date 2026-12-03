@@ -14,7 +14,7 @@
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/RmlMount.h"
 #include "gui/shell/ShellBaseHide.h"
-#include "foundation/diagnostics/OsCurrentMemory.h"
+#include "core/diagnostics/OsCurrentMemory.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/messaging/TranscriptAssembly.h"

@@ -17,10 +17,10 @@ pp_browser_add_feature_library(pp_feature_delivery
   PUBLIC_LIBS
     pp_domain_delivery
     pp_lib_delivery
-    pp_lib_net
-    pp_lib_people
-    pp_foundation_error
-    pp_foundation_runtime_core)
+    pp_core_net
+    pp_core_people
+    pp_core_error
+    pp_core_runtime)
 
 if(PP_BROWSER_BUILD_TESTS)
   add_subdirectory(tests)

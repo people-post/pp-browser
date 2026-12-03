@@ -4,8 +4,8 @@
 #include "foundation/i18n/LocalizationService.h"
 #include "feature/presenters/StrangerChat.h"
 #include "gui/UserFeedback.h"
-#include "lib/people/PeerDisplayLabel.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/PeerDisplayLabel.h"
+#include "core/people/types/DirectoryJson.h"
 
 #include <ui/base/SystemInterface.h>
 

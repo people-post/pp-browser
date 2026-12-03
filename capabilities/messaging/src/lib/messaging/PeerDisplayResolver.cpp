@@ -1,9 +1,9 @@
 #include "lib/messaging/PeerDisplayResolver.h"
 
-#include "lib/people/ContactIdentity.h"
-#include "lib/people/ContactJson.h"
-#include "common/Localized.h"
-#include "common/Localized.h"
+#include "core/people/ContactIdentity.h"
+#include "core/people/ContactJson.h"
+#include "core/types/Localized.h"
+#include "core/types/Localized.h"
 #include "common/MeshAlias.h"
 
 #include <utility>
