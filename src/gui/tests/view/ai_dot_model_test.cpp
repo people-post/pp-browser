@@ -224,6 +224,22 @@ TEST(AiDotModelTest, EachLookPlaysEveryMockupActionThePlainOneWithoutEyes) {
   EXPECT_EQ(AiDotModel::LookFrom("?"), AiDotLook::TwoEyes);
 }
 
+TEST(AiDotModelTest, ChristmasPlaysOnlyTheStillScenesBlinkAndWiggleTakingTurns) {
+  // DEV/PLAN-mascot-look-packs.md P0: during Christmas the dot's usual actions give way to the AI Home's still motions.
+  EXPECT_EQ(AiDotModel::LookFrom("h"), AiDotLook::Christmas);
+  const auto actions = AiDotModel::IdleActions(AiDotLook::Christmas);
+  EXPECT_EQ(std::set<AiDotIdle>(actions.begin(), actions.end()),
+            (std::set<AiDotIdle>{AiDotIdle::Blink, AiDotIdle::Sway}));
+  for (uint32_t roll = 0; roll < 16; ++roll) {
+    EXPECT_EQ(AiDotModel::PickIdle(AiDotLook::Christmas, AiDotIdle::Blink, roll), AiDotIdle::Sway);
+    EXPECT_EQ(AiDotModel::PickIdle(AiDotLook::Christmas, AiDotIdle::Sway, roll), AiDotIdle::Blink);
+  }
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Blink, AiDotLook::Christmas), AiDotModel::kBlinkMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Sway, AiDotLook::Christmas), AiDotModel::kSwayMs);
+  EXPECT_EQ(AiDotModel::IdleLengthMs(AiDotIdle::Poke, AiDotLook::Christmas), AiDotModel::kPokeMs)
+      << "a tap still pokes it and opens the panel";
+}
+
 TEST(AiDotModelTest, TheFloatIsOneTimedActionOfAboutThreeAndAQuarterSecondsForEveryLook) {
   EXPECT_STREQ(AiDotModel::IdleName(AiDotIdle::Float), "float");
   for (const AiDotLook look : {AiDotLook::OneEye, AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain}) {
@@ -787,6 +803,7 @@ void SetLook(ui::Element* dot, const AiDotLook look) {
   dot->SetClass("ai-dot--look-e", look == AiDotLook::Evening);
   dot->SetClass("ai-dot--look-f", look == AiDotLook::Outing);
   dot->SetClass("ai-dot--look-g", look == AiDotLook::Lazy);
+  dot->SetClass("ai-dot--look-h", look == AiDotLook::Christmas);
 }
 
 // Every action with every particle (all layers of all looks are in the document), in the full (A, B), calm (C) and
@@ -795,7 +812,7 @@ void SetLook(ui::Element* dot, const AiDotLook look) {
 TEST_F(AiDotKeyframesTest, EveryActionAsksForFramesOnlyWhileItRuns) {
   ui::Element* dot = document->GetElementById("dot");
   for (const AiDotLook look : {AiDotLook::TwoEyes, AiDotLook::Cool, AiDotLook::Plain, AiDotLook::Evening,
-                               AiDotLook::Outing, AiDotLook::Lazy}) {
+                               AiDotLook::Outing, AiDotLook::Lazy, AiDotLook::Christmas}) {
     for (const AiDotIdle idle : AllActions()) {
       const std::string name = AiDotModel::IdleName(idle);
       SCOPED_TRACE(name + " look " + std::to_string(static_cast<int>(look)));
@@ -943,7 +960,7 @@ TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayers) {
   }
   EXPECT_NE(rml.find("data-class-ai-dot--asleep=\"ai_dot_asleep\""), std::string::npos);
   EXPECT_NE(rml.find("data-class-ai-dot--plain=\"ai_dot_look == 'd'\""), std::string::npos);
-  for (const char look : {'e', 'f', 'g'}) {
+  for (const char look : {'e', 'f', 'g', 'h'}) {
     EXPECT_NE(rml.find(std::string("data-class-ai-dot--look-") + look + "=\"ai_dot_look == '" + look + "'\""),
               std::string::npos)
         << look;
@@ -976,6 +993,8 @@ TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayers) {
   }
   files.push_back("heart-1.svg");
   files.push_back("heart-2.svg");
+  files.push_back("h-hat-tail.svg");
+  files.push_back("h-hat-body.svg");
   for (const std::string& layer : files) {
     EXPECT_NE(rml.find("../icons/mascot/" + layer), std::string::npos) << layer;
     EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + layer).good()) << layer;

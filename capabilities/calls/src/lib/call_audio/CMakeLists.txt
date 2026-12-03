@@ -7,6 +7,4 @@ pp_browser_add_lib_library(pp_lib_call_audio
   PUBLIC_LIBS
     pp_lib_media)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

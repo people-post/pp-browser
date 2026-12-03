@@ -76,7 +76,7 @@ The app's version comes from the tag (`-DPP_BROWSER_VERSION` / `PP_BROWSER_RELEA
 
 ### Dev and internal builds
 
-- **iOS dev build (PP Dev):** Actions → **ios-testflight** → Run workflow on `main` (the dev channel refuses any other ref). It uploads PP Dev to TestFlight for internal testers and tags the commit `internal/<build number>`; the marketing version is `PP_BROWSER_VERSION` on `main`. Never promoted: only candidates are ([RC008](../../projects/release-compatibility/DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-candidates-are-promoted)). Runs one at a time (a newer waiting run cancels an older waiting one, a candidate's upload included: re-run it).
+- **iOS dev build (PP Dev):** Actions → **ios-testflight** → Run workflow on `main` (the dev channel refuses any other ref). It uploads PP Dev to TestFlight for internal testers and tags the commit `internal/<build number>`; the marketing version is `PP_BROWSER_VERSION` on `main`. PP Dev's app icon has a red DEV banner (`assets/branding/app-icon-dev.png`, set by the workflow); PP keeps the normal icon. Never promoted: only candidates are ([RC008](../../projects/release-compatibility/DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-candidates-are-promoted)). Runs one at a time (a newer waiting run cancels an older waiting one, a candidate's upload included: re-run it).
 - **Android and desktop test builds:** there is no by-hand workflow yet. [build.yml](../../.github/workflows/build.yml) keeps a Linux tarball of each main push and a debug APK of each nightly build of main as Actions artifacts (CI builds, not tagged).
 
 ### App workflow (`v*`)

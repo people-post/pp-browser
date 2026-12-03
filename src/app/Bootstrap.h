@@ -7,8 +7,6 @@
 
 namespace pbr {
 
-class ProfileSecretsEngine;
-
 class Bootstrap {
 public:
   /** Loads the config, picks the profile, opens it on `product` (its stores, then the hub) and may unlock it. */

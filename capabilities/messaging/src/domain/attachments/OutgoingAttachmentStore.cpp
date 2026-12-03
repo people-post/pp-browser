@@ -1,7 +1,7 @@
 #include "domain/attachments/OutgoingAttachmentStore.h"
 
 #include "common/AtomicFileWrite.h"
-#include "foundation/crypto/FileCipher.h"
+#include "core/crypto/FileCipher.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "common/Utilities.h"
 #include "common/ValueJson.h"

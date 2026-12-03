@@ -1,13 +1,13 @@
 #include "lib/messaging/GroupE2ePayloadCodec.h"
 
 #include "lib/delivery/AutoKeyEstablishment.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ChatPayloadValidator.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "common/chat/MessagingLimits.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 

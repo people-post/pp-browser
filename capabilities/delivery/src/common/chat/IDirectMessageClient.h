@@ -5,7 +5,7 @@
 #include "common/Error.h"
 #include "common/PbrCompat.h"
 
-#include "common/ProtocolIds.h"
+#include "core/types/ProtocolIds.h"
 
 #include <cstdint>
 #include <functional>

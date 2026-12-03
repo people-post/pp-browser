@@ -7,7 +7,7 @@
 #include "lib/conversation/GroupRosterSyncCodec.h"
 #include "lib/conversation/GroupRosterVersion.h"
 #include "lib/conversation/GroupTypes.h"
-#include "lib/people/AccountCard.h"
+#include "core/people/AccountCard.h"
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
 

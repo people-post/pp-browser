@@ -6,13 +6,14 @@
 #include "lib/messaging/ProfileStores.h"
 #include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
+#include "core/people/testing/InMemoryPeerCards.h"
 
 #include <memory>
 #include <string>
 #include "common/PbrCompat.h"
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /**
  * A profile's stores in memory, as the app's storage hands them out (OpenSqliteProfileStores): the peer sessions and
@@ -43,4 +44,4 @@ inline std::unique_ptr<IObjectIndex> OpenInMemoryObjectIndex(const std::string& 
   return std::make_unique<InMemoryObjectIndex>();
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

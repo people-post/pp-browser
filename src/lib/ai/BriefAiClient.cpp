@@ -4,9 +4,9 @@
 
 #include "common/ValueJson.h"
 #include "lib/ai/SseClient.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
-#include "foundation/tls/RelayClientHeader.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
+#include "core/tls/RelayClientHeader.h"
 
 #include <algorithm>
 #include "common/PbrCompat.h"

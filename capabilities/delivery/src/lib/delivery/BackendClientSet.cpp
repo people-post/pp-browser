@@ -1,8 +1,8 @@
 #include "lib/delivery/BackendClientSet.h"
 
-#include "foundation/tls/CurlSsl.h"
-#include "lib/net/certificate/RelayOrigins.h"
-#include "lib/people/RegistrationStatus.h"
+#include "core/tls/CurlSsl.h"
+#include "core/net/certificate/RelayOrigins.h"
+#include "core/people/RegistrationStatus.h"
 
 #include <algorithm>
 #include <utility>

@@ -1,6 +1,6 @@
 #include "foundation/platform/os/OsDeviceName.h"
 
-#include "common/DeviceName.h"
+#include "core/base/DeviceName.h"
 
 #import <Foundation/Foundation.h>
 #import <TargetConditionals.h>

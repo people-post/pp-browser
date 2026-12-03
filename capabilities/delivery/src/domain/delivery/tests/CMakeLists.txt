@@ -6,10 +6,10 @@ add_executable(pp_browser_domain_delivery_test ${_delivery_tests})
 target_link_libraries(pp_browser_domain_delivery_test PRIVATE
   pp_domain_delivery
   pp_mesh_testing
-  pp_foundation_identity
-  pp_lib_net_testing
+  pp_crypto pp_core_base
+  pp_core_net_testing
   pp_lib_delivery_testing
-  pp_lib_people_testing
+  pp_core_people_testing
   GTest::gtest
   GTest::gtest_main)
 pp_browser_apply_warnings(pp_browser_domain_delivery_test)

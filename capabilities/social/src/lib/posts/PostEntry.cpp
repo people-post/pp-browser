@@ -3,8 +3,8 @@
 #include "lib/posts/PostBodies.h"
 #include "lib/posts/PostWire.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
 
 #include <algorithm>
 #include <utility>

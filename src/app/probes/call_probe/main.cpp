@@ -1,10 +1,10 @@
 #include "lib/live/CallMobility.h"
 #include "app/probes/call_probe/ProductStackHarness.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "amp/L1/Clock.h"
 #include "amp/L1/OsUdpDatagramIo.h"
 #include "amp/L1/Types.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "amp/link/AdpMultiaddr.h"
 #include "amp/link/AmpStack.h"
 #include "amp/link/Types.h"
@@ -283,7 +283,7 @@ pbr::Roe<std::unique_ptr<AmpPeer>> MakeAmpPeer(const pp::adp::IpEndpoint& bind_e
   if (!keys) {
     return keys.error();
   }
-  auto peer_id = pp::PeerIdFromMlDsaPublicKey(keys->public_key);
+  auto peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(keys->public_key);
   if (!peer_id) {
     return peer_id.error();
   }
@@ -606,7 +606,7 @@ bool WriteBroadcastAnnounce(const std::string& path, const pbr::call_probe::Prod
   }
   std::fprintf(f, "%s\n%s\n%s\n%s\n%s\n%s\n", harness.LocalPeerId().c_str(), tip.topic_id.c_str(),
                tip.program_id.c_str(), tip.join_handle.c_str(), tip.hop_peer_id.c_str(),
-               pbr::BytesToHex(public_key).c_str());
+               pp::core::BytesToHex(public_key).c_str());
   std::fclose(f);
   return std::rename(tmp.c_str(), path.c_str()) == 0;
 }
@@ -693,7 +693,7 @@ bool ReadBroadcastAnnounce(const std::string& path, int timeout_ms, pbr::PeerAnn
       tip.join_handle = lines[3];
       tip.hop_peer_id = lines[4];
       tip.state = pbr::PeerAnnounceState::Live;
-      auto key = pbr::HexToBytes(lines[5]);
+      auto key = pp::core::HexToBytes(lines[5]);
       if (key) {
         publisher_key = *key;
         return true;

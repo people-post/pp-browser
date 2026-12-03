@@ -1,6 +1,6 @@
 #include "feature/account/ContactProfileRefresh.h"
 
-#include "lib/people/ContactIdentity.h"
+#include "core/people/ContactIdentity.h"
 
 #include <gtest/gtest.h>
 

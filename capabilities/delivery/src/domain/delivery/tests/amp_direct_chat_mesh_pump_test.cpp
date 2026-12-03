@@ -1,6 +1,6 @@
 #include "domain/delivery/AmpDirectChatTransport.h"
 #include "DirectSendWait.h"
-#include "foundation/runtime/AppRuntimeMeshExecutors.h"
+#include "core/runtime/AppRuntimeMeshExecutors.h"
 
 #include "amp/L1/Clock.h"
 #include "amp/L1/OsUdpDatagramIo.h"
@@ -9,7 +9,7 @@
 #include "mesh/host/MeshHost.h"
 #include "mesh/testing/mesh_harness_support.h"
 #include "lib/delivery/testing/TypedBlobFakes.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "crypto/PeerId.h"
 
 #include "common/runtime/AppRuntime.h"
@@ -40,7 +40,7 @@ Roe<PumpedHost> MakePumpedHost() {
   if (!keys) {
     return keys.error();
   }
-  auto peer_id = pp::PeerIdFromMlDsaPublicKey(keys->public_key);
+  auto peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(keys->public_key);
   if (!peer_id) {
     return peer_id.error();
   }

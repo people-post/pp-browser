@@ -1,6 +1,6 @@
 #include "lib/ai/StructuredTextParser.h"
 
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 
 #include "common/chat/MessagingLimits.h"
 
@@ -322,17 +322,17 @@ TEST(StructuredTextParserTest, BoundsRenderedRmlAtConfiguredLimit) {
   const auto empty_result = pbr::StructuredTextParser::ParseBlocksJson(empty_paragraph);
   ASSERT_TRUE(empty_result.ok);
 
-  const size_t text_bytes = pbr::kMaxStructuredParserOutputBytes - empty_result.rml.size();
+  const size_t text_bytes = pp::core::kMaxStructuredParserOutputBytes - empty_result.rml.size();
   const auto at_limit = pbr::StructuredTextParser::ParseBlocksJson(R"({"blocks":[{"type":"paragraph","text":")" +
                                                                    std::string(text_bytes, 'x') + R"("}]})");
   ASSERT_TRUE(at_limit.ok);
-  EXPECT_EQ(at_limit.rml.size(), pbr::kMaxStructuredParserOutputBytes);
+  EXPECT_EQ(at_limit.rml.size(), pp::core::kMaxStructuredParserOutputBytes);
 
   const auto over_limit = pbr::StructuredTextParser::ParseBlocksJson(R"({"blocks":[{"type":"paragraph","text":")" +
                                                                      std::string(text_bytes + 1, 'x') + R"("}]})");
   ASSERT_FALSE(over_limit.ok);
   EXPECT_EQ(over_limit.error, "Structured parser output exceeds limit of " +
-                                  std::to_string(pbr::kMaxStructuredParserOutputBytes) + " bytes");
+                                  std::to_string(pp::core::kMaxStructuredParserOutputBytes) + " bytes");
 }
 
 TEST(StructuredTextParserTest, PlainTextReadsFencedAndBareBlocksAndPassesProseThrough) {

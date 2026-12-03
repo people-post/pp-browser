@@ -1,11 +1,11 @@
 #include "lib/pricing/PaymentPromiseLifecycle.h"
 #include "lib/pricing/PaymentPromiseCodec.h"
 #include "lib/pricing/PaymentPromiseStore.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/ContactTypes.h"
-#include "lib/people/IdentityStore.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/IdentityStore.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>

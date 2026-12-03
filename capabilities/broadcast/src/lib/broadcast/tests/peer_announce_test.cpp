@@ -6,11 +6,11 @@
 #include "lib/broadcast/PeerAnnouncePublisher.h"
 #include "lib/broadcast/PeerAnnounceRpcCodec.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
 #include "crypto/PeerId.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/chat/ThreadChannel.h"
 
 #include <gtest/gtest.h>
@@ -209,7 +209,7 @@ const std::string kPeerIdKind = ContactIdKindToString(mesh::ContactIdKind::PeerI
 TEST(PeerAnnounceKeyResolveTest, PrefersLocalDeviceKey) {
   auto keys = MlDsa::GenerateKeyPair();
   ASSERT_TRUE(keys);
-  auto peer_id = pp::PeerIdFromMlDsaPublicKey(keys->public_key);
+  auto peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(keys->public_key);
   ASSERT_TRUE(peer_id);
 
   const StoredKeys stored;
@@ -221,7 +221,7 @@ TEST(PeerAnnounceKeyResolveTest, PrefersLocalDeviceKey) {
 TEST(PeerAnnounceKeyResolveTest, ResolvesPeerIdStoreAndRejectsAccountKind) {
   auto keys = MlDsa::GenerateKeyPair();
   ASSERT_TRUE(keys);
-  auto peer_id = pp::PeerIdFromMlDsaPublicKey(keys->public_key);
+  auto peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(keys->public_key);
   ASSERT_TRUE(peer_id);
 
   const StoredKeys stored{{{kPeerIdKind, *peer_id}, Base64Encode(keys->public_key)}};
@@ -238,7 +238,7 @@ TEST(PeerAnnounceKeyResolveTest, ResolvesPeerIdStoreAndRejectsAccountKind) {
 TEST(PeerAnnounceKeyResolveTest, RejectsPeerIdBindMismatch) {
   auto keys = MlDsa::GenerateKeyPair();
   ASSERT_TRUE(keys);
-  auto peer_id = pp::PeerIdFromMlDsaPublicKey(keys->public_key);
+  auto peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(keys->public_key);
   ASSERT_TRUE(peer_id);
 
   const StoredKeys stored{{{kPeerIdKind, "not-the-derived-peer-id"}, Base64Encode(keys->public_key)}};

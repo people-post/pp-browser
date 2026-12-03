@@ -1,11 +1,11 @@
 #include "lib/content/testing/InMemoryObjectIndex.h"
-#include "lib/people/DevicePeerId.h"
-#include "lib/people/CardKeys.h"
+#include "core/people/DevicePeerId.h"
+#include "core/people/CardKeys.h"
 #include "lib/content/AttachmentContentCipher.h"
 #include "domain/attachments/AttachmentContent.h"
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/ChatBlobResponder.h"
 #include "common/chat/MessagingJson.h"
@@ -13,9 +13,9 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ChatPayloadValidator.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/IdentityStore.h"
 #include "lib/delivery/PeerRequestAuth.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "common/Utilities.h"
 
 #include <filesystem>
@@ -54,7 +54,7 @@ public:
     requester_peer = *DevicePeerIdFromKey(requester.Get()->public_key_b64);
     PeerSigningKeyRecord key;
     key.signing_public_key_b64 =
-        TypedKeyB64(pp::BlobKind::kSignaturePublicKey, requester.Get()->account_signing_public_key_b64).value();
+        TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, requester.Get()->account_signing_public_key_b64).value();
     key.source = "test";
     keys.Put("account", requester_account, key);
     {

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "lib/people/MeshNodeReputation.h"
-#include "common/MeshConfig.h"
+#include "core/people/MeshNodeReputation.h"
+#include "core/types/MeshConfig.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "common/Error.h"

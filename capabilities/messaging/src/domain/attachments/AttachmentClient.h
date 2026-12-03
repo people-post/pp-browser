@@ -7,10 +7,10 @@
 #include "domain/attachments/OutgoingAttachmentStore.h"
 #include "lib/messaging/AttachmentLimits.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
-#include "lib/net/BlobClient.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/BlobClient.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 
 #include "common/Error.h"
 

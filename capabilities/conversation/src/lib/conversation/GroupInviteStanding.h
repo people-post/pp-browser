@@ -1,8 +1,8 @@
 #pragma once
 
 #include "lib/conversation/GroupInviteGate.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/ContactTypes.h"
 
 #include <string>
 #include "common/PbrCompat.h"

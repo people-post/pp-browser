@@ -1,7 +1,7 @@
 #include "feature/conversations/MessageRouter.h"
 
 #include "lib/messaging/AtAiParser.h"
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "common/thread/IThreadStore.h"
 #include "lib/delivery/SendRelayOptions.h"
 #include "common/Utilities.h"

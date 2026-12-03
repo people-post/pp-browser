@@ -7,7 +7,7 @@
 #include "foundation/data/SessionStore.h"
 #include "foundation/data/UserPreferences.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "gui/CallController.h"
 #include "gui/SettingsController.h"
 #include "gui/tests/CallControllerTestAccess.h"

@@ -1,7 +1,7 @@
 #include "foundation/data/BackendProfile.h"
-#include "foundation/data/ProfileManifest.h"
-#include "foundation/data/ProfileRegistry.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/ProfileManifest.h"
+#include "core/product/ProfileRegistry.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <gtest/gtest.h>
 
@@ -32,13 +32,13 @@ void SetOriginEnv(const char* value) {
 class BackendProfileTest : public ::testing::Test {
 protected:
   void SetUp() override {
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     SetOriginEnv(nullptr);
     data_dir_ = UniquePath("pp_browser_backend_profile_");
     std::filesystem::remove_all(data_dir_);
   }
   void TearDown() override {
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     std::filesystem::remove_all(data_dir_);
   }
   std::string data_dir_;
@@ -46,7 +46,7 @@ protected:
 
 // This build's custom key prefix (release-compatibility RC022): a tester build's never names a store build's profile.
 std::string CustomPrefix() {
-  return pbr::IsTesterBuild() ? "test-custom-" : "custom-";
+  return pp::core::IsTesterBuild() ? "test-custom-" : "custom-";
 }
 
 } // namespace
@@ -54,7 +54,7 @@ std::string CustomPrefix() {
 TEST_F(BackendProfileTest, KeysAreStableAndFilesystemSafe) {
   pbr::AppConfig config;
   config.registration.base_url = "https://Custom.Example.test/api/relay/";
-  pbr::LatchActiveBackend(pbr::BackendEnv::Custom);
+  pp::core::LatchActiveBackend(pbr::BackendEnv::Custom);
   const std::string key = pbr::BackendProfileKey(config);
   EXPECT_EQ(key.rfind(CustomPrefix(), 0), 0u);
   EXPECT_EQ(key.size(), CustomPrefix().size() + 12);
@@ -68,7 +68,7 @@ TEST_F(BackendProfileTest, KeysAreStableAndFilesystemSafe) {
 
 TEST_F(BackendProfileTest, ProdKeyAndEnvOriginKey) {
   pbr::AppConfig config;
-  if (pbr::IsTesterBuild()) {
+  if (pp::core::IsTesterBuild()) {
     EXPECT_NE(pbr::BackendProfileKey(config), "prod") << "a tester build never opens prod's profile";
   } else {
     EXPECT_EQ(pbr::BackendProfileKey(config), "prod");
@@ -81,7 +81,7 @@ TEST_F(BackendProfileTest, ProdKeyAndEnvOriginKey) {
 
 TEST_F(BackendProfileTest, SavedKeyDiffersFromRunningOneOnlyAfterASwitch) {
   pbr::AppConfig config;
-  pbr::LatchActiveBackend(pbr::BackendEnv::Prod);
+  pp::core::LatchActiveBackend(pbr::BackendEnv::Prod);
   EXPECT_EQ(pbr::SavedBackendKey(config), pbr::BackendProfileKey(config));
 
   config.backend.env = "custom";
@@ -164,24 +164,24 @@ TEST(BackendProfileKeyTest, ATesterBuildNeverYieldsProdsKey) {
 TEST(BackendProfileKeyTest, ATesterBuildOpensNoProfileOfAnEnvironmentItCannotUse) {
   constexpr pbr::CompiledOrigins kStagingPending{.staging = "https://staging.example.test",
                                                  .dev = "https://dev.example.test",
-                                                 .staging_relay_id = pbr::kPendingRelayId,
+                                                 .staging_relay_id = pp::core::kPendingRelayId,
                                                  .dev_relay_id = "relay:dev",
                                                  .kind = pbr::BuildKind::Tester};
   constexpr pbr::CompiledOrigins kBothPending{.staging = "https://staging.example.test",
                                               .dev = "https://dev.example.test",
-                                              .staging_relay_id = pbr::kPendingRelayId,
-                                              .dev_relay_id = pbr::kPendingRelayId,
+                                              .staging_relay_id = pp::core::kPendingRelayId,
+                                              .dev_relay_id = pp::core::kPendingRelayId,
                                               .kind = pbr::BuildKind::Tester};
   for (const pbr::BackendEnv env : {pbr::BackendEnv::Prod, pbr::BackendEnv::Staging, pbr::BackendEnv::Dev}) {
-    EXPECT_EQ(pbr::BackendIdFor(env, "", "", "", kStagingPending), "dev") << pbr::BackendEnvName(env);
+    EXPECT_EQ(pbr::BackendIdFor(env, "", "", "", kStagingPending), "dev") << pp::core::BackendEnvName(env);
     EXPECT_EQ(pbr::BackendIdFor(env, "", "", "", kBothPending),
               pbr::CustomBackendId("", "", "", pbr::BuildKind::Tester))
-        << pbr::BackendEnvName(env);
+        << pp::core::BackendEnvName(env);
   }
   constexpr pbr::CompiledOrigins kStorePending{.prod = "https://prod.example.test",
                                                .staging = "https://staging.example.test",
-                                               .prod_relay_id = pbr::kPendingRelayId,
-                                               .staging_relay_id = pbr::kPendingRelayId};
+                                               .prod_relay_id = pp::core::kPendingRelayId,
+                                               .staging_relay_id = pp::core::kPendingRelayId};
   EXPECT_EQ(pbr::BackendIdFor(pbr::BackendEnv::Staging, "", "", "", kStorePending), "staging")
       << "a store build: as before";
   EXPECT_EQ(pbr::BackendIdFor(pbr::BackendEnv::Prod, "", "", "", kStorePending), "prod");
@@ -217,19 +217,20 @@ TEST(BackendProfileKeyTest, ATesterBuildOpensNoProfileOnTheMainNetwork) {
 TEST_F(BackendProfileTest, ThisBuildsKeysFollowItsKind) {
   pbr::AppConfig config;
   for (const pbr::BackendEnv env : kAllEnvs) {
-    pbr::ResetActiveBackendForTest();
-    pbr::LatchActiveBackend(env);
+    pp::core::ResetActiveBackendForTest();
+    pp::core::LatchActiveBackend(env);
     EXPECT_TRUE(
-        pbr::ProfileNetworkAllowed(pbr::NetworkOfBackend(pbr::BackendProfileKey(config)), pbr::ThisBuildKind()));
-    config.backend.env = pbr::BackendEnvName(env);
-    EXPECT_TRUE(pbr::ProfileNetworkAllowed(pbr::NetworkOfBackend(pbr::SavedBackendKey(config)), pbr::ThisBuildKind()));
+        pbr::ProfileNetworkAllowed(pbr::NetworkOfBackend(pbr::BackendProfileKey(config)), pp::core::ThisBuildKind()));
+    config.backend.env = pp::core::BackendEnvName(env);
+    EXPECT_TRUE(
+        pbr::ProfileNetworkAllowed(pbr::NetworkOfBackend(pbr::SavedBackendKey(config)), pp::core::ThisBuildKind()));
   }
 }
 
 // profile-model P4 (#745, #747): one rule for the restart banner and push — the saved config selects another backend id
 // than the run's. A custom backend's registration URL or org relay edited is one; any other service edited is not.
 TEST_F(BackendProfileTest, ASwitchIsPendingWhenTheSavedConfigSelectsAnotherBackendId) {
-  pbr::LatchActiveBackend(pbr::BackendEnv::Custom);
+  pp::core::LatchActiveBackend(pbr::BackendEnv::Custom);
   pbr::AppConfig config;
   config.backend.env = "custom";
   config.registration.base_url = "https://custom.example.test/api/relay";
@@ -251,6 +252,6 @@ TEST_F(BackendProfileTest, ASwitchIsPendingWhenTheSavedConfigSelectsAnotherBacke
   EXPECT_TRUE(pbr::BackendSwitchPending(relay, running));
 
   pbr::AppConfig other_env = config;
-  other_env.backend.env = pbr::IsTesterBuild() ? "staging" : "prod";
+  other_env.backend.env = pp::core::IsTesterBuild() ? "staging" : "prod";
   EXPECT_TRUE(pbr::BackendSwitchPending(other_env, running));
 }

@@ -16,8 +16,8 @@
 #include "foundation/platform/IosCallSystemUi.h"
 #endif
 #include "foundation/platform/IosPushDeviceRegistrar.h"
-#include "foundation/runtime/AppLifecycle.h"
-#include "foundation/runtime/BackgroundSyncScheduler.h"
+#include "core/runtime/AppLifecycle.h"
+#include "core/runtime/BackgroundSyncScheduler.h"
 
 #include <chrono>
 #include <string>

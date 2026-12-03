@@ -6,14 +6,14 @@
 #include "feature/delivery/PushBindingGate.h"
 #include "feature/delivery/RelayRegistrationSignal.h"
 #include "lib/delivery/BackendClientSet.h"
-#include "lib/net/IPushDeviceClient.h"
-#include "lib/net/OurRelaysStore.h"
-#include "lib/net/RelayPins.h"
-#include "lib/net/SwitchableDirectoryClient.h"
-#include "lib/people/AccountStateCodec.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/IPushDeviceClient.h"
+#include "core/net/OurRelaysStore.h"
+#include "core/net/RelayPins.h"
+#include "core/net/SwitchableDirectoryClient.h"
+#include "core/people/AccountStateCodec.h"
+#include "core/people/IdentityStore.h"
 #include "common/Module.h"
-#include "common/ServiceEndpoints.h"
+#include "core/types/ServiceEndpoints.h"
 
 #include <atomic>
 #include <cstdint>

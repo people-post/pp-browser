@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/chat/RelayEnvelope.h"
-#include "foundation/crypto/SignedReceive.h"
+#include "core/crypto/SignedReceive.h"
 #include "lib/delivery/TypedSigning.h"
 #include "common/Error.h"
 

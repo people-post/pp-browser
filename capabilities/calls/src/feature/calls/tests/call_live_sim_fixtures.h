@@ -32,10 +32,10 @@
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaEngineAdapter.h"
-#include "lib/people/ContactsStore.h"
+#include "core/people/ContactsStore.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "common/Utilities.h"
 #include "feature/live/testing/SimGolden.h"
 

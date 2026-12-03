@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/Secret.h"
+#include "core/base/Secret.h"
 
 #include <functional>
 #include <optional>

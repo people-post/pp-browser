@@ -7,7 +7,7 @@
 #include "lib/messaging/QuoteReply.h"
 #include "lib/delivery/ReactionTypes.h"
 
-#include "common/EmojiKey.h"
+#include "core/types/EmojiKey.h"
 #include "common/chat/MessagingLimits.h"
 
 #include <algorithm>

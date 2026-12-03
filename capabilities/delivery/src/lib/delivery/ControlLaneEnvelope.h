@@ -2,7 +2,7 @@
 
 #include "common/chat/RelayEnvelope.h"
 #include "common/chat/MessageRecordTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/Error.h"
 
 #include <cstdint>

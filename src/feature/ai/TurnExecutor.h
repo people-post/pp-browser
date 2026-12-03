@@ -6,7 +6,7 @@
 #include "lib/ai/ToolPermissionPolicy.h"
 #include "lib/ai/ToolRegistry.h"
 #include "common/Error.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 #include "common/thread/ThreadTypes.h"
 
 #include <atomic>

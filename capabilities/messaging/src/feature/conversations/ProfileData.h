@@ -3,9 +3,9 @@
 #include "lib/content/CasStore.h"
 #include "lib/content/IObjectIndex.h"
 #include "lib/messaging/ProfileStores.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/PeerCards.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/PeerCards.h"
 #include "lib/pricing/InitiationBillingStore.h"
 #include "lib/pricing/PaymentPromiseStore.h"
 

@@ -1,7 +1,7 @@
 // The link handshake's two QR codes (docs/contracts/LINK_DEVICE.md): binary mode, error correction M, and a version a
 // phone scans from another phone's screen. The test prints each code's version (the PR and the contract quote them).
 
-#include "foundation/crypto/LinkHandshake.h"
+#include "core/crypto/LinkHandshake.h"
 #include "lib/ui/QrSvg.h"
 
 #include <gtest/gtest.h>

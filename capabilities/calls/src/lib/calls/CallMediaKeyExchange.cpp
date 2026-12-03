@@ -1,7 +1,7 @@
 #include "lib/calls/CallMediaKeyExchange.h"
 
 #include "lib/calls/CallControlCodec.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <utility>
 #include "common/PbrCompat.h"

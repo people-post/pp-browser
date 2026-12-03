@@ -7,13 +7,13 @@
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/broadcast/PeerAnnounceCodec.h"
 
-#include "common/tests/VectorFile.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/error/AppError.h"
+#include "core/base/testing/VectorFile.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/error/AppError.h"
 
 #include "common/ValueJson.h"
 
@@ -40,7 +40,7 @@ const std::set<std::string> kSignatureKeys{"signature_b64"};
 constexpr uint8_t kPublisherSeedByte = 0x21;
 
 MlDsaKeyPair PublisherKeys() {
-  return MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::kMlDsa65SeedBytes, kPublisherSeedByte)).value();
+  return MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::crypto::kMlDsa65SeedBytes, kPublisherSeedByte)).value();
 }
 
 ExtArea NonCritical() {
@@ -91,14 +91,14 @@ Object FileHeader(const std::string& about, const char* domain, const int versio
   file.set("about", about);
   file.set("domain", std::string(domain));
   file.set("schema_version", int64_t{version});
-  file.set("publisher_seed_hex", BytesToHex(Repeated(kPublisherSeedByte, pp::kMlDsa65SeedBytes)));
+  file.set("publisher_seed_hex", BytesToHex(Repeated(kPublisherSeedByte, pp::crypto::kMlDsa65SeedBytes)));
   file.set("publisher_public_key_b64", Base64Encode(TypedSigningPublicKey(keys.public_key).value()));
   return file;
 }
 
 /** The publisher's raw key, read back from a file's typed `publisher_public_key_b64`. */
 ByteVector FilePublisherKey(const Object& file) {
-  const TypedRead key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey,
+  const TypedRead key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey,
                                          file.getString("publisher_public_key_b64").value_or(""), "publisher key");
   EXPECT_TRUE(key.ok()) << key.detail;
   return key.raw;
@@ -416,7 +416,7 @@ TEST(BroadcastSignedReceiveTest, AnUnsignedCriticalEntryIsAForgeryNotUpdateNeede
 
 // An unknown algorithm is update needed even under another publisher's key: the signature is not read.
 TEST(BroadcastSignedReceiveTest, AnUnknownSignatureAlgorithmIsUpdateNeededWhoeverIsAsked) {
-  const MlDsaKeyPair other = MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::kMlDsa65SeedBytes, 0x99)).value();
+  const MlDsaKeyPair other = MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::crypto::kMlDsa65SeedBytes, 0x99)).value();
   PeerAnnounceTip tip = Signed(BaseTip());
   tip.signature_b64 = WithSignatureAlgorithm(tip.signature_b64, 7);
   const auto verified = VerifyPeerAnnounceTip(tip, other.public_key);
@@ -458,7 +458,7 @@ TEST(BroadcastSignedReceiveTest, AMintedWrappedTicketCarriesATypedAeadBlob) {
   auto ticket = MintBroadcastJoinTicket(draft, Repeated(0x44, 32), keys.secret_key, &session_key);
   ASSERT_TRUE(ticket) << ticket.error().message;
   EXPECT_EQ(ticket->schema_version, kBroadcastJoinTicketSchemaVersion);
-  const TypedRead wrapped = ReadTypedBlobB64(pp::BlobKind::kAeadSealed, ticket->wrapped_key_b64, "wrapped key");
+  const TypedRead wrapped = ReadTypedBlobB64(pp::crypto::BlobKind::kAeadSealed, ticket->wrapped_key_b64, "wrapped key");
   EXPECT_TRUE(wrapped.ok()) << wrapped.detail;
   auto key = ExtractBroadcastMediaKey(*ticket, keys.public_key, 0, "12D3KooWViewer", &session_key);
   ASSERT_TRUE(key) << key.error().message;

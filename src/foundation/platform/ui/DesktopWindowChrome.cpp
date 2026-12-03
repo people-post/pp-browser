@@ -1,6 +1,6 @@
 #include "foundation/platform/ui/DesktopWindowChrome.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/SdlEventWatchScope.h"
 #include "foundation/platform/desktop/LocalNotifierImpl.h"
 #include "foundation/platform/desktop/WindowCorners.h"

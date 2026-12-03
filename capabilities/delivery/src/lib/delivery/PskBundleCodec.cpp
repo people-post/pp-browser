@@ -1,7 +1,7 @@
 #include "lib/delivery/PskBundleCodec.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/ValueJson.h"
 
 #include <algorithm>

@@ -2,7 +2,7 @@
 // the digest are stored hidden, the text streams to the reader as deltas (the chat screen keeps them out of the chat)
 // and only done's text is stored, failures store no digest, every brief turn declares `news_digest`, and the latest
 // news list stays in the history sent.
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include "feature/ai/tests/agent_session_test_support.h"
 
 #include <algorithm>

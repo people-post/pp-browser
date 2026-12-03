@@ -1,8 +1,8 @@
 #pragma once
 
-#include "lib/net/RelayLink.h"
-#include "lib/net/RelayTransport.h"
-#include "common/ProtocolIds.h"
+#include "core/net/RelayLink.h"
+#include "core/net/RelayTransport.h"
+#include "core/types/ProtocolIds.h"
 #include "mesh/host/MeshPorts.h"
 
 #include <atomic>

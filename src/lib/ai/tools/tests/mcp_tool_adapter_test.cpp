@@ -1,6 +1,6 @@
 #include "lib/ai/tools/McpToolAdapter.h"
 
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
 
 #include <gtest/gtest.h>
@@ -33,8 +33,8 @@ public:
 
 TEST(McpToolAdapterTest, BoundsSerializedToolResultsAtConfiguredLimit) {
   McpHttpPostReset reset;
-  std::string result_json = ToolResultJsonOfSize(pbr::kMaxMcpToolResultBytes);
-  ASSERT_EQ(result_json.size(), pbr::kMaxMcpToolResultBytes);
+  std::string result_json = ToolResultJsonOfSize(pp::core::kMaxMcpToolResultBytes);
+  ASSERT_EQ(result_json.size(), pp::core::kMaxMcpToolResultBytes);
 
   pbr::McpClient::SetHttpPost([&result_json](const std::string&, const std::string& request,
                                              const std::map<std::string, std::string>&,
@@ -55,13 +55,13 @@ TEST(McpToolAdapterTest, BoundsSerializedToolResultsAtConfiguredLimit) {
 
   auto at_limit = tools.front().execute(pbr::Object{});
   ASSERT_TRUE(at_limit) << at_limit.error().message;
-  EXPECT_EQ(at_limit->size(), pbr::kMaxMcpToolResultBytes);
+  EXPECT_EQ(at_limit->size(), pp::core::kMaxMcpToolResultBytes);
 
-  result_json = ToolResultJsonOfSize(pbr::kMaxMcpToolResultBytes + 1);
+  result_json = ToolResultJsonOfSize(pp::core::kMaxMcpToolResultBytes + 1);
   const auto over_limit = tools.front().execute(pbr::Object{});
   ASSERT_FALSE(over_limit);
   EXPECT_EQ(over_limit.error().message,
-            "MCP tool result exceeds limit of " + std::to_string(pbr::kMaxMcpToolResultBytes) + " bytes");
+            "MCP tool result exceeds limit of " + std::to_string(pp::core::kMaxMcpToolResultBytes) + " bytes");
 }
 
 // PB-055: a server's own `readOnlyHint` makes a tool "read" (runs without asking) only for the promoted

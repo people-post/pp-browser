@@ -7,17 +7,17 @@
 // view, the nickname, the photo and our locator say what they did. No AppRuntime: what is posted does not run.
 #include "feature/account/OwnAccount.h"
 
-#include "domain/peers/AccountKeyResolver.h"
+#include "core/people/AccountKeyResolver.h"
 #include "feature/account/AccountLockerWorkflow.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "lib/account/ContactLocator.h"
 #include "feature/account/ProviderRegistrations.h"
 #include "feature/delivery/RelayAccess.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/LinkHandshake.h"
-#include "lib/people/PeerKemKeyStore.h"
-#include "lib/people/PeerSigningKeyStore.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/LinkHandshake.h"
+#include "core/people/PeerKemKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
+#include "core/people/testing/InMemoryPeerCards.h"
 #include "common/Logger.h"
 
 #include <gtest/gtest.h>

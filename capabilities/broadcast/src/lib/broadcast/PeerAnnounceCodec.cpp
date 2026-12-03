@@ -2,11 +2,11 @@
 
 #include "lib/broadcast/BroadcastSignedJson.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "common/ValueJson.h"
 #include "mesh/types/MediaChannel.h"
@@ -257,7 +257,7 @@ struct TipReceive {
   TypedRead signature;
 
   Roe<void> Algorithms() {
-    signature = ReadTypedBlobB64(pp::BlobKind::kSignature, tip->signature_b64, "peer announce tip signature");
+    signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, tip->signature_b64, "peer announce tip signature");
     if (!signature.ok()) {
       return signature.ToError();
     }

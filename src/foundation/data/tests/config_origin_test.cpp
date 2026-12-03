@@ -1,6 +1,6 @@
 #include "foundation/data/Config.h"
 #include "foundation/data/LlmPreset.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <cstdlib>
 #include <iterator>
@@ -58,7 +58,7 @@ constexpr const char* kSavedConfig = R"({
 } // namespace
 
 TEST(ConfigOriginTest, EnvOverridesSavedBackendUrls) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin("https://backend.example.test");
   const std::string path = WriteConfig("pp_browser_config_origin_env.json", kSavedConfig);
   auto loaded = pbr::Config::LoadFromFile(path);
@@ -73,13 +73,13 @@ TEST(ConfigOriginTest, EnvOverridesSavedBackendUrls) {
 }
 
 TEST(ConfigOriginTest, SavedUrlsWinOverCompiledDefaultWhenEnvUnset) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path = WriteConfig("pp_browser_config_origin_saved.json", kSavedConfig);
   auto loaded = pbr::Config::LoadFromFile(path);
   ASSERT_TRUE(static_cast<bool>(loaded));
   // The brief preset always derives its LLM URL from the origin; the other endpoints keep saved values.
-  EXPECT_EQ(loaded->llm.base_url, pbr::BriefLlmBaseUrl());
+  EXPECT_EQ(loaded->llm.base_url, pp::core::BriefLlmBaseUrl());
   EXPECT_EQ(loaded->relay.base_url, "https://saved.example.test/api/relay");
   EXPECT_EQ(loaded->promoted_mcp.url, "https://saved.example.test/mcp");
   std::filesystem::remove(path);
@@ -121,25 +121,26 @@ constexpr const char* kBackendProdConfig = R"({
 // Prod in a store build; a tester build's fallback (staging, else dev, else custom) — never prod (release-compatibility
 // RC022).
 TEST(ConfigBackendTest, BackendEnvParsesAndDefaultsToProd) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path = WriteConfig("pp_browser_config_backend_default.json", R"({"config_version": 1})");
   auto loaded = pbr::Config::LoadFromFile(path);
   ASSERT_TRUE(static_cast<bool>(loaded));
-  EXPECT_EQ(loaded->backend.env, pbr::BackendEnvName(pbr::FallbackBackendIn(pbr::BuildCompiledOrigins())));
-  EXPECT_EQ(loaded->backend.env == "prod", !pbr::IsTesterBuild());
+  EXPECT_EQ(loaded->backend.env,
+            pp::core::BackendEnvName(pp::core::FallbackBackendIn(pp::core::BuildCompiledOrigins())));
+  EXPECT_EQ(loaded->backend.env == "prod", !pp::core::IsTesterBuild());
   std::filesystem::remove(path);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 TEST(ConfigBackendTest, ProdIgnoresSavedUrlsButKeepsThemForSave) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path = WriteConfig("pp_browser_config_backend_prod.json", kBackendProdConfig);
   auto loaded = pbr::Config::LoadFromFile(path);
   ASSERT_TRUE(static_cast<bool>(loaded));
-  EXPECT_EQ(loaded->relay.base_url, pbr::BriefRelayBaseUrl());
-  EXPECT_EQ(loaded->registration.base_url, pbr::BriefRelayBaseUrl());
+  EXPECT_EQ(loaded->relay.base_url, pp::core::BriefRelayBaseUrl());
+  EXPECT_EQ(loaded->registration.base_url, pp::core::BriefRelayBaseUrl());
   EXPECT_TRUE(loaded->backend.has_saved_urls);
   EXPECT_EQ(loaded->backend.saved_relay.base_url, "https://custom.example.test/api/relay");
 
@@ -153,13 +154,13 @@ TEST(ConfigBackendTest, ProdIgnoresSavedUrlsButKeepsThemForSave) {
   EXPECT_NE(text.find("custom.example.test"), std::string::npos) << "saved custom URLs survive a save";
   std::filesystem::remove(path);
   std::filesystem::remove(out);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 TEST(ConfigRelayContentSha256Test, DefaultsToTheBuildDefaultAndTheFileOverridesIt) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
-  EXPECT_EQ(pbr::Config::DefaultAppConfig().relay_content_sha256, pbr::CompiledRelayContentSha256());
+  EXPECT_EQ(pbr::Config::DefaultAppConfig().relay_content_sha256, pp::core::CompiledRelayContentSha256());
 
   const std::string path =
       WriteConfig("pp_browser_config_sha_on.json", R"({"config_version": 1, "relay": {"content_sha256": true}})");
@@ -174,11 +175,11 @@ TEST(ConfigRelayContentSha256Test, DefaultsToTheBuildDefaultAndTheFileOverridesI
   EXPECT_FALSE(off->relay_content_sha256);
   std::filesystem::remove(path);
   std::filesystem::remove(off_path);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 TEST(ConfigRelayContentSha256Test, IsWrittenOnlyWhenOn) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string out = (std::filesystem::temp_directory_path() / "pp_browser_config_sha_out.json").string();
   pbr::AppConfig config = pbr::Config::DefaultAppConfig();
@@ -195,13 +196,13 @@ TEST(ConfigRelayContentSha256Test, IsWrittenOnlyWhenOn) {
   ASSERT_TRUE(static_cast<bool>(reloaded));
   EXPECT_TRUE(reloaded->relay_content_sha256);
   std::filesystem::remove(out);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 // Our other relays (multi-relay R2; CONFIGURATION.md `relay.extra_base_urls`): read whatever the backend, written
 // back only when set.
 TEST(ConfigRelayExtraBaseUrlsTest, AreReadOnAnyBackendAndWrittenBackOnlyWhenSet) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path =
       WriteConfig("pp_browser_config_extra_relays.json",
@@ -226,11 +227,11 @@ TEST(ConfigRelayExtraBaseUrlsTest, AreReadOnAnyBackendAndWrittenBackOnlyWhenSet)
   EXPECT_EQ(text.find("extra_base_urls"), std::string::npos);
   std::filesystem::remove(path);
   std::filesystem::remove(out);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 TEST(ConfigBackendTest, CustomUsesSavedUrls) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path = WriteConfig("pp_browser_config_backend_custom.json",
                                        R"({"config_version": 1, "backend": {"env": "custom"},
@@ -240,11 +241,11 @@ TEST(ConfigBackendTest, CustomUsesSavedUrls) {
   EXPECT_EQ(loaded->relay.base_url, "https://custom.example.test/api/relay");
   EXPECT_FALSE(loaded->backend.has_saved_urls);
   std::filesystem::remove(path);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 TEST(ConfigBackendTest, EnvOriginBeatsCustomBackend) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin("https://backend.example.test");
   const std::string path = WriteConfig("pp_browser_config_backend_env_wins.json",
                                        R"({"config_version": 1, "backend": {"env": "custom"},
@@ -254,11 +255,11 @@ TEST(ConfigBackendTest, EnvOriginBeatsCustomBackend) {
   EXPECT_EQ(loaded->relay.base_url, "https://backend.example.test/api/relay");
   EXPECT_EQ(loaded->backend.saved_relay.base_url, "https://custom.example.test/api/relay");
   std::filesystem::remove(path);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 TEST(ConfigBackendTest, ReloadAfterChoosingAnotherBackendKeepsTheLatchedOne) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path = WriteConfig("pp_browser_config_backend_latch.json", kBackendProdConfig);
   ASSERT_TRUE(static_cast<bool>(pbr::Config::LoadFromFile(path)));
@@ -268,18 +269,19 @@ TEST(ConfigBackendTest, ReloadAfterChoosingAnotherBackendKeepsTheLatchedOne) {
   auto loaded = pbr::Config::LoadFromFile(switched);
   ASSERT_TRUE(static_cast<bool>(loaded));
   EXPECT_EQ(loaded->backend.env, "custom") << "the pick is kept for the next start";
-  EXPECT_EQ(pbr::ActiveBackend(), pbr::ResolveLatchedBackend(pbr::BackendEnv::Prod, pbr::BuildCompiledOrigins()))
+  EXPECT_EQ(pp::core::ActiveBackend(),
+            pp::core::ResolveLatchedBackend(pbr::BackendEnv::Prod, pp::core::BuildCompiledOrigins()))
       << "this run keeps its backend";
-  EXPECT_EQ(loaded->relay.base_url, pbr::BriefRelayBaseUrl());
+  EXPECT_EQ(loaded->relay.base_url, pp::core::BriefRelayBaseUrl());
   std::filesystem::remove(path);
   std::filesystem::remove(switched);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }
 
 // Multi-relay MR008, SIGNED_FORMATS § 3.3: a custom backend's relay address carries its relay id (`relay.relay_id`,
 // `registration.relay_id`); prod / qa take the build's.
 TEST(ConfigRelayIdTest, ACustomBackendNamesItsRelaysIdAndWritesItBack) {
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   ScopedOrigin origin(nullptr);
   const std::string path = WriteConfig("pp_browser_config_relay_peer_id.json",
                                        R"({"config_version": 1, "backend": {"env": "custom"},
@@ -291,11 +293,11 @@ TEST(ConfigRelayIdTest, ACustomBackendNamesItsRelaysIdAndWritesItBack) {
   EXPECT_EQ(loaded->registration.relay_id, "relay:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8");
   const std::string out = (std::filesystem::temp_directory_path() / "pp_browser_config_peer_id_out.json").string();
   ASSERT_TRUE(static_cast<bool>(pbr::Config::SaveToFile(out, *loaded)));
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   auto reloaded = pbr::Config::LoadFromFile(out);
   ASSERT_TRUE(static_cast<bool>(reloaded));
   EXPECT_EQ(reloaded->relay.relay_id, "relay:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8");
   std::filesystem::remove(path);
   std::filesystem::remove(out);
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
 }

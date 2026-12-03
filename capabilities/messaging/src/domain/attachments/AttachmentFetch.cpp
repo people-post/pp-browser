@@ -2,8 +2,8 @@
 
 #include "common/chat/MessagingLimits.h"
 #include "lib/content/SealedContent.h"
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/error/AppError.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "domain/attachments/ChatBlobRequest.h"
 #include "common/Logger.h"

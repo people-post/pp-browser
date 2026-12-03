@@ -1,6 +1,6 @@
 #include "lib/live/CallMediaErrorText.h"
 
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 namespace pbr {
 

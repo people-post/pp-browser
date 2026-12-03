@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/thread/ThreadTypes.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/PeerDisplayLabel.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/PeerDisplayLabel.h"
 #include "common/MeshAlias.h"
 
 #include <functional>

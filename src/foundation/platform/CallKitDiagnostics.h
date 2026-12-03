@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 namespace pbr {
 

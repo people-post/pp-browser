@@ -1,6 +1,6 @@
 // People's card store port (CR024): one contract on the SQLite store and the in-memory one, and the SQLite one's
 // rows surviving a restart.
-#include "lib/people/testing/InMemoryPeerCards.h"
+#include "core/people/testing/InMemoryPeerCards.h"
 #include "lib/storage/SqlitePeerCardStore.h"
 
 #include "common/Utilities.h"

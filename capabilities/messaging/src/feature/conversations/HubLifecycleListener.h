@@ -1,7 +1,7 @@
 #pragma once
 
 #include "feature/conversations/HubPolicyPrefs.h"
-#include "common/NetworkChange.h"
+#include "core/types/NetworkChange.h"
 #include "common/Error.h"
 #include "lib/conversation/IGroupRosterStore.h"
 
@@ -10,8 +10,6 @@
 #include "common/MeshAlias.h"
 
 namespace pbr {
-
-class ProfileSecretsEngine;
 
 /**
  * Who hears the hub's lifecycle: one listener, the app's profile session (feature/product's ProductStack, capability-

@@ -1,8 +1,8 @@
 #include "domain/delivery/RecipientRelays.h"
 
-#include "domain/peers/AccountKeyResolver.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/testing/InMemoryPeerCards.h"
+#include "core/people/tests/TestAccount.h"
 
 #include <gtest/gtest.h>
 

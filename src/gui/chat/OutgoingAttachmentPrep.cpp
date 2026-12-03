@@ -4,8 +4,8 @@
 #include "foundation/platform/AiImagePrep.h"
 #include "foundation/platform/ImageThumbnail.h"
 #include "foundation/platform/VideoPosterExtractor.h"
-#include "common/ImageMetadata.h"
-#include "common/PathUtf8.h"
+#include "core/base/ImageMetadata.h"
+#include "core/base/PathUtf8.h"
 #include "foundation/platform/NativeFileDialog.h"
 #include "lib/messaging/AttachmentCache.h"
 

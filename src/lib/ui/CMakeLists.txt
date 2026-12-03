@@ -27,6 +27,4 @@ pp_browser_add_lib_library(pp_lib_ui
 
 target_link_libraries(pp_lib_ui PRIVATE qrcodegen)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

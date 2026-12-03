@@ -2,7 +2,7 @@
 
 #include "feature/settings/SettingsSectionHandler.h"
 #include "common/PbrCompat.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 namespace pbr {
 

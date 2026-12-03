@@ -10,8 +10,8 @@
 #include "common/chat/MessagingLimits.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/thread/ThreadRecordTypes.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
 #include "domain/content/LargeTransferLane.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"
@@ -33,7 +33,7 @@ namespace pbr {
 namespace {
 
 using State = AttachmentFetchWorkflow::DownloadState;
-using pbr::test::ScriptedHttpServer;
+using pp::core::test::ScriptedHttpServer;
 
 bool WaitFor(const std::function<bool()>& done, const std::chrono::milliseconds budget = std::chrono::seconds(20)) {
   const auto deadline = std::chrono::steady_clock::now() + budget;

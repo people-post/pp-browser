@@ -1,6 +1,6 @@
 #include "foundation/platform/IosAssetLocator.h"
 
-#include "foundation/platform/IPathProvider.h"
+#include "core/product/IPathProvider.h"
 
 #include <filesystem>
 

@@ -2,7 +2,7 @@
 
 #include "common/Error.h"
 #include "common/PbrCompat.h"
-#include "lib/net/IPushDeviceClient.h"
+#include "core/net/IPushDeviceClient.h"
 
 #include <string>
 

@@ -1,6 +1,6 @@
 #include "feature/delivery/PushDeviceCoordinator.h"
 
-#include "common/IPushDeviceRegistrar.h"
+#include "core/types/IPushDeviceRegistrar.h"
 
 #include <gtest/gtest.h>
 

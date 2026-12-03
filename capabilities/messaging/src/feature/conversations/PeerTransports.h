@@ -5,8 +5,8 @@
 #include "common/Module.h"
 #include "common/thread/IThreadStore.h"
 #include "lib/delivery/IPeerSessionStore.h"
-#include "lib/people/PeerSigningKeyStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/PeerSigningKeyStore.h"
+#include "core/people/IdentityStore.h"
 #include "mesh/host/MeshPorts.h"
 
 #include <chrono>

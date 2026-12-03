@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/PeerSessionKey.h"
 
 #include "common/Error.h"

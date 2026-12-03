@@ -1,5 +1,5 @@
 #include "feature/broadcast/AmpBroadcastRpcClient.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include "common/chat/IDirectMessageClient.h"
 #include "mesh/shared/AmpParkUntil.h"

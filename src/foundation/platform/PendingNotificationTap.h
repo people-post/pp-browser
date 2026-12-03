@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 
 #include <chrono>
 #include <cstdint>

@@ -1,9 +1,9 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/MeshConfig.h"
+#include "core/types/MeshConfig.h"
 #include "common/Module.h"
-#include "common/NetworkChange.h"
+#include "core/types/NetworkChange.h"
 #include "feature/product/MeshConnectivityWiring.h"
 #include "feature/product/ProductMesh.h"
 #include "feature/product/SessionParticipant.h"

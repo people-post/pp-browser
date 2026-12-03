@@ -1,6 +1,6 @@
 #include "feature/settings/StorageSettingsSection.h"
 
-#include "foundation/data/AppPaths.h"
+#include "core/product/AppPaths.h"
 #include "foundation/data/UserPreferences.h"
 #include "foundation/i18n/LocalizationService.h"
 

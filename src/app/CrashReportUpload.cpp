@@ -1,14 +1,14 @@
 #include "app/CrashReportUpload.h"
 
-#include "foundation/tls/RelayClientHeader.h"
+#include "core/tls/RelayClientHeader.h"
 
-#include "lib/net/ClientCompat.h"
-#include "lib/net/HttpClient.h"
-#include "foundation/diagnostics/CrashDump.h"
-#include "foundation/diagnostics/CrashReportEnvelope.h"
+#include "core/net/ClientCompat.h"
+#include "core/net/HttpClient.h"
+#include "core/diagnostics/CrashDump.h"
+#include "core/diagnostics/CrashReportEnvelope.h"
 #include "common/Logger.h"
-#include "foundation/platform/DeploymentProfile.h"
-#include "foundation/product/DevTools.h"
+#include "core/product/DeploymentProfile.h"
+#include "core/product/DevTools.h"
 #include "common/PbrCompat.h"
 
 #include <chrono>

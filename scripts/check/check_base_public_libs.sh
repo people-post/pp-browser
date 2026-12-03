@@ -14,12 +14,12 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 lib_peers = {
-    "pp_lib_people",
+    "pp_core_people",
     "pp_lib_media",
     "pp_lib_voice",
     "pp_lib_call_audio",
     "pp_lib_scan",
-    "pp_lib_net",
+    "pp_core_net",
     "pp_lib_delivery",
     "pp_lib_messaging",
     "pp_lib_pricing",
@@ -80,11 +80,11 @@ if rg -n '\bpp_base_(error|i18n|runtime(_core)?|platform(_core)?|data|crypto)\b'
 fi
 echo "OK: foundation lib names"
 
-# people must stay on pp_lib_people (no old target name aliases in CMake/code).
+# people must stay on pp_core_people (no old target name aliases in CMake/code).
 if rg -n '\bpp_base_people\b' \
   --glob '!build/**' --glob '!.git/**' --glob '!third_party/**' --glob '!scripts/**' \
   "$ROOT" >/tmp/pp_people_rename.txt 2>/dev/null; then
-  echo "FAIL: leftover pp_base_people (use pp_lib_people):"
+  echo "FAIL: leftover pp_base_people (use pp_core_people):"
   cat /tmp/pp_people_rename.txt
   exit 1
 fi
@@ -100,21 +100,21 @@ if rg -n '\bpp_base_media\b' \
 fi
 echo "OK: media lib name"
 
-# net must stay on pp_lib_net (no old target name aliases in CMake/code).
+# net must stay on pp_core_net (no old target name aliases in CMake/code).
 if rg -n '\bpp_base_net\b' \
   --glob '!build/**' --glob '!.git/**' --glob '!third_party/**' --glob '!scripts/**' \
   "$ROOT" >/tmp/pp_net_rename.txt 2>/dev/null; then
-  echo "FAIL: leftover pp_base_net (use pp_lib_net):"
+  echo "FAIL: leftover pp_base_net (use pp_core_net):"
   cat /tmp/pp_net_rename.txt
   exit 1
 fi
 echo "OK: net lib name"
 
-# identity must stay on pp_foundation_identity (no pp_base_mesh_identity aliases).
+# identity must stay on pp_crypto pp_core_base (no pp_base_mesh_identity aliases).
 if rg -n '\bpp_base_mesh_identity\b' \
   --glob '!build/**' --glob '!.git/**' --glob '!third_party/**' --glob '!scripts/**' \
   "$ROOT" >/tmp/pp_identity_rename.txt 2>/dev/null; then
-  echo "FAIL: leftover pp_base_mesh_identity (use pp_foundation_identity):"
+  echo "FAIL: leftover pp_base_mesh_identity (use pp_crypto pp_core_base):"
   cat /tmp/pp_identity_rename.txt
   exit 1
 fi

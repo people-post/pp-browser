@@ -1,6 +1,6 @@
 #include "foundation/platform/AssetIO.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include <fstream>
 #include <sstream>

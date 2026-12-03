@@ -1,8 +1,8 @@
 #include "domain/delivery/RelayInboxCoordinator.h"
 
-#include "foundation/error/AppError.h"
-#include "lib/net/RelayInboxCursor.h"
-#include "lib/net/certificate/RelayOrigins.h"
+#include "core/error/AppError.h"
+#include "core/net/RelayInboxCursor.h"
+#include "core/net/certificate/RelayOrigins.h"
 
 #include <gtest/gtest.h>
 

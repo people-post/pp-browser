@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "common/Error.h"
 

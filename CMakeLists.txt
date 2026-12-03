@@ -110,8 +110,7 @@ include(Platform)
 if(NOT PP_BROWSER_IS_ANDROID)
   set(PP_BROWSER_APP_TARGET "${PP_BROWSER_DIST_NAME}")
 endif()
-include(PpBrowserWarnings)
-include(PpBrowserCapability)
+include(PpBrowserHelpers)
 include(PpCppCommon)
 include(PpCppCrypto)
 include(PpCppAmp)
@@ -135,7 +134,6 @@ find_package(Threads REQUIRED)
 
 if(PP_BROWSER_BUILD_TESTS)
   pp_configure_status("Configuring tests...")
-  include(PpBrowserTesting)
   include(PpSpecs)
   enable_testing()
   pp_browser_enable_googletest()
@@ -154,6 +152,23 @@ option(PP_BROWSER_PACKAGED_BUILD "Build for installable/packaged release (runtim
 option(PP_BROWSER_DEV_TOOLS "Developer-only pages (engine test); off for release builds" OFF)
 if(PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL "")
   add_compile_definitions(PP_BROWSER_DEV_TOOLS=1)
+endif()
+
+# Test builds only: the mascot's look taken from this date (YYYY-MM-DD), baked in, as config.json's dev_mascot_date
+# does (the key still wins); it enables that override by itself, for test installs without PP_BROWSER_DEV_TOOLS. Never
+# set for release, TestFlight or store builds. Only the app target sees it (src/app/CMakeLists.txt).
+set(PP_DEV_MASCOT_DATE "" CACHE STRING "Test builds only: the date (YYYY-MM-DD) the mascot's look is taken from")
+if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL "")
+  if(NOT PP_DEV_MASCOT_DATE MATCHES "^[0-9][0-9][0-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$")
+    message(FATAL_ERROR "PP_DEV_MASCOT_DATE must be YYYY-MM-DD (got '${PP_DEV_MASCOT_DATE}')")
+  endif()
+  # Only a tester, developer or test build may bake the override in. (PP_TESTER_BUILD is passed with -D by the
+  # tester-build scripts; no CMake file defines it, so it is a plain variable here.)
+  if(NOT (PP_TESTER_BUILD OR PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL ""
+          OR PP_BROWSER_UI_DEMO OR PP_BROWSER_BUILD_TESTS))
+    message(FATAL_ERROR "PP_DEV_MASCOT_DATE is for tester / developer / test builds only; set PP_TESTER_BUILD, "
+                        "PP_BROWSER_DEV_TOOLS, PP_BROWSER_DEV_PIN or PP_BROWSER_BUILD_TESTS, or leave it empty")
+  endif()
 endif()
 
 include(UiDemo) # after PP_BROWSER_DEV_TOOLS and the PP_API_URL_* settings it checks

@@ -1,9 +1,9 @@
 #include "lib/messaging/AttachmentSuppressionStore.h"
 #include "common/AtomicFileWrite.h"
-#include "common/PlatformLimits.h"
-#include "common/BoundedRead.h"
+#include "core/types/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "common/ValueJson.h"
 

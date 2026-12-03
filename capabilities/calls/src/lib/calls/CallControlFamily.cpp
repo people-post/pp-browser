@@ -1,7 +1,7 @@
 #include "lib/calls/CallControlFamily.h"
 
 #include "lib/calls/CallControlCodec.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include <cstdio>
 #include <map>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/directory/RelayGrant.h"
+#include "core/people/types/RelayGrant.h"
 #include "common/chat/SystemControl.h"
 #include "common/chat/MessageRecordTypes.h"
 

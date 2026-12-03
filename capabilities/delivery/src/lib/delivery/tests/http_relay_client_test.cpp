@@ -2,13 +2,13 @@
 
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/delivery/testing/TypedBlobFakes.h"
-#include "lib/net/testing/FakeRelaySigner.h"
-#include "foundation/error/AppError.h"
+#include "core/net/testing/FakeRelaySigner.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/people/RelayGrantSigner.h"
+#include "core/people/RelayGrantSigner.h"
 #include "lib/delivery/RelayMessageSignPayload.h"
 
 #include <gtest/gtest.h>
@@ -64,11 +64,12 @@ RelayEnvelope EnvelopeTo(const std::string& recipient) {
 }
 
 RelayGrant BobsGrant() {
-  return RelayGrant{.recipient_account_id = kBob,
-                    .sender_account_id = kMe,
-                    .issued_at = 1761235200000,
-                    .expires_at = 1761235200000 + kRelayGrantMaxLifetimeMs,
-                    .signature = pp::Base64Encode(pp::ByteVector(3310, 0x01))}; // a typed ML-DSA-65 signature's shape
+  return RelayGrant{
+      .recipient_account_id = kBob,
+      .sender_account_id = kMe,
+      .issued_at = 1761235200000,
+      .expires_at = 1761235200000 + kRelayGrantMaxLifetimeMs,
+      .signature = pp::crypto::Base64Encode(pp::crypto::ByteVector(3310, 0x01))}; // a typed ML-DSA-65 signature's shape
 }
 
 /** Our account's key as the identity holds it: a bare ML-DSA-65 key. */

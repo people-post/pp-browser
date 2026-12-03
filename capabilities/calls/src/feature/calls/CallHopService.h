@@ -7,7 +7,7 @@
 #include "feature/live/LiveDevice.h"
 #include "feature/live/LiveSendPort.h"
 #include "lib/calls/ICallSessionReader.h"
-#include "lib/people/IContactBook.h"
+#include "core/people/IContactBook.h"
 #include "common/runtime/OwnerOutbox.h"
 
 #include <memory>

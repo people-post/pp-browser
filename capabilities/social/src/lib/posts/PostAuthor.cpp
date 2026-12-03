@@ -2,7 +2,7 @@
 
 #include "lib/posts/PostBodies.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <sodium.h>
 

@@ -1,7 +1,7 @@
 #include "foundation/platform/AndroidLocalNotifier.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #if defined(__ANDROID__)
 #include <jni.h>

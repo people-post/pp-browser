@@ -1,13 +1,13 @@
 #include "feature/conversations/AmpChatHistoryTransport.h"
 
-#include "lib/people/DevicePeerId.h"
+#include "core/people/DevicePeerId.h"
 #include "mesh/l4/shared/InboundReply.h"
 
 #include "lib/messaging/ChatHistoryResponder.h"
 #include "lib/delivery/PeerRequestAuth.h"
 #include "common/Utilities.h"
 #include "common/chat/MessagingJson.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "common/chat/MessagingLimits.h"
 #include "amp/L3/ChannelPolicy.h"
 #include "amp/L3/ChannelSession.h"

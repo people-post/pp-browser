@@ -2,8 +2,8 @@
 
 #include "common/chat/ChatPayloadTypes.h"
 #include "lib/account/ContactLocator.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "lib/people/ContactsStore.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/ContactsStore.h"
 
 #include "common/Error.h"
 #include "common/Module.h"

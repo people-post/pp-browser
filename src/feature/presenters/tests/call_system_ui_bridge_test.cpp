@@ -1,6 +1,6 @@
 #include "feature/presenters/CallSystemUiBridge.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "foundation/platform/CallPushAge.h"
 #include "lib/calls/CallTypes.h"
 
