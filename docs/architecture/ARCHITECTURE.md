@@ -9,7 +9,7 @@ pp-browser is a native AI-oriented UI shell:
 - **Amp mesh** — peer links in [`pp-cpp-amp`](https://github.com/people-post/pp-cpp-amp), the mesh on top in [`pp-cpp-mesh`](https://github.com/people-post/pp-cpp-mesh) ([MESH.md](MESH.md))
 - **Agent** — `AgentSessions` keeps one `AgentSession` for the Home composer and one per conversation ([AGENT_CONVERSATION.md](../ui/AGENT_CONVERSATION.md#sessions-one-per-conversation)); an `AgentSession` plans a turn, `TurnExecutor` runs its tools (built-in or MCP)
 
-Source code follows a four-layer layout — see [SRC_LAYOUT.md](SRC_LAYOUT.md). Runtime ownership and settings fan-out among app / messaging / shell / chat: [RUNTIME_COMPOSITION.md](RUNTIME_COMPOSITION.md). **Parent-only destroy** (lifetimes): [OWNERSHIP.md](OWNERSHIP.md). **UI ↔ functional boundary** (state, config, actions, events): [UI_FUNCTIONAL_BOUNDARY.md](UI_FUNCTIONAL_BOUNDARY.md). **Networking:** [NETWORKING.md](NETWORKING.md) (HTTP + Amp mesh). Voice/video call planes: [CALLS.md](CALLS.md).
+Source code follows a four-layer layout — see [SRC_LAYOUT.md](SRC_LAYOUT.md). Runtime ownership and settings fan-out among app / messaging / shell / chat: [RUNTIME_COMPOSITION.md](RUNTIME_COMPOSITION.md). **Parent-only destroy** (lifetimes): [OWNERSHIP.md](OWNERSHIP.md). **What a component is** (one state, one thread, one reason to change, a narrow surface, testable alone; the component card): [COMPONENTS.md](COMPONENTS.md). **UI ↔ functional boundary** (state, config, actions, events): [UI_FUNCTIONAL_BOUNDARY.md](UI_FUNCTIONAL_BOUNDARY.md). **Networking:** [NETWORKING.md](NETWORKING.md) (HTTP + Amp mesh). Voice/video call planes: [CALLS.md](CALLS.md).
 
 ```
 Application → Backend (SDL_GL3) → RmlUi Context

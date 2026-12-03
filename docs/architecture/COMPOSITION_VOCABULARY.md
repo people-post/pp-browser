@@ -1,7 +1,7 @@
 # Composition vocabulary — no upward concepts
 
 **Tier:** architecture  
-**Related:** [OWNERSHIP.md](OWNERSHIP.md) (parent-only destroy), [RUNTIME_COMPOSITION.md](RUNTIME_COMPOSITION.md) (who wires whom), [SRC_LAYOUT.md](SRC_LAYOUT.md) (layer edges), calls application [V048](../../projects/p2p-av-calls/DECISIONS.md#v048--composition-vocabulary-no-upward-concepts).
+**Related:** [OWNERSHIP.md](OWNERSHIP.md) (parent-only destroy), [COMPONENTS.md](COMPONENTS.md) (a component is what it owns; decisions from a policy port), [RUNTIME_COMPOSITION.md](RUNTIME_COMPOSITION.md) (who wires whom), [SRC_LAYOUT.md](SRC_LAYOUT.md) (layer edges), calls application [V048](../../projects/p2p-av-calls/DECISIONS.md#v048--composition-vocabulary-no-upward-concepts).
 
 ## Rule
 

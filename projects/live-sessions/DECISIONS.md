@@ -216,6 +216,10 @@ Calls reaches 20 of live's stateful types. The screen rebuilds each person from 
 6. **Names.** The `LiveParticipant` id alias becomes `LiveParticipantId` in S5b's rename PR, so the class can take
    the name.
 
+It applies [COMPONENTS.md](../../docs/architecture/COMPONENTS.md), the repo-wide rule that a component is what it
+owns: one state end to end, one thread, one reason to change, a narrow surface and a policy port, and testable alone.
+Each part is written as a card in [DESIGN § Components](DESIGN.md#components).
+
 **Rationale:** The per-peer framing is right for what is per peer, and the participant gives it one home. In a
 group, though, the network path, the encode and the keys are not per peer, and the session gives those one home.
 The product and the UI then deal with two things whose split follows the topology that V050 already fixed. Nothing

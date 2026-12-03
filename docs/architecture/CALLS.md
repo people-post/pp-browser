@@ -515,6 +515,21 @@ tiles, each hashing it on its own) and a mesh PeerId (the pair leg, caps, relay 
 rows, `LiveCall`, the hop path, the relay leg, the channel, the liveness watch and the engine, in that order. The
 screen then rebuilds its rows from three sources: the rows, the snapshot and the engine's view.
 
+### Against the component rule
+
+Today's classes measured against [COMPONENTS.md](COMPONENTS.md) (rules 1–5). The target's cards are
+[live-sessions DESIGN § Components](../../projects/live-sessions/DESIGN.md#components).
+
+| Where | Breaks | How |
+|---|---|---|
+| `CallHopPath` (2806), `CallDirectPath` (2407) | 3, 4 | Each changes for four reasons: what is left of path mechanics (the attach's commit checks, the connect request), driving recovery, signalling (the inbound attach's coalescing, the key resend) and calls' decisions (V054, V050, V062, Retry). Each holds live's legs and path managers, which it should command through a session |
+| A remote participant's state | 1 | One person is split across the rows, `LiveCall`, the liveness watch, the frame channel, the engine and the UI's rows: five layers, three keys, the stream id hashed in four places (§ Where each peer's state lives) |
+| `CallMedia` with `LiveSession` | 1 | The call's media session is split: the engine, ring and liveness are in `LiveSession`; the path decision, the Direct → Hop hand-off and both paths are in `CallMedia` |
+| `LiveRelayLeg` (936) | 3, 4 | Five reasons to change: keeping the seat, the streams, the liveness step, the key install, adaptation. It reads the product's roster through a port each step instead of being told who is in |
+| `CallReachSignals`, `CallPathMobility` | 1 | They hold one peer per call, so the state has the wrong granularity once a call has more than one peer |
+| The call screen (`CallPresenter`, `CallController`) | 1 | It rebuilds each person every tick from three sources (the rows through `CallReads`, `CallUiState`'s quiet list, `IMediaView` by a stream id it hashes itself) |
+| Passes | — | `LiveFrameChannel`, `SfuKeyRing`, `LivePathManager`, `LivePairPathManager`, `CallSessionWorkflow` (the rows' one writer), `MediaEngine` (large, but one state on its own threads) |
+
 ### Concerns and their rules
 
 | Concern | Layer | Today | Target |
