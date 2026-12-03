@@ -103,8 +103,11 @@ bool CallPictureFillsWindow(const ShellState& state);
 /** The wide layout's markup for the current main pane's call slot under the ring card: CallSlotContentFor's card or
  *  picture, with a group's offers and the guest rows under the card. "" for None. */
 std::string CallLiveSlotRml(const ShellState& state, bool in_call_chat);
-/** The in-call card offers Show video: the call's own chat with its picture collapsed, or a video call with no chat
- *  here (its picture's only place is the full window). */
+/** Where the in-call card has a Show video key (written into the markup): the call's own chat with its picture
+ *  collapsed, or a call with no chat here (its picture's only place is the full window). The key shows while the call
+ *  has video (bound: `call_in_progress_has_video`, review F4). */
+bool CallVideoKeyPlace(const ShellState& state, bool in_call_chat);
+/** The Show video key is on the card and shown now: CallVideoKeyPlace and CallHasVideo. */
 bool CallShowsVideoKey(const ShellState& state, bool in_call_chat);
 
 /**

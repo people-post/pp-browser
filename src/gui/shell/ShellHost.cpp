@@ -266,6 +266,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_show_flip", &host.state_.call_in_progress.show_flip);
     ctor.Bind("call_in_progress_participant_count", &host.state_.call_in_progress.participant_count);
     ctor.Bind("call_in_progress_grid_cols", &host.state_.call_in_progress.grid_cols);
+    ctor.Bind("call_in_progress_has_video", &host.state_.call_in_progress.has_video);
     ctor.Bind("call_in_progress_grid_rows_fit", &host.state_.call_in_progress.grid_rows_fit);
     ctor.Bind("call_in_progress_mode", &host.state_.call_in_progress.mode_str);
     ctor.Bind("call_in_progress_minimized_side", &host.state_.call_in_progress.minimized_side);
@@ -1687,6 +1688,7 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_in_progress_show_flip");
   DataModelHost::Instance().Dirty("window", "call_in_progress_participant_count");
   DataModelHost::Instance().Dirty("window", "call_in_progress_grid_cols");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_has_video");
   DataModelHost::Instance().Dirty("window", "call_in_progress_grid_rows_fit");
   DataModelHost::Instance().Dirty("window", "call_in_progress_roster");
   DataModelHost::Instance().Dirty("window", "call_in_progress_spotlight_rows");
@@ -1774,9 +1776,16 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   const bool awaiting_changed = state_.call_ring.awaiting_invite != snapshot.ring.awaiting_invite;
   const bool ring_was_active = state_.call_ring.active;
   const ui::String ring_was_call = state_.call_ring.call_id;
+  const bool had_video = state_.call_in_progress.has_video;
   state_.call_ring = snapshot.ring;
   state_.call_in_progress = snapshot.in_progress;
   RefreshCallIndicators();
+  // Bound (the wide card's Show video key and status icon): dirtied whenever it changes, whatever the update is
+  // (review F4: the camera, the remote video and the roster's flags only dirty their own values).
+  state_.call_in_progress.has_video = CallHasVideo(state_.call_in_progress);
+  if (state_.call_in_progress.has_video != had_video) {
+    DataModelHost::Instance().Dirty("window", "call_in_progress_has_video");
+  }
   {
     // What the call picture's keys must stay up for: a ring, the line coming back, our video held back, a hint to act on.
     const CallInProgressState& call = state_.call_in_progress;

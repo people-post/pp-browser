@@ -1597,9 +1597,57 @@ TEST_F(CallCardTest, AVideoCallWithNoChatOffersShowVideoStraightToTheFullWindow)
   EXPECT_EQ(host_.State().call_picture, CallPicture::FillWindow);
   ASSERT_NE(Id("call-window-picture"), nullptr);
   EXPECT_NE(Id("call-window-remote"), nullptr);
-  // A voice call with no chat has nothing to show.
+  // A voice call with no chat has nothing to show (the key is there for a camera coming on, hidden: review F4).
   Apply(Call("", /*video=*/false, "c2"));
-  EXPECT_EQ(Id("call-live-show-video"), nullptr);
+  EXPECT_TRUE(Id("call-live-show-video") == nullptr || !Id("call-live-show-video")->IsVisible(true));
+}
+
+// Review F4: whether the call has video is bound, not written into the card's markup. A guest in a group (no chat here,
+// so the card is never the picture and the slot's content never changes): someone's camera coming on shows Show video
+// and the status line's camera icon with no other event and no remount; going off hides them again.
+TEST_F(CallCardTest, AGuestsCardOffersShowVideoAsSoonAsACameraComesOnAndNotAfterItGoesOff) {
+  Show("contact_detail", NavTab::Contacts);
+  CallChromeSnapshot call = Call("", /*video=*/false);
+  call.in_progress.show_roster = true;
+  call.in_progress.phone_title = "Hikers";
+  for (int i = 0; i < 3; ++i) {
+    CallRosterParticipantState row;
+    row.name = i == 0 ? "You" : ("P" + std::to_string(i)).c_str();
+    row.stream_id = std::to_string(10 + i).c_str();
+    row.is_local = i == 0;
+    call.in_progress.roster.push_back(row);
+  }
+  call.in_progress.participant_count = 3;
+  Apply(call);
+  ASSERT_NE(Card(), nullptr);
+  ui::Element* card = Card();
+  const auto shown = [this](const char* id_or_class) {
+    if (ui::Element* by_id = Id(id_or_class)) {
+      return by_id->IsVisible(true);
+    }
+    return !ShownIn(Card(), id_or_class).empty();
+  };
+  EXPECT_FALSE(shown("call-live-show-video")) << "no camera on: nothing to show";
+  EXPECT_FALSE(shown("call-live-status-video"));
+
+  CallChromeSnapshot on = call;
+  on.in_progress.roster[1].video_enabled = true;
+  on.in_progress.roster[1].has_remote_video = true;
+  host_.ApplyCallChromeSnapshot(on, CallChromeUpdate::DirtyOnly); // what a roster change is classified as
+  Settle();
+  EXPECT_EQ(Card(), card) << "no remount";
+  EXPECT_TRUE(shown("call-live-show-video")) << "a camera came on: Show video, at once";
+  EXPECT_TRUE(shown("call-live-status-video")) << "and the status line's camera icon";
+  Click(Id("call-live-show-video"));
+  EXPECT_EQ(host_.State().call_picture, CallPicture::FillWindow) << "to the full window (no chat here)";
+  host_.SetCallPicture(CallPicture::TwoThirds);
+  Settle();
+
+  host_.ApplyCallChromeSnapshot(call, CallChromeUpdate::DirtyOnly);
+  Settle();
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FALSE(shown("call-live-show-video")) << "the camera went off: gone again";
+  EXPECT_FALSE(shown("call-live-status-video"));
 }
 
 // The picture's size is the call's: the next call starts at two thirds again.

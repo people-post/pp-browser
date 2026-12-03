@@ -530,6 +530,9 @@ struct CallInProgressState {
   /** #189: the minimised chip is the small handle hanging on its side's edge (kSide* 1/2 only), not the full bar. */
   bool minimized_tucked = false;
   int participant_count = 0;
+  /** Either side's camera is on or coming (CallHasVideo), set by ShellHost on each apply and bound (the wide card's
+   *  Show video key and status icon): a camera coming on needs no remount (review F4). */
+  bool has_video = false;
   /**
    * The wide layout's group tiles (DEV/PLAN-desktop-call-ui.md D), set by ShellHost from the roster: the columns, and how
    * many rows share the area's height (more rows scroll). Bound; see CallGridShapeFor.

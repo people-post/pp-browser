@@ -1004,9 +1004,10 @@ void AppendLiveAvatar(std::ostringstream& out, const CallInProgressState& call, 
 /** One labelled round key of the wide card / picture bar. `id` is written with the bar's prefix. */
 void AppendLiveKey(std::ostringstream& out, const std::string& id, const char* event, const char* on_var,
                    const std::string& icon_attr, const std::string& label, const char* extra_class = "",
-                   const bool crop_icon = true, const char* key_class = "") {
-  out << "<div class=\"call-live-key" << (key_class[0] != '\0' ? " " : "") << key_class << "\"><button id=\"" << id
-      << "\" class=\"call-live-btn " << extra_class << "\" type=\"button\" data-event-click=\"" << event << "\"";
+                   const bool crop_icon = true, const char* key_class = "", const char* key_attrs = "") {
+  out << "<div class=\"call-live-key" << (key_class[0] != '\0' ? " " : "") << key_class << "\""
+      << (key_attrs[0] != '\0' ? " " : "") << key_attrs << "><button id=\"" << id << "\" class=\"call-live-btn "
+      << extra_class << "\" type=\"button\" data-event-click=\"" << event << "\"";
   if (on_var) {
     out << " data-class-call-live-btn--on=\"" << on_var << "\"";
   }
@@ -1042,7 +1043,7 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
   if (show_video_key) {
     // The opposite of the picture's Hide video (chevron-up), never the camera key's glyph next to it.
     AppendLiveKey(out, prefix + "show-video", "call_picture_show()", nullptr, "src=\"../icons/chevron-down.svg\"",
-                  Tr("call.card.show_video"), "", false, kFoldKey);
+                  Tr("call.card.show_video"), "", false, kFoldKey, "data-if=\"call_in_progress_has_video\"");
   }
   if (!call.failed_kept) {
     AppendLiveKey(out, prefix + "mute", "call_mute()", "call_in_progress_muted",
@@ -1172,10 +1173,9 @@ void AppendLiveCard(std::ostringstream& out, const CallInProgressState& call, co
   out << "<div class=\"call-card-text\">";
   out << "<p class=\"call-card-name\">{{call_in_progress_phone_title}}</p>";
   out << "<div class=\"call-live-status\">";
-  if (CallHasVideo(call)) {
-    out << "<svg class=\"call-live-status-video\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
-           "crop-to-content=\"true\"></svg>";
-  }
+  // Bound (review F4): a camera coming on or going off needs no remount.
+  out << "<svg class=\"call-live-status-video\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
+         "crop-to-content=\"true\" data-if=\"call_in_progress_has_video\"></svg>";
   out << "<p class=\"call-card-line\">{{call_in_progress_card_status}}</p></div>";
   out << "<p class=\"call-card-hint\" data-if=\"call_in_progress_card_note != ''\">{{call_in_progress_card_note}}</p>";
   out << "</div>";
@@ -1357,19 +1357,23 @@ std::string CallLiveSlotRml(const ShellState& state, const bool in_call_chat) {
   }
   const CallInProgressState& call = state.call_in_progress;
   out << "<div class=\"call-live\" data-model=\"window\">";
-  AppendLiveCard(out, call, CallShowsVideoKey(state, in_call_chat));
+  AppendLiveCard(out, call, CallVideoKeyPlace(state, in_call_chat)); // shown while there is video (bound)
   AppendGroupOffer(out, call, false);
   AppendGuestActions(out, call, false);
   out << "</div>";
   return out.str();
 }
 
-bool CallShowsVideoKey(const ShellState& state, const bool in_call_chat) {
+bool CallVideoKeyPlace(const ShellState& state, const bool in_call_chat) {
   // Show video: the call's own chat with its picture collapsed; or a call with no chat on this device (a guest in a
   // group), whose picture has nowhere else to go: straight to the full window.
   const CallInProgressState& call = state.call_in_progress;
-  const bool video = !call.failed_kept && CallHasVideo(call) && !CallPictureFillsWindow(state);
-  return video && ((in_call_chat && state.call_picture == CallPicture::Collapsed) || call.thread_id.empty());
+  return !call.failed_kept && !CallPictureFillsWindow(state) &&
+         ((in_call_chat && state.call_picture == CallPicture::Collapsed) || call.thread_id.empty());
+}
+
+bool CallShowsVideoKey(const ShellState& state, const bool in_call_chat) {
+  return CallVideoKeyPlace(state, in_call_chat) && CallHasVideo(state.call_in_progress);
 }
 
 namespace {
