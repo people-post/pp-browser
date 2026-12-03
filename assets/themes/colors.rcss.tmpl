@@ -940,7 +940,7 @@ select selectbox option:hover {
   background-color: {{danger}};
 }
 
-.shell-call-quality--warn .shell-call-quality-label, .shell-call-quality-hint {
+.shell-call-quality--warn .shell-call-quality-label {
   color: {{warn}};
 }
 
@@ -948,12 +948,13 @@ select selectbox option:hover {
   color: {{danger}};
 }
 
-.shell-call-debug-subtitle {
-  color: {{label-2}};
-}
-
 .shell-statusbar-help svg {
   image-color: {{secure}};
+}
+
+.shell-nav-call-dot {
+  background-color: {{success}};
+  border-color: {{bg-chrome}};
 }
 
 .shell-statusbar-label--warn {
@@ -1000,7 +1001,6 @@ select selectbox option:hover {
   border-top: 0;
   background-color: transparent;
 }
-
 
 .shell-nav-tab {
   background-color: transparent;
@@ -1484,39 +1484,6 @@ input.checkbox:checked {
   border-color: {{separator}};
 }
 
-.shell-call-meter-label {
-  color: {{label-2}};
-}
-
-.shell-call-meter-hint {
-  color: {{label-2}};
-}
-
-.shell-call-meter-seg {
-  background-color: {{fill}};
-}
-
-.shell-call-meter-seg--on {
-  background-color: {{accent}};
-}
-
-.shell-call-bar {
-  background-color: {{bg-card}};
-  border: 1dp {{separator}};
-}
-
-.shell-call-bar-title {
-  color: {{label}};
-}
-
-.shell-call-bar-subtitle {
-  color: {{label-2}};
-}
-
-.shell-call-bar-hint {
-  color: {{warn}};
-}
-
 .shell-call-mute {
   background-color: {{fill}};
   color: {{label}};
@@ -1535,51 +1502,6 @@ input.checkbox:checked {
   image-color: {{label}};
 }
 
-.shell-call-camera {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-camera svg {
-  image-color: {{label}};
-}
-
-.shell-call-camera--on {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-camera--on svg {
-  image-color: {{label}};
-}
-
-.shell-call-flip {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-flip svg {
-  image-color: {{label}};
-}
-
-.shell-call-speaker {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-speaker svg {
-  image-color: {{gray}};
-}
-
-.shell-call-speaker--on {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-speaker--on svg {
-  image-color: {{label}};
-}
-
 .shell-call-leave {
   background-color: {{danger}};
   color: {{label-on-accent}};
@@ -1587,26 +1509,6 @@ input.checkbox:checked {
 
 .shell-call-leave svg {
   image-color: {{label-on-accent}};
-}
-
-.shell-call-cancel {
-  background-color: {{danger}};
-  color: {{label-on-accent}};
-}
-
-.shell-call-cancel svg {
-  image-color: {{label-on-accent}};
-}
-
-.shell-call-expand,
-.shell-call-grid {
-  background-color: {{fill}};
-  color: {{label}};
-}
-
-.shell-call-expand svg,
-.shell-call-grid svg {
-  image-color: {{label}};
 }
 
 .shell-call-minimized-chip {
@@ -1631,14 +1533,6 @@ input.checkbox:checked {
 
 .shell-call-minimized-subtitle {
   color: {{label-2}};
-}
-
-.shell-call-immersive {
-  background-color: {{bg-grouped}};
-}
-
-.shell-call-immersive-grabber {
-  background-color: {{label-3}};
 }
 
 .shell-call-peer-card {
@@ -1686,11 +1580,6 @@ input.checkbox:checked {
   color: {{label}};
 }
 
-.shell-call-retry {
-  background-color: {{accent-tint}};
-  color: {{accent}};
-}
-
 /* G022: "Make a group…" and the group banner in the desktop call bar. */
 .call-make-group {
   background-color: {{accent-tint}};
@@ -1716,71 +1605,202 @@ input.checkbox:checked {
   color: {{label-on-accent}};
 }
 
-.shell-call-retry svg {
-  image-color: {{accent}};
+/* The wide layout's call cards (components.rcss, "The wide layout's call cards"). */
+.shell-pane-call-slot {
+  background-color: {{bg-grouped}};
 }
 
-.shell-call-stage {
-  background-color: {{x-video-stage}};
+.call-card {
+  background-color: {{bg-card}};
+  border-color: {{separator}};
 }
 
-.shell-call-remote {
-  background-color: {{x-video-remote}};
+.call-ring-float .call-card {
+  box-shadow: 0 6dp 24dp {{shadow}};
 }
 
-.shell-call-remote-placeholder,
-.shell-call-pip-note {
+.call-card-name {
+  color: {{label}};
+}
+
+.call-card-line,
+.call-card-hint,
+.call-card-key-label {
   color: {{label-2}};
 }
 
-.shell-call-pip {
+.call-card-key-label--accept {
+  color: {{label}};
+}
+
+.call-live-step-text {
+  color: {{label-2}};
+}
+
+.call-live-step--current .call-live-step-text {
+  color: {{label}};
+}
+
+.call-live-step-dot,
+.call-live-pair-dot {
+  border-color: {{label-3}};
+}
+
+.call-live-pair-dot {
+  background-color: {{label-3}};
+}
+
+.call-live-pair-spark {
+  background-color: {{secure}};
+}
+
+.call-live-step--done .call-live-step-dot {
+  background-color: {{success}};
+}
+
+.call-live-step--done .call-live-step-dot svg {
+  image-color: {{label-on-accent}};
+}
+
+.call-live-step--current .call-live-step-dot {
+  border-color: transparent {{secure}} {{secure}} {{secure}};
+}
+
+.call-card-pill {
   background-color: {{fill}};
-  border: 1dp {{separator}};
+  color: {{label}};
 }
 
-.shell-call-ring-eyebrow {
-  color: {{label-2}};
-}
-
-.shell-call-ring {
-  border-color: {{accent-tint}};
-}
-
-.shell-call-ring--pulse {
-  border-color: {{accent}};
-}
-
-.shell-call-ring-action-label {
-  color: {{label-2}};
-}
-
-.shell-call-ring-decline {
+.call-card-btn--decline {
   background-color: {{danger}};
 }
 
-.shell-call-ring-decline svg {
+.call-card-btn--decline svg {
   image-color: {{label-on-accent}};
 }
 
-.shell-call-ring-voice {
+.call-card-btn--voice {
+  background-color: transparent;
+  border-color: {{success}};
+}
+
+.call-card-btn--voice svg {
+  image-color: {{success}};
+}
+
+.call-card-btn--accept {
+  background-color: {{success}};
+}
+
+.call-card-btn--accept svg {
+  image-color: {{label-on-accent}};
+}
+
+/* The wide layout's in-call card and the call's picture (components.rcss). */
+.call-live-btn {
   background-color: {{fill}};
 }
 
-.shell-call-ring-voice svg {
+.call-live-btn svg {
   image-color: {{label}};
 }
 
-.shell-call-accept {
-  background-color: {{success}};
+.call-live-btn--on {
+  background-color: {{label}};
 }
 
-.shell-call-accept svg {
+.call-live-btn--on svg {
+  image-color: {{bg-card}};
+}
+
+.call-live-btn--end {
+  background-color: {{danger}};
+}
+
+.call-live-btn--end svg {
   image-color: {{label-on-accent}};
 }
 
-.shell-call-accept--pulse {
-  background-color: {{success}};
-  box-shadow: 0 0 0 4dp {{x-accept-pulse-ring}}, 0 4dp 14dp {{shadow}};
+.call-live-key-label {
+  color: {{label-2}};
+}
+
+.call-live-status-video {
+  image-color: {{success}};
+}
+
+.call-live-avatar--unknown svg,
+.call-live-avatar--group svg {
+  image-color: {{label-on-accent}};
+}
+
+.call-picture {
+  background-color: {{x-video-stage}};
+}
+
+.call-picture-remote {
+  background-color: {{x-video-remote}};
+}
+
+.call-picture-away-text {
+  color: {{x-call-ink-2}};
+}
+
+.call-picture-pip {
+  background-color: {{x-video-remote}};
+  border: 1dp {{x-call-btn}};
+}
+
+.call-picture-pip-note {
+  color: {{x-call-ink-2}};
+}
+
+.call-picture-chip,
+.call-picture-toggle,
+.call-picture-bar .call-live-keys {
+  background-color: {{x-call-label-bg}};
+}
+
+.call-picture--idle .call-picture-bar .call-live-keys {
+  background-color: transparent;
+}
+
+.call-picture-chip-name,
+.call-picture-toggle-label {
+  color: {{x-call-ink}};
+}
+
+.call-picture-chip-status,
+.call-picture-bar .call-live-key-label {
+  color: {{x-call-ink-2}};
+}
+
+.call-picture-toggle svg {
+  image-color: {{x-call-ink}};
+}
+
+.call-picture-bar .call-live-btn {
+  background-color: {{x-call-btn}};
+}
+
+.call-picture-bar .call-live-btn svg {
+  image-color: {{x-call-ink}};
+}
+
+.call-picture-bar .call-live-btn--on {
+  background-color: {{x-call-btn-on}};
+}
+
+.call-picture-bar .call-live-btn--on svg {
+  image-color: {{x-call-btn-on-ink}};
+}
+
+.call-picture-bar .call-live-btn--end {
+  background-color: {{danger}};
+}
+
+.call-picture-bar .call-live-btn--end svg {
+  image-color: {{label-on-accent}};
 }
 
 .chat-empty {
@@ -3930,6 +3950,20 @@ input.checkbox:checked {
   border-color: {{x-call-speaking}};
 }
 
+.shell-call-peer-card.shell-call-peer-card--speaking {
+  border-color: {{x-call-speaking}};
+}
+
+.call-phone-fit-btn,
+.shell-call-fit-btn {
+  background-color: {{x-call-label-bg}};
+}
+
+.call-phone-fit-btn svg,
+.shell-call-fit-btn svg {
+  image-color: {{x-call-ink}};
+}
+
 .call-phone-tile-label {
   background-color: {{x-call-label-bg}};
 }
@@ -4725,6 +4759,25 @@ input.checkbox:checked {
 .shell-body--wide .contacts-row.contacts-row--active {
   background-color: {{accent-tint}};
   box-shadow: none;
+}
+
+/* Ringing: the whole row is tinted green and the avatar ringed, even when it is the open chat; in a call the row keeps
+   its fill and only the words and the dot are green. */
+.shell-body--wide .sidebar-session.sidebar-session--ringing {
+  background-color: {{success-tint}};
+}
+
+.shell-body--wide .sidebar-session--ringing .chat-row-avatar {
+  border-color: {{success}};
+}
+
+.shell-body--wide .chat-row-livedot {
+  background-color: {{success}};
+  border-color: {{bg}};
+}
+
+.shell-body--wide .sidebar-session-call {
+  color: {{success}};
 }
 
 .shell-body--wide .card,

@@ -11,6 +11,9 @@ namespace pbr {
 
 /** Snapshot of call overlay layers used to decide Dirty vs SyncLayout. */
 struct CallChromeLayer {
+  /** A markup binds the audio meters, so their levels are worth a LevelsOnly update. None does today (the desktop's
+   *  Expanded bar that had them is gone; the phone page never had them): CallController leaves it false. */
+  bool meters_drawn = false;
   bool ring_active = false;
   bool in_call_active = false;
   bool ring_pulse = false;
@@ -18,6 +21,7 @@ struct CallChromeLayer {
   bool in_call_camera_on = false;
   bool in_call_camera_front = false;
   bool in_call_camera_resuming = false;
+  bool in_call_video_paused = false;
   bool in_call_speaker_on = false;
   bool in_call_stage_visible = false;
   bool in_call_remote_video = false;
@@ -29,6 +33,12 @@ struct CallChromeLayer {
   std::string in_call_id;
   std::string in_call_subtitle;
   bool in_call_subtitle_warning = false;
+  /** The call's chat: the desktop's picture lives there and its card offers it (written into the markup: remounts). */
+  std::string in_call_thread_id;
+  /** The desktop call card's line, sentence and dimmed avatar (bound, part-dirtied: the line ticks with the clock). */
+  std::string in_call_card_status;
+  std::string in_call_card_note;
+  bool in_call_card_dim = false;
   std::string ring_caller_label;
   std::string ring_media_label;
   std::string ring_eyebrow;
@@ -68,6 +78,7 @@ struct CallChromeLayer {
   CallChromeMode in_call_mode = CallChromeMode::Expanded;
   std::string in_call_spotlight;
   bool in_call_spotlight_fill = true;
+  bool in_call_spotlight_fit_auto = true;
   int in_call_minimized_side = 0;
   int in_call_minimized_y_permille = 0;
   bool in_call_minimized_tucked = false;

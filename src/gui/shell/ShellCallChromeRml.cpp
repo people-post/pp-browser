@@ -2,10 +2,12 @@
 
 #include "foundation/i18n/LocalizationService.h"
 #include "feature/presenters/CallStepScroll.h"
+#include "gui/shell/ShellLayoutRml.h"
 #include "lib/ui/CallChipDock.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <sstream>
 
@@ -40,14 +42,41 @@ void AppendReconnectingPill(std::ostringstream& out, const char* when, const cha
 }
 
 /**
+ * A group call's spotlit tile / card has one small round corner button: fill (cropped) <-> fit (the whole frame). It
+ * is a SIBLING of the tile, never inside it: the tile's own click returns to the grid, and a click on a child would
+ * bubble up to it. The icon shows what the next tap does. (A 1:1 call keeps its double tap instead: V069.)
+ */
+void AppendSpotlightFitButton(std::ostringstream& out, const char* button_class, const bool filling) {
+  out << "<button class=\"" << button_class << "\" type=\"button\" data-event-click=\"call_spotlight_fit()\">"
+      << "<svg src=\"../icons/" << (filling ? "window-minimize" : "window-maximize")
+      << ".svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg></button>";
+}
+
+/** Where a roster card sits on the wide picture: in a grid cell (the cell takes the events), in the strip, or alone. */
+enum class RosterCardPlace { Alone, GridCell, StripCard };
+
+/**
  * One card per row of the bound array `rows` (data-for), with `events` on the card and its tile drawn `tile_fit`
  * ("fit": the whole frame; "fill": cover the tile, cropped).
  */
 void AppendRosterCards(std::ostringstream& out, const char* rows, const char* card_class, const char* events,
-                       const char* tile_fit) {
-  out << "<div data-for=\"p : " << rows << "\" class=\"shell-call-peer-card " << card_class
-      << "\" data-class-shell-call-peer-card--on-hold=\"p.on_hold\" "
-      << "data-class-shell-call-peer-card--reconnecting=\"p.reconnecting\" " << events << ">";
+                       const char* tile_fit, const RosterCardPlace place = RosterCardPlace::Alone) {
+  // The grid's cell takes the click and the room (its padding is the gap between tiles); we are the corner window, so
+  // we are no tile of the grid or of the strip.
+  if (place == RosterCardPlace::GridCell) {
+    out << "<div data-for=\"p : " << rows << "\" data-if=\"!p.is_local\" class=\"call-grid-cell\" " << events << ">";
+  }
+  out << "<div ";
+  if (place != RosterCardPlace::GridCell) {
+    out << "data-for=\"p : " << rows << "\" ";
+  }
+  if (place == RosterCardPlace::StripCard) {
+    out << "data-if=\"!p.is_local\" ";
+  }
+  out << "class=\"shell-call-peer-card " << card_class << "\" data-class-shell-call-peer-card--on-hold=\"p.on_hold\" "
+      << "data-class-shell-call-peer-card--reconnecting=\"p.reconnecting\" "
+      << "data-class-shell-call-peer-card--speaking=\"p.speaking\" "
+      << (place == RosterCardPlace::GridCell ? "" : events) << ">";
   out << "<call-video-tile class=\"shell-call-peer-tile\" tile=\"local\" fit=\"" << tile_fit
       << "\" "
          "data-if=\"p.is_local && call_in_progress_local_preview\"></call-video-tile>";
@@ -86,6 +115,9 @@ void AppendRosterCards(std::ostringstream& out, const char* rows, const char* ca
   out << "<svg data-if=\"p.video_enabled\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
          "crop-to-content=\"true\"></svg>";
   out << "</div></div>";
+  if (place == RosterCardPlace::GridCell) {
+    out << "</div>";
+  }
 }
 
 /** Text written into the markup (names, the sheet's lines): no tags, no entities, no data expressions. */
@@ -702,11 +734,13 @@ std::string CallPhoneRml(const ShellState& state) {
                        !call.story_active);
       out << "</div>";
     } else {
-      // The spotlit person (the one speaking, or the one tapped) fills the area; a double tap: whole frame / cropped.
+      // The person the user tapped fills the area; a tap on them goes back to the grid (V069), the corner button
+      // toggles whole frame / cropped.
       out << "<div class=\"call-phone-spotlight\">";
       AppendPhoneTiles(out, "call_in_progress_spotlight_rows", " call-phone-tile--spotlit",
-                       " data-event-dblclick=\"call_spotlight_fit()\"",
+                       " data-event-click=\"call_spotlight_grid()\"",
                        call.spotlight_fill ? " fit=\"fill\"" : " fit=\"fit\"", true);
+      AppendSpotlightFitButton(out, "call-phone-fit-btn", call.spotlight_fill);
       out << "</div>";
     }
     if (call.story_active) {
@@ -727,10 +761,13 @@ std::string CallPhoneRml(const ShellState& state) {
     out << "<div class=\"call-phone-video-body\"><div class=\"call-phone-who\">";
     out << "<p class=\"call-phone-who-name\">{{call_in_progress_phone_title}}</p>";
     AppendHoldPill(out, "call_in_progress_on_hold", " call-hold-pill--who");
+    // The connection pill on the timer's row, right after it (as on the group page).
+    out << "<div class=\"call-phone-sub-row\">";
     AppendStatusLine(out, "call-status-row--sub", "call-phone-who-status",
                      "data-class-call-phone-timer--dim=\"call_in_progress_reconnect_dim\"");
-    AppendResult(out);
     AppendSignalSlot(out, "call-phone-signal--compact");
+    out << "</div>";
+    AppendResult(out);
     AppendHints(out);
     out << "</div>";
     // The small picture: ours, or theirs when swapped; a tap swaps (spotlights the one it shows).
@@ -759,10 +796,12 @@ std::string CallPhoneRml(const ShellState& state) {
                  call.peer_avatar_letter.c_str(), call.peer_avatar_tone, call.peer_unknown);
     out << "<p class=\"call-phone-name\">{{call_in_progress_phone_title}}</p>";
     AppendHoldPill(out, "call_in_progress_on_hold", " call-hold-pill--hero");
+    out << "<div class=\"call-phone-sub-row call-phone-sub-row--hero\">";
     AppendStatusLine(out, "call-status-row--hero", "call-phone-status",
                      "data-class-call-phone-timer--dim=\"call_in_progress_reconnect_dim\"");
-    AppendResult(out);
     AppendSignalSlot(out, "");
+    out << "</div>";
+    AppendResult(out);
     AppendHints(out);
     out << "</div>";
   }
@@ -786,6 +825,105 @@ std::string CallPhoneRml(const ShellState& state) {
   return out.str();
 }
 
+void AppendLivePairPath(std::ostringstream& out, bool inbound); // the connecting card's path (below)
+
+/**
+ * The wide layout's incoming-call card (DEV/PLAN-desktop-call-ui.md B; mockup call-desktop-2026-12-02, "来电"): the
+ * connecting card's tall form (kCallCardConnectingHeightDp), so answering does not move what is under it, and the phone's
+ * ring page: our round avatar, the path with the phone's travelling dot running from the caller to us, theirs (a group:
+ * its picture alone), their name, one line of what is calling, the three steps (the phone ring page's own, the current
+ * one marked), and the keys left to right: Decline, then the answers (a video ring: voice only, then video; the answer
+ * that matches the call is the right-most and the biggest). Everything that changes while it rings is a bound value, so
+ * the markup is one constant string per language: a step moving on, the name or the photo arriving never rebuilds the
+ * keys (a press and its release must land on the same button). The keys take no keyboard focus, and the card has no
+ * Enter / Esc binding and opens no modal: a ring never takes what the person is typing.
+ */
+std::string CallRingCardRml() {
+  const char* const check = "<svg src=\"../icons/v2/check.svg\" width=\"12\" height=\"12\"></svg>";
+  std::ostringstream out;
+  out << "<div id=\"call-ring-card\" class=\"call-card call-ring-card\" data-model=\"window\" "
+         "data-class-call-card--locked=\"call_ring_locked\" "
+         "data-class-call-card--waiting=\"call_ring_awaiting_invite\">";
+  // The pair, as the phone's ring page and the connecting card have it: us on the left (the photo, else the letter), the
+  // path with the dot coming towards us, them on the right (a silhouette for a stranger and while the invite is awaited,
+  // a photo, or the letter).
+  out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--pair\" data-if=\"!call_ring_group\">";
+  out << "<div class=\"call-live-avatar call-live-avatar--photo call-live-avatar--self\" "
+         "data-if=\"call_ring_self_has_avatar\"><img class=\"call-live-avatar-image\" "
+         "data-attr-src=\"call_ring_self_avatar_src\"/></div>";
+  out << "<div class=\"call-live-avatar call-live-avatar--self\" data-if=\"!call_ring_self_has_avatar\"";
+  for (int tone = 0; tone < 8; ++tone) {
+    out << " data-class-avatar-tone-" << tone << "=\"call_ring_self_avatar_tone == " << tone << "\"";
+  }
+  out << "><p class=\"avatar-letter\">{{call_ring_self_avatar_letter}}</p></div>";
+  AppendLivePairPath(out, true);
+  out << "<div class=\"call-live-avatar call-live-avatar--unknown avatar-tone-0 call-live-avatar--tall\" "
+         "data-if=\"call_ring_awaiting_invite || call_ring_caller_unknown\"><svg "
+         "src=\"../icons/v2/unknown-caller.svg\" width=\"46\" height=\"46\"></svg></div>";
+  out << "<div class=\"call-live-avatar call-live-avatar--photo call-live-avatar--tall\" "
+         "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && call_ring_has_avatar\"><img "
+         "class=\"call-live-avatar-image\" data-attr-src=\"call_ring_avatar_src\"/></div>";
+  out << "<div class=\"call-live-avatar call-live-avatar--tall\" "
+         "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && !call_ring_has_avatar\"";
+  for (int tone = 0; tone < 8; ++tone) {
+    out << " data-class-avatar-tone-" << tone << "=\"call_ring_avatar_tone == " << tone << "\"";
+  }
+  out << "><p class=\"avatar-letter\">{{call_ring_avatar_letter}}</p></div>";
+  out << "</div>";
+  // A group: its picture alone, as the connecting card and the phone's ring page have it.
+  out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--tall\" data-if=\"call_ring_group\"><div "
+         "class=\"call-live-avatar call-live-avatar--group avatar-tone-2 call-live-avatar--tall\"><svg "
+         "src=\"../icons/v2/group.svg\" width=\"30\" height=\"30\"></svg></div></div>";
+  // Who, what, and where it is up to.
+  out << "<div class=\"call-card-text\">";
+  out << "<p class=\"call-card-name\">{{call_ring_phone_title}}</p>";
+  out << "<p class=\"call-card-line\" data-if=\"call_ring_conflict\">{{call_ring_conflict_hint}}</p>";
+  out << "<p class=\"call-card-line\" data-if=\"!call_ring_conflict && call_ring_group\">"
+         "{{call_ring_phone_subtitle}}</p>";
+  out << "<p class=\"call-card-line\" data-if=\"!call_ring_conflict && !call_ring_group\">{{call_ring_media}}</p>";
+  // The three steps (the ring page's own, AppendRingSteps' values), or (in their place) the guest notice / the price,
+  // which matter more.
+  out << "<div class=\"call-live-steps\" data-if=\"call_ring_show_steps && call_ring_guest_hint == '' && "
+         "!call_ring_show_pricing\">";
+  out << "<div class=\"call-live-step call-live-step--done\"><div class=\"call-live-step-dot\">" << check
+      << "</div><p class=\"call-live-step-text\">{{call_ring_step1}}</p></div>";
+  out << "<div class=\"call-live-step\" data-class-call-live-step--current=\"call_ring_step2_current\" "
+         "data-class-call-live-step--done=\"!call_ring_step2_current\"><div class=\"call-live-step-dot\">"
+         "<svg data-if=\"!call_ring_step2_current\" src=\"../icons/v2/check.svg\" width=\"12\" height=\"12\"></svg>"
+         "</div><p class=\"call-live-step-text\">{{call_ring_step2}}</p></div>";
+  out << "<div class=\"call-live-step\" data-class-call-live-step--done=\"call_ring_step3_done\">"
+         "<div class=\"call-live-step-dot\"><svg data-if=\"call_ring_step3_done\" src=\"../icons/v2/check.svg\" "
+         "width=\"12\" height=\"12\"></svg></div><p class=\"call-live-step-text\">{{call_ring_step3}}</p></div>";
+  out << "</div>";
+  out << "<p class=\"call-card-hint\" data-if=\"call_ring_guest_hint != ''\">{{call_ring_guest_hint}}</p>";
+  out << "<div class=\"call-card-price\" data-if=\"call_ring_show_pricing\"><p class=\"call-card-hint\">"
+         "{{call_ring_pricing_label}}</p><button class=\"call-card-pill\" type=\"button\" "
+         "data-attrif-disabled=\"!call_ring_accept_charge_enabled\" "
+         "data-event-click=\"call_accept_charge()\">{{call_ring_accept_charge_label}}</button></div>";
+  out << "</div>";
+  // The keys. Decline first; the answers sit apart from it (a bigger gap) so a slip lands on the neighbouring answer,
+  // not on the other end of the card.
+  out << "<div class=\"call-card-keys\">";
+  out << "<div class=\"call-card-key\"><button id=\"call-ring-decline\" class=\"call-card-btn call-card-btn--decline\" "
+         "type=\"button\" data-event-click=\"call_decline()\"><svg src=\"../icons/v2/phone-hangup-fill.svg\" "
+         "width=\"28\" height=\"28\"></svg></button><p class=\"call-card-key-label\">"
+      << Tr("call.ring.short.decline") << "</p></div>";
+  out << "<div class=\"call-card-answers\">";
+  out << "<div class=\"call-card-key\" data-if=\"call_ring_video_allowed\"><button id=\"call-ring-voice\" "
+         "class=\"call-card-btn call-card-btn--voice\" type=\"button\" data-event-click=\"call_accept_voice()\"><svg "
+         "src=\"../icons/v2/phone.svg\" width=\"22\" height=\"22\"></svg></button>"
+         "<p class=\"call-card-key-label\">{{call_ring_voice_short}}</p></div>";
+  out << "<div class=\"call-card-key\"><button id=\"call-ring-accept\" class=\"call-card-btn call-card-btn--accept\" "
+         "type=\"button\" data-event-click=\"call_accept()\"><svg width=\"26\" height=\"26\" "
+         "data-attr-src=\"call_ring_video_allowed ? '../icons/v2/video.svg' : "
+         "'../icons/v2/phone.svg'\"></svg></button><p class=\"call-card-key-label call-card-key-label--accept\">"
+         "<span data-if=\"call_ring_group && !call_ring_conflict\">"
+      << Tr("call.join")
+      << "</span><span data-if=\"!call_ring_group || call_ring_conflict\">{{call_ring_accept_short}}</span></p></div>";
+  out << "</div></div></div>";
+  return out.str();
+}
+
 } // namespace
 
 std::string CallRingRml(const ShellState& state) {
@@ -797,55 +935,28 @@ std::string CallRingRml(const ShellState& state) {
   if (state.layout_mode == LayoutMode::Compact) {
     return CallRingPhoneRml(state);
   }
-  std::ostringstream out;
-  out << "<div class=\"shell-layer shell-layer-dialog\" data-model=\"window\">";
-  out << "<div class=\"shell-scrim\"></div>";
-  out << "<div class=\"shell-dialog shell-call-ring\" data-class-shell-call-ring--pulse=\"call_ring_pulse\">";
-  out << "<p class=\"text-sm shell-call-ring-eyebrow\">{{call_ring_eyebrow}}</p>";
-  out << "<h2 class=\"heading-2 shell-dialog-title\">{{call_ring_media}}</h2>";
-  out << "<p class=\"text shell-dialog-message\" data-if=\"!call_ring_conflict\">{{call_ring_caller}}</p>";
-  out << "<p class=\"text shell-dialog-message\" data-if=\"call_ring_conflict\">{{call_ring_conflict_hint}}</p>";
-  if (!state.call_ring.guest_hint.empty()) {
-    out << "<p class=\"text-sm shell-dialog-message\">" << Plain(state.call_ring.guest_hint.c_str())
-        << "</p>"; // V062 5
+  return CallRingCardRml();
+}
+
+std::string CallRingFloatRml(const ShellState& state) {
+  if (!state.call_ring.active || state.layout_mode == LayoutMode::Compact) {
+    return {};
   }
-  out << "<p class=\"text-sm shell-dialog-message\" data-if=\"call_ring_show_pricing\" "
-         ">{{call_ring_pricing_label}}</p>";
-  // WeChat-style round icon buttons with a short label underneath; long labels above
-  // (call_ring_decline_label / accept_label / voice_answer_label) stay bound for a11y.
-  out << "<div class=\"shell-call-ring-actions row\">";
-  out << "<div class=\"shell-call-ring-action\">";
-  out << "<button class=\"shell-call-ring-action-circle shell-call-ring-decline\" type=\"button\" "
-         "data-event-click=\"call_decline()\">";
-  out << "<svg src=\"../icons/phone-hangup.svg\" width=\"26\" height=\"26\" crop-to-content=\"true\"></svg>";
-  out << "</button>";
-  out << "<p class=\"text-xs shell-call-ring-action-label\">" << Tr("call.ring.short.decline") << "</p>";
-  out << "</div>";
-  out << "<div class=\"shell-call-ring-action\" data-if=\"call_ring_video_allowed\">";
-  out << "<button class=\"shell-call-ring-action-circle shell-call-ring-voice\" type=\"button\" "
-         "data-event-click=\"call_accept_voice()\">";
-  out << "<svg src=\"../icons/phone.svg\" width=\"26\" height=\"26\" crop-to-content=\"true\"></svg>";
-  out << "</button>";
-  out << "<p class=\"text-xs shell-call-ring-action-label\">{{call_ring_voice_short}}</p>";
-  out << "</div>";
-  out << "<div class=\"shell-call-ring-action\">";
-  out << "<button class=\"shell-call-ring-action-circle shell-call-accept\" "
-         "data-class-shell-call-accept--pulse=\"call_ring_pulse\" type=\"button\" "
-         "data-event-click=\"call_accept()\">";
-  out << "<svg width=\"26\" height=\"26\" crop-to-content=\"true\" "
-         "data-attr-src=\"call_ring_video_allowed ? '../icons/video.svg' : '../icons/phone.svg'\"></svg>";
-  out << "</button>";
-  out << "<p class=\"text-xs shell-call-ring-action-label\">{{call_ring_accept_short}}</p>";
-  out << "</div>";
-  out << "</div>";
-  out << "<div class=\"shell-dialog-actions column\" data-if=\"call_ring_show_pricing\">";
-  out << "<button class=\"btn btn-secondary\" type=\"button\" "
-         "data-attrif-disabled=\"!call_ring_accept_charge_enabled\" "
-         "data-event-click=\"call_accept_charge()\">{{call_ring_accept_charge_label}}</button>";
-  out << "<p class=\"text-xs shell-dialog-message\" data-if=\"!call_ring_accept_charge_enabled\" "
-         ">{{call_ring_accept_charge_hint}}</p>";
-  out << "</div></div></div>";
-  return out.str();
+  // No scrim and no layer of its own (a layer would take every click in the window): a strip along the top that takes
+  // none, and the card in it, which takes its own.
+  return "<div class=\"call-ring-float\">" + CallRingCardRml() + "</div>";
+}
+
+bool CallRingCardCovered(const ShellState& state, const bool photo_viewer_open) {
+  if (state.layout_mode == LayoutMode::Compact) {
+    return false;
+  }
+  return CallPaneCoveredByPage(state) || !state.overlay_stack.empty() || state.dialog.active ||
+         CallPictureFillsWindow(state) || photo_viewer_open;
+}
+
+bool CallPaneCoveredByPage(const ShellState& state) {
+  return state.layout_mode != LayoutMode::Compact && !state.transient_stack.empty();
 }
 
 float MinimizedChipTopDp(const ShellState& state) {
@@ -869,11 +980,526 @@ bool CallChromeWantsLiveFrames(const ShellState& state) {
   return state.call_ring.active || (state.call_in_progress.active && !state.call_in_progress.failed_kept);
 }
 
+namespace {
+
+/** The round picture for the call on the wide card / picture: the group's icon, a stranger's silhouette, a photo, the
+ *  initial. Written into the markup (the avatars' key remounts the chrome when one changes). */
+void AppendLiveAvatar(std::ostringstream& out, const CallInProgressState& call, const char* size_class) {
+  const bool group = call.show_roster;
+  if (group) {
+    out << "<div class=\"call-live-avatar call-live-avatar--group avatar-tone-2 " << size_class
+        << "\"><svg src=\"../icons/v2/group.svg\" width=\"30\" height=\"30\"></svg></div>";
+  } else if (call.peer_unknown && !call.peer_has_avatar) {
+    out << "<div class=\"call-live-avatar call-live-avatar--unknown avatar-tone-0 " << size_class
+        << "\"><svg src=\"../icons/v2/unknown-caller.svg\" width=\"46\" height=\"46\"></svg></div>";
+  } else if (call.peer_has_avatar) {
+    out << "<div class=\"call-live-avatar call-live-avatar--photo " << size_class
+        << "\"><img class=\"call-live-avatar-image\" src=\"" << Plain(call.peer_avatar_src.c_str()) << "\"/></div>";
+  } else {
+    out << "<div class=\"call-live-avatar avatar-tone-" << (call.peer_avatar_tone & 7) << " " << size_class
+        << "\"><p class=\"avatar-letter\">" << Plain(call.peer_avatar_letter.c_str()) << "</p></div>";
+  }
+}
+
+/** One labelled round key of the wide card / picture bar. `id` is written with the bar's prefix. */
+void AppendLiveKey(std::ostringstream& out, const std::string& id, const char* event, const char* on_var,
+                   const std::string& icon_attr, const std::string& label, const char* extra_class = "",
+                   const bool crop_icon = true, const char* key_class = "", const char* key_attrs = "") {
+  out << "<div class=\"call-live-key" << (key_class[0] != '\0' ? " " : "") << key_class << "\""
+      << (key_attrs[0] != '\0' ? " " : "") << key_attrs << "><button id=\"" << id << "\" class=\"call-live-btn "
+      << extra_class << "\" type=\"button\" data-event-click=\"" << event << "\"";
+  if (on_var) {
+    out << " data-class-call-live-btn--on=\"" << on_var << "\"";
+  }
+  // An icon whose drawing is not square (a chevron) keeps its own square box: cropped to its content it is stretched.
+  out << "><svg " << icon_attr << " width=\"22\" height=\"22\"" << (crop_icon ? " crop-to-content=\"true\"" : "")
+      << "></svg></button>"
+      << "<p class=\"call-live-key-label\">" << label << "</p></div>";
+}
+
+/** "More" has something in it: make a group, flip the camera (ShellHost::CallMore builds the menu). Add people is its own key. */
+bool CallHasMore(const CallInProgressState& call) {
+  return !call.failed_kept && (call.show_make_group || call.show_flip);
+}
+
+/**
+ * The wide card's / picture bar's keys, left to right (mockup call-desktop-2026-12-02, 通话卡): Show video (when it
+ * applies), Mute, Speaker (where there is an earpiece to switch from), Camera, Add people, More, Try again (a call that could not
+ * connect), and End, the one red key, always the right-most (Cancel while it still rings the others, Leave in a group).
+ * The kept failed page has nothing to mute: Call again and Close only.
+ */
+/** The keys that fold into More when the pane is too narrow for them (review F2, CallCardFit::Folded). */
+constexpr const char* kFoldKey = "call-live-key--fold";
+
+/** A key AppendLiveKeys writes that a fit can fold into More. */
+bool HasFoldingKeys(const CallInProgressState& call, const bool show_video_key) {
+  return show_video_key ||
+         (!call.failed_kept && (call.show_speaker || call.show_camera || call.show_invite || CallHasMore(call)));
+}
+
+void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, const std::string& prefix,
+                    const bool show_video_key) {
+  out << "<div class=\"call-live-keys\">";
+  if (show_video_key) {
+    // The opposite of the picture's Hide video (chevron-up), never the camera key's glyph next to it.
+    AppendLiveKey(out, prefix + "show-video", "call_picture_show()", nullptr, "src=\"../icons/chevron-down.svg\"",
+                  Tr("call.card.show_video"), "", false, kFoldKey, "data-if=\"call_in_progress_has_video\"");
+  }
+  if (!call.failed_kept) {
+    AppendLiveKey(out, prefix + "mute", "call_mute()", "call_in_progress_muted",
+                  "data-attr-src=\"call_in_progress_muted ? '../icons/v2/mic-off.svg' : '../icons/v2/mic.svg'\"",
+                  Tr("call.control.mute"), "", false);
+    if (call.show_speaker) {
+      AppendLiveKey(out, prefix + "speaker", "call_speaker()", "call_in_progress_speaker_on",
+                    "data-attr-src=\"call_in_progress_speaker_on ? '../icons/v2/speaker.svg' : "
+                    "'../icons/v2/speaker-off.svg'\"",
+                    Tr("call.control.speaker"), "", false, kFoldKey);
+    }
+    if (call.show_camera) {
+      AppendLiveKey(out, prefix + "camera", "call_camera()", "call_in_progress_camera_on",
+                    "data-attr-src=\"call_in_progress_camera_on ? '../icons/v2/video.svg' : "
+                    "'../icons/v2/video-off.svg'\"",
+                    "<span data-if=\"!call_in_progress_camera_on\">" + Tr("call.control.camera_on") +
+                        "</span><span data-if=\"call_in_progress_camera_on\">" + Tr("call.control.camera_off") +
+                        "</span>",
+                    "", false, kFoldKey);
+    }
+    if (call.show_invite) {
+      // The phone's add-people icon (a square drawing: its own box, not cropped).
+      AppendLiveKey(out, prefix + "invite", "call_invite()", nullptr, "src=\"../icons/v2/user-plus.svg\"",
+                    Tr("call.card.add_people"), "", false, kFoldKey);
+    }
+    if (CallHasMore(call)) {
+      // Three dots: cropped to their content they are stretched into three tall bars, so keep the square box.
+      AppendLiveKey(out, prefix + "more", "call_more()", nullptr, "src=\"../icons/more.svg\"", Tr("call.card.more"), "",
+                    false, kFoldKey);
+    }
+  }
+  if (HasFoldingKeys(call, show_video_key)) {
+    // Shown only while the keys above are folded (RCSS .call-fit--folded): More with what folded into it
+    // (ShellHost::CallMore reads the fit).
+    AppendLiveKey(out, prefix + "overflow", "call_more()", nullptr, "src=\"../icons/more.svg\"", Tr("call.card.more"),
+                  "", false, "call-live-key--overflow");
+  }
+  if (call.show_retry) {
+    AppendLiveKey(out, prefix + "retry", call.offer_redial ? "call_redial()" : "call_retry()", nullptr,
+                  "src=\"../icons/sync.svg\"", Tr(call.offer_redial ? "call.failed.redial" : "call.failed.retry"));
+  }
+  const std::string end_label = call.failed_kept   ? Tr("call.failed.close")
+                                : call.calling     ? Tr("call.cancel_calling")
+                                : call.show_roster ? Tr("call.control.leave")
+                                                   : Tr("call.control.end");
+  AppendLiveKey(out, prefix + "end", "call_leave()", nullptr, "src=\"../icons/v2/phone-hangup-fill.svg\"", end_label,
+                "call-live-btn--end", false);
+  out << "</div>";
+}
+
+/** Our own round picture (the photo or the initial), the smaller one of the connecting card's pair. */
+void AppendSelfAvatar(std::ostringstream& out, const CallInProgressState& call) {
+  if (call.self_has_avatar) {
+    out << "<div class=\"call-live-avatar call-live-avatar--photo call-live-avatar--self\"><img "
+           "class=\"call-live-avatar-image\" src=\""
+        << Plain(call.self_avatar_src.c_str()) << "\"/></div>";
+  } else {
+    out << "<div class=\"call-live-avatar call-live-avatar--self avatar-tone-" << (call.self_avatar_tone & 7)
+        << "\"><p class=\"avatar-letter\">" << Plain(call.self_avatar_letter.c_str()) << "</p></div>";
+  }
+}
+
+/**
+ * The line between the connecting card's pair: nine small dots on a fixed 148dp track and the phone's travelling spark
+ * (RCSS: the phone's own call-phone-spark keyframes, 126dp across this same track), from the caller to the callee: from
+ * us to them, or the mirrored keyframes when we are being called (`inbound`). Style only; nothing here is re-laid-out
+ * while it runs.
+ */
+void AppendLivePairPath(std::ostringstream& out, const bool inbound) {
+  out << "<div class=\"call-live-pair-path" << (inbound ? " call-live-pair-path--inbound" : "")
+      << "\"><div class=\"call-live-pair-dots\">";
+  for (int i = 0; i < 9; ++i) {
+    out << "<div class=\"call-live-pair-dot\"></div>";
+  }
+  out << "</div><div class=\"call-live-pair-spark\"></div></div>";
+}
+
+/**
+ * The connecting card's body (mockup call-desktop-2026-12-02, "接通中"): us and them (a group: the group's picture alone,
+ * mockup "群来电：跳到群聊"), the name, the line ("Calling…", "Connecting…") and three rows of the connection story, the
+ * current one marked (CallCardSteps decides which rows; their words and the current row are bound).
+ */
+void AppendConnectingCardBody(std::ostringstream& out, const CallInProgressState& call) {
+  if (call.show_roster) {
+    out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--tall\">";
+    AppendLiveAvatar(out, call, "call-live-avatar--tall");
+  } else {
+    out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--pair\">";
+    AppendSelfAvatar(out, call);
+    AppendLivePairPath(out, call.story_inbound);
+    AppendLiveAvatar(out, call, "call-live-avatar--tall");
+  }
+  out << "</div>";
+  out << "<div class=\"call-card-text\">";
+  out << "<p class=\"call-card-name\">{{call_in_progress_phone_title}}</p>";
+  out << "<p class=\"call-card-line\">{{call_in_progress_subtitle}}</p>";
+  out << "<div class=\"call-live-steps\">";
+  for (int row = 0; row < 3; ++row) {
+    out << "<div class=\"call-live-step\" data-class-call-live-step--done=\"call_in_progress_card_step_current > "
+        << row << "\" data-class-call-live-step--current=\"call_in_progress_card_step_current == " << row
+        << "\"><div class=\"call-live-step-dot\"><svg data-if=\"call_in_progress_card_step_current > " << row
+        << "\" src=\"../icons/v2/check.svg\" width=\"12\" height=\"12\"></svg></div><p "
+           "class=\"call-live-step-text\">{{call_in_progress_card_step"
+        << row + 1 << "}}</p></div>";
+  }
+  out << "</div></div>";
+}
+
+/**
+ * The wide layout's in-call card (DEV/PLAN-desktop-call-ui.md C-1; mockup "已连接"): one row (kCallCardHeightDp), the round avatar (dimmed while the call waits), the name, one status line and the plain sentence
+ * under it, and the keys. A click on its blank area opens the call's chat (ShellHost::CallCardOpen leaves a key's click
+ * to the key). Every line is a bound value, so the clock ticking or the line changing never rebuilds a key.
+ */
+void AppendLiveCard(std::ostringstream& out, const CallInProgressState& call, const bool show_video_key) {
+  // Before connect: the taller card (kCallCardConnectingHeightDp). The story starting or ending remounts the call chrome
+  // (CallChromeSync), so the form is written into the markup; the steps moving on are bound.
+  const bool connecting = call.story_active && !call.failed_kept && !call.phone_failed;
+  out << "<div id=\"call-live-card\" class=\"call-card call-live-card"
+      << (connecting ? " call-live-card--connecting" : "")
+      << "\" data-class-call-live-card--dim=\"call_in_progress_card_dim\" data-event-click=\"call_card_open()\">";
+  if (connecting) {
+    AppendConnectingCardBody(out, call);
+    AppendLiveKeys(out, call, "call-live-", show_video_key);
+    out << "</div>";
+    return;
+  }
+  out << "<div class=\"call-live-avatar-wrap\">";
+  AppendLiveAvatar(out, call, "call-live-avatar--card");
+  out << "</div>";
+  out << "<div class=\"call-card-text\">";
+  out << "<p class=\"call-card-name\">{{call_in_progress_phone_title}}</p>";
+  out << "<div class=\"call-live-status\">";
+  // Bound (review F4): a camera coming on or going off needs no remount.
+  out << "<svg class=\"call-live-status-video\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
+         "crop-to-content=\"true\" data-if=\"call_in_progress_has_video\"></svg>";
+  out << "<p class=\"call-card-line\">{{call_in_progress_card_status}}</p></div>";
+  out << "<p class=\"call-card-hint\" data-if=\"call_in_progress_card_note != ''\">{{call_in_progress_card_note}}</p>";
+  out << "</div>";
+  AppendLiveKeys(out, call, "call-live-", show_video_key);
+  out << "</div>";
+}
+
+/** One small pill button on the picture (its toggles): an icon and its words. */
+void AppendPictureToggle(std::ostringstream& out, const char* id, const char* event, const char* icon,
+                         const std::string& label) {
+  out << "<button id=\"" << id << "\" class=\"call-picture-toggle\" type=\"button\" data-event-click=\"" << event
+      << "\"><svg src=\"../icons/" << icon << "\" width=\"16\" height=\"16\"></svg>" // its own square box (a chevron)
+      << "<span class=\"call-picture-toggle-label\">" << label << "</span></button>";
+}
+
+/**
+ * The call's picture (DEV/PLAN-desktop-call-ui.md C-2; mockup "视频通话"): a 1:1 call, their camera filling it (cropped,
+ * or the whole frame: a double tap toggles, as the full-window layer did - V069), ours small in a corner, their round avatar in the middle while their camera is off; a group, the
+ * people's cards as the full-window grid had them (and its spotlight with a strip). Over it: the name with the status
+ * line top left, the toggles top right, the keys along the bottom on a see-through strip. `window`: it fills the window
+ * (the layer), else it is in the chat (`fill_column`: the whole chat column).
+ */
+/**
+ * The wide picture's spotlit / 1:1 peer tile: the user's fill / fit once chosen; until then each frame's shape decides
+ * ("auto", CallVideoFitFills: an upright phone's picture is shown whole). The phone's pages keep fill / fit.
+ */
+const char* WideTileFit(const CallInProgressState& call) {
+  return call.spotlight_fit_auto ? "auto" : call.spotlight_fill ? "fill" : "fit";
+}
+
+void AppendPicture(std::ostringstream& out, const ShellState& state, const bool window) {
+  const CallInProgressState& call = state.call_in_progress;
+  const bool fill_column = !window && state.call_picture == CallPicture::FillColumn;
+  out << "<div id=\"" << (window ? "call-window-picture" : "call-picture") << "\" class=\"call-picture"
+      << (window ? " call-picture--window" : "") << (fill_column ? " call-picture--column" : "") << "\""
+      << (window ? "" : " data-model=\"window\"") << ">"; // the full-window layer carries the model
+  if (call.show_roster) {
+    if (call.spotlight_stream.empty()) {
+      // Equal tiles, the columns by the number of others (the bound classes follow the roster, CallGridShapeFor); a
+      // person with no picture is a tile of the same size with the round avatar and the name. Our own picture is the
+      // corner window below.
+      out << "<div id=\"" << (window ? "call-window-grid-area" : "call-picture-grid-area")
+          << "\" class=\"call-picture-grid\"";
+      for (const int cols : {1, 2, 3, 4}) {
+        out << " data-class-call-picture-grid--c" << cols << "=\"call_in_progress_grid_cols == " << cols << "\"";
+      }
+      for (const int rows : {1, 2, 3}) {
+        out << " data-class-call-picture-grid--r" << rows << "=\"call_in_progress_grid_rows_fit == " << rows << "\"";
+      }
+      out << ">";
+      AppendRosterCards(out, "call_in_progress_roster", "call-tile", "data-event-click=\"call_spotlight(p.stream_id)\"",
+                        "auto", RosterCardPlace::GridCell);
+      out << "</div>";
+    } else {
+      out << "<div class=\"call-picture-spotlight\">";
+      AppendRosterCards(out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit call-tile",
+                        "data-event-click=\"call_spotlight_grid()\"", WideTileFit(call));
+      AppendSpotlightFitButton(out, "shell-call-fit-btn", call.spotlight_fill);
+      out << "</div>";
+      out << "<div class=\"call-picture-strip\">";
+      AppendRosterCards(out, "call_in_progress_strip_rows", "shell-call-peer-card--strip call-tile",
+                        "data-event-click=\"call_spotlight(p.stream_id)\"", "auto", RosterCardPlace::StripCard);
+      out << "</div>";
+    }
+    // Our own picture: the small window in the corner, as in a 1:1 call.
+    out << "<call-video-tile class=\"call-picture-pip\" id=\"" << (window ? "call-window-local" : "call-local-tile")
+        << "\" tile=\"local\" data-if=\"call_in_progress_local_preview\"></call-video-tile>";
+    out << "<div class=\"call-picture-pip call-picture-pip--resuming\" "
+           "data-if=\"!call_in_progress_local_preview && call_in_progress_camera_resuming\"><p "
+           "class=\"call-picture-pip-note\">"
+        << Tr("call.placeholder.camera_resuming") << "</p></div>";
+  } else {
+    out << "<call-video-tile class=\"call-picture-remote\" id=\""
+        << (window ? "call-window-remote" : "call-remote-tile") << "\" tile=\"remote\" fit=\"" << WideTileFit(call)
+        << "\" data-event-dblclick=\"call_spotlight_fit()\" "
+           "data-if=\"call_in_progress_remote_video\"></call-video-tile>";
+    out << "<div class=\"call-picture-away\" data-if=\"!call_in_progress_remote_video\">";
+    AppendLiveAvatar(out, call, "call-live-avatar--big");
+    out << "<p class=\"call-picture-away-text\" data-if=\"call_in_progress_remote_placeholder != ''\">"
+           "{{call_in_progress_remote_placeholder}}</p></div>";
+    out << "<call-video-tile class=\"call-picture-pip\" id=\"" << (window ? "call-window-local" : "call-local-tile")
+        << "\" tile=\"local\" data-if=\"call_in_progress_local_preview\"></call-video-tile>";
+    out << "<div class=\"call-picture-pip call-picture-pip--resuming\" "
+           "data-if=\"!call_in_progress_local_preview && call_in_progress_camera_resuming\"><p "
+           "class=\"call-picture-pip-note\">"
+        << Tr("call.placeholder.camera_resuming") << "</p></div>";
+  }
+  out << "<div class=\"call-picture-chip\">"
+         "<p class=\"call-picture-chip-name\">{{call_in_progress_phone_title}}</p>"
+         "<p class=\"call-picture-chip-status\">{{call_in_progress_card_status}}</p>";
+  // The network holds our video back while the camera is on: said in plain words (CallMediaFrame decides).
+  out << "<p id=\"" << (window ? "call-window-paused" : "call-picture-paused")
+      << "\" class=\"call-picture-chip-note\" data-if=\"call_in_progress_video_paused\">"
+      << Tr("call.card.video_paused") << "</p></div>";
+  out << "<div class=\"call-picture-toggles\">";
+  if (call.show_roster && !call.spotlight_stream.empty()) {
+    AppendPictureToggle(out, window ? "call-window-grid" : "call-picture-grid", "call_spotlight_grid()", "grid.svg",
+                        Tr("call.picture.grid"));
+  }
+  if (window) {
+    AppendPictureToggle(out, "call-window-restore", "call_picture_restore()", "collapse.svg",
+                        Tr("call.picture.restore"));
+    // The call's own chat as a strip beside the picture (mockup "铺满窗口"); a call with no chat here has none.
+    if (!call.thread_id.empty()) {
+      AppendPictureToggle(out, "call-window-strip", "call_strip_toggle()", "chat-strip.svg",
+                          Tr(state.call_strip_shown ? "call.picture.hide_chat" : "call.picture.show_chat"));
+    }
+  } else {
+    AppendPictureToggle(out, "call-picture-hide", "call_picture_hide()", "chevron-up.svg", Tr("call.picture.hide"));
+    if (fill_column) {
+      AppendPictureToggle(out, "call-picture-column", "call_picture_restore()", "window-minimize.svg",
+                          Tr("call.picture.restore"));
+    } else {
+      AppendPictureToggle(out, "call-picture-column", "call_picture_fill_column()", "window-maximize.svg",
+                          Tr("call.picture.fill_column"));
+    }
+    AppendPictureToggle(out, "call-picture-window", "call_picture_fill_window()", "expand.svg",
+                        Tr("call.picture.fill_window"));
+  }
+  out << "</div>";
+  out << "<div class=\"call-picture-bar\">";
+  AppendLiveKeys(out, call, window ? "call-window-" : "call-picture-", false);
+  out << "</div>";
+  out << "</div>";
+}
+
+} // namespace
+
+CallGridShape CallGridShapeFor(const int others) {
+  CallGridShape shape;
+  shape.cols = others <= 1 ? 1 : others <= 4 ? 2 : others <= 6 ? 3 : 4;
+  const int rows = (std::max(others, 1) + shape.cols - 1) / shape.cols;
+  shape.rows_fit = rows <= 1 ? 1 : rows <= 2 ? 2 : 3;
+  return shape;
+}
+
+int CallPictureHeightDp(const int pane_height_dp) {
+  const int two_thirds = static_cast<int>(std::lround(pane_height_dp * 2.0 / 3.0));
+  return std::max(0, std::min(two_thirds, pane_height_dp - kChatHeaderHeightDp - kCallPictureReserveDp));
+}
+
+bool CallHasVideo(const CallInProgressState& call) {
+  if (call.stage_visible || call.camera_on || call.local_preview || call.remote_video) {
+    return true;
+  }
+  return std::any_of(call.roster.begin(), call.roster.end(),
+                     [](const CallRosterParticipantState& row) { return row.video_enabled || row.has_remote_video; });
+}
+
+bool CallPictureFillsWindow(const ShellState& state) {
+  const CallInProgressState& call = state.call_in_progress;
+  return state.layout_mode != LayoutMode::Compact && call.active && !call.failed_kept &&
+         state.call_picture == CallPicture::FillWindow;
+}
+
+CallSlotContent CallSlotContentFor(const ShellState& state, const bool in_call_chat) {
+  const CallInProgressState& call = state.call_in_progress;
+  if (state.layout_mode == LayoutMode::Compact || !call.active) {
+    return CallSlotContent::None;
+  }
+  const bool picture_here =
+      in_call_chat && !call.failed_kept && CallHasVideo(call) &&
+      (state.call_picture == CallPicture::TwoThirds || state.call_picture == CallPicture::FillColumn);
+  if (in_call_chat && CallPictureFillsWindow(state)) {
+    return CallSlotContent::None; // the picture fills the window and this chat is its strip: no card in the strip
+  }
+  return picture_here ? CallSlotContent::Picture : CallSlotContent::Card;
+}
+
+std::string CallLiveSlotRml(const ShellState& state, const bool in_call_chat) {
+  const CallSlotContent content = CallSlotContentFor(state, in_call_chat);
+  if (content == CallSlotContent::None) {
+    return {};
+  }
+  std::ostringstream out;
+  if (content == CallSlotContent::Picture) {
+    AppendPicture(out, state, false);
+    return out.str();
+  }
+  const CallInProgressState& call = state.call_in_progress;
+  out << "<div class=\"call-live\" data-model=\"window\">";
+  AppendLiveCard(out, call, CallVideoKeyPlace(state, in_call_chat)); // shown while there is video (bound)
+  AppendGroupOffer(out, call, false);
+  AppendGuestActions(out, call, false);
+  out << "</div>";
+  return out.str();
+}
+
+bool CallVideoKeyPlace(const ShellState& state, const bool in_call_chat) {
+  // Show video: the call's own chat with its picture collapsed; or a call with no chat on this device (a guest in a
+  // group), whose picture has nowhere else to go: straight to the full window.
+  const CallInProgressState& call = state.call_in_progress;
+  return !call.failed_kept && !CallPictureFillsWindow(state) &&
+         ((in_call_chat && state.call_picture == CallPicture::Collapsed) || call.thread_id.empty());
+}
+
+bool CallShowsVideoKey(const ShellState& state, const bool in_call_chat) {
+  return CallVideoKeyPlace(state, in_call_chat) && CallHasVideo(state.call_in_progress);
+}
+
+namespace {
+
+// Review F2: the widths the RCSS gives the slot's cards (components.rcss, "The wide layout's call cards" and the fit
+// rules after "The call's picture"). Tests measure the cards at and around every edge these give.
+constexpr int kCardChromeDp = 32 + 36 + 2; // .call-card margins (16 + 16), padding (18 + 18), border (1 + 1)
+constexpr int kCardGapDp = 12;             // between the avatars, the words and the keys
+constexpr int kCardWordsDp = 120;          // the name and the line keep this much, with words on the keys
+constexpr int kCardWordsIconsDp = 80;      // and this much beside icon-only keys
+constexpr int kLiveKeyDp = 60;             // .call-live-key
+constexpr int kLiveKeyIconDp = 48;         // .call-fit--icons .call-live-key
+constexpr int kLiveKeyGapDp = 2;           // .call-live-keys
+constexpr int kAvatarDp = 56;              // the connected card's avatar
+constexpr int kTallAvatarDp = 72;          // a group's picture on the tall cards
+constexpr int kPairDp = 172;               // ours, the short path, theirs
+constexpr int kPairLongDp = 276;           // ... with the phone's long path, from a 1100dp window
+constexpr float kPairLongWindowDp = 1100.f;
+constexpr int kPictureBarDp = 16 + 28; // the strip's room in the picture and its own padding
+constexpr int kRingKeyDp = 68;         // .call-card-key
+constexpr int kRingApartDp = 28;       // Decline to the answers
+constexpr int kRingAnswersGapDp = 12;
+
+int LiveKeysDp(const int count, const int key_dp) {
+  return count * key_dp + std::max(0, count - 1) * kLiveKeyGapDp;
+}
+
+/** The keys AppendLiveKeys shows before any fold (the overflow key is hidden then). */
+int LiveKeyCount(const CallInProgressState& call, const bool show_video_key) {
+  int count = (show_video_key ? 1 : 0) + (call.show_retry ? 1 : 0) + 1; // End
+  if (!call.failed_kept) {
+    count += 1 + (call.show_speaker ? 1 : 0) + (call.show_camera ? 1 : 0) + (call.show_invite ? 1 : 0) +
+             (CallHasMore(call) ? 1 : 0);
+  }
+  return count;
+}
+
+int PairDp(const float window_dp) {
+  return window_dp >= kPairLongWindowDp ? kPairLongDp : kPairDp;
+}
+
+} // namespace
+
+CallCardWidths CallRingCardWidths(const ShellState& state, const float window_dp) {
+  const CallRingState& ring = state.call_ring;
+  const int keys = kRingKeyDp + kRingApartDp + kRingKeyDp + (ring.video_allowed ? kRingAnswersGapDp + kRingKeyDp : 0);
+  // Icon-only: the circles' own widths (Decline 56, the voice answer 52, the answer 60), the same gaps.
+  const int icon_keys = 56 + kRingApartDp + 60 + (ring.video_allowed ? kRingAnswersGapDp + 52 : 0);
+  const int avatars = ring.group ? kTallAvatarDp : PairDp(window_dp);
+  CallCardWidths widths;
+  widths.no_avatars = kCardChromeDp + kCardGapDp + kCardWordsDp + keys;
+  widths.full = widths.no_avatars + avatars + kCardGapDp;
+  widths.icon_keys = kCardChromeDp + kCardGapDp + kCardWordsIconsDp + icon_keys;
+  return widths;
+}
+
+CallCardWidths CallLiveSlotWidths(const ShellState& state, const bool in_call_chat, const float window_dp) {
+  const CallInProgressState& call = state.call_in_progress;
+  CallCardWidths widths;
+  if (CallSlotContentFor(state, in_call_chat) == CallSlotContent::Picture) {
+    const int count = LiveKeyCount(call, false);
+    widths.full = widths.no_avatars = kPictureBarDp + LiveKeysDp(count, kLiveKeyDp);
+    widths.icon_keys = kPictureBarDp + LiveKeysDp(count, kLiveKeyIconDp);
+    return widths;
+  }
+  const int count = LiveKeyCount(call, CallShowsVideoKey(state, in_call_chat));
+  const bool connecting = call.story_active && !call.failed_kept && !call.phone_failed;
+  const int avatars = !connecting ? kAvatarDp : call.show_roster ? kTallAvatarDp : PairDp(window_dp);
+  widths.no_avatars = kCardChromeDp + kCardGapDp + kCardWordsDp + LiveKeysDp(count, kLiveKeyDp);
+  widths.full = widths.no_avatars + avatars + kCardGapDp;
+  widths.icon_keys = kCardChromeDp + kCardGapDp + kCardWordsIconsDp + LiveKeysDp(count, kLiveKeyIconDp);
+  return widths;
+}
+
+CallCardFit CallCardFitFor(const float pane_dp, const CallCardWidths& widths, const CallCardFit previous) {
+  const auto fitting = [&](const int margin) {
+    if (pane_dp >= static_cast<float>(widths.full + margin)) {
+      return CallCardFit::Full;
+    }
+    if (pane_dp >= static_cast<float>(widths.no_avatars + margin)) {
+      return CallCardFit::NoAvatars;
+    }
+    if (pane_dp >= static_cast<float>(widths.icon_keys + margin)) {
+      return CallCardFit::IconKeys;
+    }
+    return CallCardFit::Folded;
+  };
+  const CallCardFit widest = fitting(0);
+  if (static_cast<int>(widest) >= static_cast<int>(previous)) {
+    return widest; // narrower (or the same): at once
+  }
+  // Wider: only as far as the pane clears that form's edge by the margin; the form it has still fits meanwhile.
+  return static_cast<CallCardFit>(
+      std::min(static_cast<int>(previous), static_cast<int>(fitting(kCallCardFitHysteresisDp))));
+}
+
 std::string CallInProgressRml(const ShellState& state) {
-  // V031 modes: Expanded (top bar), Immersive (people grid), Minimized (corner chip).
   // Mounted into #shell-call-in-progress-mount when active; video tiles still DirtyCallChrome-only.
   if (!state.call_in_progress.active) {
     return {};
+  }
+  const auto& call = state.call_in_progress;
+  if (state.layout_mode != LayoutMode::Compact) {
+    // The wide layout's card and picture are in the main pane's call slot (CallLiveSlotRml); here only the picture
+    // filling the window, the former full-window call layer, with its own keys (End among them).
+    if (!CallPictureFillsWindow(state)) {
+      // No call slot for the current pane (an unregistered pane, a tab with no empty state), or a pushed page over the
+      // pane and its slot (CallPaneCoveredByPage): the card must still be there, floating at the window's top like the
+      // ring's card, with its hang-up key.
+      if (ShellLayoutRml::CallSlotKey(state).empty() || CallPaneCoveredByPage(state)) {
+        return "<div class=\"call-ring-float\">" + CallLiveSlotRml(state, false) + "</div>";
+      }
+      return {};
+    }
+    std::ostringstream out;
+    out << "<div id=\"shell-call-chrome-root\" class=\"shell-layer shell-layer-call-immersive\" "
+           "data-model=\"window\">";
+    AppendPicture(out, state, true);
+    out << "</div>";
+    return out.str();
+  }
+  if (call.mode != CallChromeMode::Minimized) {
+    return CallPhoneRml(state);
   }
   auto append_quality_chip = [](std::ostringstream& out, const char* extra_class) {
     out << "<button class=\"shell-call-quality " << extra_class
@@ -896,267 +1522,63 @@ std::string CallInProgressRml(const ShellState& state) {
     out << "</button>";
   };
 
-  // The retry icon: a 1:1 call that could not connect calls again; a group's call connects again.
-  auto append_core_actions = [](std::ostringstream& out, const CallInProgressState& call) {
-    out << "<button class=\"shell-call-retry\" type=\"button\" data-if=\"call_in_progress_show_retry\" "
-           "data-event-click=\""
-        << (call.offer_redial ? "call_redial()" : "call_retry()") << "\">";
-    out << "<svg src=\"../icons/sync.svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg>";
-    out << "</button>";
-    if (!call.failed_kept) { // the kept failed page has no call: Call again and Close only
-      out << "<button class=\"shell-call-invite\" type=\"button\" data-if=\"call_in_progress_show_invite\" "
-             "data-event-click=\"call_invite()\">";
-      out << "<svg src=\"../icons/plus.svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg>";
-      out << "</button>";
-      out << "<button id=\"shell-call-mute-btn\" class=\"shell-call-mute\" type=\"button\" "
-             "data-class-shell-call-mute--on=\"call_in_progress_muted\" data-event-click=\"call_mute()\">";
-      out << "<svg id=\"shell-call-mute-icon\" width=\"18\" height=\"18\" crop-to-content=\"true\" "
-             "data-attr-src=\"call_in_progress_muted ? '../icons/mic-off.svg' : '../icons/mic.svg'\"></svg>";
-      out << "</button>";
-      out << "<button id=\"shell-call-speaker-btn\" class=\"shell-call-speaker\" type=\"button\" "
-             "data-if=\"call_in_progress_show_speaker\" "
-             "data-class-shell-call-speaker--on=\"call_in_progress_speaker_on\" data-event-click=\"call_speaker()\">";
-      out << "<svg id=\"shell-call-speaker-icon\" src=\"../icons/speaker.svg\" width=\"18\" height=\"18\" "
-             "crop-to-content=\"true\"></svg>";
-      out << "</button>";
-      out << "<button class=\"shell-call-camera\" type=\"button\" data-if=\"call_in_progress_show_camera\" "
-             "data-class-shell-call-camera--on=\"call_in_progress_camera_on\" data-event-click=\"call_camera()\">";
-      out << "<svg width=\"18\" height=\"18\" crop-to-content=\"true\" "
-             "data-attr-src=\"call_in_progress_camera_on ? '../icons/video.svg' : '../icons/video-off.svg'\"></svg>";
-      out << "</button>";
-      out << "<button class=\"shell-call-flip\" type=\"button\" data-if=\"call_in_progress_show_flip\" "
-             "data-event-click=\"call_flip_camera()\">";
-      out << "<svg src=\"../icons/camera-flip.svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg>";
-      out << "</button>";
-    }
-    out << "<button class=\"shell-call-leave\" type=\"button\" "
-           "data-class-shell-call-leave--ringing=\"call_in_progress_calling\" "
-           "data-event-click=\"call_leave()\">";
-    out << "<svg src=\"../icons/phone-hangup.svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg>";
-    out << "</button>";
-  };
-
-  // An outgoing call still ringing: a labelled Cancel under the controls (phones only, by style), the End button's
-  // tap. Kenneth 2026-11-04: a group call he started rang everyone and he saw no way to cancel it.
-  auto append_cancel = [](std::ostringstream& out) {
-    out << "<div class=\"shell-call-cancel-row\" data-if=\"call_in_progress_calling\">";
-    out << "<button class=\"shell-call-cancel\" type=\"button\" data-event-click=\"call_leave()\">";
-    out << "<svg src=\"../icons/phone-hangup.svg\" width=\"22\" height=\"22\" crop-to-content=\"true\"></svg>";
-    out << "<span class=\"shell-call-cancel-label\">" << Tr("call.cancel_calling") << "</span>";
-    out << "</button></div>";
-  };
-
-  const auto& call = state.call_in_progress;
-  if (state.layout_mode == LayoutMode::Compact && call.mode != CallChromeMode::Minimized) {
-    return CallPhoneRml(state);
-  }
+  // The phone's minimised chip.
   std::ostringstream out;
-
-  if (call.mode == CallChromeMode::Minimized) {
-    // #189: two forms. The full bar (title, timer, quality, mute, hang-up) and, once thrown to a side edge, the handle.
-    const bool tucked = call.minimized_tucked && call.minimized_side != CallChipDock::kSideDefault;
-    const char* form_class = !tucked ? ""
-                             : call.minimized_side == CallChipDock::kSideLeft
-                                 ? " shell-call-minimized-chip--handle shell-call-minimized-chip--handle-l"
-                                 : " shell-call-minimized-chip--handle shell-call-minimized-chip--handle-r";
-    out << "<div id=\"shell-call-chrome-root\" class=\"shell-layer shell-layer-call-minimized\" "
-           "data-model=\"window\">";
-    if (call.minimized_side == CallChipDock::kSideDefault) {
-      // Never dragged this call: the default top-right corner, exactly as before #166.
-      out << "<div id=\"shell-call-minimized-chip\" class=\"shell-call-minimized-chip row "
-             "shell-call-minimized-chip--tr\">";
+  // #189: two forms. The full bar (title, timer, quality, mute, hang-up) and, once thrown to a side edge, the handle.
+  const bool tucked = call.minimized_tucked && call.minimized_side != CallChipDock::kSideDefault;
+  const char* form_class = !tucked ? ""
+                           : call.minimized_side == CallChipDock::kSideLeft
+                               ? " shell-call-minimized-chip--handle shell-call-minimized-chip--handle-l"
+                               : " shell-call-minimized-chip--handle shell-call-minimized-chip--handle-r";
+  out << "<div id=\"shell-call-chrome-root\" class=\"shell-layer shell-layer-call-minimized\" "
+         "data-model=\"window\">";
+  if (call.minimized_side == CallChipDock::kSideDefault) {
+    // Never dragged this call: the default top-right corner, exactly as before #166.
+    out << "<div id=\"shell-call-minimized-chip\" class=\"shell-call-minimized-chip row "
+           "shell-call-minimized-chip--tr\">";
+  } else {
+    // #166: dropped on a side. Anchored on its own side, so a chip that grows (the quality words, the mute icon)
+    // grows away from the edge, never past it. Its top: where ShellCallChromeGesture last put it for this place
+    // (kept in the band), else its height's share of the band (CallChipDock::Place) with the heights last measured;
+    // with no height known at all, no top (never the band's top: the chip would show there first, B-#166 device).
+    const float top_dp = MinimizedChipTopDp(state);
+    char top[32] = "";
+    if (top_dp >= 0.f) {
+      std::snprintf(top, sizeof(top), "top:%.1fdp;", top_dp);
+    }
+    const float edge_dp = tucked ? -CallChipDock::kTuckDp : CallChipDock::kEdgeDp;
+    char style[112];
+    if (call.minimized_side == CallChipDock::kSideLeft) {
+      std::snprintf(style, sizeof(style), "left:%.0fdp;right:auto;%sbottom:auto;", edge_dp, top);
     } else {
-      // #166: dropped on a side. Anchored on its own side, so a chip that grows (the quality words, the mute icon)
-      // grows away from the edge, never past it. Its top: where ShellCallChromeGesture last put it for this place
-      // (kept in the band), else its height's share of the band (CallChipDock::Place) with the heights last measured;
-      // with no height known at all, no top (never the band's top: the chip would show there first, B-#166 device).
-      const float top_dp = MinimizedChipTopDp(state);
-      char top[32] = "";
-      if (top_dp >= 0.f) {
-        std::snprintf(top, sizeof(top), "top:%.1fdp;", top_dp);
-      }
-      const float edge_dp = tucked ? -CallChipDock::kTuckDp : CallChipDock::kEdgeDp;
-      char style[112];
-      if (call.minimized_side == CallChipDock::kSideLeft) {
-        std::snprintf(style, sizeof(style), "left:%.0fdp;right:auto;%sbottom:auto;", edge_dp, top);
-      } else {
-        std::snprintf(style, sizeof(style), "right:%.0fdp;left:auto;%sbottom:auto;", edge_dp, top);
-      }
-      out << "<div id=\"shell-call-minimized-chip\" class=\"shell-call-minimized-chip row" << form_class
-          << "\" style=\"" << style << "\">";
+      std::snprintf(style, sizeof(style), "right:%.0fdp;left:auto;%sbottom:auto;", edge_dp, top);
     }
-    if (tucked) {
-      // #189: the handle: a small coloured phone hanging on the edge, no text. A tap (or a pull away from the edge)
-      // brings the full bar back (ShellCallChromeGesture).
-      out << "<svg class=\"shell-call-minimized-icon\" src=\"../icons/v2/phone.svg\" width=\"22\" height=\"22\" "
-             "crop-to-content=\"true\"></svg>";
-      out << "</div></div>"; // the handle, then shell-call-chrome-root
-      return out.str();
-    }
-    out << "<div class=\"shell-call-minimized-main\">";
-    out << "<p class=\"text-sm shell-call-minimized-title\">{{call_in_progress_title}}</p>";
-    out << "<p class=\"text-xs shell-call-minimized-subtitle\">{{call_in_progress_subtitle}}</p>";
-    out << "</div>";
-    append_quality_chip(out, "shell-call-quality--compact");
-    out << "<button id=\"shell-call-mute-btn\" class=\"shell-call-mute shell-call-mute--compact\" type=\"button\" "
-           "data-class-shell-call-mute--on=\"call_in_progress_muted\" data-event-click=\"call_mute()\">";
-    out << "<svg id=\"shell-call-mute-icon\" width=\"16\" height=\"16\" crop-to-content=\"true\" "
-           "data-attr-src=\"call_in_progress_muted ? '../icons/mic-off.svg' : '../icons/mic.svg'\"></svg>";
-    out << "</button>";
-    out << "<button class=\"shell-call-leave shell-call-leave--compact\" type=\"button\" "
-           "data-event-click=\"call_leave()\">";
-    out << "<svg src=\"../icons/phone-hangup.svg\" width=\"16\" height=\"16\" crop-to-content=\"true\"></svg>";
-    out << "</button>";
-    out << "</div></div>";
+    out << "<div id=\"shell-call-minimized-chip\" class=\"shell-call-minimized-chip row" << form_class << "\" style=\""
+        << style << "\">";
+  }
+  if (tucked) {
+    // #189: the handle: a small coloured phone hanging on the edge, no text. A tap (or a pull away from the edge)
+    // brings the full bar back (ShellCallChromeGesture).
+    out << "<svg class=\"shell-call-minimized-icon\" src=\"../icons/v2/phone.svg\" width=\"22\" height=\"22\" "
+           "crop-to-content=\"true\"></svg>";
+    out << "</div></div>"; // the handle, then shell-call-chrome-root
     return out.str();
   }
-
-  if (call.mode == CallChromeMode::Immersive) {
-    out << "<div id=\"shell-call-chrome-root\" class=\"shell-layer shell-layer-call-immersive\" "
-           "data-model=\"window\">";
-    out << "<div class=\"shell-call-immersive\">";
-    out << "<div class=\"shell-call-immersive-header\">";
-    out << "<div class=\"shell-call-immersive-grabber\"></div>";
-    out << "<div class=\"shell-call-bar-row row\">";
-    out << "<div class=\"shell-call-bar-main\">";
-    out << "<p class=\"text-sm shell-call-bar-title\">{{call_in_progress_title}}</p>";
-    AppendStatusLine(out, "call-status-row--bar", "text-sm shell-call-bar-subtitle", "");
-    out << "<p class=\"text-xs shell-call-debug-subtitle\" data-if=\"call_in_progress_show_debug_subtitle\" "
-           ">{{call_in_progress_debug_subtitle}}</p>";
-    out << "<p class=\"text-xs shell-call-quality-hint\" data-if=\"call_in_progress_quality_hint != ''\" "
-           ">{{call_in_progress_quality_hint}}</p>";
-    out << "</div>";
-    append_quality_chip(out, "");
-    if (!call.spotlight_stream.empty()) {
-      out << "<button class=\"shell-call-grid\" type=\"button\" data-event-click=\"call_spotlight_grid()\">";
-      out << "<svg src=\"../icons/grid.svg\" width=\"18\" height=\"18\" crop-to-content=\"true\"></svg>";
-      out << "</button>";
-    }
-    out << "<button class=\"shell-call-expand\" type=\"button\" data-event-click=\"call_expand()\">";
-    out << "<svg src=\"../icons/chevron-down.svg\" width=\"18\" height=\"18\"></svg>";
-    out << "</button>";
-    out << "</div></div>";
-    if (call.spotlight_stream.empty()) {
-      // The grid: a tap on a card spotlights that person (V059).
-      out << "<div class=\"shell-call-immersive-roster\">";
-      AppendRosterCards(out, "call_in_progress_roster", "", "data-event-click=\"call_spotlight(p.stream_id)\"", "fit");
-      // 1:1 / empty roster: still show a single presence card from title/peer.
-      out << "<div class=\"shell-call-peer-card\" data-if=\"call_in_progress_participant_count == 0\">";
-      if (call.peer_has_avatar) {
-        out << "<div class=\"shell-call-peer-avatar shell-call-peer-avatar--photo\"><img "
-               "class=\"shell-call-peer-avatar-image\" src=\""
-            << Plain(call.peer_avatar_src.c_str()) << "\"/></div>";
-      } else {
-        out << "<div class=\"shell-call-peer-avatar avatar-tone-" << (call.peer_avatar_tone & 7) << "\">"
-            << "<p class=\"avatar-letter\">" << Plain(call.peer_avatar_letter.c_str()) << "</p></div>";
-      }
-      out << "<p class=\"text-sm shell-call-peer-name\">{{call_in_progress_peer_label}}</p>";
-      out << "</div>";
-      out << "</div>";
-    } else {
-      // The spotlight fills the call area (a double tap: fill / fit); the others line up in a strip, a tap on one
-      // spotlights them instead.
-      out << "<div class=\"shell-call-immersive-spotlight\">";
-      AppendRosterCards(out, "call_in_progress_spotlight_rows", "shell-call-peer-card--spotlit",
-                        "data-event-dblclick=\"call_spotlight_fit()\"", call.spotlight_fill ? "fill" : "fit");
-      out << "</div>";
-      out << "<div class=\"shell-call-immersive-strip\">";
-      AppendRosterCards(out, "call_in_progress_strip_rows", "shell-call-peer-card--strip",
-                        "data-event-click=\"call_spotlight(p.stream_id)\"", "fill");
-      out << "</div>";
-    }
-    out << "<div class=\"shell-call-immersive-controls\">";
-    AppendGroupOffer(out, call, false);
-    AppendGuestActions(out, call, false);
-    out << "<div class=\"shell-call-bar-actions row\">";
-    append_core_actions(out, call);
-    out << "</div>";
-    append_cancel(out);
-    out << "</div></div></div>";
-    return out.str();
-  }
-
-  // Expanded (default): top stage + stacked bar.
-  out << "<div id=\"shell-call-chrome-root\" class=\"shell-layer shell-layer-call-bar\" data-model=\"window\">";
-  out << "<div class=\"shell-call-stage\" data-if=\"call_in_progress_stage_visible\">";
-  out << "<call-video-tile class=\"shell-call-remote\" id=\"call-remote-tile\" tile=\"remote\">";
-  out << "<p class=\"text-sm shell-call-remote-placeholder\" data-if=\"!call_in_progress_remote_video\" "
-         ">{{call_in_progress_remote_placeholder}}</p>";
-  out << "</call-video-tile>";
-  out << "<call-video-tile class=\"shell-call-pip\" id=\"call-local-tile\" tile=\"local\" "
-         "data-if=\"call_in_progress_local_preview\"></call-video-tile>";
-  out << "<div class=\"shell-call-pip shell-call-pip--resuming\" "
-         "data-if=\"!call_in_progress_local_preview && call_in_progress_camera_resuming\">"
-         "<p class=\"text-xs shell-call-pip-note\">"
-      << Tr("call.placeholder.camera_resuming") << "</p></div>";
+  out << "<div class=\"shell-call-minimized-main\">";
+  out << "<p class=\"text-sm shell-call-minimized-title\">{{call_in_progress_title}}</p>";
+  out << "<p class=\"text-xs shell-call-minimized-subtitle\">{{call_in_progress_subtitle}}</p>";
   out << "</div>";
-  out << "<div class=\"shell-call-bar\">";
-  out << "<div class=\"shell-call-bar-row row\">";
-  out << "<div class=\"shell-call-bar-main\">";
-  out << "<p class=\"text-sm shell-call-bar-title\">{{call_in_progress_title}}</p>";
-  AppendStatusLine(out, "call-status-row--bar", "text-sm shell-call-bar-subtitle", "");
-  out << "<p class=\"text-xs shell-call-debug-subtitle\" data-if=\"call_in_progress_show_debug_subtitle\" "
-         ">{{call_in_progress_debug_subtitle}}</p>";
-  out << "<p class=\"text-xs shell-call-quality-hint\" data-if=\"call_in_progress_quality_hint != ''\" "
-         ">{{call_in_progress_quality_hint}}</p>";
-  out << "<p class=\"text-xs shell-call-bar-hint\" data-if=\"call_in_progress_show_retry\" "
-         ">{{call_in_progress_status_hint}}</p>";
-  out << "</div>";
-  if (!call.failed_kept) {
-    append_quality_chip(out, "");
-  }
-  out << "<div class=\"shell-call-bar-actions row\">";
-  append_core_actions(out, call);
+  append_quality_chip(out, "shell-call-quality--compact");
+  out << "<button id=\"shell-call-mute-btn\" class=\"shell-call-mute shell-call-mute--compact\" type=\"button\" "
+         "data-class-shell-call-mute--on=\"call_in_progress_muted\" data-event-click=\"call_mute()\">";
+  out << "<svg id=\"shell-call-mute-icon\" width=\"16\" height=\"16\" crop-to-content=\"true\" "
+         "data-attr-src=\"call_in_progress_muted ? '../icons/mic-off.svg' : '../icons/mic.svg'\"></svg>";
+  out << "</button>";
+  out << "<button class=\"shell-call-leave shell-call-leave--compact\" type=\"button\" "
+         "data-event-click=\"call_leave()\">";
+  out << "<svg src=\"../icons/phone-hangup.svg\" width=\"16\" height=\"16\" crop-to-content=\"true\"></svg>";
+  out << "</button>";
   out << "</div></div>";
-  AppendGroupOffer(out, call, false);
-  AppendGuestActions(out, call, false);
-  append_cancel(out);
-  out << "<div class=\"shell-call-roster row\" data-if=\"call_in_progress_show_roster\">";
-  out << "<div data-for=\"p : call_in_progress_roster\" class=\"shell-call-roster-chip row\">";
-  out << "<span class=\"text-xs shell-call-roster-name\">{{p.name}}</span>";
-  out << "<span class=\"text-xs shell-call-roster-name\" data-if=\"p.guest\">· " << Tr("call.guest.label") << "</span>";
-  out << "<svg data-if=\"p.audio_muted\" src=\"../icons/mic-off.svg\" width=\"12\" height=\"12\" "
-         "crop-to-content=\"true\"></svg>";
-  out << "<svg data-if=\"p.on_hold\" src=\"../icons/pause.svg\" width=\"12\" height=\"12\" "
-         "crop-to-content=\"true\"></svg>";
-  out << "<svg data-if=\"p.reconnecting && !p.on_hold\" src=\"../icons/sync.svg\" width=\"12\" height=\"12\" "
-         "crop-to-content=\"true\"></svg>";
-  out << "<svg data-if=\"p.video_enabled\" src=\"../icons/video.svg\" width=\"12\" height=\"12\" "
-         "crop-to-content=\"true\"></svg>";
-  out << "</div></div>";
-  out << "<div class=\"shell-call-bar-meters row\" data-if=\"!call_in_progress_show_roster\">";
-  out << "<div class=\"shell-call-meter shell-call-meter--compact\">";
-  out << "<span class=\"text-xs shell-call-meter-label\">" << Tr("call.label.you") << "</span>";
-  out << "<div class=\"shell-call-meter-track row\">";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_mic_level >= "
-         "1\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_mic_level >= "
-         "2\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_mic_level >= "
-         "3\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_mic_level >= "
-         "4\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_mic_level >= "
-         "5\"></div>";
-  out << "</div>";
-  out << "<span class=\"text-xs shell-call-meter-hint\">{{call_in_progress_mic_hint}}</span>";
-  out << "</div>";
-  out << "<div class=\"shell-call-meter shell-call-meter--compact\">";
-  out << "<span class=\"text-xs shell-call-meter-label\">{{call_in_progress_peer_label}}</span>";
-  out << "<div class=\"shell-call-meter-track row\">";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_peer_level >= "
-         "1\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_peer_level >= "
-         "2\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_peer_level >= "
-         "3\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_peer_level >= "
-         "4\"></div>";
-  out << "<div class=\"shell-call-meter-seg\" data-class-shell-call-meter-seg--on=\"call_in_progress_peer_level >= "
-         "5\"></div>";
-  out << "</div>";
-  out << "<span class=\"text-xs shell-call-meter-hint\">{{call_in_progress_peer_hint}}</span>";
-  out << "</div></div></div></div>";
   return out.str();
 }
 

@@ -5161,8 +5161,10 @@ select selectbox option {
 .shell-layer-transient {
   display: flex;
   flex-direction: column;
-  /* Above account sheet (29) / chat overlay (25); below context menu (40) and call chrome (45).
-     Matches WINDOW_SHELL interruption: transient > account > aux > chat. */
+  /* Above account sheet (29) / chat overlay (25); below context menu (40) and the call chrome mounts (45, 53).
+     Matches WINDOW_SHELL interruption: transient > account > aux > chat. On the wide layout this page covers the main
+     pane and the call cards in its slot (z 1 inside the pane): while one is pushed the cards float in the root mounts
+     instead (CallPaneCoveredByPage), the in-call card at 45 and the ring's at 53, both over this page. */
   z-index: 30;
   transform: translateX(0);
 }
@@ -5848,113 +5850,6 @@ select selectbox option {
   cursor: text;
 }
 
-.shell-call-meters {
-  display: block;
-  margin-top: 12dp;
-  margin-bottom: 16dp;
-}
-
-.shell-call-meter {
-  display: block;
-  margin-bottom: 10dp;
-}
-
-.shell-call-meter--compact {
-  margin-bottom: 0;
-  margin-right: 12dp;
-  min-width: 88dp;
-}
-
-.shell-call-meter-head {
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4dp;
-}
-
-.shell-call-meter-label {
-  font-size: 12dp;
-  display: block;
-  margin-bottom: 2dp;
-}
-
-.shell-call-meter-hint {
-  font-size: 11dp;
-  display: block;
-  margin-top: 2dp;
-}
-
-.shell-call-meter-track {
-  align-items: stretch;
-  gap: 3dp;
-  height: 8dp;
-}
-
-.shell-call-meter-seg {
-  flex-grow: 1;
-  height: 8dp;
-  border-radius: 2dp;
-}
-
-/* Expanded bar: shrink-wrap chrome; pass through outside the visible bar/stage. */
-.shell-call-chrome-mount .shell-layer-call-bar {
-  bottom: auto;
-  z-index: 45;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-}
-
-.shell-layer-call-bar .shell-call-stage,
-.shell-layer-call-bar .shell-call-bar {
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-.shell-call-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8dp;
-  margin: 8dp 12dp;
-  padding: 10dp 12dp;
-  border-radius: 10dp;
-  box-sizing: border-box;
-}
-
-.shell-call-bar-row {
-  align-items: center;
-  justify-content: space-between;
-  gap: 8dp;
-  width: 100%;
-}
-
-.shell-call-bar-main {
-  flex-grow: 1;
-  min-width: 0;
-}
-
-.shell-call-bar-title {
-  margin: 0;
-  font-size: 14dp;
-  font-weight: bold;
-}
-
-.shell-call-bar-subtitle {
-  margin: 2dp 0 0 0;
-  font-size: 12dp;
-}
-
-.shell-call-bar-hint {
-  margin: 4dp 0 0 0;
-  max-width: 280dp;
-}
-
-.shell-call-debug-subtitle,
-.shell-call-quality-hint {
-  margin: 2dp 0 0 0;
-  max-width: 280dp;
-}
-
 .shell-call-quality {
   display: flex;
   flex-direction: row;
@@ -6005,27 +5900,8 @@ select selectbox option {
   white-space: nowrap;
 }
 
-.shell-call-bar-meters {
-  align-items: flex-start;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 8dp 12dp;
-  width: 100%;
-}
-
-.shell-call-bar-actions {
-  align-items: center;
-  gap: 8dp;
-  flex-shrink: 0;
-}
-
 .shell-call-mute,
-.shell-call-camera,
-.shell-call-flip,
-.shell-call-speaker,
-.shell-call-leave,
-.shell-call-invite,
-.shell-call-retry {
+.shell-call-leave {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -6041,46 +5917,10 @@ select selectbox option {
 }
 
 .shell-call-mute svg,
-.shell-call-camera svg,
-.shell-call-flip svg,
-.shell-call-speaker svg,
-.shell-call-leave svg,
-.shell-call-invite svg,
-.shell-call-retry svg {
+.shell-call-leave svg {
   flex-shrink: 0;
   width: 18dp;
   height: 18dp;
-}
-
-.shell-call-roster {
-  flex-wrap: wrap;
-  gap: 6dp;
-  padding: 0 12dp 8dp 12dp;
-  max-height: 72dp;
-  overflow-y: auto;
-}
-
-.shell-call-roster-chip {
-  align-items: center;
-  gap: 4dp;
-  padding: 4dp 8dp;
-  border-radius: 999dp;
-}
-
-.shell-call-roster-name {
-  margin: 0;
-  max-width: 120dp;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shell-call-stage {
-  margin: 8dp 12dp 0 12dp;
-  height: 180dp;
-  border-radius: 10dp;
-  position: relative;
-  overflow: hidden;
 }
 
 call-video-tile {
@@ -6088,29 +5928,6 @@ call-video-tile {
   box-sizing: border-box;
 }
 
-.shell-call-remote {
-  width: 100%;
-  height: 100%;
-  border-radius: 10dp;
-}
-
-.shell-call-remote-placeholder {
-  margin: 0;
-  padding: 16dp;
-  text-align: center;
-}
-
-.shell-call-pip {
-  position: absolute;
-  width: 72dp;
-  height: 128dp;
-  right: 10dp;
-  bottom: 10dp;
-  border-radius: 8dp;
-  overflow: hidden;
-}
-
-.shell-call-pip--resuming,
 .call-phone-pip--resuming {
   display: flex;
   flex-direction: row;
@@ -6120,39 +5937,8 @@ call-video-tile {
   padding: 6dp;
 }
 
-.shell-call-pip-note {
-  margin: 0;
-}
-
 .shell-call-leave {
   min-width: 44dp;
-}
-
-.shell-call-expand,
-.shell-call-grid {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  width: 44dp;
-  height: 44dp;
-  min-width: 44dp;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  border-radius: 22dp;
-  cursor: pointer;
-}
-
-.shell-call-expand svg,
-.shell-call-grid svg {
-  flex-shrink: 0;
-  width: 18dp;
-  height: 18dp;
-}
-
-.shell-call-grid {
-  margin-right: 8dp;
 }
 
 .shell-call-chrome--dragging {
@@ -6252,37 +6038,29 @@ call-video-tile {
   pointer-events: auto;
 }
 
-.shell-call-immersive {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  padding: 12dp 12dp 16dp 12dp;
+/* Fill window with the call's chat strip (mockup "铺满窗口"; ShellHost::ApplyCallStrip): the icon rail, the list and
+   the side pane fold away, the main pane - the call's own chat - is the strip on the right (kCallChatStripWidthDp) and
+   the picture takes the rest. The pane's rule outranks wide.rcss's min-width for the primary pane. */
+.shell-body--call-strip .shell-nav-rail,
+.shell-body--call-strip .shell-pane-secondary,
+.shell-body--call-strip .shell-splitter,
+.shell-body--call-strip .shell-pane-auxiliary {
+  display: none;
 }
 
-.shell-call-immersive-header {
-  flex-shrink: 0;
-  padding-bottom: 8dp;
+.shell-body--call-strip .shell-pane-row {
+  justify-content: flex-end;
 }
 
-.shell-call-immersive-grabber {
-  width: 36dp;
-  height: 4dp;
-  border-radius: 2dp;
-  margin: 4dp auto 10dp auto;
+.shell-body--wide.shell-body--call-strip .shell-pane-primary {
+  flex: 0 0 320dp;
+  width: 320dp;
+  min-width: 320dp;
+  max-width: 320dp;
 }
 
-.shell-call-immersive-roster {
-  flex-grow: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 10dp;
-  padding: 4dp 0 12dp 0;
+.shell-body--call-strip .shell-layer-call-immersive {
+  right: 320dp;
 }
 
 .shell-call-peer-card {
@@ -6346,15 +6124,6 @@ call-video-tile {
   min-height: 16dp;
 }
 
-/* V059 spotlight: one card fills the call area, the others line up in a strip below (a tap spotlights them). */
-.shell-call-immersive-spotlight {
-  flex-grow: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 4dp 0 8dp 0;
-}
-
 .shell-call-peer-card--spotlit {
   flex-grow: 1;
   min-height: 0;
@@ -6376,15 +6145,6 @@ call-video-tile {
   height: 96dp;
   border-radius: 48dp;
   margin: auto auto 12dp auto;
-}
-
-.shell-call-immersive-strip {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: row;
-  gap: 8dp;
-  overflow-x: auto;
-  padding: 0 0 8dp 0;
 }
 
 .shell-call-peer-card--strip {
@@ -6415,59 +6175,109 @@ call-video-tile {
   margin-top: 2dp;
 }
 
-.shell-call-immersive-controls {
+/* The group's tiles in the call's picture (DEV/PLAN-desktop-call-ui.md D; mockup "群视频"): every tile the same size, a
+   person with no picture a tile with the round avatar and the name. The name is under the picture (the theme's own
+   label colour sits on the card, not on a camera). The grid cell's padding is the gap; whoever speaks has the lit edge
+   (colors.rcss.tmpl, .shell-call-peer-card--speaking). */
+.call-grid-cell {
+  box-sizing: border-box;
   flex-shrink: 0;
-  padding-top: 8dp;
-}
-
-.shell-call-immersive-controls .shell-call-bar-actions {
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-/* An outgoing call still ringing: a wide labelled Cancel on phones (Kenneth 2026-11-04); desktop keeps its End. */
-.shell-call-cancel-row {
-  display: none;
-}
-
-/* Phones, ringing: the wide Cancel is the one way to hang up, so the small round End goes. */
-.shell-body--compact .shell-call-leave--ringing {
-  display: none;
-}
-
-.shell-body--compact .shell-call-cancel-row {
   display: flex;
-  flex-direction: row;
-  justify-content: center;
-  padding: 12dp 16dp;
+  flex-direction: column;
+  padding: 4dp;
 }
 
-.shell-body--compact .shell-call-cancel {
+.call-tile {
+  position: relative;
+  flex-grow: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0 6dp 0;
+  border-width: 2dp;
+  border-radius: 10dp;
+  box-sizing: border-box;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8dp;
+  overflow: hidden;
+}
+
+.call-tile .shell-call-peer-tile {
+  flex-grow: 1;
   width: 100%;
-  max-width: 320dp;
-  height: 50dp;
-  padding: 0 20dp;
-  border: 0;
-  border-radius: 25dp;
-  box-sizing: border-box;
-  cursor: pointer;
+  height: auto;
+  min-height: 0;
+  margin: 0 0 6dp 0;
+  border-radius: 0;
 }
 
-.shell-body--compact .shell-call-cancel svg {
+.call-tile .shell-call-peer-avatar {
+  width: 72dp;
+  height: 72dp;
+  border-radius: 36dp;
+  margin: 0 auto 8dp auto;
+}
+
+.call-tile .shell-call-peer-name {
+  max-width: 90%;
+  font-size: 13dp;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-tile .shell-call-peer-badges {
+  margin-top: 2dp;
+  min-height: 0;
+}
+
+.call-tile.shell-call-peer-card--spotlit {
+  width: auto;
+  margin: 4dp;
+  padding-bottom: 6dp;
+}
+
+.call-tile.shell-call-peer-card--spotlit .shell-call-peer-tile {
+  min-height: 0;
+  margin: 0 0 6dp 0;
+}
+
+.call-tile.shell-call-peer-card--spotlit .shell-call-peer-avatar {
+  width: 96dp;
+  height: 96dp;
+  border-radius: 48dp;
+  margin: 0 auto 8dp auto;
+}
+
+.call-tile.shell-call-peer-card--strip {
+  flex-grow: 0;
   flex-shrink: 0;
-  width: 22dp;
-  height: 22dp;
+  width: 176dp;
+  min-width: 176dp;
+  height: 99dp;
+  margin: 4dp;
+  padding: 0 0 4dp 0;
 }
 
-.shell-body--compact .shell-call-cancel-label {
-  font-size: 17dp;
-  font-weight: bold;
-  line-height: 50dp;
+.call-tile.shell-call-peer-card--strip .shell-call-peer-tile {
+  margin: 0 0 3dp 0;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-avatar {
+  width: 36dp;
+  height: 36dp;
+  border-radius: 18dp;
+  margin: 0 auto 3dp auto;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-name {
+  font-size: 11dp;
+}
+
+.call-tile.shell-call-peer-card--strip .shell-call-peer-badges {
+  display: none;
 }
 
 /* G022: "Make a group…" in a call with no group and 3+ people, and the banner of a group made there (Join / Not now). */
@@ -6853,21 +6663,6 @@ call-video-tile {
 
 .call-status-row--sub .call-status-warn {
   height: 20dp;
-}
-
-.call-status-row--bar {
-  justify-content: flex-start;
-}
-
-.call-status-row--bar .call-status-warn {
-  width: 14dp;
-  height: 16dp;
-  margin: 2dp 6dp 0 0;
-}
-
-.call-status-row--bar .call-status-warn svg {
-  width: 14dp;
-  height: 14dp;
 }
 
 .call-phone-debug {
@@ -7281,6 +7076,15 @@ call-video-tile {
   gap: 8dp;
 }
 
+/* The voice page head: the timer and the connection pill on one row, centred together. */
+.call-phone-sub-row--hero {
+  justify-content: center;
+}
+
+.call-phone-sub-row--hero .call-phone-signal {
+  margin: 0;
+}
+
 .call-phone-sub {
   margin: 0;
   font-size: 15dp;
@@ -7435,6 +7239,33 @@ call-video-tile {
   width: 100%;
   height: 100%;
   margin-bottom: 0;
+}
+
+/* The spotlit tile's corner button: fill <-> fit (V069). A sibling of the tile, so its tap never returns to the grid. */
+.call-phone-fit-btn,
+.shell-call-fit-btn {
+  position: absolute;
+  top: 8dp;
+  right: 8dp;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 44dp;
+  height: 44dp;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 22dp;
+  cursor: pointer;
+}
+
+.call-phone-fit-btn svg,
+.shell-call-fit-btn svg {
+  flex-shrink: 0;
+  width: 18dp;
+  height: 18dp;
 }
 
 .call-phone-tile--spotlit .call-phone-avatar--tile {
@@ -7681,68 +7512,850 @@ call-video-tile {
   line-height: 20dp;
 }
 
-.shell-call-ring-eyebrow {
-  margin: 0 0 4dp 0;
-  font-size: 12dp;
+/* ---- The wide layout's call cards (DEV/PLAN-desktop-call-ui.md B; mockup call-desktop-2026-12-02) ----------------------
+   The slot is the cards' place at the top of a main pane, in the page's flow: no height while empty, and the card
+   (fixed height: kCallCardHeightDp, the incoming-call card and the connecting card kCallCardConnectingHeightDp) pushes
+   what is under it down. Its own material hides what scrolls under it (the
+   chat's transcript runs up under the header). The incoming-call card floats over the window's top instead while the
+   pane's top is covered (.call-ring-float); no scrim. A pushed page (z 30) covers the whole pane: then the in-call card
+   floats too, in #shell-call-in-progress-mount (z 45), and the slot is empty. Keys take no keyboard focus: a ring never
+   takes what is typed. */
+.shell-pane-call-slot {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
 
-/* Stable geometry: pulse only paints (border-color / Accept glow), never size. */
-.shell-call-ring {
-  border-width: 2dp;
+/* An empty main pane centres its words: its slot hangs from the top and pushes nothing. */
+.shell-pane-call-slot--empty {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
 }
 
-.shell-call-ring .shell-dialog-actions {
-  gap: 10dp;
+.call-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14dp;
+  box-sizing: border-box;
+  height: 100dp;
+  margin: 12dp 16dp 8dp 16dp;
+  padding: 0 18dp;
+  border-width: 1dp;
+  border-radius: 16dp;
+  pointer-events: auto;
+  focus: none;
+  tab-index: none;
 }
 
-.shell-call-ring .btn {
-  flex-grow: 1;
-}
-
-.shell-call-ring-actions {
+.call-ring-float {
+  position: absolute;
+  top: 12dp;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: row;
   justify-content: center;
-  gap: 28dp;
-  margin-top: 18dp;
+  pointer-events: none;
 }
 
-.shell-call-ring-action {
+.call-ring-float .call-card {
+  flex: 0 1 800dp;
+  min-width: 0;
+  margin: 0 16dp;
+}
+
+/* The floating in-call card (a pushed page over the pane, or no slot) sits in its .call-live column: the column takes
+   the row's width rule, the card keeps its own fixed height (a column's 800dp basis would be its height). */
+.call-ring-float > .call-live {
+  flex: 0 1 800dp;
+  min-width: 0;
+  margin: 0 16dp;
+}
+
+.call-ring-float > .call-live > .call-card {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.call-card-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.call-card-name,
+.call-card-line,
+.call-card-hint {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-card-name {
+  font-size: 20dp;
+  line-height: 24dp;
+  font-weight: bold;
+}
+
+.call-card-line {
+  font-size: 15dp;
+  line-height: 20dp;
+}
+
+.call-card-hint {
+  font-size: 13dp;
+  line-height: 18dp;
+}
+
+.call-card-price {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8dp;
+}
+
+.call-card-pill {
+  flex-shrink: 0;
+  height: 26dp;
+  padding: 0 12dp;
+  border: 0;
+  border-radius: 13dp;
+  font-size: 13dp;
+  cursor: pointer;
+  focus: none;
+  tab-index: none;
+}
+
+/* Decline apart from the answers (28dp against 12dp between the answers); the answer that matches the call is the
+   right-most and the biggest. All three circles hang from the same line, so their labels line up. */
+.call-card-keys {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 28dp;
+  flex-shrink: 0;
+}
+
+.call-card-answers {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12dp;
+}
+
+.call-card-key {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6dp;
-  flex: 1 1 0;
-  min-width: 0;
+  gap: 4dp;
+  width: 68dp;
 }
 
-.shell-call-ring-action-circle {
+.call-card-btn {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border-width: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  focus: none;
+  tab-index: none;
+}
+
+.call-card-btn--decline {
+  width: 56dp;
+  height: 56dp;
+  margin: 2dp 0;
+  border-radius: 28dp;
+}
+
+.call-card-btn--voice {
+  width: 52dp;
+  height: 52dp;
+  margin: 4dp 0;
+  border-width: 2dp;
+  border-radius: 26dp;
+}
+
+.call-card-btn--accept {
   width: 60dp;
   height: 60dp;
-  min-width: 60dp;
-  padding: 0;
-  margin: 0;
-  border: 0;
   border-radius: 30dp;
+}
+
+.call-card-key-label {
+  margin: 0;
+  max-width: 68dp;
+  font-size: 12dp;
+  line-height: 16dp;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A just-shown ring (the tap guard) or an invite still awaited: the keys are dimmed and do nothing. */
+.call-card--locked .call-card-keys,
+.call-card--waiting .call-card-keys {
+  opacity: 0.4;
+}
+
+.call-card--locked .call-card-btn,
+.call-card--waiting .call-card-btn {
+  cursor: default;
+}
+
+/* The slot's two mounts: the ring's card above the call going on (a ring during a call shows both). */
+.shell-pane-call-ring,
+.shell-pane-call-live {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- The wide layout's in-call card (DEV/PLAN-desktop-call-ui.md C-1; mockup call-desktop-2026-12-02, "已连接") ----
+   The ring card's frame and height (.call-card, kCallCardHeightDp), its own avatar and keys. The keys are the last to
+   give way: in a narrow main pane the text goes first, then the avatar, then the keys narrow to their minimum, so End
+   (the right-most, the one red key) is always on the card. A click on the blank area opens the call's chat. */
+.call-live {
+  display: flex;
+  flex-direction: column;
+}
+
+.call-live-card {
+  gap: 12dp;
   cursor: pointer;
 }
 
-.shell-call-ring-action-circle svg {
+.call-live-avatar-wrap {
+  flex: 0 1 56dp;
+  min-width: 0;
+  height: 56dp;
+  overflow: hidden;
+}
+
+.call-live-avatar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  border-radius: 28dp;
+  overflow: hidden;
+}
+
+.call-live-avatar--card {
+  width: 56dp;
+  height: 56dp;
+}
+
+.call-live-avatar--big {
+  width: 120dp;
+  height: 120dp;
+  border-radius: 60dp;
+}
+
+.call-live-avatar .avatar-letter {
+  font-size: 24dp;
+}
+
+.call-live-avatar--big .avatar-letter {
+  font-size: 48dp;
+}
+
+.call-live-avatar-image {
+  width: 100%;
+  height: 100%;
+}
+
+/* On hold / reconnecting: the avatar fades and the line says why. */
+.call-live-card--dim .call-live-avatar {
+  opacity: 0.4;
+}
+
+.call-live-status {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6dp;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.call-live-status-video {
   flex-shrink: 0;
-  width: 26dp;
-  height: 26dp;
+  width: 14dp;
+  height: 14dp;
 }
 
-.shell-call-ring-action-label {
+.call-live-status .call-card-line {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.call-live-keys {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 2dp;
+  flex-shrink: 0;
+}
+
+.call-live-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4dp;
+  flex: 0 1 60dp;
+  min-width: 46dp;
+}
+
+.call-live-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 44dp;
+  height: 44dp;
+  padding: 0;
+  border-width: 0;
+  border-radius: 22dp;
+  box-sizing: border-box;
+  cursor: pointer;
+  focus: none;
+  tab-index: none;
+}
+
+.call-live-key-label {
   margin: 0;
+  max-width: 100%;
+  font-size: 11dp;
+  line-height: 14dp;
   text-align: center;
-  max-width: 76dp;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.shell-call-accept {
-  box-shadow: 0 0 0 0 #00000000;
+/* Before connect (mockup "接通中"): the taller card, kCallCardConnectingHeightDp. Us and them (a group: its picture),
+   the name, the line and three steps; the keys at the top. At connect it is the fixed-height card again. The incoming-
+   call card is this same card (.call-ring-card), so answering moves nothing: the same pair, path, words and steps. */
+.call-live-card--connecting,
+.call-ring-card {
+  gap: 12dp;
+  height: 160dp;
+  align-items: flex-start;
+  padding-top: 14dp;
+  padding-bottom: 14dp;
+}
+
+.call-live-card--connecting .call-live-keys,
+.call-ring-card .call-card-keys {
+  margin-top: 6dp;
+}
+
+.call-live-card--connecting .call-card-name,
+.call-ring-card .call-card-name {
+  font-size: 18dp;
+  line-height: 22dp;
+}
+
+.call-live-avatar-wrap--pair {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 1 172dp;
+  height: 72dp;
+}
+
+.call-live-avatar-wrap--tall {
+  flex: 0 1 72dp;
+  height: 72dp;
+}
+
+.call-live-avatar--self {
+  flex-shrink: 0;
+  width: 56dp;
+  height: 56dp;
+}
+
+.call-live-avatar--tall {
+  flex-shrink: 0;
+  width: 72dp;
+  height: 72dp;
+  border-radius: 36dp;
+}
+
+.call-live-avatar--tall .avatar-letter {
+  font-size: 30dp;
+}
+
+/* The path between the pair, a fixed-size track (the spark moves by transform only, nothing is re-laid-out). A narrow
+   window has no room beside the keys: the short 44dp path (the spark's keyframes below, the phone's timing and fade over
+   28dp). From 1100dp wide the path is the phone's 148dp (call-phone-pair-path) and the phone's own keyframes run on it
+   unchanged: the spark (10dp, left 6dp) travels 126dp and ends 6dp short of the far avatar. */
+.call-live-pair-path {
+  position: relative;
+  flex: 0 0 44dp;
+  height: 12dp;
+}
+
+.call-live-pair-dots {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 12dp;
+  padding: 0 6dp;
+}
+
+.call-live-pair-dot {
+  width: 3dp;
+  height: 3dp;
+  border-radius: 1.5dp;
+}
+
+@keyframes call-live-spark-short {
+  from { transform: translateX(0dp); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  to { transform: translateX(28dp); opacity: 0; }
+}
+
+@keyframes call-live-spark-short-in {
+  from { transform: translateX(28dp); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  to { transform: translateX(0dp); opacity: 0; }
+}
+
+.call-live-pair-spark {
+  position: absolute;
+  top: 1dp;
+  left: 6dp;
+  width: 10dp;
+  height: 10dp;
+  border-radius: 5dp;
+  animation: 1.4s linear-in-out infinite call-live-spark-short;
+}
+
+.call-live-pair-path--inbound .call-live-pair-spark {
+  animation: 1.4s linear-in-out infinite call-live-spark-short-in;
+}
+
+@media (min-width: 1100dp) {
+  .call-live-avatar-wrap--pair {
+    flex: 0 0 276dp;
+  }
+  .call-live-pair-path {
+    flex: 0 0 148dp;
+  }
+  .call-live-pair-dots {
+    padding: 0 10dp;
+  }
+  .call-live-pair-spark {
+    animation: 1.4s linear-in-out infinite call-phone-spark;
+  }
+  .call-live-pair-path--inbound .call-live-pair-spark {
+    animation: 1.4s linear-in-out infinite call-phone-spark-in;
+  }
+}
+
+.call-live-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 7dp;
+  margin-top: 6dp;
+}
+
+.call-live-step {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10dp;
+  height: 20dp;
+}
+
+.call-live-step-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18dp;
+  height: 18dp;
+  border-width: 1.5dp;
+  border-radius: 9dp;
+  box-sizing: border-box;
+}
+
+.call-live-step--done .call-live-step-dot {
+  border-width: 0;
+}
+
+.call-live-step--current .call-live-step-dot {
+  animation: 1s linear-in-out infinite call-phone-spin;
+}
+
+.call-live-step-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 14dp;
+  line-height: 20dp;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- The call's picture (DEV/PLAN-desktop-call-ui.md C-2; mockup "视频通话") -------------------------------------------
+   In the call's own chat, in place of the card: the slot takes two thirds of the chat column (header included) and
+   gives way so that the transcript keeps kCallPictureReserveDp (a single-line composer bar with its margin, and two
+   message rows; the composer floats over the transcript's bottom, so its growing never moves the picture). Filling the
+   column, the transcript, the banners and the composer go. The full-window layer (.shell-layer-call-immersive) holds the
+   same picture. Numbers: ShellCallChromeRml.h (kCallPictureReserveDp, CallPictureHeightDp). */
+.shell-pane--call-picture .chat-panel > * {
+  flex-shrink: 0;
+}
+
+.shell-pane--call-picture .chat-panel > .chat-messages-wrap {
+  flex-shrink: 1;
+  min-height: 164dp;
+}
+
+.shell-pane--call-picture .chat-panel > .shell-pane-call-slot--picture {
+  flex: 0 1 66.667%;
+  min-height: 0;
+}
+
+.shell-pane--call-fill .chat-panel > .shell-pane-call-slot--picture {
+  flex: 1 1 0;
+}
+
+.shell-pane--call-fill .chat-panel > .chat-messages-wrap,
+.shell-pane--call-fill .chat-panel > .chat-call-bar,
+.shell-pane--call-fill .chat-panel > .chat-gap-banner,
+.shell-pane--call-fill .shell-pane-composer-bar {
+  display: none;
+}
+
+.shell-pane-call-slot--picture > .shell-pane-call-live {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.call-picture {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.call-picture--window {
+  width: 100%;
+  height: 100%;
+}
+
+.call-picture-remote {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.call-picture-away {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12dp;
+}
+
+.call-picture-away-text {
+  margin: 0;
+  font-size: 15dp;
+  line-height: 20dp;
+}
+
+.call-picture-pip {
+  position: absolute;
+  right: 16dp;
+  bottom: 88dp;
+  width: 160dp;
+  height: 90dp;
+  border-radius: 10dp;
+  overflow: hidden;
+}
+
+.call-picture-pip--resuming {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 6dp;
+  text-align: center;
+}
+
+.call-picture-pip-note {
+  margin: 0;
+  font-size: 12dp;
+}
+
+/* A group (step D): the tiles take the whole picture as the mockup has it (4dp here and 4dp of cell padding: 8dp from the
+   edge and between tiles); the chip, the toggles and the keys float over them. The columns and the rows sharing the
+   height are bound classes (CallGridShapeFor): up to two rows share the height, three rows too, more scroll. */
+.call-picture-grid {
+  position: absolute;
+  top: 4dp;
+  left: 4dp;
+  right: 4dp;
+  bottom: 4dp;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow-y: auto;
+}
+
+.call-picture-grid--r1 {
+  align-content: center;
+}
+
+.call-picture-grid--c1 .call-grid-cell {
+  width: 100%;
+}
+
+.call-picture-grid--c2 .call-grid-cell {
+  width: 50%;
+}
+
+.call-picture-grid--c3 .call-grid-cell {
+  width: 33.333%;
+}
+
+.call-picture-grid--c4 .call-grid-cell {
+  width: 25%;
+}
+
+.call-picture-grid--r1 .call-grid-cell,
+.call-picture-grid--r2 .call-grid-cell {
+  height: 50%;
+}
+
+.call-picture-grid--r3 .call-grid-cell {
+  height: 33.333%;
+}
+
+/* A tile spotlit: one big, and a column of the small ones on its right (the strip scrolls). */
+.call-picture-spotlight {
+  position: absolute;
+  top: 4dp;
+  left: 4dp;
+  right: 192dp;
+  bottom: 4dp;
+  display: flex;
+  flex-direction: column;
+}
+
+.call-picture-strip {
+  position: absolute;
+  top: 4dp;
+  right: 4dp;
+  bottom: 4dp;
+  width: 184dp;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.call-picture-chip {
+  position: absolute;
+  top: 12dp;
+  left: 12dp;
+  max-width: 50%;
+  padding: 6dp 12dp;
+  border-radius: 12dp;
+}
+
+.call-picture-chip-name,
+.call-picture-chip-status {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-picture-chip-name {
+  font-size: 15dp;
+  line-height: 20dp;
+  font-weight: bold;
+}
+
+.call-picture-chip-status {
+  font-size: 12dp;
+  line-height: 16dp;
+}
+
+.call-picture-chip-note {
+  margin: 4dp 0 0 0;
+  font-size: 12dp;
+  line-height: 16dp;
+}
+
+.call-picture-toggles {
+  position: absolute;
+  top: 12dp;
+  right: 12dp;
+  display: flex;
+  flex-direction: row;
+  gap: 8dp;
+}
+
+.call-picture-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6dp;
+  height: 32dp;
+  padding: 0 12dp;
+  border-width: 0;
+  border-radius: 16dp;
+  cursor: pointer;
+  focus: none;
+  tab-index: none;
+}
+
+.call-picture-toggle-label {
+  font-size: 13dp;
+  white-space: nowrap;
+}
+
+/* The keys on a see-through strip along the bottom, centred; End the right-most. */
+.call-picture-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12dp;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.call-picture-bar .call-live-keys {
+  padding: 6dp 14dp;
+  border-radius: 20dp;
+}
+
+/* The pointer still for kCallPictureKeysIdle (CallPictureKeys): the keys and the toggles fade, a class and no remount;
+   hang-up (always the last key) stays, the one key a call must never hide. A press on a faded key only brings them
+   back (CallPictureKeys swallows it), so a faded key is never an invisible trap. */
+.call-picture-toggles,
+.call-picture-bar .call-live-key {
+  transition: opacity 0.3s linear-in-out;
+}
+
+.call-picture--idle .call-picture-toggles,
+.call-picture--idle .call-picture-bar .call-live-key {
+  opacity: 0;
+}
+
+.call-picture--idle .call-picture-bar .call-live-key:last-child {
+  opacity: 1;
+}
+
+/* ---- The slot's cards in a narrow main pane (review F2) ----------------------------------------------------------------
+   The cards in a main pane's slot follow the PANE's width, not the window's: ShellHost measures the pane after each
+   layout and sets these classes on the slot's mount (CallCardFitFor, with hysteresis; ShellCallChromeRml.h holds the
+   widths they are computed from - change both together). A class, never a remount. Cumulative, in this order: the
+   avatars go (the pair, the caller's, ours); then the keys' words (icon-only keys, still 44dp targets); then the
+   secondary keys fold into More (the overflow key), a video ring's voice answer becomes a small key and the tall cards
+   put their words above their keys. Mute and End, Decline and the answer never go. The floating forms (the window's
+   width, up to 800dp) take none of these. */
+.call-fit--no-avatars .call-live-avatar-wrap {
+  display: none;
+}
+
+.call-fit--icons .call-live-key-label,
+.call-fit--icons .call-card-key-label,
+.call-fit--icons .call-picture-toggle-label {
+  display: none;
+}
+
+.call-fit--icons .call-live-key {
+  flex: 0 0 48dp;
+  min-width: 0;
+}
+
+.call-fit--icons .call-card-key {
+  width: auto;
+}
+
+.call-live-key--overflow {
+  display: none;
+}
+
+.call-fit--folded .call-live-key--fold {
+  display: none;
+}
+
+.call-fit--folded .call-live-key--overflow {
+  display: flex;
+}
+
+.call-fit--folded .call-card {
+  margin: 12dp 8dp 8dp 8dp;
+  padding-left: 10dp;
+  padding-right: 10dp;
+}
+
+/* The tall cards (a ring, a call connecting) have the height for two rows: the words on top, the keys under them on
+   the right. */
+.call-fit--folded .call-ring-card,
+.call-fit--folded .call-live-card--connecting {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: flex-end;
+}
+
+.call-fit--folded .call-ring-card .call-card-text,
+.call-fit--folded .call-live-card--connecting .call-card-text {
+  flex: 1 1 100%;
+}
+
+.call-fit--folded .call-ring-card .call-live-steps,
+.call-fit--folded .call-live-card--connecting .call-live-steps {
+  display: none;
+}
+
+.call-fit--folded .call-ring-card .call-card-keys,
+.call-fit--folded .call-live-card--connecting .call-live-keys {
+  margin-top: 0;
+}
+
+.call-fit--folded .call-card-keys {
+  gap: 16dp;
+}
+
+.call-fit--folded .call-card-answers {
+  gap: 8dp;
+}
+
+.call-fit--folded .call-card-btn--voice {
+  width: 44dp;
+  height: 44dp;
+  margin: 8dp 0;
+  border-radius: 22dp;
 }
 
 .shell-dialog-checkbox {
@@ -8932,6 +9545,25 @@ input.checkbox {
   position: absolute;
   top: -2dp;
   right: -4dp;
+}
+
+/* The Chats icon while a call rings or is on and another tab shows (DEV/PLAN-desktop-call-ui.md step E): a green dot on
+   the icon's corner, ringed in the rail's colour. Colours: colors.rcss.tmpl. */
+.shell-nav-call-dot {
+  position: absolute;
+  top: -3dp;
+  right: -7dp;
+  width: 12dp;
+  height: 12dp;
+  box-sizing: border-box;
+  border-width: 2dp;
+  border-radius: 6dp;
+}
+
+/* A ringing / in-call row of the Chats list (wide layout only; the phone's rows never carry a call_state). */
+.chat-row-livedot,
+.sidebar-session-call {
+  display: none;
 }
 
 .badge-dot--settings {
@@ -13102,7 +13734,6 @@ input.checkbox {
   flex: 1;
   min-width: 0;
 }
-
 
 .shell-chat-overlay .bubble {
   padding: 10dp 14dp;
@@ -17380,7 +18011,6 @@ textarea:composing ~ .prompt-composer-label,
   font-size: 12dp;
   max-width: none;
 }
-
 
 .storage-group-head {
   display: block;

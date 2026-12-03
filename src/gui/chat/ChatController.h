@@ -141,6 +141,14 @@ public:
    * transcript's sender avatars, the chat header, the chats list, Home's widgets and an open group info sheet.
    */
   void OnPeerIconsChanged();
+  /**
+   * The call chrome changed which chat a ring or a call belongs to, or ticked its clock, or the layout changed (wired
+   * from ShellHost::SetOnCallRowsChanged): the Chats list rows of those chats are marked again, the others untouched.
+   * The clock rewrites one text and dirties only it. DEV/PLAN-desktop-call-ui.md step E.
+   */
+  void OnCallRowsChanged();
+  /** The call's clock ticked (ShellHost::SetOnCallClockChanged): the call row's one text, no walk of the rows. */
+  void OnCallClockChanged();
   /** An imported account's first sync is running / late (AccountSyncState): the empty Chats list shows it. */
   void SetAccountSync(bool syncing, bool delayed);
 

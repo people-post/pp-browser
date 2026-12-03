@@ -243,7 +243,7 @@ See [WINDOW_SHELL.md](WINDOW_SHELL.md) for layout geometry (content scrolls unde
 
 ### Sidebar
 
-`.sidebar-panel`, `.sidebar-session`, `.sidebar-session-active`, `.sidebar-session--ai`, `.sidebar-session--private`, `.sidebar-session--public`, `.sidebar-session--group`, `.sidebar-unread`, `.badge-count`, `.sidebar-session-mention` ("You were mentioned" ahead of the preview: accent, bold, never cut)
+`.sidebar-panel`, `.sidebar-session`, `.sidebar-session-active`, `.sidebar-session--ai`, `.sidebar-session--private`, `.sidebar-session--public`, `.sidebar-session--group`, `.sidebar-unread`, `.badge-count`, `.sidebar-session-mention` ("You were mentioned" ahead of the preview: accent, bold, never cut), wide layout during a call: `.sidebar-session--ringing` / `.sidebar-session--in-call`, `.sidebar-session-call` (the call's words in place of the preview), `.chat-row-livedot` (green dot on the avatar's corner); `.shell-nav-call-dot` (the Chats icon)
 
 ### Contacts
 

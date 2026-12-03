@@ -70,6 +70,8 @@ public:
   void BindPeerLinkRefresh(std::function<void()> callback);
   /** Opens a chat; used to land on the ringing call's thread after a call-alert tap. */
   void BindOpenThread(std::function<void(const std::string& thread_id)> callback);
+  /** Whether this device still has the chat (deleted while the call went on: nothing is opened). Unbound: it has. */
+  void BindThreadExists(std::function<bool(const std::string& thread_id)> callback);
   /** PP's PIN gate is up (its vault is not open): a ring the phone's call screen rings stays there meanwhile. */
   void BindPinLocked(std::function<bool()> pin_locked);
   /**
@@ -136,12 +138,14 @@ public:
   /** V031 mode controls — remount call chrome mount only. */
   void SetChromeMode(CallChromeMode mode);
   void MinimizeChrome();
-  void ExpandChrome();
-  void ImmersiveChrome();
+  /** Desktop: a click on the in-call card's blank area opens the call's chat (none: nothing happens). */
+  void OpenCallChat();
   /** V059: spotlight a roster row (its stream_id) in Immersive; back to the grid; toggle fill / fit. */
   void SpotlightParticipant(const std::string& stream_id);
   void SpotlightGrid();
   void ToggleSpotlightFill();
+  /** Desktop: the first fill / fit choice made while each frame's shape decided (the opposite of what it showed). */
+  void ChooseSpotlightFill(bool fill);
   void RestoreChromeFromMinimized();
   /** #166: the minimised chip was dropped: its side (1 left, 2 right) and height in the band (0..1000). */
   void SetMinimizedPlace(int side, int y_permille, bool tucked = false);
@@ -160,6 +164,8 @@ private:
   void StepWakePlaceholder();
   void RenderAwaitingRing();
   void EmitWakeRingMetric(const CallPresenter::WakeStep& view);
+  /** Desktop: after a successful answer, close the open layers and open the call's chat (no-op: phone, nothing answered, no chat). */
+  void OpenChatOfAnswered(const std::string& answered_call_id, const std::string& thread_id);
   /** The ring's answer buttons: video / voice, free / take-all (P001), the conflict's End & accept (V064). */
   void FillRingAnswerLabels(const CallScreen& screen);
   void FillRingPricing(const CallScreen& screen);
@@ -193,6 +199,8 @@ private:
   /** The video stage, its placeholder and the tiles' pictures; key frames asked for a stalled picture. */
   void ApplyVideo(IMediaView& media, CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void SubmitVideoTiles(IMediaView& media, int64_t now_ms);
+  /** The call's picture is on screen (the shell says; the phone always): only then are frames copied and uploaded. */
+  bool PictureOnScreen() const;
   /** Group calls: each roster row's picture (and its has_remote_video flag). */
   void SubmitRosterTiles(IMediaView& media);
   void RequestVideoRefreshes(IMediaView& media, CallUiBackend& backend, const CallMediaDecision& media_d,
@@ -207,8 +215,10 @@ private:
   void ApplyMediaHealth(IMediaView& media, CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void NoteMediaMetrics(CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void ApplyDebugSubtitle(IMediaView& media, const CallMediaHealthView& view, int64_t now_ms);
-  /** Phones: the frame's connection story (CallConnectStory) and reconnect capsule; desktop is left alone. */
+  /** The frame's connection story (CallConnectStory) and reconnect capsule, on both layouts. */
   void ApplyConnectStory(const CallMediaScreen& frame);
+  /** The desktop call card's status line, sentence and dimmed avatar (CallCardLine), from the frame and the story. */
+  void ApplyCardLine(const CallMediaScreen& frame);
   void RenderStorySteps(const CallStoryView& v);
   void RenderStorySignal(const CallStoryView& v);
   void RenderReconnectCapsule(const CallReconnectView& rc);
@@ -337,6 +347,7 @@ private:
   ShellCallChromePorts shell_call_chrome_;
   std::function<void()> peer_link_refresh_;
   std::function<void(const std::string&)> open_thread_;
+  std::function<bool(const std::string&)> thread_exists_;
   /** Presenter-owned call chrome; pushed to ShellHost via apply_snapshot. */
   CallRingState ring_;
   CallInProgressState in_call_;
@@ -373,6 +384,8 @@ private:
   /** V059: the user's spotlight choice and the spotlit tile's fill, for the shown call (reset per call). */
   CallSpotlightChoice spotlight_choice_;
   bool spotlight_fill_ = true;
+  /** The desktop's peer tiles: no fill / fit chosen yet, each frame's shape decides (reset with spotlight_fill_). */
+  bool spotlight_fit_auto_ = true;
   /** Group calls: who is speaking, for the spotlight when nobody chose (V059). */
   CallActiveSpeaker active_speaker_;
   /** Group calls: the stream_ids whose tile shows the speaking ring (sorted), when that last changed, and when our own

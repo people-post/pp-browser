@@ -286,6 +286,10 @@ void WireShellPresentationEvents(ShellHost& shell, BadgeAggregator* badges, Sett
 
   shell.SetOnCompactChatShownAgain([&chat]() { chat.OnCompactChatShownAgain(); });
 
+  // The Chats list marks the rows of the chats a ring / a call belongs to (the wide layout; DEV/PLAN-desktop-call-ui.md E).
+  shell.SetOnCallRowsChanged([&chat]() { chat.OnCallRowsChanged(); });
+  shell.SetOnCallClockChanged([&chat]() { chat.OnCallClockChanged(); });
+
   shell.SetOnLayoutModeChanged([&shell, &settings, &contacts, &chat](LayoutMode mode) {
     const ShellChromeSnapshot chrome = ProjectShellChromeSnapshot(shell.State());
     if (chrome.nav_tab == NavTab::Contacts) {
@@ -1688,6 +1692,13 @@ void Application::WireShellPresenters(const SettingsToolPorts& settings_tool_por
       chat_->OnSelectThread(thread_id);
     }
   });
+  call_->BindThreadExists([this](const std::string& thread_id) {
+    if (!messaging_facade_) {
+      return false;
+    }
+    auto thread = messaging_facade_->GetThread(thread_id);
+    return thread && *thread;
+  });
   pin_gate_->BindShellPinGate(MakeShellPinGatePorts(shell));
   {
     // DEV/PLAN-pin-gate-redesign.md B: the number pad on phones only; desktops keep the field and the keyboard.
@@ -1886,13 +1897,13 @@ void Application::WireCalls() {
     call_actions.add_call_guest_to_group = [this](const std::string& identity) { call_->AddGuestToGroup(identity); };
     call_actions.may_add_to_call = [this](const std::string& identity) { return call_->MayAddToCall(identity); };
     call_actions.minimize_chrome = [this]() { call_->MinimizeChrome(); };
-    call_actions.expand_chrome = [this]() { call_->ExpandChrome(); };
-    call_actions.immersive_chrome = [this]() { call_->ImmersiveChrome(); };
+    call_actions.open_call_chat = [this]() { call_->OpenCallChat(); };
     call_actions.spotlight_participant = [this](const std::string& stream_id) {
       call_->SpotlightParticipant(stream_id);
     };
     call_actions.spotlight_grid = [this]() { call_->SpotlightGrid(); };
     call_actions.spotlight_toggle_fill = [this]() { call_->ToggleSpotlightFill(); };
+    call_actions.spotlight_choose_fill = [this](const bool fill) { call_->ChooseSpotlightFill(fill); };
     call_actions.restore_chrome_from_minimized = [this]() { call_->RestoreChromeFromMinimized(); };
     call_actions.set_minimized_place = [this](int side, int y_permille, bool tucked) {
       call_->SetMinimizedPlace(side, y_permille, tucked);
@@ -3060,6 +3071,9 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
   });
   shell_->SetSecretPage(
       [this]() { return shell_->State().nav_tab == NavTab::Me && settings_->ShowsSecuritySection(); });
+  // The chat open in the wide layout's main pane: the call's picture shows only in the call's own chat.
+  shell_->SetOpenChatThread(
+      [this]() { return messaging_facade_ ? messaging_facade_->ActiveThreadId() : std::string(); });
   shell_->SetSecretLegible(
       [this]() { return shell_->State().nav_tab == NavTab::Me && settings_->ShowsRecoveryPhrase(); });
   shell_->SetAuxiliaryWidthPref(bootstrap.profile_prefs.auxiliary_width_dp);

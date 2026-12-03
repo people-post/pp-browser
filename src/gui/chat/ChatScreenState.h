@@ -255,6 +255,9 @@ struct ChatShellState {
   bool show_reconnect_banner = false;
   /** Rows remain beyond the window the sidebar draws (the "Loading…" line). */
   bool sessions_more = false;
+  /** The in-call row's words ("In call 02:14", SessionCallRows.h) as a scalar of its own: the clock ticks this alone,
+   *  so a second passing never dirties the list (DEV/PLAN-desktop-call-ui.md step E). */
+  ui::String call_row_text;
   /** An imported account's contacts have not come over yet (spinner line) / the first sync is late (plain line). */
   bool account_sync_syncing = false;
   bool account_sync_delayed = false;

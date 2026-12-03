@@ -144,7 +144,67 @@ void CallVideoTileRenderer::UploadIfNeeded(GpuTile& tile) {
   tile.uploaded_seq = frame.seq;
 }
 
-void CallVideoTileRenderer::DrawTile(ui::Element* element, GpuTile& tile, const bool fill) {
+CallVideoFit ParseCallVideoFit(const ui::String& attribute) {
+  if (attribute == "fill") {
+    return CallVideoFit::Fill;
+  }
+  if (attribute == "auto") {
+    return CallVideoFit::Auto;
+  }
+  return CallVideoFit::Fit;
+}
+
+bool CallVideoFitFills(const CallVideoFit fit, const int frame_w, const int frame_h, const float box_w,
+                       const float box_h) {
+  if (fit != CallVideoFit::Auto) {
+    return fit == CallVideoFit::Fill;
+  }
+  // Auto: a portrait frame is always shown whole (an upright phone: covering a wide tile kept only the middle of the
+  // face, 2026-12-02); otherwise it covers the tile when that crops little of it.
+  if (frame_w <= 0 || frame_h <= 0 || box_w <= 0.f || box_h <= 0.f || frame_h > frame_w) {
+    return false;
+  }
+  const float frame_aspect = static_cast<float>(frame_w) / static_cast<float>(frame_h);
+  const float box_aspect = box_w / box_h;
+  const float shown = frame_aspect > box_aspect ? box_aspect / frame_aspect : frame_aspect / box_aspect;
+  return 1.f - shown <= kCallVideoAutoMaxCrop;
+}
+
+CallVideoTileQuad CallVideoTileQuadFor(const bool fill, const ui::Vector2f box_offset, const ui::Vector2f box_size,
+                                       const int tex_w, const int tex_h) {
+  CallVideoTileQuad quad;
+  quad.offset = box_offset;
+  quad.size = box_size;
+  if (tex_w <= 0 || tex_h <= 0 || box_size.x <= 0.f || box_size.y <= 0.f) {
+    return quad;
+  }
+  const float tex_aspect = static_cast<float>(tex_w) / static_cast<float>(tex_h);
+  const float box_aspect = box_size.x / box_size.y;
+  if (fill) {
+    // Cover: the frame fills the tile, its overflow cropped evenly from both sides.
+    if (tex_aspect > box_aspect) {
+      const float shown = box_aspect / tex_aspect;
+      quad.uv_top_left.x = (1.f - shown) * 0.5f;
+      quad.uv_bottom_right.x = 1.f - quad.uv_top_left.x;
+    } else if (tex_aspect < box_aspect) {
+      const float shown = tex_aspect / box_aspect;
+      quad.uv_top_left.y = (1.f - shown) * 0.5f;
+      quad.uv_bottom_right.y = 1.f - quad.uv_top_left.y;
+    }
+    return quad;
+  }
+  // Letterbox / pillarbox into the tile so frames keep their native aspect ratio.
+  if (tex_aspect > box_aspect) {
+    quad.size.y = box_size.x / tex_aspect;
+    quad.offset.y = box_offset.y + (box_size.y - quad.size.y) * 0.5f;
+  } else if (tex_aspect < box_aspect) {
+    quad.size.x = box_size.y * tex_aspect;
+    quad.offset.x = box_offset.x + (box_size.x - quad.size.x) * 0.5f;
+  }
+  return quad;
+}
+
+void CallVideoTileRenderer::DrawTile(ui::Element* element, GpuTile& tile, const CallVideoFit fit) {
   if (!element || tile.gl_tex == 0 || tile.uploaded_seq == 0) {
     return;
   }
@@ -160,48 +220,44 @@ void CallVideoTileRenderer::DrawTile(ui::Element* element, GpuTile& tile, const 
   if (size.x <= 0.f || size.y <= 0.f) {
     return;
   }
-
-  ui::Vector2f draw_size = size;
-  ui::Vector2f draw_offset = offset;
-  ui::Vector2f uv_top_left(0.f, 0.f);
-  ui::Vector2f uv_bottom_right(1.f, 1.f);
-  if (fill && tile.tex_width > 0 && tile.tex_height > 0) {
-    // Cover: the frame fills the tile, its overflow cropped evenly from both sides.
-    const float tex_aspect = static_cast<float>(tile.tex_width) / static_cast<float>(tile.tex_height);
-    const float box_aspect = size.x / size.y;
-    if (tex_aspect > box_aspect) {
-      const float shown = box_aspect / tex_aspect;
-      uv_top_left.x = (1.f - shown) * 0.5f;
-      uv_bottom_right.x = 1.f - uv_top_left.x;
-    } else if (tex_aspect < box_aspect) {
-      const float shown = tex_aspect / box_aspect;
-      uv_top_left.y = (1.f - shown) * 0.5f;
-      uv_bottom_right.y = 1.f - uv_top_left.y;
-    }
-  } else if (tile.tex_width > 0 && tile.tex_height > 0) {
-    // Letterbox / pillarbox into the tile so frames keep their native aspect ratio.
-    const float tex_aspect = static_cast<float>(tile.tex_width) / static_cast<float>(tile.tex_height);
-    const float box_aspect = size.x / size.y;
-    if (tex_aspect > box_aspect) {
-      draw_size.y = size.x / tex_aspect;
-      draw_offset.y = offset.y + (size.y - draw_size.y) * 0.5f;
-    } else if (tex_aspect < box_aspect) {
-      draw_size.x = size.y * tex_aspect;
-      draw_offset.x = offset.x + (size.x - draw_size.x) * 0.5f;
-    }
-  }
+  const bool fill = CallVideoFitFills(fit, tile.tex_width, tile.tex_height, size.x, size.y);
+  const CallVideoTileQuad quad = CallVideoTileQuadFor(fill, offset, size, tile.tex_width, tile.tex_height);
 
   ui::Mesh mesh;
-  ui::MeshUtilities::GenerateQuad(mesh, draw_offset, draw_size, ui::ColourbPremultiplied(255, 255, 255, 255),
-                                  uv_top_left, uv_bottom_right);
+  ui::MeshUtilities::GenerateQuad(mesh, quad.offset, quad.size, ui::ColourbPremultiplied(255, 255, 255, 255),
+                                  quad.uv_top_left, quad.uv_bottom_right);
   const ui::CompiledGeometryHandle handle = renderer->CompileGeometry(mesh.vertices, mesh.indices);
   renderer->RenderGeometry(handle, ui::Vector2f(0.f, 0.f),
                            static_cast<ui::TextureHandle>(static_cast<uintptr_t>(tile.gl_tex)));
   renderer->ReleaseGeometry(handle);
 }
 
+const CallVideoTileRenderer::GpuTile* CallVideoTileRenderer::Find(const CallVideoTileKind kind,
+                                                                  const uint32_t stream_id) const {
+  if (kind == CallVideoTileKind::Local) {
+    return &local_;
+  }
+  if (kind == CallVideoTileKind::Peer) {
+    const auto it = peers_.find(stream_id);
+    return it == peers_.end() ? nullptr : &it->second;
+  }
+  return &remote_;
+}
+
+bool CallVideoTileRenderer::TileFills(const CallVideoTileKind kind, const uint32_t stream_id, const CallVideoFit fit,
+                                      const ui::Vector2f box_size) const {
+  const GpuTile* tile = Find(kind, stream_id);
+  if (!tile) {
+    return fit == CallVideoFit::Fill;
+  }
+  // The size of the frame drawn (or the one about to be uploaded, before the first draw).
+  const int w = tile->tex_width > 0 ? tile->tex_width : tile->pending.width;
+  const int h = tile->tex_height > 0 ? tile->tex_height : tile->pending.height;
+  return CallVideoFitFills(fit, w, h, box_size.x, box_size.y);
+}
+
 void CallVideoTileRenderer::RenderTile(CallVideoTileKind kind, ui::Element* element, uint32_t stream_id,
-                                       const bool fill) {
+                                       const CallVideoFit fit) {
   GpuTile* tile = nullptr;
   if (kind == CallVideoTileKind::Local) {
     tile = &local_;
@@ -215,7 +271,7 @@ void CallVideoTileRenderer::RenderTile(CallVideoTileKind kind, ui::Element* elem
     tile = &remote_;
   }
   UploadIfNeeded(*tile);
-  DrawTile(element, *tile, fill);
+  DrawTile(element, *tile, fit);
 }
 
 } // namespace pbr

@@ -929,7 +929,7 @@ select selectbox option:hover {
   background-color: #ff453a;
 }
 
-.shell-call-quality--warn .shell-call-quality-label, .shell-call-quality-hint {
+.shell-call-quality--warn .shell-call-quality-label {
   color: #ff9f0a;
 }
 
@@ -937,12 +937,13 @@ select selectbox option:hover {
   color: #ff453a;
 }
 
-.shell-call-debug-subtitle {
-  color: #ebebf599;
-}
-
 .shell-statusbar-help svg {
   image-color: #40c8e0;
+}
+
+.shell-nav-call-dot {
+  background-color: #30d158;
+  border-color: #1c1c1ef0;
 }
 
 .shell-statusbar-label--warn {
@@ -989,7 +990,6 @@ select selectbox option:hover {
   border-top: 0;
   background-color: transparent;
 }
-
 
 .shell-nav-tab {
   background-color: transparent;
@@ -1473,39 +1473,6 @@ input.checkbox:checked {
   border-color: #54545899;
 }
 
-.shell-call-meter-label {
-  color: #ebebf599;
-}
-
-.shell-call-meter-hint {
-  color: #ebebf599;
-}
-
-.shell-call-meter-seg {
-  background-color: #7878805c;
-}
-
-.shell-call-meter-seg--on {
-  background-color: #0a84ff;
-}
-
-.shell-call-bar {
-  background-color: #1c1c1e;
-  border: 1dp #54545899;
-}
-
-.shell-call-bar-title {
-  color: #ffffff;
-}
-
-.shell-call-bar-subtitle {
-  color: #ebebf599;
-}
-
-.shell-call-bar-hint {
-  color: #ff9f0a;
-}
-
 .shell-call-mute {
   background-color: #7878805c;
   color: #ffffff;
@@ -1524,77 +1491,12 @@ input.checkbox:checked {
   image-color: #ffffff;
 }
 
-.shell-call-camera {
-  background-color: #7878805c;
-  color: #ffffff;
-}
-
-.shell-call-camera svg {
-  image-color: #ffffff;
-}
-
-.shell-call-camera--on {
-  background-color: #7878805c;
-  color: #ffffff;
-}
-
-.shell-call-camera--on svg {
-  image-color: #ffffff;
-}
-
-.shell-call-flip {
-  background-color: #7878805c;
-  color: #ffffff;
-}
-
-.shell-call-flip svg {
-  image-color: #ffffff;
-}
-
-.shell-call-speaker {
-  background-color: #7878805c;
-  color: #ffffff;
-}
-
-.shell-call-speaker svg {
-  image-color: #8e8e93;
-}
-
-.shell-call-speaker--on {
-  background-color: #7878805c;
-  color: #ffffff;
-}
-
-.shell-call-speaker--on svg {
-  image-color: #ffffff;
-}
-
 .shell-call-leave {
   background-color: #ff453a;
   color: #ffffff;
 }
 
 .shell-call-leave svg {
-  image-color: #ffffff;
-}
-
-.shell-call-cancel {
-  background-color: #ff453a;
-  color: #ffffff;
-}
-
-.shell-call-cancel svg {
-  image-color: #ffffff;
-}
-
-.shell-call-expand,
-.shell-call-grid {
-  background-color: #7878805c;
-  color: #ffffff;
-}
-
-.shell-call-expand svg,
-.shell-call-grid svg {
   image-color: #ffffff;
 }
 
@@ -1620,14 +1522,6 @@ input.checkbox:checked {
 
 .shell-call-minimized-subtitle {
   color: #ebebf599;
-}
-
-.shell-call-immersive {
-  background-color: #000000;
-}
-
-.shell-call-immersive-grabber {
-  background-color: #ebebf54c;
 }
 
 .shell-call-peer-card {
@@ -1675,11 +1569,6 @@ input.checkbox:checked {
   color: #ffffff;
 }
 
-.shell-call-retry {
-  background-color: #0a84ff2e;
-  color: #0a84ff;
-}
-
 /* G022: "Make a group…" and the group banner in the desktop call bar. */
 .call-make-group {
   background-color: #0a84ff2e;
@@ -1705,71 +1594,202 @@ input.checkbox:checked {
   color: #ffffff;
 }
 
-.shell-call-retry svg {
-  image-color: #0a84ff;
+/* The wide layout's call cards (components.rcss, "The wide layout's call cards"). */
+.shell-pane-call-slot {
+  background-color: #000000;
 }
 
-.shell-call-stage {
-  background-color: #111827;
+.call-card {
+  background-color: #1c1c1e;
+  border-color: #54545899;
 }
 
-.shell-call-remote {
-  background-color: #1f2937;
+.call-ring-float .call-card {
+  box-shadow: 0 6dp 24dp #00000026;
 }
 
-.shell-call-remote-placeholder,
-.shell-call-pip-note {
+.call-card-name {
+  color: #ffffff;
+}
+
+.call-card-line,
+.call-card-hint,
+.call-card-key-label {
   color: #ebebf599;
 }
 
-.shell-call-pip {
+.call-card-key-label--accept {
+  color: #ffffff;
+}
+
+.call-live-step-text {
+  color: #ebebf599;
+}
+
+.call-live-step--current .call-live-step-text {
+  color: #ffffff;
+}
+
+.call-live-step-dot,
+.call-live-pair-dot {
+  border-color: #ebebf54c;
+}
+
+.call-live-pair-dot {
+  background-color: #ebebf54c;
+}
+
+.call-live-pair-spark {
+  background-color: #40c8e0;
+}
+
+.call-live-step--done .call-live-step-dot {
+  background-color: #30d158;
+}
+
+.call-live-step--done .call-live-step-dot svg {
+  image-color: #ffffff;
+}
+
+.call-live-step--current .call-live-step-dot {
+  border-color: transparent #40c8e0 #40c8e0 #40c8e0;
+}
+
+.call-card-pill {
   background-color: #7878805c;
-  border: 1dp #54545899;
+  color: #ffffff;
 }
 
-.shell-call-ring-eyebrow {
-  color: #ebebf599;
-}
-
-.shell-call-ring {
-  border-color: #0a84ff2e;
-}
-
-.shell-call-ring--pulse {
-  border-color: #0a84ff;
-}
-
-.shell-call-ring-action-label {
-  color: #ebebf599;
-}
-
-.shell-call-ring-decline {
+.call-card-btn--decline {
   background-color: #ff453a;
 }
 
-.shell-call-ring-decline svg {
+.call-card-btn--decline svg {
   image-color: #ffffff;
 }
 
-.shell-call-ring-voice {
+.call-card-btn--voice {
+  background-color: transparent;
+  border-color: #30d158;
+}
+
+.call-card-btn--voice svg {
+  image-color: #30d158;
+}
+
+.call-card-btn--accept {
+  background-color: #30d158;
+}
+
+.call-card-btn--accept svg {
+  image-color: #ffffff;
+}
+
+/* The wide layout's in-call card and the call's picture (components.rcss). */
+.call-live-btn {
   background-color: #7878805c;
 }
 
-.shell-call-ring-voice svg {
+.call-live-btn svg {
   image-color: #ffffff;
 }
 
-.shell-call-accept {
-  background-color: #30d158;
+.call-live-btn--on {
+  background-color: #ffffff;
 }
 
-.shell-call-accept svg {
+.call-live-btn--on svg {
+  image-color: #1c1c1e;
+}
+
+.call-live-btn--end {
+  background-color: #ff453a;
+}
+
+.call-live-btn--end svg {
   image-color: #ffffff;
 }
 
-.shell-call-accept--pulse {
-  background-color: #30d158;
-  box-shadow: 0 0 0 4dp #22c55e33, 0 4dp 14dp #00000026;
+.call-live-key-label {
+  color: #ebebf599;
+}
+
+.call-live-status-video {
+  image-color: #30d158;
+}
+
+.call-live-avatar--unknown svg,
+.call-live-avatar--group svg {
+  image-color: #ffffff;
+}
+
+.call-picture {
+  background-color: #111827;
+}
+
+.call-picture-remote {
+  background-color: #1f2937;
+}
+
+.call-picture-away-text {
+  color: #ffffffb3;
+}
+
+.call-picture-pip {
+  background-color: #1f2937;
+  border: 1dp #ffffff33;
+}
+
+.call-picture-pip-note {
+  color: #ffffffb3;
+}
+
+.call-picture-chip,
+.call-picture-toggle,
+.call-picture-bar .call-live-keys {
+  background-color: #00000073;
+}
+
+.call-picture--idle .call-picture-bar .call-live-keys {
+  background-color: transparent;
+}
+
+.call-picture-chip-name,
+.call-picture-toggle-label {
+  color: #ffffff;
+}
+
+.call-picture-chip-status,
+.call-picture-bar .call-live-key-label {
+  color: #ffffffb3;
+}
+
+.call-picture-toggle svg {
+  image-color: #ffffff;
+}
+
+.call-picture-bar .call-live-btn {
+  background-color: #ffffff33;
+}
+
+.call-picture-bar .call-live-btn svg {
+  image-color: #ffffff;
+}
+
+.call-picture-bar .call-live-btn--on {
+  background-color: #ffffff;
+}
+
+.call-picture-bar .call-live-btn--on svg {
+  image-color: #000000;
+}
+
+.call-picture-bar .call-live-btn--end {
+  background-color: #ff453a;
+}
+
+.call-picture-bar .call-live-btn--end svg {
+  image-color: #ffffff;
 }
 
 .chat-empty {
@@ -3911,6 +3931,20 @@ input.checkbox:checked {
   border-color: #34c759;
 }
 
+.shell-call-peer-card.shell-call-peer-card--speaking {
+  border-color: #34c759;
+}
+
+.call-phone-fit-btn,
+.shell-call-fit-btn {
+  background-color: #00000073;
+}
+
+.call-phone-fit-btn svg,
+.shell-call-fit-btn svg {
+  image-color: #ffffff;
+}
+
 .call-phone-tile-label {
   background-color: #00000073;
 }
@@ -4697,6 +4731,25 @@ input.checkbox:checked {
 .shell-body--wide .contacts-row.contacts-row--active {
   background-color: #0a84ff2e;
   box-shadow: none;
+}
+
+/* Ringing: the whole row is tinted green and the avatar ringed, even when it is the open chat; in a call the row keeps
+   its fill and only the words and the dot are green. */
+.shell-body--wide .sidebar-session.sidebar-session--ringing {
+  background-color: #30d1582e;
+}
+
+.shell-body--wide .sidebar-session--ringing .chat-row-avatar {
+  border-color: #30d158;
+}
+
+.shell-body--wide .chat-row-livedot {
+  background-color: #30d158;
+  border-color: #000000;
+}
+
+.shell-body--wide .sidebar-session-call {
+  color: #30d158;
 }
 
 .shell-body--wide .card,

@@ -48,6 +48,8 @@
         <svg data-if="nav_tab == 'sessions'" src="../icons/v2/tab-chats-fill.svg" width="24" height="24"></svg>
         <span class="badge-count badge-count--nav"
               data-if="nav_sessions_unread > 0">{{nav_sessions_unread_display}}</span>
+        <!-- A ring or a call is up and another tab shows (ShellHost::RefreshCallIndicators); wide layout only. -->
+        <span class="shell-nav-call-dot" data-if="nav_sessions_call"></span>
       </div>
       <p class="shell-nav-tab-label" data-if="fonts_ready">{{i18n:nav.sessions}}</p>
       <p class="shell-nav-tab-label muted" data-if="!fonts_ready">…</p>

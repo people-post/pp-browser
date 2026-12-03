@@ -659,6 +659,7 @@ protected:
     ASSERT_TRUE(initialized_);
     context_ = ui::CreateContext("call-chip-drag-test", {400, 800});
     ASSERT_NE(context_, nullptr);
+    state_.layout_mode = LayoutMode::Compact; // the chip is the phone's (the wide layout has its card)
     state_.call_in_progress.active = true;
     state_.call_in_progress.mode = CallChromeMode::Minimized;
     call_ = state_.call_in_progress;
