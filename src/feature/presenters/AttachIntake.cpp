@@ -241,7 +241,7 @@ const char* AttachPlanNoteKey(const AttachPlan& plan) {
 namespace {
 
 bool IsHeicName(const std::string& path) {
-  std::string ext = std::filesystem::path(PathFromUtf8(path)).extension().string();
+  std::string ext = PathFromUtf8(path).extension().string();
   std::transform(ext.begin(), ext.end(), ext.begin(),
                  [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return ext == ".heic" || ext == ".heif";
