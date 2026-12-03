@@ -12,6 +12,7 @@
 #include "feature/product/ProductMesh.h"
 #include "feature/product/SessionMesh.h"
 #include "feature/product/SessionParticipant.h"
+#include "feature/live/LiveDevice.h"
 
 #include <memory>
 #include <mutex>
@@ -122,6 +123,8 @@ public:
   /** The session's messaging part: the conversations hub (its orchestrator, router, groups and inbox). */
   ConversationsHub& Hub() { return *hub_; }
   CallsParticipant& Calls() { return calls_; }
+  /** This device's live side, lent to the products' stacks (on the media sessions' owner). */
+  LiveDevice& Live() { return live_device_; }
   /** The app's mesh and its neutral objects (reach, the media relay client). */
   ProductMesh& Mesh() { return mesh_; }
   /**
@@ -184,6 +187,11 @@ private:
   mutable std::mutex participants_mu_;
   std::vector<SessionParticipant*> participants_;
   std::unique_ptr<ConversationsHub> hub_;
+  /**
+   * This device's live side (live-sessions S3, LS006: the media seat, the pair doorway, the mesh's relay view): one per
+   * device, lent to the participants that run live sessions (calls; broadcast in S6). Before them: it outlives them.
+   */
+  LiveDevice live_device_;
   CallsParticipant calls_;
   BroadcastParticipant broadcast_;
 };

@@ -1,3 +1,5 @@
 # Frozen test vectors are compared byte for byte (the libraries' copies against the pinned tags' files) and copied so
 # into the relay (docs/contracts/SIGNED_EXTENSIONS.md § Vector files): never convert their line endings on checkout.
 *_vectors.json -text
+# Golden traces (pp_live_testing) are compared byte for byte too: never convert their line endings on checkout.
+*.trace -text

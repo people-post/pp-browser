@@ -35,6 +35,7 @@ CallStackDeps MakeCallStackDeps(ConversationsHub& hub, ProductStack& session, Pr
   deps.contacts = profile.contacts.get();
   deps.account = profile.identity.get();
   deps.initiation_billing = profile.initiation_billing.get();
+  deps.live_device = &session.Live(); // the device's live side, the session's (LS006)
   if (hub.MeshMessagingOrNull()) {
     deps.delivery.send_control = [&hub](const std::string& peer_identity, const ThreadMessage& control,
                                         const bool urgent) -> Roe<void> {

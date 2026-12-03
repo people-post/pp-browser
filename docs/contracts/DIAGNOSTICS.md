@@ -55,7 +55,7 @@ There is no method that takes free text, so a name, a message, a search query, a
 | `network.baseline` | `online`, `transport` (NetworkTransport int), `expensive` | `MeshNetworkReaction` |
 | `network.change` | `gen`, `was_online`, `online`, `was_transport`, `transport`, `expensive`, `attachment_changed` | `MeshNetworkReaction` |
 | `mesh.udp_socket` | `reason` (`network` / `foreground` / `receive_error`: a receive failed, e.g. iOS's defunct socket, #596), `was_alive`, `reopened`, `alive` — the mesh's UDP socket check (#416; a dead one is reopened on its port) | `MeshNetworkReaction` (`ReportUdpSocketCheck`) |
-| `relay.http_failed` | `action` (`send` / `poll`), `status` | `HttpRelayClient` |
+| `relay.http_failed` | `action` (`send` / `poll`), `status` | `RelayMailboxClient` |
 | `relay.poll_failed` | `error` | `MeshDeliveryOrchestrator` |
 | `relay.poll_too_large` | `n` | `MeshDeliveryOrchestrator` |
 | `relay.inbox_restart` | `reason` (`changed`: the cursor was kept for another registration there — a fresh registration is a new mailbox, numbered from the start / `unknown`: kept while the registration there was not known / `file`: the cursor file noted no mailbox at all — an older app's — so each inbox with a cursor is polled on from it, then read once from its start above a time floor), `preferred` (not with `file`) — an inbox is read from its start | `RelayInboxCoordinator` (`CursorOf`, `LoadCursorsLocked`) |

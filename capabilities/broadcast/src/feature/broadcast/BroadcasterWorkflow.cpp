@@ -3,7 +3,8 @@
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
-#include "lib/live/LiveSession.h"
+#include "lib/broadcast/BroadcastRecovery.h"
+#include "lib/live/LiveRole.h"
 #include "domain/call_media/LiveRelayAttach.h"
 
 #include "common/Logger.h"
@@ -23,7 +24,6 @@ logging::Logger& BroadcasterLog() {
 }
 
 constexpr int64_t kAudioUpBps = 64000;
-constexpr std::chrono::milliseconds kRecoveryBackoff{500};
 
 } // namespace
 
@@ -87,6 +87,7 @@ void BroadcasterWorkflow::NewShow() {
   ++show_;
   current_show_->store(show_, std::memory_order_release);
   outbox_.Cancel(reattach_timer_);
+  outbox_.Cancel(stable_timer_);
 }
 
 void BroadcasterWorkflow::Handle(BroadcasterEvent& event) {
@@ -106,6 +107,11 @@ void BroadcasterWorkflow::Handle(BroadcasterEvent& event) {
           if (reattach_timer_ != 0) {
             reattach_timer_ = 0;
             AttachNext("relay lost");
+          }
+        } else if constexpr (std::is_same_v<E, broadcaster_event::LiveStable>) {
+          if (stable_timer_ != 0) {
+            stable_timer_ = 0;
+            backoff_step_ = 0;
           }
         } else {
           static_assert(!sizeof(E), "handle every BroadcasterEvent");
@@ -230,7 +236,7 @@ void BroadcasterWorkflow::Teardown(bool announce_end) {
     ports_.clear_program_key(status_.program_id, status_.join_handle);
   }
   key_published_ = false;
-  consecutive_losses_ = 0;
+  backoff_step_ = 0;
   hops_.clear();
   next_hop_ = 0;
   media_key_.clear();
@@ -260,6 +266,11 @@ void BroadcasterWorkflow::Announce(PeerAnnounceState state, std::function<void(R
 
 void BroadcasterWorkflow::AttachNext(const std::string& why) {
   if (next_hop_ >= hops_.size()) {
+    if (status_.phase == Phase::Recovering) {
+      BroadcasterLog().info << "no media relay accepted the broadcast (" << why << "); still recovering";
+      BackOffAndReattach(); // relay loss never ends a show (B010); going live fails at once
+      return;
+    }
     Fail("no media relay accepted the broadcast" + (why.empty() ? std::string() : ": " + why));
     return;
   }
@@ -368,7 +379,11 @@ void BroadcasterWorkflow::StartPublishing(const std::string& hop) {
       outbox.Emit(broadcaster_event::Announced{show, first, std::move(announced)});
     });
   }
-  consecutive_losses_ = 0;
+  if (backoff_step_ > 0) {
+    // Back after a recovery: the back-off starts over once the show stays Live for the window (B010).
+    outbox_.Cancel(stable_timer_);
+    stable_timer_ = outbox_.After(kBroadcastRecoveryStableWindow, broadcaster_event::LiveStable{show_});
+  }
 }
 
 void BroadcasterWorkflow::ApplyVideoLevels(const std::vector<uint8_t>& carried) {
@@ -411,23 +426,25 @@ void BroadcasterWorkflow::OnSessionEnded(mesh::MediaRelayClientLoss loss) {
   }
   attached_ = false;
   sender_->live.store(false, std::memory_order_release);
+  outbox_.Cancel(stable_timer_);
   BroadcasterLog().info << "relay session ended ("
                         << (loss == mesh::MediaRelayClientLoss::TransportLost ? "lost"
                             : loss == mesh::MediaRelayClientLoss::Replaced    ? "replaced"
                                                                               : "detached")
                         << ") program=" << status_.program_id;
-  if (consecutive_losses_ >= kMaxConsecutiveLosses) {
-    Fail("relay connection lost (" + std::to_string(consecutive_losses_) + " re-attaches in a row failed)");
-    return;
-  }
-  ++consecutive_losses_;
-  ++status_.reattaches;
   // Same hop first (keeps the tip valid), then the others.
   const std::string current = status_.hop;
   std::stable_partition(hops_.begin(), hops_.end(), [&current](const std::string& h) { return h == current; });
+  BackOffAndReattach();
+}
+
+void BroadcasterWorkflow::BackOffAndReattach() {
+  const auto wait = BroadcastRecoveryBackoff(backoff_step_);
+  backoff_step_ = std::min(backoff_step_ + 1, kBroadcastRecoveryBackoffSteps.size());
+  ++status_.reattaches;
   next_hop_ = 0;
-  SetPhase(Phase::Recovering, current);
-  reattach_timer_ = outbox_.After(kRecoveryBackoff * consecutive_losses_, broadcaster_event::ReattachDue{show_});
+  SetPhase(Phase::Recovering, hops_.front());
+  reattach_timer_ = outbox_.After(wait, broadcaster_event::ReattachDue{show_});
 }
 
 } // namespace pbr

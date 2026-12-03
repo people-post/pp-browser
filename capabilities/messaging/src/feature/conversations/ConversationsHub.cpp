@@ -3102,10 +3102,6 @@ Roe<void> ConversationsHub::MakeOurRelayPreferred(const std::string& origin) {
   return relays_.MakePreferred(origin);
 }
 
-void ConversationsHub::ExpectDeviceJoin(const int64_t until_ms) {
-  own_account_.ExpectDeviceJoin(until_ms);
-}
-
 Roe<LinkOffer::Shown> ConversationsHub::BeginLinkOffer() {
   return own_account_.BeginLinkOffer();
 }

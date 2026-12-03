@@ -1,13 +1,13 @@
 # iOS .app bundle metadata and asset staging (pp-dude repo, PP product name).
 
-set(PP_BROWSER_IOS_BUNDLE_ID "dev.pp-browser.ios" CACHE STRING "iOS CFBundleIdentifier")
+set(PP_BROWSER_IOS_BUNDLE_ID "org.ppdude.app" CACHE STRING "iOS CFBundleIdentifier")
 set(PP_BROWSER_IOS_BUNDLE_NAME "${PP_BROWSER_PRODUCT_NAME}" CACHE STRING
   "iOS CFBundleDisplayName / bundle folder (kProductBundleName)")
 if(PP_BROWSER_UI_DEMO)
   # Separate app next to the real one on the same simulator: own bundle id, own data container.
   # Plain variables (not cache): they shadow the cached values only while the option is ON, so turning it OFF in the
   # same build dir restores the stock id and name.
-  set(PP_BROWSER_IOS_BUNDLE_ID "dev.pp-browser.ios.uidemo")
+  set(PP_BROWSER_IOS_BUNDLE_ID "org.ppdude.app.uidemo")
   set(PP_BROWSER_IOS_BUNDLE_NAME "PPDemo")
 endif()
 # Prefer the value set before project() in the top-level CMakeLists (required for Ninja).
@@ -42,7 +42,7 @@ function(pp_browser_configure_ios_app target)
   if(PP_BROWSER_UI_DEMO)
     # The plist hard-codes the real app's id and names: write the demo's copy into the build dir.
     file(READ "${_ios_info_plist}" _ios_plist_text)
-    string(REPLACE "<string>dev.pp-browser.ios</string>" "<string>${PP_BROWSER_IOS_BUNDLE_ID}</string>"
+    string(REPLACE "<string>org.ppdude.app</string>" "<string>${PP_BROWSER_IOS_BUNDLE_ID}</string>"
       _ios_plist_text "${_ios_plist_text}")
     string(REPLACE "<key>CFBundleDisplayName</key>\n  <string>PP</string>"
       "<key>CFBundleDisplayName</key>\n  <string>PP Demo</string>" _ios_plist_text "${_ios_plist_text}")

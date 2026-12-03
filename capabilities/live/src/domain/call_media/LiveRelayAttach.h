@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/live/LiveSession.h"
+#include "lib/live/LiveRole.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 
 #include <string>

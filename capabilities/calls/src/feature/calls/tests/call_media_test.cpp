@@ -1,5 +1,6 @@
 #include "feature/calls/CallMedia.h"
 #include "feature/calls/tests/call_direct_driver_fake.h"
+#include "lib/media/MediaEngineAdapter.h"
 
 #include <gtest/gtest.h>
 
@@ -12,11 +13,11 @@ class CallMediaTest : public ::testing::Test {
 protected:
   void SetUp() override {
     engine_.SetSkipDeviceOpenForTest(true);
-    with_seat_.engine = &engine_;
+    with_seat_.engine = &port_;
     with_seat_.seat = &seat_;
     with_seat_.make_direct = test::ForwardTo(direct_);
     with_seat_.make_hop = test::ForwardHopTo(hop_);
-    no_seat_.engine = &engine_;
+    no_seat_.engine = &port_;
   }
   void TearDown() override { engine_.Stop(); }
 
@@ -50,6 +51,7 @@ protected:
   };
 
   MediaEngine engine_;
+  MediaEngineAdapter port_{engine_};
   CallMediaSeat seat_;
   RecordingDirectDriver direct_;
   FakeHopDriver hop_;

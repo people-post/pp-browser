@@ -1,12 +1,15 @@
 #pragma once
 
+#include "feature/live/LivePairEvents.h"
+#include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
 #include "lib/live/CallMediaError.h"
-#include "feature/calls/CallMediaInboundReply.h"
+#include "feature/live/CallMediaDoorway.h"
+#include "feature/live/CallMediaInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
 
 #include <cstdint>
@@ -118,20 +121,11 @@ struct GuestReattachRetry {
 struct Continue {
   uint64_t id = 0;
 };
-/** The media relay answered an attach (from its I/O thread); `id` names the attach awaiting it. */
-struct RelayAttached {
-  uint64_t id = 0;
-  bool ok = false;
-  int64_t a_up_bps = 0;
-  std::string error;
-};
-
 } // namespace hop_migrate_event
 
-using HopMigrateEvent =
-    std::variant<hop_migrate_event::RefanOutPickedHop, hop_migrate_event::ReleaseDirectAfterAttach,
-                 hop_migrate_event::ReleaseDirectWhenHopHeard, hop_migrate_event::GuestReattachRetry,
-                 hop_migrate_event::Continue, hop_migrate_event::RelayAttached>;
+using HopMigrateEvent = std::variant<hop_migrate_event::RefanOutPickedHop, hop_migrate_event::ReleaseDirectAfterAttach,
+                                     hop_migrate_event::ReleaseDirectWhenHopHeard,
+                                     hop_migrate_event::GuestReattachRetry, hop_migrate_event::Continue>;
 
 /** V050 hop planning's own events. */
 namespace planning_event {
@@ -152,10 +146,6 @@ using PlanningEvent = std::variant<planning_event::ProbeAnswered>;
 /** The topology controller's own events. */
 namespace hop_path_event {
 
-/** The media relay client's transport died (from the relay's thread); `watch` names that relay watch. */
-struct RelayTransportLost {
-  uint64_t watch = 0;
-};
 /** The attach-wait deadline armed as `armed` came. */
 struct AttachWaitDeadline {
   std::string call_id;
@@ -185,62 +175,13 @@ struct LivenessTick {
 
 } // namespace hop_path_event
 
-using HopPathEvent = std::variant<hop_path_event::RelayTransportLost, hop_path_event::AttachWaitDeadline,
-                                  hop_path_event::ReannouncePublisher, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
+/** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
+using HopPathEvent =
+    std::variant<LiveRelaySeatEvent, hop_path_event::AttachWaitDeadline, hop_path_event::ReannouncePublisher,
+                 hop_path_event::RefuseGuest, hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */
-/** The device's doorway for inbound call media (V056). */
-namespace doorway_event {
-
-/** An inbound hello arrived (transport I/O). */
-struct InboundHello {
-  std::shared_ptr<CallMediaInboundReply> hello;
-};
-/** A media key landed: answer parked hellos that can be answered now. */
-struct KeyAvailable {};
-/** Re-check parked hellos (re-armed while any is parked). */
-struct KeyPollTick {};
-
-} // namespace doorway_event
-
-using DoorwayEvent = std::variant<doorway_event::InboundHello, doorway_event::KeyAvailable, doorway_event::KeyPollTick>;
-
-namespace connect_event {
-
-/** Attempt `attempt` of sequence `seq` has its link (or failed to get one). */
-struct LinkReady {
-  uint64_t seq = 0;
-  int attempt = 0;
-  mesh::PeerReachCoordinator::ReachRoe reached;
-};
-/** Attempt `attempt`'s bundle open finished. */
-struct AttemptDone {
-  uint64_t seq = 0;
-  int attempt = 0;
-  CallMediaRoe connected;
-};
-/** Attempt `attempt` ran past its watchdog. */
-struct WatchdogDue {
-  uint64_t seq = 0;
-  int attempt = 0;
-};
-/** The pause before attempt `attempt + 1` ended. */
-struct RetryDue {
-  uint64_t seq = 0;
-  int attempt = 0;
-};
-/** Sequence `seq` ended: hand its result to the owner (never inside the step that ended it). */
-struct Finished {
-  uint64_t seq = 0;
-  CallMediaRoe result;
-};
-
-} // namespace connect_event
-
-using ConnectEvent = std::variant<connect_event::LinkReady, connect_event::AttemptDone, connect_event::WatchdogDue,
-                                  connect_event::RetryDue, connect_event::Finished>;
 
 namespace direct_event {
 

@@ -23,7 +23,7 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
-#include "feature/calls/tests/call_media_inbound_fake.h"
+#include "feature/live/testing/InboundHelloFake.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>

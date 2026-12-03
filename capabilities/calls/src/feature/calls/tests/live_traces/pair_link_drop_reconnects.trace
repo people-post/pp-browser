@@ -1,0 +1,40 @@
++0 A report changed
++0 A report changed
++0 A report media-attempted
++0 A report media-attempted
++40 A dialed B
++40 A hello call:sim-pair to B direct
++40 A report key-resend-wanted
++60 B connected
++60 B hello-in call:sim-pair from A
++60 B pair live call:sim-pair direct
++80 A pair live call:sim-pair direct
++80 A report changed
++80 A report changed
++80 A report connected
++80 A report connected
++80 A sending
++80 B sending
++1080 A frames B:25
++1080 A path lost call:sim-pair
++1080 A report changed
++1080 A report progress Reconnecting
++1080 B frames A:25
++1080 B path lost
++1080 B path lost call:sim-pair
++1080 net A-B direct down
++4080 A dial peerB timed out
++7080 A frames none
++7080 B frames none
++7080 net A-B direct up
++8580 A dial peerB timed out
++10120 A dialed B
++10120 A migrate call:sim-pair direct
++10140 B migrated call:sim-pair direct
++10140 B path changed
++10160 A migrated call:sim-pair direct
++10160 A report connected
++12160 A frames B:50
++12160 A stopped sending
++12160 B frames A:49
++12160 B stopped sending

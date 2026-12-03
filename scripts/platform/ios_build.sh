@@ -317,9 +317,9 @@ for devices in data.get('devices', {}).values():
   echo "==> Installing on simulator ${udid}"
   xcrun simctl install "$udid" "$app"
   echo "==> Terminating any running ${PRODUCT_BUNDLE_NAME} instance"
-  xcrun simctl terminate "$udid" dev.pp-browser.ios 2>/dev/null || true
+  xcrun simctl terminate "$udid" org.ppdude.app 2>/dev/null || true
   echo "==> Launching ${PRODUCT_BUNDLE_NAME} (--debug)"
-  xcrun simctl launch "$udid" dev.pp-browser.ios --debug
+  xcrun simctl launch "$udid" org.ppdude.app --debug
   echo "==> Debug log path:"
   echo "  find ~/Library/Developer/CoreSimulator/Devices/${udid}/data/Containers/Data/Application -name pp-browser-debug.log -exec cat {} \\;"
 }
@@ -400,7 +400,7 @@ cmd_run_device() {
     fi
   fi
 
-  local bundle_id="${IOS_BUNDLE_IDENTIFIER:-dev.pp-browser.ios}"
+  local bundle_id="${IOS_BUNDLE_IDENTIFIER:-org.ppdude.app}"
   echo "==> Installing on device ${udid}"
 
   # Newer phones (iOS 17+) pair via CoreDevice — prefer devicectl there.
