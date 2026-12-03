@@ -92,6 +92,8 @@ public:
   virtual std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId& session) const = 0;
   /** The payment gate on a relay's quote for the session's seat (calls: volunteer / free relays only today). */
   virtual LiveQuoteGate QuoteGate(const LiveSessionId& session) const = 0;
+  /** How long the session waits to be told its relay before its product decides to give up (calls: 45 s). */
+  virtual std::chrono::milliseconds AttachWait(const LiveSessionId& session) const = 0;
   /** How the session recovers `loss` (attempts, backoff, the steady pace). */
   virtual LiveRecovery Recovery(const LiveSessionId& session, LiveLoss loss) const = 0;
   /** The windows of the session's per-participant clocks (V067: quiet 3 s, gone 30 s, …). */

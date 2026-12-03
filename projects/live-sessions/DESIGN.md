@@ -185,6 +185,7 @@ public:
   virtual bool MayMigrate(const LiveSessionId&, LiveMigration) const = 0; // PairToHop, HopToPair, RelayMove; B001: Tree none
   virtual std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId&) const = 0; // best first
   virtual LiveQuoteGate QuoteGate(const LiveSessionId&) const = 0;        // the payment gate, run on the relay's I/O
+  virtual std::chrono::milliseconds AttachWait(const LiveSessionId&) const = 0; // waiting to be told the relay (45 s)
   virtual LiveRecovery Recovery(const LiveSessionId&, LiveLoss) const = 0;  // quick attempts, backoff, steady pace
   virtual LiveLivenessWindows Liveness(const LiveSessionId&) const = 0;     // quiet / gone (V067: 3 s / 30 s)
 };
@@ -209,8 +210,9 @@ struct GaveUp { LiveErrorCode code; };                    // codes; the product 
 `ILivePolicy` as built in S4 (step a) differs from the first sketch in three places. The quote's gate is handed out
 (`QuoteGate`, a function holding nothing) rather than asked (`AcceptQuote`): the mesh runs it on the relay client's
 I/O thread, where a call into the product's object would hold owner state on a data thread (§ Threads rule 2).
-`Rates` waits for the attach's request to move with the reattach loop (S4b): until then the product builds the seat
-request and its rates as S3 left it. `LiveLoss` has one kind so far, a relay seat's transport (the guest reattach);
+There is no `Rates`: the product builds the seat request per attach (`LiveRelaySeat::Request`, its rates
+included), so the path manager never sizes a seat and stays neutral (S4b's choice; calls size it as before:
+`QuoteWantUpBps` up, times the others down). `LiveLoss` has one kind so far, a relay seat's transport (the guest reattach);
 the pair's losses join it with the pair side (S4c), and broadcast's B010 brings the steps' start-over after a stable
 window and the viewer's give-up (S6). A pair's own move onto a direct link (K013: never for a Mobile pair) stays
 the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer. Calls answer the port with

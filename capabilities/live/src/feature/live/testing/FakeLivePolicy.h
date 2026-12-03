@@ -2,6 +2,7 @@
 
 #include "feature/live/ILivePolicy.h"
 
+#include <chrono>
 #include <functional>
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@ public:
   std::vector<LiveRelayCandidate> relay_candidates;
   /** Empty: every quote accepted. */
   LiveQuoteGate quote_gate;
+  std::chrono::milliseconds attach_wait{0};
   LiveRecovery recovery;
   LiveLivenessWindows liveness;
   mutable std::vector<std::string> asks;
@@ -54,6 +56,10 @@ public:
       return quote_gate;
     }
     return [](const LiveRelayQuote&) -> Roe<void> { return {}; };
+  }
+  std::chrono::milliseconds AttachWait(const LiveSessionId& session) const override {
+    Ask("AttachWait", session);
+    return attach_wait;
   }
   LiveRecovery Recovery(const LiveSessionId& session, LiveLoss /*loss*/) const override {
     Ask("Recovery", session);

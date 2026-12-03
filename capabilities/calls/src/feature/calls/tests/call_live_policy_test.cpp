@@ -1,11 +1,12 @@
 // live-sessions S4: calls' answers to live's policy port (CallLivePolicy, ILivePolicy) are today's decisions, each the
 // value calls' paths read before the port: the pair policy (K013, privacy T1, through the stack's source), V050's
 // moves, the device's hop ranking (V054), the quote's payment gate (pricing), the guest reattach's pace and V067's
-// liveness windows. A change of any is a decision first, then here.
+// liveness windows, and how long a joiner waits for the hop's attach. A change of any is a decision first, then here.
 #include "feature/calls/CallLivePolicy.h"
 
 #include "feature/calls/CallHopRanking.h"
 #include "feature/calls/CallHopRelayDeps.h"
+#include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/live/CallPathPolicy.h"
 #include "lib/pricing/InitiationPricing.h"
@@ -119,6 +120,13 @@ TEST(CallLivePolicyTest, AGuestReattachesAtOnceThen400MsTimesNThenEvery3SAfterTh
     EXPECT_EQ(recovery.BackoffAfter(attempt), milliseconds(400 * std::min(attempt, 3))) << attempt;
   }
   EXPECT_EQ(recovery.steady_retry, milliseconds(3'000));
+}
+
+TEST(CallLivePolicyTest, AJoinerWaits45SForTheHopsAttach) {
+  // V021 / V025: the attach wait CallHopPath armed with kSfuAttachWaitDefaultMs before S4b (its value pinned in
+  // live_timing_pins_test).
+  EXPECT_EQ(CallLivePolicy().AttachWait("call:1"), milliseconds(kSfuAttachWaitDefaultMs));
+  EXPECT_EQ(CallLivePolicy().AttachWait("call:1"), milliseconds(45'000));
 }
 
 TEST(CallLivePolicyTest, TheLivenessWindowsAreV067s) {

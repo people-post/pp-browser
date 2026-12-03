@@ -113,8 +113,12 @@ splits along the wrong line (V047's mistake): only what DESIGN's table moves, mo
       T1), V050's moves, the guest reattach's pace (its constants named there) and V067's windows. A `LiveSession` takes
       the policy; calls' paths read these through it, the mechanics unmoved. The reattach's schedule was pinned first
       (it was a literal).
-- [ ] S4b — `LivePathManager`, hop side: attach wait, the migrate flight, relay move, the reattach loop, give-up — from
-      `CallHopPath`, each choice asked of `ILivePolicy`.
+- [x] S4b — `LivePathManager`, hop side: the migrate flight and its generation, the relays attached / attaching and a
+      move waiting for the flight, the attach wait (`ILivePolicy::AttachWait`), the reattach loop (`Recovery`) and their
+      timers — from `CallHopPath` into `feature/live`; relay moves and Pair → Hop asked of `MayMigrate`. `CallHopPath`
+      keeps who picks (V054), the planned hop (V050), guests and refusals (V029, V062), the attach's commit checks, the
+      give-up's word (the attach-wait poll, with calls' N ≥ 3) and `call_*`; it drives the manager. No `Rates`: the seat
+      request stays per attach, the product's.
 - [ ] S4c — `LivePathManager`, pair side: standby, upgrade, re-anchor, TX-only escalation, rebind — from
       `CallDirectPath`.
 

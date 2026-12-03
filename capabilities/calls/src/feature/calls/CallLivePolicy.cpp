@@ -1,6 +1,7 @@
 #include "feature/calls/CallLivePolicy.h"
 
 #include "feature/calls/CallHopRanking.h"
+#include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/pricing/InitiationPricing.h"
 
@@ -40,6 +41,11 @@ std::vector<LiveRelayCandidate> CallLivePolicy::RelayCandidates(const LiveSessio
 LiveQuoteGate CallLivePolicy::QuoteGate(const LiveSessionId& /*call_id*/) const {
   // Calls take only volunteer / free hops today (pricing: initiation pricing's relay gate).
   return [](const LiveRelayQuote& quote) -> Roe<void> { return InitiationPricing::CheckRelayQuotePayable(quote.rate); };
+}
+
+std::chrono::milliseconds CallLivePolicy::AttachWait(const LiveSessionId& /*call_id*/) const {
+  // V021 / V025: a joiner waits this long for the hop's CallSfuAttach (it must outlast a multi-hop quote and attach).
+  return std::chrono::milliseconds(kSfuAttachWaitDefaultMs);
 }
 
 LiveRecovery CallLivePolicy::Recovery(const LiveSessionId& /*call_id*/, const LiveLoss /*loss*/) const {

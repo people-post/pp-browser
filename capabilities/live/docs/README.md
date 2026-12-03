@@ -155,6 +155,17 @@ calls answer with `CallLivePolicy` (today's decisions, each pinned), which calls
 here (S4b, S4c). The simulator's library has a product's policy as a test writes it (`FakeLivePolicy`: each answer a
 field, each ask recorded). Its tests: `live_policy_test`.
 
+A session's path manager, relay-seat side, is `LivePathManager` (S4b, DESIGN § Components): the mechanism of moving a
+session onto a relay and keeping it there — the migrate flight (one move at a time; a generation fences every
+continuation of an older one, read on any thread by an attach's still-wanted check) with the relay being attached and
+attached, a move asked while a flight runs (it waits for the flight), the attach wait (the policy's `AttachWait`, its
+deadline on the owner's clock and its timer), and the seat's recovery loop (the policy's `Recovery`: quick attempts, the
+backoff each failure earns, the steady pace; started over on success and on a network move). Leaving a relay for
+another, and moving onto one from a pair leg, are asked of the policy (`MayMigrate`). Which relay, who picks it, when
+to attach, the attach's checks, what to tell the others and when a wait gives up stay the product's — today calls'
+group path, which drives the manager. Passive: its timers come back through its owner's outbox (`LivePathEvent`). The
+seat request (and so its rates) stays the product's, built per attach as S3 left it. Its tests: `live_path_manager_test`.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

@@ -1,8 +1,8 @@
 # Live sessions — current state
 
 **Updated:** 2026-12-03  
-**Phase:** S4 in progress on `refactor/live-s4` (one PR at the end of S4): S4a — the port and calls' policy — done;
-next S4b, the path manager's hop side. S3 merged (#923).
+**Phase:** S4 in progress on `refactor/live-s4` (one PR at the end of S4): S4a (the port and calls' policy) and S4b
+(the path manager's hop side) done; next S4c, its pair side. S3 merged (#923).
 S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
@@ -68,9 +68,10 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    - `refactor(live): ILivePolicy — what a live session may do, asked of the product (S4)` (the port and
      `FakeLivePolicy`; it differs from the sketch: `QuoteGate`, no `Rates` yet, one loss kind);
    - `refactor(calls): calls answer ILivePolicy with today's decisions (S4)` (`CallLivePolicy`; `LiveSession` takes
-     the policy; calls' hop path, 1:1 path and media read through it).
-   Next: S4b (the attach wait, the migrate flight, relay move and the reattach loop from `CallHopPath` into live's
-   `LivePathManager`), then S4c (standby, upgrade, re-anchor, TX-only escalation, rebind from `CallDirectPath`).
+     the policy; calls' hop path, 1:1 path and media read through it);
+   - `refactor(live): LivePathManager — a session's moves onto relays, its attach wait and seat recovery (S4b)` (from
+     `CallHopPath`; `ILivePolicy::AttachWait`).
+   Next: S4c (standby, upgrade, re-anchor, TX-only escalation and rebind from `CallDirectPath` into the path manager).
    Open from S3 for later steps: the announce (`call_sfu_attach` and its 2 s repeat) waits for the products' signals
    port; one shared media engine (calls' stack still builds it) for S6.
 

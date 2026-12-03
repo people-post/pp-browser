@@ -15,8 +15,8 @@ class CallHopRanking;
 /**
  * Calls' answers to live's `ILivePolicy` (live-sessions S4, LS001: the mechanism live's, the choices the product's):
  * what a call's live session may do, from calls' decisions — the pair's path policy (K013, privacy T1), topology moves
- * (V050), the relays a call could take (V054), the quote's payment gate (pricing), the guest reattach's pace and the
- * participants' liveness windows (V067). One per device (`CallDevice` holds it), answering per call id; it outlives
+ * (V050), the relays a call could take (V054), the quote's payment gate (pricing), how long a joiner waits for the
+ * hop's attach (V021 / V025), the guest reattach's pace and the participants' liveness windows (V067). One per device (`CallDevice` holds it), answering per call id; it outlives
  * every call's live session. Owner only (`kMediaSessionsOwner`); the quote gate it hands out holds nothing.
  */
 class CallLivePolicy final : public ILivePolicy {
@@ -45,6 +45,7 @@ public:
   bool MayMigrate(const LiveSessionId& call_id, LiveMigration move) const override;
   std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId& call_id) const override;
   LiveQuoteGate QuoteGate(const LiveSessionId& call_id) const override;
+  std::chrono::milliseconds AttachWait(const LiveSessionId& call_id) const override;
   LiveRecovery Recovery(const LiveSessionId& call_id, LiveLoss loss) const override;
   LiveLivenessWindows Liveness(const LiveSessionId& call_id) const override;
 
