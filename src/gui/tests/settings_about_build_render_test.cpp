@@ -157,68 +157,56 @@ protected:
 
 TEST_F(SettingsAboutBuildRenderTest, PhoneRowShowsBuildUnderTheVersion) {
   ShowHelpPage("a1b2c3d4");
-  const std::vector<std::string> labels = Texts(".settings-phone-only .group-row-body > .group-row-text");
+  const std::vector<std::string> labels = Texts(".group-row-body > .group-row-text");
   ASSERT_GE(labels.size(), 2u);
   EXPECT_EQ(labels[0], "Version");
   EXPECT_EQ(labels[1], "Build");
-  const std::vector<std::string> values = Texts(".settings-phone-only .group-row-value");
+  const std::vector<std::string> values = Texts(".group-row-value");
   ASSERT_GE(values.size(), 2u);
   EXPECT_EQ(values[0], "1.0.0-test");
   EXPECT_EQ(values[1], "a1b2c3d4");
 }
 
-TEST_F(SettingsAboutBuildRenderTest, DesktopFootShowsBuildAfterTheVersion) {
+// The desktop shows the phone's card (one markup for both layouts: no grey foot lines of its own any more).
+TEST_F(SettingsAboutBuildRenderTest, TheBuildRowCarriesTheFormattedLabelAndNoDesktopOnlyFootRemains) {
   ShowHelpPage(FormatBuildLabel("a1b2c3d4-dirty", "internal/141"));
-  const std::vector<std::string> feet = Texts("p.settings-desktop-only");
-  bool found = false;
-  for (const std::string& foot : feet) {
-    if (foot.find("Build") == 0) {
-      EXPECT_NE(foot.find("internal/141 \xC2\xB7 a1b2c3d4-dirty"), std::string::npos) << foot;
-      found = true;
-    }
-  }
-  EXPECT_TRUE(found) << "a Build line on the desktop";
+  const std::vector<std::string> values = Texts(".group-row-value");
+  ASSERT_GE(values.size(), 2u);
+  EXPECT_NE(values[1].find("internal/141 \xC2\xB7 a1b2c3d4-dirty"), std::string::npos) << values[1];
+  EXPECT_TRUE(Texts("p.settings-desktop-only").empty()) << "the About card is the same on both layouts";
 }
 
 // Release-compatibility RC022: a tester build says so under the build, with its TestFlight build number, on the phone
-// and on the desktop; a store build (an empty number) shows no such line.
+// and on the desktop (the same card); a store build (an empty number) shows no such line.
 TEST_F(SettingsAboutBuildRenderTest, ATesterBuildNamesItselfWithItsBuildNumber) {
   ShowHelpPage(FormatBuildLabel("a1b2c3d4", "internal/141"), TesterBuildNumber(true, "internal/141", "1.0.0"));
-  const std::vector<std::string> labels = Texts(".settings-phone-only .group-row-body > .group-row-text");
-  const std::vector<std::string> values = Texts(".settings-phone-only .group-row-value");
+  const std::vector<std::string> labels = Texts(".group-row-body > .group-row-text");
+  const std::vector<std::string> values = Texts(".group-row-value");
   ASSERT_GE(labels.size(), 3u);
   ASSERT_GE(values.size(), 3u);
   EXPECT_EQ(labels[2], "Tester build");
   EXPECT_EQ(values[2], "141");
-  bool foot = false;
-  for (const std::string& line : Texts("p.settings-desktop-only")) {
-    foot = foot || line.find("Tester build <span>141</span>") == 0;
-  }
-  EXPECT_TRUE(foot) << "a Tester build line on the desktop";
 }
 
 TEST_F(SettingsAboutBuildRenderTest, AStoreBuildShowsNoTesterLine) {
   ShowHelpPage("v1.0.0-rc.3 \xC2\xB7 a1b2c3d4", TesterBuildNumber(false, "v1.0.0-rc.3", "1.0.0"));
-  EXPECT_EQ(Texts(".settings-phone-only .group-row-body > .group-row-text").size(), 2u) << "Version and Build only";
-  for (const std::string& line : Texts("p.settings-desktop-only")) {
-    EXPECT_EQ(line.find("Tester build"), std::string::npos) << line;
-  }
+  EXPECT_EQ(Texts(".group-row-body > .group-row-text").size(), 2u) << "Version and Build only";
 }
 
 // This build's About, as the section fills it: the line exactly in a tester build.
 TEST_F(SettingsAboutBuildRenderTest, ThisBuildShowsTheTesterLineExactlyWhenItIsOne) {
   ShowHelpPage(BuildLabel(), TesterBuildNumber(IsTesterBuild(), BuildTag(), "1.0.0"));
-  const std::vector<std::string> labels = Texts(".settings-phone-only .group-row-body > .group-row-text");
+  const std::vector<std::string> labels = Texts(".group-row-body > .group-row-text");
   EXPECT_EQ(std::find(labels.begin(), labels.end(), "Tester build") != labels.end(), IsTesterBuild());
 }
 
 TEST_F(SettingsAboutBuildRenderTest, ChineseNamesTheRowBuild) {
   LocalizationService::Instance().SetPreferredLanguage("zh-Hans");
   ShowHelpPage("a1b2c3d4");
-  const std::vector<std::string> labels = Texts(".settings-phone-only .group-row-body > .group-row-text");
+  const std::vector<std::string> labels = Texts(".group-row-body > .group-row-text");
   ASSERT_GE(labels.size(), 2u);
   EXPECT_EQ(labels[1], "\xE6\x9E\x84\xE5\xBB\xBA"); // 构建
-  EXPECT_EQ(Texts(".settings-phone-only .group-row-value")[1], "a1b2c3d4");
+  EXPECT_EQ(Texts(".group-row-value")[1], "a1b2c3d4");
 }
 
 } // namespace

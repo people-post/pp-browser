@@ -91,7 +91,7 @@ TEST_F(SettingsHelpQuestionTest, TheMyRelaysQuestionIsAskedInTheUiLanguage) {
   for (size_t at = rml.find(click); at != std::string::npos; at = rml.find(click, at + 1)) {
     ++count;
   }
-  EXPECT_EQ(count, 2u) << "the phone row and the desktop heading";
+  EXPECT_EQ(count, 1u) << "the row, the same on both layouts";
   std::vector<std::string> to_panel;
   SettingsCommands commands;
   commands.ask_support_panel = [&to_panel](const std::string& question) {

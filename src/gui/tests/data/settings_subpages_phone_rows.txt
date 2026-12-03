@@ -1,0 +1,15 @@
+# The phone's pushed-page rows (settings_subpages.rml, moved out of settings.rml unchanged): file<TAB>token, from origin/main's settings.rml before the move. Same format as settings_phone_rows.txt.
+settings_subpages	{{include:settings_security_pin}}
+settings_subpages	{{include:settings_security_transfer}}
+settings_subpages	{{include:settings_section_advanced_endpoint}}
+settings_subpages	{{include:settings_section_advanced_integrations}}
+settings_subpages	{{include:settings_section_advanced_backend}}
+settings_subpages	{{include:settings_section_advanced_relays}}
+settings_subpages	data-event-click="pick_choice(option.id)"
+settings_subpages	{{option.label}}
+settings_subpages	{{choice_foot}}
+settings_subpages	{{status}}
+settings_subpages	{{i18n:settings.security.recovery.write_down}}
+settings_subpages	{{include:settings_security_recovery}}
+settings_subpages	data-event-click="hide_recovery_phrase()"
+settings_subpages	{{i18n:settings.security.recovery.done}}

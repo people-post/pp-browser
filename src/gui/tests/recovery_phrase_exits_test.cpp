@@ -61,7 +61,9 @@ const std::vector<std::string> kWords = {"alpha",  "bravo",    "charlie", "delta
                                          "mike",   "november", "oscar",   "papa",   "quebec",  "romeo",
                                          "sierra", "tango",    "uniform", "victor", "whiskey", "xray"};
 
-class RecoveryPhraseExitsTest : public testing::Test {
+// Every exit of the recovery phrase page ends with the words gone, on the phone (a page over the section) and on the wide
+// layout (the same page in the right pane): the same code path, the same assertions.
+class RecoveryPhraseExitsTest : public testing::TestWithParam<LayoutMode> {
 protected:
   void SetUp() override {
     AppRuntime::Initialize();
@@ -125,12 +127,15 @@ protected:
         "<button id=\"done\" data-event-click=\"hide_recovery_phrase()\">x</button>"
         "<button id=\"close_sub\" data-event-click=\"close_security_page()\">x</button>"
         "<button id=\"open_pin\" data-event-click=\"open_security_page('pin')\">x</button>"
+        "<button id=\"open_relays\" data-event-click=\"open_security_page('relays')\">x</button>"
         "<p id=\"sp\">{{security_page}}</p>"
         "</div></body></rml>");
     ASSERT_NE(document, nullptr);
     document->Show();
     context->Update();
-    settings.SyncLayoutMode(); // the phone layout, as the shell reports it
+    layout_mode = GetParam();
+    settings_pane_primary = layout_mode != LayoutMode::Compact;
+    settings.SyncLayoutMode(); // the layout, as the shell reports it
     Click("toggle_adv");       // builds the section list (the Help switch is the one public way here)
     Click("sel_sec");          // Account & security, as a phone opens it
     ASSERT_TRUE(settings.ShowsSecuritySection());
@@ -159,7 +164,7 @@ protected:
     nav.snapshot = [this]() {
       ShellChromeSnapshot chrome;
       chrome.layout_mode = layout_mode;
-      chrome.nav_tab = NavTab::Me;
+      chrome.nav_tab = nav_tab;
       chrome.settings_detail_primary = settings_pane_primary;
       return chrome;
     };
@@ -247,6 +252,64 @@ protected:
     }
   }
 
+  /** Pages pushed over a section that are on the local back stack (the phone's open section is an entry of its own). */
+  size_t PagesOnTheBackStack() const {
+    size_t pages = 0;
+    for (const auto& entry : back_stack) {
+      pages += entry.first == "settings_subpage" ? 1 : 0;
+    }
+    return pages;
+  }
+  /** The PIN gate holds the check until the test lets the PIN pass (`PassHeldPin`). */
+  void HoldThePin() {
+    PinPromptPorts pin;
+    pin.show_verify = [this](const PinVerifyPurpose, PinGateCheck check, std::function<void()> on_ok) {
+      held_check = std::move(check);
+      held_ok = std::move(on_ok);
+    };
+    settings.BindPinPrompt(pin);
+  }
+  void PassHeldPin() {
+    ASSERT_TRUE(held_check);
+    PinGateCheck check = std::move(held_check);
+    held_check = {};
+    check(SecretText("1234"), [this](Roe<void>) { held_ok(); });
+    Settle();
+  }
+  /**
+   * A reveal waits on the PIN gate, `leave` takes the page that would show the words off screen, then the PIN passes:
+   * nothing comes of it (no word decoded into the controller, no page, no back entry). After `come_back` the same row
+   * with the page on screen opens it covered, and the tap shows the words.
+   */
+  void ExpectALateRevealVoid(const std::function<void()>& leave, const std::function<void()>& come_back) {
+    HoldThePin();
+    Click("show");
+    ASSERT_TRUE(held_check) << "the PIN gate holds the reveal";
+    ASSERT_FALSE(Actions().RecoveryPhraseShown());
+    leave();
+    Settle();
+    PassHeldPin();
+    EXPECT_FALSE(Actions().RecoveryPhraseShown()) << "the late PIN shows nothing";
+    EXPECT_EQ(Actions().RecoverySecretCountForTest(), 0u) << "no decoded word waits in the controller";
+    EXPECT_TRUE(Actions().RecoveryWordsForTest().empty());
+    EXPECT_NE(Text("sp"), "recovery") << "no page opens";
+    EXPECT_EQ(PagesOnTheBackStack(), 0u) << "no back entry: the next Escape reaches what is on screen";
+    EXPECT_FALSE(secret_page_open);
+
+    come_back();
+    Settle();
+    ASSERT_TRUE(settings.ShowsSecuritySection());
+    Click("show");
+    PassHeldPin();
+    EXPECT_EQ(Text("sp"), "recovery") << "with the page on screen the PIN opens it";
+    EXPECT_TRUE(secret_page_open);
+    EXPECT_EQ(Actions().RecoverySecretCountForTest(), 24u) << "covered";
+    Click("reveal");
+    EXPECT_EQ(Actions().RecoveryWordsForTest(), kWords) << "shown on the tap";
+    Click("done");
+    ExpectGone();
+  }
+
   NullRender render;
   QuietSystem system;
   ShellFeedbackPorts ports;
@@ -259,19 +322,22 @@ protected:
   bool secret_page_open = false;
   LayoutMode layout_mode = LayoutMode::Compact;
   bool settings_pane_primary = false;
+  NavTab nav_tab = NavTab::Me;
+  PinGateCheck held_check;
+  std::function<void()> held_ok;
   std::filesystem::path root;
   std::vector<std::pair<std::string, std::function<void()>>> back_stack;
 };
 
-TEST_F(RecoveryPhraseExitsTest, TheBottomButtonClearsTheWords) {
+TEST_P(RecoveryPhraseExitsTest, TheBottomButtonClearsTheWords) {
   ExpectGoneWhenRevealedOrCovered([this]() { Click("done"); });
 }
 
-TEST_F(RecoveryPhraseExitsTest, TheBackArrowClearsTheWords) {
+TEST_P(RecoveryPhraseExitsTest, TheBackArrowClearsTheWords) {
   ExpectGoneWhenRevealedOrCovered([this]() { Click("close_sub"); });
 }
 
-TEST_F(RecoveryPhraseExitsTest, TheSystemBackAndTheEdgeSwipeClearTheWords) {
+TEST_P(RecoveryPhraseExitsTest, TheSystemBackAndTheEdgeSwipeClearTheWords) {
   // Both end in the top local-back entry's commit (ApplyCloseSecurityPage, the was-recovery branch).
   ExpectGoneWhenRevealedOrCovered([this]() {
     ASSERT_FALSE(back_stack.empty());
@@ -281,24 +347,24 @@ TEST_F(RecoveryPhraseExitsTest, TheSystemBackAndTheEdgeSwipeClearTheWords) {
   });
 }
 
-TEST_F(RecoveryPhraseExitsTest, PickingAnotherSectionClearsTheWords) {
+TEST_P(RecoveryPhraseExitsTest, PickingAnotherSectionClearsTheWords) {
   // select_section -> ResetSecurityPage.
   ExpectGoneWhenRevealedOrCovered([this]() { Click("sel_dev"); });
 }
 
-TEST_F(RecoveryPhraseExitsTest, TheAppGoingToTheBackgroundClearsTheWords) {
+TEST_P(RecoveryPhraseExitsTest, TheAppGoingToTheBackgroundClearsTheWords) {
   ExpectGoneWhenRevealedOrCovered([]() {
     AppLifecycle::OnWillEnterBackground();
     AppLifecycle::OnDidEnterForeground();
   });
 }
 
-TEST_F(RecoveryPhraseExitsTest, LeavingTheMeTabByATabSwitchClearsTheWords) {
+TEST_P(RecoveryPhraseExitsTest, LeavingTheMeTabByATabSwitchClearsTheWords) {
   // ShellHost::SelectNavTab tells Settings the Me surface closed; the controller clears its own page and flag.
   ExpectGoneWhenRevealedOrCovered([this]() { settings.OnMeSurfaceClosed(); });
 }
 
-TEST_F(RecoveryPhraseExitsTest, TheTimerClearsTheWordsAndRestartsAtTheReveal) {
+TEST_P(RecoveryPhraseExitsTest, TheTimerClearsTheWordsAndRestartsAtTheReveal) {
   // Generous margins: a loaded CI runner may stall a sleep by hundreds of ms.
   constexpr int kShownMs = 2000;
   Actions().SetRecoveryShownMsForTest(kShownMs);
@@ -330,7 +396,7 @@ TEST_F(RecoveryPhraseExitsTest, TheTimerClearsTheWordsAndRestartsAtTheReveal) {
   ExpectGone();
 }
 
-TEST_F(RecoveryPhraseExitsTest, AChatReplacingTheWideSettingsPaneClearsTheWords) {
+TEST_P(RecoveryPhraseExitsTest, AChatReplacingTheWideSettingsPaneClearsTheWords) {
   // Wide layout: a notification tap selects a chat, the primary pane stops being the settings detail, the tab stays Me.
   Open();
   Click("reveal");
@@ -344,7 +410,7 @@ TEST_F(RecoveryPhraseExitsTest, AChatReplacingTheWideSettingsPaneClearsTheWords)
   ExpectGone();
 }
 
-TEST_F(RecoveryPhraseExitsTest, ThePhraseIsMarkedSeenOnlyOnceTheWordsWereShown) {
+TEST_P(RecoveryPhraseExitsTest, ThePhraseIsMarkedSeenOnlyOnceTheWordsWereShown) {
   ASSERT_FALSE(store.Snapshot().profile_prefs.recovery_phrase_seen);
   Open();
   EXPECT_FALSE(store.Snapshot().profile_prefs.recovery_phrase_seen) << "the covered page is not 'seen'";
@@ -359,11 +425,11 @@ TEST_F(RecoveryPhraseExitsTest, ThePhraseIsMarkedSeenOnlyOnceTheWordsWereShown) 
 
 // A call screen appearing (CallController::BindCallUiShown, wired by Application to OnCallUiShown): the page closes and
 // the words go, masked or revealed; seeing the phrase again takes the PIN again.
-TEST_F(RecoveryPhraseExitsTest, ACallScreenAppearingClearsTheWordsMaskedOrRevealed) {
+TEST_P(RecoveryPhraseExitsTest, ACallScreenAppearingClearsTheWordsMaskedOrRevealed) {
   ExpectGoneWhenRevealedOrCovered([this]() { settings.OnCallUiShown(); });
 }
 
-TEST_F(RecoveryPhraseExitsTest, AfterACallScreenTheNextLookAsksForThePinAgain) {
+TEST_P(RecoveryPhraseExitsTest, AfterACallScreenTheNextLookAsksForThePinAgain) {
   int pin_asks = 0;
   PinPromptPorts pin;
   pin.show_verify = [&pin_asks](const PinVerifyPurpose, PinGateCheck check, std::function<void()> on_ok) {
@@ -381,7 +447,7 @@ TEST_F(RecoveryPhraseExitsTest, AfterACallScreenTheNextLookAsksForThePinAgain) {
   EXPECT_EQ(pin_asks, 2);
 }
 
-TEST_F(RecoveryPhraseExitsTest, ACallScreenWithoutThePhraseOpenLeavesOtherPagesAlone) {
+TEST_P(RecoveryPhraseExitsTest, ACallScreenWithoutThePhraseOpenLeavesOtherPagesAlone) {
   Click("open_pin");
   ASSERT_EQ(Text("sp"), "pin");
   settings.OnCallUiShown();
@@ -390,7 +456,7 @@ TEST_F(RecoveryPhraseExitsTest, ACallScreenWithoutThePhraseOpenLeavesOtherPagesA
   EXPECT_FALSE(back_stack.empty());
 }
 
-TEST_F(RecoveryPhraseExitsTest, ARevealStillBeingCheckedIsVoidWhenACallScreenAppears) {
+TEST_P(RecoveryPhraseExitsTest, ARevealStillBeingCheckedIsVoidWhenACallScreenAppears) {
   // The PIN gate is up (the check not run yet) when the call screen comes: finishing the check afterwards opens nothing.
   PinGateCheck held_check;
   std::function<void()> held_ok;
@@ -410,14 +476,66 @@ TEST_F(RecoveryPhraseExitsTest, ARevealStillBeingCheckedIsVoidWhenACallScreenApp
   EXPECT_EQ(Actions().RecoverySecretCountForTest(), 0u);
 }
 
-TEST_F(RecoveryPhraseExitsTest, OnTheDesktopTheInlinePhraseGoesWhenACallScreenAppears) {
+// The page that would show the words goes off screen while the PIN gate still holds a reveal: the reveal is void, as
+// when a call screen comes (OnCallUiShown). A PIN that passes afterwards decodes nothing into Settings, opens no page
+// and leaves no back entry behind (the next Escape belongs to what is on screen).
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenTheMeTabIsLeft) {
+  ExpectALateRevealVoid(
+      [this]() {
+        nav_tab = NavTab::Sessions; // ShellHost::SelectNavTab -> Application -> OnMeSurfaceClosed
+        settings.OnMeSurfaceClosed();
+      },
+      [this]() {
+        nav_tab = NavTab::Me;
+        settings.OnNavTabActivated();
+        Click("sel_sec");
+      });
+}
+
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenAChatReplacesTheWidePane) {
+  if (GetParam() == LayoutMode::Compact) {
+    GTEST_SKIP() << "the wide right pane";
+  }
+  // A desktop notification click opens its chat in the right pane on the Me tab (no tab change; the gate stays up).
+  ExpectALateRevealVoid(
+      [this]() {
+        settings_pane_primary = false;
+        settings.OnShellLayoutSynced();
+      },
+      [this]() {
+        settings_pane_primary = true;
+        settings.OnShellLayoutSynced();
+      });
+}
+
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenAnotherSectionIsPicked) {
+  ExpectALateRevealVoid([this]() { Click("sel_dev"); }, [this]() { Click("sel_sec"); });
+}
+
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenTheLayoutTurns) {
+  const auto set_layout = [this](const LayoutMode mode) {
+    layout_mode = mode;
+    settings_pane_primary = mode != LayoutMode::Compact;
+    settings.SyncLayoutMode();
+  };
+  ExpectALateRevealVoid(
+      [&]() { set_layout(GetParam() == LayoutMode::Compact ? LayoutMode::Expanded : LayoutMode::Compact); },
+      [&]() {
+        set_layout(GetParam());
+        if (!settings.ShowsSecuritySection()) {
+          Click("sel_sec");
+        }
+      });
+}
+
+TEST_P(RecoveryPhraseExitsTest, OnTheWideLayoutThePhrasePageGoesWhenACallScreenAppears) {
   layout_mode = LayoutMode::Expanded;
   settings.SyncLayoutMode();
   if (!settings.ShowsSecuritySection()) {
     Click("sel_sec");
   }
   Click("show");
-  ASSERT_TRUE(Actions().RecoveryPhraseShown()) << "the desktop shows it inline";
+  ASSERT_TRUE(Actions().RecoveryPhraseShown()) << "the wide layout shows it on its page, as the phone does";
   Click("reveal");
   ASSERT_EQ(Actions().RecoveryWordsForTest(), kWords);
   settings.OnCallUiShown();
@@ -429,7 +547,7 @@ TEST_F(RecoveryPhraseExitsTest, OnTheDesktopTheInlinePhraseGoesWhenACallScreenAp
 
 // The real CallController wired to Settings as Application does: every call screen, including a second ring over a
 // (minimised) call and a ring replacing a kept failed page, closes the phrase page that was opened meanwhile.
-TEST_F(RecoveryPhraseExitsTest, EveryCallScreenIncludingASecondRingOverACallClosesTheOpenPhrase) {
+TEST_P(RecoveryPhraseExitsTest, EveryCallScreenIncludingASecondRingOverACallClosesTheOpenPhrase) {
   CallController call;
   call.BindCallUiShown([this]() { settings.OnCallUiShown(); });
   const auto ring = [&call](const std::string& id) {
@@ -483,7 +601,7 @@ TEST_F(RecoveryPhraseExitsTest, EveryCallScreenIncludingASecondRingOverACallClos
 
 // The harness cannot see the PIN gate's captured secret, so the wipe of a voided reveal is pinned in the source: the
 // branch that returns on a count mismatch resets (and so wipes) the decoded phrase first.
-TEST_F(RecoveryPhraseExitsTest, AVoidedRevealWipesTheDecodedPhraseBeforeReturning) {
+TEST_P(RecoveryPhraseExitsTest, AVoidedRevealWipesTheDecodedPhraseBeforeReturning) {
   std::ifstream in(std::filesystem::path(PP_SOURCE_DIR) / "src/gui/SettingsSecurityActions.cpp");
   std::stringstream buffer;
   buffer << in.rdbuf();
@@ -497,10 +615,25 @@ TEST_F(RecoveryPhraseExitsTest, AVoidedRevealWipesTheDecodedPhraseBeforeReturnin
 }
 
 } // namespace
-// My relays sits inline in Advanced on the wide layout and is read when that page opens there. A layout that turns
-// wide while Advanced is already open (iPad split view, a window resize) must read it too: the inline list would be
-// empty or stale.
-TEST_F(RecoveryPhraseExitsTest, MyRelaysIsReadAgainWhenTheLayoutTurnsWideWithAdvancedOpen) {
+// My relays is its own page under Advanced on both layouts: the list is read when that page opens (OpenSecurityPage),
+// not when Advanced opens and not when the layout turns (a turn closes any pushed page, so the list is not on screen).
+TEST_P(RecoveryPhraseExitsTest, MyRelaysIsReadWhenItsPageOpensNotWhenAdvancedOpens) {
+  std::atomic<int> reads{0};
+  commands.my_relays = [&reads]() -> Roe<MyRelaysView> {
+    ++reads;
+    return MyRelaysView{};
+  };
+  settings.BindCommands(commands);
+  Click("sel_adv");
+  Settle();
+  EXPECT_EQ(reads.load(), 0) << "opening Advanced does not read the relays";
+  Click("open_relays");
+  ASSERT_EQ(Text("sp"), "relays");
+  Settle();
+  EXPECT_EQ(reads.load(), 1) << "read once, on entering its page";
+}
+
+TEST_P(RecoveryPhraseExitsTest, MyRelaysIsNotReadWhenTheLayoutTurnsWithAdvancedOpen) {
   std::atomic<int> reads{0};
   commands.my_relays = [&reads]() -> Roe<MyRelaysView> {
     ++reads;
@@ -510,25 +643,16 @@ TEST_F(RecoveryPhraseExitsTest, MyRelaysIsReadAgainWhenTheLayoutTurnsWideWithAdv
   Click("sel_adv");
   Settle();
   const int before = reads.load();
-  layout_mode = LayoutMode::Expanded;
+  layout_mode = GetParam() == LayoutMode::Compact ? LayoutMode::Expanded : LayoutMode::Compact;
+  settings_pane_primary = layout_mode != LayoutMode::Compact;
   settings.SyncLayoutMode();
-  Settle();
-  EXPECT_GT(reads.load(), before) << "the inline list is read for the wide layout";
-}
-
-TEST_F(RecoveryPhraseExitsTest, MyRelaysIsNotReadWhenTheLayoutTurnsWideOnAnotherPage) {
-  std::atomic<int> reads{0};
-  commands.my_relays = [&reads]() -> Roe<MyRelaysView> {
-    ++reads;
-    return MyRelaysView{};
-  };
-  settings.BindCommands(commands);
-  Settle();
-  const int before = reads.load();
-  layout_mode = LayoutMode::Expanded;
-  settings.SyncLayoutMode(); // Account & security is open
   Settle();
   EXPECT_EQ(reads.load(), before);
 }
+
+INSTANTIATE_TEST_SUITE_P(Layouts, RecoveryPhraseExitsTest, testing::Values(LayoutMode::Compact, LayoutMode::Expanded),
+                         [](const testing::TestParamInfo<LayoutMode>& info) {
+                           return info.param == LayoutMode::Compact ? "Phone" : "Wide";
+                         });
 
 } // namespace pbr

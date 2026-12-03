@@ -100,19 +100,15 @@ TEST(TransferPageMarkupTest, TheScanAndPasteButtonsAndTheReplyBoxAreOnThePage) {
   EXPECT_NE(rml.find("data-rml=\"link_reply_qr_rml\""), std::string::npos) << "the reply as a QR code";
   EXPECT_NE(rml.find("data-event-click=\"copy_link_reply()\""), std::string::npos) << "and as text to copy";
   EXPECT_EQ(rml.find("{{link_reply_text"), std::string::npos) << "the text is never bound (B166)";
-  // The help line and the reset hint are for the desktop only (the phone has the grey note); nothing displays the code.
+  // The page is the phone's on both layouts: no help line or reset hint of the desktop's own (the grey note has the
+  // "?"); nothing displays the code.
   {
-    const size_t hint = rml.find("{{i18n:settings.security.link_device.reset_hint}}");
-    ASSERT_NE(hint, std::string::npos);
-    EXPECT_NE(rml.substr(rml.rfind("<p ", hint), hint - rml.rfind("<p ", hint)).find("settings-desktop-only"),
-              std::string::npos);
-    EXPECT_NE(rml.find("{{i18n:settings.security.link_device.new_device_hint}}"), std::string::npos);
+    const size_t hint = rml.find("{{i18n:settings.security.link_device.new_device_hint}}");
+    EXPECT_NE(hint, std::string::npos);
   }
-  // The one short help line is for the desktop only; nothing displays the code.
-  const size_t help = rml.find("{{i18n:settings.security.link_device.help}}");
-  ASSERT_NE(help, std::string::npos);
-  EXPECT_NE(rml.substr(rml.rfind("<p ", help), help - rml.rfind("<p ", help)).find("settings-desktop-only"),
-            std::string::npos);
+  EXPECT_EQ(rml.find("{{i18n:settings.security.link_device.reset_hint}}"), std::string::npos);
+  EXPECT_EQ(rml.find("{{i18n:settings.security.link_device.help}}"), std::string::npos);
+  EXPECT_EQ(rml.find("settings-desktop-only"), std::string::npos);
   EXPECT_EQ(rml.find("{{recovery"), std::string::npos);
   EXPECT_EQ(rml.find("{{export"), std::string::npos);
   // The grey note with its one "?" (same event as the main device's hero); the three steps over the buttons.
