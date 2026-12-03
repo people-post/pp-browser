@@ -1,7 +1,7 @@
 #include "feature/ai/AgentSession.h"
 #include "feature/ai/AiTurnPool.h"
 #include "feature/ai/ArticleFeedFetch.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include "lib/ai/AppActionClassifier.h"
 #include "lib/ai/AppActionWords.h"
@@ -23,7 +23,7 @@
 #include "lib/ai/conversation/ThreadCompactionService.h"
 #include "lib/ai/conversation/ThreadContextPolicy.h"
 #include "lib/ai/conversation/TurnCoordinator.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "lib/ai/mcp/McpClient.h"
 
 #include "lib/ai/mcp/McpRuntime.h"
@@ -35,11 +35,11 @@
 #include "common/thread/IThreadStore.h"
 #include "common/thread/ThreadTypes.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/product/AppVersion.h"
-#include "common/Diag.h"
-#include "common/Metrics.h"
+#include "core/product/AppVersion.h"
+#include "core/base/Diag.h"
+#include "core/base/Metrics.h"
 
 #include <algorithm>
 #include <cctype>

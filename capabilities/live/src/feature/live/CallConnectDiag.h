@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "lib/live/CallMobility.h"
 #include "mesh/reach/PeerReachCoordinator.h"

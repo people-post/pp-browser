@@ -1,6 +1,6 @@
 #include "foundation/platform/AndroidPathProvider.h"
 
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <filesystem>
 #include <string>

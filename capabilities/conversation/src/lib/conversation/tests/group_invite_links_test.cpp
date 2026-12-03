@@ -8,7 +8,7 @@
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "lib/conversation/tests/GroupChangeTestKit.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <gtest/gtest.h>
 

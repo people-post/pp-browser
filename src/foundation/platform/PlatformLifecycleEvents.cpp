@@ -1,6 +1,6 @@
 #include "foundation/platform/PlatformLifecycleEvents.h"
 
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #include <algorithm>
 #include <chrono>

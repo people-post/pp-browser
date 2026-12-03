@@ -1,7 +1,7 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/MessageCipher.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/MessageCipher.h"
 
 #include "common/Error.h"
 #include "common/PbrCompat.h"

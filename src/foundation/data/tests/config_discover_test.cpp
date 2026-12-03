@@ -1,5 +1,5 @@
 #include "foundation/data/Config.h"
-#include "foundation/platform/IPathProvider.h"
+#include "core/product/IPathProvider.h"
 
 #include <gtest/gtest.h>
 

@@ -1,6 +1,6 @@
 #include "foundation/platform/IosPathProvider.h"
 
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 #include "foundation/platform/IosBackupExclusion.h"
 
 #include <filesystem>

@@ -1,7 +1,7 @@
-#include "lib/people/RelayGrantSigner.h"
+#include "core/people/RelayGrantSigner.h"
 #include "lib/delivery/RelayMessageSignPayload.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
 
 #include <gtest/gtest.h>
 

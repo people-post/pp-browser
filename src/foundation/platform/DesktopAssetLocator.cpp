@@ -1,6 +1,6 @@
 #include "foundation/platform/DesktopAssetLocator.h"
 
-#include "foundation/platform/IPathProvider.h"
+#include "core/product/IPathProvider.h"
 
 #include <filesystem>
 

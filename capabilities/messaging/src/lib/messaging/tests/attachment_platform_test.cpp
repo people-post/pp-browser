@@ -2,7 +2,7 @@
 #include "lib/messaging/AttachmentPlatform.h"
 
 #include "common/Utilities.h"
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 
 #include <gtest/gtest.h>
 

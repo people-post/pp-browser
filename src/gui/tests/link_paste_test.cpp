@@ -2,7 +2,7 @@
 // note): the text form of an offer or a reply, found anywhere in the pasted block. FindLinkPayload belongs to the
 // handshake's owner and is only called here; a chat-mangled form it rejects is a DISABLED case below, with where it
 // fails, to be raised with that owner (not fixed in this branch).
-#include "foundation/crypto/LinkHandshake.h"
+#include "core/crypto/LinkHandshake.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/LinkDeviceText.h"
 

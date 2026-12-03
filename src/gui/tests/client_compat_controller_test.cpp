@@ -6,11 +6,11 @@
 
 #include "common/runtime/AppRuntime.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/platform/Platform.h"
-#include "foundation/product/AppVersion.h"
+#include "core/product/Platform.h"
+#include "core/product/AppVersion.h"
 #include "gui/UpdateLink.h"
-#include "lib/net/ClientCompat.h"
-#include "lib/net/RemoteSwitches.h"
+#include "core/net/ClientCompat.h"
+#include "core/net/RemoteSwitches.h"
 
 #include <gtest/gtest.h>
 

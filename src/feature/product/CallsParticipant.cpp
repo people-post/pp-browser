@@ -1,6 +1,6 @@
 #include "feature/product/CallsParticipant.h"
 
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include "lib/storage/ProfileStorage.h"
 #include "lib/calls/CallSessionLogic.h"

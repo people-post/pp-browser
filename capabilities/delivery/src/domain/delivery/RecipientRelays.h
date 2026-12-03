@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/peers/AccountKeyResolver.h"
+#include "core/people/AccountKeyResolver.h"
 #include "lib/delivery/RelaySendCoordinator.h"
 #include "common/Error.h"
 #include "common/Module.h"

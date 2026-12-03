@@ -3,9 +3,9 @@
 #include "lib/delivery/ChatPayloadValidator.h"
 #include "lib/delivery/ReactionTypes.h"
 #include "lib/content/AttachmentContentCipher.h"
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "common/EmojiKey.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/types/EmojiKey.h"
 
 #include <gtest/gtest.h>
 

@@ -1,7 +1,7 @@
 #include "lib/pricing/PaymentPromiseCodec.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
 
 #include "common/ValueJson.h"
 

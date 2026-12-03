@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "mesh/types/MediaChannel.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/MeshAlias.h"
 
 #include <sodium.h>

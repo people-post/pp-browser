@@ -8,10 +8,10 @@
 #include "lib/conversation/testing/InMemoryGroupStores.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/delivery/OutboundMessage.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/tests/TestAccount.h"
 
 #include "common/chat/RelayStreamKey.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/Utilities.h"
 
 #include <gtest/gtest.h>

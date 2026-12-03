@@ -3,9 +3,9 @@
 #include "common/Error.h"
 #include "common/chat/ChatBlobTypes.h"
 #include "common/chat/ChatHistoryTypes.h"
-#include "foundation/crypto/SignedReceive.h"
+#include "core/crypto/SignedReceive.h"
 #include "lib/delivery/TypedSigning.h"
-#include "lib/people/AccountCardRequest.h"
+#include "core/people/AccountCardRequest.h"
 
 #include <cstdint>
 #include <functional>
@@ -14,8 +14,6 @@
 #include "common/PbrCompat.h"
 
 namespace pbr {
-
-class IPeerSigningKeyResolver;
 
 /**
  * Peer-direct (Amp) history / chat-blob / account-card requests name who asks. The Amp link authenticates a device

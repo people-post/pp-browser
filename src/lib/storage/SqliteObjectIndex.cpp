@@ -1,6 +1,6 @@
 #include "lib/storage/SqliteObjectIndex.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/storage/SqliteMigrations.h"
 #include "common/PbrCompat.h"
 

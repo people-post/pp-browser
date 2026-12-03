@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/live/CallMediaSessionTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/CodedFailure.h"
 #include "common/Error.h"
 #include "common/media/CallMediaHealth.h"

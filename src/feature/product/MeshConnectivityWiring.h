@@ -1,11 +1,11 @@
 #pragma once
 
-#include "lib/people/RelaySetRules.h"
+#include "core/people/RelaySetRules.h"
 #include "common/Lifetime.h"
 #include "mesh/types/MeshHopTypes.h"
 #include "mesh/connectivity/MeshConnectivity.h"
-#include "lib/people/ContactsStore.h"
-#include "common/MeshConfig.h"
+#include "core/people/ContactsStore.h"
+#include "core/types/MeshConfig.h"
 
 #include <atomic>
 #include <chrono>

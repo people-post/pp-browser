@@ -5,7 +5,7 @@
 
 #include "common/chat/MessageRecordTypes.h"
 #include "common/chat/RelayEnvelope.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/LocalKeys.h"
 #include "lib/delivery/PeerSessionKey.h"
 #include "common/Error.h"

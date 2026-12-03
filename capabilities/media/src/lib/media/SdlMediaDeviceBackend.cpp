@@ -6,7 +6,7 @@
 #include "lib/media/SdlAudioReset.h"
 #include "lib/media/VideoYuv.h"
 #include "lib/media/VoiceProcessingIo.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 
 #include <SDL3/SDL.h>
 

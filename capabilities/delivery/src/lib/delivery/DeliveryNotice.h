@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/ShareableLine.h"
+#include "core/base/ShareableLine.h"
 #include "common/chat/IDirectMessageClient.h"
 #include "common/chat/MessageRecordTypes.h"
 

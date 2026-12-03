@@ -1,9 +1,9 @@
 #include "domain/delivery/RecipientRelays.h"
 
 #include "common/Utilities.h"
-#include "lib/net/certificate/RelayOrigins.h"
-#include "lib/net/OrgBackendClientsImpl.h"
-#include "lib/people/PeerCards.h"
+#include "core/net/certificate/RelayOrigins.h"
+#include "core/net/OrgBackendClientsImpl.h"
+#include "core/people/PeerCards.h"
 
 #include <chrono>
 #include <condition_variable>

@@ -3,9 +3,9 @@
 #include "domain/content/LargeTransferLane.h"
 
 #include "common/chat/MessagingLimits.h"
-#include "foundation/sockets/testing/LocalHttpServer.h"
+#include "core/sockets/testing/LocalHttpServer.h"
 #include "common/Utilities.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "common/runtime/AppRuntime.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
@@ -158,7 +158,7 @@ protected:
   std::shared_ptr<CasStore> content_;
   LargeTransferLane lane_;
   AttachmentFetchWorkflow workflow_;
-  pbr::test::LocalHttpServer server_;
+  pp::core::test::LocalHttpServer server_;
 };
 
 TEST_F(LargeDownloadTest, ALargeFileIsDownloadedOnTheLaneStoredEncryptedAndNotMaterialized) {

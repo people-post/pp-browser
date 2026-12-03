@@ -1,4 +1,4 @@
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/PskRotateCodec.h"
 #include "common/thread/ThreadTypes.h"
 #include "common/ValueJson.h"

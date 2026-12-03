@@ -6,8 +6,8 @@
 #include "lib/conversation/GroupChange.h"
 #include "lib/conversation/GroupRosterRules.h"
 #include "lib/conversation/GroupRosterStatement.h"
-#include "lib/people/tests/TestAccount.h"
-#include "common/directory/IAccountSigningAccess.h"
+#include "core/people/tests/TestAccount.h"
+#include "core/people/types/IAccountSigningAccess.h"
 
 #include <gtest/gtest.h>
 
@@ -20,7 +20,8 @@
 #include <vector>
 #include "common/PbrCompat.h"
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 inline constexpr int64_t kNowMs = 1'800'000'000'000;
 inline constexpr char kGroupId[] = "group:g1";
@@ -190,4 +191,4 @@ inline std::string Describe(const GroupRosterView& view, const bool with_verdict
   return out.str();
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

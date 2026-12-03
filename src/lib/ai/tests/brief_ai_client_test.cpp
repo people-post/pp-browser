@@ -3,8 +3,8 @@
 #include "common/ValueJson.h"
 #include "lib/ai/LlmClient.h"
 #include "lib/ai/tests/sse_test_server.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 
@@ -129,7 +129,7 @@ TEST(BriefAiClientTest, RequestJsonImageRoundTripsBase64) {
   const std::string data = image->getString("data").value_or("");
   EXPECT_EQ(data.find('\n'), std::string::npos);
   EXPECT_EQ(data.back(), '=');
-  auto decoded = pbr::Base64Decode(data);
+  auto decoded = pp::core::Base64Decode(data);
   ASSERT_TRUE(static_cast<bool>(decoded));
   EXPECT_EQ(*decoded, bytes);
 }

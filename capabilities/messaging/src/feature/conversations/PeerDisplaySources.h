@@ -2,7 +2,7 @@
 
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/messaging/PeerDisplayResolver.h"
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/people/DirectoryShadowCache.h"
 
 namespace pbr {
 

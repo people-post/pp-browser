@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 

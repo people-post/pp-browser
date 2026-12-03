@@ -1,8 +1,8 @@
 #pragma once
 
 #include "foundation/data/Config.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/BackendTable.h"
+#include "core/product/Platform.h"
 
 #include <string>
 

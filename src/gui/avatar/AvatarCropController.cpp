@@ -2,7 +2,7 @@
 
 #include "common/Logger.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "foundation/platform/ui/SdlAppEvents.h"
 #include "gui/UserFeedback.h"
 #include "gui/avatar/ElementAvatarCrop.h"

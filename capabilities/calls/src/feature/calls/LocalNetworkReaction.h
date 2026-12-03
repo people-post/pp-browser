@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/NetworkChange.h"
+#include "core/types/NetworkChange.h"
 #include "mesh/host/LocalNetworkChange.h"
 #include "lib/live/CallMobility.h"
 #include "common/MeshAlias.h"

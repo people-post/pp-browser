@@ -1,10 +1,10 @@
 #include "feature/delivery/PushDeviceCoordinator.h"
 
-#include "lib/net/IPushDeviceClient.h"
-#include "common/IPushDeviceRegistrar.h"
+#include "core/net/IPushDeviceClient.h"
+#include "core/types/IPushDeviceRegistrar.h"
 #include "common/Logger.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "feature/delivery/RelayAccess.h"
 #include "common/PbrCompat.h"
 

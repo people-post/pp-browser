@@ -1,7 +1,7 @@
 #include "feature/delivery/MyRelaysWorkflow.h"
 
 #include "common/Utilities.h"
-#include "lib/people/RegistrationStatus.h"
+#include "core/people/RegistrationStatus.h"
 
 #include <algorithm>
 #include <utility>

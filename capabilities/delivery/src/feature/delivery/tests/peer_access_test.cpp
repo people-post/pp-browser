@@ -3,7 +3,7 @@
 // a task on the io lane that does nothing once the links are gone (#816).
 #include "feature/delivery/PeerAccess.h"
 
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 #include "mesh/reachability/Reachability.h"
 
 #include <gtest/gtest.h>

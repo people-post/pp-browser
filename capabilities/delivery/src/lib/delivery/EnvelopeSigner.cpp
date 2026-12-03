@@ -1,9 +1,9 @@
 #include "lib/delivery/EnvelopeSigner.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/error/AppError.h"
 
 #include "common/Serialize.hpp"
 
@@ -24,7 +24,7 @@ constexpr uint8_t kBodyKindE2e = 0x02;
 constexpr SignedVersions kEnvelopeVersions{.floor = kRelayEnvelopeVersion, .current = kRelayEnvelopeVersion};
 
 /** One typed blob's id: known → nullopt; unknown → why; malformed → an error. */
-Roe<std::optional<std::string>> UnknownAlgorithmOf(const pp::BlobKind kind, const std::string& blob_b64,
+Roe<std::optional<std::string>> UnknownAlgorithmOf(const pp::crypto::BlobKind kind, const std::string& blob_b64,
                                                    const std::string_view what) {
   const TypedRead read = ReadTypedBlobB64(kind, blob_b64, what);
   if (read.ok()) {
@@ -159,19 +159,19 @@ Roe<void> EnvelopeSigner::Sign(RelayEnvelope& envelope, const RawSignFn& sign) {
 
 Roe<std::optional<std::string>> EnvelopeSigner::UnknownAlgorithm(const RelayEnvelope& envelope) {
   if (!envelope.signature.empty()) {
-    auto signature = UnknownAlgorithmOf(pp::BlobKind::kSignature, envelope.signature, "envelope signature");
+    auto signature = UnknownAlgorithmOf(pp::crypto::BlobKind::kSignature, envelope.signature, "envelope signature");
     if (!signature || *signature) {
       return signature;
     }
   }
   for (const RelayCopy& copy : RelayCopiesOf(envelope)) {
     if (copy.key_init_b64) {
-      auto key_init = UnknownAlgorithmOf(pp::BlobKind::kKemCiphertext, *copy.key_init_b64, "copy key_init");
+      auto key_init = UnknownAlgorithmOf(pp::crypto::BlobKind::kKemCiphertext, *copy.key_init_b64, "copy key_init");
       if (!key_init || *key_init) {
         return key_init;
       }
     }
-    auto payload = UnknownAlgorithmOf(pp::BlobKind::kAeadSealed, copy.payload_b64, "copy payload");
+    auto payload = UnknownAlgorithmOf(pp::crypto::BlobKind::kAeadSealed, copy.payload_b64, "copy payload");
     if (!payload || *payload) {
       return payload;
     }
@@ -196,11 +196,11 @@ SignedReceipt EnvelopeSigner::Receive(const RelayEnvelope& envelope, const std::
     if (*unknown) {
       return AppError::NewerFormat(**unknown);
     }
-    signature = ReadTypedBlobB64(pp::BlobKind::kSignature, envelope.signature, "envelope signature");
+    signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, envelope.signature, "envelope signature");
     if (!signature.ok()) {
       return signature.ToError();
     }
-    key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, device_key_b64, "sending device key");
+    key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, device_key_b64, "sending device key");
     if (!key.ok()) {
       return key.ToError();
     }

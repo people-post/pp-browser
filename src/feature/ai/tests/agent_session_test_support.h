@@ -7,7 +7,7 @@
 
 #include "lib/ai/conversation/Conversation.h"
 #include "foundation/data/Config.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/thread/IThreadStore.h"
@@ -15,7 +15,7 @@
 #include "lib/ai/ToolRegistry.h"
 #include "lib/ai/mcp/McpClient.h"
 #include "common/ValueJson.h"
-#include "foundation/tls/CurlSsl.h"
+#include "core/tls/CurlSsl.h"
 
 #include <gtest/gtest.h>
 

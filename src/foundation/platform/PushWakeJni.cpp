@@ -1,4 +1,4 @@
-#include "foundation/runtime/BackgroundSyncScheduler.h"
+#include "core/runtime/BackgroundSyncScheduler.h"
 
 #if defined(__ANDROID__)
 #include <jni.h>

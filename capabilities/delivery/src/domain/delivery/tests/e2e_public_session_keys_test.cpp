@@ -1,9 +1,9 @@
 #include "domain/delivery/E2ePublicSessionKeys.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/HybridKem.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/HybridKem.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
 
 #include <gtest/gtest.h>
@@ -30,7 +30,8 @@ public:
       return Error("directory unreachable (test)");
     }
     PeerKemKeyRecord record;
-    record.kem_public_key_b64 = WriteTypedBlobB64(pp::BlobKind::kKemPublicKey, public_key).value(); // held typed
+    record.kem_public_key_b64 =
+        WriteTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, public_key).value(); // held typed
     return record;
   }
 

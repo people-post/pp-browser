@@ -1,7 +1,7 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/HybridKem.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/HybridKem.h"
 
 #include "common/Error.h"
 

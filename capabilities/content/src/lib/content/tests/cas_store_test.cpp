@@ -2,9 +2,9 @@
 #include "lib/content/CasLibrary.h"
 #include "lib/content/testing/InMemoryObjectIndex.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <atomic>
 #include <chrono>

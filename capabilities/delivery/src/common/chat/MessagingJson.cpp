@@ -83,7 +83,7 @@ Roe<pp::ExtArea> ReadExt(const Object& json) {
   if (text->empty()) {
     return pp::ExtArea{};
   }
-  auto entries = ::pp::Base64Decode(*text);
+  auto entries = ::pp::crypto::Base64Decode(*text);
   if (!entries) {
     return Error("ext_b64: not base64");
   }
@@ -96,7 +96,7 @@ Roe<pp::ExtArea> ReadExt(const Object& json) {
 
 void WriteExt(Object& json, const pp::ExtArea& ext) {
   if (!ext.empty()) {
-    json.set(kExtB64, ::pp::Base64Encode(ext.EncodeEntries()));
+    json.set(kExtB64, ::pp::crypto::Base64Encode(ext.EncodeEntries()));
   }
 }
 
@@ -627,14 +627,14 @@ Roe<RelayWireSendRecord> RelayWireSendRecordFromEnvelope(const RelayEnvelope& en
   }
   const uint64_t index_key = envelope.order_key != 0 ? envelope.order_key : envelope.sender_seq;
   const std::string serialized = DumpJson(RelayEnvelopeToApplicationJson(envelope));
-  const ::pp::ByteVector bytes(serialized.begin(), serialized.end());
+  const ::pp::crypto::ByteVector bytes(serialized.begin(), serialized.end());
   RelayWireSendRecord record;
   // The relay names both parties by Account ID (MR001): the sending account signs the record.
   record.sender_account_id = envelope.sender_contact_id;
   record.recipient_account_id = *envelope.recipient_account_id;
   record.stream_id = envelope.stream_key;
   record.index_key = index_key;
-  record.blob_b64 = ::pp::Base64Encode(bytes);
+  record.blob_b64 = ::pp::crypto::Base64Encode(bytes);
   record.urgent = envelope.relay_wake_urgent;
   record.ttl_s = envelope.relay_ttl_s;
   record.wake_hint = SanitizeWakeHint(envelope.relay_wake_hint);
@@ -670,7 +670,7 @@ Roe<RelayInboundRecord> ParseRelayInboundRecord(const Object& json) {
 }
 
 Roe<RelayEnvelope> RelayEnvelopeFromInboundRecord(const RelayInboundRecord& record) {
-  auto decoded = ::pp::Base64Decode(record.blob_b64);
+  auto decoded = ::pp::crypto::Base64Decode(record.blob_b64);
   if (!decoded) {
     return decoded.error();
   }

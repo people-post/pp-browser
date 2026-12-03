@@ -1,6 +1,6 @@
 #include "lib/content/SealedContent.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 #include "lib/content/AttachmentContentCipher.h"
 
 #include <utility>

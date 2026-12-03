@@ -1,13 +1,13 @@
 #include "lib/delivery/RelaySendCoordinator.h"
 
 #include "common/ValueJson.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
-#include "foundation/error/AppError.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/HttpRelayClient.h"
-#include "lib/net/certificate/RelayOrigins.h"
+#include "core/net/certificate/RelayOrigins.h"
 
-#include "foundation/crypto/TypedBlob.h"
-#include "lib/net/testing/FakeRelaySigner.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/net/testing/FakeRelaySigner.h"
 
 #include <gtest/gtest.h>
 

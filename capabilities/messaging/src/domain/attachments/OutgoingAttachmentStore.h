@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/chat/ChatPayloadTypes.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 
 #include "common/Error.h"
 

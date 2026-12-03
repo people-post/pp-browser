@@ -1,13 +1,13 @@
 #pragma once
 
 #include "lib/delivery/RelayClients.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "common/thread/IThreadStore.h"
 #include "common/thread/ThreadTypes.h"
 #include "mesh/host/MeshPorts.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/people/IdentityStore.h"
 
 #include <chrono>
 #include <functional>

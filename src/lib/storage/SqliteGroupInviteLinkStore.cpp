@@ -1,9 +1,9 @@
 #include "lib/storage/SqliteGroupInviteLinkStore.h"
 #include "lib/storage/SqliteChatStoreGate.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/FileCipher.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/FileCipher.h"
+#include "core/error/AppError.h"
 
 #include <sodium.h>
 #include <sqlite3.h>

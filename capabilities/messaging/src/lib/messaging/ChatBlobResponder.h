@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/thread/IThreadStore.h"
 #include "common/thread/ThreadTypes.h"
 
@@ -21,8 +21,6 @@ struct ChatBlobContentSource {
   /** A pinned public object's bytes by content id; none: public fetches refused. */
   std::function<Roe<ByteVector>(const ByteVector& content_id)> pinned_public;
 };
-
-class IPeerSigningKeyResolver;
 
 /**
  * Receiver-side admission for a direct push: true to keep it. Called after the request is authenticated, with

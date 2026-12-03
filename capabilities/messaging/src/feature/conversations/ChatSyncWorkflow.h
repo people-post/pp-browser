@@ -3,8 +3,8 @@
 #include "lib/delivery/RelayClients.h"
 #include "common/thread/IThreadStore.h"
 #include "common/thread/ThreadTypes.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/people/IdentityStore.h"
 #include "lib/messaging/RelayReceivePipeline.h"
 
 #include <cstdint>

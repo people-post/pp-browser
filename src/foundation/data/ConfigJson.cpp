@@ -1,8 +1,8 @@
 #include "foundation/data/ConfigJson.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 #include "foundation/platform/ICredentialStore.h"
 #include "common/ValueJson.h"
 

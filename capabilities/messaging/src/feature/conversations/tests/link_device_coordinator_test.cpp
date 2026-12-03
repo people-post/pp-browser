@@ -1,10 +1,10 @@
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/DataKeyVault.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/DataKeyVault.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/LinkDeviceCoordinator.h"
-#include "lib/people/LinkOffer.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/LinkDeviceCoordinator.h"
+#include "core/people/LinkOffer.h"
 
 #include "common/Utilities.h"
 

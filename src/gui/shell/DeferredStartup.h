@@ -3,7 +3,6 @@
 namespace pbr {
 
 class ClientCompatController;
-class ProfileUnlockGate;
 struct ShellNavigationPorts;
 
 /** True when the resolved UI language needs CJK fallback glyphs for chrome strings. */

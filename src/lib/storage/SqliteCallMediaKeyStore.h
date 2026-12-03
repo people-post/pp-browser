@@ -1,7 +1,7 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 
 #include "common/Error.h"

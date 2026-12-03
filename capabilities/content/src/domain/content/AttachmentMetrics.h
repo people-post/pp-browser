@@ -1,8 +1,8 @@
 #pragma once
 
-#include "common/Metrics.h"
-#include "common/ShareableLine.h"
-#include "foundation/diagnostics/OsPeakRss.h"
+#include "core/base/Metrics.h"
+#include "core/base/ShareableLine.h"
+#include "core/diagnostics/OsPeakRss.h"
 
 #include <chrono>
 #include <cstdint>

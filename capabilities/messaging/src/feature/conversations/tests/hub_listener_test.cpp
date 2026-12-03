@@ -1,7 +1,7 @@
 #include "feature/conversations/ConversationsHub.h"
 
 #include "common/runtime/AppRuntime.h"
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 
 #include <gtest/gtest.h>
 #include <chrono>

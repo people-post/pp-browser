@@ -4,10 +4,10 @@
 // (docs/contracts/DATA_LAYOUT.md § Shared root files).
 #include "foundation/data/BackendProfile.h"
 #include "foundation/data/Config.h"
-#include "foundation/data/ProfileManifest.h"
-#include "foundation/data/ProfileRegistry.h"
+#include "core/product/ProfileManifest.h"
+#include "core/product/ProfileRegistry.h"
 #include "foundation/data/UserPreferences.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <gtest/gtest.h>
 
@@ -47,13 +47,13 @@ void UnsetOriginEnv() {
 class SharedRootFilesTest : public ::testing::Test {
 protected:
   void SetUp() override {
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     UnsetOriginEnv();
     data_dir_ = UniquePath("pp_browser_shared_root_");
     std::filesystem::remove_all(data_dir_);
   }
   void TearDown() override {
-    pbr::ResetActiveBackendForTest();
+    pp::core::ResetActiveBackendForTest();
     std::filesystem::remove_all(data_dir_);
   }
   std::string ProfileDir(const std::string& id) const {
@@ -134,32 +134,32 @@ TEST_F(SharedRootFilesTest, ATesterBuildMakesItsOwnProfileBesideTheStoreBuilds) 
   ASSERT_TRUE(pbr::ProfileNetworkAllowed(network, pbr::BuildKind::Tester));
   ASSERT_TRUE(static_cast<bool>(registry->SelectProfileForBackend(key, network)));
   EXPECT_NE(registry->ActiveProfileDataDir(), prod_dir);
-  EXPECT_FALSE(pbr::ProfileNetworkAllowed(pbr::ReadProfileManifest(prod_dir).network, pbr::BuildKind::Tester));
+  EXPECT_FALSE(pbr::ProfileNetworkAllowed(pp::core::ReadProfileManifest(prod_dir).network, pbr::BuildKind::Tester));
   EXPECT_EQ(ReadText((std::filesystem::path(prod_dir) / "manifest.json").string()), prod_manifest) << "untouched";
 }
 
 // The saved choice survives a build that cannot run it: a tester build reading `prod` (or a store build reading a
 // staging / dev it has no origin for) runs another, and a save writes the file's choice back.
 TEST_F(SharedRootFilesTest, ABuildThatCannotRunTheSavedChoiceDoesNotRewriteIt) {
-  const pbr::CompiledOrigins compiled = pbr::BuildCompiledOrigins();
+  const pbr::CompiledOrigins compiled = pp::core::BuildCompiledOrigins();
   const char* unavailable = nullptr;
   for (const pbr::BackendEnv env : {pbr::BackendEnv::Prod, pbr::BackendEnv::Staging, pbr::BackendEnv::Dev}) {
-    if (!pbr::BackendAvailableIn(env, compiled)) {
-      unavailable = pbr::BackendEnvName(env);
+    if (!pp::core::BackendAvailableIn(env, compiled)) {
+      unavailable = pp::core::BackendEnvName(env);
       break;
     }
   }
   if (unavailable == nullptr) {
     GTEST_SKIP() << "this build runs every environment (a store build with staging and dev compiled)";
   }
-  if (pbr::IsTesterBuild()) {
+  if (pp::core::IsTesterBuild()) {
     EXPECT_STREQ(unavailable, "prod");
   }
   const std::string path = (std::filesystem::path(data_dir_) / "config.json").string();
   WriteText(path, std::string(R"({"config_version": 1, "backend": {"env": ")") + unavailable + R"("}})");
   auto loaded = pbr::Config::LoadFromFile(path);
   ASSERT_TRUE(static_cast<bool>(loaded));
-  EXPECT_EQ(loaded->backend.env, pbr::BackendEnvName(pbr::ActiveBackend())) << "runs what this build can";
+  EXPECT_EQ(loaded->backend.env, pp::core::BackendEnvName(pp::core::ActiveBackend())) << "runs what this build can";
   EXPECT_NE(loaded->backend.env, unavailable);
   EXPECT_EQ(loaded->backend.unavailable_env, unavailable);
 
@@ -167,7 +167,7 @@ TEST_F(SharedRootFilesTest, ABuildThatCannotRunTheSavedChoiceDoesNotRewriteIt) {
   const std::string text = ReadText(path);
   EXPECT_NE(text.find(std::string("\"env\": \"") + unavailable + "\""), std::string::npos) << text;
 
-  pbr::ResetActiveBackendForTest();
+  pp::core::ResetActiveBackendForTest();
   auto again = pbr::Config::LoadFromFile(path);
   ASSERT_TRUE(static_cast<bool>(again));
   EXPECT_EQ(again->backend.unavailable_env, unavailable) << "still the file's choice";
@@ -176,24 +176,24 @@ TEST_F(SharedRootFilesTest, ABuildThatCannotRunTheSavedChoiceDoesNotRewriteIt) {
 // A tester build whose staging / dev is compiled with a pending relay id (its operator set not made yet) cannot use it:
 // a saved one (the user's half-done setup there) runs the first usable environment, and the file keeps the choice.
 TEST_F(SharedRootFilesTest, ATesterBuildKeepsASavedEnvironmentItCannotUse) {
-  if (!pbr::IsTesterBuild()) {
+  if (!pp::core::IsTesterBuild()) {
     GTEST_SKIP() << "a store build ignores the relay ids for this (the ctest run with -DPP_TESTER_BUILD=ON checks it)";
   }
-  const pbr::CompiledOrigins compiled = pbr::BuildCompiledOrigins();
+  const pbr::CompiledOrigins compiled = pp::core::BuildCompiledOrigins();
   int checked = 0;
   for (const pbr::BackendEnv env : {pbr::BackendEnv::Staging, pbr::BackendEnv::Dev}) {
-    if (*pbr::CompiledOriginFor(env, compiled) == '\0' || pbr::BackendAvailableIn(env, compiled)) {
+    if (*pp::core::CompiledOriginFor(env, compiled) == '\0' || pp::core::BackendAvailableIn(env, compiled)) {
       continue; // not compiled, or usable
     }
     ++checked;
-    const char* saved = pbr::BackendEnvName(env);
-    pbr::ResetActiveBackendForTest();
+    const char* saved = pp::core::BackendEnvName(env);
+    pp::core::ResetActiveBackendForTest();
     const std::string path = (std::filesystem::path(data_dir_) / "config.json").string();
     WriteText(path, std::string(R"({"config_version": 1, "backend": {"env": ")") + saved + R"("}})");
     auto loaded = pbr::Config::LoadFromFile(path);
     ASSERT_TRUE(static_cast<bool>(loaded));
-    EXPECT_EQ(pbr::ActiveBackend(), pbr::FallbackBackendIn(compiled)) << saved;
-    EXPECT_NE(pbr::ActiveBackend(), env);
+    EXPECT_EQ(pp::core::ActiveBackend(), pp::core::FallbackBackendIn(compiled)) << saved;
+    EXPECT_NE(pp::core::ActiveBackend(), env);
     EXPECT_EQ(loaded->backend.unavailable_env, saved);
     EXPECT_NE(pbr::BackendProfileKey(*loaded), saved) << "its profile is not opened";
     ASSERT_TRUE(static_cast<bool>(pbr::Config::SaveToFile(path, *loaded)));

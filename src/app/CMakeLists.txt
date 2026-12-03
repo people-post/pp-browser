@@ -2,7 +2,7 @@ if(PP_BROWSER_HEADLESS)
   pp_configure_status("Headless configure complete (pp-node only)")
   if(NOT PP_BROWSER_IS_MOBILE)
     # pp-node's own folder (CR028), built where it always was (build/src/app/node).
-    add_subdirectory(${PP_NODE_DIR}/apps/node ${CMAKE_BINARY_DIR}/src/app/node)
+    add_subdirectory(${PP_NODE_DIR}/src/app ${CMAKE_BINARY_DIR}/src/app/node)
   endif()
   return()
 endif()
@@ -95,7 +95,7 @@ target_link_libraries(${PP_BROWSER_APP_TARGET} PRIVATE
   pp_gui
   pp_feature
   pp_base
-  pp_pbr_common
+  pp_core_base
   pp_lib_ui
   pp_mesh
   ui::core
@@ -146,6 +146,6 @@ endif()
 
 if(NOT PP_BROWSER_IS_MOBILE)
   # pp-node's own folder (CR028), built where it always was (build/src/app/node); the app's probes beside it.
-  add_subdirectory(${PP_NODE_DIR}/apps/node ${CMAKE_BINARY_DIR}/src/app/node)
+  add_subdirectory(${PP_NODE_DIR}/src/app ${CMAKE_BINARY_DIR}/src/app/node)
   add_subdirectory(probes)
 endif()

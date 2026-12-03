@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/net/ClientCompat.h"
+#include "core/net/ClientCompat.h"
 
 #include <functional>
 #include <optional>

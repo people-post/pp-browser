@@ -2,7 +2,7 @@
 
 #include "common/Serialize.hpp"
 #include "common/ValueJson.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <algorithm>
 #include <set>

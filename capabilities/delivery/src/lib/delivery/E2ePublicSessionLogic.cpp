@@ -1,7 +1,7 @@
 #include "lib/delivery/E2ePublicSessionLogic.h"
 
 #include "lib/delivery/AutoKeyEstablishment.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <sodium.h>
 

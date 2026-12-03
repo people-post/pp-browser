@@ -1,10 +1,10 @@
 #include "foundation/data/UserPreferences.h"
-#include "common/PlatformLimits.h"
-#include "common/BoundedRead.h"
+#include "core/types/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
 
 #include "common/AtomicFileWrite.h"
 #include "foundation/data/ConfigJson.h"
-#include "common/SchemaVersion.h"
+#include "core/types/SchemaVersion.h"
 #include "common/ValueJson.h"
 
 #include <filesystem>

@@ -1,6 +1,6 @@
 #include "feature/presenters/QuickReactions.h"
 
-#include "common/EmojiKey.h"
+#include "core/types/EmojiKey.h"
 
 #include <algorithm>
 

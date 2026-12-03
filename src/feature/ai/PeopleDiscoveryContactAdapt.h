@@ -1,7 +1,7 @@
 #pragma once
 
-#include "lib/people/ContactTypes.h"
-#include "common/directory/PeopleDiscoveryBlocks.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/types/PeopleDiscoveryBlocks.h"
 #include "common/MeshAlias.h"
 
 #include <vector>

@@ -9,7 +9,8 @@
 #include <string>
 #include <thread>
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /**
  * Send over the product's asynchronous path and wait for its outcome, driving `pump` (the test's io) meanwhile.
@@ -36,4 +37,4 @@ inline DirectSendRoe SendAndWait(IDirectMessageClient& chat, const std::string& 
   return outcome.get();
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

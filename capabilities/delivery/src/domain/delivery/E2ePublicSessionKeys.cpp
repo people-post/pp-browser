@@ -1,9 +1,9 @@
 #include "domain/delivery/E2ePublicSessionKeys.h"
 
 #include "common/Utilities.h"
-#include "common/directory/DirectoryJson.h"
-#include "lib/people/CardKeys.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/people/types/DirectoryJson.h"
+#include "core/people/CardKeys.h"
+#include "core/crypto/CryptoUtil.h"
 
 namespace pbr {
 

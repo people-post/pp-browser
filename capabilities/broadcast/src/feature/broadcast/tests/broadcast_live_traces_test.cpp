@@ -24,7 +24,7 @@
 #include "lib/media/VideoCodecUnavailable.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "common/Utilities.h"
 
 #include <gtest/gtest.h>

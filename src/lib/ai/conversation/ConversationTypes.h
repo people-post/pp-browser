@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/ai/LlmClient.h"
-#include "common/ContextBudget.h"
+#include "core/types/ContextBudget.h"
 #include "common/chat/ChatActionTypes.h"
 
 #include <optional>

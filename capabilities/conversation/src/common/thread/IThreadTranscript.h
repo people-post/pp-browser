@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/ContextBudget.h"
+#include "core/types/ContextBudget.h"
 #include "common/chat/IMessageRows.h"
 #include "common/thread/ThreadRecordTypes.h"
 

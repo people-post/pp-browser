@@ -1,10 +1,10 @@
 #include "feature/account/PeopleSearch.h"
 
 #include "common/Utilities.h"
-#include "common/directory/PeopleDiscoveryBlocks.h"
-#include "lib/people/DirectoryHitRank.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/PeopleLookupFailure.h"
+#include "core/people/types/PeopleDiscoveryBlocks.h"
+#include "core/people/DirectoryHitRank.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/PeopleLookupFailure.h"
 
 #include <unordered_set>
 

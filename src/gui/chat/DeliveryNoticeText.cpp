@@ -1,6 +1,6 @@
 #include "gui/chat/DeliveryNoticeText.h"
 
-#include "common/directory/ShortPersonId.h"
+#include "core/people/types/ShortPersonId.h"
 #include "foundation/i18n/LocalizationService.h"
 
 namespace pbr {
