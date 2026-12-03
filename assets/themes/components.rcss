@@ -10702,12 +10702,22 @@ input.checkbox {
   display: block;
   overflow: hidden;
   border-radius: 15dp;
+  max-height: 360dp;
 }
 
+/* A picture whose size is not stored (an older record): the chat's own fallback (.chat-attachment-clip--auto), a full
+   width box that shows at most 360dp of it from the top. The cap is also on the clip above, so no picture is taller. */
+.chat-ai-image-clip--auto,
+.chat-ai-image-clip--auto .chat-ai-image {
+  width: 292dp;
+}
+
+/* No max-height on the picture (the chat's picture has none either, see .chat-attachment-card--image): a tall one is
+   taller than its clip (cropped), and a height cap would shrink the whole picture by its ratio to a third of the box
+   while the bubble stayed full width. The clip box crops it. */
 .chat-ai-image {
   display: block;
   max-width: 292dp;
-  max-height: 360dp;
   margin: 0;
 }
 

@@ -58,6 +58,8 @@ PictureBubbleSize FitPictureInBubble(int width_px, int height_px);
  * the full picture (open_picture with the message id only: the open path is found from the message, never from the
  * bubble). The clip carries `pic-id` (the message) and `pic-hash` (its bytes, hex) for ReplacePictureClip.
  */
+/** The click attribute of a picture that opens big: ` data-event-click="open_picture('<id>')"` (a chat's and an AI question's). */
+std::string PictureTapAttr(const std::string& message_id);
 std::string PictureBubbleClipRml(const std::string& message_id, const std::string& hash_hex,
                                  const TranscriptAttachmentView& view);
 /**

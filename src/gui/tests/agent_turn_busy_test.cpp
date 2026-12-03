@@ -6,6 +6,7 @@
 #include "foundation/data/SessionStore.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/UserFeedback.h"
+#include "gui/chat/ThreadDrafts.h"
 
 #include <gtest/gtest.h>
 
@@ -40,6 +41,13 @@ public:
   std::function<void(const std::string& thread_id)> on_started;
   std::vector<std::string> ended;                             // OnAgentTurnEnded(thread), in order
   std::vector<std::pair<std::string, std::string>> news_text; // OnNewsReadText(thread, text so far), in order
+
+  std::vector<std::pair<std::string, std::string>> previews; // OpenAiPicturePreview(thread, path)
+  bool preview_ok = true;
+  bool OpenAiPicturePreview(std::string path) override {
+    previews.emplace_back(active_thread, std::move(path));
+    return preview_ok;
+  }
 
   ConversationsFacade* Facade() const override { return nullptr; }
   bool MessagingIsReady() const override { return messaging_ready; }
@@ -394,6 +402,31 @@ TEST_F(AgentTurnBusyTest, AnImageQuestionTheSessionDidNotTakeComesBack) {
   controller_.SubmitStoredImageQuestion("A", "again", "again", "m3", image(), "");
   EXPECT_FALSE(controller_.HasPendingImage());
   EXPECT_EQ(host_.put_back.size(), 1u);
+}
+
+// A picture chosen for the assistant (the "+" picker, the camera, a drop) in an open conversation goes to the chat's
+// preview page, not to the composer's chip.
+TEST_F(AgentTurnBusyTest, APictureChosenInAnOpenAiConversationOpensThePreviewPageNotTheChip) {
+  Open("A");
+  controller_.OnAiImagePicked("/pics/cat.jpg");
+  ASSERT_EQ(host_.previews.size(), 1u);
+  EXPECT_EQ(host_.previews[0], (std::pair<std::string, std::string>{"A", "/pics/cat.jpg"}));
+  EXPECT_FALSE(chat_.image_chip) << "no attachment chip in the composer";
+  EXPECT_FALSE(chat_.image_preparing);
+  EXPECT_FALSE(controller_.HasPendingImage());
+}
+
+TEST_F(AgentTurnBusyTest, ThePreviewPagesSendWaitsWhileTheAssistantAnswersThatConversation) {
+  BindSession();
+  Open("A");
+  EXPECT_TRUE(controller_.MayStartAiPicture("A"));
+  controller_.MarkAgentBusy("A");
+  EXPECT_FALSE(controller_.MayStartAiPicture("A")) << "the picture is not queued: the page stays and says why";
+  EXPECT_FALSE(controller_.MayStartAiPicture(ThreadDrafts::kHome))
+      << "from the AI home too: the open turn is the one that runs";
+  controller_.MarkAgentIdle("A");
+  Open("");
+  EXPECT_TRUE(controller_.MayStartAiPicture(ThreadDrafts::kHome)) << "the AI home, nothing running";
 }
 
 // The wide layout's AI tab shows an open conversation as the right column (primary pane "chat"), never as the phone's
