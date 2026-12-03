@@ -64,7 +64,10 @@ private:
   bool swallow_click_ = false;
   Clock::time_point due_{};
   /** When a move or a key last brought faded keys back (the wake guard runs from it). */
-  std::optional<Clock::time_point> woke_at_;
+  // A flag and a plain time point, not an optional: gcc 13 reports -Wdangling-pointer on storing a local time point
+  // into an optional member here (the Linux build stops on it).
+  bool woke_ = false;
+  Clock::time_point woke_at_{};
 };
 
 } // namespace pbr

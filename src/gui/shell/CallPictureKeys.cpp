@@ -104,7 +104,7 @@ void CallPictureKeys::Remounted(const bool on_screen) {
   // the class with the state, so the two never part (review F3: invisible keys that acted).
   SetIdle(false);
   swallow_click_ = false;
-  woke_at_.reset();
+  woke_ = false;
   due_ = now_() + kCallPictureKeysIdle;
 }
 
@@ -122,8 +122,8 @@ void CallPictureKeys::Wake(const bool from_event) {
     return;
   }
   if (from_event) {
-    // emplace, not assignment: gcc 13 reports -Wdangling-pointer on optional's converting assignment from a local.
-    woke_at_.emplace(now);
+    woke_ = true;
+    woke_at_ = now;
   }
   SetIdle(false);
 }
@@ -189,7 +189,7 @@ void CallPictureKeys::ProcessEvent(ui::Event& event) {
       if (!target || !OnKeys(target) || OnHangUp(target)) {
         break;
       }
-      const bool just_woke = woke_at_ && now_() - *woke_at_ < kCallPictureKeysWakeGuard;
+      const bool just_woke = woke_ && now_() - woke_at_ < kCallPictureKeysWakeGuard;
       if (idle_ || just_woke) {
         Wake(true);
         swallow_click_ = true;
