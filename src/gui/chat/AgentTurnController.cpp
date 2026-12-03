@@ -417,6 +417,34 @@ void AgentTurnController::SendAiPicture(const std::string& thread_id, std::strin
   });
 }
 
+bool AgentTurnController::OpenAiPicture(const std::string& message_id) {
+  ConversationsFacade* facade = host_.Facade();
+  if (!facade || message_id.empty() || !host_.MessagingIsReady()) {
+    return false;
+  }
+  const std::string thread_id = host_.ActiveThreadId();
+  auto message = facade->GetMessage(thread_id, message_id);
+  if (!message || !*message || !(*message)->ai_image_json) {
+    return false;
+  }
+  const auto ref = AiImageRefFromJson(*(*message)->ai_image_json);
+  if (!ref) {
+    return false;
+  }
+  // The stored copy is the prepared one (<= 1.5 MB): the original is not kept. Materializing its view file is disk work.
+  AppRuntime::PostWorkerNormal([this, facade, thread_id, ref = *ref]() {
+    auto view = facade->AiImageViewPath(thread_id, ref.content_hash, ref.mime);
+    AppRuntime::PostUI([this, view = std::move(view)]() {
+      if (!view) {
+        UserFeedback::Fail(Tr("chat.attachment.not_ready"));
+        return;
+      }
+      host_.OpenPictureFile(*view);
+    });
+  });
+  return true;
+}
+
 std::vector<ContextMenuAction> AgentTurnController::HomeAttachActions(std::function<void()> camera,
                                                                       std::function<void()> photos,
                                                                       std::function<void()> file) {
@@ -801,7 +829,7 @@ void AgentTurnController::DecorateAiImageRows(std::vector<MessageDisplayRow>& ro
       }
     }
     row.content_rml =
-        DecorateAiImageBubble(std::move(rml), src, width, height, Tr("chat.image.marker"))
+        DecorateAiImageBubble(std::move(rml), src, width, height, Tr("chat.image.marker"), row.message_id.c_str())
             .c_str();
   }
 }

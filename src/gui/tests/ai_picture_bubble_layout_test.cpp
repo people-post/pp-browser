@@ -185,6 +185,20 @@ TEST_P(AiPictureBubbleTest, AWidePictureHugsItsBubbleWithAndWithoutACaption) {
   CheckSize(2400, 600, false);
 }
 
+TEST_P(AiPictureBubbleTest, AClickOnTheAiPictureAsksForTheBigViewLikeAChatPictureAndARightClickDoesNot) {
+  Load(600, 2400, true);
+  ClickAt(In("chat", "chat-attachment-clip"), 0);
+  ASSERT_EQ(opened.size(), 1u);
+  EXPECT_EQ(opened[0], "c1");
+  ClickAt(In("ai", "chat-ai-image-clip"), 0);
+  ASSERT_EQ(opened.size(), 2u) << "the same open_picture event, with the message id";
+  EXPECT_EQ(opened[1], "ai1");
+  ClickAt(In("ai", "chat-ai-image-clip"), 1); // the menu gesture
+  EXPECT_EQ(opened.size(), 2u);
+  ClickAt(In("ai", "bubble-text"), 0); // the caption stays for selecting
+  EXPECT_EQ(opened.size(), 2u);
+}
+
 INSTANTIATE_TEST_SUITE_P(Layouts, AiPictureBubbleTest, testing::Values(true, false),
                          [](const testing::TestParamInfo<bool>& info) { return info.param ? "Wide" : "Phone"; });
 

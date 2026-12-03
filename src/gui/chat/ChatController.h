@@ -491,6 +491,7 @@ private:
   /** `thread_id` is an AI conversation (its pictures go to the assistant, not to a peer). */
   bool IsAiThread(const std::string& thread_id) const;
   bool OpenAiPicturePreview(const std::string& thread_id, std::string path) override;
+  void OpenPictureFile(const std::string& path) override;
   /** After any call into the queue: the composer follows the slot, and a queue with nothing left to happen goes. */
   void SettlePictureQueue();
   /** What the picture preview page needs from this screen (its queue, files, textures, words). */

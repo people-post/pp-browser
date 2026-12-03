@@ -9,7 +9,8 @@ void ApplyAiPictureSend(PictureSendPorts& ports, const std::string& thread_id, A
   // Shared by the two ports: whether a turn started (the line went with it).
   auto started = std::make_shared<bool>(false);
   auto shared = std::make_shared<AiPictureSendDeps>(std::move(deps));
-  ports.send_item = [thread_id, started, shared](const PictureSendItem& item, bool /*original: the AI always shrinks*/) {
+  ports.send_item = [thread_id, started, shared](const PictureSendItem& item,
+                                                 bool /*original: the AI always shrinks*/) {
     const uint64_t id = item.id;
     const std::string caption = shared->caption ? shared->caption() : std::string();
     shared->send(thread_id, item.path, caption, [started, shared, id](const bool ok) {

@@ -4043,6 +4043,12 @@ bool ChatController::OpenAiPicturePreview(const std::string& thread_id, std::str
   return true;
 }
 
+void ChatController::OpenPictureFile(const std::string& path) {
+  if (!PlatformOpenFile(path)) {
+    UserFeedback::Fail(Tr("chat.attachment.open_failed"));
+  }
+}
+
 PictureSendPorts ChatController::MakePictureSendPorts(const uint64_t serial) {
   // Every answer that comes later (an item's end, a tick) checks it is still for queue `serial` on a live controller.
   const auto current = [this, serial, alive = std::weak_ptr<int>(send_mark_alive_)]() {
@@ -5361,6 +5367,11 @@ void ChatController::OpenContactCard(const std::string& message_id) {
 
 void ChatController::OpenPicture(const std::string& message_id) {
   if (!messaging_ready_ || !facade_ || message_id.empty() || opening_message_ids_.count(message_id) != 0) {
+    return;
+  }
+  // An AI question's picture: its stored copy opens in the same system viewer (the chat's picture path below finds a
+  // received or sent attachment, which an AI question is not).
+  if (InAiComposerContext() && agent_.OpenAiPicture(message_id)) {
     return;
   }
   // A spinner in this frame (B203: no picture under it, the bubble only has the small preview); the system viewer

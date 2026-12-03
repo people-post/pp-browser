@@ -97,6 +97,8 @@ public:
     (void)path;
     return false;
   }
+  /** Opens the picture `path` (a stored AI question's view file) in the system viewer, like a chat picture. */
+  virtual void OpenPictureFile(const std::string& path) { (void)path; }
 };
 
 /**
@@ -270,6 +272,11 @@ public:
    */
   void SendAiPicture(const std::string& thread_id, std::string path, std::string caption,
                      std::function<void(bool started)> done);
+  /**
+   * A tap on a picture of an AI question (`message_id`, in the open conversation): its stored copy opens large in
+   * the system viewer. False: it is not an AI question with a stored picture (the chat's own open path goes on).
+   */
+  bool OpenAiPicture(const std::string& message_id);
   /** The Home composer's plus (and a phone AI conversation's): a floating menu with Camera, Photos and File; each hands
    *  its image to StartAiImagePrepare like a picked photo. `above`: the card opens above `anchor` (a composer at the
    *  bottom of the screen). */
