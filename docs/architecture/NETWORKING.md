@@ -31,7 +31,7 @@ Meters and hop **quotes** still originate on the mesh ([p2p-mesh](../../projects
 
 **LAN keep:** mDNS (TXT `peer=` `wire=`, SRV the Amp UDP port), PreferLocal / invite Amp multiaddrs (`BuildAmpLanAdvertisedAddrs`), contact/ch0 ADP addrs. **WAN inbound chrome:** Amp dial-back (D8) + optional UPnP UDP; needs ADP bootstrap peers for seed dial. Global `/ip6` advertise + probe targets preferred over private `/ip4` (`RankAmpDialMultiaddrs`, N013); Reachable-via-v6 when `has_global_ipv6` and dial-back succeed.
 
-The **vendored** fork under [`src/lib/libp2p/`](../../src/lib/libp2p/) is still in-tree, but product binaries link **PeerId/crypto helpers only** (`p2p_peer_id`, `p2p_wire` — [A017](../../projects/adp/DECISIONS.md#a017--libp2p-shrink-retain-crypto--peerid-only)). Idle Host/stream sources are unlinked pending delete. Mesh work continues to deepen:
+The vendored libp2p fork is gone: after it shrank to PeerId / crypto helpers ([A017](../../projects/adp/DECISIONS.md#a017--libp2p-shrink-retain-crypto--peerid-only)) it was deleted, and PeerId derivation lives in pp-cpp-crypto ([MESH_IDENTITY.md](MESH_IDENTITY.md); history in [LIBP2P_UPSTREAM.md](LIBP2P_UPSTREAM.md)). Mesh work continues to deepen:
 
 - Peer discovery and dialability (ch0 / mDNS `amp_udp`, contacts, bootstrap)
 - Reachability (Amp UDP accept, circuit nested Session, SoftMigrate, Amp dial-back)
