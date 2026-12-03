@@ -719,6 +719,31 @@ TEST(AttachIntakeTest, SeveralDroppedPicturesOnTheAiConversationKeepTheFirstOneA
   EXPECT_TRUE(heic.said.empty());
 }
 
+TEST(AttachIntakeTest, NonAsciiNamesAndExtensionsAreJudgedWithoutThrowingOnTheAiConversation) {
+  // The extension is read through the UTF-8 helper: path::extension().string() can throw on MSVC when the extension
+  // has characters outside the active code page (cannot be provoked on a Mac / Linux: this pins the result).
+  World named;
+  named.state.ai_composer = true;
+  named.state.ai_pictures = true;
+  const std::string heic = "/a/\xD1\x84\xD0\xBE\xD1\x82\xD0\xBE.HEIC"; // "фото.HEIC"
+  named.facts[heic] = Regular(SniffedType::Other, 10);
+  AttachIntake first(named.Ports());
+  EXPECT_NO_THROW(first.Open({{heic}}, AttachSource::Picker));
+  named.Settle();
+  ASSERT_EQ(named.opened.size(), 1U) << "a non-ASCII file name with a HEIC extension is a picture";
+  EXPECT_EQ(named.opened[0].items[0].kind, PictureSendKind::Picture);
+
+  World odd;
+  odd.state.ai_composer = true;
+  odd.state.ai_pictures = true;
+  const std::string other = "/a/photo.\xD1\x84\xD0\xBE\xD1\x82"; // an extension outside any code page: not a picture
+  odd.facts[other] = Regular(SniffedType::Other, 10);
+  AttachIntake second(odd.Ports());
+  EXPECT_NO_THROW(second.Open({{other}}, AttachSource::Picker));
+  odd.Settle();
+  EXPECT_TRUE(odd.opened.empty());
+}
+
 TEST(AttachIntakeTest, TheAiHomeComposerWithNoConversationStillRefusesFiles) {
   World world;
   world.state.ai_composer = true;
