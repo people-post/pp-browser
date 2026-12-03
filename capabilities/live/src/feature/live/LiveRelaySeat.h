@@ -89,11 +89,10 @@ public:
   bool IsCurrent(const live_seat_event::TransportLost& lost) const { return lost.watch == watch_; }
   /** The mesh has a relay client now (one to subscribe on). */
   bool HasRelay() const { return Relay() != nullptr; }
-
-private:
   /** The relay client now (null: the mesh has none). */
   mesh::IMediaRelayClient* Relay() const { return ports_().relay; }
 
+private:
   const PortsFn ports_;
   OwnerOutbox<LiveRelaySeatEvent> outbox_;
   std::unordered_map<uint64_t, AttachDone> attaches_;

@@ -116,7 +116,8 @@ protected:
   ParticipantLivenessWatch liveness_{Windows()};
   FakeLiveSignals signals_;
   std::optional<std::vector<LiveParticipant>> participants_ = std::vector<LiveParticipant>{"A", "B", "C"};
-  LiveRelayLeg leg_{"session:sim", channel_, seat_, *handle_, liveness_, signals_, sim_.Clock()};
+  std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  LiveRelayLeg leg_{"session:sim", channel_, seat_, *handle_, keys_, liveness_, signals_, sim_.Clock()};
   struct Due {
     milliseconds delay;
     live_leg_event::LivenessDue due;

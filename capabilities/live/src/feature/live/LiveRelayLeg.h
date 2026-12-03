@@ -5,8 +5,10 @@
 #include "feature/live/LiveEvents.h"
 #include "feature/live/LiveFrameChannel.h"
 #include "feature/live/LiveRelaySeat.h"
+#include "lib/live/CallMediaAdaptation.h"
 #include "lib/live/LiveIds.h"
 #include "lib/live/ParticipantLiveness.h"
+#include "lib/live/SfuKeyRing.h"
 #include "amp/L1/Clock.h"
 #include "common/runtime/OwnerOutbox.h"
 
@@ -60,7 +62,8 @@ struct LiveRelayLegPorts {
 class LiveRelayLeg : public Module {
 public:
   LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat, LiveEngineHandle& engine,
-               ParticipantLivenessWatch& liveness, ILiveSignals& signals, const pp::adp::Clock& clock);
+               std::shared_ptr<SfuKeyRing> keys, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
+               const pp::adp::Clock& clock);
   LiveRelayLeg(const LiveRelayLeg&) = delete;
   LiveRelayLeg& operator=(const LiveRelayLeg&) = delete;
 
@@ -81,6 +84,31 @@ public:
   void OnSignal(const LiveSignal& signal, bool seated);
   /** `who` is out of the session: its stream and its frames go, its clock is forgotten. False: it is this device. */
   bool DropParticipant(const LiveParticipant& who);
+
+  // --- The keys (the product mints and sends them; the ring and V068's hold are the session's) -----------------------
+  /**
+   * An attach takes the session's key `epoch` into the ring: a first attach seals with it at once; a later one finds it
+   * held (an older or the same epoch changes nothing, so a superseded attach cannot move the ring back, nor end a
+   * rotation's hold, V068).
+   */
+  void TakeKey(uint32_t epoch, const ByteVector& key) const;
+  /**
+   * The session moved to key `epoch` while a seat is live: rotations reach the ring the seat's frames use. A key
+   * `minted_here` seals once each other participant is seen sealing with it (they hold it), or at the bound (V068).
+   * False: no seat's keys are live (nothing to install).
+   */
+  bool InstallKey(uint32_t epoch, const ByteVector& key, bool minted_here);
+
+  // --- Adaptation (V024) ----------------------------------------------------------------------------------------------
+  /** The relay's quote for this device's uplink (per user), from the seat's answer: adaptation's budget. */
+  void SetQuotedUpBps(int64_t up_bps) { quoted_up_bps_ = up_bps; }
+  int64_t QuotedUpBps() const { return quoted_up_bps_; }
+  /**
+   * Judge the engine's targets now: the user's camera wish under the product's leave (`video_allowed`), the mute, the
+   * quote's budget and the path's pressure (the engine's and the relay's); a pause for pressure ends only once the path
+   * has been steady (CallAdaptationSteadier). Logged when the decision changes.
+   */
+  void RefreshAdaptation(bool camera_wanted, bool video_allowed);
 
   // --- The participants' liveness -----------------------------------------------------------------------------------
   /** Step the clocks from now on, every `step_ms` (a watch running stays as it is). */
@@ -107,11 +135,17 @@ private:
   LiveFrameChannel& channel_;
   LiveRelaySeat& seat_;
   LiveEngineHandle& engine_;
+  const std::shared_ptr<SfuKeyRing> keys_;
   ParticipantLivenessWatch& liveness_;
   ILiveSignals& signals_;
   const pp::adp::Clock& clock_;
   LiveRelayLegPorts ports_;
   OwnerOutbox<LiveRelayLegEvent> outbox_;
+
+  int64_t quoted_up_bps_ = 0;
+  CallAdaptationSteadier adaptation_steadier_;
+  /** The last adaptation decision logged ("video=… reason=…"). */
+  std::string adaptation_logged_;
 
   bool liveness_watching_ = false;
   /** Bumped at each stop: a step armed before it is stale. */

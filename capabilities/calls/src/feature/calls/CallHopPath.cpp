@@ -385,28 +385,7 @@ void CallHopPath::RefreshAdaptation(const std::string& call_id, bool camera_user
   if (auto session = sessions_.LoadSession(call_id); session && session->has_value()) {
     video_allowed = (*session)->video_allowed;
   }
-  CallAdaptationInput in;
-  in.camera_user_wants = camera_user_wants && video_allowed;
-  in.muted = engine_->IsMuted();
-  in.per_user_up_bps = sfu_.last_quote_a_up_bps;
-  in.allow_video_hi = false;
-  double pressure = engine_->PathPressure();
-  if (relay_deps_.relay) {
-    pressure = std::max(pressure, relay_deps_.relay->PathPressure());
-  }
-  in.path_pressure = pressure;
-  engine_->NoteUplinkBudget(sfu_.last_quote_a_up_bps);
-  const CallAdaptationDecision decision = adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), clock_.NowMs());
-  // Logged when it changes, with what it was judged on: a call whose video stopped says why (#888).
-  const std::string logged =
-      std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
-  if (logged != adaptation_logged_) {
-    adaptation_logged_ = logged;
-    log().info << "adaptation " << logged << " camera=" << camera_user_wants << " video_allowed=" << video_allowed
-               << " muted=" << in.muted << " pressure=" << pressure << " up_bps=" << in.per_user_up_bps
-               << " call_id=" << call_id;
-  }
-  engine_->ApplyTargets(CallMediaAdaptation::ToMediaTargets(decision));
+  leg_.RefreshAdaptation(camera_user_wants, video_allowed); // the call's video leave is calls'; the mechanism live's
 }
 
 CallHopHealth CallHopPath::HopHealth() const {
@@ -2115,14 +2094,12 @@ Roe<void> CallHopPath::LoadHopMediaKey(HopAttach& at) const {
     log().warning << "AttachLocalToSfu missing media key call_id=" << at.call_id << " epoch=" << at.media_epoch;
     return Error("call media key required for SFU");
   }
-  // The call's epoch now: a first attach seals with it at once; a later one finds it held (an older or the same epoch
-  // changes nothing, so a superseded attach cannot move the ring back, nor end a rotation's hold, V068).
-  keys_->Install(at.media_epoch, at.media_key, clock_.NowMs());
+  leg_.TakeKey(at.media_epoch, at.media_key); // into the session's ring (live's; the key is calls' to mint and send)
   return {};
 }
 
 void CallHopPath::InstallMediaKey(const std::string& call_id, const CallMediaKeyOrigin origin) {
-  if (call_id != call_id_ || !channel_->HasLiveKeys() || !media_keys_) {
+  if (call_id != call_id_ || !media_keys_) {
     return;
   }
   auto session = sessions_.LoadSession(call_id);
@@ -2131,17 +2108,8 @@ void CallHopPath::InstallMediaKey(const std::string& call_id, const CallMediaKey
   }
   const uint32_t epoch = (*session)->media_epoch;
   if (auto key = media_keys_->LoadEpochKey(call_id, epoch); key && key->has_value()) {
-    // V068: a key minted here seals once each of the others is seen sealing with it (they hold it), or at the bound.
-    std::vector<uint32_t> hold_for;
-    if (origin == CallMediaKeyOrigin::Minted) {
-      if (auto local = host_.local_account_identity()) {
-        for (const std::string& identity : JoinedRemoteIdentities(call_id, *local)) {
-          hold_for.push_back(PublisherStreamIdForIdentity(identity));
-        }
-      }
-    }
-    channel_->InstallKey(epoch, **key, hold_for);
-    log().info << "SFU media key now epoch=" << epoch << " waiting_for=" << hold_for.size() << " call_id=" << call_id;
+    // V068's hold for a key minted here is the session's (the relay leg's): it waits for the others' streams.
+    (void)leg_.InstallKey(epoch, **key, origin == CallMediaKeyOrigin::Minted);
   }
 }
 
@@ -2248,7 +2216,7 @@ Roe<void> CallHopPath::CompleteHopAttach(const HopAttach& at, int64_t a_up_bps) 
 }
 
 void CallHopPath::ApplyQuoteAdaptation(int64_t a_up_bps) {
-  sfu_.last_quote_a_up_bps = a_up_bps;
+  leg_.SetQuotedUpBps(a_up_bps);
   // One input for every adaptation (#474): the call's video permission, the mute and the relay's pressure too.
   RefreshAdaptation(call_id_);
 }
@@ -2648,7 +2616,7 @@ Roe<void> CallHopPath::CompleteGuestReattach(const HopAttach& at, int64_t a_up_b
     channel_->SetLocalStreamId(PublisherStreamIdForLocal());
   }
   relay_seat_.StartReading();
-  sfu_.last_quote_a_up_bps = a_up_bps;
+  leg_.SetQuotedUpBps(a_up_bps);
   guest_.active_attach = at.attach;
   guest_.active = true;
   NoteRemotePublisherFromAttach(at.attach);

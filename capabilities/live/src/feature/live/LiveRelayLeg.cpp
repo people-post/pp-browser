@@ -2,6 +2,7 @@
 
 #include "common/media/MediaRelayStream.h"
 
+#include <algorithm>
 #include <chrono>
 #include <string>
 #include <type_traits>
@@ -11,12 +12,13 @@
 namespace pbr {
 
 LiveRelayLeg::LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
-                           LiveEngineHandle& engine, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
-                           const pp::adp::Clock& clock)
+                           LiveEngineHandle& engine, std::shared_ptr<SfuKeyRing> keys,
+                           ParticipantLivenessWatch& liveness, ILiveSignals& signals, const pp::adp::Clock& clock)
     : session_(std::move(session)),
       channel_(channel),
       seat_(seat),
       engine_(engine),
+      keys_(std::move(keys)),
       liveness_(liveness),
       signals_(signals),
       clock_(clock) {
@@ -113,6 +115,60 @@ bool LiveRelayLeg::DropParticipant(const LiveParticipant& who) {
   liveness_.Forget(who);
   log().info << "stream dropped participant=" << who << " stream=" << stream << " session=" << session_;
   return true;
+}
+
+// --- The keys ---------------------------------------------------------------------------------------------------------
+
+void LiveRelayLeg::TakeKey(const uint32_t epoch, const ByteVector& key) const {
+  keys_->Install(epoch, key, clock_.NowMs());
+}
+
+bool LiveRelayLeg::InstallKey(const uint32_t epoch, const ByteVector& key, const bool minted_here) {
+  if (!channel_.HasLiveKeys()) {
+    return false;
+  }
+  std::vector<uint32_t> hold_for;
+  if (minted_here) {
+    const auto self = ports_.self ? ports_.self() : std::nullopt;
+    const auto participants = ports_.participants ? ports_.participants() : std::nullopt;
+    if (self && participants) {
+      for (const LiveParticipant& who : *participants) {
+        if (who != *self) {
+          hold_for.push_back(PublisherStreamIdForIdentity(who));
+        }
+      }
+    }
+  }
+  channel_.InstallKey(epoch, key, hold_for);
+  log().info << "media key now epoch=" << epoch << " waiting_for=" << hold_for.size() << " session=" << session_;
+  return true;
+}
+
+// --- Adaptation -------------------------------------------------------------------------------------------------------
+
+void LiveRelayLeg::RefreshAdaptation(const bool camera_wanted, const bool video_allowed) {
+  CallAdaptationInput in;
+  in.camera_user_wants = camera_wanted && video_allowed;
+  in.muted = engine_.IsMuted();
+  in.per_user_up_bps = quoted_up_bps_;
+  in.allow_video_hi = false;
+  double pressure = engine_.PathPressure();
+  if (mesh::IMediaRelayClient* relay = seat_.Relay()) {
+    pressure = std::max(pressure, relay->PathPressure());
+  }
+  in.path_pressure = pressure;
+  engine_.NoteUplinkBudget(quoted_up_bps_);
+  const CallAdaptationDecision decision = adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), clock_.NowMs());
+  // Logged when it changes, with what it was judged on: a session whose video stopped says why (#888).
+  const std::string logged =
+      std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
+  if (logged != adaptation_logged_) {
+    adaptation_logged_ = logged;
+    log().info << "adaptation " << logged << " camera=" << camera_wanted << " video_allowed=" << video_allowed
+               << " muted=" << in.muted << " pressure=" << pressure << " up_bps=" << in.per_user_up_bps
+               << " session=" << session_;
+  }
+  engine_.ApplyTargets(CallMediaAdaptation::ToMediaTargets(decision));
 }
 
 // --- The participants' liveness ---------------------------------------------------------------------------------------

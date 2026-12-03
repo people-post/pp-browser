@@ -331,7 +331,6 @@ private:
         carries_media->store(on, std::memory_order_release);
       }
     }
-    int64_t last_quote_a_up_bps = 0;
     CallHopPlannerPhase hop_planner_phase = CallHopPlannerPhase::Idle;
   };
 
@@ -500,17 +499,13 @@ private:
   void OnLiveEvent(const live_event::KeyNeeded& /*needed*/) {}
   /** The call's live session's participant clocks (built on calls' windows, CallLivenessWindows). */
   ParticipantLivenessWatch& liveness_;
-  /** RefreshAdaptation: a pause for path pressure ends only once the path has been steady (re-judged every tick). */
-  CallAdaptationSteadier adaptation_steadier_;
-  /** The last adaptation decision logged ("video=… reason=…"): logged again only when it changes. */
-  std::string adaptation_logged_;
   /**
    * The call's relay leg (live-sessions S5, live's LiveRelayLeg): the streams the hop carries (announced and joined,
    * the keyframe ask on a first subscribe, a leaver's stream dropped) and the participants' liveness tick (V067) — on
    * this path's channel and seat, the session's engine handle and clocks, its signals; the roster read through its
    * ports. This path says when, and what the call does about what it reports.
    */
-  LiveRelayLeg leg_{call_id_, *channel_, relay_seat_, *engine_, liveness_, signals_, clock_};
+  LiveRelayLeg leg_{call_id_, *channel_, relay_seat_, *engine_, keys_, liveness_, signals_, clock_};
 };
 
 } // namespace pbr
