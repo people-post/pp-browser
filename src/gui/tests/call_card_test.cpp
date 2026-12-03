@@ -842,6 +842,100 @@ TEST_F(CallCardTest, ARingDuringACallPutsTheRingCardAboveTheCallCard) {
   EXPECT_EQ(Holder(Card()), "chat") << "the call's card stays in its slot";
 }
 
+// A ring during a call: the ring's card is the tall card, above the call's card.
+TEST_F(CallCardTest, ARingDuringACallIsTheTallCardAboveTheCallCard) {
+  Show("chat");
+  CallChromeSnapshot both = Call();
+  both.ring.active = true;
+  both.ring.call_id = "r2";
+  both.ring.conflict = true;
+  both.ring.conflict_hint = "Accepting ends your call with Bob.";
+  both.ring.phone_title = "Carol";
+  both.ring.avatar_letter = "C";
+  both.ring.accept_short = "End & accept";
+  both.ring.step1 = "Voice call received";
+  both.ring.step2 = "Verifying who is calling";
+  both.ring.step3 = "Joining the encrypted network\xE2\x80\xA6";
+  both.ring.step2_current = true;
+  both.ring.show_steps = true;
+  Apply(both);
+  ui::Element* ring = Id("call-ring-card");
+  ASSERT_NE(ring, nullptr);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(ring).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp)) << "the call's card keeps its own";
+  EXPECT_LE(BoxOf(ring).bottom, BoxOf(Card()).top);
+  EXPECT_EQ(ShownIn(ring, "call-live-avatar").size(), 2u);
+  EXPECT_EQ(ShownIn(ring, "call-live-step").size(), 3u);
+  EXPECT_NE(std::string(ShownIn(ring, "call-card-line")[0]->GetInnerRML().c_str()).find("Accepting ends"),
+            std::string::npos);
+  EXPECT_LE(BoxOf(Id("call-ring-accept")).right, BoxOf(ring).right);
+}
+
+// Answering does not move what is under the card nor the pair: the ring's card is already the connecting card's size
+// and shape (the pair, the path and the words in the same places), so the slot keeps its height; only at connect it shrinks.
+TEST_F(CallCardTest, AnsweringKeepsTheSlotHeightAndThePairWhereItWas) {
+  Show("chat", NavTab::Sessions, "t2");
+  CallChromeSnapshot ring;
+  ring.ring.active = true;
+  ring.ring.call_id = "c1";
+  ring.ring.thread_id = "t2";
+  ring.ring.phone_title = "Bob";
+  ring.ring.media_label = "Incoming voice call";
+  ring.ring.avatar_letter = "B";
+  ring.ring.avatar_tone = 3;
+  ring.ring.self_avatar_letter = "Y";
+  ring.ring.self_avatar_tone = 1;
+  ring.ring.step1 = "Voice call received";
+  ring.ring.step2 = "Verifying who is calling";
+  ring.ring.step3 = "Joining the encrypted network";
+  ring.ring.step2_current = true;
+  ring.ring.show_steps = true;
+  Apply(ring);
+  ui::Element* ring_card = Id("call-ring-card");
+  ASSERT_NE(ring_card, nullptr);
+  ui::Element* slot = Id("pane-call-slot-chat");
+  ASSERT_NE(slot, nullptr);
+  const float slot_height = BoxOf(slot).H();
+  const Box card = BoxOf(ring_card);
+  const std::vector<ui::Element*> before = ShownIn(ring_card, "call-live-avatar");
+  ASSERT_EQ(before.size(), 2u);
+  const Box ours = BoxOf(before[0]);
+  const Box theirs = BoxOf(before[1]);
+  const Box path = BoxOf(ShownIn(ring_card, "call-live-pair-path")[0]);
+  const Box name = BoxOf(ShownIn(ring_card, "call-card-name")[0]);
+  const Box first_step = BoxOf(ShownIn(ring_card, "call-live-step")[0]);
+
+  CallChromeSnapshot answered = Connecting();
+  answered.in_progress.story_inbound = true;
+  answered.in_progress.thread_id = "t2";
+  Apply(answered);
+  EXPECT_EQ(Id("call-ring-card"), nullptr);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(slot).H(), slot_height) << "answering does not change the slot's height";
+  const Box now_card = BoxOf(Card());
+  EXPECT_FLOAT_EQ(now_card.top, card.top);
+  EXPECT_FLOAT_EQ(now_card.left, card.left);
+  EXPECT_FLOAT_EQ(now_card.H(), card.H());
+  const std::vector<ui::Element*> after = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(after.size(), 2u);
+  EXPECT_NEAR(ours.W(), BoxOf(after[0]).W(), 0.5f);
+  EXPECT_NEAR(theirs.W(), BoxOf(after[1]).W(), 0.5f);
+  EXPECT_NEAR(path.W(), BoxOf(ShownIn(Card(), "call-live-pair-path")[0]).W(), 0.5f);
+  for (const auto& pair : {std::pair<Box, Box>{ours, BoxOf(after[0])},
+                           {theirs, BoxOf(after[1])},
+                           {path, BoxOf(ShownIn(Card(), "call-live-pair-path")[0])},
+                           {name, BoxOf(ShownIn(Card(), "call-card-name")[0])},
+                           {first_step, BoxOf(ShownIn(Card(), "call-live-step")[0])}}) {
+    EXPECT_NEAR(pair.first.left, pair.second.left, 0.5f);
+    EXPECT_NEAR(pair.first.top, pair.second.top, 0.5f);
+    EXPECT_NEAR(pair.first.H(), pair.second.H(), 0.5f);
+  }
+  // The words' widths differ (the keys beside them are not the same), where they start does not.
+  const std::string spark = ShownIn(Card(), "call-live-pair-spark")[0]->GetProperty("animation")->ToString().c_str();
+  EXPECT_NE(spark.find("call-phone-spark-in"), std::string::npos) << "the dot keeps coming towards us";
+}
+
 // A narrow wide-layout window (just over the phone threshold): neither card runs past its edge; End and the ring's answer
 // are on them.
 TEST_F(CallCardTest, InANarrowWindowTheKeysStayOnBothCards) {

@@ -1607,44 +1607,18 @@ input.checkbox:checked {
   box-shadow: 0 6dp 24dp #00000026;
 }
 
-.call-card-pulse {
-  border-color: #34c759;
-}
-
 .call-card-name {
   color: #000000;
 }
 
 .call-card-line,
 .call-card-hint,
-.call-card-step-text,
 .call-card-key-label {
   color: #3c3c4399;
 }
 
-.call-card-step--current .call-card-step-text,
 .call-card-key-label--accept {
   color: #000000;
-}
-
-.call-card-step-dot {
-  border-color: #3c3c434c;
-}
-
-.call-card-step--done .call-card-step-dot {
-  background-color: #34c759;
-}
-
-.call-card-step--done .call-card-step-dot svg {
-  image-color: #ffffff;
-}
-
-.call-card-step--current .call-card-step-dot {
-  border-color: transparent #30b0c7 #30b0c7 #30b0c7;
-}
-
-.call-card-step-gap {
-  background-color: #3c3c434c;
 }
 
 .call-live-step-text {

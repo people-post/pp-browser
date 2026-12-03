@@ -7450,7 +7450,8 @@ call-video-tile {
 
 /* ---- The wide layout's call cards (DEV/PLAN-desktop-call-ui.md B; mockup call-desktop-2026-12-02) ----------------------
    The slot is the cards' place at the top of a main pane, in the page's flow: no height while empty, and the card
-   (fixed height, kCallCardHeightDp) pushes what is under it down. Its own material hides what scrolls under it (the
+   (fixed height: kCallCardHeightDp, the incoming-call card and the connecting card kCallCardConnectingHeightDp) pushes
+   what is under it down. Its own material hides what scrolls under it (the
    chat's transcript runs up under the header). The incoming-call card floats over the window's top instead while the
    pane's top is covered (.call-ring-float); no scrim. Keys take no keyboard focus: a ring never takes what is typed. */
 .shell-pane-call-slot {
@@ -7497,53 +7498,9 @@ call-video-tile {
 }
 
 .call-ring-float .call-card {
-  flex: 0 1 720dp;
+  flex: 0 1 800dp;
   min-width: 0;
   margin: 0 16dp;
-}
-
-.call-card-avatar-wrap {
-  position: relative;
-  flex-shrink: 0;
-  width: 64dp;
-  height: 64dp;
-}
-
-.call-card-avatar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  width: 64dp;
-  height: 64dp;
-  border-radius: 32dp;
-  overflow: hidden;
-}
-
-.call-card-avatar .avatar-letter {
-  font-size: 26dp;
-}
-
-.call-card-avatar-image {
-  width: 100%;
-  height: 100%;
-}
-
-/* The green ring that widens and fades round the avatar for as long as it rings. */
-.call-card-pulse {
-  position: absolute;
-  top: -4dp;
-  left: -4dp;
-  right: -4dp;
-  bottom: -4dp;
-  border-width: 3dp;
-  border-radius: 36dp;
-  animation: 1.7s ease-out infinite call-card-pulse;
-}
-
-@keyframes call-card-pulse {
-  0% { opacity: 0.95; transform: scale(0.96); }
-  100% { opacity: 0; transform: scale(1.28); }
 }
 
 .call-card-text {
@@ -7575,56 +7532,6 @@ call-video-tile {
 .call-card-hint {
   font-size: 13dp;
   line-height: 18dp;
-}
-
-.call-card-steps {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6dp;
-  margin-top: 4dp;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.call-card-step {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 5dp;
-  flex-shrink: 0;
-}
-
-.call-card-step-dot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 15dp;
-  height: 15dp;
-  border-width: 1.5dp;
-  border-radius: 8dp;
-  box-sizing: border-box;
-}
-
-.call-card-step--done .call-card-step-dot {
-  border-width: 0;
-}
-
-.call-card-step--current .call-card-step-dot {
-  animation: 1s linear-in-out infinite call-phone-spin;
-}
-
-.call-card-step-text {
-  margin: 0;
-  font-size: 13dp;
-  line-height: 18dp;
-}
-
-.call-card-step-gap {
-  flex-shrink: 0;
-  width: 14dp;
-  height: 1dp;
 }
 
 .call-card-price {
@@ -7858,19 +7765,24 @@ call-video-tile {
 }
 
 /* Before connect (mockup "接通中"): the taller card, kCallCardConnectingHeightDp. Us and them (a group: its picture),
-   the name, the line and three steps; the keys at the top. At connect it is the fixed-height card again. */
-.call-live-card--connecting {
+   the name, the line and three steps; the keys at the top. At connect it is the fixed-height card again. The incoming-
+   call card is this same card (.call-ring-card), so answering moves nothing: the same pair, path, words and steps. */
+.call-live-card--connecting,
+.call-ring-card {
+  gap: 12dp;
   height: 160dp;
   align-items: flex-start;
   padding-top: 14dp;
   padding-bottom: 14dp;
 }
 
-.call-live-card--connecting .call-live-keys {
+.call-live-card--connecting .call-live-keys,
+.call-ring-card .call-card-keys {
   margin-top: 6dp;
 }
 
-.call-live-card--connecting .call-card-name {
+.call-live-card--connecting .call-card-name,
+.call-ring-card .call-card-name {
   font-size: 18dp;
   line-height: 22dp;
 }
@@ -7973,6 +7885,26 @@ call-video-tile {
   }
   .call-live-pair-path--inbound .call-live-pair-spark {
     animation: 1.4s linear-in-out infinite call-phone-spark-in;
+  }
+}
+
+/* The incoming-call card in a main pane's slot has the pane's width, not the window's, and its keys (a video ring: three,
+   244dp) are never narrowed. In a narrower window the left part gives way, the keys never: first our avatar and the path
+   (the caller's avatar stays), then the avatars, so the name and the lines keep their room. The floating form is not as
+   narrow as the slot and keeps the pair. */
+@media (max-width: 999dp) {
+  .shell-pane-call-slot .call-ring-card .call-live-avatar--self,
+  .shell-pane-call-slot .call-ring-card .call-live-pair-path {
+    display: none;
+  }
+  .shell-pane-call-slot .call-ring-card .call-live-avatar-wrap--pair {
+    flex: 0 0 72dp;
+  }
+}
+
+@media (max-width: 899dp) {
+  .shell-pane-call-slot .call-ring-card .call-live-avatar-wrap {
+    display: none;
   }
 }
 
