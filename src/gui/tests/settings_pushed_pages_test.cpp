@@ -192,7 +192,7 @@ protected:
     nav.snapshot = [this]() {
       ShellChromeSnapshot chrome;
       chrome.layout_mode = layout_mode;
-      chrome.nav_tab = NavTab::Me;
+      chrome.nav_tab = nav_tab;
       chrome.settings_detail_primary = layout_mode != LayoutMode::Compact && !chat_in_pane;
       return chrome;
     };
@@ -313,6 +313,7 @@ protected:
   std::function<void()> held_ok;
   LayoutMode layout_mode = LayoutMode::Compact;
   bool chat_in_pane = false; // wide: a chat has replaced the settings pane on the Me tab
+  NavTab nav_tab = NavTab::Me;
   std::filesystem::path root;
   std::vector<std::pair<std::string, std::function<void()>>> back_stack;
 };
@@ -511,6 +512,51 @@ TEST_P(SettingsPushedPagesTest, AChatReplacingTheWidePaneTakesEveryPushedPageWit
     EXPECT_TRUE(mount->IsVisible(true));
   }
   EXPECT_EQ(sealed.load(), 1);
+}
+
+// ShowsSecuritySection feeds the app's secret-page protection (SetSecretPage / SetSecretLegible: no screen capture or
+// sharing of the window, the iPad cover while recording, no AI dot). It is on while Account & security or one of its
+// pages is in front of the person, and off on other sections, behind a chat that replaced the wide pane, and on another
+// tab. The phone's values are as before (its tab is checked by Application).
+TEST_P(SettingsPushedPagesTest, TheSecretPageFlagIsOnOnlyWhileTheSecuritySectionIsOnScreen) {
+  EXPECT_TRUE(settings.ShowsSecuritySection()) << "the section";
+  ClickRow("open_security_page('pin')");
+  ASSERT_EQ(Text("sp"), "pin");
+  EXPECT_TRUE(settings.ShowsSecuritySection()) << "its PIN page";
+  ASSERT_TRUE(Escape());
+  Settle();
+  ClickRow("show_recovery_phrase()");
+  ASSERT_EQ(Text("sp"), "recovery");
+  EXPECT_TRUE(settings.ShowsSecuritySection()) << "its recovery phrase page";
+  EXPECT_TRUE(settings.ShowsRecoveryPhrase());
+  ASSERT_TRUE(Escape());
+  Settle();
+  EXPECT_FALSE(settings.ShowsRecoveryPhrase());
+  Click("sel_dev");
+  EXPECT_FALSE(settings.ShowsSecuritySection()) << "another section";
+  Click("sel_adv");
+  EXPECT_FALSE(settings.ShowsSecuritySection());
+  Click("sel_sec");
+  EXPECT_TRUE(settings.ShowsSecuritySection());
+
+  if (Wide()) {
+    chat_in_pane = true;
+    settings.OnShellLayoutSynced();
+    Settle();
+    EXPECT_FALSE(settings.ShowsSecuritySection()) << "a chat replaced the pane";
+    chat_in_pane = false;
+    settings.OnShellLayoutSynced();
+    Settle();
+    EXPECT_TRUE(settings.ShowsSecuritySection()) << "the pane is back on the section";
+  }
+
+  nav_tab = NavTab::Sessions;
+  settings.OnMeSurfaceClosed();
+  if (Wide()) {
+    EXPECT_FALSE(settings.ShowsSecuritySection()) << "another tab";
+  } else {
+    EXPECT_TRUE(settings.ShowsSecuritySection()) << "the phone's value as before (Application checks the tab)";
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(Layouts, SettingsPushedPagesTest, testing::Values(LayoutMode::Compact, LayoutMode::Expanded),

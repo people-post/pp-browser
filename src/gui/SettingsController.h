@@ -144,8 +144,11 @@ public:
   void RefreshBlockedCount();
   /** Phones: the open section's mount was emptied by a shell remount (a page pushed over it and popped). */
   bool SheetMountEmpty() const;
-  /** Phones: Account & security is the open section (change PIN, recovery phrase: the AI dot keeps off). */
-  bool ShowsSecuritySection() const { return (show_detail_ || !compact_layout_) && selected_id_ == "security"; }
+  /**
+   * Account & security (or one of its pages) is on screen: the phone's open section, or the wide right pane on the Me
+   * tab showing it - not a chat that replaced the pane. Feeds the secret-page protection (Application: SetSecretPage).
+   */
+  bool ShowsSecuritySection() const;
   /** Me → Account & security shows the recovery phrase now (it can be read, not only typed). */
   bool ShowsRecoveryPhrase() const { return ShowsSecuritySection() && security_actions_.RecoveryPhraseShown(); }
   void OnShellLayoutSynced();
