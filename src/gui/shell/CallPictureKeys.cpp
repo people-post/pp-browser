@@ -123,7 +123,9 @@ void CallPictureKeys::Wake(const bool from_event) {
   }
   if (from_event) {
     woke_ = true;
-    woke_at_ = now;
+    // The same instant as `now`, taken back from due_: gcc 13 reports -Wdangling-pointer when the local itself is
+    // copied into a member here (std::function's return slot), and the Linux build treats that as an error.
+    woke_at_ = due_ - kCallPictureKeysIdle;
   }
   SetIdle(false);
 }
