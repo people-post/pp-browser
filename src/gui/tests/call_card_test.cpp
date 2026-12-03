@@ -1427,6 +1427,69 @@ TEST_F(CallCardTest, APushedPageFloatsTheCardWithItsHangUpOverItAndPoppingPutsIt
   }
 }
 
+// Review F5 (red line 3): a full SyncLayout (a layer opening or closing, the side panel, a page change) rebuilds every
+// pane and so the call cards in them. A press on End held across one still ends the call on release, exactly once;
+// so does a press on a key of the floating card and of the picture.
+TEST_F(CallCardTest, APressOnEndHeldAcrossAFullSyncLayoutStillEndsTheCallOnce) {
+  struct Case {
+    const char* what;
+    const char* key;
+    bool video;
+    bool pushed_page;
+  };
+  for (const Case& c :
+       {Case{"slot card", "call-live-end", false, false}, Case{"picture", "call-picture-end", true, false},
+        Case{"floating card", "call-live-end", false, true}}) {
+    SCOPED_TRACE(c.what);
+    Show("chat");
+    if (c.pushed_page) {
+      host_.PushTransient({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+      Settle();
+    }
+    Apply(Call("t1", c.video));
+    ui::Element* key = Id(c.key);
+    ASSERT_NE(key, nullptr);
+    const Box b = BoxOf(key);
+    const int x = static_cast<int>((b.left + b.right) / 2);
+    const int y = static_cast<int>((b.top + b.bottom) / 2);
+    context_->ProcessMouseMove(x, y, 0);
+    context_->ProcessMouseButtonDown(0, 0);
+    host_.RequestSyncLayout(false, "test");
+    Settle();
+    ASSERT_NE(Id(c.key), nullptr);
+    const int leaves = leaves_;
+    context_->ProcessMouseButtonUp(0, 0);
+    Settle();
+    EXPECT_EQ(leaves_, leaves + 1) << "pressed before the rebuild, released after it: one click";
+    if (c.pushed_page) {
+      host_.PopTransient();
+    }
+    End();
+  }
+}
+
+// F5: a press that started on End but is released somewhere else after the rebuild is no click (as without one); and a
+// press with no rebuild clicks once, never twice.
+TEST_F(CallCardTest, OnlyAReleaseOnTheSameKeyClicksAndNeverTwice) {
+  Show("chat");
+  Apply(Call());
+  const Box end = BoxOf(Id("call-live-end"));
+  const Box mute = BoxOf(Id("call-live-mute"));
+  context_->ProcessMouseMove(static_cast<int>((end.left + end.right) / 2), static_cast<int>((end.top + end.bottom) / 2),
+                             0);
+  context_->ProcessMouseButtonDown(0, 0);
+  host_.RequestSyncLayout(false, "test");
+  Settle();
+  context_->ProcessMouseMove(static_cast<int>((mute.left + mute.right) / 2),
+                             static_cast<int>((mute.top + mute.bottom) / 2), 0);
+  context_->ProcessMouseButtonUp(0, 0);
+  Settle();
+  EXPECT_EQ(leaves_, 0) << "released on another key";
+  EXPECT_EQ(mutes_, 0) << "which was not pressed";
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1) << "no rebuild: the engine's own click, once";
+}
+
 // F1: a ring during a call with a pushed page up: both cards float over the page (the ring's in its own mount, z 53).
 TEST_F(CallCardTest, APushedPageFloatsBothTheRingCardAndTheCallCard) {
   Show("contact_detail", NavTab::Contacts);

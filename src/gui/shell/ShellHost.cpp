@@ -3615,6 +3615,7 @@ void ShellHost::RemountCallChromeNow() {
   }
   // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
   picture_keys_.Attach(doc);
+  call_key_press_.Attach(doc); // the wide cards' keys are rebuilt by every SyncLayout (review F5)
   picture_keys_.Remounted(state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active &&
                           CallPictureOnScreen());
   DirtyCallChrome();

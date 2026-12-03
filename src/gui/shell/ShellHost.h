@@ -6,6 +6,7 @@
 #include "lib/ui/ShellTypes.h"
 #include "foundation/data/UserPreferences.h"
 #include "common/Module.h"
+#include "gui/shell/CallKeyPress.h"
 #include "gui/shell/CallPictureKeys.h"
 #include "gui/shell/ShellAiDot.h"
 #include "gui/shell/ShellHomeMascot.h"
@@ -668,6 +669,8 @@ private:
   std::function<std::chrono::steady_clock::time_point()> ring_guard_now_;
   /** The wide call picture's fading keys (on the ring guard's clock, which tests drive). */
   CallPictureKeys picture_keys_{[this]() { return RingGuardNow(); }, [this]() { return context_; }};
+  /** Review F5: a press on a call key held across a rebuild of the key still clicks it on release. */
+  CallKeyPress call_key_press_{[this]() { return RingGuardNow(); }};
   /** #166: a call chrome remount kept the minimised chip as it was (a drag still owned it): rebuild once it settles. */
   bool call_chip_rebuild_held_ = false;
   /** The chip's mode and place at the last call.chip remount line (its `reason`). */

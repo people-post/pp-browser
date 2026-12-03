@@ -543,6 +543,42 @@ TEST_F(CallRingCardTest, TheKeysAreNotRebuiltWhenWhatTheCardSaysChanges) {
   EXPECT_EQ(accepts_, 1) << "pressed before the change, released after it: one click";
 }
 
+// Review F5 (red line 3): a full SyncLayout rebuilds the pane and the card in its slot. A press on Accept or Decline
+// held across one still answers / declines on release, once; and the tap guard still holds: a press in its first
+// 600 ms does nothing, rebuilt or not.
+TEST_F(CallRingCardTest, APressHeldAcrossAFullSyncLayoutStillAnswersOnceAndTheGuardStillHolds) {
+  Show("chat");
+  StartRing();
+  const auto press_rebuild_release = [this](const char* id) {
+    ui::Element* key = Id(id);
+    ASSERT_NE(key, nullptr);
+    const Box b = BoxOf(key);
+    context_->ProcessMouseMove(static_cast<int>((b.left + b.right) / 2), static_cast<int>((b.top + b.bottom) / 2), 0);
+    context_->ProcessMouseButtonDown(0, 0);
+    host_.RequestSyncLayout(false, "test");
+    Settle();
+    ASSERT_NE(Id(id), nullptr);
+    context_->ProcessMouseButtonUp(0, 0);
+    Settle();
+  };
+  Later(100);
+  press_rebuild_release("call-ring-accept");
+  EXPECT_EQ(accepts_, 0) << "the guard holds for a rebuilt key too";
+  Later(600);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  press_rebuild_release("call-ring-accept");
+  EXPECT_EQ(accepts_, 1) << "pressed before the rebuild, released after it: one answer";
+  press_rebuild_release("call-ring-decline");
+  EXPECT_EQ(declines_, 1);
+  // Floating over a layer: the same.
+  (void)host_.PushLayer({.key = "dialog", .rml_path = "views/dialog.rml"});
+  Settle();
+  ASSERT_EQ(Holder(), "float");
+  press_rebuild_release("call-ring-accept");
+  EXPECT_EQ(accepts_, 2);
+}
+
 // --- Covered pane tops ---------------------------------------------------------------------------------------------
 
 TEST_F(CallRingCardTest, WhileALayerIsOpenTheCardFloatsAtTheWindowsTopAndComesBackWhenItCloses) {
