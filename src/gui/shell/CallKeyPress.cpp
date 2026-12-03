@@ -104,6 +104,10 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
       break;
     }
     case ui::EventId::Mouseup: {
+      if (event.GetParameter<int>("button", 0) != 0) {
+        Forget(); // only the left button's release completes a press
+        break;
+      }
       // Destroyed, or taken out of the document and not destroyed yet (the engine drops a press on either).
       bool in_document = false;
       for (ui::Element* up = pressed_; up && !in_document; up = up->GetParentNode()) {

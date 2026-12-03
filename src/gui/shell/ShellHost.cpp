@@ -3762,6 +3762,9 @@ bool ShellHost::ApplyCallCardFits(ui::ElementDocument* doc, const bool measure) 
     changed = changed || fit != ring_card_fit_;
     ring_card_fit_ = fit;
   }
+  if (live && live->GetNumChildren() == 0) {
+    live_card_fit_ = CallCardFit::Full; // nothing in the slot (a page over it, the picture filling the window): no fold
+  }
   if (live && live->GetNumChildren() > 0) {
     const CallCardFit fit =
         CallCardFitFor(call_pane_dp_, CallLiveSlotWidths(state_, InCallChat(), window_dp), live_card_fit_);
@@ -4146,6 +4149,7 @@ void ShellHost::Update(ui::Context* context) {
   }
   TickTapCover(tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now());
   TickRingTapGuard();
+  call_key_press_.EndRelease();
   TickPictureKeys();
 
   const LayoutMode previous = state_.layout_mode;
@@ -4618,19 +4622,28 @@ void ShellHost::CallCardOpen(ui::Event& event) {
 }
 
 void ShellHost::CallMore(ui::Event& event) {
-  std::vector<ContextMenuAction> actions = CallMoreActions();
+  const ui::Element* key = nullptr;
+  for (ui::Element* node = event.GetTargetElement(); node && !key; node = node->GetParentNode()) {
+    key = node->GetTagName() == "button" ? node : nullptr;
+  }
+  std::vector<ContextMenuAction> actions = CallMoreActions(key);
   if (actions.empty()) {
     return;
   }
   ContextMenuHost::Instance().ShowActions(MenuPositionBelowEvent(event), std::move(actions));
 }
 
-std::vector<ContextMenuAction> ShellHost::CallMoreActions() {
+std::vector<ContextMenuAction> ShellHost::CallMoreActions(const ui::Element* key) {
   const CallInProgressState& call = state_.call_in_progress;
   std::vector<ContextMenuAction> actions;
-  if (live_card_fit_ == CallCardFit::Folded && state_.layout_mode != LayoutMode::Compact) {
+  // Only the card in the pane's slot folds; a floating card and the full-window strip show those keys themselves.
+  bool in_slot = false;
+  for (const ui::Element* node = key; node && !in_slot; node = node->GetParentNode()) {
+    in_slot = node->GetId().rfind("pane-call-live-", 0) == 0;
+  }
+  if (in_slot && live_card_fit_ == CallCardFit::Folded && state_.layout_mode != LayoutMode::Compact) {
     // A pane too narrow for them folded the secondary keys into More (review F2): they are its first items, in the
-    // keys' order. (The overflow key that opens this shows only while folded; a floating card is never folded.)
+    // keys' order. (The overflow key that opens this shows only while folded in the slot.)
     if (CallSlotContentNow() == CallSlotContent::Card && CallShowsVideoKey(state_, InCallChat())) {
       actions.push_back({"call_more_show_video", Tr("call.card.show_video"), nullptr, [this]() {
                            SetCallPicture(InCallChat() ? CallPicture::TwoThirds : CallPicture::FillWindow);
