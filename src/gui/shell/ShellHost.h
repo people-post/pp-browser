@@ -487,6 +487,8 @@ private:
   void MountLiveSlot(ui::ElementDocument* doc);
   /** The main pane shows the chat the call belongs to (wide layout). */
   bool InCallChat() const;
+  /** What the current main pane's call slot holds now: CallSlotContentFor, or None while a pushed page covers it. */
+  CallSlotContent CallSlotContentNow() const;
   /** The photo preview (#shell-photo-mount, z 56, over the ring's 53) is up. */
   bool PhotoViewerOpen() const;
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
@@ -639,6 +641,9 @@ private:
   std::string ring_card_markup_;
   /** The wide call slot's card / picture as last mounted ("" none), and what the slot was to hold then. */
   std::string live_slot_markup_;
+  /** #shell-call-in-progress-mount's markup as last mounted, and whether that was on the wide layout. */
+  std::string in_progress_markup_;
+  bool in_progress_markup_wide_ = false;
   CallSlotContent live_slot_content_ = CallSlotContent::None;
   bool live_slot_in_call_chat_ = false; // the open chat was the call's when the slot was last mounted
   /** The call the picture's size belongs to: a new call starts at TwoThirds. */

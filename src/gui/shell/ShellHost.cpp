@@ -1830,7 +1830,7 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   // markup, whatever else the update is.
   // The card's own markup also depends on whether the open chat is the call's (its Show video key): that is part of it.
   if (update != CallChromeUpdate::Remount && state_.layout_mode != LayoutMode::Compact &&
-      (CallSlotContentFor(state_, InCallChat()) != live_slot_content_ || InCallChat() != live_slot_in_call_chat_)) {
+      (CallSlotContentNow() != live_slot_content_ || InCallChat() != live_slot_in_call_chat_)) {
     update = CallChromeUpdate::Remount;
   }
   // Layer appear/disappear: mount into #shell-call-*-mount only (never full SyncLayout —
@@ -3600,7 +3600,18 @@ void ShellHost::RemountCallChromeNow() {
   MountRingCard(doc);
   MountLiveSlot(doc);
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
-    RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
+    // The wide layout's floating card (a pushed page over the pane, or no slot) and the full-window picture are left
+    // alone when their markup is what is already there, as the slot's card is: a remount never rebuilds a key under a
+    // press. The phone's pages are mounted again as they always were.
+    const std::string markup = CallInProgressRml(state_);
+    const bool wide = state_.layout_mode != LayoutMode::Compact;
+    const bool in_place = wide && in_progress_markup_wide_ && in_progress_markup_ == markup &&
+                          (bar_mount->GetNumChildren() > 0) == !markup.empty();
+    if (!in_place) {
+      RmlMount::MountInner(bar_mount, markup);
+    }
+    in_progress_markup_ = markup;
+    in_progress_markup_wide_ = wide;
   }
   // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
   picture_keys_.Attach(doc);
@@ -3682,11 +3693,16 @@ bool ShellHost::InCallChat() const {
   return open_chat_thread_() == call.thread_id.c_str();
 }
 
+CallSlotContent ShellHost::CallSlotContentNow() const {
+  // A pushed page over the pane: its slot holds nothing (the card floats over the page, CallInProgressRml).
+  return CallPaneCoveredByPage(state_) ? CallSlotContent::None : CallSlotContentFor(state_, InCallChat());
+}
+
 void ShellHost::MountLiveSlot(ui::ElementDocument* doc) {
   const std::string key = ShellLayoutRml::CallSlotKey(state_);
   ui::Element* live = key.empty() ? nullptr : doc->GetElementById(("pane-call-live-" + key).c_str());
   const bool in_call_chat = InCallChat();
-  const CallSlotContent content = CallSlotContentFor(state_, in_call_chat);
+  const CallSlotContent content = CallSlotContentNow();
   live_slot_in_call_chat_ = in_call_chat;
   live_slot_content_ = content; // what the slot should hold, mounted or not: only a change of it asks for a remount
   if (!live) {
@@ -3707,7 +3723,7 @@ void ShellHost::MountLiveSlot(ui::ElementDocument* doc) {
       break;
     }
   }
-  const std::string markup = CallLiveSlotRml(state_, in_call_chat);
+  const std::string markup = content == CallSlotContent::None ? std::string{} : CallLiveSlotRml(state_, in_call_chat);
   const bool in_place = (live->GetNumChildren() > 0) == !markup.empty() && live_slot_markup_ == markup;
   if (!in_place) {
     RmlMount::MountInner(live, markup);
@@ -3719,7 +3735,7 @@ bool ShellHost::CallPictureOnScreen() const {
   if (state_.layout_mode == LayoutMode::Compact) {
     return true;
   }
-  return CallPictureFillsWindow(state_) || CallSlotContentFor(state_, InCallChat()) == CallSlotContent::Picture;
+  return CallPictureFillsWindow(state_) || CallSlotContentNow() == CallSlotContent::Picture;
 }
 
 std::optional<std::vector<uint32_t>> ShellHost::CallVisiblePeerStreams() const {

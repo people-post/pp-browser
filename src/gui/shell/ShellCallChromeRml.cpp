@@ -951,7 +951,12 @@ bool CallRingCardCovered(const ShellState& state, const bool photo_viewer_open) 
   if (state.layout_mode == LayoutMode::Compact) {
     return false;
   }
-  return !state.overlay_stack.empty() || state.dialog.active || CallPictureFillsWindow(state) || photo_viewer_open;
+  return CallPaneCoveredByPage(state) || !state.overlay_stack.empty() || state.dialog.active ||
+         CallPictureFillsWindow(state) || photo_viewer_open;
+}
+
+bool CallPaneCoveredByPage(const ShellState& state) {
+  return state.layout_mode != LayoutMode::Compact && !state.transient_stack.empty();
 }
 
 float MinimizedChipTopDp(const ShellState& state) {
@@ -1358,9 +1363,10 @@ std::string CallInProgressRml(const ShellState& state) {
     // The wide layout's card and picture are in the main pane's call slot (CallLiveSlotRml); here only the picture
     // filling the window, the former full-window call layer, with its own keys (End among them).
     if (!CallPictureFillsWindow(state)) {
-      // No call slot for the current pane (an unregistered pane, a tab with no empty state): the card must still be
-      // there, floating at the window's top like the ring's card, with its hang-up key.
-      if (ShellLayoutRml::CallSlotKey(state).empty()) {
+      // No call slot for the current pane (an unregistered pane, a tab with no empty state), or a pushed page over the
+      // pane and its slot (CallPaneCoveredByPage): the card must still be there, floating at the window's top like the
+      // ring's card, with its hang-up key.
+      if (ShellLayoutRml::CallSlotKey(state).empty() || CallPaneCoveredByPage(state)) {
         return "<div class=\"call-ring-float\">" + CallLiveSlotRml(state, false) + "</div>";
       }
       return {};

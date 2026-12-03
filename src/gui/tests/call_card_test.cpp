@@ -1373,6 +1373,75 @@ TEST_F(CallCardTest, WithNoCallSlotTheCardFloatsAtTheWindowsTopWithItsHangUpKey)
   EXPECT_LT(BoxOf(Card()).top, 40.f) << "at the top of the window";
 }
 
+// Review F1 (red line 1): a pushed page (Blocked people, Groups, a contact) fills the window at z 30, over the main pane
+// and its call slot. While it is up the card floats at the window's top in the root mount (z 45, above the page) with
+// its hang-up key; popped, the card is back in the pane's slot. A video call in its own chat too: the picture under the
+// page is not mounted (no frames for it), the card floats.
+TEST_F(CallCardTest, APushedPageFloatsTheCardWithItsHangUpOverItAndPoppingPutsItBack) {
+  for (const bool video : {false, true}) {
+    for (const char* key : {"blocked_people", "group_list", "contact_detail"}) {
+      SCOPED_TRACE(std::string(key) + (video ? " video" : " voice"));
+      Show("chat");
+      Apply(Call("t1", video));
+      ASSERT_EQ(video ? Picture() != nullptr : Card() != nullptr, true) << "the premise: in the pane first";
+      host_.PushTransient({.key = key, .rml_path = std::string("views/") + key + ".rml"});
+      Settle();
+      ASSERT_NE(Id("shell-transient-layer"), nullptr);
+      ASSERT_NE(Card(), nullptr) << "a pushed page never hides the call";
+      EXPECT_TRUE(Within(Card(), Id("shell-call-in-progress-mount"))) << "in the root mount";
+      EXPECT_EQ(Picture(), nullptr) << "nothing left under the page";
+      EXPECT_FALSE(host_.CallPictureOnScreen()) << "no frames for a picture nobody can see";
+      EXPECT_EQ(Id("pane-call-live-chat")->GetNumChildren(), 0) << "the pane's slot is empty";
+      const Box card = BoxOf(Card());
+      EXPECT_GE(card.left, 0.f);
+      EXPECT_GE(card.top, 0.f);
+      EXPECT_LE(card.right, 1280.f);
+      EXPECT_LE(card.bottom, 800.f);
+      EXPECT_LT(card.top, 40.f) << "at the top of the window";
+      EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardHeightDp)) << "the same card, its own height";
+      EXPECT_GT(Id("shell-call-in-progress-mount")->GetProperty<float>("z-index"),
+                Id("shell-transient-layer")->GetProperty<float>("z-index"))
+          << "above the page";
+      ASSERT_NE(Id("call-live-end"), nullptr);
+      EXPECT_TRUE(Reachable(Id("call-live-end")));
+      const int leaves = leaves_;
+      Click(Id("call-live-end"));
+      EXPECT_EQ(leaves_, leaves + 1) << "its hang-up works";
+
+      host_.PopTransient();
+      Settle();
+      EXPECT_EQ(Id("shell-transient-layer"), nullptr);
+      EXPECT_EQ(Id("shell-call-in-progress-mount")->GetNumChildren(), 0) << "nothing floats any more";
+      ui::Element* back = video ? Picture() : Card();
+      ASSERT_NE(back, nullptr) << "back in the pane";
+      EXPECT_EQ(Holder(back), "chat");
+      End();
+    }
+  }
+}
+
+// F1: a ring during a call with a pushed page up: both cards float over the page (the ring's in its own mount, z 53).
+TEST_F(CallCardTest, APushedPageFloatsBothTheRingCardAndTheCallCard) {
+  Show("contact_detail", NavTab::Contacts);
+  host_.PushTransient({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+  Settle();
+  CallChromeSnapshot both = Call();
+  both.ring.active = true;
+  both.ring.call_id = "r2";
+  both.ring.conflict = true;
+  both.ring.phone_title = "Carol";
+  Apply(both);
+  ASSERT_NE(Id("call-ring-card"), nullptr);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_TRUE(Within(Id("call-ring-card"), Id("shell-call-ring-mount")));
+  EXPECT_TRUE(Within(Card(), Id("shell-call-in-progress-mount")));
+  now_ += std::chrono::milliseconds(700);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  EXPECT_TRUE(Reachable(Id("call-ring-accept")));
+  EXPECT_TRUE(Reachable(Id("call-ring-decline")));
+}
+
 // Filling the chat column: the transcript and the composer go; Restore brings them back.
 TEST_F(CallCardTest, FillingTheChatColumnHidesTheTranscriptAndComposerUntilRestored) {
   PaneHeight(776.f);

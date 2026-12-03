@@ -5099,8 +5099,10 @@ select selectbox option {
 .shell-layer-transient {
   display: flex;
   flex-direction: column;
-  /* Above account sheet (29) / chat overlay (25); below context menu (40) and call chrome (45).
-     Matches WINDOW_SHELL interruption: transient > account > aux > chat. */
+  /* Above account sheet (29) / chat overlay (25); below context menu (40) and the call chrome mounts (45, 53).
+     Matches WINDOW_SHELL interruption: transient > account > aux > chat. On the wide layout this page covers the main
+     pane and the call cards in its slot (z 1 inside the pane): while one is pushed the cards float in the root mounts
+     instead (CallPaneCoveredByPage), the in-call card at 45 and the ring's at 53, both over this page. */
   z-index: 30;
   transform: translateX(0);
 }
@@ -7453,7 +7455,9 @@ call-video-tile {
    (fixed height: kCallCardHeightDp, the incoming-call card and the connecting card kCallCardConnectingHeightDp) pushes
    what is under it down. Its own material hides what scrolls under it (the
    chat's transcript runs up under the header). The incoming-call card floats over the window's top instead while the
-   pane's top is covered (.call-ring-float); no scrim. Keys take no keyboard focus: a ring never takes what is typed. */
+   pane's top is covered (.call-ring-float); no scrim. A pushed page (z 30) covers the whole pane: then the in-call card
+   floats too, in #shell-call-in-progress-mount (z 45), and the slot is empty. Keys take no keyboard focus: a ring never
+   takes what is typed. */
 .shell-pane-call-slot {
   display: flex;
   flex-direction: column;
@@ -7501,6 +7505,19 @@ call-video-tile {
   flex: 0 1 800dp;
   min-width: 0;
   margin: 0 16dp;
+}
+
+/* The floating in-call card (a pushed page over the pane, or no slot) sits in its .call-live column: the column takes
+   the row's width rule, the card keeps its own fixed height (a column's 800dp basis would be its height). */
+.call-ring-float > .call-live {
+  flex: 0 1 800dp;
+  min-width: 0;
+  margin: 0 16dp;
+}
+
+.call-ring-float > .call-live > .call-card {
+  flex: 0 0 auto;
+  margin: 0;
 }
 
 .call-card-text {

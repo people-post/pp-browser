@@ -646,6 +646,84 @@ TEST_F(CallRingCardTest, APicturePreviewOpenedWhileARingIsUpIsNotMountedAndTheCa
   EXPECT_EQ(Id("shell-photo-mount")->GetNumChildren(), 0);
 }
 
+// Review F1 (red line 2): a pushed page (Blocked people, Groups, a contact) fills the window at z 30, over the pane's
+// slot. A ring arriving under one floats at the window's top over the page and can be answered or declined; popped,
+// the card is back in the pane, the ring and its tap guard as they were.
+TEST_F(CallRingCardTest, ARingUnderAPushedPageFloatsOverItAndComesBackWhenItIsPopped) {
+  host_.RegisterPane({.key = "group_list", .rml_path = "views/group_list.rml"});
+  host_.RegisterPane({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+  for (const char* key : {"blocked_people", "group_list", "contact_detail"}) {
+    SCOPED_TRACE(key);
+    Show("settings_detail", NavTab::Me);
+    host_.PushTransient({.key = key, .rml_path = std::string("views/") + key + ".rml"});
+    Settle();
+    ASSERT_NE(Id("shell-transient-layer"), nullptr);
+    StartRing(Ring(key)); // a new ring each time: its own guard
+    ASSERT_NE(Card(), nullptr);
+    EXPECT_EQ(Holder(), "float") << "over the page, not in the slot under it";
+    EXPECT_EQ(Id("pane-call-ring-settings_detail")->GetNumChildren(), 0);
+    const Box card = BoxOf(Card());
+    EXPECT_LT(card.top, 40.f);
+    EXPECT_GE(card.left, 0.f);
+    EXPECT_LE(card.right, 1280.f);
+    EXPECT_GT(Id("shell-call-ring-mount")->GetProperty<float>("z-index"),
+              Id("shell-transient-layer")->GetProperty<float>("z-index"));
+    Later(700);
+    ShellHostRingCardAccess::Tick(host_);
+    Settle();
+    EXPECT_TRUE(Reachable(Id("call-ring-accept")));
+    EXPECT_TRUE(Reachable(Id("call-ring-decline")));
+    const int accepts = accepts_;
+    const int declines = declines_;
+    Click(Id("call-ring-accept"));
+    Click(Id("call-ring-decline"));
+    EXPECT_EQ(accepts_, accepts + 1);
+    EXPECT_EQ(declines_, declines + 1);
+
+    host_.PopTransient();
+    Settle();
+    EXPECT_EQ(Holder(), "settings_detail") << "back in the pane";
+    EXPECT_EQ(Id("shell-call-ring-mount")->GetNumChildren(), 0);
+    EXPECT_FALSE(ShellHostRingCardAccess::Guarded(host_)) << "moving the card did not start its guard again";
+    EXPECT_FALSE(Card()->IsClassSet("call-card--locked"));
+    host_.ApplyCallChromeSnapshot(CallChromeSnapshot{}, CallChromeUpdate::Remount);
+    Settle();
+  }
+}
+
+// A page pushed while the card is in the pane: the card moves up over it without restarting the ring's guard.
+TEST_F(CallRingCardTest, APagePushedDuringARingMovesTheCardOverItWithoutANewGuard) {
+  Show("contact_detail", NavTab::Contacts);
+  StartRing();
+  ASSERT_EQ(Holder(), "contact_detail");
+  Later(400);
+  host_.PushTransient({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+  Settle();
+  EXPECT_EQ(Holder(), "float");
+  Later(250);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  EXPECT_FALSE(ShellHostRingCardAccess::Guarded(host_));
+  Click(Id("call-ring-decline"));
+  EXPECT_EQ(declines_, 1);
+}
+
+// F1: what answering does before it opens the call's chat (CallController::OpenChatOfAnswered through the
+// close_all_layers port) closes the pushed pages as well as the layers, so the chat is not opened under a page.
+TEST_F(CallRingCardTest, ClosingForAnAnsweredCallAlsoPopsThePushedPages) {
+  Show("contact_detail", NavTab::Contacts);
+  host_.PushTransient({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+  (void)host_.PushLayer({.key = "dialog", .rml_path = "views/dialog.rml"});
+  Settle();
+  ShellCallChromePorts ports = MakeShellCallChromePorts(host_);
+  ASSERT_TRUE(ports.close_all_layers);
+  ports.close_all_layers();
+  Settle();
+  EXPECT_TRUE(host_.State().overlay_stack.empty());
+  EXPECT_TRUE(host_.State().transient_stack.empty()) << "the pushed page went too";
+  EXPECT_EQ(Id("shell-transient-layer"), nullptr);
+}
+
 // A notification tap (and a profile reset) closes the layers; the ring is not a layer and stays.
 TEST_F(CallRingCardTest, ClosingEveryLayerDoesNotCloseTheCard) {
   Show("chat");

@@ -42,10 +42,18 @@ std::string CallRingRml(const ShellState& state);
 std::string CallRingFloatRml(const ShellState& state);
 /**
  * Wide layout: the main pane's top is covered, so the incoming-call card cannot sit in the pane's call slot and floats
- * at the top of the window instead: an overlay layer or a dialog is open, the call picture fills the window, or the
- * photo viewer is up (`photo_viewer_open`, which ShellHost knows). False on the phone layout.
+ * at the top of the window instead: a pushed page is up (CallPaneCoveredByPage), an overlay layer or a dialog is open,
+ * the call picture fills the window, or the photo viewer is up (`photo_viewer_open`, which ShellHost knows). False on
+ * the phone layout.
  */
 bool CallRingCardCovered(const ShellState& state, bool photo_viewer_open);
+/**
+ * Wide layout: a pushed page (the transient stack: Blocked people, Groups, a contact...) fills the window at z 30, over
+ * the main pane and its call slot. While one is up the in-call card floats at the window's top in
+ * #shell-call-in-progress-mount (z 45, above the page) and the ring's card in #shell-call-ring-mount; the pane's slot
+ * holds nothing (no picture under the page either). False on the phone layout.
+ */
+bool CallPaneCoveredByPage(const ShellState& state);
 /**
  * Wide layout, the call's picture in its chat (DEV/PLAN-desktop-call-ui.md C-2): two thirds of the chat column (header
  * included), never so tall that less than kCallPictureReserveDp is left under it for the transcript and the composer
