@@ -109,5 +109,42 @@ TEST_F(ChatAttachmentMenuTest, TheMessageMenuAddsTheItemsBeforeDelete) {
   EXPECT_NE(menus.find("host_.ShareAttachment(message_id, position)", for_request), std::string::npos);
 }
 
+// The side panel is the general assistant (the desktop counterpart of the phone's floating dot): its top-bar button is in
+// every chat with people, a group included; the phone's group "More" menu stays without "Ask AI" (the dot is there).
+TEST_F(ChatAttachmentMenuTest, TheTopBarAskAiIsInGroupsTooAndThePhonesGroupMenuStaysWithoutIt) {
+  const bool group_is_ai = false;
+  EXPECT_TRUE(TopBarOffersAskAi(true, true, true, group_is_ai)) << "a group chat on the wide layout";
+  EXPECT_TRUE(TopBarOffersAskAi(true, true, true, false)) << "a chat with one person";
+  EXPECT_FALSE(TopBarOffersAskAi(true, true, true, true)) << "an AI chat is the AI already";
+  EXPECT_FALSE(TopBarOffersAskAi(false, true, true, false)) << "no side slot (phone)";
+  EXPECT_FALSE(TopBarOffersAskAi(true, true, false, false)) << "no chat open";
+  EXPECT_FALSE(ThreadMenuOffersAskAi(true, false, /*thread_is_group=*/true)) << "the phone's group More menu";
+}
+
+// Backlog #158: a group's "⋯" menu has no "Ask AI" (it only popped the small window); a chat with one person keeps it;
+// the message menu's own "Ask AI" item is not gated by this rule.
+TEST_F(ChatAttachmentMenuTest, TheThreadMenuHasNoAskAiInAGroup) {
+  EXPECT_TRUE(ThreadMenuOffersAskAi(true, false, false)) << "a chat with one person";
+  EXPECT_FALSE(ThreadMenuOffersAskAi(true, false, true)) << "a group";
+  EXPECT_FALSE(ThreadMenuOffersAskAi(true, true, false)) << "an AI chat is the AI already";
+  EXPECT_FALSE(ThreadMenuOffersAskAi(false, false, false)) << "no panel (desktop)";
+  const std::string menus = ReadSource("src/gui/chat/ChatMenus.cpp");
+  const size_t thread_menu = menus.find("void ChatMenus::OpenThreadActions(");
+  ASSERT_NE(thread_menu, std::string::npos);
+  const size_t gate = menus.find(
+      "ThreadMenuOffersAskAi(host_.AskAiPanelAvailable(), chat_.thread_is_ai, "
+      "chat_.thread_is_group)",
+      thread_menu);
+  const size_t item = menus.find("\"ask_ai\",", thread_menu);
+  ASSERT_NE(gate, std::string::npos);
+  EXPECT_LT(gate, item) << "the item is behind the rule";
+  // The message menu's items ("ask_ai_message", "ask_ai_item") do not use it.
+  const size_t for_request = menus.find("std::vector<ContextMenuAction> ChatMenus::ForRequest(");
+  ASSERT_NE(for_request, std::string::npos);
+  ASSERT_LT(for_request, thread_menu);
+  EXPECT_EQ(menus.substr(for_request, thread_menu - for_request).find("ThreadMenuOffersAskAi"), std::string::npos)
+      << "ForRequest does not call it";
+}
+
 } // namespace
 } // namespace pbr

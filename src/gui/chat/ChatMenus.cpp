@@ -101,6 +101,15 @@ ChatMenus::ChatMenus(ChatMenusHost& host, ChatPresenter& presenter, const ChatSc
       call_actions_(call_actions),
       people_picker_notify_(people_picker_notify) {}
 
+bool ThreadMenuOffersAskAi(const bool panel_available, const bool thread_is_ai, const bool thread_is_group) {
+  return panel_available && !thread_is_ai && !thread_is_group;
+}
+
+bool TopBarOffersAskAi(const bool side_available, const bool messaging_ready, const bool has_thread,
+                       const bool thread_is_ai) {
+  return side_available && messaging_ready && has_thread && !thread_is_ai;
+}
+
 void InsertEditAction(std::vector<ContextMenuAction>& actions, std::function<void()> start_edit) {
   ContextMenuAction edit{"edit_message", Tr("chat.menu.edit"), nullptr, std::move(start_edit),
                          "../icons/v2/pencil.svg"};
@@ -691,8 +700,9 @@ void ChatMenus::OpenThreadActions(ui::Event& ev) {
         "../icons/sync.svg",
     });
   }
-  // Phones, chats with people (design §8.15): the ask-AI panel over this chat. An AI chat is the AI already.
-  if (host_.AskAiPanelAvailable() && !chat_.thread_is_ai) {
+  // Phones, a chat with one person (design §8.15): the ask-AI panel over this chat. An AI chat is the AI already;
+  // a group has none (backlog #158: it only popped the small window; a message's own "Ask AI" is the way there).
+  if (ThreadMenuOffersAskAi(host_.AskAiPanelAvailable(), chat_.thread_is_ai, chat_.thread_is_group)) {
     actions.push_back({
         "ask_ai",
         Tr("ask_ai.title"),

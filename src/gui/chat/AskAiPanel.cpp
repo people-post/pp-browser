@@ -302,7 +302,9 @@ std::string AskAiPanel::ThreadToSend() {
 }
 
 bool AskAiPanel::Show(const AskAiEntry entry, const bool support) {
-  if (!host_.AskAiCompact()) {
+  // The sheet is the phone's; the wide layout opens the same view in its side slot, for the Side entry only.
+  const bool side = entry == AskAiEntry::Side;
+  if (side ? (support || !host_.AskAiSideAvailable()) : !host_.AskAiCompact()) {
     return false;
   }
   if (IsOpen() && view_.support != support) {
@@ -311,8 +313,9 @@ bool AskAiPanel::Show(const AskAiEntry entry, const bool support) {
   SwitchMode(support);
   SyncModeWords();
   if (!support) {
-    if (entry == AskAiEntry::Dot) {
-      // Opened again while open keeps its new chat; a closed panel starts empty.
+    if (entry == AskAiEntry::Dot || entry == AskAiEntry::Side) {
+      // The phone's floating dot and the desktop side panel are the same general assistant: opened again while open
+      // keeps its new chat; a closed panel starts empty (the chat is made by the first question).
       if (!IsOpen()) {
         fresh_ = true;
         shared_thread_.clear();
@@ -327,7 +330,7 @@ bool AskAiPanel::Show(const AskAiEntry entry, const bool support) {
   view_.show_intro = !support && !host_.AskAiIntroSeen();
   if (!IsOpen()) {
     PaneSpec spec;
-    spec.key = "ask_ai";
+    spec.key = side ? "ask_ai_side" : "ask_ai";
     // Opens at the height every sheet opens at (Kenneth 2026-11-04).
     spec.page_sheet = true;
     layer_id_ = host_.AskAiPushSheet(spec, [this]() {

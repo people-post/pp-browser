@@ -101,6 +101,14 @@ int ShellLayout::ClampSidebarWidthDp(int width_dp) {
   return std::clamp(width_dp, kSidebarMinWidthDp, kSidebarMaxWidthDp);
 }
 
+bool ShellLayout::AskSideIsDrawer(const float conversation_dp, const std::optional<bool> drawer_now) {
+  const float boundary = static_cast<float>(kAskSideConversationMinDp);
+  if (drawer_now.has_value() && *drawer_now) {
+    return conversation_dp < boundary + kAskSideHysteresisDp;
+  }
+  return conversation_dp < boundary;
+}
+
 int ShellLayout::ClampAuxiliaryWidthDp(int width_dp) {
   return std::clamp(width_dp, kAuxiliaryMinWidthDp, kAuxiliaryMaxWidthDp);
 }
