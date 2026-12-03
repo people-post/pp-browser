@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A release branch ships only library code a product release tested (pp-ledger RL013; pp-node RELEASE.md § Library
 # tags): each pp-node / pp-ledger pin there is a lib-vX.Y.Z tag whose commit a released vX.Y.Z of that repo contains.
-# main may pin any lib-v* tag, so off a release branch this only says so. Pins from before RL013 (app tags) are skipped.
+# main may pin any lib-v* tag, so off a release branch this only says so. A release tag from before RL013 (vX.Y.Z,
+# release/vX.Y.Z) is not checked; a candidate or dev tag (-rc.N, -dev.N) fails, as RL005 already said.
 #
 #   scripts/check/check_release_pins.sh [branch]   (default: the PR's base, else the pushed branch, else HEAD's)
 set -euo pipefail
@@ -16,7 +17,12 @@ failed=0
 while read -r repo tag; do
   case "$tag" in
     lib-v*) ;;
-    *) echo "release pins: $repo $tag is not a library tag (a pin from before RL013): not checked"; continue ;;
+    *-rc.* | *-dev.*)
+      echo "FAIL: $repo $tag is a candidate or dev tag: a release branch pins a library tag a release contains"
+      failed=1
+      continue
+      ;;
+    *) echo "release pins: $repo $tag is a release tag from before RL013: not checked"; continue ;;
   esac
   tmp="$(mktemp -d)"
   git -C "$tmp" init -q
