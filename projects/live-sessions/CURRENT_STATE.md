@@ -5,6 +5,7 @@
 `KeyNeeded`, the error codes and words; next S5b — the mechanical renames and the `capabilities` CI job. S4 merged
 (#939), S3 (#923).
 S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
+LS007 (session and participants, [DESIGN § Target](DESIGN.md#target)): proposed 2026-12-03, awaiting Hongwei.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
 2026-12-01).
@@ -105,6 +106,16 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    Open: one shared media engine (calls' stack still builds it) for S6; the quality label keys in live's
    `common/media/CallMediaHealth` are the app's words (with S5b's moves or after).
 
+8. **LS007, session and participants: proposed, awaiting Hongwei** (2026-12-03). Hongwei asked whether a call could be
+   framed per peer. On main a call touches 81 classes, and state about a remote participant sits in 29 of them under
+   three keys ([CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built)).
+   The proposal: a product and its UI see only `LiveSession` ("me": path, capture, keys, recovery) and `LiveParticipant`
+   ("them": stream, liveness, sender state, stats; in a pair, the link), and everything else sits behind the session
+   ([DESIGN § Target](DESIGN.md#target), [LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see)).
+   Five open questions have defaults (DESIGN, 6–10). If accepted, it adds the `LiveParticipantId` rename to S5b and
+   S5c's five steps, pins first ([PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)).
+
 ## Waiting on
 
+- Hongwei: LS007 (session and participants) and its open questions 6–10, before S5c.
 - Leo: the pp-lab runner, before S6 (broadcast on the engine) — not needed for S2–S5.

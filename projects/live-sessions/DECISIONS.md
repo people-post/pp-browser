@@ -1,6 +1,7 @@
 # Live sessions — decisions
 
-Prefix **LS**. All proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01, with DESIGN's five open
+Prefix **LS**. LS001–LS006 proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01 (LS007, proposed
+2026-12-03, awaits him), with DESIGN's five open
 questions on their defaults (each under the decision it belongs to, "Settled with it"). The Status lines of the
 decisions they supersede or amend changed in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
 Context for all of them: Hongwei's direction of 2026-11-30 — think beyond earlier decisions that were shaped by caution
@@ -173,3 +174,64 @@ a call and a broadcast at once stay refused
 ([L013](../media-client-layers/DECISIONS.md#l013--viewer-shape-ticket-from-the-publisher-client-side-ladder-direct-attach-to-hops-without-admission):
 one relay client session per mesh host; per-holder client sessions stay a pp-cpp-mesh Later item). `LiveDevice`
 arbitrates it as today; the engine itself does not block it.
+## LS007 — Session and participants: the only things a product and its UI see
+
+**Date:** 2026-12-03  
+**Status:** Proposed (awaiting Hongwei). Builds on [LS001](#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)
+(a `LiveSession` per session, by composition) and [LS002](#ls002--the-single-writer-moves-with-the-state) (one writer;
+data threads read published views). Keeps [V050](../p2p-av-calls/DECISIONS.md#v050--group-call-topology-11-first-planned-hop-monotonic),
+[V055](../p2p-av-calls/DECISIONS.md#v055--call-model-first-one-owner-per-fact-calls-down--events-up-one-media-call-per-device)–[V057](../p2p-av-calls/DECISIONS.md#v057--the-calls-media-is-the-paths-only-way-to-the-engine-parts-report-events),
+[V062](../p2p-av-calls/DECISIONS.md#v062--guests-in-a-groups-call-labelled-brought-by-members-removed-by-owner-and-admins),
+[V067](../p2p-av-calls/DECISIONS.md#v067--every-participant-sends-every-40-ms-each-device-watches-each-participant),
+[V068](../p2p-av-calls/DECISIONS.md#v068--a-rotations-minter-seals-with-the-new-key-once-the-others-hold-it),
+[B001](../peer-scoped-broadcast/DECISIONS.md#b001--broadcast-is-not-a-large-group-call),
+[B007](../peer-scoped-broadcast/DECISIONS.md#b007--recursive-whitelist-ladder-discovery-admit-or-redirect) and
+[B010](../peer-scoped-broadcast/DECISIONS.md#b010--relay-loss-recovery-only-end-ends-a-show-a-viewer-stops-after-30-s-without-media).
+
+**Context:** Hongwei (2026-12-03) found the call design too complicated and asked whether it could be framed per
+peer: one class that handles network, audio, video and path, which the user works with. Measured on `main`
+([CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built)), a call
+touches 81 classes in six layers. State about a remote participant sits in 29 of them under three keys (identity,
+stream id, mesh PeerId), and the stream id is hashed again in four places. Only the 1:1 pair leg stands for one peer.
+Calls reaches 20 of live's stateful types. The screen rebuilds each person from three sources every tick.
+
+**Decision:**
+1. **Two things up.** A product and its UI see `LiveSession` (one per session) and `LiveParticipant` (one per remote
+   participant) in live, beside the product's own lifecycle, invites and roster rules. Legs, seats, the frame channel,
+   path managers, the key ring, relays, migration and rotation sit behind the session
+   ([DESIGN § Target](DESIGN.md#target)).
+2. **"Me" goes to the session.** Start, mute, camera, retry and close belong to the session, and so do the path, the
+   capture, the encode, the send, the bitrate, the key ring and recovery. In a group on a relay these are one per
+   call: one seat for everyone (V050) and one seal per frame (V004).
+3. **"Them" goes to a participant.** A participant holds the identity and role, the stream id (computed once), the
+   sender state the product's wire reports (muted, camera, on hold, paused: V060), liveness (V067), what we take of
+   them (their video), their stats and, in a pair, the link to them. The product admits and removes participants;
+   who may join, be removed or be a guest stays the product's (V062).
+4. **Threads as LS002.** The owner writes the session and its participants and publishes one `LiveSessionView`
+   whole after each step. Data threads read their leg's view and never a participant; the UI reads the view through
+   its product's snapshot and sends commands by participant id.
+5. **Topologies map onto it.** A Pair has one participant, whose link is a pair leg. A Hop has every participant
+   on the session's one relay seat. In a Tree, a viewer's session has one participant (the publisher) and a
+   broadcaster's has none: nothing knows its viewers today. B001, B007 and B010 hold as policy.
+6. **Names.** The `LiveParticipant` id alias becomes `LiveParticipantId` in S5b's rename PR, so the class can take
+   the name.
+
+**Rationale:** The per-peer framing is right for what is per peer, and the participant gives it one home. In a
+group, though, the network path, the encode and the keys are not per peer, and the session gives those one home.
+The product and the UI then deal with two things whose split follows the topology that V050 already fixed. Nothing
+is moved twice: S3–S5 built the hidden parts, and this step is about who holds them and what is exposed.
+
+**Alternatives:**
+- **One class per peer doing everything** (network, audio, video, path; Hongwei's question). It fits 1:1. It fights
+  a group on a relay: from the third join (V050) there is one path, one encode, one seal and one key ring per call,
+  so each peer object would share them through a hidden per-call object anyway, and the migration and rotation
+  would touch every peer.
+- **Keep today's shape and only tidy the UI's reads.** This leaves 29 places, the three keys and calls holding
+  live's legs.
+- **A participant per leg instead of per person.** In a Hop there is one leg for everyone, so this is the same
+  thing as the session.
+
+**Open:** five questions with defaults in [DESIGN § Open questions](DESIGN.md#ls007s-open-proposed-2026-12-03)
+(6–10): objects or snapshots for the UI, per-participant volume, whose sender state it is, where a pair's link sits,
+and the broadcast viewer's publisher liveness. Steps: [PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)
+(S5b, S5c) and [S6](PHASES.md#s6--broadcast-adopts-the-engine-after-the-lab-confirms).

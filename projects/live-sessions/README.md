@@ -1,6 +1,7 @@
 # Live sessions
 
-**Status:** Design accepted (Hongwei, 2026-12-01); S0 done, S2 next. Today: [CURRENT_STATE.md](CURRENT_STATE.md)  
+**Status:** Design accepted (Hongwei, 2026-12-01); LS007 (session and participants) proposed 2026-12-03, awaiting
+Hongwei. Today: [CURRENT_STATE.md](CURRENT_STATE.md)  
 **Owner:** Hongwei + agents  
 **Stable refs:** [CALLS.md](../../docs/architecture/CALLS.md), [THREADING.md](../../docs/architecture/THREADING.md),
 [RUNTIME_COMPOSITION.md](../../docs/architecture/RUNTIME_COMPOSITION.md), [TEST_STRATEGY.md](../../docs/ops/TEST_STRATEGY.md),
@@ -42,8 +43,8 @@ app needs it ([CR027](../capability-repos/DECISIONS.md#cr027--layered-repos-each
 
 | File | Purpose |
 |------|---------|
-| [DESIGN.md](DESIGN.md) | The target, threads, ports, the mapping from today's classes, the simulator, wire, repo-readiness, risks |
-| [DECISIONS.md](DECISIONS.md) | LS001+ (accepted 2026-12-01), with what each supersedes or amends |
+| [DESIGN.md](DESIGN.md) | The target (a `LiveSession` per session and a `LiveParticipant` per remote participant, LS007 proposed), threads, ports, what each of today's classes becomes, the simulator, wire, repo-readiness, risks |
+| [DECISIONS.md](DECISIONS.md) | LS001–LS006 (accepted 2026-12-01), LS007 (proposed 2026-12-03), with what each supersedes or amends |
 | [PHASES.md](PHASES.md) | S0–S7, one PR each, with pins, risk and size |
 | [CURRENT_STATE.md](CURRENT_STATE.md) | Where it is now |
 

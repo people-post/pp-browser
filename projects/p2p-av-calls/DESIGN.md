@@ -84,10 +84,16 @@ Opaque: `call:<uuid>` (creator-generated).
 | `identity` | Communicating identity value (e.g. `relay:…`) |
 | `role_in_call` | `member` only in v1 (no call-admin) |
 | `state` | `invited` \| `ringing` \| `joined` \| `left` \| `declined` \| `missed` |
-| `media` | `{ audio_muted, video_enabled }` |
+| `media` | `{ audio_muted, video_enabled, on_hold, video_paused }` (V060), carried by `CallRoster` |
+| `brought_by` | V062: the member who brought a guest; empty for everyone else |
 | `joined_at` / `left_at` | optional |
 
 **Cap:** reject new joins when `joined` count ≥ effective max (8 or 16).
+
+This is the stored row, which the session workflow alone writes. What this device knows about the person while media
+flows (stream, liveness, decode, stats) is elsewhere today, spread over 29 classes
+([CALLS § Where each peer's state lives](../../docs/architecture/CALLS.md#where-each-peers-state-lives)). The proposed
+home is live's `LiveParticipant` ([live-sessions LS007](../live-sessions/DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see)).
 
 ### Persistence (V011)
 
