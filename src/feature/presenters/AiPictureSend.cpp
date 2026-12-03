@@ -40,4 +40,32 @@ void ApplyAiPictureSend(PictureSendPorts& ports, const std::string& thread_id, A
   };
 }
 
+PictureRoute RoutePictureQueue(const std::string& thread_id, const std::string& home_key,
+                               const std::optional<ThreadKind>& kind) {
+  if (thread_id.empty()) {
+    return PictureRoute::Refused;
+  }
+  if (thread_id == home_key) {
+    return PictureRoute::Ai;
+  }
+  if (!kind) {
+    return PictureRoute::Refused;
+  }
+  return *kind == ThreadKind::Ai ? PictureRoute::Ai : PictureRoute::Peer;
+}
+
+bool ApplyPictureRoute(PictureSendPorts& ports, const std::string& thread_id, const std::string& home_key,
+                       const std::optional<ThreadKind>& kind, const std::function<AiPictureSendDeps()>& make_ai_deps) {
+  switch (RoutePictureQueue(thread_id, home_key, kind)) {
+    case PictureRoute::Ai:
+      ApplyAiPictureSend(ports, thread_id, make_ai_deps());
+      return true;
+    case PictureRoute::Peer:
+      return true;
+    case PictureRoute::Refused:
+      break;
+  }
+  return false;
+}
+
 } // namespace pbr

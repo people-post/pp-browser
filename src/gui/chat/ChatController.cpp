@@ -4002,8 +4002,15 @@ PictureSendQueue* ChatController::BeginPictureQueue(const std::string& thread_id
   }
   const uint64_t serial = ++picture_queue_serial_;
   PictureSendPorts ports = MakePictureSendPorts(serial);
-  if (IsAiThread(thread_id)) {
-    // The assistant's page: the same queue and preview, but each picture is one AI turn whose question is the page's line.
+  // One decision, tested without the controller (RoutePictureQueue): the AI home and an AI thread send to the
+  // assistant, a chat uploads to its people, anything else is refused.
+  std::optional<ThreadKind> kind;
+  if (thread_id != ThreadDrafts::kHome) {
+    if (const auto thread = facade_->GetThread(thread_id); thread && *thread) {
+      kind = (*thread)->kind;
+    }
+  }
+  const auto make_ai_deps = [this, serial]() {
     AiPictureSendDeps deps;
     deps.send = [this](const std::string& thread, const std::string& path, const std::string& caption,
                        std::function<void(bool)> done) {
@@ -4030,7 +4037,10 @@ PictureSendQueue* ChatController::BeginPictureQueue(const std::string& thread_id
         release_pick_(path);
       }
     };
-    ApplyAiPictureSend(ports, thread_id, std::move(deps));
+    return deps;
+  };
+  if (!ApplyPictureRoute(ports, thread_id, ThreadDrafts::kHome, kind, make_ai_deps)) {
+    return nullptr;
   }
   picture_queue_ = std::make_unique<PictureSendQueue>(thread_id, facade_->CurrentAttachmentLimits(), std::move(ports));
   return picture_queue_.get();

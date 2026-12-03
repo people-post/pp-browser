@@ -167,5 +167,87 @@ TEST(AiPictureSendTest, CancelOnThePageSendsNothingAndTheLineGoesBackAndThePictu
   EXPECT_EQ(f.released[0], "/p/cat.jpg");
 }
 
+// ---- The routing decision: AI thread -> AI ports, chat -> peer upload, anything else refused ------------------------
+
+struct Routed {
+  std::vector<std::string> peer_sends;
+  std::vector<std::string> ai_sends;
+  int ai_deps_built = 0;
+
+  PictureSendPorts Ports() {
+    PictureSendPorts ports;
+    ports.send_item = [this](const PictureSendItem& item, bool) { peer_sends.push_back(item.path); };
+    ports.send_text = [](const std::string&, const std::string&) { return true; };
+    return ports;
+  }
+  std::function<AiPictureSendDeps()> MakeDeps() {
+    return [this]() {
+      ++ai_deps_built;
+      AiPictureSendDeps deps;
+      deps.send = [this](const std::string& thread, const std::string& path, const std::string&,
+                         std::function<void(bool)>) { ai_sends.push_back(thread + ":" + path); };
+      return deps;
+    };
+  }
+  /** What the queue's send does for one item after the route was applied. */
+  bool Apply(const std::string& thread, const std::optional<ThreadKind>& kind, PictureSendPorts& ports) {
+    return ApplyPictureRoute(ports, thread, "HOME", kind, MakeDeps());
+  }
+};
+
+TEST(PictureRouteTest, AHumanChatUploadsToItsPeopleAndNeverReachesTheAssistant) {
+  for (const ThreadKind kind : {ThreadKind::Direct, ThreadKind::Group}) {
+    Routed r;
+    PictureSendPorts ports = r.Ports();
+    ASSERT_TRUE(r.Apply("chat-1", kind, ports));
+    EXPECT_EQ(r.ai_deps_built, 0);
+    PictureSendItem item;
+    item.path = "/p/cat.jpg";
+    ports.send_item(item, false);
+    EXPECT_EQ(r.peer_sends, (std::vector<std::string>{"/p/cat.jpg"}));
+    EXPECT_TRUE(r.ai_sends.empty());
+  }
+}
+
+TEST(PictureRouteTest, AnAiThreadSendsToTheAssistantAndNeverUploadsToPeople) {
+  Routed r;
+  PictureSendPorts ports = r.Ports();
+  ASSERT_TRUE(r.Apply("ai-1", ThreadKind::Ai, ports));
+  EXPECT_EQ(r.ai_deps_built, 1);
+  PictureSendItem item;
+  item.path = "/p/cat.jpg";
+  ports.send_item(item, false);
+  EXPECT_EQ(r.ai_sends, (std::vector<std::string>{"ai-1:/p/cat.jpg"}));
+  EXPECT_TRUE(r.peer_sends.empty());
+}
+
+TEST(PictureRouteTest, TheAiHomeKeyIsTheAssistantWithNoThreadYet) {
+  Routed r;
+  PictureSendPorts ports = r.Ports();
+  ASSERT_TRUE(r.Apply("HOME", std::nullopt, ports)); // no thread exists under the home key
+  PictureSendItem item;
+  item.path = "/p/cat.jpg";
+  ports.send_item(item, false);
+  EXPECT_EQ(r.ai_sends, (std::vector<std::string>{"HOME:/p/cat.jpg"}));
+  EXPECT_TRUE(r.peer_sends.empty());
+}
+
+TEST(PictureRouteTest, AnIdThatIsNeitherIsRefusedAndTheirPortsAreLeftAlone) {
+  for (const std::string& id : {std::string(), std::string("gone-thread")}) {
+    Routed r;
+    PictureSendPorts ports = r.Ports();
+    EXPECT_FALSE(r.Apply(id, std::nullopt, ports)) << "'" << id << "'";
+    EXPECT_EQ(r.ai_deps_built, 0);
+    PictureSendItem item;
+    item.path = "/p/cat.jpg";
+    ports.send_item(item, false);
+    EXPECT_EQ(r.peer_sends.size(), 1U) << "the ports were not touched";
+    EXPECT_TRUE(r.ai_sends.empty());
+  }
+  EXPECT_EQ(RoutePictureQueue("gone-thread", "HOME", std::nullopt), PictureRoute::Refused);
+  EXPECT_EQ(RoutePictureQueue("x", "HOME", ThreadKind::Ai), PictureRoute::Ai);
+  EXPECT_EQ(RoutePictureQueue("x", "HOME", ThreadKind::Direct), PictureRoute::Peer);
+}
+
 } // namespace
 } // namespace pbr

@@ -2,7 +2,10 @@
 
 #include "feature/presenters/PictureSendQueue.h"
 
+#include "common/thread/ThreadRecordTypes.h"
+
 #include <functional>
+#include <optional>
 #include <string>
 
 namespace pbr {
@@ -42,5 +45,27 @@ struct AiPictureSendDeps {
  * back into the composer only when no turn started). Everything else in `ports` (release, files, clock, done) stays.
  */
 void ApplyAiPictureSend(PictureSendPorts& ports, const std::string& thread_id, AiPictureSendDeps deps);
+
+/** Where a picture queue's items go. */
+enum class PictureRoute {
+  Ai,     // the assistant: one turn per picture
+  Peer,   // an upload to the chat's people
+  Refused // no such conversation: nothing is sent anywhere
+};
+
+/**
+ * The one decision "is this an AI thread": the AI home key (`home_key`, a thread-to-be) and a thread of kind Ai go to the
+ * assistant; a direct or group chat uploads to its people; an empty id, or an id with no thread (`kind` empty), is
+ * refused — never guessed to be a chat.
+ */
+PictureRoute RoutePictureQueue(const std::string& thread_id, const std::string& home_key,
+                               const std::optional<ThreadKind>& kind);
+
+/**
+ * Applies the route to `ports` (which hold the peer upload): Ai replaces them with the AI ports built by `make_ai_deps`
+ * (called only then); Peer leaves them; Refused touches nothing and returns false.
+ */
+bool ApplyPictureRoute(PictureSendPorts& ports, const std::string& thread_id, const std::string& home_key,
+                       const std::optional<ThreadKind>& kind, const std::function<AiPictureSendDeps()>& make_ai_deps);
 
 } // namespace pbr
