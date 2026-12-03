@@ -263,8 +263,11 @@ public:
    * does not answer now leaves the card to OwnCards' own asking. The key is wiped once the account is here.
    */
   Roe<void> ImportLinkReply(const std::string& scanned_or_pasted, const SecretText& pin);
-  /** The master gave out a transfer code valid until `until_ms`: a device joining with it is kept (OwnCards). */
-  void ExpectDeviceJoin(int64_t until_ms);
+  /**
+   * The master gave out a transfer code valid for `window_ms` from now: a device joining with it is kept (OwnCards;
+   * the window runs on the monotonic clock).
+   */
+  void ExpectDeviceJoin(int64_t window_ms);
 
 private:
   bool Stopping() const { return ports_.stopping && ports_.stopping(); }

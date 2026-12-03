@@ -3,7 +3,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/live/CallPathPolicy.h"
-#include "feature/calls/CallConnectDiag.h"
+#include "feature/live/CallConnectDiag.h"
 #include "feature/calls/CallHopRelayDeps.h"
 
 #include <functional>

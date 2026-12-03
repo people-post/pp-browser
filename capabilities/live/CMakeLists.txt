@@ -7,9 +7,12 @@
 # CallMediaControlCodec) and the legs on the mesh (domain/call_media). Step 4c, the pure session logic (lib/live: the
 # seat, mobility and the path policy, adaptation, the planners' decisions, the leg's errors, the hop's key ring). Step
 # 4d, the roles and the seat they ask a media relay for (lib/live: LiveSession; on the mesh, domain/call_media:
-# LiveRelayAttach). Its src/ mirrors the tree it came from ("common/media/…", "lib/live/…", "domain/call_media/…"). Its targets link only
-# what they name. All of it builds headless too: it needs only the base, the mesh and Amp.
+# LiveRelayAttach). Live-sessions S3: its feature level (feature/live), the live-session engine the products compose.
+# Its src/ mirrors the tree it came from ("common/media/…", "lib/live/…", "domain/call_media/…", "feature/live/…"). Its
+# targets link only what they name. All of it builds headless too: it needs only the base, media's common layer, the
+# mesh and Amp.
 pp_browser_capability(live)
+include(PpBrowserFeature)
 
 # Its common layer: the media leg's health and wire names, the relay stream id, the media sessions' owner — shared by
 # calls, broadcast and the app.
@@ -21,3 +24,4 @@ pp_browser_apply_warnings(pp_live_common)
 
 add_subdirectory(src/lib/live)
 add_subdirectory(src/domain/call_media)
+add_subdirectory(src/feature/live)

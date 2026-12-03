@@ -2,7 +2,6 @@
 
 #include "lib/people/MeshNodeReputation.h"
 #include "common/MeshConfig.h"
-#include "lib/media/MediaEngine.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "common/Error.h"

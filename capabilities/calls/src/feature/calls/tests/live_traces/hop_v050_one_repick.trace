@@ -1,0 +1,74 @@
++0 C B accepted (3 joined)
++0 C report activity
++0 C report activity
++0 C report activity
++0 C report changed
++0 C report changed
++0 C report changed
++0 C report media-attempted
++0 C report progress Migrating
++0 net B-relay direct down
++25 relay quote q1 C
++75 relay seat C call:sim-hop
++100 C attached relay call:sim-hop
++100 C fan-out call_sfu_attach hop=relay
++100 C fan-out call_sfu_attach hop=relay
++100 C report activity
++100 C report changed
++100 C report media-attempted
++100 C report progress Live
++100 C send account:A call_video_refresh
++100 C send account:B call_video_refresh
++100 C sending
++125 relay quote q2 A
++175 relay seat A call:sim-hop
++200 A attached relay call:sim-hop
++200 A sending
++2100 C fan-out call_sfu_attach hop=relay
++2100 C fan-out call_sfu_attach hop=relay
++3600 C report activity
++5100 B attach failed
++5100 B attach failed: tells the owner
++5100 C detach
++5100 C report activity
++5100 C report activity
++5100 C report activity
++5100 C report activity
++5100 C report changed
++5100 C report changed
++5100 C report changed
++5100 C report changed
++5100 net B-relay2 direct down
++5125 relay2 quote q1 C
++5175 relay2 seat C call:sim-hop
++5200 C attached relay2 call:sim-hop
++5200 C fan-out call_sfu_attach hop=relay2
++5200 C fan-out call_sfu_attach hop=relay2
++5200 C report activity
++5200 C report activity
++5200 C report changed
++5200 C report media-attempted
++5200 C report progress Live
++5225 relay2 quote q2 A
++5275 relay2 seat A call:sim-hop
++5300 A attached relay2 call:sim-hop
++5300 A session replaced
++7200 C fan-out call_sfu_attach hop=relay2
++7200 C fan-out call_sfu_attach hop=relay2
++8700 C report activity
++10200 B attach failed
++10200 B attach failed: tells the owner
++10200 C fan-out call_leave
++10200 C report changed
++10200 C report changed
++10200 C report media-error
++10200 C send account:B call_hop_refuse
++10200 C send account:B call_leave
++15100 A opened C@1:365
++15100 B opened none
++15100 C frames A:366
++20100 A opened C@1:125
++20100 A stopped sending
++20100 B opened none
++20100 C frames A:125
++20100 C stopped sending

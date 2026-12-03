@@ -39,6 +39,7 @@ src/feature/
 ├── ai/               Agent session, turn pipeline, tools, bindings
 │   ├── tools/
 │   └── bindings/
+├── live/             (in capabilities/live/src/feature/, live-sessions S3) The live-session engine calls and broadcast compose; passive (LS006), headless, names no product
 ├── calls/            (in capabilities/calls/src/feature/, CR022) Call session (`pp_feature_calls`)
 ├── broadcast/        (in capabilities/broadcast/src/feature/, CR022) Live broadcast viewer (`pp_feature_broadcast`) — sibling of calls, shared layers only
 ├── conversation/     (in capabilities/conversation/src/feature/, CR029 move 3) The groups' membership workflows (`pp_feature_conversation`); the hub owns them and fills their port to messaging's sends
@@ -91,7 +92,8 @@ Feature modules link `pp_base` and `pp_common` (via `pp_browser_add_feature_libr
 ```
 settings
 ai/tools → ai
-calls
+live
+calls → live, broadcast → live   (the products compose live's engine; live names neither)
 conversations → calls   (delivery / inbound ports; no reverse include)
 ```
 

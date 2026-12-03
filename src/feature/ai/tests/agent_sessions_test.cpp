@@ -143,6 +143,11 @@ protected:
         MakeTool(ToolDefinition{"set_notifications", "set_notifications", Object{}},
                  ToolMeta{.provider = "settings", .domain = "settings", .risk = "write", .mutating = true},
                  [this](const Object&) -> Roe<std::string> {
+                   // Held while `hold_settings_` (or until the test ends): its turn stays running.
+                   const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+                   while (hold_settings_.load() && !release_.load() && std::chrono::steady_clock::now() < until) {
+                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                   }
                    std::lock_guard lock(mu_);
                    tool_calls_.push_back("set_notifications");
                    return std::string(R"({"show_notifications":false})");
@@ -245,6 +250,7 @@ protected:
   std::atomic<int> tools_running_{0};
   std::atomic<int> max_tools_running_{0};
   std::atomic<bool> gate_tools_{false};     // search_people waits for both_requested_
+  std::atomic<bool> hold_settings_{false};  // set_notifications waits while set
   std::atomic<bool> both_requested_{false}; // both turns reported their tool "running"
   std::mutex mu_;
   std::vector<BriefAiRequest> requests_;
@@ -440,9 +446,12 @@ TEST_F(AgentSessionsTest, AResumedCardCountsFromTheTap) {
   ASSERT_FALSE(approval.empty());
   EXPECT_EQ(sessions_->CanStart("b"), TurnStart::Yes) << "a card waiting takes no slot";
 
+  // The resumed turn holds inside its tool: a fast runner could otherwise end it before "b" is asked.
+  hold_settings_ = true;
   ASSERT_TRUE(sessions_->ResumeToolPermission(approval, "allow_once"));
   EXPECT_EQ(sessions_->CanStart("b"), TurnStart::Full) << "the resumed turn counts before its worker runs";
   EXPECT_EQ(sessions_->SubmitToThread("b", "q"), SubmitOutcome::Full);
+  hold_settings_ = false;
   WaitEnded("a", 2);
   EXPECT_EQ(sessions_->SubmitToThread("b", "q"), SubmitOutcome::Started);
   WaitEnded("b");

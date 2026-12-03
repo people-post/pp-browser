@@ -1,5 +1,6 @@
 # Devices (MediaDeviceArbiter and the SDL3 backend, the OS audio session), hardware codecs (GuardedVideoCodec over
-# the platform's) and the media engine (MediaEngine: capture, encode, send / receive, decode, play).
+# the platform's) and the media engine (MediaEngine: capture, encode, send / receive, decode, play), with its adapter to
+# the session port in media's common layer (MediaEngineAdapter, live-sessions S3).
 pp_browser_add_lib_library(pp_lib_media
   SOURCES
     AudioFocusInterruption.cpp
@@ -10,6 +11,7 @@ pp_browser_add_lib_library(pp_lib_media
     GuardedVideoCodec.cpp
     MediaDeviceArbiter.cpp
     MediaEngine.cpp
+    MediaEngineAdapter.cpp
     MediaHost.cpp
     MicEndpoints.cpp
     NoiseSuppressor.cpp

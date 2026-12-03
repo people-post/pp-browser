@@ -1,0 +1,38 @@
++25 relay quote q1 A
++75 relay seat A call:sim-hop
++100 A attached relay call:sim-hop
++125 relay quote q2 B
++175 relay seat B call:sim-hop
++200 B attached relay call:sim-hop
++225 relay quote q3 C
++275 relay seat C call:sim-hop
++300 C attached relay call:sim-hop
++300 C fan-out call_sfu_attach hop=relay
++300 C report activity
++300 C report media-attempted
++300 C send account:A call_video_refresh
++300 C send account:B call_video_refresh
++400 A sending
++400 B sending
++400 C sending
++1400 A stopped sending
++1400 B stopped sending
++2300 C fan-out call_sfu_attach hop=relay
++3800 C report activity
++5300 C report activity
++5300 C report changed
++5300 C report progress Attaching
++11400 A opened B@1:26 C@1:274
++11400 A sending
++11400 B opened A@1:26 C@1:274
++11400 B sending
++11400 C frames A:26 B:26
++12300 C report activity
++12300 C report changed
++12300 C report progress Live
++14400 A opened B@1:74 C@1:75
++14400 A stopped sending
++14400 B opened A@1:74 C@1:75
++14400 B stopped sending
++14400 C frames A:74 B:74
++14400 C stopped sending

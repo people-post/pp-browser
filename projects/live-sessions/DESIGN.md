@@ -13,7 +13,7 @@ keeps behaviour, wire and stored data unchanged; the code moves only after a sim
 ## Where we are
 
 Move 4 (CR029, "Move 4, as agreed") gave `live` the vocabulary and the pure logic: roles and the relay seat request
-(`lib/live/LiveSession`), the key ring (`SfuKeyRing`), the planners' tables, the path policy, the seat
+(`lib/live/LiveSession`, `LiveRole.h` since S3), the key ring (`SfuKeyRing`), the planners' tables, the path policy, the seat
 (`CallMediaSeat`), and the pair leg's transport (`domain/call_media`: `CallMediaAmpTransport`,
 `CallMediaLegCoordinator`, about 3500 lines, the bundles on the mesh's io lane). The stateful paths stayed in calls:
 
@@ -128,9 +128,10 @@ Rules (LS002), each against one of the bugs above:
    behind a reference (bug 2).
 5. **No key, no frame.** Seal and open fail closed and count the drop (B003, V004); the session reports `KeyNeeded`
    (bug 3).
-6. **Clocks and timers are injected.** Path code takes `pp::adp::Clock` (today `MonotonicClock` in the leg, but
-   `util::NowUnixMs()` 7× in `CallHopPath`, 4× in `CallHopMediaChannel`, 3× in `CallDirectPath`); timers are delayed
-   events from the runner (THREADING § Owner runners rule 2). The simulator drives both.
+6. **Clocks and timers are injected.** Path code takes `pp::adp::Clock` from its owner (the leg's `MonotonicClock`;
+   since S2's first step, #904, also the reads that were `util::MonotonicNowMs()` — 8 in `CallHopPath`, 4 in
+   `CallHopMediaChannel`, 3 in `CallDirectPath` plus its 2 `steady_clock` reads, 2 in `CallMediaDoorway`); timers are
+   delayed events from the runner (THREADING § Owner runners rule 2). The simulator drives both.
 7. **Passive components.** Nothing in `feature/live` posts, schedules or waits (LS006): the products' runners host the
    sessions they create, and `check_owner_runners.sh` gets a `feature/live` row with no runner.
 
@@ -259,8 +260,10 @@ sending and reading `call_*` while any supported release lacks `live_*`, so it n
 A deterministic, in-process network for live's tests, built **before** any path code moves (LS004), first against
 today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 
-- **Where:** `capabilities/live/src/feature/live/testing/` (`pp_live_testing`), used by live's and calls' tests.
-- **Clock and owner:** a manual clock (`pp::adp::Clock` and the wall reads rule 6 replaces), a `QueueOwnerExecutor`
+- **Where:** `pp_live_testing`, used by live's, calls' and broadcast's tests: in
+  `capabilities/live/src/domain/call_media/testing/` (the layer whose ports it fakes) until S3 brought `feature/live`
+  into the gate; in `capabilities/live/src/feature/live/testing/` since.
+- **Clock and owner:** a manual clock (`pp::adp::Clock`, which rule 6's injected reads take), a `QueueOwnerExecutor`
   drained step by step (`DrainUntil`, [TEST_STRATEGY § Deterministic tests](../../docs/ops/TEST_STRATEGY.md#deterministic-tests)).
   No real threads: the data-plane "threads" are steps the simulator runs in a fixed order, and a seed per test drives
   every random choice. Same seed, same trace.
@@ -275,6 +278,14 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 - **What it checks:** a golden trace per scenario — the events up (today's `DirectReport` / `HopReport`, later
   `LiveEvent`), frames delivered per participant, drops by cause — plus invariants on every step: no cleartext
   frame, no send after a port closed, one writer (debug owner asserts).
+- **Where the traces are:** one golden file per scenario beside the tests that record it —
+  `capabilities/calls/src/feature/calls/tests/live_traces/` (`pair_*`, `hop_*`: `call_live_traces_pair_test`,
+  `call_live_traces_hop_test`) and `capabilities/broadcast/src/feature/broadcast/tests/live_traces/`
+  (`broadcast_*`). A line is `+<ms> <who> <what>`: the reports up, the transport's and the relay's events, and per
+  window the frames that reached each participant (`frames A:25`) and what each opened by sender and key epoch
+  (`opened C@2:25`), never a line per frame; the lines of one millisecond are sorted, so two steps at the same
+  manual time may swap. `PP_UPDATE_LIVE_TRACES=1` rewrites the files, for a change made on purpose (LS004: in a
+  named commit with the reason).
 
 ## Repo-readiness
 
@@ -283,7 +294,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 
 | Blocker | Where | Step |
 |---|---|---|
-| The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` |
+| The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` — done: `IMediaSessionEngine` and `MediaPacket` in `common/media_engine`, `MediaEngineAdapter` in media's lib, built beside the engine (`CallStack`; `ProductStack` with `LiveDevice`) |
 | The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::AcceptQuote` |
 | User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) |
 | Contacts and caps in relay ranking (`IContactBook`, `MeshNodeReputation`, V030 caps learned from call control) | `CallHopRanking` | stays calls, behind `ILivePolicy::RelayCandidates` |
@@ -297,7 +308,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 |---|---|
 | A move changes behaviour nobody notices until a phone does | S2's golden traces, run before and after every step; the compose tests (`call_group_stack_compose_test`, `call_dual_stack_compose_test`, broadcast's three-node test) |
 | A wire byte moves | Byte pins: the path signals' JSON (`call_sfu_attach*`, `call_hop_refuse`, `call_media_key`, `call_caps_update`, `call_punch_*`, `call_connect_give_up`, `call_video_refresh`), the seat request (4d), stream ids and seal contexts (4a), a sealed frame for a fixed key / epoch / seq, the call-media control codec |
-| A timing moves | Constants pinned: V067 3 s / 30 s / 75 s, V068 3 s hold and grace, guest reattach (3 quick at 400 ms × n, then 3 s), K008 cadences, broadcast's 3 consecutive losses |
+| A timing moves | Constants pinned: V067 3 s / 30 s / 75 s, V068 3 s hold and grace, guest reattach (3 quick at 400 ms × n, then 3 s), K008 cadences, broadcast's recovery ([B010](../peer-scoped-broadcast/DECISIONS.md#b010--relay-loss-recovery-only-end-ends-a-show-a-viewer-stops-after-30-s-without-media): 0.5, 1, 2, 4 s then 5 s, steps start over after 30 s stable, viewer stops after 30 s without media) |
 | The simulator is not the network | S6 waits for the lab on real NATs (Leo's pp-lab runner): B-HARD-GROUP-CALL-NAT, B-HARD-BCAST-NAT, the COLD phases |
 | Broadcast inherits a call habit (rotation, migration) | `MayMigrate` false and no rotation for Tree, pinned by a simulator scenario (B001, B004) |
 | One relay client session per mesh host (L013) | `LiveDevice` arbitrates it as today; a call and a show at once stay refused with a reason |

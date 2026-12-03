@@ -1,6 +1,6 @@
 #include "feature/calls/CallSessionWorkflow.h"
 
-#include "feature/calls/CallConnectDiag.h"
+#include "feature/live/CallConnectDiag.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "lib/calls/CallSummaryLogic.h"
 #include "lib/calls/CallListenAddrsLogic.h"

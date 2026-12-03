@@ -11,6 +11,7 @@ add_subdirectory(presenters)
 set(PP_FEATURE_MODULE_LIBS
   pp_feature_settings
   pp_feature_ai
+  pp_feature_live
   pp_feature_calls
   pp_feature_broadcast
   pp_feature_conversations

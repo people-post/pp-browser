@@ -13,7 +13,6 @@ pp_browser_add_lib_library(pp_lib_calls
     CallLifecycleTypes.cpp
     CallMediaKeyExchange.cpp
     ICallMediaKeyStore.cpp
-    CallParticipantLiveness.cpp
     CallScreen.cpp
     CallSessionLogic.cpp
     CallSessionQueries.cpp
