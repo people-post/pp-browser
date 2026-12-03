@@ -39,5 +39,5 @@
             </span>
           </label>
         </div>
-        <p class="text muted settings-help group-foot settings-phone-only">{{i18n:settings.llm.endpoint.caption}}</p>
+        <p class="text muted settings-help group-foot">{{i18n:settings.llm.endpoint.caption}}</p>
         </div>

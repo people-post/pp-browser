@@ -127,7 +127,7 @@ TEST(SettingsGatingTest, AdvancedIsSwitchedOnlyByTheHelpSwitchAndTestOptionsOnly
   EXPECT_EQ(help.find("toggle_show_advanced_settings"), std::string::npos);
   EXPECT_EQ(help.find("settings.about.advanced"), std::string::npos);
   EXPECT_EQ(CountOf(help, "data-event-click=\"toggle_advanced_settings()\""), 1u) << "one row for both layouts";
-  EXPECT_EQ(CountOf(help, "data-event-click=\"tap_version()\""), 2u) << "phone row and desktop line";
+  EXPECT_EQ(CountOf(help, "data-event-click=\"tap_version()\""), 1u) << "one row for both layouts";
   EXPECT_NE(help.find("data-event-click=\"open_terms()\""), std::string::npos);
   EXPECT_NE(help.find("data-event-click=\"open_privacy_policy()\""), std::string::npos);
   // Neither event is bound anywhere but the Help page.
