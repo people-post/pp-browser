@@ -106,11 +106,9 @@ std::string ShellHomeMascot::MascotRml(const char look, const bool scene, const 
 }
 
 std::string ShellHomeMascot::CapRml() {
-  return "<div class=\"home-xmas-cap-mid\"><svg class=\"home-xmas-cap-strip\" src=\"../icons/mascot/h-cap-strip.svg\">"
-         "</svg></div>"
-         "<svg class=\"home-xmas-cap-left\" src=\"../icons/mascot/h-cap-end.svg\"></svg>"
-         "<svg class=\"home-xmas-cap-right\" src=\"../icons/mascot/h-cap-end.svg\"></svg>"
-         "<svg class=\"home-xmas-cap-heap\" src=\"../icons/mascot/h-cap-heap.svg\"></svg>";
+  // One whole image stretched to the composer's width; the stylesheet shows the phone's or the desktop's by width.
+  return "<svg class=\"home-xmas-cap-phone\" src=\"../icons/mascot/h-snowcap.svg\"></svg>"
+         "<svg class=\"home-xmas-cap-wide\" src=\"../icons/mascot/h-snowcap-wide.svg\"></svg>";
 }
 
 std::string ShellHomeMascot::ActBackRml() {
@@ -253,10 +251,10 @@ bool ShellHomeMascot::Squeezed() {
   if (!mascot || !cap || mascot->GetOffsetHeight() <= 0.f || cap->GetOffsetHeight() <= 0.f) {
     return mounted_squeezed_; // not laid out yet: keep what is mounted
   }
-  // Layout boxes (no transforms): the mascot stands on the cap, whose middle (20 of its 40) is the composer's top edge;
-  // past 25.5 of 40 the mascot would stand in the field.
+  // Layout boxes (no transforms): the mascot stands on the cap, whose base line (20 of its 34) is the composer's top
+  // edge; past 25.5 of 34 (three quarters down the cap) the mascot would stand in the field.
   const float mascot_bottom = mascot->GetAbsoluteTop() + mascot->GetOffsetHeight();
-  const float field_line = cap->GetAbsoluteTop() + cap->GetOffsetHeight() * 0.64f;
+  const float field_line = cap->GetAbsoluteTop() + cap->GetOffsetHeight() * 0.75f;
   return mascot_bottom > field_line;
 }
 
@@ -320,8 +318,11 @@ void SetAuto(ui::Element* element, const char* name) {
 
 void ShellHomeMascot::PlaceScene() {
   // From the layout (no transforms): the composer (the cap spans it exactly) and where the mascot really stands. The
-  // heap goes under the mascot's middle; the act's stages span the composer column, 230dp over the mascot's top down to
-  // the cap's bottom, with their centre on the mascot's middle (the defaults in components.rcss assume the phone).
+  // act's stages span the composer column, 230dp over the mascot's top down to the cap's bottom, with their centre on
+  // the mascot's middle (the defaults in components.rcss assume the phone).
+  if (!act_playing_) {
+    return;
+  }
   ui::Element* mascot = logo_ ? logo_->GetElementById(kMascotId) : nullptr;
   ui::Element* cap = Cap();
   if (!mascot || !cap || mascot->GetOffsetWidth() <= 0.f || cap->GetOffsetWidth() <= 0.f) {
@@ -331,15 +332,6 @@ void ShellHomeMascot::PlaceScene() {
   const ui::Vector2f m = mascot->GetAbsoluteOffset(ui::BoxArea::Border);
   const float mascot_x = m.x + mascot->GetOffsetWidth() / 2.f;
   const ui::Vector2f c = cap->GetAbsoluteOffset(ui::BoxArea::Border);
-  ui::ElementList heaps;
-  cap->GetElementsByClassName(heaps, "home-xmas-cap-heap");
-  if (!heaps.empty()) {
-    SetPx(heaps[0], "margin-left", 0.f);
-    SetPx(heaps[0], "left", mascot_x - c.x - 45.f * dp);
-  }
-  if (!act_playing_) {
-    return;
-  }
   const ui::Vector2f l = logo_->GetAbsoluteOffset(ui::BoxArea::Padding);
   const float top = m.y - 230.f * dp;
   for (ui::Element* stage : {act_back_, act_front_}) {

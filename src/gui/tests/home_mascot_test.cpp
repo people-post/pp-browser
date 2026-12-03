@@ -8,12 +8,14 @@
 #include "gui/shell/ShellLayoutRml.h"
 #include "lib/ui/ShellTypes.h"
 
+#include <ui/base/Animation.h>
 #include <ui/base/SystemInterface.h>
 #include <ui/core/Core.h>
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
 #include <ui/dom/ElementDocument.h>
 #include <ui/paint/RenderInterface.h>
+#include <ui/style/ComputedValues.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -345,22 +347,22 @@ TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyW
   EXPECT_NE(still.find("b-eyes-front.svg"), std::string::npos) << "look B's artwork";
   EXPECT_NE(still.find("h-hat.svg"), std::string::npos);
   EXPECT_NE(still.find("ai-dot--look-h"), std::string::npos);
-  for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-cap-"}) {
+  for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-snowcap"}) {
     EXPECT_EQ(still.find(scene_part), std::string::npos) << scene_part;
   }
   const std::string scene = ShellHomeMascot::MascotRml('h', true);
   EXPECT_NE(scene.find("home-mascot--live"), std::string::npos);
   EXPECT_LT(scene.find("home-xmas-glow"), scene.find("id=\"home-mascot\"")) << "the glow is behind the mascot";
   EXPECT_GT(scene.find("home-xmas-snow"), scene.find("id=\"home-mascot\"")) << "the snow in front of it";
-  EXPECT_EQ(scene.find("h-cap-"), std::string::npos) << "the snow cap is the composer's, not the logo's";
+  EXPECT_EQ(scene.find("h-snowcap"), std::string::npos) << "the snow cap is the composer's, not the logo's";
   const std::string cap = ShellHomeMascot::CapRml();
-  for (const char* piece : {"h-cap-end.svg", "h-cap-strip.svg", "h-cap-heap.svg", "home-xmas-cap-left",
-                            "home-xmas-cap-right", "home-xmas-cap-mid", "home-xmas-cap-heap"}) {
+  for (const char* piece : {"h-snowcap.svg", "h-snowcap-wide.svg", "home-xmas-cap-phone", "home-xmas-cap-wide"}) {
     EXPECT_NE(cap.find(piece), std::string::npos) << piece;
     if (std::string(piece).find(".svg") != std::string::npos) {
       EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + piece).good()) << piece;
     }
   }
+  EXPECT_EQ(cap.find("h-cap-"), std::string::npos) << "one whole image, not pieces";
   size_t flakes = 0;
   for (size_t at = scene.find("h-flake.svg"); at != std::string::npos; at = scene.find("h-flake.svg", at + 1)) {
     ++flakes;
@@ -915,8 +917,9 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
 // The snow cap and the act's stages in the real shell: ShellLayoutRml's root (the phone's or the desktop's, with its
 // rail and conversation list) over the real stylesheets, home.rml in the Home pane (its data bindings and the dynamic
 // widgets' block left out; a plain composer box stands in for composer.rml, which ShellHost mounts into
-// #home-composer-mount). At a phone width and two desktop widths: the cap spans exactly the composer, its heap is under
-// the mascot, and the act's stages span the composer column with their centre on the mascot.
+// #home-composer-mount). At a phone width and two desktop widths: the cap spans exactly the composer with the layout's
+// own image (the phone's or the desktop's, the other hidden) centred under the mascot, the act's stages span the
+// composer column with their centre on the mascot, and the hat sways in the still scene only.
 class XmasCapLayoutTest : public testing::Test {
 protected:
   void TearDown() override {
@@ -998,29 +1001,59 @@ protected:
     }
   }
 
-  void ExpectSceneOnTheComposer(const char* where) {
+  /** The names of the animations the stylesheet gives `element` (comma-separated; empty: none). */
+  static std::string AnimationsOf(ui::Element* element) {
+    std::string names;
+    if (const ui::AnimationList* list = element->GetComputedValues().animation()) {
+      for (const ui::Animation& animation : *list) {
+        names += (names.empty() ? "" : ",") + animation.name;
+      }
+    }
+    return names;
+  }
+
+  void ExpectSceneOnTheComposer(const char* where, const bool wide) {
     ui::Element* composer = First("#home-composer-mount .prompt-composer");
     ui::Element* cap = First("#home-composer-mount .home-xmas-cap");
-    ui::Element* heap = First(".home-xmas-cap-heap");
     ui::Element* figure = document->GetElementById("home-mascot");
     ASSERT_NE(composer, nullptr) << where;
     ASSERT_NE(cap, nullptr) << where << ": the cap is in the composer's mount";
-    ASSERT_NE(heap, nullptr) << where;
     ASSERT_NE(figure, nullptr) << where;
+    ui::Element* shown = cap->QuerySelector(wide ? ".home-xmas-cap-wide" : ".home-xmas-cap-phone");
+    ui::Element* hidden = cap->QuerySelector(wide ? ".home-xmas-cap-phone" : ".home-xmas-cap-wide");
+    ASSERT_NE(shown, nullptr) << where;
+    ASSERT_NE(hidden, nullptr) << where;
+    EXPECT_EQ(shown->GetAttribute<std::string>("src", ""),
+              std::string("../icons/mascot/") + (wide ? "h-snowcap-wide.svg" : "h-snowcap.svg"))
+        << where;
+    EXPECT_TRUE(shown->IsVisible()) << where << ": this layout's image";
+    EXPECT_FALSE(hidden->IsVisible()) << where << ": the other layout's image is hidden";
     EXPECT_FALSE(figure->IsClassSet("home-mascot--hidden")) << where << ": room enough, the whole scene";
     const Box c = BoxOf(composer);
     const Box k = BoxOf(cap);
+    const Box image = BoxOf(shown);
     EXPECT_GT(c.right - c.left, 200.f) << where;
     EXPECT_NEAR(k.left, c.left, 1.f) << where;
     EXPECT_NEAR(k.right, c.right, 1.f) << where;
-    EXPECT_NEAR(k.top + 20.f, c.top, 1.f) << where << ": the cap's middle line is the composer's top edge";
-    EXPECT_NEAR(BoxOf(heap).CentreX(), BoxOf(figure).CentreX(), 2.f) << where << ": the heap is under the mascot";
-    const Box left = BoxOf(First(".home-xmas-cap-left"));
-    const Box right = BoxOf(First(".home-xmas-cap-right"));
-    EXPECT_NEAR(left.left, c.left, 1.f) << where;
-    EXPECT_NEAR(right.right, c.right, 1.f) << where;
-    EXPECT_NEAR(right.right - right.left, 24.f, 0.5f) << where << ": the ends keep their size";
-    EXPECT_NEAR(BoxOf(heap).right - BoxOf(heap).left, 90.f, 0.5f) << where << ": so does the heap";
+    EXPECT_NEAR(image.left, c.left, 1.f) << where << ": the image is stretched to the composer's width";
+    EXPECT_NEAR(image.right, c.right, 1.f) << where;
+    EXPECT_NEAR(image.bottom - image.top, 34.f, 0.5f) << where;
+    EXPECT_NEAR(k.top + 20.f, c.top, 1.f) << where << ": the cap's base line (y 20 of 34) is the composer's top edge";
+    EXPECT_NEAR(image.CentreX(), BoxOf(figure).CentreX(), 2.f)
+        << where << ": its heap (the middle) is under the mascot";
+
+    // The hat sways in the still scene; the floating dot's hat (the same figure without home-mascot--live) does not.
+    ui::Element* hat = figure->QuerySelector(".ai-dot-hat");
+    ASSERT_NE(hat, nullptr) << where;
+    EXPECT_EQ(AnimationsOf(hat), "home-xmas-hat-sway") << where;
+    ui::ElementPtr dot = document->CreateElement("div");
+    dot->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--blink floating-dot-stand-in");
+    dot->SetInnerRML(MascotFigureRml('h'));
+    document->AppendChild(std::move(dot)); // (the document is the body)
+    context->Update();
+    ui::Element* dot_hat = First(".floating-dot-stand-in .ai-dot-hat");
+    ASSERT_NE(dot_hat, nullptr) << where;
+    EXPECT_EQ(AnimationsOf(dot_hat), "") << where << ": the floating dot only blinks and wiggles";
 
     // The act: its stages span the composer column, their centre on the mascot's middle.
     document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
@@ -1042,6 +1075,7 @@ protected:
       ASSERT_NE(centre, nullptr) << where;
       EXPECT_NEAR(BoxOf(centre).left, BoxOf(figure).CentreX(), 2.f) << where << ": the act's centre is the mascot";
     }
+    EXPECT_EQ(AnimationsOf(hat), "xmas-act-hat") << where << ": during the act its own hat motion, no sway";
   }
 
   NullRender render;
@@ -1052,19 +1086,32 @@ protected:
   std::unique_ptr<ShellHomeMascot> mascot;
 };
 
-TEST_F(XmasCapLayoutTest, OnAPhoneTheCapAndTheStageSpanTheComposerAndTheHeapIsUnderTheMascot) {
+TEST_F(XmasCapLayoutTest, OnAPhoneThePhonesCapAndTheStageSpanTheComposerAndTheHatSways) {
   Load(false, 402);
-  ExpectSceneOnTheComposer("phone 402dp");
+  ExpectSceneOnTheComposer("phone 402dp", false);
 }
 
-TEST_F(XmasCapLayoutTest, OnTheDesktopTheCapAndTheStageSpanTheComposer) {
+TEST_F(XmasCapLayoutTest, OnTheDesktopTheDesktopsCapAndTheStageSpanTheComposer) {
   Load(true, 1100);
-  ExpectSceneOnTheComposer("desktop window 1100dp");
+  ExpectSceneOnTheComposer("desktop window 1100dp", true);
 }
 
-TEST_F(XmasCapLayoutTest, OnAWideDesktopWindowTooTheCapAndTheStageSpanTheComposer) {
+TEST_F(XmasCapLayoutTest, OnAWideDesktopWindowTooTheDesktopsCapAndTheStageSpanTheComposer) {
   Load(true, 1600);
-  ExpectSceneOnTheComposer("desktop window 1600dp");
+  ExpectSceneOnTheComposer("desktop window 1600dp", true);
+}
+
+TEST_F(XmasCapLayoutTest, OffTheHomePageTheHatSwayStopsWithTheScene) {
+  Load(false, 402);
+  ui::Element* hat = First("#home-mascot .ai-dot-hat");
+  ASSERT_NE(hat, nullptr);
+  EXPECT_EQ(AnimationsOf(hat), "home-xmas-hat-sway");
+  mascot->SetOnScreen(false);
+  mascot->Update(context);
+  context->Update();
+  hat = First("#home-mascot .ai-dot-hat");
+  ASSERT_NE(hat, nullptr) << "the hat stays on";
+  EXPECT_EQ(AnimationsOf(hat), "") << "the still scene's class is gone, and the sway with it";
 }
 
 TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {
