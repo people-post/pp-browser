@@ -43,14 +43,14 @@ TEST(LiveHealthTest, LifetimeUnderrunsDoNotForceFair) {
 
 TEST(LiveHealthTest, LifetimeRelayDropsDoNotForcePoor) {
   auto in = BaseHealthyInput();
-  in.hop.drops_total = 9000;
-  in.hop.path_pressure = 0.0;
+  in.relay.drops_total = 9000;
+  in.relay.path_pressure = 0.0;
   EXPECT_EQ(EvaluateLiveHealth(in).quality, LivePathQuality::Excellent);
 }
 
 TEST(LiveHealthTest, HighRelayPressureIsPoor) {
   auto in = BaseHealthyInput();
-  in.hop.path_pressure = 0.8;
+  in.relay.path_pressure = 0.8;
   EXPECT_EQ(EvaluateLiveHealth(in).quality, LivePathQuality::Poor);
   EXPECT_EQ(EvaluateLiveHealth(in).quality_bars, 1);
 }
@@ -117,7 +117,7 @@ TEST(LiveHealthTest, PathKindMediaRelayWhenRelayAttached) {
   in.engine.packet_mode = true;
   // 1:1 Amp sets packet_mode without hop attach — must not force media_relay.
   EXPECT_EQ(EvaluateLiveHealth(in).path_kind, "direct");
-  in.hop.attached = true;
+  in.relay.attached = true;
   const auto v = EvaluateLiveHealth(in);
   EXPECT_EQ(v.path_kind, "media_relay");
   EXPECT_NE(FormatLiveDebugSubtitle(v, in.now_ms).find("media_relay"), std::string::npos);
@@ -132,7 +132,7 @@ TEST(LiveHealthTest, PathKindHonorsReachModes) {
   EXPECT_EQ(EvaluateLiveHealth(in).path_kind, "punched");
   in.reach_path_kind = "direct";
   EXPECT_EQ(EvaluateLiveHealth(in).path_kind, "direct");
-  in.hop.attached = true;
+  in.relay.attached = true;
   in.reach_path_kind = "circuit";
   EXPECT_EQ(EvaluateLiveHealth(in).path_kind, "media_relay");
 }
@@ -207,7 +207,7 @@ TEST(LiveHealthTest, LogLineIncludesRelayPeers) {
   peer.bytes_down = 200;
   peer.drops_queue = 3;
   peer.outbound_backlog = 1;
-  in.hop.peers.push_back(peer);
+  in.relay.peers.push_back(peer);
   const auto v = EvaluateLiveHealth(in);
   const std::string line = FormatMediaHealthLogLine(v, 10'000, "abc");
   EXPECT_NE(line.find("hop_peers="), std::string::npos);
@@ -424,7 +424,7 @@ TEST(LiveBufferPressureGateTest, LossRightAfterARouteChangeStillDropsTheBars) {
   {
     LiveBufferPressureGate gate;
     auto in = PressureAt(now, 1.0);
-    in.hop.path_pressure = 0.9; // the relay's pressure is the network's
+    in.relay.path_pressure = 0.9; // the relay's pressure is the network's
     EXPECT_EQ(EvaluateGated(gate, in, toggled).quality, LivePathQuality::Poor);
   }
   {

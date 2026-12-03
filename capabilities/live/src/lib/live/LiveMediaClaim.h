@@ -28,7 +28,7 @@ public:
   struct AttachTicket {
     uint64_t gen = 0;
     std::string call_id;
-    std::string hop_peer_id;
+    std::string relay_peer_id;
   };
 
   enum class AttachBeginResult {
@@ -68,11 +68,11 @@ public:
    * Single in-flight SFU attach under the seat. Same hop → coalesce; different hop →
    * defer. Does not bump media epoch.
    */
-  AttachBeginResult BeginAttach(const std::string& call_id, const std::string& hop_peer_id, AttachTicket* out);
+  AttachBeginResult BeginAttach(const std::string& call_id, const std::string& relay_peer_id, AttachTicket* out);
   bool IsAttachCurrent(const AttachTicket& ticket) const;
   void EndAttach(const AttachTicket& ticket);
   /** Clear in-flight attach when call+hop still match (CompleteAttach success/fail). */
-  void EndAttachIfMatching(const std::string& call_id, const std::string& hop_peer_id);
+  void EndAttachIfMatching(const std::string& call_id, const std::string& relay_peer_id);
   void CancelAttachForSession(const std::string& call_id);
   bool HasAttachInFlight() const;
   std::string AttachingRelayPeerId() const;

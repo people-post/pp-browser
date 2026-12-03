@@ -327,7 +327,7 @@ const CallMediaScreen& CallMediaFrame::Step(const CallScreen& screen, const Call
   const CallMediaDecision d = Decide(screen, facts);
   LiveHealthInput in;
   in.engine = facts.engine;
-  in.hop = facts.hop;
+  in.relay = facts.hop;
   in.reach_path_kind = facts.reach_path_kind;
   in.now_ms = facts.now_ms;
   in.grade_mic_not_open = facts.mic_not_open_hint;

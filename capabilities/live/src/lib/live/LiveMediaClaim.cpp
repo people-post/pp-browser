@@ -107,38 +107,38 @@ void LiveMediaClaim::NoteStart(const std::string& call_id) {
 }
 
 LiveMediaClaim::AttachBeginResult LiveMediaClaim::BeginAttach(const std::string& call_id,
-                                                              const std::string& hop_peer_id, AttachTicket* out) {
-  if (call_id.empty() || hop_peer_id.empty() || !out) {
+                                                              const std::string& relay_peer_id, AttachTicket* out) {
+  if (call_id.empty() || relay_peer_id.empty() || !out) {
     return AttachBeginResult::Rejected;
   }
   std::lock_guard lock(mu_);
   if (!attach_call_id_.empty()) {
-    if (attach_call_id_ == call_id && attach_relay_peer_id_ == hop_peer_id) {
+    if (attach_call_id_ == call_id && attach_relay_peer_id_ == relay_peer_id) {
       out->gen = attach_gen_;
       out->call_id = attach_call_id_;
-      out->hop_peer_id = attach_relay_peer_id_;
-      log().info << "BeginAttach coalesce same hop call_id=" << call_id << " hop=" << hop_peer_id
+      out->relay_peer_id = attach_relay_peer_id_;
+      log().info << "BeginAttach coalesce same hop call_id=" << call_id << " hop=" << relay_peer_id
                  << " gen=" << attach_gen_;
       return AttachBeginResult::CoalescedSameRelay;
     }
-    log().info << "BeginAttach defer other hop call_id=" << call_id << " hop=" << hop_peer_id
+    log().info << "BeginAttach defer other hop call_id=" << call_id << " hop=" << relay_peer_id
                << " in_flight_hop=" << attach_relay_peer_id_ << " gen=" << attach_gen_;
     return AttachBeginResult::DeferredOtherRelay;
   }
   ++attach_gen_;
   attach_call_id_ = call_id;
-  attach_relay_peer_id_ = hop_peer_id;
+  attach_relay_peer_id_ = relay_peer_id;
   out->gen = attach_gen_;
   out->call_id = call_id;
-  out->hop_peer_id = hop_peer_id;
-  log().info << "BeginAttach call_id=" << call_id << " hop=" << hop_peer_id << " gen=" << attach_gen_;
+  out->relay_peer_id = relay_peer_id;
+  log().info << "BeginAttach call_id=" << call_id << " hop=" << relay_peer_id << " gen=" << attach_gen_;
   return AttachBeginResult::Started;
 }
 
 bool LiveMediaClaim::IsAttachCurrent(const AttachTicket& ticket) const {
   std::lock_guard lock(mu_);
   return ticket.gen != 0 && ticket.gen == attach_gen_ && ticket.call_id == attach_call_id_ &&
-         ticket.hop_peer_id == attach_relay_peer_id_;
+         ticket.relay_peer_id == attach_relay_peer_id_;
 }
 
 void LiveMediaClaim::EndAttach(const AttachTicket& ticket) {
@@ -146,19 +146,19 @@ void LiveMediaClaim::EndAttach(const AttachTicket& ticket) {
   if (ticket.gen == 0 || ticket.gen != attach_gen_) {
     return;
   }
-  if (ticket.call_id != attach_call_id_ || ticket.hop_peer_id != attach_relay_peer_id_) {
+  if (ticket.call_id != attach_call_id_ || ticket.relay_peer_id != attach_relay_peer_id_) {
     return;
   }
-  log().info << "EndAttach call_id=" << ticket.call_id << " hop=" << ticket.hop_peer_id << " gen=" << ticket.gen;
+  log().info << "EndAttach call_id=" << ticket.call_id << " hop=" << ticket.relay_peer_id << " gen=" << ticket.gen;
   ClearAttachLocked();
 }
 
-void LiveMediaClaim::EndAttachIfMatching(const std::string& call_id, const std::string& hop_peer_id) {
+void LiveMediaClaim::EndAttachIfMatching(const std::string& call_id, const std::string& relay_peer_id) {
   std::lock_guard lock(mu_);
-  if (call_id.empty() || attach_call_id_ != call_id || attach_relay_peer_id_ != hop_peer_id) {
+  if (call_id.empty() || attach_call_id_ != call_id || attach_relay_peer_id_ != relay_peer_id) {
     return;
   }
-  log().info << "EndAttachIfMatching call_id=" << call_id << " hop=" << hop_peer_id << " gen=" << attach_gen_;
+  log().info << "EndAttachIfMatching call_id=" << call_id << " hop=" << relay_peer_id << " gen=" << attach_gen_;
   ClearAttachLocked();
 }
 

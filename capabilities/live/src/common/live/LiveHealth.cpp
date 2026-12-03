@@ -69,10 +69,10 @@ double LiveBufferPressureGate::Step(const double engine_pressure, const int64_t 
 LiveHealthView EvaluateLiveHealth(const LiveHealthInput& in) {
   LiveHealthView out;
   out.engine = in.engine;
-  out.hop = in.hop;
+  out.relay = in.relay;
   out.link = in.link;
   // media_relay only when hop SFU is attached — 1:1 Amp also uses engine.packet_mode for capture.
-  if (in.hop.attached) {
+  if (in.relay.attached) {
     out.path_kind = "media_relay";
   } else if (!in.reach_path_kind.empty()) {
     out.path_kind = in.reach_path_kind;
@@ -81,7 +81,7 @@ LiveHealthView EvaluateLiveHealth(const LiveHealthInput& in) {
   }
 
   const double pressure =
-      std::max(in.engine_pressure_for_quality.value_or(in.engine.path_pressure), in.hop.path_pressure);
+      std::max(in.engine_pressure_for_quality.value_or(in.engine.path_pressure), in.relay.path_pressure);
   const int64_t now = in.now_ms;
   const int64_t rx_age = (in.engine.last_rx_audio_ms > 0 && now > in.engine.last_rx_audio_ms)
                              ? (now - in.engine.last_rx_audio_ms)
@@ -189,7 +189,7 @@ std::string FormatLiveDebugSubtitle(const LiveHealthView& v, int64_t now_ms) {
   std::ostringstream out;
   out << (v.path_kind.empty() ? (v.engine.packet_mode ? "SFU" : "P2P") : v.path_kind) << " · ";
   out << (v.engine.opus_target_bps / 1000) << "k · p";
-  const double p = std::max(v.engine.path_pressure, v.hop.path_pressure);
+  const double p = std::max(v.engine.path_pressure, v.relay.path_pressure);
   {
     std::ostringstream pressure;
     pressure << std::fixed;
@@ -243,14 +243,14 @@ std::string FormatLiveDetailsText(const LiveHealthView& v, int64_t now_ms, bool 
     out << "\n— " << copy.diagnostics_heading << " —\n";
     out << "call_id: " << copy.call_id << "\n";
     out << FormatLiveDebugSubtitle(v, now_ms) << "\n";
-    out << "pressure_engine=" << v.engine.path_pressure << " hop=" << v.hop.path_pressure << "\n";
+    out << "pressure_engine=" << v.engine.path_pressure << " hop=" << v.relay.path_pressure << "\n";
     out << "opus_bps=" << v.engine.opus_target_bps << " streams=" << v.engine.stream_count << "\n";
     out << "rx_frames=" << v.engine.rx_audio_frames << " tx_frames=" << v.engine.tx_audio_frames
         << " rx_video=" << v.engine.rx_video_frames << " tx_video=" << v.engine.tx_video_frames << "\n";
     out << "underrun=" << v.engine.playout_underruns << " plc=" << v.engine.plc_frames << " fec=" << v.engine.fec_frames
         << " tx_drops=" << v.engine.outbound_drops << "\n";
-    out << "hop_drops rate=" << v.hop.drops_rate << " queue=" << v.hop.drops_queue << " ceiling=" << v.hop.drops_ceiling
-        << " total=" << v.hop.drops_total << "\n";
+    out << "hop_drops rate=" << v.relay.drops_rate << " queue=" << v.relay.drops_queue
+        << " ceiling=" << v.relay.drops_ceiling << " total=" << v.relay.drops_total << "\n";
   }
   return out.str();
 }
@@ -273,9 +273,9 @@ std::string FormatMediaHealthLogLine(const LiveHealthView& v, int64_t now_ms, co
       << " jb_target_ms=" << v.engine.jitter_target_ms << " jb_depth_ms=" << v.engine.jitter_depth_ms
       << " jb_silence_drops=" << v.engine.jitter_silence_drops << " jb_speech_drops=" << v.engine.jitter_speech_drops
       << " jb_late_drops=" << v.engine.jitter_late_drops << " pressure=" << v.engine.path_pressure
-      << " hop_pressure=" << v.hop.path_pressure << " opus_bps=" << v.engine.opus_target_bps
-      << " tx_drops=" << v.engine.outbound_drops << " hop_drops_rate=" << v.hop.drops_rate
-      << " hop_drops_queue=" << v.hop.drops_queue << " hop_drops_ceiling=" << v.hop.drops_ceiling
+      << " hop_pressure=" << v.relay.path_pressure << " opus_bps=" << v.engine.opus_target_bps
+      << " tx_drops=" << v.engine.outbound_drops << " hop_drops_rate=" << v.relay.drops_rate
+      << " hop_drops_queue=" << v.relay.drops_queue << " hop_drops_ceiling=" << v.relay.drops_ceiling
       << " rx_age_ms=" << rx_age << " mic_missing_ms=" << v.engine.mic_missing_ms << " mic_lvl=" << v.engine.local_level
       << " peer_lvl=" << v.engine.remote_level;
   if (v.link.available) {
@@ -292,10 +292,10 @@ std::string FormatMediaHealthLogLine(const LiveHealthView& v, int64_t now_ms, co
       out << s.stream_id << ":n=" << s.rx_frames << "/age=" << age << "/lvl=" << s.peak_level;
     }
   }
-  if (!v.hop.peers.empty()) {
+  if (!v.relay.peers.empty()) {
     out << " hop_peers=";
-    for (size_t i = 0; i < v.hop.peers.size(); ++i) {
-      const auto& p = v.hop.peers[i];
+    for (size_t i = 0; i < v.relay.peers.size(); ++i) {
+      const auto& p = v.relay.peers[i];
       if (i > 0) {
         out << ',';
       }

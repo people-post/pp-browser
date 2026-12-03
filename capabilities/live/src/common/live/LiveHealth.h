@@ -140,7 +140,7 @@ private:
 
 struct LiveHealthInput {
   MediaEngineHealth engine;
-  LiveRelayHealth hop;
+  LiveRelayHealth relay;
   /** Wall clock for age checks. */
   int64_t now_ms = 0;
   /** The call's media was live and is not now (it reconnects or moves path): the call's state, not the engine's. */
@@ -171,7 +171,7 @@ struct LiveHealthView {
   /** direct | punched | circuit | media_relay (not status-bar Direct). */
   std::string path_kind = "direct";
   MediaEngineHealth engine;
-  LiveRelayHealth hop;
+  LiveRelayHealth relay;
   LiveLinkHealth link;
 };
 

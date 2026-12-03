@@ -57,7 +57,7 @@ TEST(LivePolicyTest, TheFakeAnswersWhatTheTestSetAndRecordsEachAsk) {
     out.relay_only = session == "session:2";
     return out;
   };
-  policy.hop_to_pair = true;
+  policy.relay_to_pair = true;
   LiveRelayCandidate relay;
   relay.peer_id = "12D3KooWRelay";
   policy.relay_candidates = {relay};
