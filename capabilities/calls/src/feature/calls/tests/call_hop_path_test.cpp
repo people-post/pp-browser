@@ -11,7 +11,7 @@
 
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaEngineAdapter.h"
-#include "domain/transport/LiveFrameCrypto.h"
+#include "lib/calls/CallMediaFrameContext.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
 #include "lib/calls/CallControlCodec.h"

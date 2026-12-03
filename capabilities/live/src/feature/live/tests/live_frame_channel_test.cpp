@@ -3,7 +3,6 @@
 #include "domain/transport/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
 
-#include "domain/transport/LiveFrameCrypto.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
 #include "common/MeshAlias.h"
@@ -24,6 +23,14 @@
 namespace pbr {
 namespace {
 
+/**
+ * The relay seat's frame context as calls passes it in (calls' CallMediaSfuContext, its wire): the input of the sealed
+ * frame pinned below and in live_frame_crypto_test.
+ */
+std::string RelayContext(const std::string& id) {
+  return "call-media-sfu|" + id;
+}
+
 using live_testing::FakeSessionEngine;
 
 // V057 6 / live-sessions S3: a relay seat's data plane keeps the publisher streams and the session's key ring live;
@@ -33,7 +40,7 @@ protected:
   void SetUp() override { channel_ = MakeChannel("call:hop", MonotonicNowClock::Process()); }
 
   std::shared_ptr<LiveFrameChannel> MakeChannel(const std::string& call_id, const pp::adp::Clock& clock) {
-    return std::make_shared<LiveFrameChannel>(call_id, CallMediaSfuContext(call_id),
+    return std::make_shared<LiveFrameChannel>(call_id, RelayContext(call_id),
                                               std::make_shared<LiveEngineHandle>(call_id, engine_), nullptr, clock);
   }
   /** The device's relay client now carries `channel`'s frames (a port onto it, as CallHopService opens one). */
@@ -147,7 +154,7 @@ TEST_F(LiveFrameChannelTest, NoKeyNothingIsSent) {
   keys->Install(1, ByteVector(32, 0x11), util::MonotonicNowMs());
   send(AudioPacket(2));
   ASSERT_EQ(relay.sent.size(), 1u);
-  EXPECT_TRUE(mesh::OpenMediaFrame(ByteVector(32, 0x11), CallMediaSfuContext("call:hop"), 1, relay.sent[0]))
+  EXPECT_TRUE(mesh::OpenMediaFrame(ByteVector(32, 0x11), RelayContext("call:hop"), 1, relay.sent[0]))
       << "sealed once the key is there";
   DropRelay();
 }
@@ -246,8 +253,7 @@ protected:
     frame.seq = seq;
     frame.instance = 0xAA;
     frame.capture_ts = seq * 40;
-    EXPECT_TRUE(
-        mesh::SealMediaFrame(key, CallMediaSfuContext("call:hop"), epoch, frame, std::vector<uint8_t>{1, 2, 3}));
+    EXPECT_TRUE(mesh::SealMediaFrame(key, RelayContext("call:hop"), epoch, frame, std::vector<uint8_t>{1, 2, 3}));
     return frame;
   }
   void Arrives(const mesh::MediaDataFrame& frame) {
@@ -366,7 +372,7 @@ TEST_F(RelayChannelOnAManualClockTest, ARotationWeMintedSealsAtItsHoldBound) {
   DropRelay();
 
   ASSERT_EQ(relay.sent.size(), 2u);
-  const std::string context = CallMediaSfuContext("call:hop");
+  const std::string context = RelayContext("call:hop");
   EXPECT_TRUE(mesh::OpenMediaFrame(key_, context, 1, relay.sent[0])) << "1 ms short of the bound: the old epoch";
   EXPECT_TRUE(mesh::OpenMediaFrame(rotated, context, 2, relay.sent[1])) << "at the bound: the new one";
 }
@@ -480,7 +486,7 @@ TEST_F(LiveFrameChannelTest, DataThreadsRaceTheOwnersChanges) {
       frame.channel_id = 0;
       frame.seq = seq;
       frame.instance = 0xAA;
-      if (mesh::SealMediaFrame(key, CallMediaSfuContext("call:hop"), 1, frame, std::vector<uint8_t>{1, 2, 3})) {
+      if (mesh::SealMediaFrame(key, RelayContext("call:hop"), 1, frame, std::vector<uint8_t>{1, 2, 3})) {
         sink(frame);
       }
     }

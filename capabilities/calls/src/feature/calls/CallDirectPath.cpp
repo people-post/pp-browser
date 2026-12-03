@@ -8,7 +8,6 @@
 
 #include "core/types/Localized.h"
 #include "lib/calls/CallHopAttachLogic.h"
-#include "domain/transport/LiveFrameCrypto.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/live/MediaSessionsOwner.h"
 

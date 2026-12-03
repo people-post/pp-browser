@@ -11,7 +11,6 @@
 #include "feature/live/testing/SimPair.h"
 #include "feature/live/testing/SimRelay.h"
 #include "common/live/MediaRelayStream.h"
-#include "domain/transport/LiveFrameCrypto.h"
 #include "mesh/types/MediaChannel.h"
 
 #include "common/runtime/OwnerOutbox.h"
@@ -29,6 +28,11 @@
 
 namespace pbr::live_testing {
 namespace {
+
+/** The relay seat's frame context the product passes in (any string: these tests pin no bytes). */
+std::string RelayContext(const std::string& id) {
+  return "relay-frames|" + id;
+}
 
 using std::chrono::milliseconds;
 
@@ -113,7 +117,7 @@ protected:
   }};
   FakeSessionEngine engine_;
   std::shared_ptr<LiveEngineHandle> handle_ = std::make_shared<LiveEngineHandle>("session:sim", engine_);
-  LiveFrameChannel channel_{"session:sim", CallMediaSfuContext("session:sim"), handle_, nullptr, sim_.Clock()};
+  LiveFrameChannel channel_{"session:sim", RelayContext("session:sim"), handle_, nullptr, sim_.Clock()};
   ParticipantLivenessWatch liveness_{Windows()};
   FakeLiveSignals signals_;
   std::optional<std::vector<LiveParticipantId>> participants_ = std::vector<LiveParticipantId>{"A", "B", "C"};

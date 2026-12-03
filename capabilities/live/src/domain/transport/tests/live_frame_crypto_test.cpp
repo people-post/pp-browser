@@ -14,6 +14,11 @@ namespace pbr {
 namespace {
 
 const mesh::ByteVector kKey(32, 0x42);
+
+/** A relay seat's context as calls builds it (calls' CallMediaSfuContext, its wire; pinned there): the pins' input. */
+std::string RelayContext(const std::string& id) {
+  return "call-media-sfu|" + id;
+}
 const std::vector<uint8_t> kOpus = {1, 2, 3, 4, 5};
 
 mesh::MediaDataFrame Sealed(const std::string& context, uint16_t channel = mesh::kMediaChannelAudio) {
@@ -31,35 +36,33 @@ mesh::MediaDataFrame Sealed(const std::string& context, uint16_t channel = mesh:
 // they stay (CR029 move 4: no wire change). Broadcast's (`broadcast-media|…`) is pinned in broadcast's tests.
 TEST(LiveFrameCryptoTest, TheSealContextsArePinned) {
   EXPECT_EQ(LivePairFrameContext("call:1"), "call-media|call:1");
-  EXPECT_EQ(CallMediaSfuContext("call:1"), "call-media-sfu|call:1");
   EXPECT_EQ(LivePairFrameContext(""), "call-media|");
-  EXPECT_EQ(CallMediaSfuContext(""), "call-media-sfu|");
 }
 
 // A029 H2: one frame for every path; the context keeps a frame to the feature, path and session it was sealed for.
 TEST(LiveFrameCryptoTest, AFrameOpensOnlyUnderItsOwnPathAndCall) {
-  const auto sfu = Sealed(CallMediaSfuContext("call:1"));
-  auto opened = mesh::OpenMediaFrame(kKey, CallMediaSfuContext("call:1"), 1, sfu);
+  const auto sfu = Sealed(RelayContext("call:1"));
+  auto opened = mesh::OpenMediaFrame(kKey, RelayContext("call:1"), 1, sfu);
   ASSERT_TRUE(opened) << opened.error().message;
   EXPECT_EQ(*opened, kOpus);
   EXPECT_FALSE(mesh::OpenMediaFrame(kKey, LivePairFrameContext("call:1"), 1, sfu)) << "the 1:1 path";
-  EXPECT_FALSE(mesh::OpenMediaFrame(kKey, CallMediaSfuContext("call:2"), 1, sfu)) << "another call";
+  EXPECT_FALSE(mesh::OpenMediaFrame(kKey, RelayContext("call:2"), 1, sfu)) << "another call";
 
   const auto direct = Sealed(LivePairFrameContext("call:1"));
   EXPECT_TRUE(mesh::OpenMediaFrame(kKey, LivePairFrameContext("call:1"), 1, direct));
-  EXPECT_FALSE(mesh::OpenMediaFrame(kKey, CallMediaSfuContext("call:1"), 1, direct)) << "a hop's fan-out";
+  EXPECT_FALSE(mesh::OpenMediaFrame(kKey, RelayContext("call:1"), 1, direct)) << "a hop's fan-out";
 }
 
 // A group call seals once: every participant holding the epoch key opens the same bytes.
 TEST(LiveFrameCryptoTest, OneSealOpensForEveryParticipantWithTheKey) {
-  const auto video = Sealed(CallMediaSfuContext("call:g"), mesh::VideoChannel(mesh::kDefaultVideoLevel));
+  const auto video = Sealed(RelayContext("call:g"), mesh::VideoChannel(mesh::kDefaultVideoLevel));
   const auto wire = mesh::EncodeMediaDataFrame(video);
   for (int peer = 0; peer < 2; ++peer) {
     auto frame = mesh::DecodeMediaDataFrame(wire);
     ASSERT_TRUE(frame);
-    EXPECT_TRUE(mesh::OpenMediaFrame(kKey, CallMediaSfuContext("call:g"), 1, *frame));
+    EXPECT_TRUE(mesh::OpenMediaFrame(kKey, RelayContext("call:g"), 1, *frame));
   }
-  EXPECT_FALSE(mesh::OpenMediaFrame(mesh::ByteVector(32, 0x24), CallMediaSfuContext("call:g"), 1, video));
+  EXPECT_FALSE(mesh::OpenMediaFrame(mesh::ByteVector(32, 0x24), RelayContext("call:g"), 1, video));
 }
 
 // --- Sealed frames, byte for byte (live-sessions S2, LS004) ----------------------------------------------------------
@@ -137,7 +140,7 @@ TEST(LiveFrameCryptoTest, TheNonceIsDerivedAndPinned) {
 
 // A hop's frame: the publisher's stream (PublisherStreamIdForIdentity("alice")), sealed for `call-media-sfu|<id>`.
 TEST(LiveFrameCryptoTest, ASealedRelayFrameIsPinned) {
-  const std::string context = CallMediaSfuContext("call:pin");
+  const std::string context = RelayContext("call:pin");
   const std::vector<uint8_t> wire = SealedPin(context, 2267157479u);
   EXPECT_EQ(Hex(wire),
             "40"                                 // version 4, Forward, no mark
