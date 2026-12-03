@@ -100,7 +100,9 @@ void CallPictureKeys::OnDetach(ui::Element* element) {
 
 void CallPictureKeys::Remounted(const bool on_screen) {
   on_screen_ = on_screen;
-  idle_ = false; // a fresh picture has no idle class
+  // Shown again - also on a picture the remount left in place with its idle class (the same markup): SetIdle writes
+  // the class with the state, so the two never part (review F3: invisible keys that acted).
+  SetIdle(false);
   swallow_click_ = false;
   woke_at_.reset();
   due_ = now_() + kCallPictureKeysIdle;
@@ -119,11 +121,10 @@ void CallPictureKeys::Wake(const bool from_event) {
   if (!idle_) {
     return;
   }
-  idle_ = false;
   if (from_event) {
     woke_at_ = now;
   }
-  ApplyClass();
+  SetIdle(false);
 }
 
 void CallPictureKeys::Tick() {
@@ -138,8 +139,7 @@ void CallPictureKeys::Tick() {
     due_ = now + kCallPictureKeysIdle;
     return;
   }
-  idle_ = true;
-  ApplyClass();
+  SetIdle(true);
 }
 
 std::optional<double> CallPictureKeys::SecondsUntilDue() const {
@@ -155,13 +155,16 @@ bool CallPictureKeys::PointerOverKeys() const {
   return hover && OnKeys(hover);
 }
 
-void CallPictureKeys::ApplyClass() {
+void CallPictureKeys::SetIdle(const bool idle) {
+  idle_ = idle;
   if (!document_) {
     return;
   }
   for (const char* id : {"call-picture", "call-window-picture"}) {
     if (ui::Element* picture = document_->GetElementById(id)) {
-      picture->SetClass(kIdleClass, idle_);
+      if (picture->IsClassSet(kIdleClass) != idle_) {
+        picture->SetClass(kIdleClass, idle_);
+      }
     }
   }
 }

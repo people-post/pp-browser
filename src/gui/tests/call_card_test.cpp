@@ -52,6 +52,7 @@ struct ShellHostRingCardAccess {
   static void Tick(ShellHost& host) { host.TickRingTapGuard(); }
   static bool Guarded(const ShellHost& host) { return host.RingTapGuarded(); }
   static void TickKeys(ShellHost& host) { host.TickPictureKeys(); }
+  static bool KeysIdle(const ShellHost& host) { return host.picture_keys_.Idle(); }
   static std::vector<std::string> MoreLabels(ShellHost& host) {
     std::vector<std::string> labels;
     for (const ContextMenuAction& action : host.CallMoreActions()) {
@@ -1867,6 +1868,29 @@ TEST_F(CallPictureKeysTest, AClickOnAFadedKeyOnlyBringsTheKeysBack) {
   Wait(kCallPictureKeysWakeGuard + std::chrono::milliseconds(50));
   Click(Id("call-picture-mute"));
   EXPECT_EQ(mutes_, 1) << "shown, the key works";
+}
+
+// Review F3: a remount that leaves the picture in place (the same markup) must not leave its faded class behind while
+// the keys' state says they show: the class and the state are one. After it the keys show; a move keeps them shown;
+// faded again, a first click only brings them back.
+TEST_F(CallPictureKeysTest, ARemountWithTheSameMarkupLeavesNoInvisibleKeyThatActs) {
+  Show("chat");
+  Apply(Call("t1", true));
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  ui::Element* picture = PictureOnScreen(document_);
+  Apply(Call("t1", true)); // a remount; the picture's markup is the same, so it stays
+  ASSERT_EQ(PictureOnScreen(document_), picture) << "the premise: the picture was left in place";
+  EXPECT_EQ(Idle(), ShellHostRingCardAccess::KeysIdle(host_)) << "what shows is what the state says";
+  EXPECT_FALSE(Idle()) << "a remount shows the keys";
+  PointAtPicture(6);
+  EXPECT_FALSE(Idle()) << "and a move keeps them shown";
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  Click(Id("call-picture-mute"));
+  EXPECT_EQ(mutes_, 0) << "faded: the first click only brings them back";
+  EXPECT_FALSE(Idle());
 }
 
 // The red line: the hang-up key is never faded and a press on it always hangs up.
