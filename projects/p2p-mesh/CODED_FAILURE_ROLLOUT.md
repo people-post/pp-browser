@@ -55,12 +55,12 @@ The mesh's code tables and wire codes: pp-cpp-mesh `docs/ERRORS.md`.
       a transport path: group-membership controls dispatch on their control type
       (`RelayReceivePipeline`), and a call's clean stream close is `LiveTransportErr::StreamClosed`,
       read by the call bridge (it matched "stream closed" / "read_eof").
-- [x] No code strips at `Error(child.message)`: `CallMediaConnectCoordinator` wraps a peer reach
+- [x] No code strips at `Error(child.message)`: `LivePairPath` wraps a peer reach
       failure (`WrapReachFailure`) and finishes with `LiveTransportRoe`; the broadcast viewer's
       `reach_peer` port passes the reach's own result through; `ILiveTransport::on_failed`
       carries the `LiveTransportFailure`. `ConversationsHub::RequestCircuitBridgePreferred` (unused)
       is gone.
-- [x] `CallMediaConnectCoordinator` decides "dial a fresh link next time" by `LiveTransportErr::StaleLink`.
+- [x] `LivePairPath` decides "dial a fresh link next time" by `LiveTransportErr::StaleLink`.
 - [x] Chat send notices by code: the direct send reports `DirectSendErr` (`IDirectMessageClient`;
       `AmpDirectChatTransport::WrapLinkFailure`), the relay send `AppError` codes
       (`HttpRelayClient::Send`: rate limited, not configured, HTTP status; network failures were

@@ -33,7 +33,7 @@ PHASES and in git.
 4. **Move 4, the `live` capability** (as agreed with Hongwei, 2026-11-30: CR029 "Move 4, as agreed"; PHASES § P5):
    above media, below calls and broadcast, no conversation; one shared vocabulary and seat, each product's workflow on
    top. **4a** (on `refactor/live-sessions`, stacked on 3e): the media session's shared parts from calls
-   (`common/media`, `MediaKeyWrap`); broadcast links live, not calls. **4b** (same branch): the media legs
+   (`common/live`, `MediaKeyWrap`); broadcast links live, not calls. **4b** (same branch): the media legs
    (`domain/transport` and the direct leg's logic and codec in `lib/live`), headless as the rest of live. **4c** (same
    branch): the pure session logic to `lib/live` (the seat, mobility and the path policy, adaptation, the planners'
    decisions, the leg's errors and words, the hop's key ring `LiveKeyRing` from `feature/calls`); nothing of it needed

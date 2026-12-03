@@ -12,7 +12,7 @@ only). A group call is everyone publishing, a broadcast one publisher and many v
 the shared part grows into one stateful engine that calls and broadcast compose — still no base class, policy per
 product.
 
-Step 4a brought the media session's shared parts from calls. Its common layer (`common/media`, `pp_live_common`): the
+Step 4a brought the media session's shared parts from calls. Its common layer (`common/live`, `pp_live_common`): the
 leg's health and its terms (`LiveHealth`, from media's engine health), the direct leg's protocol id
 (`LiveProtocol`), the `media_relay` stream a publisher sends on (`PublisherStreamIdForIdentity`: FNV-1a of an
 identity every subscriber knows — calls give the Account id, broadcast the publisher's mesh PeerId) and the owner
@@ -21,8 +21,8 @@ a media key wrapped for one peer under a pairwise session key (`MediaKeyWrap`, V
 show key so, a call's key rides its control-lane copy, M024).
 
 Step 4b brought the media legs from calls. On the mesh's links (`domain/transport`, `pp_domain_transport`): the Amp
-transport (`LiveAmpTransport`), the leg coordinator (`LiveLinkCoordinator`: a call's channel bundle,
-failover, the io lane it runs on) and the frames' seal contexts (`LiveFrameCrypto`); in its lib, what they run:
+transport (`LiveAmpTransport`), the link coordinator (`LiveLinkCoordinator`: a session's pair bundles,
+their failover, the io lane they run on) and the frames' seal contexts (`LiveFrameCrypto`); in its lib, what they run:
 the direct leg's vocabulary (`LivePairSessionTypes`), its pure decisions (`LivePairSessionLogic`: the phase table,
 glare; `LiveBundleLogic`: hello, close, failover) and its control channel's messages (`LiveControlCodec`).
 Calls' session drives them; pp-call-probe links them too.
@@ -38,11 +38,13 @@ live-sessions S5: words are the product's); and a hop attach's epoch key ring (`
 `feature/calls`). None of it knew calls' vocabulary; calls' paths (`CallDirectPath`, `CallHopPath`) and device run it,
 the app's call presenter and call page its words.
 
-The `Call*` names and the `common/live/` and `domain/transport/` paths stay as they were for move 4: they match the
-wire's names and keep every include path but `lib/live/`'s. [live-sessions LS003](../../../projects/live-sessions/DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged)
-(2026-12-01) amends that: the types, functions, files and those paths take neutral names in one mechanical PR at the
-end of its S5, and the wire does not change. Its tests pin the values it puts on the wire byte for byte (the stream
-ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and `call-media-sfu|`).
+Move 4 kept the call names and the folders' old names (they matched the wire's and kept every include path);
+[live-sessions LS003](../../../projects/live-sessions/DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged)
+(2026-12-01, its vocabulary 2026-12-03) amended that, and its S5b renamed them in one PR: live's types, functions,
+files and folders take neutral names (`Live*`; Pair and Relay for the two paths, Seat for the relay's only;
+`common/live/`, `domain/transport/`), and the wire does not change. Its tests pin the values it puts on the wire
+byte for byte (the stream ids, the key wrap's AAD, the call frames' seal contexts `call-media|` and
+`call-media-sfu|`).
 
 Step 4d named the roles and the seat they ask a media relay for, one way (`lib/live/LiveRole`, `LiveSession.h` until live-sessions S3 gave that name to the session). The roles
 (`LiveRole`): a **publisher** sends the session's media and receives none of it (a broadcaster), a **subscriber**
@@ -79,9 +81,9 @@ and the owner-runner lint holds it to that (a `feature/live` tree with no runner
 the app's features (the feature-include gate). The simulator moved there with it (`feature/live/testing/`, its own
 tests in `feature/live/tests/`), as the design planned once the layer joined the gates.
 
-Its first part (S3, `pp_feature_live`) is a session's handle on the media engine, `LiveEngineHandle` (calls'
-`CallEngine`, neutral; calls keep the old name as an alias until S5's rename, LS003): whether the engine runs this
-session and for which leg (`LiveLegKind`: the pair leg or the relay seat, in `lib/live`), and the data plane, which
+Its first part (S3, `pp_feature_live`) is a session's handle on the media engine, `LiveEngineHandle` (from calls'
+1:1 and group paths, neutral): whether the engine runs this session and for which path (`LivePathKind`: the pair path
+or the relay path, in `lib/live`), and the data plane, which
 reaches the engine only while it runs the session (V057). It reaches the engine through media's session port
 (`IMediaSessionEngine`, with the packet type `MediaPacket`, in media's headless common layer), never the GUI-only
 `MediaEngine`; media's lib adapts the engine to it (`MediaEngineAdapter`), and whoever builds the engine builds the
@@ -98,10 +100,10 @@ the product's windows (`LiveLivenessWindows`; calls' `CallLivenessWindows`). The
 a call; its group path (`CallHopPath`) takes the session's ring and clocks. The headless `live_session_test` runs it on
 a fake engine port.
 
-A relay seat's data plane is `LiveFrameChannel` (calls' `CallHopMediaChannel`, which calls keep as an alias until S5):
+A relay seat's data plane is `LiveFrameChannel` (from calls' group path):
 it seals the engine's packets with the session's ring under the product's frame context (calls pass
 `CallMediaSfuContext(call id)`, so the bytes are as they were) and opens the seat's frames for the engine. Its data
-threads read only what the owner publishes whole, a `LiveLegView` (the ring once a seat is live, the wanted streams,
+threads read only what the owner publishes whole, a `LivePathView` (the ring once a seat is live, the wanted streams,
 the local stream, the frame context, the send port), once per frame (DESIGN § Threads rule 2); they reach the
 transport through a `LiveSendPort`, which the owner closes before the transport goes — a frame on its way is waited
 out, and a closed port takes nothing (rule 4); no key, no frame (rule 5). What they learn — each publisher's last
@@ -118,19 +120,17 @@ callback run only then, on the owner. Which relay, when to attach, move or reatt
 is the path manager's since S5, through the product's signals. Its tests (`live_relay_seat_test`) run it on the
 simulator's relay.
 
-A session's pair leg is `LivePairLeg` (calls' `CallMediaConnectCoordinator`, aliased until S5): one Amp bundle to one
-participant. Its connect sequence — per attempt a link from `PeerReachCoordinator`, then the bundle opened on it, a
-watchdog per attempt, retries on a fresh link, the give-up — with the Diag channel's connect lines (`LiveConnectDiag`,
-moved with it), and its receive side on the transport's I/O (`Receive`, reading only the atomics of its
-`ReceiveGate`: open, the bound stream, the next bind ask, whether the relay seat carries the media). The pieces of the
-pair leg are now: the bundle, its failover and its io-lane lock, `domain/transport` (`LiveAmpTransport`,
-`LiveLinkCoordinator`, unchanged); the glare and the session phases, `lib/live` (`LivePairSessionLogic`); the
-connect sequence, the Diag lines and the receive side, `feature/live` (`LivePairLeg`, `LiveConnectDiag`); an inbound
-hello's answer-once holder, `feature/live` (`LiveInboundReply`). Still calls': the doorway that parks inbound
-hellos until their key (`LiveDoorway`, LiveDevice's since S3's last item), the key wait (the 1:1 path's KeyWait phase
-on calls' key store: the products mint and send keys), and the path's decisions and resilience (standby, upgrade,
-re-anchor, TX-only escalation, rebind: S4's path manager). Its tests: `live_pair_leg_test` (the sequence, the Diag lines,
-the receive side with an I/O-against-owner race) and `live_connect_diag_test`.
+A session's pair link came from calls in S3: one Amp bundle to one participant. Its connect sequence — per attempt a
+link from `PeerReachCoordinator`, then the bundle opened on it, a watchdog per attempt, retries on a fresh link, the
+give-up — with the Diag channel's connect lines (`LiveConnectDiag`, moved with it), and its receive side on the
+transport's I/O (`Receive`, reading only the atomics of its `ReceiveGate`: open, the bound stream, the next bind ask,
+whether the relay seat carries the media); since S5b it is part of the pair path, `LivePairPath` (below). The pieces of
+a pair are: the bundle, its failover and its io-lane lock, `domain/transport` (`LiveAmpTransport`,
+`LiveLinkCoordinator`); the glare and the session phases, `lib/live` (`LivePairSessionLogic`); the connect sequence,
+the Diag lines and the receive side, `feature/live` (`LivePairPath`, `LiveConnectDiag`); an inbound hello's
+answer-once holder, `feature/live` (`LiveInboundReply`); the doorway that parks inbound hellos until their key
+(`LiveDoorway`, LiveDevice's). Its tests: `live_pair_path_test` (the sequence, the Diag lines, the receive side with an
+I/O-against-owner race) and `live_connect_diag_test`.
 
 This device's side of every session is `LiveDevice` (LS006): one per device and never a "current session" — the media
 seat (`LiveMediaClaim`: one session has the media, V036), the pair doorway (`LiveDoorway`, moved here: an inbound
@@ -155,46 +155,53 @@ calls answer with `CallLivePolicy` (today's decisions, each pinned), which calls
 here (S4b, S4c). The simulator's library has a product's policy as a test writes it (`FakeLivePolicy`: each answer a
 field, each ask recorded). Its tests: `live_policy_test`.
 
-A session's path manager, relay-seat side, is `LivePathManager` (S4b, DESIGN § Components): the mechanism of moving a
-session onto a relay and keeping it there — the migrate flight (one move at a time; a generation fences every
-continuation of an older one, read on any thread by an attach's still-wanted check) with the relay being attached and
-attached, a move asked while a flight runs (it waits for the flight), the attach wait (the policy's `AttachWait`, its
-deadline on the owner's clock and its timer), and the seat's recovery loop (the policy's `Recovery`: quick attempts, the
-backoff each failure earns, the steady pace; started over on success and on a network move). Leaving a relay for
-another, and moving onto one from a pair leg, are asked of the policy (`MayMigrate`). Which relay, who picks it, when
-to attach, the attach's checks, what to tell the others and when a wait gives up stay the product's — today calls'
-group path, which drives the manager. Passive: its timers come back through its owner's outbox (`LivePathEvent`). The
-seat request (and so its rates) stays the product's, built per attach as S3 left it. Its tests: `live_path_manager_test`.
-
-Its pair side is `LivePairPathManager` (S4c): the mechanism that keeps a pair leg on its best path — the upgrade's
-punches for a direct link (whether: the policy's `PathPolicy`, never for a Mobile pair, K013; how often:
-`Recovery(PairDirect)`), the asks for a relayed standby (`PathPolicy`, `Recovery(PairStandby)`), the re-anchor of a pair
-that lost its last path (`Recovery(PairPath)`: at once, once the links settle after a network move, again after a miss)
-and their timers, and the TX-only escalation's once per session. The attempts themselves (the reach, the migration, the
-standby's add, the escalation's circuit) and the pair's facts stay its owner's — today calls' 1:1 path; the leg's own
-failover, quiet rebind and io-lane lock stay the leg coordinator's. Its tests: `live_pair_path_manager_test`.
+Live-sessions S4 brought the path managers, the mechanism of a session's recovery, which S5b folded into the two
+paths. The relay path's (S4b): the migrate flight (one move at a time; a generation fences every continuation of an
+older one, read on any thread by an attach's still-wanted check) with the relay being attached and attached, a move
+asked while a flight runs (it waits for the flight), the attach wait (the policy's `AttachWait`, its deadline on the
+owner's clock and its timer), and the seat's recovery loop (the policy's `Recovery`: quick attempts, the backoff each
+failure earns, the steady pace; started over on success and on a network move). Leaving a relay for another, and
+moving onto one from a pair, are asked of the policy (`MayMigrate`). The pair path's (S4c): the upgrade's punches for a
+direct link (whether: the policy's `PathPolicy`, never for a Mobile pair, K013; how often: `Recovery(PairDirect)`), the
+asks for a relayed standby (`PathPolicy`, `Recovery(PairStandby)`), the re-anchor of a pair that lost its last path
+(`Recovery(PairPath)`: at once, once the links settle after a network move, again after a miss) and their timers, and
+the TX-only escalation's once per session. Which relay, who picks it, when to attach, the attach's checks, what to tell
+the others, when a wait gives up, the attempts themselves (the reach, the migration, the standby's add) and the pair's
+facts stay the product's — today calls' paths, which drive them; the link's own failover, quiet rebind and io-lane lock
+stay the link coordinator's. The seat request (and so its rates) stays the product's, built per attach. Their tests:
+`live_relay_path_recovery_test`, `live_pair_path_recovery_test`.
 
 Live-sessions S5 gives a session's control a port, `ILiveSignals` (`feature/live/ILiveSignals.h`, DESIGN § Ports):
 live speaks neutral signals (`lib/live/LiveSignal.h`: a seat notice, a seat's trouble, a refused seat, a punch, a
 pair given up, a keyframe wanted, caps — no words in any of them) and the product carries them on its own wire, fire
 and forget, to the participants it names or, naming none, to everyone else it counts in the session; inbound, it
 decodes its wire, keeps what is its own and hands the session the rest. Calls carry them as today's `call_*`
-messages byte for byte (`CallLiveSignals`). The path manager announces a session's seat through it (`Announce`: now
-and once more 2 s later while the seat is still the one announced). A session's leg on its relay seat is
-`LiveRelayLeg`: the streams the seat carries (each publisher announced — the session's part of an inbound seat notice,
+messages byte for byte (`CallLiveSignals`). The relay path announces a session's seat through it (`Announce`: now
+and once more 2 s later while the seat is still the one announced). S5 moved the rest of the group path's mechanism to
+live: the streams the seat carries (each publisher announced — the session's part of an inbound seat notice,
 `OnSignal` — and each participant the product counts in, subscribed while seated; a publisher's first subscribe asks
-it for a keyframe; a participant out of the session loses its stream) and the participants' liveness tick (V067: every
-`step_ms` of the product's windows, from the first live attach until the media stops), whose findings come back as
-`LiveEvent`s (`feature/live/LiveEvents.h`: who left and why, who is quiet, cut off, taken as gone, `GaveUp` with a
-`LiveErrorCode`); it reads the product's roster through its ports and the product says each event in its own words.
-The leg also takes and keeps the seat: the attach (the session's relay, or this device's own), the commit's flight
-generation fence and the engine's start for the seat, the reattach attempt after a lost transport, the key install into
-the session's ring (V068's hold) and adaptation's mechanism — asking the product, through `ILiveRelayLegHost`, for its
-key, seat request and rates, admission, the engine's hold and words. A pair leg waits for the session's key in
-`LiveKeyWait` (a look every round, at most N looks; the product reads its store). A pair leg's offerer raises `KeyNeeded` before each attempt opens its bundle (the other end may lack the key); the
-product answers by sending its key again. Live's lib holds no words: the call screen's error kinds and the text they
-map to went to calls (`CallMediaError`, `CallMediaErrorText`). Its tests: `live_signals_test`, `live_relay_leg_test`,
-and the path manager's and pair leg's.
+it for a keyframe; a participant out of the session loses its stream), the participants' liveness tick (V067: every
+`step_ms` of the product's windows, from the first live attach until the media stops), and taking and keeping the
+seat: the attach (the session's relay, or this device's own), the commit's flight generation fence and the engine's
+start for the seat, the reattach attempt after a lost transport, the key install into the session's ring (V068's hold)
+and adaptation's mechanism — asking the product, through `ILiveRelayPathHost`, for its key, seat request and rates,
+admission, the engine's hold and words. The liveness tick's findings go up as `LiveEvent`s
+(`feature/live/LiveEvents.h`: who left and why, who is quiet, cut off, taken as gone, `GaveUp` with a `LiveErrorCode`)
+through the session's outbox (`LiveSession::Outbox`, S5b), never as a return value; the product reads its roster
+through the path's ports and says each event in its own words. A pair waits for the session's key before it starts
+(V015: a look every round, at most N looks; the product reads its store), and its offerer raises `KeyNeeded` before
+each attempt opens its bundle (the other end may lack the key); the product answers by sending its key again. Live's
+lib holds no words: the call screen's error kinds and the text they map to went to calls (`CallMediaError`,
+`CallMediaErrorText`), and the quality labels' keys to the app (`CallQualityText`, S5b). Its tests:
+`live_signals_test`, `live_relay_path_test`, `live_pair_path_key_wait_test`.
+
+S5b (LS003 3) folded each path's parts into one class a session holds per path: **`LivePairPath`** — the pair link's
+connect sequence and receive side, its recovery and its key wait — and **`LiveRelayPath`** — its seat's streams,
+taking and keeping the seat, its recovery and announce, the participants' liveness tick; `LiveRelaySeat` stays the
+relay path's seat. Each is passive: its timers come back through its owner's outbox (`LivePairPathEvent`,
+`LiveRelayPathEvent`; a pair's connect sequence keeps its own `ConnectEvent`s). The same PR moved the hop's seal
+context (`CallMediaSfuContext`) and the pair path policy's table (`DecideCallPathPolicy`, K013) to calls, and the
+`capabilities` CI job builds and tests live alone, headless (LS005).
 
 **Paths** (under this folder; includes read as before, e.g. `"common/live/…"`, `"lib/live/…"`,
 `"domain/transport/…"`, `"feature/live/…"`): [`src/common/live/`](../src/common/live/),

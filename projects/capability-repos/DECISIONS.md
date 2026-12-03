@@ -879,7 +879,7 @@ shared vocabulary and seat — the session id, the publisher and subscriber role
 contexts — with each product's workflow on top, not a class hierarchy
 ([media-client-layers L001](../media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path),
 L002: share mechanism only). In steps: 4a the capability, with the media session's shared parts from calls
-(`common/media`, `MediaKeyWrap`), broadcast linking it instead of calls; 4b the media legs (`domain/transport` and
+(`common/live`, `MediaKeyWrap`), broadcast linking it instead of calls; 4b the media legs (`domain/transport` and
 calls' leg files); 4c the pure session logic (`lib/live`); 4d the session's roles (`LiveSession`) and its attach
 helper. The paths `common/live/` and `domain/transport/` keep their names under live (as `common/thread` did in 3a),
 and the `Call*` names stay (they match the wire's). Broadcast's allowed edges drop the conversation and pricing (it

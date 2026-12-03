@@ -125,7 +125,7 @@ pp-browser implements the **adapter** row:
 |-------|--------|-------|
 | Mesh port | `IChatPeerLinks::LinkRoe` / `ChannelRoe` (identity map from `PeerLinkManager`, code + message kept; `IsAssociationNotReady`, `IsDialInBackoff`, `IsEndpointNotRegistered`) | the link's |
 | L4 (pp-cpp-mesh) | dial-back, DHT (`FindPeerRoe`), circuit tunnel, circuit reach, punch walk, peer reach, media relay | each module's own (`CircuitTunnelErr`, `CircuitReachErr`, `PunchIntroducerWalk::Err`, `PeerReachCoordinator::Err`, `MediaRelayErr`, …); a remote refusal is a wire `code` (pp-cpp-mesh `docs/ERRORS.md`) |
-| Call media | `LiveLinkCoordinator`, `ILiveTransport::on_failed`, `CallMediaConnectCoordinator` (`WrapReachFailure`, `LiveTransportRoe`) | `LiveTransportErr` (`StaleLink`, `StreamClosed`, …) |
+| Call media | `LiveLinkCoordinator`, `ILiveTransport::on_failed`, `LivePairPath` (`WrapReachFailure`, `LiveTransportRoe`) | `LiveTransportErr` (`StaleLink`, `StreamClosed`, …) |
 | Chat send | `IDirectMessageClient` (`AmpDirectChatTransport::WrapLinkFailure`), `HttpRelayClient::Send` | `DirectSendErr`; relay `AppError` codes → `lib/delivery/DeliveryNotice` (`SendFailureFromDirect` / `SendFailureFromRelay`) |
 
 Dial-back / DHT own `PeerLinkManager&` (mesh-internal), so they wrap `PeerLinkManager::Failure`;

@@ -12,7 +12,7 @@ l1 and l2 are refactors checked against existing tests + hard lab. l3 is the ris
 
 ## l0 — 1:1 split (done)
 
-- [x] `PeerReachCoordinator` (link), `CallMediaConnectCoordinator` (bundle, both directions), `CallMediaBridge` (call policy) — branch `refactor/peer-reach-coordinator`
+- [x] `PeerReachCoordinator` (link), `LivePairPath` (bundle, both directions), `CallMediaBridge` (call policy) — branch `refactor/peer-reach-coordinator`
 - [x] Hard-lab COLD / COLD-DIRTY / COLD-AWAIT drive the product reach
 
 ## l1 — Reach moves to lib/mesh

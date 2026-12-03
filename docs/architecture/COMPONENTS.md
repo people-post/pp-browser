@@ -62,7 +62,7 @@ Every component in an architecture doc gets a card. An empty or "several" row is
 
 | Area | Good | Breaks the rule |
 |------|------|-----------------|
-| Calls / live | `LiveFrameChannel` (one data plane; the owner publishes `LiveLegView`), `LiveKeyRing` (one ring per session, own lock), `LivePathManager` (recovery's mechanism; choices from `ILivePolicy`) | `CallHopPath` and `CallDirectPath`: path mechanics, recovery, signalling and calls' decisions in one class; per-peer state in five layers ([CALLS § Every class a call touches](CALLS.md#every-class-a-call-touches-as-built)) |
+| Calls / live | `LiveFrameChannel` (one data plane; the owner publishes `LivePathView`), `LiveKeyRing` (one ring per session, own lock), `LivePairPath` / `LiveRelayPath` (a path owns its link or seat, its streams and its recovery; choices from `ILivePolicy`) | `CallHopPath` and `CallDirectPath`: path mechanics, recovery, signalling and calls' decisions in one class; per-peer state in five layers ([CALLS § Every class a call touches](CALLS.md#every-class-a-call-touches-as-built)) |
 | Ownership | `CallSessionWorkflow`, the one writer of the session rows (V055 1) | — |
 | History | — | V047's split of one hop state across two objects joined by port bags (undone by V057 6) |
 

@@ -5,7 +5,7 @@
 on media's engine and devices and the live session it shares with broadcast (`capabilities/live`: the leg's health and
 wire names, the media sessions' owner, the media legs on the mesh, `domain/transport`, the pure session logic —
 the seat, the path policy, the planners' decisions, the hop's key ring — and the session's handle on the engine,
-`feature/live`'s `LiveEngineHandle`, which calls still name `CallEngine` until live-sessions S5's rename). The calls'
+`feature/live`'s `LiveEngineHandle`; calls use live's names since live-sessions S5b). The calls'
 media reach the engine through media's session port (`IMediaSessionEngine`); `CallStack` builds the engine and its
 adapter (`MediaEngineAdapter`). Delivery carries its signaling;
 it never uses messaging. The first capability made repo-ready ([capability-repos CR023](../../projects/capability-repos/DECISIONS.md#cr023--calls-becomes-repo-ready-first)):

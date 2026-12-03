@@ -188,7 +188,7 @@ The two-axis model ([CR029](DECISIONS.md#cr029--two-axes-audience-layers-and-pla
       broadcast stops linking calls. As agreed (Hongwei, 2026-11-30; CR029 "Move 4, as agreed"): a `live` capability
       above media, below calls and broadcast, no conversation; one shared vocabulary and seat, each product's workflow
       on top (L001: no class hierarchy). No wire or stored-data change.
-  - [x] 4a, the capability: the media session's shared parts from calls — `common/media` (`pp_live_common`: the
+  - [x] 4a, the capability: the media session's shared parts from calls — `common/live` (`pp_live_common`: the
         leg's health and wire names, the relay stream id, the media sessions' owner) and `MediaKeyWrap`
         (`pp_lib_live`); broadcast links live, not calls (its edges to calls, the conversation and pricing: 0); the
         wire values pinned by tests (the relay stream id, the key wrap's AAD, the call frames' seal contexts).

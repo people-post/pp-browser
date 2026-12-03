@@ -53,7 +53,7 @@ k1 and k2 can run in parallel after k0. k5 is independent platform work and can 
 - [ ] Call path set links (media link, relay outer links of a relayed path) `MarkHot` while Live; `ClearWarm` at hangup — **deferred to k3** (2026-09-27): a link carrying media is kept alive by the media; hot only matters for idle standby paths, which k3 creates. Needs a tier arbiter first — tiers are per key and not refcounted, so a call's `ClearWarm` would strip chat's warm / a reservation's hot
 - [ ] Call-scoped keepalive (K008): standby / relay outer links 10–15 s — Amp per-link interval override; device battery measurement picks the value
 - [x] Renew circuit reservations every 10 s (15 s lease) from `BeginSession` until `StopMeshMedia` / teardown (`CallMediaBridge::ArmReserveRenewal`)
-- [x] ~~Stop the post-Live Ensure/punch loop~~ — obsolete: reach is one-shot, owned by `CallMediaConnectCoordinator` and finished at MediaReady. The k3 candidate producer is new work (on the Connectivity owner)
+- [x] ~~Stop the post-Live Ensure/punch loop~~ — obsolete: reach is one-shot, owned by `LivePairPath` and finished at MediaReady. The k3 candidate producer is new work (on the Connectivity owner)
 - [x] Answerer's ~12 s wait (PR #223 call #5): the seed park before CallAccept only settled early when **all** seeds were Connected, so one unreachable seed cost the full 12 s deadline. Now ≥1 Connected arms a 2 s grace for the rest (`DecideSeedParkStep`, `CircuitRendezvousCoordinator`); CallAccept stays behind the park (the answerer must be ServeDial-reachable before the offerer dials)
 - [x] Chat `WarmPeerByKey` ordering fixed via k1 (amp `pending_keepalive_tiers_`)
 

@@ -19,7 +19,7 @@ app needs it ([CR027](../capability-repos/DECISIONS.md#cr027--layered-repos-each
 
 ## Why
 
-- **Code quality.** The group path is one 3400-line object (`CallHopPath`, with `CallHopMediaChannel`) whose data
+- **Code quality.** The group path is one 3400-line object (`CallHopPath`, with `LiveFrameChannel`) whose data
   plane runs on three kinds of thread. Two bugs found on 2026-11-30 are of one class — a data thread holding
   something the owner replaces (a guest reattach seals with a stale key ring; the hop sender races the relay's
   teardown) — and the same file has two cleartext branches. The engine's rules (DESIGN § Threads) remove the class.
