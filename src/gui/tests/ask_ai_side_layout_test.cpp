@@ -20,6 +20,7 @@
 #include <ui/paint/RenderInterface.h>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -151,6 +152,29 @@ protected:
     ui::Element* element = Find(id);
     return element && element->IsClassSet(cls);
   }
+  /** The border box of an element in the window's px: {left, top, right, bottom}. */
+  std::array<float, 4> Box(ui::Element* element) {
+    const ui::Vector2f at = element->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = element->GetBox().GetSize(ui::BoxArea::Border);
+    return {at.x, at.y, at.x + size.x, at.y + size.y};
+  }
+  ui::Element* ComposerBar() {
+    ui::Element* chat = Find("pane-chat");
+    for (int i = 0; chat && i < chat->GetNumChildren(); ++i) {
+      if (chat->GetChild(i)->IsClassSet("shell-pane-composer-bar")) {
+        return chat->GetChild(i);
+      }
+    }
+    return nullptr;
+  }
+  /** The contact-detail pane opens on the right of the conversation (an auxiliary pane). */
+  void OpenContactPane() {
+    host_->RegisterPane({.key = "contact", .rml_path = "views/chat.rml", .role = PaneRole::Auxiliary});
+    host_->SetAuxiliaryAvailable(true);
+    Frames();
+    ASSERT_TRUE(host_->State().auxiliary_open);
+    ASSERT_NE(Find("pane-contact"), nullptr);
+  }
   bool Drawer() { return Has("shell-ask-side", "shell-ask-side--drawer"); }
   bool Open() { return Has("shell-ask-side", "shell-ask-side--open"); }
 
@@ -213,6 +237,48 @@ TEST_F(AskSideLayoutTest, ADrawerStartsBelowTheHeaderStripSoTheTopBarButtonStays
   EXPECT_GE(Find("shell-ask-side")->GetAbsoluteOffset(ui::BoxArea::Border).y -
                 Find("pane-chat")->GetAbsoluteOffset(ui::BoxArea::Border).y,
             64.f);
+}
+
+// D1: the drawer overlays the CONVERSATION column only: its right edge is the conversation's, it starts below the 64dp
+// header and ends above the composer bar (the Send button), and it never covers the contact-detail pane.
+TEST_F(AskSideLayoutTest, ADrawerOverlaysTheConversationColumnOnlyAndLeavesTheComposerAndTheContactPaneClear) {
+  for (const bool contact : {false, true}) {
+    for (const int window : {900, 1000, 1103, 1110}) {
+      SCOPED_TRACE("contact=" + std::to_string(contact) + " window=" + std::to_string(window));
+      SetWindow(window);
+      if (contact) {
+        OpenContactPane();
+      }
+      Frames();
+      ASSERT_TRUE(host_->OpenAskSide());
+      Frames();
+      ui::Element* chat = Find("pane-chat");
+      ui::Element* bar = ComposerBar();
+      ASSERT_NE(bar, nullptr);
+      ASSERT_GT(bar->GetBox().GetSize(ui::BoxArea::Border).y, 0.f) << "the composer strip has a height";
+      if (Drawer()) {
+        const auto drawer = Box(Find("shell-ask-side"));
+        const auto conversation = Box(chat);
+        const auto composer = Box(bar);
+        EXPECT_NEAR(drawer[2], conversation[2], 1.f) << "the drawer's right edge is the conversation's";
+        EXPECT_GE(drawer[1] - conversation[1], 64.f * context_->GetDensityIndependentPixelRatio() - 1.f)
+            << "below the header strip";
+        EXPECT_LE(drawer[3], composer[1] + 1.f) << "above the composer bar, so Send stays clear";
+        if (contact) {
+          EXPECT_LE(drawer[2], Box(Find("pane-contact"))[0] + 1.f) << "not over the contact pane";
+        }
+      }
+      if (contact) {
+        ASSERT_TRUE(Drawer() || window >= 1110) << "narrow with the contact pane open is a drawer";
+      }
+      host_->CloseAskSide();
+      Frames();
+      if (contact) {
+        host_->SetAuxiliaryAvailable(false);
+        Frames();
+      }
+    }
+  }
 }
 
 TEST_F(AskSideLayoutTest, ResizingAcrossTheBoundarySwitchesByClassWithoutARemount) {

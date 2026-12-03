@@ -701,6 +701,7 @@ void ShellHost::RefreshAskSide(const bool opening) {
   }
   slot->SetClass("shell-ask-side--open", false);
   slot->SetClass("shell-ask-side--drawer", false);
+  (void)ApplyAskSideDrawerEdges(slot, nullptr, 1.f); // not a drawer any more: the measured edges go
   // Never clear the view from inside its own click (its "Open in AI chat" closes the panel): the next UI turn.
   AppRuntime::PostUI([this]() {
     if (state_.ask_side_open || !context_ || context_->GetNumDocuments() == 0) {
@@ -752,11 +753,52 @@ bool ShellHost::ApplyAskSideFit(ui::ElementDocument* doc, const bool opening) {
   const float conversation_dp = row_dp - others_dp - list_floor_dp - static_cast<float>(ShellLayout::kAskSideWidthDp);
   const bool drawer = ShellLayout::AskSideIsDrawer(
       conversation_dp, opening ? std::nullopt : std::optional<bool>(state_.ask_side_drawer));
-  if (drawer == state_.ask_side_drawer) {
+  bool changed = false;
+  if (drawer != state_.ask_side_drawer) {
+    state_.ask_side_drawer = drawer;
+    slot->SetClass("shell-ask-side--drawer", drawer);
+    changed = true;
+  }
+  return ApplyAskSideDrawerEdges(slot, primary, ratio) || changed;
+}
+
+bool ShellHost::ApplyAskSideDrawerEdges(ui::Element* slot, ui::Element* conversation, const float ratio) {
+  // A drawer is absolutely placed in the window's layer, so its right and bottom are measured: the right edge is the
+  // conversation's (not the window's: a contact-detail pane may sit on the right of it) and the bottom is the top of
+  // the composer strip (so the drawer never covers the Send button). Not a drawer: the inline edges go.
+  std::pair<int, int> edges{-1, -1};
+  if (state_.ask_side_drawer && conversation) {
+    ui::Element* layer = slot->GetOffsetParent();
+    if (layer) {
+      const ui::Vector2f layer_at = layer->GetAbsoluteOffset(ui::BoxArea::Padding);
+      const ui::Vector2f layer_size = layer->GetBox().GetSize(ui::BoxArea::Padding);
+      const ui::Vector2f chat_at = conversation->GetAbsoluteOffset(ui::BoxArea::Border);
+      const ui::Vector2f chat_size = conversation->GetBox().GetSize(ui::BoxArea::Border);
+      float strip_top = chat_at.y + chat_size.y;
+      for (int i = 0; i < conversation->GetNumChildren(); ++i) {
+        if (ui::Element* child = conversation->GetChild(i); child->IsClassSet("shell-pane-composer-bar")) {
+          strip_top = std::min(strip_top, child->GetAbsoluteOffset(ui::BoxArea::Border).y);
+        }
+      }
+      edges.first =
+          std::max(0, static_cast<int>(std::lround((layer_at.x + layer_size.x - chat_at.x - chat_size.x) / ratio)));
+      edges.second = std::max(0, static_cast<int>(std::lround((layer_at.y + layer_size.y - strip_top) / ratio)));
+    }
+  }
+  // What is applied is kept on the slot itself (an attribute), so a layout that draws the slot anew starts clean.
+  const std::string applied =
+      edges.first < 0 ? std::string() : std::to_string(edges.first) + "," + std::to_string(edges.second);
+  if (applied == slot->GetAttribute("ask-edges", ui::String()).c_str()) {
     return false;
   }
-  state_.ask_side_drawer = drawer;
-  slot->SetClass("shell-ask-side--drawer", drawer);
+  slot->SetAttribute("ask-edges", applied.c_str());
+  if (edges.first < 0) {
+    slot->RemoveProperty("right");
+    slot->RemoveProperty("bottom");
+  } else {
+    slot->SetProperty("right", (std::to_string(edges.first) + "dp").c_str());
+    slot->SetProperty("bottom", (std::to_string(edges.second) + "dp").c_str());
+  }
   return true;
 }
 

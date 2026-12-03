@@ -624,6 +624,8 @@ private:
   void RefreshAskSide(bool opening);
   bool ApplyAskSideFit(ui::ElementDocument* doc, bool opening);
   bool AskSideSlotShown() const;
+  /** A drawer's inline right / bottom (dp) measured from the conversation and its composer strip; {-1, -1}: none. */
+  bool ApplyAskSideDrawerEdges(ui::Element* slot, ui::Element* conversation, float ratio);
   ShellLargeTitleScroll large_title_scroll_;
   /** Phone chat header and pushed pages: their bars collapse while the content scrolls. */
   ShellNavBarScroll nav_bar_scroll_;
