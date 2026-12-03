@@ -22,8 +22,18 @@ struct AiPictureSendDeps {
       send;
   /** The line typed on the page when Send was tapped (the queue's text). */
   std::function<std::string()> caption;
-  /** The end of item `id`'s send, reported to the queue (later, on the UI thread, only if the queue is still current). */
+  /** The end of item `id`'s send, reported to the queue (on the UI thread, and only while `queue_current` holds). */
   std::function<void(uint64_t id, AttachmentSendOutcome outcome)> finished;
+  /** Runs `work` later on the UI thread (the host's own guard on its lifetime goes here); empty: run it at once. */
+  std::function<void(std::function<void()> work)> post_ui;
+  /** Whether the queue the item belongs to is still the host's current one; empty: always. */
+  std::function<bool()> queue_current;
+  /**
+   * The item's file when its queue is gone (lock, sign-out) before the send ended: nobody else holds it any more, so
+   * it is released here, as the peer path does (`owned`: a file this app made, e.g. a pasted picture). Every exit of an
+   * item releases its file exactly once: the queue on success / cancel / failure, this on a vanished queue.
+   */
+  std::function<void(const std::string& path, bool owned)> release_gone;
 };
 
 /**

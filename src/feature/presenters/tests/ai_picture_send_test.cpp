@@ -28,6 +28,11 @@ struct Fixture {
   std::unique_ptr<PictureSendQueue> queue;
   bool answer_now = false;
   bool answer = true;
+  // The host's queue guard: `current` is whether the queue is still the host's; `ui` holds the work posted to the UI.
+  bool current = true;
+  bool hold_ui = false; // true: the posted work waits in `ui` until the test runs it
+  std::vector<std::function<void()>> ui;
+  std::vector<std::pair<std::string, bool>> gone;
 
   void Make() {
     PictureSendPorts ports;
@@ -55,6 +60,15 @@ struct Fixture {
     };
     deps.caption = [this]() { return queue->Text(); };
     deps.finished = [this](uint64_t id, AttachmentSendOutcome outcome) { queue->OnItemFinished(id, outcome); };
+    deps.post_ui = [this](std::function<void()> work) {
+      if (hold_ui) {
+        ui.push_back(std::move(work));
+      } else {
+        work();
+      }
+    };
+    deps.queue_current = [this]() { return current; };
+    deps.release_gone = [this](const std::string& path, bool owned) { gone.emplace_back(path, owned); };
     ApplyAiPictureSend(ports, "ai-1", std::move(deps));
     queue = std::make_unique<PictureSendQueue>("ai-1", AttachmentLimits{}, std::move(ports));
   }
@@ -105,6 +119,38 @@ TEST(AiPictureSendTest, ATurnThatDidNotStartGivesTheLineBackToTheComposer) {
   EXPECT_TRUE(f.text_sent.empty());
   ASSERT_EQ(f.reports.size(), 1U);
   EXPECT_EQ(f.reports[0].NotSent(), 1);
+}
+
+TEST(AiPictureSendTest, AQueueGoneWhileThePictureIsPreparedReleasesAnOwnedPastedFileOnceWhateverTheOutcome) {
+  for (const bool started : {true, false}) {
+    Fixture f;
+    f.hold_ui = true;
+    f.Make();
+    f.queue->Add("/cache/pasted/run/clip.png", PictureSendKind::Picture, 1000, 100, "clip.png", /*owned=*/true);
+    ASSERT_TRUE(f.queue->Start());
+    ASSERT_EQ(f.pending.size(), 1U);
+    f.pending[0](started); // the turn answers; the UI task that reports it has not run yet
+    f.current = false;     // the profile locked in between: the queue is gone
+    ASSERT_EQ(f.ui.size(), 1U);
+    f.ui[0]();
+    ASSERT_EQ(f.gone.size(), 1U) << "started=" << started;
+    EXPECT_EQ(f.gone[0], (std::pair<std::string, bool>{"/cache/pasted/run/clip.png", true}));
+    EXPECT_TRUE(f.released.empty()) << "the queue is gone: it releases nothing a second time";
+  }
+}
+
+TEST(AiPictureSendTest, ACurrentQueueGetsTheOutcomeAndThePictureIsNotReleasedByTheGoneRule) {
+  Fixture f;
+  f.hold_ui = true;
+  f.Make();
+  f.queue->Add("/p/cat.jpg", PictureSendKind::Picture, 1000, 100);
+  ASSERT_TRUE(f.queue->Start());
+  f.pending[0](true);
+  ASSERT_EQ(f.ui.size(), 1U);
+  EXPECT_FALSE(f.queue->Settled()) << "reported through the UI task";
+  f.ui[0]();
+  EXPECT_TRUE(f.queue->Settled());
+  EXPECT_TRUE(f.gone.empty());
 }
 
 TEST(AiPictureSendTest, CancelOnThePageSendsNothingAndTheLineGoesBackAndThePictureIsReleased) {

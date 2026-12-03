@@ -4010,14 +4010,25 @@ PictureSendQueue* ChatController::BeginPictureQueue(const std::string& thread_id
       agent_.SendAiPicture(thread, path, caption, std::move(done));
     };
     deps.caption = [this]() { return picture_queue_ ? picture_queue_->Text() : std::string(); };
-    deps.finished = [this, serial, alive = std::weak_ptr<int>(send_mark_alive_)](const uint64_t id,
-                                                                                 const AttachmentSendOutcome outcome) {
-      AppRuntime::PostUI([this, serial, alive, id, outcome]() {
-        if (alive.lock() && picture_queue_ && picture_queue_serial_ == serial) {
-          picture_queue_->OnItemFinished(id, outcome);
-          SettlePictureQueue();
+    deps.post_ui = [alive = std::weak_ptr<int>(send_mark_alive_)](std::function<void()> work) {
+      AppRuntime::PostUI([alive, work = std::move(work)]() {
+        if (alive.lock()) {
+          work();
         }
       });
+    };
+    deps.queue_current = [this, serial]() { return picture_queue_ && picture_queue_serial_ == serial; };
+    deps.finished = [this](const uint64_t id, const AttachmentSendOutcome outcome) {
+      picture_queue_->OnItemFinished(id, outcome);
+      SettlePictureQueue();
+    };
+    // Its queue is gone (sign-out, lock): the copy it held is released here, as the peer path does.
+    deps.release_gone = [this](const std::string& path, const bool owned) {
+      if (owned) {
+        ReleasePastedFile(path, PastedDir());
+      } else {
+        release_pick_(path);
+      }
     };
     ApplyAiPictureSend(ports, thread_id, std::move(deps));
   }
