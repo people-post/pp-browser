@@ -1,0 +1,1318 @@
+[figure a]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/a-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/a-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/a-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/a-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/a-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/a-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/a-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/a-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div>
+[home a]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/a-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/a-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/a-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/a-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/a-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/a-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/a-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/a-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-scene a]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/a-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/a-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/a-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/a-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/a-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/a-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/a-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/a-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-squeezed a]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/a-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/a-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/a-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/a-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/a-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/a-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/a-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/a-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[figure b]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div>
+[home b]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-scene b]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-squeezed b]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[figure c]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/c-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/c-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/c-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-c-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/c-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/c-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/c-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-1" src="../icons/mascot/c-eq-1.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-2" src="../icons/mascot/c-eq-2.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-3" src="../icons/mascot/c-eq-3.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble-c.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-c-3.svg"></svg><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-c.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock-c.svg"></svg></div>
+[home c]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--calm"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/c-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/c-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/c-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-c-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/c-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/c-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/c-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-1" src="../icons/mascot/c-eq-1.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-2" src="../icons/mascot/c-eq-2.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-3" src="../icons/mascot/c-eq-3.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble-c.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-c-3.svg"></svg><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-c.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock-c.svg"></svg></div></div>
+[home-scene c]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--calm"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/c-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/c-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/c-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-c-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/c-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/c-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/c-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-1" src="../icons/mascot/c-eq-1.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-2" src="../icons/mascot/c-eq-2.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-3" src="../icons/mascot/c-eq-3.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble-c.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-c-3.svg"></svg><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-c.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock-c.svg"></svg></div></div>
+[home-squeezed c]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--calm"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/c-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/c-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/c-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-c-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-c.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/c-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/c-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/c-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-1" src="../icons/mascot/c-eq-1.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-2" src="../icons/mascot/c-eq-2.svg"></svg><svg class="ai-dot-layer ai-dot-eq ai-dot-eq-3" src="../icons/mascot/c-eq-3.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble-c.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-c-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-c-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-c-3.svg"></svg><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-c.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock-c.svg"></svg></div></div>
+[figure d]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-1" src="../icons/mascot/d-line-1.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-2" src="../icons/mascot/d-line-2.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-3" src="../icons/mascot/d-line-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-1" src="../icons/mascot/d-bar-1.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-2" src="../icons/mascot/d-bar-2.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-3" src="../icons/mascot/d-bar-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-4" src="../icons/mascot/d-bar-4.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-5" src="../icons/mascot/d-bar-5.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-1" src="../icons/mascot/d-dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-2" src="../icons/mascot/d-dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-3" src="../icons/mascot/d-dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-check" src="../icons/mascot/d-check.svg"></svg><svg class="ai-dot-layer ai-dot-dlock" src="../icons/mascot/d-lock.svg"></svg></div><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-d.svg"></svg></div>
+[home d]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--calm ai-dot--plain"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-1" src="../icons/mascot/d-line-1.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-2" src="../icons/mascot/d-line-2.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-3" src="../icons/mascot/d-line-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-1" src="../icons/mascot/d-bar-1.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-2" src="../icons/mascot/d-bar-2.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-3" src="../icons/mascot/d-bar-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-4" src="../icons/mascot/d-bar-4.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-5" src="../icons/mascot/d-bar-5.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-1" src="../icons/mascot/d-dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-2" src="../icons/mascot/d-dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-3" src="../icons/mascot/d-dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-check" src="../icons/mascot/d-check.svg"></svg><svg class="ai-dot-layer ai-dot-dlock" src="../icons/mascot/d-lock.svg"></svg></div><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-d.svg"></svg></div></div>
+[home-scene d]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--calm ai-dot--plain"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-1" src="../icons/mascot/d-line-1.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-2" src="../icons/mascot/d-line-2.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-3" src="../icons/mascot/d-line-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-1" src="../icons/mascot/d-bar-1.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-2" src="../icons/mascot/d-bar-2.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-3" src="../icons/mascot/d-bar-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-4" src="../icons/mascot/d-bar-4.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-5" src="../icons/mascot/d-bar-5.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-1" src="../icons/mascot/d-dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-2" src="../icons/mascot/d-dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-3" src="../icons/mascot/d-dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-check" src="../icons/mascot/d-check.svg"></svg><svg class="ai-dot-layer ai-dot-dlock" src="../icons/mascot/d-lock.svg"></svg></div><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-d.svg"></svg></div></div>
+[home-squeezed d]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--calm ai-dot--plain"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-1" src="../icons/mascot/d-line-1.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-2" src="../icons/mascot/d-line-2.svg"></svg><svg class="ai-dot-layer ai-dot-line ai-dot-line-3" src="../icons/mascot/d-line-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-1" src="../icons/mascot/d-bar-1.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-2" src="../icons/mascot/d-bar-2.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-3" src="../icons/mascot/d-bar-3.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-4" src="../icons/mascot/d-bar-4.svg"></svg><svg class="ai-dot-layer ai-dot-bar ai-dot-bar-5" src="../icons/mascot/d-bar-5.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-1" src="../icons/mascot/d-dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-2" src="../icons/mascot/d-dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-ddot ai-dot-ddot-3" src="../icons/mascot/d-dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-check" src="../icons/mascot/d-check.svg"></svg><svg class="ai-dot-layer ai-dot-dlock" src="../icons/mascot/d-lock.svg"></svg></div><svg class="ai-dot-layer ai-dot-spark" src="../icons/mascot/spark-d.svg"></svg></div></div>
+[figure e]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-e.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/e-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/e-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/e-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-glasses" src="../icons/mascot/e-glasses-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-e.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/e-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/e-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/e-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/e-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-glasses" src="../icons/mascot/e-glasses-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/e-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div>
+[home e]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-e"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-e.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/e-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/e-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/e-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-glasses" src="../icons/mascot/e-glasses-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-e.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/e-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/e-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/e-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/e-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-glasses" src="../icons/mascot/e-glasses-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/e-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-scene e]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-e"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-e.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/e-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/e-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/e-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-glasses" src="../icons/mascot/e-glasses-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-e.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/e-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/e-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/e-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/e-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-glasses" src="../icons/mascot/e-glasses-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/e-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-squeezed e]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-e"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-e.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/e-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/e-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/e-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-glasses" src="../icons/mascot/e-glasses-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-e.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/e-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/e-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/e-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/e-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-glasses" src="../icons/mascot/e-glasses-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/e-mouth.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[figure f]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-f.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/f-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/f-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/f-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-f.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/f-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/f-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/f-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/f-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/f-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-cap" src="../icons/mascot/f-cap.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div>
+[home f]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-f"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-f.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/f-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/f-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/f-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-f.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/f-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/f-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/f-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/f-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/f-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-cap" src="../icons/mascot/f-cap.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-scene f]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-f"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-f.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/f-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/f-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/f-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-f.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/f-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/f-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/f-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/f-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/f-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-cap" src="../icons/mascot/f-cap.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-squeezed f]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-f"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-f.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/f-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/f-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/f-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-f.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/f-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/f-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/f-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/f-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/f-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-cap" src="../icons/mascot/f-cap.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[figure g]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-g.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/g-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/g-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/g-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-g.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/g-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/g-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/g-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/g-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/g-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-nightcap" src="../icons/mascot/g-nightcap.svg"></svg><svg class="ai-dot-layer ai-dot-pom" src="../icons/mascot/g-pom.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg><svg class="ai-dot-layer ai-dot-mug" src="../icons/mascot/g-mug.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-1" src="../icons/mascot/g-steam-1.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-2" src="../icons/mascot/g-steam-2.svg"></svg></div>
+[home g]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-g"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-g.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/g-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/g-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/g-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-g.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/g-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/g-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/g-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/g-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/g-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-nightcap" src="../icons/mascot/g-nightcap.svg"></svg><svg class="ai-dot-layer ai-dot-pom" src="../icons/mascot/g-pom.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg><svg class="ai-dot-layer ai-dot-mug" src="../icons/mascot/g-mug.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-1" src="../icons/mascot/g-steam-1.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-2" src="../icons/mascot/g-steam-2.svg"></svg></div></div>
+[home-scene g]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-g"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-g.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/g-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/g-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/g-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-g.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/g-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/g-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/g-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/g-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/g-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-nightcap" src="../icons/mascot/g-nightcap.svg"></svg><svg class="ai-dot-layer ai-dot-pom" src="../icons/mascot/g-pom.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg><svg class="ai-dot-layer ai-dot-mug" src="../icons/mascot/g-mug.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-1" src="../icons/mascot/g-steam-1.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-2" src="../icons/mascot/g-steam-2.svg"></svg></div></div>
+[home-squeezed g]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-g"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back-g.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/g-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/g-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/g-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front-g.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/g-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/g-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/g-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/g-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/g-mouth.svg"></svg><svg class="ai-dot-layer ai-dot-nightcap" src="../icons/mascot/g-nightcap.svg"></svg><svg class="ai-dot-layer ai-dot-pom" src="../icons/mascot/g-pom.svg"></svg></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg><svg class="ai-dot-layer ai-dot-mug" src="../icons/mascot/g-mug.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-1" src="../icons/mascot/g-steam-1.svg"></svg><svg class="ai-dot-layer ai-dot-steam ai-dot-steam-2" src="../icons/mascot/g-steam-2.svg"></svg></div></div>
+[figure h]
+<div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg><div class="ai-dot-layer ai-dot-hat"><svg class="ai-dot-layer ai-dot-hat-tail" src="../icons/mascot/h-hat-tail.svg"></svg><svg class="ai-dot-layer ai-dot-hat-body" src="../icons/mascot/h-hat-body.svg"></svg></div></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div>
+[home h]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-h"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg><div class="ai-dot-layer ai-dot-hat"><svg class="ai-dot-layer ai-dot-hat-tail" src="../icons/mascot/h-hat-tail.svg"></svg><svg class="ai-dot-layer ai-dot-hat-body" src="../icons/mascot/h-hat-body.svg"></svg></div></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[home-scene h]
+<div class="home-xmas-glow"></div><div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-h home-mascot--live"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg><div class="ai-dot-layer ai-dot-hat"><svg class="ai-dot-layer ai-dot-hat-tail" src="../icons/mascot/h-hat-tail.svg"></svg><svg class="ai-dot-layer ai-dot-hat-body" src="../icons/mascot/h-hat-body.svg"></svg></div></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div><div class="home-xmas-snow"><svg class="home-xmas-flake home-xmas-flake-1" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-2" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-3" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-4" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-5" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-6" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-7" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-8" src="../icons/mascot/h-flake.svg"></svg><svg class="home-xmas-flake home-xmas-flake-9" src="../icons/mascot/h-flake.svg"></svg></div>
+[home-squeezed h]
+<div id="home-mascot" class="ai-dot ai-dot--shown home-mascot ai-dot--look-h home-mascot--hidden"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg><div class="ai-dot-layer ai-dot-hat"><svg class="ai-dot-layer ai-dot-hat-tail" src="../icons/mascot/h-hat-tail.svg"></svg><svg class="ai-dot-layer ai-dot-hat-body" src="../icons/mascot/h-hat-body.svg"></svg></div></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div>
+[act-back]
+<div class="xmas-centre"><svg class="xmas-trail xmas-trail-1" src="../icons/mascot/h-act-star.svg"></svg><svg class="xmas-trail xmas-trail-2" src="../icons/mascot/h-act-star.svg"></svg></div><div class="xmas-team-x"><div class="xmas-team-y"><div class="xmas-team"><div class="xmas-team-back"><svg class="xmas-puff xmas-puff-1" src="../icons/mascot/h-act-puff.svg"></svg><svg class="xmas-puff xmas-puff-2" src="../icons/mascot/h-act-puff.svg"></svg><svg class="xmas-puff xmas-puff-3" src="../icons/mascot/h-act-puff.svg"></svg><svg class="xmas-puff xmas-puff-4" src="../icons/mascot/h-act-puff.svg"></svg><svg class="xmas-puff xmas-puff-5" src="../icons/mascot/h-act-puff.svg"></svg><svg class="xmas-harness" src="../icons/mascot/h-act-harness.svg"></svg><div class="xmas-reindeer xmas-reindeer-1"><div class="xmas-reindeer-bob"><svg class="xmas-reindeer-part xmas-reindeer-head" src="../icons/mascot/h-act-reindeer-head.svg"></svg><svg class="xmas-reindeer-part xmas-reindeer-hind" src="../icons/mascot/h-act-reindeer-hind.svg"></svg><svg class="xmas-reindeer-part xmas-reindeer-front" src="../icons/mascot/h-act-reindeer-front.svg"></svg><svg class="xmas-reindeer-part xmas-reindeer-body" src="../icons/mascot/h-act-reindeer-body.svg"></svg></div></div><div class="xmas-reindeer xmas-reindeer-2"><div class="xmas-reindeer-bob"><svg class="xmas-reindeer-part xmas-reindeer-head" src="../icons/mascot/h-act-reindeer-head.svg"></svg><svg class="xmas-reindeer-part xmas-reindeer-hind" src="../icons/mascot/h-act-reindeer-hind.svg"></svg><svg class="xmas-reindeer-part xmas-reindeer-front" src="../icons/mascot/h-act-reindeer-front.svg"></svg><svg class="xmas-reindeer-part xmas-reindeer-body" src="../icons/mascot/h-act-reindeer-body.svg"></svg></div></div><svg class="xmas-sleigh-back" src="../icons/mascot/h-act-sleigh-back.svg"></svg></div><div class="ai-dot ai-dot--shown ai-dot--look-h xmas-rider"><div class="ai-dot-figure"><div class="ai-dot-part ai-dot-back"><svg class="ai-dot-layer" src="../icons/mascot/body-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-open" src="../icons/mascot/b-eyes-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-hap" src="../icons/mascot/b-hap-back.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-back ai-dot-shut" src="../icons/mascot/b-shut-back.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-1" src="../icons/mascot/arc-1.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-2" src="../icons/mascot/arc-2.svg"></svg><svg class="ai-dot-layer ai-dot-arc ai-dot-arc-3" src="../icons/mascot/arc-3.svg"></svg></div><div class="ai-dot-part ai-dot-front"><svg class="ai-dot-layer" src="../icons/mascot/body-front.svg"></svg><svg class="ai-dot-layer ai-dot-blush" src="../icons/mascot/b-blush.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-open" src="../icons/mascot/b-eyes-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-hap" src="../icons/mascot/b-hap-front.svg"></svg><svg class="ai-dot-layer ai-dot-eyes-front ai-dot-shut" src="../icons/mascot/b-shut-front.svg"></svg><svg class="ai-dot-layer ai-dot-mouth" src="../icons/mascot/b-mouth.svg"></svg><div class="ai-dot-layer ai-dot-hat"><svg class="ai-dot-layer ai-dot-hat-tail" src="../icons/mascot/h-hat-tail.svg"></svg><svg class="ai-dot-layer ai-dot-hat-body" src="../icons/mascot/h-hat-body.svg"></svg></div></div><svg class="ai-dot-layer ai-dot-bubble" src="../icons/mascot/bubble.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-1" src="../icons/mascot/dot-1.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-2" src="../icons/mascot/dot-2.svg"></svg><svg class="ai-dot-layer ai-dot-tdot ai-dot-tdot-3" src="../icons/mascot/dot-3.svg"></svg><svg class="ai-dot-layer ai-dot-star" src="../icons/mascot/star.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-1" src="../icons/mascot/heart-1.svg"></svg><svg class="ai-dot-layer ai-dot-heart ai-dot-heart-2" src="../icons/mascot/heart-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-1" src="../icons/mascot/z-1.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-2" src="../icons/mascot/z-2.svg"></svg><svg class="ai-dot-layer ai-dot-z ai-dot-z-3" src="../icons/mascot/z-3.svg"></svg><svg class="ai-dot-layer ai-dot-lock" src="../icons/mascot/lock.svg"></svg></div></div><div class="xmas-team-front"><svg class="xmas-sleigh-front" src="../icons/mascot/h-act-sleigh-front.svg"></svg><svg class="xmas-spray" src="../icons/mascot/h-act-spray.svg"></svg></div></div></div></div>
+[act-front]
+<div class="xmas-centre"><svg class="xmas-flash" src="../icons/mascot/h-act-flash.svg"></svg><svg class="xmas-spark xmas-spark-1" src="../icons/mascot/h-act-spark-pale.svg"></svg><svg class="xmas-spark xmas-spark-2" src="../icons/mascot/h-act-spark-gold.svg"></svg><svg class="xmas-spark xmas-spark-3" src="../icons/mascot/h-act-spark-gold.svg"></svg><svg class="xmas-spark xmas-spark-4" src="../icons/mascot/h-act-spark-pale.svg"></svg><svg class="xmas-spark xmas-spark-5" src="../icons/mascot/h-act-spark-gold.svg"></svg><svg class="xmas-spark xmas-spark-6" src="../icons/mascot/h-act-spark-gold.svg"></svg><svg class="xmas-spark xmas-spark-7" src="../icons/mascot/h-act-spark-pale.svg"></svg><svg class="xmas-spark xmas-spark-8" src="../icons/mascot/h-act-spark-gold.svg"></svg><svg class="xmas-spark xmas-spark-9" src="../icons/mascot/h-act-spark-gold.svg"></svg><svg class="xmas-spark xmas-spark-10" src="../icons/mascot/h-act-spark-pale.svg"></svg><svg class="xmas-gift xmas-gift-1" src="../icons/mascot/h-act-gift-1.svg"></svg><svg class="xmas-gift xmas-gift-2" src="../icons/mascot/h-act-gift-2.svg"></svg><svg class="xmas-gift xmas-gift-3" src="../icons/mascot/h-act-gift-3.svg"></svg><svg class="xmas-gift xmas-gift-4" src="../icons/mascot/h-act-gift-4.svg"></svg><svg class="xmas-gift xmas-gift-5" src="../icons/mascot/h-act-gift-5.svg"></svg><svg class="xmas-gift xmas-gift-6" src="../icons/mascot/h-act-gift-6.svg"></svg><svg class="xmas-gift xmas-gift-7" src="../icons/mascot/h-act-gift-7.svg"></svg></div>
+[cap]
+<img class="home-xmas-cap-phone" src="../icons/mascot/h-snowcap.png"/><img class="home-xmas-cap-wide" src="../icons/mascot/h-snowcap-wide.png"/>
+[shell-layers a]
+|body-back.svg
+ai-dot-eyes-back ai-dot-open|a-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|a-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|a-shut-back.svg
+ai-dot-arc ai-dot-arc-1|arc-1.svg
+ai-dot-arc ai-dot-arc-2|arc-2.svg
+ai-dot-arc ai-dot-arc-3|arc-3.svg
+|body-front.svg
+ai-dot-blush|a-blush.svg
+ai-dot-eyes-front ai-dot-open|a-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|a-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|a-shut-front.svg
+ai-dot-mouth|a-mouth.svg
+ai-dot-bubble|bubble.svg
+ai-dot-tdot ai-dot-tdot-1|dot-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-3.svg
+ai-dot-star|star.svg
+ai-dot-heart ai-dot-heart-1|heart-1.svg
+ai-dot-heart ai-dot-heart-2|heart-2.svg
+ai-dot-z ai-dot-z-1|z-1.svg
+ai-dot-z ai-dot-z-2|z-2.svg
+ai-dot-z ai-dot-z-3|z-3.svg
+ai-dot-lock|lock.svg
+[shell-classes a]
+[shell-layers b]
+|body-back.svg
+ai-dot-eyes-back ai-dot-open|b-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|b-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|b-shut-back.svg
+ai-dot-arc ai-dot-arc-1|arc-1.svg
+ai-dot-arc ai-dot-arc-2|arc-2.svg
+ai-dot-arc ai-dot-arc-3|arc-3.svg
+|body-front.svg
+ai-dot-blush|b-blush.svg
+ai-dot-eyes-front ai-dot-open|b-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|b-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|b-shut-front.svg
+ai-dot-mouth|b-mouth.svg
+ai-dot-bubble|bubble.svg
+ai-dot-tdot ai-dot-tdot-1|dot-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-3.svg
+ai-dot-star|star.svg
+ai-dot-heart ai-dot-heart-1|heart-1.svg
+ai-dot-heart ai-dot-heart-2|heart-2.svg
+ai-dot-z ai-dot-z-1|z-1.svg
+ai-dot-z ai-dot-z-2|z-2.svg
+ai-dot-z ai-dot-z-3|z-3.svg
+ai-dot-lock|lock.svg
+[shell-classes b]
+[shell-layers c]
+|body-back-c.svg
+ai-dot-eyes-back ai-dot-open|c-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|c-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|c-shut-back.svg
+ai-dot-arc ai-dot-arc-1|arc-c-1.svg
+ai-dot-arc ai-dot-arc-2|arc-c-2.svg
+ai-dot-arc ai-dot-arc-3|arc-c-3.svg
+|body-front-c.svg
+ai-dot-eyes-front ai-dot-open|c-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|c-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|c-shut-front.svg
+ai-dot-eq ai-dot-eq-1|c-eq-1.svg
+ai-dot-eq ai-dot-eq-2|c-eq-2.svg
+ai-dot-eq ai-dot-eq-3|c-eq-3.svg
+ai-dot-bubble|bubble-c.svg
+ai-dot-tdot ai-dot-tdot-1|dot-c-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-c-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-c-3.svg
+ai-dot-spark|spark-c.svg
+ai-dot-lock|lock-c.svg
+[shell-classes c]
+ai-dot--calm
+[shell-layers d]
+|body-back.svg
+|body-front.svg
+ai-dot-line ai-dot-line-1|d-line-1.svg
+ai-dot-line ai-dot-line-2|d-line-2.svg
+ai-dot-line ai-dot-line-3|d-line-3.svg
+ai-dot-bar ai-dot-bar-1|d-bar-1.svg
+ai-dot-bar ai-dot-bar-2|d-bar-2.svg
+ai-dot-bar ai-dot-bar-3|d-bar-3.svg
+ai-dot-bar ai-dot-bar-4|d-bar-4.svg
+ai-dot-bar ai-dot-bar-5|d-bar-5.svg
+ai-dot-ddot ai-dot-ddot-1|d-dot-1.svg
+ai-dot-ddot ai-dot-ddot-2|d-dot-2.svg
+ai-dot-ddot ai-dot-ddot-3|d-dot-3.svg
+ai-dot-check|d-check.svg
+ai-dot-dlock|d-lock.svg
+ai-dot-spark|spark-d.svg
+[shell-classes d]
+ai-dot--calm
+ai-dot--plain
+[shell-layers e]
+|body-back-e.svg
+ai-dot-eyes-back ai-dot-open|e-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|e-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|e-shut-back.svg
+ai-dot-eyes-back ai-dot-glasses|e-glasses-back.svg
+ai-dot-arc ai-dot-arc-1|arc-1.svg
+ai-dot-arc ai-dot-arc-2|arc-2.svg
+ai-dot-arc ai-dot-arc-3|arc-3.svg
+|body-front-e.svg
+ai-dot-blush|e-blush.svg
+ai-dot-eyes-front ai-dot-open|e-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|e-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|e-shut-front.svg
+ai-dot-eyes-front ai-dot-glasses|e-glasses-front.svg
+ai-dot-mouth|e-mouth.svg
+ai-dot-bubble|bubble.svg
+ai-dot-tdot ai-dot-tdot-1|dot-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-3.svg
+ai-dot-star|star.svg
+ai-dot-heart ai-dot-heart-1|heart-1.svg
+ai-dot-heart ai-dot-heart-2|heart-2.svg
+ai-dot-z ai-dot-z-1|z-1.svg
+ai-dot-z ai-dot-z-2|z-2.svg
+ai-dot-z ai-dot-z-3|z-3.svg
+ai-dot-lock|lock.svg
+[shell-classes e]
+ai-dot--look-e
+[shell-layers f]
+|body-back-f.svg
+ai-dot-eyes-back ai-dot-open|f-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|f-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|f-shut-back.svg
+ai-dot-arc ai-dot-arc-1|arc-1.svg
+ai-dot-arc ai-dot-arc-2|arc-2.svg
+ai-dot-arc ai-dot-arc-3|arc-3.svg
+|body-front-f.svg
+ai-dot-blush|f-blush.svg
+ai-dot-eyes-front ai-dot-open|f-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|f-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|f-shut-front.svg
+ai-dot-mouth|f-mouth.svg
+ai-dot-cap|f-cap.svg
+ai-dot-bubble|bubble.svg
+ai-dot-tdot ai-dot-tdot-1|dot-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-3.svg
+ai-dot-star|star.svg
+ai-dot-heart ai-dot-heart-1|heart-1.svg
+ai-dot-heart ai-dot-heart-2|heart-2.svg
+ai-dot-z ai-dot-z-1|z-1.svg
+ai-dot-z ai-dot-z-2|z-2.svg
+ai-dot-z ai-dot-z-3|z-3.svg
+ai-dot-lock|lock.svg
+[shell-classes f]
+ai-dot--look-f
+[shell-layers g]
+|body-back-g.svg
+ai-dot-eyes-back ai-dot-open|g-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|g-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|g-shut-back.svg
+ai-dot-arc ai-dot-arc-1|arc-1.svg
+ai-dot-arc ai-dot-arc-2|arc-2.svg
+ai-dot-arc ai-dot-arc-3|arc-3.svg
+|body-front-g.svg
+ai-dot-blush|g-blush.svg
+ai-dot-eyes-front ai-dot-open|g-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|g-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|g-shut-front.svg
+ai-dot-mouth|g-mouth.svg
+ai-dot-nightcap|g-nightcap.svg
+ai-dot-pom|g-pom.svg
+ai-dot-bubble|bubble.svg
+ai-dot-tdot ai-dot-tdot-1|dot-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-3.svg
+ai-dot-star|star.svg
+ai-dot-heart ai-dot-heart-1|heart-1.svg
+ai-dot-heart ai-dot-heart-2|heart-2.svg
+ai-dot-z ai-dot-z-1|z-1.svg
+ai-dot-z ai-dot-z-2|z-2.svg
+ai-dot-z ai-dot-z-3|z-3.svg
+ai-dot-lock|lock.svg
+ai-dot-mug|g-mug.svg
+ai-dot-steam ai-dot-steam-1|g-steam-1.svg
+ai-dot-steam ai-dot-steam-2|g-steam-2.svg
+[shell-classes g]
+ai-dot--look-g
+[shell-layers h]
+|body-back.svg
+ai-dot-eyes-back ai-dot-open|b-eyes-back.svg
+ai-dot-eyes-back ai-dot-hap|b-hap-back.svg
+ai-dot-eyes-back ai-dot-shut|b-shut-back.svg
+ai-dot-arc ai-dot-arc-1|arc-1.svg
+ai-dot-arc ai-dot-arc-2|arc-2.svg
+ai-dot-arc ai-dot-arc-3|arc-3.svg
+|body-front.svg
+ai-dot-blush|b-blush.svg
+ai-dot-eyes-front ai-dot-open|b-eyes-front.svg
+ai-dot-eyes-front ai-dot-hap|b-hap-front.svg
+ai-dot-eyes-front ai-dot-shut|b-shut-front.svg
+ai-dot-mouth|b-mouth.svg
+ai-dot-hat-tail|h-hat-tail.svg
+ai-dot-hat-body|h-hat-body.svg
+ai-dot-bubble|bubble.svg
+ai-dot-tdot ai-dot-tdot-1|dot-1.svg
+ai-dot-tdot ai-dot-tdot-2|dot-2.svg
+ai-dot-tdot ai-dot-tdot-3|dot-3.svg
+ai-dot-star|star.svg
+ai-dot-heart ai-dot-heart-1|heart-1.svg
+ai-dot-heart ai-dot-heart-2|heart-2.svg
+ai-dot-z ai-dot-z-1|z-1.svg
+ai-dot-z ai-dot-z-2|z-2.svg
+ai-dot-z ai-dot-z-3|z-3.svg
+ai-dot-lock|lock.svg
+[shell-classes h]
+ai-dot--look-h
+[idle a]
+sway
+blink
+look
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths a]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2080
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=780
+pop=910
+float=3250
+[shell-motion-look a]
+same
+[idle b]
+sway
+blink
+look
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths b]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2080
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=780
+pop=910
+float=3250
+[shell-motion-look b]
+same
+[idle c]
+sway
+blink
+look
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths c]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2860
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=585
+pop=910
+float=3250
+[shell-motion-look c]
+same
+[idle d]
+sway
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths d]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2860
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=585
+pop=910
+float=3250
+[shell-motion-look d]
+same
+[idle e]
+sway
+blink
+look
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths e]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2080
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=780
+pop=910
+float=3250
+[shell-motion-look e]
+same
+[idle f]
+sway
+blink
+look
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths f]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2080
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=780
+pop=910
+float=3250
+[shell-motion-look f]
+same
+[idle g]
+sway
+blink
+look
+talk
+shy
+wave
+listen
+think
+five
+happy
+private
+float
+[lengths g]
+=0
+sway=1560
+blink=650
+look=2600
+talk=3120
+shy=2080
+wave=2600
+listen=3120
+think=3120
+five=2860
+happy=3120
+private=2600
+sleep=5200
+poke=1040
+pop=910
+float=5200
+[shell-motion-look g]
+same
+[idle h]
+blink
+sway
+[lengths h]
+=0
+sway=1560
+blink=650
+look=2600
+talk=2184
+shy=2080
+wave=2080
+listen=3120
+think=3120
+five=1950
+happy=2340
+private=2600
+sleep=5200
+poke=780
+pop=910
+float=3250
+[shell-motion-look h]
+same
+[resolve 'auto']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'a']
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+[resolve 'b']
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+[resolve 'c']
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+ccccccccccccccccccccccccccccccc
+[resolve 'd']
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+dddddddddddddddddddddddddddddd
+ddddddddddddddddddddddddddddddd
+[resolve 'e']
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+[resolve 'f']
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+ffffffffffffffffffffffffffffff
+fffffffffffffffffffffffffffffff
+[resolve 'g']
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggg
+ggggggggggggggggggggggggggggggg
+[resolve 'h']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'i']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'z']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve '']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'ab']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'A']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'Auto']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'auto ']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve '0']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve '-']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'b ']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[resolve 'xmas']
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefhhhhhhhgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefghhhhhhhabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefg
+abcdefgabcdefgabcdefgabcdefgabc
+defgabcdefgabcdefgabcdefgabcde
+fgabcdefgabcdefgabcdefgabcdefga
+bcdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabcdefgabcdef
+gabcdefgabcdefgabcdefgabcdefgab
+cdefgabcdefgabcdefgabcdefgabcd
+efgabcdefgabcdefgabhhhhhhhcdefg
+[is-look-pref]
+'auto'=1
+'a'=1
+'b'=1
+'c'=1
+'d'=1
+'e'=1
+'f'=1
+'g'=1
+'h'=0
+'i'=0
+'z'=0
+''=0
+'ab'=0
+'A'=0
+'Auto'=0
+'auto '=0
+'0'=0
+'-'=0
+'b '=0
+'xmas'=0
+[config-json]
+'auto'=auto
+'a'=a
+'b'=b
+'c'=c
+'d'=d
+'e'=e
+'f'=f
+'g'=g
+'h'=auto
+'i'=auto
+'z'=auto
+''=auto
+'ab'=auto
+'A'=auto
+'Auto'=auto
+'auto '=auto
+'0'=auto
+'-'=auto
+'b '=auto
+'xmas'=auto
+[settings]
+auto|../icons/v2/sparkle.svg|settings.ai_dot.look_auto
+a|../icons/mascot/a.svg|settings.ai_dot.look_a
+b|../icons/mascot/b.svg|settings.ai_dot.look_b
+c|../icons/mascot/c.svg|settings.ai_dot.look_c
+d|../icons/mascot/d.svg|settings.ai_dot.look_d
+e|../icons/mascot/e.svg|settings.ai_dot.look_e
+f|../icons/mascot/f.svg|settings.ai_dot.look_f
+g|../icons/mascot/g.svg|settings.ai_dot.look_g
