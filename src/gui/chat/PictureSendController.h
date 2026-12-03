@@ -97,6 +97,8 @@ struct PictureSendHost {
   std::function<NameWords()> recipient_words;
   std::function<std::string(size_t items)> items_title;
   std::function<bool()> is_desktop;
+  /** Whether the "original" choice is offered at all (false: the assistant always gets a shrunk copy). None: it is. */
+  std::function<bool()> allow_original;
   /** Deletes a file / a folder (default: std::filesystem). */
   std::function<void(const std::string& path)> remove_path;
 };
@@ -160,6 +162,8 @@ public:
   const std::vector<PictureSendCell>& Cells() const { return cells_; }
   bool CurrentIsFile() const { return current_is_file_; }
   bool ShowOriginal() const { return show_original_; }
+  /** False: the "original" choice is not on the page at all, whatever the batch holds (the assistant's page). */
+  bool AllowOriginal() const { return allow_original_; }
   bool Desktop() const { return desktop_; }
   std::string Title() const { return std::string(title_.c_str()); }
   std::string Recipient() const { return std::string(recipient_.c_str()); }
@@ -242,6 +246,7 @@ private:
   ui::String current_ext_;
   ui::String current_kind_ = "other";
   bool show_original_ = true;
+  bool allow_original_ = true;
   bool desktop_ = false;
   ui::String recipient_;
   ui::String recipient_prefix_;

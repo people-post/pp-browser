@@ -1237,6 +1237,7 @@
     "chat.attach.no_chat": "Open a chat first",
     "chat.attach.no_folders": "Folders can't be sent",
     "chat.attach.some_unreadable": "Couldn't read {n} of the files",
+    "chat.attach.ai_one_picture": "One picture at a time here — took the first one",
     "chat.attach.max_items": "Up to 9 at a time — took the first 9",
     "chat.attach.finish_current": "Send or cancel the current ones first",
     "chat.attach.not_here": "Files can't be sent here",

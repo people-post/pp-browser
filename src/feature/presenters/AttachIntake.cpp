@@ -6,6 +6,7 @@
 #include "lib/messaging/AttachmentCache.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <utility>
 
@@ -21,7 +22,7 @@ AttachRefusal RefusalFor(const AttachState& state) {
   if (state.attach_unavailable) {
     return AttachRefusal::AttachUnavailable;
   }
-  if (state.ai_composer) {
+  if (state.ai_composer && !state.ai_pictures) {
     return AttachRefusal::AiComposer;
   }
   if (state.editing_message) {
@@ -237,6 +238,44 @@ const char* AttachPlanNoteKey(const AttachPlan& plan) {
   return nullptr;
 }
 
+namespace {
+
+bool IsHeicName(const std::string& path) {
+  std::string ext = PathFromUtf8(path).extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return ext == ".heic" || ext == ".heif";
+}
+
+/**
+ * The assistant reads pictures only, one per turn (PNG, JPEG, GIF, WebP, and HEIC by its name): the first picture stays,
+ * the rest of the batch goes (its owned files are listed for deletion). The note: nothing was a picture, or more than one was.
+ */
+const char* KeepOnlyOnePicture(AttachPlan& plan) {
+  std::vector<AttachPlannedItem> kept;
+  size_t pictures = 0;
+  for (AttachPlannedItem& item : plan.items) {
+    const bool picture =
+        item.kind == PictureSendKind::Picture || (item.kind == PictureSendKind::File && IsHeicName(item.path));
+    if (picture && pictures++ == 0) {
+      item.kind = PictureSendKind::Picture;
+      kept.push_back(std::move(item));
+    } else if (item.owned) {
+      plan.discarded_owned.push_back(item.path);
+    }
+  }
+  plan.items = std::move(kept);
+  plan.folders = 0;
+  plan.unreadable = 0;
+  plan.truncated = false;
+  if (pictures == 0) {
+    return "chat.image.not_supported";
+  }
+  return pictures > 1 ? "chat.attach.ai_one_picture" : nullptr;
+}
+
+} // namespace
+
 AttachIntake::AttachIntake(AttachIntakePorts ports) : ports_(std::move(ports)) {}
 
 void AttachIntake::Release(const std::vector<AttachCandidate>& candidates) {
@@ -307,13 +346,16 @@ void AttachIntake::Finish(const std::string& thread_id, const uint64_t session,
     return;
   }
   AttachPlan plan = PlanAttachCandidates(candidates, facts, kMaxItems);
+  const bool ai = ports_.state().ai_pictures;
+  const char* ai_note = ai ? KeepOnlyOnePicture(plan) : nullptr;
   if (ports_.release_owned) {
     for (const std::string& path : plan.discarded_owned) {
       ports_.release_owned(path);
     }
   }
-  if (const char* key = AttachPlanNoteKey(plan); key && ports_.say) {
-    ports_.say(key, plan.folders > 0 ? plan.folders : plan.unreadable);
+  const char* note = ai ? (plan.items.empty() ? "chat.image.not_supported" : ai_note) : AttachPlanNoteKey(plan);
+  if (note && ports_.say) {
+    ports_.say(note, ai ? 0 : (plan.folders > 0 ? plan.folders : plan.unreadable));
   }
   if (plan.items.empty()) {
     return;

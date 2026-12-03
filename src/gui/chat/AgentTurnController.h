@@ -3,6 +3,7 @@
 #include "feature/ai/AgentSession.h"
 #include "feature/ai/AgentUiPorts.h"
 #include "feature/conversations/ConversationsFacade.h"
+#include "lib/messaging/AiImageRef.h"
 #include "foundation/data/Config.h"
 #include "gui/chat/AgentBusyRules.h"
 #include "gui/chat/ChatScreenState.h"
@@ -87,6 +88,21 @@ public:
    * comes back to OnBriefKeyMintEnded. The default does nothing (no mint).
    */
   virtual void MintBriefGuestKey(const std::string& llm_base_url) { (void)llm_base_url; }
+  /**
+   * A picture was chosen for the assistant (picker, camera, drop) in the open AI conversation or on the AI home:
+   * the chat's picture preview page opens on it (picture + caption + Send). False: it cannot (no conversation yet, the
+   * home composer): the picture waits in the composer as a chip instead. The default: false.
+   */
+  virtual bool OpenAiPicturePreview(std::string path) {
+    (void)path;
+    return false;
+  }
+  /** Opens the picture `path` (a stored AI question's view file) in the system viewer, like a chat picture. */
+  virtual void OpenPictureFile(const std::string& path) { (void)path; }
+  /** The stored picture of the open conversation's AI question `message_id` (UI thread; none: not such a question). */
+  virtual std::optional<AiImageRef> StoredAiPictureOf(const std::string& message_id);
+  /** That picture's view file, made on demand (disk work: a worker thread). */
+  virtual std::optional<std::string> StoredAiPictureFile(const std::string& thread_id, const AiImageRef& ref);
 };
 
 /**
@@ -247,6 +263,25 @@ public:
     int height = 0;
   };
   void OnAttachAiImage();
+  /** A picture chosen for the assistant: the preview page when a conversation is open, else the composer chip. */
+  void OnAiImagePicked(std::string path);
+  /**
+   * The preview page's Send in conversation `thread_id`: whether a turn may start now (said with a pill when not).
+   * The picture is not queued, so a busy assistant keeps the page open.
+   */
+  bool MayStartAiPicture(const std::string& thread_id);
+  /**
+   * The page's Send: prepares `path` (<= 1.5 MB, metadata stripped) off the UI thread and starts the turn with
+   * `caption` as the question; nothing else of the chat goes along. `done(true)` when a turn started. UI thread.
+   */
+  void SendAiPicture(const std::string& thread_id, std::string path, std::string caption,
+                     std::function<void(bool started)> done);
+  /**
+   * A tap on a picture of an AI question (`message_id`, in the open conversation): its stored copy opens large in
+   * the system viewer. False: it is not an AI question with a stored picture (the chat's own open path goes on).
+   */
+  bool OpenAiPicture(const std::string& message_id, std::function<void(std::function<void()>)> post_worker = {},
+                     std::function<void(std::function<void()>)> post_ui = {});
   /** The Home composer's plus (and a phone AI conversation's): a floating menu with Camera, Photos and File; each hands
    *  its image to StartAiImagePrepare like a picked photo. `above`: the card opens above `anchor` (a composer at the
    *  bottom of the screen). */

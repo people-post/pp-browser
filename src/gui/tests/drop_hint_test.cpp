@@ -438,6 +438,42 @@ TEST_P(DropHintRenderTest, AnotherLayoutsPaneOrNoDocumentIsNeverHit) {
   EXPECT_FALSE(DropPaneContains(nullptr, GetParam(), {500, 300}));
 }
 
+// The wide layout's AI home (the AI tab with no conversation open) is the primary pane "home": a picture dropped on it
+// counts as dropped on the chat (it goes to the assistant); the phone's overlay and the wide chat pane are as before.
+TEST(DropPaneAiHomeTest, TheWideAiHomePaneTakesADropAndAnOpenConversationPaneStillWins) {
+  NullRender renderer;
+  ui::SetRenderInterface(&renderer);
+  ASSERT_TRUE(ui::Initialise());
+  ASSERT_TRUE(ui::LoadFontFace((std::filesystem::path(PP_BROWSER_ASSETS_DIR) / "fonts/Inter-Regular.ttf").string()));
+  ui::Context* context = ui::CreateContext("drop-pane-ai-home", {1000, 700});
+  ASSERT_NE(context, nullptr);
+  const auto load = [&](const std::string& body) {
+    return context->LoadDocumentFromMemory("<rml><head></head><body style=\"padding:0\">" + body + "</body></rml>");
+  };
+  const std::string home =
+      "<div id=\"pane-home\" style=\"position:absolute;left:100dp;top:50dp;width:400dp;height:300dp\">x</div>";
+  ui::ElementDocument* only_home = load(home);
+  ASSERT_NE(only_home, nullptr);
+  only_home->Show();
+  context->Update();
+  EXPECT_TRUE(DropPaneContains(only_home, LayoutMode::Expanded, {300, 200}));
+  EXPECT_FALSE(DropPaneContains(only_home, LayoutMode::Expanded, {50, 200})) << "outside the AI home";
+  EXPECT_FALSE(DropPaneContains(only_home, LayoutMode::Compact, {300, 200}))
+      << "the phone has no drag and no pane-home";
+  only_home->Close();
+  ui::ElementDocument* both = load(
+      home + "<div id=\"pane-chat\" style=\"position:absolute;left:600dp;top:50dp;width:300dp;height:300dp\">y</div>");
+  ASSERT_NE(both, nullptr);
+  both->Show();
+  context->Update();
+  EXPECT_TRUE(DropPaneContains(both, LayoutMode::Expanded, {700, 200})) << "the open conversation";
+  EXPECT_FALSE(DropPaneContains(both, LayoutMode::Expanded, {300, 200})) << "the chat pane wins when it is shown";
+  both->Close();
+  ui::RemoveContext("drop-pane-ai-home");
+  ui::Shutdown();
+  ui::SetRenderInterface(nullptr);
+}
+
 INSTANTIATE_TEST_SUITE_P(DesktopChatLayouts, DropHintRenderTest,
                          testing::Values(LayoutMode::Expanded, LayoutMode::Compact),
                          [](const testing::TestParamInfo<LayoutMode>& info) {

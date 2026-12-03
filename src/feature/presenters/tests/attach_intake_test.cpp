@@ -647,5 +647,87 @@ TEST(AttachIntakeTest, AnIntakeGoneBeforeTheWorkerRunsIsNeverTouchedAndTheOwnedF
   fs::remove_all(dir, ec);
 }
 
+// ---- the AI conversation: pictures only, one at a time, through the same intake ---------------------------------
+
+TEST(AttachRefusalTest, AnAiConversationThatTakesPicturesIsNotRefusedAndTheHomeComposerStillIs) {
+  AttachState ai;
+  ai.ai_composer = true;
+  ai.ai_pictures = true;
+  EXPECT_EQ(RefusalFor(ai), AttachRefusal::None);
+  ai.attachment_busy = true;
+  EXPECT_EQ(RefusalFor(ai), AttachRefusal::Busy) << "the other checks still apply";
+  AttachState home;
+  home.ai_composer = true;
+  EXPECT_EQ(RefusalFor(home), AttachRefusal::AiComposer);
+}
+
+TEST(AttachIntakeTest, ADroppedPictureOnTheAiConversationOpensThePageWithThatFile) {
+  World world;
+  world.state.ai_composer = true;
+  world.state.ai_pictures = true;
+  world.facts["/a/cat.jpg"] = Regular(SniffedType::Jpeg, 10);
+  AttachIntake intake(world.Ports());
+  intake.Open({{"/a/cat.jpg"}}, AttachSource::Drop);
+  world.Settle();
+  ASSERT_EQ(world.opened.size(), 1U);
+  ASSERT_EQ(world.opened[0].items.size(), 1U);
+  EXPECT_EQ(world.opened[0].items[0].path, "/a/cat.jpg");
+  EXPECT_EQ(world.opened[0].items[0].kind, PictureSendKind::Picture);
+  EXPECT_TRUE(world.said.empty());
+}
+
+TEST(AttachIntakeTest, ADroppedNonPictureOnTheAiConversationShowsThePicturesOnlyHintAndOpensNothing) {
+  World world;
+  world.state.ai_composer = true;
+  world.state.ai_pictures = true;
+  world.facts["/a/doc.pdf"] = Regular(SniffedType::Other, 10);
+  world.facts["/a/clip.mov"] = Regular(SniffedType::Video, 10);
+  AttachIntake intake(world.Ports());
+  intake.Open({{"/a/doc.pdf"}, {"/a/clip.mov"}}, AttachSource::Drop);
+  world.Settle();
+  EXPECT_TRUE(world.opened.empty());
+  ASSERT_EQ(world.said.size(), 1U);
+  EXPECT_EQ(world.said[0].first, "chat.image.not_supported");
+}
+
+TEST(AttachIntakeTest, SeveralDroppedPicturesOnTheAiConversationKeepTheFirstOneAndSayOne) {
+  World world;
+  world.state.ai_composer = true;
+  world.state.ai_pictures = true;
+  world.facts["/a/doc.pdf"] = Regular(SniffedType::Other, 10);
+  world.facts["/a/one.png"] = Regular(SniffedType::Png, 10);
+  world.facts["/a/two.png"] = Regular(SniffedType::Png, 10);
+  world.facts["/a/phone.HEIC"] = Regular(SniffedType::Other, 10);
+  AttachIntake intake(world.Ports());
+  intake.Open({{"/a/doc.pdf"}, {"/a/one.png"}, {"/a/two.png"}}, AttachSource::Drop);
+  world.Settle();
+  ASSERT_EQ(world.opened.size(), 1U);
+  ASSERT_EQ(world.opened[0].items.size(), 1U);
+  EXPECT_EQ(world.opened[0].items[0].path, "/a/one.png");
+  ASSERT_EQ(world.said.size(), 1U);
+  EXPECT_EQ(world.said[0].first, "chat.attach.ai_one_picture");
+
+  World heic;
+  heic.state.ai_composer = true;
+  heic.state.ai_pictures = true;
+  heic.facts["/a/phone.HEIC"] = Regular(SniffedType::Other, 10);
+  AttachIntake second(heic.Ports());
+  second.Open({{"/a/phone.HEIC"}}, AttachSource::Picker);
+  heic.Settle();
+  ASSERT_EQ(heic.opened.size(), 1U) << "a HEIC photo is a picture for the assistant";
+  EXPECT_EQ(heic.opened[0].items[0].kind, PictureSendKind::Picture);
+  EXPECT_TRUE(heic.said.empty());
+}
+
+TEST(AttachIntakeTest, TheAiHomeComposerWithNoConversationStillRefusesFiles) {
+  World world;
+  world.state.ai_composer = true;
+  AttachIntake intake(world.Ports());
+  intake.Open({{"/a/cat.jpg"}}, AttachSource::Drop);
+  ASSERT_EQ(world.said.size(), 1U);
+  EXPECT_EQ(world.said[0].first, "chat.attach.not_here");
+  EXPECT_TRUE(world.worker.empty());
+}
+
 } // namespace
 } // namespace pbr

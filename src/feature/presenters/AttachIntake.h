@@ -38,6 +38,8 @@ struct AttachState {
   bool attach_unavailable = false;
   /** The open composer is the AI's. */
   bool ai_composer = false;
+  /** An AI conversation is open (it has a thread): a picture dropped or picked there goes to the assistant, one at a time. */
+  bool ai_pictures = false;
   bool editing_message = false;
   bool input_disabled = false;
   /** The chat holds its sends (RefuseSendWhileHeld). */

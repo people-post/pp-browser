@@ -29,6 +29,19 @@ TEST(AiImageAttachTest, EachFailureHasItsOwnMessage) {
   EXPECT_EQ(AiImageErrorKindKey(""), nullptr);
 }
 
+TEST(AiImageAttachTest, ThePictureOpensLargeWithTheChatPicturesOwnClickAndOnlyWhenTheMessageIsKnown) {
+  const std::string rml = R"(<div class="bubble bubble-user"><p class="bubble-text">[Image] What is this?</p></div>)";
+  const std::string with_id = DecorateAiImageBubble(rml, "/tmp/a.jpg", 1200, 1600, "[Image]", "m'1");
+  EXPECT_NE(with_id.find("<div class=\"chat-ai-image-clip\" style=\"width: 292dp; height: 360dp;\"" +
+                         PictureTapAttr("m'1") + ">"),
+            std::string::npos)
+      << with_id;
+  EXPECT_NE(with_id.find("open_picture('m\\'1')"), std::string::npos) << "the id is escaped like a chat's";
+  EXPECT_EQ(DecorateAiImageBubble(rml, "/tmp/a.jpg", 1200, 1600, "[Image]").find("open_picture"), std::string::npos);
+  EXPECT_EQ(DecorateAiImageBubble(rml, "", 0, 0, "[Image]", "m1").find("open_picture"), std::string::npos)
+      << "no stored picture: nothing to open";
+}
+
 TEST(AiImageAttachTest, BubbleShowsThePictureFittedLikeAChatPictureOrTheMarker) {
   const std::string rml =
       R"(<div class="bubble bubble-user" selectable="text"><p class="bubble-text">[Image] What is this?</p></div>)";
