@@ -751,6 +751,25 @@ TEST(ShellHostHiddenTabTest, AProfileResetOnTheWideLayoutLeavesNoPaneOrLayerOfTh
   EXPECT_TRUE(wide.State().overlay_stack.empty());
 }
 
+// A page pushed in the wide settings pane (Security > PIN, the recovery phrase) goes up one level on Escape and on the
+// system back, through its own commit, and leaves the section (and the pane) as they are.
+TEST(ShellHostHiddenTabTest, EscapeOnTheWideLayoutClosesAPushedSettingsPageAndNothingElse) {
+  ShellHost& wide = KeptHost();
+  wide.State().layout_mode = LayoutMode::Expanded;
+  ShellLayout::SyncLayoutModeString(wide.State());
+  wide.SelectNavTab(NavTab::Me);
+  wide.RegisterPane({.key = "settings_detail", .rml_path = "views/settings_detail.rml"});
+  wide.SetPrimaryPane("settings_detail");
+  int closed = 0;
+  wide.PushLocalBack("settings_subpage", [&closed]() { ++closed; });
+  ASSERT_TRUE(wide.HasLocalBack("settings_subpage"));
+  EXPECT_TRUE(wide.HandleDismiss());
+  EXPECT_EQ(closed, 1);
+  EXPECT_FALSE(wide.HasLocalBack("settings_subpage"));
+  EXPECT_EQ(wide.State().nav_tab, NavTab::Me);
+  EXPECT_EQ(wide.State().primary_pane_key, "settings_detail") << "the section stays in the pane";
+}
+
 // The desktop title strip: "PP" plain, "PP · name" with a nickname, plain again after a reset; the strip binds the text.
 TEST(ShellHostHiddenTabTest, TheTitleStripReadsPpDotNicknameOnceThereIsAName) {
   EXPECT_EQ(WindowTitleFor("PP", ""), "PP");

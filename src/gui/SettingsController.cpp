@@ -1178,7 +1178,7 @@ void SettingsController::MountSelectedSettingsSection() {
 
 void SettingsController::OnShellLayoutSynced() {
   const ShellChromeSnapshot chrome = ChromeSnapshot();
-  // Wide layout shows the phrase inline in the settings detail pane. A chat selected from a notification replaces
+  // Wide layout shows the phrase on its page in the settings detail pane. A chat selected from a notification replaces
   // that pane without changing the tab (no OnMeSurfaceClosed), so the words are cleared as soon as the pane is gone.
   if (chrome.layout_mode != LayoutMode::Compact && chrome.nav_tab == NavTab::Me && !chrome.settings_detail_primary &&
       !chrome.settings_detail_transient && security_actions_.RecoveryPhraseShown()) {
@@ -1255,7 +1255,7 @@ void SettingsController::SyncLayoutMode() {
   const ui::String saved_id = selected_id_;
   const ui::String saved_title = selected_title_;
   const bool had_detail = !saved_id.empty() || show_detail_;
-  ResetSecurityPage(); // desktop shows Change PIN / the transfer code inline
+  ResetSecurityPage(); // a page pushed in one layout does not carry over to the other
 
   if (chrome.nav_tab != NavTab::Me) {
     return;
@@ -1721,18 +1721,20 @@ void SettingsController::OpenSecurityPage(const std::string& page) {
   if (page == "transfer") {
     security_actions_.RefreshLinkCanScan();
   }
-  // Phones only: the desktop shows these inline. Devices has the transfer page; Advanced has the pages that hold its
-  // free-text fields (the custom endpoint, the integrations, the custom service addresses).
-  const bool on_devices = selected_id_ == "devices" && show_detail_;
-  const bool on_advanced = selected_id_ == "advanced" && show_detail_;
+  // The pages a row pushes: on a phone over the section (show_detail_), on the wide layout in the right pane in place of
+  // the section (settings_detail.rml). Devices has the transfer page; Advanced has the pages that hold its free-text
+  // fields (the custom endpoint, the integrations, the custom service addresses) and My relays.
+  const bool section_open = show_detail_ || (!compact_layout_ && !selected_id_.empty());
+  const bool on_devices = selected_id_ == "devices" && section_open;
+  const bool on_advanced = selected_id_ == "advanced" && section_open;
   bool secret = false; // the transfer code is on it: no tab bar under it
-  if (selected_id_ == "security" && show_detail_ && page == "pin") {
+  if (selected_id_ == "security" && section_open && page == "pin") {
     // The PIN page: the rows that start the PIN gate's steps (B2: the gate keeps the fields, not this page).
     security_page_title_ = Tr("settings.security.pin_row").c_str();
   } else if (on_devices && page == "transfer") {
     security_page_title_ = Tr("settings.security.transfer_row").c_str();
     secret = true;
-  } else if (selected_id_ == "security" && show_detail_ && page == "recovery") {
+  } else if (selected_id_ == "security" && section_open && page == "recovery") {
     // The recovery phrase's own page, titled in the bar like every settings page. The words are on it: no tab bar
     // under it, like the transfer code's page.
     security_page_title_ = Tr("settings.security.recovery").c_str();
@@ -2749,9 +2751,7 @@ void SettingsController::OpenChangePin() {
 }
 
 void SettingsController::OpenRecoveryPage() {
-  if (compact_layout_) {
-    OpenSecurityPage("recovery");
-  }
+  OpenSecurityPage("recovery");
 }
 
 void SettingsController::CloseRecoveryPage() {

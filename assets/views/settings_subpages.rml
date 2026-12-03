@@ -1,0 +1,50 @@
+<!-- The pages a settings row pushes (security_page): the PIN page, Link a new device, the recovery phrase, the Advanced pages with free-text fields, a pick-one page. One markup for both layouts: the phone shows it as a page pushed over the section (settings.rml, with its bar), the wide layout in the right pane in place of the section (settings_detail.rml, with a back row). -->
+    <div class="settings-detail-body nav-bar-scroll stack">
+      <div class="settings-section settings-section--grouped settings-mock stack" data-if="security_page == 'pin'">
+{{include:settings_security_pin}}
+      </div>
+      <div class="settings-section settings-section--grouped settings-mock stack" data-if="security_page == 'transfer'">
+{{include:settings_security_transfer}}
+      </div>
+      <!-- Advanced: the pages that hold its free-text fields. Their inputs keep their own bindings and change events; the
+           wide layout shows the same page in its right pane. -->
+      <div class="settings-section settings-section--grouped settings-mock stack" data-if="security_page == 'ai_endpoint'">
+{{include:settings_section_advanced_endpoint}}
+      </div>
+      <div class="settings-section settings-section--grouped settings-mock stack" data-if="security_page == 'integrations'">
+{{include:settings_section_advanced_integrations}}
+      </div>
+      <div class="settings-section settings-section--grouped settings-mock stack" data-if="security_page == 'backend_custom'">
+{{include:settings_section_advanced_backend}}
+      </div>
+      <div class="settings-section settings-section--grouped settings-mock stack" data-if="security_page == 'relays'">
+{{include:settings_section_advanced_relays}}
+      </div>
+      <!-- Pick one value (theme, language, who can call...): one row each, the current one checked; a tap applies it
+           and the page goes back (SettingsChoicePage). -->
+      <div class="settings-section settings-section--grouped stack settings-choice-page" data-if="security_page == 'choice'">
+        <div class="group-card">
+          <button data-for="option : choice_options" class="group-row settings-choice-option" type="button"
+                  data-event-click="pick_choice(option.id)">
+            <span class="group-row-body">
+              <span class="group-row-text">{{option.label}}</span>
+              <svg class="settings-choice-check" data-if="option.selected" src="../icons/v2/check.svg" width="20" height="20"></svg>
+            </span>
+          </button>
+        </div>
+        <p class="text muted settings-help group-foot" data-if="choice_foot != ''">{{choice_foot}}</p>
+      </div>
+      <p class="text muted group-foot" data-if="status != ''">{{status}}</p>
+    </div>
+
+    <!-- The recovery phrase (security_page 'recovery'): a page of its own over the section. The title is the bar's (one title per page); the lead stays
+         on top, the grid scrolls if the screen is short, and the one button stays at the bottom. -->
+    <div class="recovery-page" data-if="security_page == 'recovery'">
+      <p class="recovery-lead">{{i18n:settings.security.recovery.write_down}}</p>
+      <div class="recovery-scroll" data-for="slot : recovery_page">
+{{include:settings_security_recovery}}
+      </div>
+      <div class="recovery-bottom">
+        <button class="btn btn-primary recovery-done" type="button" data-event-click="hide_recovery_phrase()">{{i18n:settings.security.recovery.done}}</button>
+      </div>
+    </div>

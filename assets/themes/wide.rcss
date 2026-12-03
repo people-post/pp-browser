@@ -2801,6 +2801,67 @@
   gap: 0;
 }
 
+/* The second level of the pane: the page a row opened (settings_subpages.rml, the phone's pushed page) in place of the
+   section, under a bar with a back arrow. The bar is the section's bar with the arrow in front. */
+.shell-body--wide .settings-subpage-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 640dp;
+}
+
+.shell-body--wide .settings-detail-header--page .settings-back-btn {
+  margin-right: 8dp;
+}
+
+/* The recovery phrase's page (the phone's compact rules, components.rcss, without its absolute placement): the lead on
+   top, the grid scrolls, the one button stays at the bottom. */
+.shell-body--wide .settings-subpage-pane .recovery-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.shell-body--wide .settings-subpage-pane .recovery-lead {
+  flex-shrink: 0;
+  margin: 8dp 16dp 16dp 16dp;
+  font-size: 15dp;
+  line-height: 21dp;
+}
+
+.shell-body--wide .settings-subpage-pane .recovery-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 16dp 4dp 16dp;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.shell-body--wide .settings-subpage-pane .recovery-scroll .recovery-grid {
+  max-width: none;
+}
+
+.shell-body--wide .settings-subpage-pane .recovery-bottom {
+  flex-shrink: 0;
+  padding: 12dp 16dp 16dp 16dp;
+}
+
+.shell-body--wide .settings-subpage-pane .recovery-bottom .recovery-done {
+  display: block;
+  width: auto;
+  height: 50dp;
+  min-height: 50dp;
+  margin: 0;
+  padding: 0 16dp;
+  font-size: 17dp;
+  line-height: 50dp;
+  font-weight: bold;
+  text-align: center;
+}
+
 /* Phone-only pieces of a settings page. The phone's pushed pages and pickers (a PIN row that opens a page, ...) need its
    compact page stack, so the wide layout keeps showing the desktop's inline version of those and hides the phone's:
    `.group-row`'s own display (above) would otherwise show them. Pieces marked `settings-wide-too` have nothing page-like

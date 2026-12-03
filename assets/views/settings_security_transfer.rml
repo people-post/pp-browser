@@ -1,10 +1,9 @@
-<!-- Me > Linked devices > Link a new device (multi-device M027; inline on desktop, its own page on phones, where the page
+<!-- Me > Linked devices > Link a new device (multi-device M027; its own page on both layouts, where the page
      title says what the heading says): the new device's code, scanned or pasted; the 4 digits checked against the new
      device's (a dialog); then the reply as a QR code for the new device, and the same as text to copy. One main button
      at a time: Scan when a camera is listed (Paste is then the second choice), else Paste; "Done" on the reply. The three
      steps are numbered (the first is the one the person is on until the reply shows, which is step 3 in its box). -->
 <div class="stack settings-actions settings-transfer">
-  <p class="text group-head settings-desktop-only">{{i18n:settings.security.link_device}}</p>
   <!-- An own PIN: the PIN first, on the PIN gate (plan #21 ⑧; its number pad for a digit PIN, B2). -->
   <div class="settings-transfer-copy" data-if="security_can_export_link && !own_devices_not_main && !link_reply_shown">
     <p class="text muted settings-transfer-hint">{{i18n:settings.security.link_device.new_device_hint}}</p>
@@ -52,8 +51,6 @@
             data-event-click="clear_link_reply()">{{i18n:settings.security.link_device.done}}</button>
   </div>
   <p class="text muted group-foot" data-if="link_reply_shown">{{i18n:settings.security.link_device.handover_after}}</p>
-  <p class="text muted settings-help group-foot settings-desktop-only" data-if="!link_reply_shown">{{i18n:settings.security.link_device.help}}</p>
-  <p class="text muted settings-help group-foot settings-desktop-only" data-if="!link_reply_shown">{{i18n:settings.security.link_device.reset_hint}}</p>
   <div class="settings-note-row settings-transfer-note" data-if="!link_reply_shown">
     <p class="text muted group-foot">{{i18n:settings.security.link_device.phone_note}}</p>
     <button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.security.transfer_row')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button>

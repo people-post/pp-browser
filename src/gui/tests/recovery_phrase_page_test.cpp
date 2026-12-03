@@ -78,11 +78,8 @@ public:
   void RequestSyncLayout(const char*) override {}
   Roe<void> ForgetToolPermissions() override { return {}; }
   void OpenChangePin() override {}
-  bool RecoveryOnOwnPage() const override { return on_own_page; }
+  bool RecoveryOnOwnPage() const override { return true; } // both layouts push the page (SettingsController)
   void OpenRecoveryPage() override {
-    if (!on_own_page) {
-      return; // as the controller: the desktop pushes no page
-    }
     ++opened;
     page = "recovery";
     DataModelHost::Instance().Dirty("settings", "security_page");
@@ -92,7 +89,6 @@ public:
     page = "";
     DataModelHost::Instance().Dirty("settings", "security_page");
   }
-  bool on_own_page = true; // a phone; false = the desktop's inline block
   int opened = 0;
   int closed = 0;
   ui::String page;
@@ -158,42 +154,34 @@ protected:
     std::filesystem::remove_all(root);
   }
 
-  /** The phone page block of settings.rml in a `width` x `height` compact layer, on the light or dark colours. */
-  void Open(const int width, const int height, const bool dark = false, const bool with_desktop_block = false) {
+  /** The pushed pages' markup (settings_subpages.rml, one for both layouts) holding the recovery page, in a `width` x
+   *  `height` compact layer (the phone: over the section) or, with `wide`, in the wide layout's right pane. */
+  void Open(const int width, const int height, const bool dark = false, const bool wide = false) {
     context = ui::CreateContext(kContext, {width, height});
     ASSERT_NE(context, nullptr);
     ASSERT_TRUE(DataModelHost::Instance().Register(context, "settings", [this](ui::DataModelConstructor& ctor) {
       actions->Bind(ctor);
       ctor.Bind("security_page", &host->page);
     }));
-    std::string rml = ReadAll("views/settings.rml");
+    std::string rml = ReadAll("views/settings_subpages.rml");
     const size_t from = rml.find("<div class=\"recovery-page\"");
-    const size_t to = rml.rfind("  </div>\n</div>");
     ASSERT_NE(from, std::string::npos);
-    ASSERT_NE(to, std::string::npos);
-    std::string block = rml.substr(from, to - from);
+    std::string block = rml.substr(from);
     const std::string marker = "{{include:settings_security_recovery}}";
     block.replace(block.find(marker), marker.size(), ReadAll("views/settings_security_recovery.rml"));
-    if (with_desktop_block) {
-      // The desktop's inline block of the real Security section, mounted beside the phone's page as in the real view.
-      const std::string section = ReadAll("views/settings_section_security.rml");
-      const size_t desktop_from = section.find("<div class=\"stack settings-desktop-only\" data-if=\"recovery_shown");
-      const size_t desktop_done = section.find("{{i18n:settings.security.recovery.done}}");
-      ASSERT_NE(desktop_from, std::string::npos);
-      ASSERT_NE(desktop_done, std::string::npos);
-      const size_t desktop_to = section.find("</div>", desktop_done) + 6;
-      std::string desktop = section.substr(desktop_from, desktop_to - desktop_from);
-      desktop.replace(desktop.find(marker), marker.size(), ReadAll("views/settings_security_recovery.rml"));
-      block = desktop + block;
-    }
-    const std::string page = "<rml><head><style>" + ReadAll("themes/components.rcss") +
+    const std::string frame =
+        wide
+            ? "<div class=\"shell-body shell-body--wide\"><div class=\"settings-detail-panel\" data-model=\"settings\">"
+              "<div class=\"settings-subpage-pane stack\">"
+            : "<div class=\"shell-layer shell-layer-base shell-layer-compact\">"
+              "<div class=\"settings-detail-view settings-subpage-view\" data-model=\"settings\">";
+    const std::string page = "<rml><head><style>" + ReadAll("themes/components.rcss") + ReadAll("themes/wide.rcss") +
                              ReadAll(dark ? "themes/colors-dark.rcss" : "themes/colors-light.rcss") +
                              "</style></head><body style=\"padding: 0; font-family: Inter; font-size: 15dp;\">"
                              "<div style=\"position: absolute; top: 0; left: 0; width: " +
-                             std::to_string(width) + "dp; height: " + std::to_string(height) +
-                             "dp;\"><div class=\"shell-layer shell-layer-base shell-layer-compact\">"
-                             "<div class=\"settings-detail-view settings-subpage-view\" data-model=\"settings\">" +
-                             LocalizationService::Instance().LocalizeText(block) + "</div></div></div></body></rml>";
+                             std::to_string(width) + "dp; height: " + std::to_string(height) + "dp;\">" + frame +
+                             LocalizationService::Instance().LocalizeText(block) +
+                             (wide ? "</div></div></div>" : "</div></div>") + "</div></body></rml>";
     document = context->LoadDocumentFromMemory(page);
     ASSERT_NE(document, nullptr);
     document->Show();
@@ -314,14 +302,13 @@ TEST_F(RecoveryPhrasePageTest, LeavingByBackOrTheBackgroundClearsTheWordsToo) {
   EXPECT_FALSE(PageHoldsAWord());
 }
 
-// data-if only hides, so what counts is which nodes exist: the grid of the block that is not in use must not be mounted.
-TEST_F(RecoveryPhrasePageTest, OnAPhoneTheRevealedWordsAreBoundOnceNotAlsoInTheDesktopBlock) {
-  Open(375, 667, false, /*with_desktop_block=*/true);
+// data-if only hides, so what counts is which nodes exist: the words are bound once, in the page's own slot.
+TEST_F(RecoveryPhrasePageTest, TheRevealedWordsAreBoundOnceInThePage) {
+  Open(375, 667);
   ShowFromSettings();
   Tap(".recovery-reveal");
-  EXPECT_EQ(All(".recovery-card").size(), 24u) << "one grid in the whole combined document";
-  EXPECT_EQ(All(".recovery-page .recovery-card").size(), 24u) << "the phone's page holds it";
-  EXPECT_EQ(All(".settings-desktop-only .recovery-card").size(), 0u) << "the desktop block holds none";
+  EXPECT_EQ(All(".recovery-card").size(), 24u) << "one grid in the whole document";
+  EXPECT_EQ(All(".recovery-page .recovery-card").size(), 24u) << "the page holds it";
   const std::string text = document->GetInnerRML().c_str();
   for (const char* word : {"mushroom", "wrestle", "wisdom"}) {
     size_t copies = 0;
@@ -333,19 +320,29 @@ TEST_F(RecoveryPhrasePageTest, OnAPhoneTheRevealedWordsAreBoundOnceNotAlsoInTheD
   }
 }
 
-TEST_F(RecoveryPhrasePageTest, OnTheDesktopTheInlineBlockHoldsTheWordsAndThePageHoldsNone) {
-  host->on_own_page = false;
-  Open(375, 667, false, /*with_desktop_block=*/true);
+// The wide layout shows the same page in its right pane, with the same gating: opened covered (no word in the document),
+// one tap reveals, the button clears the words.
+TEST_F(RecoveryPhrasePageTest, OnTheWideLayoutThePageIsTheSamePageWithTheSameGating) {
+  Open(900, 700, false, /*wide=*/true);
+  EXPECT_TRUE(All(".recovery-card").empty()) << "nothing before the PIN";
   ShowFromSettings();
-  EXPECT_EQ(host->opened, 0) << "no page is pushed on the desktop";
-  EXPECT_EQ(All(".settings-desktop-only .recovery-card").size(), 24u);
-  EXPECT_EQ(All(".recovery-page .recovery-card").size(), 0u);
+  EXPECT_EQ(host->opened, 1) << "the row opens the page, as on the phone";
+  EXPECT_EQ(All(".settings-subpage-pane .recovery-page .recovery-card").size(), 24u);
+  EXPECT_FALSE(PageHoldsAWord()) << "covered: no word text anywhere in the document";
   Tap(".recovery-reveal");
   EXPECT_EQ(actions->RecoveryWordsForTest(), kWords);
   EXPECT_EQ(All(".recovery-card").size(), 24u) << "still one grid";
-  Tap(".settings-desktop-only .btn-primary");
+  Tap(".recovery-done");
+  EXPECT_EQ(host->closed, 1);
   EXPECT_TRUE(All(".recovery-card").empty());
   EXPECT_TRUE(actions->RecoveryWordsForTest().empty());
+  EXPECT_FALSE(PageHoldsAWord());
+  ShowFromSettings(); // reopened: covered again
+  EXPECT_FALSE(PageHoldsAWord());
+  actions->HideRecoveryPhrase(); // leaving the page (back, Escape, a call screen, the background)
+  Update();
+  EXPECT_TRUE(All(".recovery-card").empty());
+  EXPECT_FALSE(PageHoldsAWord());
 }
 
 class RecoveryPhraseLayoutTest : public RecoveryPhrasePageTest,
@@ -414,13 +411,16 @@ INSTANTIATE_TEST_SUITE_P(Widths, RecoveryPhraseLayoutTest,
                          testing::Values(std::make_pair(375, false), std::make_pair(393, false),
                                          std::make_pair(375, true), std::make_pair(393, true)));
 
-TEST(RecoveryPhraseMarkupTest, TheEntryAndTheDesktopUseTheSharedGridAndTheDarkThemeStylesIt) {
+TEST(RecoveryPhraseMarkupTest, TheEntryAndBothLayoutsUseTheSharedGridAndTheDarkThemeStylesIt) {
   const std::string security = ReadAll("views/settings_section_security.rml");
-  const std::string settings = ReadAll("views/settings.rml");
+  const std::string pages = ReadAll("views/settings_subpages.rml");
   EXPECT_NE(security.find("data-event-click=\"show_recovery_phrase()\""), std::string::npos);
-  EXPECT_NE(security.find("{{include:settings_security_recovery}}"), std::string::npos) << "desktop: inline";
-  EXPECT_NE(settings.find("{{include:settings_security_recovery}}"), std::string::npos) << "phones: the page";
-  EXPECT_NE(settings.find("security_page == 'recovery'"), std::string::npos);
+  EXPECT_EQ(security.find("{{include:settings_security_recovery}}"), std::string::npos) << "never on the section";
+  EXPECT_NE(pages.find("{{include:settings_security_recovery}}"), std::string::npos) << "the page, in both layouts";
+  EXPECT_NE(pages.find("security_page == 'recovery'"), std::string::npos);
+  for (const char* host : {"views/settings.rml", "views/settings_detail.rml"}) {
+    EXPECT_NE(ReadAll(host).find("{{include:settings_subpages}}"), std::string::npos) << host;
+  }
   for (const char* theme : {"themes/colors-light.rcss", "themes/colors-dark.rcss"}) {
     const std::string css = ReadAll(theme);
     EXPECT_NE(css.find(".recovery-card"), std::string::npos) << theme;

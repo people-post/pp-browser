@@ -145,7 +145,7 @@ public:
   /** Phones: the open section's mount was emptied by a shell remount (a page pushed over it and popped). */
   bool SheetMountEmpty() const;
   /** Phones: Account & security is the open section (change PIN, recovery phrase: the AI dot keeps off). */
-  bool ShowsSecuritySection() const { return show_detail_ && selected_id_ == "security"; }
+  bool ShowsSecuritySection() const { return (show_detail_ || !compact_layout_) && selected_id_ == "security"; }
   /** Me → Account & security shows the recovery phrase now (it can be read, not only typed). */
   bool ShowsRecoveryPhrase() const { return ShowsSecuritySection() && security_actions_.RecoveryPhraseShown(); }
   void OnShellLayoutSynced();
@@ -418,7 +418,7 @@ private:
   Roe<void> ForgetToolPermissions() override;
   void OpenChangePin() override;
   std::string LinkQrSide() const override;
-  bool RecoveryOnOwnPage() const override { return compact_layout_; }
+  bool RecoveryOnOwnPage() const override { return true; }
   void OpenRecoveryPage() override;
   void CloseRecoveryPage() override;
   void FinishPaneResync();

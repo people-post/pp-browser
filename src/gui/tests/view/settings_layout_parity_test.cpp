@@ -161,7 +161,8 @@ std::vector<Token> Scan(const std::string& raw, bool profile_page) {
 // have their own tests (settings_wide_layout_test).
 std::vector<std::string> Views() {
   std::vector<std::string> names;
-  for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(PP_BROWSER_ASSETS_DIR) / "views")) {
+  for (const auto& entry :
+       std::filesystem::directory_iterator(std::filesystem::path(PP_BROWSER_ASSETS_DIR) / "views")) {
     const std::string name = entry.path().stem().string();
     if (name.rfind("settings_", 0) == 0 && name != "settings_wide" && name != "settings_detail" &&
         name != "settings_sections") {
@@ -188,107 +189,42 @@ std::vector<std::string> Shown(const std::vector<Token>& tokens, bool wide, cons
 
 using Allow = std::map<std::string, std::set<std::string>>;
 
-// What a layout shows that the other does not, per view, each with its mark:
-//  (W) the wide window or the mouse needs it (pickers are float menus there, the pane has no page stack, so a page the
-//      phone pushes is shown inline under it);
-//  (Q) not decided: the owner is asked (PIN, recovery phrase, linked devices, service, relays; docs/ui/UI_DESIGN_SYSTEM.md, Settings / Me).
-// The handler of every such row is the same on both layouts (HighRiskHandlersAreBoundOnBothLayouts).
+// What a layout shows that the other does not, per view, each with its mark. Everything else is the same on both
+// layouts (owner 2026-12-03): the PIN, the recovery phrase, Link a new device, the device rows, the service rows and My
+// relays are the phone's rows, and the pages they push open in the wide layout's right pane (settings_detail.rml).
+//  (W) the mouse: a native <select> where the phone has a chooser row; both go through ApplyLlmPresetChoice /
+//      on_llm_preset_changed (SettingsRealViewTest compares the two paths).
+//  (-) hidden on both layouts by an inline display:none until Home has a widgets page (ChatController
+//      kWidgetsPageOnHome).
+// The handler of every row is the same on both layouts (HighRiskHandlersAreBoundOnBothLayouts).
 const Allow& Allowed() {
   static const Allow allowed = {
       {"settings_section_advanced",
-       {// (Q) Service / custom addresses, My relays: the phone opens pages, the wide layout shows the same files inline.
-        "data-event-click=\"show_setting_note('settings.network.backend','settings.network.backend.help')\"",
-        "{{i18n:settings.network.backend.help}}", "data-event-click=\"open_security_page('backend_custom')\"",
-        "{{i18n:settings.network.backend.custom_addresses}}", "data-event-click=\"open_security_page('relays')\"",
-        "data-event-click=\"ask_setting_help('settings.relays.title')\"", "{{i18n:settings.relays.title}}",
-        "{{include:settings_section_advanced_backend}}", "{{include:settings_section_advanced_relays}}",
-        // (W) Preset: a chooser row on the phone, the desktop's own <select>; both go through ApplyLlmPresetChoice /
-        // on_llm_preset_changed (SettingsRealViewTest compares the two paths).
-        "data-event-click=\"on_choose_llm_preset()\"", "{{llm_preset_label}}", "data-event-change=\"on_llm_preset_changed()\"",
-        "data-value=\"llm_preset\"", "{{i18n:settings.llm.preset_brief}}", "{{i18n:settings.llm.preset_cloud}}",
-        "{{i18n:settings.llm.preset_custom}}", "{{i18n:settings.llm.preset_ollama}}",
-        // (W) the free-text pages (custom AI endpoint, integrations): a row to a page on the phone, the fields inline.
-        "data-event-click=\"open_security_page('ai_endpoint')\"", "{{i18n:settings.llm.endpoint.title}}",
-        "{{llm_model}}", "{{i18n:settings.advanced.not_set}}", "{{include:settings_section_advanced_endpoint}}",
-        "data-event-click=\"open_security_page('integrations')\"", "{{i18n:settings.integrations.page.title}}",
-        "{{search_provider}}", "{{include:settings_section_advanced_integrations}}"}},
-      {"settings_section_advanced_backend", {"{{i18n:settings.network.backend.custom_caption}}"}}, // (Q) service
+       {"data-event-click=\"on_choose_llm_preset()\"", "{{llm_preset_label}}",
+        "data-event-change=\"on_llm_preset_changed()\"", "data-value=\"llm_preset\"",
+        "{{i18n:settings.llm.preset_brief}}", "{{i18n:settings.llm.preset_cloud}}",
+        "{{i18n:settings.llm.preset_custom}}", "{{i18n:settings.llm.preset_ollama}}"}},
       {"settings_section_appearance",
-       {// Hidden on both layouts by an inline display:none until Home has a widgets page (ChatController kWidgetsPageOnHome).
-        "data-class-settings-switch--on=\"home_show_dynamic == 'on'\"", "data-event-click=\"open_home_edit()\"",
+       {"data-class-settings-switch--on=\"home_show_dynamic == 'on'\"", "data-event-click=\"open_home_edit()\"",
         "data-event-click=\"toggle_home_show_dynamic()\"", "{{i18n:settings.home_dynamic.help}}",
         "{{i18n:settings.home_dynamic.label}}", "{{i18n:settings.home_widgets.help}}",
         "{{i18n:settings.home_widgets.label}}"}},
-      {"settings_section_devices",
-       {// (Q) Linked devices: the phone's hero, one row per device (a tap opens the action sheet) and the read-only list of a
-        // linked device; the wide layout has the transfer block inline and a card with buttons per device.
-        "data-event-click=\"ask_setting_help('settings.security.transfer_row')\"",
-        "data-event-click=\"make_main_device(device_index)\"", "data-event-click=\"open_own_device_actions(device_index)\"",
-        "data-event-click=\"open_security_page('transfer')\"", "data-event-click=\"remove_own_device(device_index)\"",
-        "{{device.name}}", "{{i18n:settings.security.copy.help}}", "{{i18n:settings.security.devices.handover_hint}}",
-        "{{i18n:settings.security.devices.help}}", "{{i18n:settings.security.devices.hero_sub}}",
-        "{{i18n:settings.security.devices.hero}}", "{{i18n:settings.security.devices.linked_note_sub}}",
-        "{{i18n:settings.security.devices.linked_note}}", "{{i18n:settings.security.devices.main}}",
-        "{{i18n:settings.security.devices.make_main}}", "{{i18n:settings.security.devices.none}}",
-        "{{i18n:settings.security.devices.not_main}}", "{{i18n:settings.security.devices.remove}}",
-        "{{i18n:settings.security.devices.rename}}", "{{i18n:settings.security.devices.role_main_manage}}",
-        "{{i18n:settings.security.devices.role_other}}", "{{i18n:settings.security.transfer_row}}",
-        "{{include:settings_security_transfer}}", "{{own_main_note}}"}},
-      {"settings_section_security",
-       {// (Q) PIN and recovery phrase: the phone has the PIN row (a page of its own) and the recovery row (a page with the
-        // words); the wide layout has the status line, the PIN buttons inline and the words under a heading.
-        "data-event-click=\"ask_setting_help('settings.help.topic.pin')\"",
-        "data-event-click=\"hide_recovery_phrase()\"",
-        "data-event-click=\"open_security_page('pin')\"", "{{i18n:settings.security.pin_row}}",
-        "{{i18n:settings.security.protection_title}}", "{{i18n:settings.security.protection}}",
-        "{{i18n:settings.security.recovery.done}}", "{{i18n:settings.security.recovery.shown_hint}}",
-        "{{i18n:settings.security.recovery.write_down}}", "{{i18n:settings.security.recovery}}",
-        "{{include:settings_security_pin}}", "{{include:settings_security_recovery}}", "{{pin_protection_status}}"}},
-      {"settings_security_transfer",
-       {// (Q) Link a new device: the wide layout adds two captions (its heading is hidden like every group heading).
-        "{{i18n:settings.security.link_device.help}}", "{{i18n:settings.security.link_device.reset_hint}}"}},
   };
   return allowed;
-}
-
-// (Q) Tokens that both layouts show the same number of times but at another place in the view (a "?" in a heading on one
-// layout and in the row on the other; the device role labels in a card of buttons vs rows).
-const Allow& Moved() {
-  static const Allow moved = {
-      {"settings_section_devices",
-       {"{{i18n:settings.security.devices.role_this_main}}", "{{i18n:settings.security.devices.role_this}}"}},
-      {"settings_section_security", {"data-event-click=\"ask_setting_help('settings.security.recovery')\""}},
-  };
-  return moved;
-}
-
-// Views whose rows are the same on both layouts but laid out in another order (the multiset is still compared).
-const std::set<std::string>& OrderMayDiffer() {
-  static const std::set<std::string> views = {
-      "settings_security_pin", // (Q) PIN: buttons under a caption on the wide layout, one card of rows on the phone
-  };
-  return views;
 }
 
 } // namespace
 
 TEST(SettingsLayoutParityTest, EveryViewShowsTheSameRowsInTheSameOrderOnBothLayouts) {
   const std::vector<std::string> views = Views();
-  ASSERT_GE(views.size(), 17u);
+  ASSERT_GE(views.size(), 18u);
   const Allow& allowed = Allowed();
   for (const std::string& name : views) {
     const std::vector<Token> tokens = ScanView(name);
     const auto it = allowed.find(name);
-    std::set<std::string> skip = it == allowed.end() ? std::set<std::string>() : it->second;
-    const auto moved_it = Moved().find(name);
-    const std::set<std::string> moved = moved_it == Moved().end() ? std::set<std::string>() : moved_it->second;
-    skip.insert(moved.begin(), moved.end());
+    const std::set<std::string> skip = it == allowed.end() ? std::set<std::string>() : it->second;
     std::vector<std::string> phone = Shown(tokens, false, skip);
     std::vector<std::string> wide = Shown(tokens, true, skip);
-    if (OrderMayDiffer().count(name)) {
-      std::sort(phone.begin(), phone.end());
-      std::sort(wide.begin(), wide.end());
-    }
     EXPECT_EQ(phone, wide) << name << ": a row, caption, \"?\" or handler is on one layout only (or in another order)";
     // An allow-list entry that no longer differs is stale: remove it so the list stays the whole truth.
     for (const std::string& entry : skip) {
@@ -297,16 +233,8 @@ TEST(SettingsLayoutParityTest, EveryViewShowsTheSameRowsInTheSameOrderOnBothLayo
           return token.text == entry && (wide_side ? token.wide : token.phone);
         });
       };
-      if (moved.count(entry)) {
-        EXPECT_EQ(count(false), count(true)) << name << ": " << entry << " is listed as moved but its count differs";
-        EXPECT_GT(count(false), 0) << name << ": " << entry << " is listed as moved but is not there";
-      } else {
-        EXPECT_NE(count(false), count(true)) << name << ": " << entry << " is listed as different but is not";
-      }
+      EXPECT_NE(count(false), count(true)) << name << ": " << entry << " is listed as different but is not";
     }
-  }
-  for (const std::string& name : OrderMayDiffer()) {
-    EXPECT_NE(std::find(views.begin(), views.end(), name), views.end()) << name;
   }
 }
 
@@ -314,28 +242,34 @@ TEST(SettingsLayoutParityTest, EveryViewShowsTheSameRowsInTheSameOrderOnBothLayo
 TEST(SettingsLayoutParityTest, TheWideStylesheetHidesPhoneOnlyPiecesAndHeadingsAsAssumed) {
   const std::string wide = ReadAsset("themes/wide.rcss");
   EXPECT_NE(wide.find(".shell-body--wide .settings-phone-only {\n  display: none;"), std::string::npos);
-  EXPECT_NE(wide.find(".shell-body--wide .settings-wide-too.settings-phone-only {\n  display: block;"), std::string::npos);
-  EXPECT_NE(wide.find(".shell-body--wide .settings-section--grouped .group-head {\n  display: none;"), std::string::npos);
+  EXPECT_NE(wide.find(".shell-body--wide .settings-wide-too.settings-phone-only {\n  display: block;"),
+            std::string::npos);
+  EXPECT_NE(wide.find(".shell-body--wide .settings-section--grouped .group-head {\n  display: none;"),
+            std::string::npos);
   EXPECT_NE(wide.find(".shell-body--wide .settings-detail--profile .settings-desktop-only"), std::string::npos);
   const std::string components = ReadAsset("themes/components.rcss");
   EXPECT_NE(components.find(".shell-layer-compact .settings-section--grouped .group-head {\n  display: none;"),
             std::string::npos);
-  EXPECT_NE(components.find(".shell-layer-compact .settings-section--grouped .settings-desktop-only {\n  display: none;"),
-            std::string::npos);
+  EXPECT_NE(
+      components.find(".shell-layer-compact .settings-section--grouped .settings-desktop-only {\n  display: none;"),
+      std::string::npos);
 }
 
 // The desktop alignment must not touch the phone: its sequence of rows is the one recorded from origin/main.
 TEST(SettingsLayoutParityTest, ThePhonesRowsAreTheRecordedOnes) {
   std::map<std::string, std::vector<std::string>> recorded;
-  std::istringstream in(ReadFile(std::filesystem::path(PP_SOURCE_DIR) / "src/gui/tests/data/settings_phone_rows.txt"));
-  std::string line;
-  while (std::getline(in, line)) {
-    if (line.empty() || line[0] == '#') {
-      continue;
+  // The second file is the pushed pages that moved out of settings.rml into settings_subpages.rml, recorded as they were.
+  for (const char* file : {"settings_phone_rows.txt", "settings_subpages_phone_rows.txt"}) {
+    std::istringstream in(ReadFile(std::filesystem::path(PP_SOURCE_DIR) / "src/gui/tests/data" / file));
+    std::string line;
+    while (std::getline(in, line)) {
+      if (line.empty() || line[0] == '#') {
+        continue;
+      }
+      const size_t tab = line.find('\t');
+      ASSERT_NE(tab, std::string::npos) << line;
+      recorded[line.substr(0, tab)].push_back(line.substr(tab + 1));
     }
-    const size_t tab = line.find('\t');
-    ASSERT_NE(tab, std::string::npos) << line;
-    recorded[line.substr(0, tab)].push_back(line.substr(tab + 1));
   }
   const std::vector<std::string> views = Views();
   for (const std::string& name : views) {
@@ -348,27 +282,29 @@ TEST(SettingsLayoutParityTest, ThePhonesRowsAreTheRecordedOnes) {
 }
 
 // The rows the owner named as high risk (PIN, recovery phrase, linked devices, service, resets) keep their handler on
-// both layouts, exactly as many times as before the alignment. {phone, wide}.
+// both layouts. {phone, wide}: equal everywhere now; the phone's numbers are what they were before the alignment.
 TEST(SettingsLayoutParityTest, HighRiskHandlersAreBoundOnBothLayouts) {
   const std::vector<std::pair<std::string, std::pair<int, int>>> pinned = {
       {"change_pin()", {2, 2}},
       {"remove_pin()", {1, 1}},
       {"show_recovery_phrase()", {1, 1}},
-      {"hide_recovery_phrase()", {0, 1}}, // the phone's is on its own page (settings.rml)
+      {"hide_recovery_phrase()", {1, 1}},
+      {"reveal_recovery_phrase()", {1, 1}},
       {"save_account_copy()", {1, 1}},
-      {"open_security_page('pin')", {1, 0}},
-      {"open_security_page('transfer')", {1, 0}},
-      {"open_security_page('relays')", {1, 0}},
-      {"open_security_page('backend_custom')", {2, 0}},
+      {"open_security_page('pin')", {1, 1}},
+      {"open_security_page('transfer')", {1, 1}},
+      {"open_security_page('relays')", {1, 1}},
+      {"open_security_page('backend_custom')", {2, 2}},
+      {"open_security_page('ai_endpoint')", {1, 1}},
+      {"open_security_page('integrations')", {1, 1}},
       {"link_scan_offer()", {1, 1}},
       {"link_paste_offer()", {2, 2}},
       {"copy_link_reply()", {1, 1}},
       {"send_link_reply()", {1, 1}},
       {"clear_link_reply()", {1, 1}},
       {"rename_own_device(device_index)", {2, 2}},
-      {"make_main_device(device_index)", {0, 1}}, // the phone's is in the action sheet (SettingsOwnDevices)
-      {"remove_own_device(device_index)", {0, 1}},
-      {"open_own_device_actions(device_index)", {1, 0}},
+      {"open_own_device_actions(device_index)",
+       {1, 1}}, // its sheet runs the same Remove / MakeMain (SettingsOwnDevices)
       {"start_new_device_list()", {1, 1}},
       {"on_choose_backend()", {1, 1}},
       {"reset_chats()", {1, 1}},
@@ -396,6 +332,27 @@ TEST(SettingsLayoutParityTest, HighRiskHandlersAreBoundOnBothLayouts) {
   }
   for (const auto& handler : pinned) {
     EXPECT_EQ(actual[handler.first], handler.second) << handler.first;
+  }
+}
+
+// The pages a row pushes are one markup, included by the phone's page stack and by the wide pane, and by nothing else.
+TEST(SettingsLayoutParityTest, TheTwoHostsIncludeTheSamePushedPagesOnce) {
+  const std::string include = "{{include:settings_subpages}}";
+  for (const char* host : {"settings", "settings_detail"}) {
+    const std::string text = ReadAsset(std::string("views/") + host + ".rml");
+    const size_t at = text.find(include);
+    ASSERT_NE(at, std::string::npos) << host;
+    EXPECT_EQ(text.find(include, at + 1), std::string::npos) << host << " includes it twice";
+  }
+  for (const char* page : {"settings_section_security", "settings_section_devices", "settings_section_advanced"}) {
+    EXPECT_EQ(ReadAsset(std::string("views/") + page + ".rml").find("{{include:settings_security_"), std::string::npos)
+        << page << ": a pushed page is not also shown inline";
+  }
+  const std::string pages = ReadAsset("views/settings_subpages.rml");
+  for (const char* file : {"settings_security_pin", "settings_security_transfer", "settings_security_recovery",
+                           "settings_section_advanced_endpoint", "settings_section_advanced_integrations",
+                           "settings_section_advanced_backend", "settings_section_advanced_relays"}) {
+    EXPECT_NE(pages.find(std::string("{{include:") + file + "}}"), std::string::npos) << file;
   }
 }
 

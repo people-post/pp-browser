@@ -551,9 +551,9 @@ TEST_F(SettingsAdvancedSubpageTest, EditingOnASubpageSavesThroughTheSameHandlerA
   EXPECT_EQ(store.Snapshot().config.search.provider, "example-search");
 }
 
-TEST_F(SettingsAdvancedSubpageTest, EverySubpageFileIsIncludedOnceInTheDesktopPageAndOnceInItsPhonePage) {
+TEST_F(SettingsAdvancedSubpageTest, EverySubpageFileIsIncludedOnceInTheSharedPushedPagesAndItsRowOpensIt) {
   const std::string advanced = ReadAsset("views/settings_section_advanced.rml");
-  const std::string settings_rml = ReadAsset("views/settings.rml");
+  const std::string pages = ReadAsset("views/settings_subpages.rml");
   const std::string catalog = [] {
     std::ifstream in(std::filesystem::path(PP_SOURCE_DIR) / "src/lib/ui/ViewCatalog.cpp");
     std::stringstream buffer;
@@ -576,12 +576,10 @@ TEST_F(SettingsAdvancedSubpageTest, EverySubpageFileIsIncludedOnceInTheDesktopPa
   };
   for (const auto& f : files) {
     const std::string include = std::string("{{include:") + f.file + "}}";
-    EXPECT_EQ(count(advanced, include), 1u) << f.file;
-    // The desktop copy is hidden on phones; the phone entry row is hidden on the desktop.
-    const size_t at = advanced.find(include);
-    EXPECT_NE(advanced.rfind("settings-desktop-only", at), std::string::npos);
-    EXPECT_EQ(count(settings_rml, include), 1u) << f.file;
-    EXPECT_NE(settings_rml.find(std::string("data-if=\"security_page == '") + f.page + "'\""), std::string::npos);
+    // One markup for both layouts: the Advanced page no longer carries a desktop copy; the row opens the page.
+    EXPECT_EQ(count(advanced, include), 0u) << f.file;
+    EXPECT_EQ(count(pages, include), 1u) << f.file;
+    EXPECT_NE(pages.find(std::string("data-if=\"security_page == '") + f.page + "'\""), std::string::npos);
     // The custom addresses have a second entry for builds without the Service row (the demo build).
     EXPECT_EQ(count(advanced, std::string("data-event-click=\"open_security_page('") + f.page + "')\""),
               std::string(f.page) == "backend_custom" ? 2u : 1u);
@@ -1145,7 +1143,7 @@ TEST_F(SettingsRealViewTest, TypingIntoATwinInputFiresTheChangeHandlerOnceAndSav
     const std::string selector = std::string("input[data-value=\"") + field.binding + "\"]";
     ui::ElementList all;
     real->QuerySelectorAll(all, selector);
-    ASSERT_EQ(all.size(), 2u) << "the phone's page and the desktop's inline copy";
+    ASSERT_EQ(all.size(), 1u) << "one page for both layouts";
     ui::Element* phone_copy = nullptr;
     ui::ElementList in_page;
     real->QuerySelectorAll(in_page, "#settings-subpage-view " + selector);
