@@ -1,6 +1,7 @@
 #pragma once
 
 #include "feature/live/ILivePolicy.h"
+#include "feature/live/ILiveSignals.h"
 #include "amp/L1/Clock.h"
 #include "common/runtime/OwnerOutbox.h"
 
@@ -23,8 +24,16 @@ struct AttachWaitDue {
 struct RetryDue {
   bool steady = false;
 };
+/** The seat's announce, once more (`kLiveSeatAnnounceRepeat` after it went out): `notice` as it was sent. */
+struct AnnounceDue {
+  LiveSeatNotice notice;
+};
 } // namespace live_path_event
-using LivePathEvent = std::variant<live_path_event::AttachWaitDue, live_path_event::RetryDue>;
+using LivePathEvent =
+    std::variant<live_path_event::AttachWaitDue, live_path_event::RetryDue, live_path_event::AnnounceDue>;
+
+/** A seat's announce goes out again this long after it went (calls: `call_sfu_attach`'s 2 s repeat, pinned by traces). */
+inline constexpr std::chrono::milliseconds kLiveSeatAnnounceRepeat{2'000};
 
 /** What a failed recovery attempt leads to. */
 enum class LiveRetryAfterFailure {
@@ -47,16 +56,20 @@ enum class LiveRetryAfterFailure {
  * - **the seat's recovery loop:** the attempts after a lost seat, the backoff each failure earns, then the steady
  *   pace (`ILivePolicy::Recovery`), started over on success and on a network move.
  *
- * Which relay, who picks it, when to attach, what to tell the others and when to give up a wait are the owner's (today
- * calls' group path: V050, V054, V029): it drives the manager and acts on what it reports. Passive (LS006): its timers
- * are delayed events through its owner's outbox, which the owner hands back (`OnAttachWaitDue`, `OnRetryDue`). Owner
- * only (`kMediaSessionsOwner`), except `Generation` / `IsGenerationCurrent`, which any thread may read (an attach's
- * still-wanted check runs on the relay's I/O).
+ * - **the seat's announce:** telling every other participant the seat the session publishes on (a `LiveSeatNotice`
+ *   through the product's `ILiveSignals`), and once more `kLiveSeatAnnounceRepeat` later while the seat is still the
+ *   one announced — someone the first fan-out missed (a roster still filling) hears it then (live-sessions S5).
+ *
+ * Which relay, who picks it, when to attach, when to announce, what else to tell the others and when to give up a wait
+ * are the owner's (today calls' group path: V050, V054, V029): it drives the manager and acts on what it reports.
+ * Passive (LS006): its timers are delayed events through its owner's outbox, which the owner hands back
+ * (`OnAttachWaitDue`, `OnRetryDue`, `OnAnnounceDue`). Owner only (`kMediaSessionsOwner`), except `Generation` /
+ * `IsGenerationCurrent`, which any thread may read (an attach's still-wanted check runs on the relay's I/O).
  */
 class LivePathManager {
 public:
-  /** `policy` and `clock` outlive the manager (the session's product and its owner). */
-  LivePathManager(LiveSessionId session, const ILivePolicy& policy, const pp::adp::Clock& clock);
+  /** `policy`, `signals` and `clock` outlive the manager (the session's product's, and its owner's). */
+  LivePathManager(LiveSessionId session, const ILivePolicy& policy, ILiveSignals& signals, const pp::adp::Clock& clock);
   LivePathManager(const LivePathManager&) = delete;
   LivePathManager& operator=(const LivePathManager&) = delete;
 
@@ -143,12 +156,22 @@ public:
   int Attempts() const { return attempts_; }
   bool AttemptInFlight() const { return attempt_in_flight_; }
 
+  // --- The seat's announce ------------------------------------------------------------------------------------------
+  /** Tell every other participant the seat `notice` names, now and again after `kLiveSeatAnnounceRepeat`. */
+  void Announce(const LiveSeatNotice& notice);
+  /**
+   * The repeat came due: it goes out again when the seat is still the one announced — `seated` (the owner's word: the
+   * seat carries the session's media now) on the notice's relay, publishing the notice's stream (`local_stream`).
+   */
+  void OnAnnounceDue(const live_path_event::AnnounceDue& due, bool seated, uint32_t local_stream);
+
 private:
   LiveRecovery SeatRecovery() const { return policy_.Recovery(session_, LiveLoss::RelaySeat); }
   void ArmAttachWaitTimer();
 
   const LiveSessionId session_;
   const ILivePolicy& policy_;
+  ILiveSignals& signals_;
   const pp::adp::Clock& clock_;
   OwnerOutbox<LivePathEvent> outbox_;
 

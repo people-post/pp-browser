@@ -235,7 +235,6 @@ private:
                                         const std::string& error);
   void RefuseGuestNoSharedHop(const std::string& call_id, const std::string& guest_identity);
   void RefuseGuest(const hop_path_event::RefuseGuest& refuse_event);
-  void ReannouncePublisher(const hop_path_event::ReannouncePublisher& again);
   /** Run `step` as the next event (owner). */
   void Defer(std::function<void()> step);
   std::vector<std::string> DialableHopPeerIds() const;
@@ -464,7 +463,7 @@ private:
    * generation, the relay attached / attaching and a move waiting for the flight, the attach wait, the guest reattach
    * loop — each asking calls' policy. This path decides; the manager keeps the mechanism and its timers.
    */
-  LivePathManager paths_{call_id_, policy_, clock_};
+  LivePathManager paths_{call_id_, policy_, signals_, clock_};
   /**
    * The call's seat on its hop (live-sessions S3: live's LiveRelaySeat): the attach, the frame reader, the
    * subscriptions and the transport-loss watch, on the device's relay client (read each time from the deps).

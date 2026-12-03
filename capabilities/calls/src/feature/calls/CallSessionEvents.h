@@ -143,12 +143,6 @@ using PlanningEvent = std::variant<planning_event::ProbeAnswered>;
 /** The topology controller's own events. */
 namespace hop_path_event {
 
-/** 2 s after announcing our publisher: once more, if the call is still on that hop / stream. */
-struct ReannouncePublisher {
-  std::string call_id;
-  /** Our seat as announced: the hop and our publisher stream. */
-  LiveSeatNotice notice;
-};
 /** No hop every participant reaches: refuse the guest (never on the receive path that found it). */
 struct RefuseGuest {
   std::string call_id;
@@ -166,9 +160,8 @@ struct LivenessTick {
 } // namespace hop_path_event
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
-using HopPathEvent =
-    std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::ReannouncePublisher, hop_path_event::RefuseGuest,
-                 hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
+using HopPathEvent = std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::RefuseGuest,
+                                  hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */

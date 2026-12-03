@@ -6,8 +6,9 @@
 
 namespace pbr {
 
-LivePathManager::LivePathManager(LiveSessionId session, const ILivePolicy& policy, const pp::adp::Clock& clock)
-    : session_(std::move(session)), policy_(policy), clock_(clock) {}
+LivePathManager::LivePathManager(LiveSessionId session, const ILivePolicy& policy, ILiveSignals& signals,
+                                 const pp::adp::Clock& clock)
+    : session_(std::move(session)), policy_(policy), signals_(signals), clock_(clock) {}
 
 // --- The migrate flight -----------------------------------------------------------------------------------------------
 
@@ -114,6 +115,22 @@ bool LivePathManager::OnNetworkMoved() {
 void LivePathManager::ResetRecovery() {
   attempts_ = 0;
   attempt_in_flight_ = false;
+}
+
+// --- The seat's announce ----------------------------------------------------------------------------------------------
+
+void LivePathManager::Announce(const LiveSeatNotice& notice) {
+  signals_.Send(session_, {}, notice);
+  (void)outbox_.After(kLiveSeatAnnounceRepeat, live_path_event::AnnounceDue{notice});
+}
+
+void LivePathManager::OnAnnounceDue(const live_path_event::AnnounceDue& due, const bool seated,
+                                    const uint32_t local_stream) {
+  // The session may have moved since (another relay, a later joiner's re-pick, V050): never announce the old seat.
+  if (!seated || attached_relay_ != due.notice.relay_peer_id || local_stream != due.notice.stream_id) {
+    return;
+  }
+  signals_.Send(session_, {}, due.notice);
 }
 
 } // namespace pbr

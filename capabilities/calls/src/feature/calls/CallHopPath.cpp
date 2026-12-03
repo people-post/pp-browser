@@ -700,10 +700,9 @@ void CallHopPath::AnnounceLocalPublisher(const std::string& call_id, const CallS
   if (!local) {
     return;
   }
-  const LiveSeatNotice notice{hop_attach.hop_peer_id, hop_attach.hop_multiaddr, channel_->LocalStreamId()};
   log().info << "AnnounceLocalPublisher stream=" << channel_->LocalStreamId() << " call_id=" << call_id;
-  signals_.Send(call_id, {}, notice);
-  outbox_.After(std::chrono::milliseconds(2000), hop_path_event::ReannouncePublisher{call_id, notice});
+  // Live announces the seat and repeats it while the seat stays the one announced (live-sessions S5).
+  paths_.Announce(LiveSeatNotice{hop_attach.hop_peer_id, hop_attach.hop_multiaddr, channel_->LocalStreamId()});
 }
 
 void CallHopPath::SyncSfuSubscriptions(const std::string& call_id) {
@@ -1451,6 +1450,8 @@ void CallHopPath::HandlePathEvent(LivePathEvent& event) {
           }
         } else if constexpr (std::is_same_v<E, live_path_event::RetryDue>) {
           OnGuestReattachRetry(paths_.OnRetryDue(e));
+        } else if constexpr (std::is_same_v<E, live_path_event::AnnounceDue>) {
+          paths_.OnAnnounceDue(e, sfu_.attached && engine_->Runs(), channel_->LocalStreamId());
         } else {
           static_assert(!sizeof(E), "handle every LivePathEvent");
         }
@@ -1466,8 +1467,6 @@ void CallHopPath::Handle(HopPathEvent& event) {
           HandleSeatEvent(e);
         } else if constexpr (std::is_same_v<E, LivePathEvent>) {
           HandlePathEvent(e);
-        } else if constexpr (std::is_same_v<E, hop_path_event::ReannouncePublisher>) {
-          ReannouncePublisher(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::RefuseGuest>) {
           RefuseGuest(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::Continue>) {
@@ -1490,16 +1489,6 @@ void CallHopPath::Defer(std::function<void()> step) {
   // A hop flow's finish step runs as the next event, never inside the flow that reported it.
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   outbox_.Emit(hop_path_event::Continue{steps_.Store(std::move(step))});
-}
-
-void CallHopPath::ReannouncePublisher(const hop_path_event::ReannouncePublisher& again) {
-  // V050: a later joiner's re-pick may have moved the group — never re-announce the old hop.
-  if (!sfu_.attached || !engine_->Runs() || paths_.AttachedRelay() != again.notice.relay_peer_id ||
-      channel_->LocalStreamId() != again.notice.stream_id) {
-    return;
-  }
-  log().info << "AnnounceLocalPublisher re-fan-out call_id=" << again.call_id;
-  signals_.Send(again.call_id, {}, again.notice);
 }
 
 void CallHopPath::OnInboundSfuAttachFailed(const CallSfuAttachFailedDetail& detail) {
