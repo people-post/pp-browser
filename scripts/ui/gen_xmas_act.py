@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Christmas sleigh act and snow cap (look `h`, DEV/PLAN-mascot-look-packs.md P0) for the AI Home.
+"""Generate the Christmas sleigh act (look `h`, DEV/PLAN-mascot-look-packs.md P0) for the AI Home.
 
 Source: the approved mockup pp-marketing app-animation/2026-12-christmas/mockup-v20.html and its generator
 build_v20.py (with part-legcss-v20.txt). This script carries that timeline (O, M(t), A(t) = M(t) + O, the keyframe lists team, pp, ppbody,
@@ -215,78 +215,6 @@ ART = {
     "h-act-spark-gold.svg": svg("-10 -10 20 20", f'<path d="{SPARK}" fill="#ffd34d" stroke="#e8b33a" '
                                                  'stroke-width=".6"/>'),
 }
-# The snow cap on the composer's top edge (ShellHomeMascot puts it into #home-composer-mount; components.rcss
-# .home-xmas-cap): built from pieces so it is the composer's width at any width and nothing is stretched. 1 unit = 1dp;
-# every piece is 40 high with the composer's top edge at y 20; one gradient in the same space, so the pieces meet. The
-# left end drapes over the composer's 20dp rounded corner (the right end is it mirrored), the middle strip repeats every
-# 80 with its drips (clipped to the width between the ends), and the heap the mascot stands on is centred under it.
-CAP_DEFS = ('<defs><linearGradient id="capG" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="40">'
-            '<stop offset="0" stop-color="#ffffff"/><stop offset=".47" stop-color="#f4f9fd"/>'
-            '<stop offset=".85" stop-color="#deebf6"/></linearGradient></defs>')
-CAP_LINE = 'fill="none" stroke="#cddcea" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"'
-CAP_TILE = 80
-CAP_STRIP = 960
-CAP_DRIPS = [(14, 7, 2.2), (37, 4, 1.6), (58, 9, 2.6)]  # x in the tile, length (at most 9: clear of the text), half width
-
-
-def cap_strip():
-    top = f"M0 14.3 L{CAP_STRIP} 14.3"  # level, so it meets the ends wherever the width cuts it
-    bottom = ""
-    drips = sorted(((x0 + x, l, w) for x0 in range(0, CAP_STRIP, CAP_TILE) for x, l, w in CAP_DRIPS), reverse=True)
-    for x, l, w in drips:
-        bottom += (f" L{f(x + w)} 21 C{f(x + w)} {f(21 + l * .7)} {f(x + w * .5)} {21 + l} {x} {21 + l}"
-                   f" C{f(x - w * .5)} {21 + l} {f(x - w)} {f(21 + l * .7)} {f(x - w)} 21")
-    fill = f'<path d="{top} L{CAP_STRIP} 21{bottom} L0 21 Z" fill="url(#capG)"/>'
-    line = f'<path d="{top}" {CAP_LINE}/><path d="M{CAP_STRIP} 21{bottom} L0 21" {CAP_LINE}/>'
-    shine = ''.join(f'<path d="M{x0 + 6} 16.2 C{x0 + 26} 15.6 {x0 + 50} 15.8 {x0 + 70} 16.2" fill="none" '
-                    f'stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/>'
-                    f'<circle cx="{x0 + 31}" cy="15.4" r=".8" fill="#ffffff"/>'
-                    f'<circle cx="{x0 + 66}" cy="17.6" r=".7" fill="#bcd6ee" opacity=".8"/>'
-                    for x0 in range(0, CAP_STRIP, CAP_TILE))
-    return svg(f"0 0 {CAP_STRIP} 40", CAP_DEFS + fill + line + shine)
-
-
-ART["h-cap-strip.svg"] = cap_strip()
-def cap_end():
-    """The left end: a band of snow that follows the composer's rounded top-left corner (its 20dp radius: centre 20,40),
-    from the straight edge round to about 158 degrees, thinning as it goes down the side, with drips hanging from the
-    curve. The inner edge runs just inside the composer's border (radius 19), so no straight overhang shows."""
-    import math
-    cx, cy = 20, 40
-
-    def at(deg, r):
-        return cx + r * math.cos(math.radians(deg)), cy - r * math.sin(math.radians(deg))
-
-    outer_r = lambda d: 25.7 - (d - 90) / 68 * 4.7
-    degs = list(range(90, 159, 4)) + [158]
-    outer = " ".join(f"L{f(at(d, outer_r(d))[0])} {f(at(d, outer_r(d))[1])}" for d in degs)
-    tip_o, tip_i = at(158, outer_r(158)), at(158, 19)
-    tip_c = at(166, 20.2)  # round the tip
-    inner = " ".join(f"L{f(at(d, 19)[0])} {f(at(d, 19)[1])}" for d in reversed(degs[:-1]))
-    edge = (f"M24 14.3 L20 14.3 {outer} Q{f(tip_c[0])} {f(tip_c[1])} {f(tip_i[0])} {f(tip_i[1])} {inner} L20 21 L24 21")
-    drips = ""
-    for deg, l, w in ((118, 5, 1.8), (140, 4, 1.5)):
-        x, y = at(deg, 19)
-        drips += (f'<path d="M{f(x - w)} {f(y - .8)} C{f(x - w)} {f(y + l * .7)} {f(x - w * .5)} {f(y + l)} {f(x)} '
-                  f'{f(y + l)} C{f(x + w * .5)} {f(y + l)} {f(x + w)} {f(y + l * .7)} {f(x + w)} {f(y - .8)} Z" '
-                  f'fill="url(#capG)" stroke="#cddcea" stroke-width=".8"/>')
-    shine = " ".join(f"{'M' if i == 0 else 'L'}{f(at(d, 23.6)[0])} {f(at(d, 23.6)[1])}"
-                     for i, d in enumerate(range(92, 131, 4)))
-    return svg("0 0 24 40", CAP_DEFS + drips + f'<path d="{edge} Z" fill="url(#capG)"/>' +
-               f'<path d="{edge}" {CAP_LINE}/>' +
-               f'<path d="M24 16.3 L20 16.3 {shine.replace("M", "L", 1)}" fill="none" stroke="#ffffff" '
-               'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>')
-
-
-ART["h-cap-end.svg"] = cap_end()
-_HEAP_TOP = "M0 14.6 C14 14.4 24 11.6 31 7.2 C37 3.4 53 3.4 59 7.2 C66 11.6 76 14.4 90 14.6"
-ART["h-cap-heap.svg"] = svg("0 0 90 40", CAP_DEFS + (
-    f'<path d="{_HEAP_TOP} L90 19 L0 19 Z" fill="url(#capG)"/><path d="{_HEAP_TOP}" {CAP_LINE}/>'
-    '<path d="M33 6.6 C41 3.2 49 3.2 57 6.6" fill="none" stroke="#ffffff" stroke-width="2.4" '
-    'stroke-linecap="round"/><circle cx="45" cy="4.4" r="1" fill="#ffffff"/>'
-    '<circle cx="24" cy="12.4" r=".8" fill="#ffffff"/><circle cx="66" cy="12.6" r=".7" fill="#bcd6ee" '
-    'opacity=".8"/>'))
-
 for i, (art, _, _, _, _, _) in enumerate(GIFTS, 1):
     ART[f"h-act-gift-{i}.svg"] = svg("0 0 40 40", art)
 

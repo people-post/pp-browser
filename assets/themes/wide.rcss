@@ -2962,7 +2962,7 @@
 
 /* The Christmas scene (components.rcss, home-logo--xmas): the composer here is the column's full width and sits 16dp
    under the logo box (its 4dp margin and the column's 12dp gap), 4dp lower than on phones, so the mascot, the glow and
-   the snow move down with it; the snow cap (in the composer's mount) spans the composer here too. */
+   the snow move down with it; the snow cap (in the composer's mount) spans the composer here too, in its own image. */
 .shell-body--wide .home-landing--minimal .home-logo--mascot.home-logo--xmas .home-mascot.ai-dot.ai-dot--look-h {
   margin-top: 32dp;
 }
@@ -2970,6 +2970,15 @@
 .shell-body--wide .home-composer-mount--xmas .home-xmas-cap {
   left: 0dp;
   right: 0dp;
+}
+
+/* The desktop's snow cap image (drawn for this 560dp composer) instead of the phone's. */
+.shell-body--wide .home-xmas-cap .home-xmas-cap-phone {
+  display: none;
+}
+
+.shell-body--wide .home-xmas-cap .home-xmas-cap-wide {
+  display: block;
 }
 
 .shell-body--wide .home-logo--xmas .home-xmas-glow {

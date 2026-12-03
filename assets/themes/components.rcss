@@ -16526,14 +16526,14 @@ textarea:composing ~ .prompt-composer-label,
 
 /* The Christmas scene on the AI Home (look `h`, DEV/PLAN-mascot-look-packs.md P0; mockup-v14.html's still scene):
    ShellHomeMascot puts it into #home-logo, around the mascot, only while the Home is the page on screen with nothing
-   over it and the app in front (home-logo--xmas); anywhere else the elements are gone, not hidden (data-if only
-   hides), so nothing animates and nothing asks for frames. Behind the mascot a soft pale-blue glow (a radial-gradient
+   over it and the app in front (home-logo--xmas); anywhere else the elements are gone, not hidden (data-if only hides),
+   so nothing animates and nothing asks for frames. Behind the mascot a soft pale-blue glow (a radial-gradient
    decorator, colors.rcss.tmpl); in front of it a ring of nine falling flakes (the mockup clips them to a faded circle
    with mask-image, which RmlUi has not: here each flake falls only along its own chord of that circle and fades in and
    out); on the composer's top edge a snow cap with small drips (in the composer's mount, below), the mascot on its
-   heap. The mascot blinks twice every 4.8 s and wiggles with a hop every 9 s, the mockup's endless loops (home-mascot
-   --live). The logo box lets the scene spill over it (the glow and the flakes above). Sizes in dp, the glow and the
-   snow centred 38dp over the mascot's middle; all of it is narrower than the composer column. */
+   heap. The mascot blinks twice every 4.8 s and wiggles with a hop every 9 s, the mockup's endless loops, and its hat
+   sways (home-mascot--live). The logo box lets the scene spill over it (the glow and the flakes above). Sizes in dp,
+   the glow and the snow centred 38dp over the mascot's middle; all of it is narrower than the composer column. */
 /* (Selectors one class stronger than the phone's and the desktop's logo rules they override.) */
 .home-landing--minimal .home-logo.home-logo--mascot.home-logo--xmas {
   position: relative;
@@ -16571,11 +16571,10 @@ textarea:composing ~ .prompt-composer-label,
 
 /* The snow cap is the composer's own: ShellHomeMascot puts it into #home-composer-mount (home-composer-mount--xmas), so
    it is exactly the composer's width at every width (the mount pads the composer 40dp each side on phones, not at all on
-   the desktop, wide.rcss) and follows it when the keyboard moves it. It is built from pieces at their own size
-   (gen_xmas_act.py), never stretched: the two ends drape over the composer's rounded corners, the strip between them
-   repeats its drips every 80dp (clipped to the width between the ends, centred so both cuts match), and the heap the
-   mascot stands on is centred, under the mascot. Every piece is 40dp high with the composer's top edge 20dp down; the
-   drips hang at most 9dp into the box, clear of the text. Nothing in it takes a tap. */
+   the desktop, wide.rcss) and follows it when the keyboard moves it. It is one whole image stretched to that width
+   (preserveAspectRatio none): h-snowcap.svg on phones, h-snowcap-wide.svg (drawn for the desktop's 560dp composer) on
+   the wide layout, chosen by width (wide.rcss), its heap in the middle, under the mascot. The cap's base line (y 20 of
+   its 34) lies on the composer's top edge. Nothing in it takes a tap. */
 .home-composer-mount.home-composer-mount--xmas {
   position: relative;
 }
@@ -16585,47 +16584,21 @@ textarea:composing ~ .prompt-composer-label,
   left: 40dp;
   right: 40dp;
   top: -20dp;
-  height: 40dp;
+  height: 34dp;
   z-index: 1;
   pointer-events: none;
 }
 
-.home-xmas-cap svg,
-.home-xmas-cap div {
+.home-xmas-cap svg {
   position: absolute;
-  top: 0dp;
-  height: 40dp;
-}
-
-.home-xmas-cap-left {
   left: 0dp;
-  width: 24dp;
+  top: 0dp;
+  width: 100%;
+  height: 34dp;
 }
 
-.home-xmas-cap-right {
-  right: 0dp;
-  width: 24dp;
-  transform: scaleX(-1);
-}
-
-/* (The strip runs 4dp under each end, drawn before them, so no seam shows where they meet.) */
-.home-xmas-cap-mid {
-  left: 20dp;
-  right: 20dp;
-  overflow: hidden;
-  clip: always;
-}
-
-.home-xmas-cap-strip {
-  left: 50%;
-  width: 960dp;
-  margin-left: -480dp;
-}
-
-.home-xmas-cap-heap {
-  left: 50%;
-  width: 90dp;
-  margin-left: -45dp;
+.home-xmas-cap-wide {
+  display: none;
 }
 
 @keyframes home-xmas-fall-long {
@@ -16753,6 +16726,20 @@ textarea:composing ~ .prompt-composer-label,
 .home-mascot--live.ai-dot--look-h .ai-dot-eyes-front,
 .home-mascot--live.ai-dot--look-h .ai-dot-eyes-back {
   animation: 4.8s linear infinite home-xmas-blink;
+}
+
+/* The hat sways gently, back and forth every 3.4 s, about the bottom middle of its brim (456, 402 of h-hat.svg's
+   16 -24 1028 1028 viewBox). Only the still scene's mascot (home-mascot--live); the selector is one class weaker than
+   the act's hat rule, so during the act its own hat motion runs instead. */
+@keyframes home-xmas-hat-sway {
+  0% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+  100% { transform: rotate(-2.5deg); }
+}
+
+.home-mascot--live .ai-dot-hat {
+  transform-origin: 42.8% 41.4%;
+  animation: 3.4s sine-in-out infinite home-xmas-hat-sway;
 }
 
 /* The Christmas sleigh act (phase 2 of P0; mockup-v14.html's tap act, 18.5 s until the still scene): a tap on the AI

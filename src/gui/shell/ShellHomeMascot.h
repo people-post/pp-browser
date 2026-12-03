@@ -100,8 +100,8 @@ public:
   /** The sleigh act's stage behind the mascot (stars, reindeer, sleigh, the riding mascot) and the one in front of the
    * snow cap (flash, sparkles, gifts). Public for the markup tests. */
   static std::string ActBackRml();
-  /** The snow cap's pieces, put into the composer's mount (#home-composer-mount) while the scene is on. Public for the
-   * markup tests. */
+  /** The snow cap, put into the composer's mount (#home-composer-mount) while the scene is on: the phone's image and
+   * the desktop's, one shown by width (components.rcss, wide.rcss). Public for the markup tests. */
   static std::string CapRml();
   static std::string ActFrontRml();
   /** The act's length, and the spans while the reindeer run (the sleigh comes in; it leaves), from the tap. */
@@ -126,7 +126,7 @@ private:
   ui::Element* Cap() const;
   /** The cap in the composer's mount while the scene is mounted, out of it otherwise (and again after a remount). */
   void SyncCap();
-  /** Puts the heap under the mascot's middle and, while the act plays, its stages on the composer column (layout). */
+  /** While the act plays, puts its stages on the composer column and their centre on the mascot (layout). */
   void PlaceScene();
   void StartAct(int64_t now);
   /** Takes the act's elements and class out (safe when nothing plays). */
