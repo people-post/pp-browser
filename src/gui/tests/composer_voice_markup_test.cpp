@@ -54,10 +54,12 @@ public:
     ASSERT_NE(context, nullptr);
     ASSERT_TRUE(DataModelHost::Instance().Register(context, "chat", [this](ui::DataModelConstructor& ctor) {
       BindChatScreenState(ctor, state);
-      for (const char* name : {"send_message", "stop_turn", "voice_press", "voice_click", "voice_send", "voice_cancel",
-                               "voice_mode_toggle", "attach_file", "open_emoji_insert", "draft_changed",
-                               "cancel_quote_reply", "retry_attachment_send", "discard_attachment_send",
-                               "cancel_attachment_send", "remove_image", "attach_capture"}) {
+      ctor.BindEventCallback("send_message",
+                             [this](ui::DataModelHandle, ui::Event&, const ui::VariantList&) { ++send_clicks; });
+      for (const char* name :
+           {"stop_turn", "voice_press", "voice_click", "voice_send", "voice_cancel", "voice_mode_toggle", "attach_file",
+            "open_emoji_insert", "draft_changed", "cancel_quote_reply", "retry_attachment_send",
+            "discard_attachment_send", "cancel_attachment_send", "remove_image", "attach_capture"}) {
         ctor.BindEventCallback(name, [](ui::DataModelHandle, ui::Event&, const ui::VariantList&) {});
       }
     }));
@@ -187,6 +189,7 @@ public:
   ui::Context* context = nullptr;
   ui::ElementDocument* document = nullptr;
   ChatScreenState state;
+  int send_clicks = 0;
 };
 
 // Desktop layout (Kenneth 2026-10-31, emoji moved right 2026-11-10): [toggle] [pill: input | clip | camera] [emoji] [send, only with text]; voice
@@ -215,9 +218,14 @@ TEST_F(ComposerVoiceMarkupTest, ADraftBringsTheSendButton) {
   EXPECT_EQ(Shown("prompt-send-btn"), 1);
   state.loading = true;
   Apply();
-  EXPECT_EQ(Shown("prompt-send-btn"), 0) << "an AI answer is running: the stop key replaces Send";
+  EXPECT_EQ(Shown("prompt-send-btn"), 1)
+      << "an answer is running: Send stays beside Stop (it was the Return key's job)";
   EXPECT_EQ(Shown("prompt-stop-btn"), 1);
   EXPECT_EQ(Shown("prompt-composer-status"), 1);
+  state.draft = "";
+  Apply();
+  EXPECT_EQ(Shown("prompt-send-btn"), 0) << "nothing typed: only Stop";
+  EXPECT_EQ(Shown("prompt-stop-btn"), 1);
 }
 
 TEST_F(ComposerVoiceMarkupTest, VoiceModeShowsTheBarAndTheToggleOnly) {
@@ -657,6 +665,50 @@ bool Has(const std::string& classes, const char* cls) {
   return (" " + classes + " ").find(std::string(" ") + cls + " ") != std::string::npos;
 }
 
+// The on-screen Return is a line break, so while an answer loads the Send button is the way to send (the same
+// send_message the Return key called): beside Stop when there is text, only Stop without.
+TEST_F(ComposerPhoneRowTest, WhileAnAnswerLoadsTextKeepsSendBesideStopAndOneTapSendsOnce) {
+  state.thread_is_ai = true;
+  state.show_voice = false;
+  state.loading = true;
+  state.draft = "and then?";
+  Apply();
+  EXPECT_EQ(Shown("prompt-stop-btn"), 1);
+  ASSERT_EQ(Shown("prompt-send-btn"), 1);
+  EXPECT_EQ(Shown("prompt-send-btn--idle"), 0);
+  ui::ElementList found;
+  document->GetElementsByClassName(found, "prompt-send-btn");
+  for (ui::Element* element : found) {
+    if (element->IsVisible(true)) {
+      element->Click();
+    }
+  }
+  EXPECT_EQ(send_clicks, 1);
+}
+
+TEST_F(ComposerPhoneRowTest, WhileAnAnswerLoadsWithoutTextOnlyStopShows) {
+  state.thread_is_ai = true;
+  state.show_voice = false;
+  state.loading = true;
+  state.draft = "";
+  Apply();
+  EXPECT_EQ(Shown("prompt-stop-btn"), 1);
+  EXPECT_EQ(Shown("prompt-send-btn"), 0) << "no Send and no greyed idle Send beside Stop";
+}
+
+TEST_F(ComposerPhoneRowTest, WhenNothingLoadsSendFollowsTheDraftAsBefore) {
+  state.thread_is_ai = true;
+  state.show_voice = false;
+  state.draft = "";
+  Apply();
+  EXPECT_EQ(Shown("prompt-send-btn--idle"), 1);
+  EXPECT_EQ(Shown("prompt-stop-btn"), 0);
+  state.draft = "hi";
+  Apply();
+  EXPECT_EQ(Shown("prompt-send-btn"), 1);
+  EXPECT_EQ(Shown("prompt-send-btn--idle"), 0);
+}
+
 TEST_F(ComposerPhoneRowTest, WithoutTextTheMicrophoneEndsTheRow) {
   state.show_voice = true;
   state.thread_is_private = true; // a human chat: the microphone, no idle Send
@@ -1029,6 +1081,25 @@ class ComposerWideUploadTest : public ComposerVoiceMarkupTest {
 protected:
   ComposerWideUploadTest() { view_ = "composer_wide.rml"; }
 };
+
+// The wide composer: Enter still sends there, and the button is now there while an answer loads too.
+TEST_F(ComposerWideUploadTest, WhileAnAnswerLoadsTextKeepsSendBesideStop) {
+  state.thread_is_ai = true;
+  state.loading = true;
+  state.draft = "and then?";
+  Apply();
+  EXPECT_EQ(Shown("prompt-stop-btn"), 1);
+  EXPECT_EQ(Shown("prompt-send-btn"), 1);
+  state.draft = "";
+  Apply();
+  EXPECT_EQ(Shown("prompt-stop-btn"), 1);
+  EXPECT_EQ(Shown("prompt-send-btn"), 0);
+  state.loading = false;
+  state.draft = "hi";
+  Apply();
+  EXPECT_EQ(Shown("prompt-stop-btn"), 0);
+  EXPECT_EQ(Shown("prompt-send-btn"), 1);
+}
 
 void CheckUploadCardSize(ComposerVoiceMarkupTest& t, ChatScreenState& state) {
   state.attachment_uploading = true;

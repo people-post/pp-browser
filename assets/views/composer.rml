@@ -164,8 +164,9 @@
             data-event-click="voice_send()" title="{{i18n:chat.voice.send}}">
       <svg src="../icons/send.svg" width="14" height="14" crop-to-content="true"></svg>
     </button>
-    <!-- Send appears only when there is something to send. -->
-    <button class="prompt-send-btn" type="button" data-if="!voice_mode && draft != '' && !loading"
+    <!-- Send appears only when there is something to send, also while an answer loads (beside Stop): the on-screen
+         Return is a line break, so this is the way to send. -->
+    <button class="prompt-send-btn" type="button" data-if="!voice_mode && draft != ''"
             data-event-click="send_message()" data-attrif-disabled="composer_input_disabled">
       <span class="prompt-send-disc"><svg src="../icons/send.svg" width="14" height="14" crop-to-content="true"></svg></span>
     </button>
