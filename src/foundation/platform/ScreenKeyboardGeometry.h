@@ -33,6 +33,15 @@ inline int KeyboardInsetInWindow(const KeyboardRect& keyboard, double window_w, 
 }
 
 /**
+ * Whether a keyboard frame of this height (points) is a software keyboard: the letters keyboard, docked or floating,
+ * is 150 points or more; the shortcut bar an iPad shows above a hardware keyboard, and the suggestion strip an iPhone
+ * shows beside one, are under 80.
+ */
+constexpr bool IsSoftKeyboardFrameHeight(double height) {
+  return height >= 120.0;
+}
+
+/**
  * How far the input bar must go up to sit on the keyboard (WeChat style, Kenneth 2026-11-16): its bottom edge minus
  * the keyboard's top edge plus `gap`, never below 0 and never past the window's top. Only the bar counts: whatever else
  * the keyboard covers stays covered. All values in the window's own points, y down; `keyboard_top` at or below

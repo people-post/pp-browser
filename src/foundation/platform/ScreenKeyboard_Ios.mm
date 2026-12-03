@@ -283,6 +283,10 @@ CGRect KeyboardFrameInWindow(UIWindow* window) {
 
 } // namespace
 
+bool SoftKeyboardShowing() {
+  return IsSoftKeyboardFrameHeight(g_keyboard_frame.size.height);
+}
+
 // Worked out on every call (the shell asks each frame), so a rotation, a window resize or a window move with the
 // keyboard up is followed without waiting for another keyboard notification.
 int ScreenKeyboardHeight() {

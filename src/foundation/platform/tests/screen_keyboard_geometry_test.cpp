@@ -201,5 +201,13 @@ TEST(KeyboardLiftTest, NeverPastTheWindowTop) {
   EXPECT_EQ(KeyboardLift(500, 0, 480, 30), 480);
 }
 
+TEST(ScreenKeyboardGeometryTest, OnlyALettersKeyboardIsASoftKeyboard) {
+  EXPECT_TRUE(IsSoftKeyboardFrameHeight(336)); // iPhone, docked
+  EXPECT_TRUE(IsSoftKeyboardFrameHeight(300)); // iPad, docked or floating
+  EXPECT_FALSE(IsSoftKeyboardFrameHeight(69)); // the iPad shortcut bar over a hardware keyboard
+  EXPECT_FALSE(IsSoftKeyboardFrameHeight(45)); // the iPhone suggestion strip over a hardware keyboard
+  EXPECT_FALSE(IsSoftKeyboardFrameHeight(0));  // hidden
+}
+
 } // namespace
 } // namespace pbr
