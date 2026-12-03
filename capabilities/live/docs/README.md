@@ -13,32 +13,32 @@ the shared part grows into one stateful engine that calls and broadcast compose 
 product.
 
 Step 4a brought the media session's shared parts from calls. Its common layer (`common/media`, `pp_live_common`): the
-leg's health and its terms (`CallMediaHealth`, from media's engine health), the direct leg's protocol id
-(`CallMediaProtocol`), the `media_relay` stream a publisher sends on (`PublisherStreamIdForIdentity`: FNV-1a of an
+leg's health and its terms (`LiveHealth`, from media's engine health), the direct leg's protocol id
+(`LiveProtocol`), the `media_relay` stream a publisher sends on (`PublisherStreamIdForIdentity`: FNV-1a of an
 identity every subscriber knows — calls give the Account id, broadcast the publisher's mesh PeerId) and the owner
 thread the media sessions run on (`MediaSessionsOwner`, which the app registers). Its lib (`lib/live`, `pp_lib_live`):
 a media key wrapped for one peer under a pairwise session key (`MediaKeyWrap`, V015; broadcast's join ticket wraps its
 show key so, a call's key rides its control-lane copy, M024).
 
-Step 4b brought the media legs from calls. On the mesh's links (`domain/call_media`, `pp_domain_call_media`): the Amp
-transport (`CallMediaAmpTransport`), the leg coordinator (`CallMediaLegCoordinator`: a call's channel bundle,
-failover, the io lane it runs on) and the frames' seal contexts (`CallMediaFrameCrypto`); in its lib, what they run:
-the direct leg's vocabulary (`CallMediaSessionTypes`), its pure decisions (`CallMediaSessionLogic`: the phase table,
-glare; `CallMediaBundleLogic`: hello, close, failover) and its control channel's messages (`CallMediaControlCodec`).
+Step 4b brought the media legs from calls. On the mesh's links (`domain/transport`, `pp_domain_transport`): the Amp
+transport (`LiveAmpTransport`), the leg coordinator (`LiveLinkCoordinator`: a call's channel bundle,
+failover, the io lane it runs on) and the frames' seal contexts (`LiveFrameCrypto`); in its lib, what they run:
+the direct leg's vocabulary (`LivePairSessionTypes`), its pure decisions (`LivePairSessionLogic`: the phase table,
+glare; `LiveBundleLogic`: hello, close, failover) and its control channel's messages (`LiveControlCodec`).
 Calls' session drives them; pp-call-probe links them too.
 
 Step 4c brought the pure session logic from calls, to `lib/live`: the media seat, the exclusive lock on the devices'
-media with its epoch and attach ticket (`CallMediaSeat`, V036); this device's mobility class and the pair's path policy
-(`CallMobility`, `CallPathPolicy`, `CallPathMobility`, k6); adaptation to the leg's health (`CallMediaAdaptation`, which
+media with its epoch and attach ticket (`LiveMediaClaim`, V036); this device's mobility class and the pair's path policy
+(`LiveMobility`, `LivePathPolicy`, `LivePathMobility`, k6); adaptation to the leg's health (`LiveAdaptation`, which
 gives media's engine `MediaTargets`, and the N-way topology); the direct and hop planners' phase tables and decisions
-(`CallDirectPlannerLogic`, `CallDirectPathLogic`, `CallHopPlannerLogic`, the N→planner choice
-`CallMediaPlannerSelectLogic`, the TX-only escalation `CallTxOnlyEscalateLogic`, the seeds' park outcome
+(`LivePairPlanner`, `LivePairPathLogic`, `LiveRelayPlanner`, the N→planner choice
+`LivePlannerSelectLogic`, the TX-only escalation `LiveTxOnlyEscalation`, the seeds' park outcome
 `SeedParkOutcome`, V039); the leg's errors and their words (`CallMediaError`, `CallMediaErrorText`, calls' again since
-live-sessions S5: words are the product's); and a hop attach's epoch key ring (`SfuKeyRing`, V068, from calls'
+live-sessions S5: words are the product's); and a hop attach's epoch key ring (`LiveKeyRing`, V068, from calls'
 `feature/calls`). None of it knew calls' vocabulary; calls' paths (`CallDirectPath`, `CallHopPath`) and device run it,
 the app's call presenter and call page its words.
 
-The `Call*` names and the `common/media/` and `domain/call_media/` paths stay as they were for move 4: they match the
+The `Call*` names and the `common/live/` and `domain/transport/` paths stay as they were for move 4: they match the
 wire's names and keep every include path but `lib/live/`'s. [live-sessions LS003](../../../projects/live-sessions/DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged)
 (2026-12-01) amends that: the types, functions, files and those paths take neutral names in one mechanical PR at the
 end of its S5, and the wire does not change. Its tests pin the values it puts on the wire byte for byte (the stream
@@ -51,8 +51,8 @@ The seat a role asks for (`LiveRelaySeatRequest`, from `MakeLiveRelaySeatRequest
 id, a show's join handle), the auth the relay admits it by (the session id), the seats the quote is for, and the up
 and down rates. The rates are the product's policy and pass through unchanged; live only zeroes the direction the role
 does not use (a publisher's down, a subscriber's up). A group call asks up the call's quote want
-(`CallMediaAdaptation::QuoteWantUpBps`: audio, and low video when the call allows it) and down that times the others;
-a broadcaster audio and its top video level, a viewer audio and its level. `domain/call_media`'s
+(`LiveAdaptation::QuoteWantUpBps`: audio, and low video when the call allows it) and down that times the others;
+a broadcaster audio and its top video level, a viewer audio and its level. `domain/transport`'s
 `ToMediaRelayAttachRequest` makes the mesh's attach request of it at one hop (lib/ may not include the mesh); the
 quote's video offer keeps the mesh's default, which a broadcaster replaces with its levels and a viewer clears. Calls'
 hop path and broadcast's two workflows build their attach that way; a 1:1 call attaches to no relay, and the hop
@@ -90,7 +90,7 @@ adapter beside it (calls' `CallStack` today).
 Then the session itself, `LiveSession` (DESIGN § Components; LS002): one per session, its state written on the owner
 (`kMediaSessionsOwner`) only. It is the one object that starts, re-points and stops the engine for the session and
 records the leg it started it for (the handle's `NoteStarted` is the session's alone); it lends the legs the handle. It
-holds the session's one epoch key ring (`SfuKeyRing`, V003 / V068), created with it and outliving every leg and seat
+holds the session's one epoch key ring (`LiveKeyRing`, V003 / V068), created with it and outliving every leg and seat
 (DESIGN § Threads rule 3): a reattach or a move to another relay changes the seat, never the ring; the product mints
 and sends the keys (settled question 1). And the participants' liveness clocks (`ParticipantLivenessWatch`, V067), on
 the product's windows (`LiveLivenessWindows`; calls' `CallLivenessWindows`). The clocks and a frame's freshness check
@@ -120,25 +120,25 @@ simulator's relay.
 
 A session's pair leg is `LivePairLeg` (calls' `CallMediaConnectCoordinator`, aliased until S5): one Amp bundle to one
 participant. Its connect sequence — per attempt a link from `PeerReachCoordinator`, then the bundle opened on it, a
-watchdog per attempt, retries on a fresh link, the give-up — with the Diag channel's connect lines (`CallConnectDiag`,
+watchdog per attempt, retries on a fresh link, the give-up — with the Diag channel's connect lines (`LiveConnectDiag`,
 moved with it), and its receive side on the transport's I/O (`Receive`, reading only the atomics of its
 `ReceiveGate`: open, the bound stream, the next bind ask, whether the relay seat carries the media). The pieces of the
-pair leg are now: the bundle, its failover and its io-lane lock, `domain/call_media` (`CallMediaAmpTransport`,
-`CallMediaLegCoordinator`, unchanged); the glare and the session phases, `lib/live` (`CallMediaSessionLogic`); the
-connect sequence, the Diag lines and the receive side, `feature/live` (`LivePairLeg`, `CallConnectDiag`); an inbound
-hello's answer-once holder, `feature/live` (`CallMediaInboundReply`). Still calls': the doorway that parks inbound
-hellos until their key (`CallMediaDoorway`, LiveDevice's since S3's last item), the key wait (the 1:1 path's KeyWait phase
+pair leg are now: the bundle, its failover and its io-lane lock, `domain/transport` (`LiveAmpTransport`,
+`LiveLinkCoordinator`, unchanged); the glare and the session phases, `lib/live` (`LivePairSessionLogic`); the
+connect sequence, the Diag lines and the receive side, `feature/live` (`LivePairLeg`, `LiveConnectDiag`); an inbound
+hello's answer-once holder, `feature/live` (`LiveInboundReply`). Still calls': the doorway that parks inbound
+hellos until their key (`LiveDoorway`, LiveDevice's since S3's last item), the key wait (the 1:1 path's KeyWait phase
 on calls' key store: the products mint and send keys), and the path's decisions and resilience (standby, upgrade,
 re-anchor, TX-only escalation, rebind: S4's path manager). Its tests: `live_pair_leg_test` (the sequence, the Diag lines,
-the receive side with an I/O-against-owner race) and `call_connect_diag_test`.
+the receive side with an I/O-against-owner race) and `live_connect_diag_test`.
 
 This device's side of every session is `LiveDevice` (LS006): one per device and never a "current session" — the media
-seat (`CallMediaSeat`: one session has the media, V036), the pair doorway (`CallMediaDoorway`, moved here: an inbound
+seat (`LiveMediaClaim`: one session has the media, V036), the pair doorway (`LiveDoorway`, moved here: an inbound
 pair hello parked until its key, handed to the session it names), and the mesh's one relay client (L013) as a published
 view (`LiveRelayView`: the attach ports and a `LiveSendPort` onto the client, the old port closed before a rewire's new
 one opens). The app's session (`ProductStack`) builds it and lends it to calls' stack (`CallStackDeps::live_device`;
 broadcast's in S6); a stack built without one (tests, probes) builds its own; the stack resets it as new when it lets
-go. Passive: the runner that holds it drives it. Its tests: `live_device_test`, `call_media_doorway_test`. The media
+go. Passive: the runner that holds it drives it. Its tests: `live_device_test`, `live_doorway_test`. The media
 engine and its adapter stay with calls' stack until broadcast shares it (S6: today broadcast runs two engines of its
 own).
 
@@ -196,9 +196,9 @@ product answers by sending its key again. Live's lib holds no words: the call sc
 map to went to calls (`CallMediaError`, `CallMediaErrorText`). Its tests: `live_signals_test`, `live_relay_leg_test`,
 and the path manager's and pair leg's.
 
-**Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
-`"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
-[`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),
+**Paths** (under this folder; includes read as before, e.g. `"common/live/…"`, `"lib/live/…"`,
+`"domain/transport/…"`, `"feature/live/…"`): [`src/common/live/`](../src/common/live/),
+[`src/lib/live/`](../src/lib/live/), [`src/domain/transport/`](../src/domain/transport/),
 [`src/feature/live/`](../src/feature/live/). Its targets are in [`CMakeLists.txt`](../CMakeLists.txt) and its folders'
 (all built headless too); its tests carry the CTest label `capability:live`.
 

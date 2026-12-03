@@ -112,7 +112,7 @@ TEST(LiveSessionTest, OneKeyRingForTheWholeSession) {
   FakeSessionEngine engine;
   const FakeLivePolicy policy = Policy();
   LiveSession session("session:1", engine, policy);
-  const std::shared_ptr<SfuKeyRing> first = session.Keys();
+  const std::shared_ptr<LiveKeyRing> first = session.Keys();
   ASSERT_NE(first, nullptr);
   EXPECT_EQ(session.Keys(), first);
   first->Install(1, ByteVector(32, 0x11), 0);

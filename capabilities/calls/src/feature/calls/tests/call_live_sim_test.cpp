@@ -2,7 +2,7 @@
 // call_live_sim_fixtures.h, checked here: a pair connects and reconnects, a guest attaches and reattaches, frames
 // flow. The golden traces of today's behaviour (call_live_traces_*_test) are built on the same fixtures.
 #include "feature/calls/tests/call_live_sim_fixtures.h"
-#include "lib/live/CallDirectPathLogic.h"
+#include "lib/live/LivePairPathLogic.h"
 
 #include <gtest/gtest.h>
 
@@ -23,7 +23,7 @@ using live_testing::SimRelayClient;
 TEST_F(PairOnTheSimulatorTest, APairConnectsDirectAndFramesFlowBothWays) {
   PlaceAndStart();
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive(); }, 5'000)) << sim_.Trace().Text();
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Direct);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Direct);
   EXPECT_GE(sim_.Trace().Count("A", "report connected"), 1u);
   EXPECT_EQ(sim_.Trace().Count("B", "connected"), 1u);
   EXPECT_EQ(sim_.Trace().Count("A", "dialed B"), 1u) << "an open pair: the dial reached it";
@@ -54,8 +54,7 @@ TEST_F(PairOnTheSimulatorTest, ALinkThatGoesAndComesBackIsReconnectedOnManualTim
   EXPECT_EQ(b_got_.From("A"), before) << "nothing crosses a path that is down";
 
   net_.SetLinkUp("A", "B", true);
-  ASSERT_TRUE(
-      sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == CallMediaLinkKind::Direct; }, 25'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == LiveLinkKind::Direct; }, 25'000))
       << sim_.Trace().TextWithout({"frame-in", "got"});
   EXPECT_EQ(sim_.Trace().Count("A", "migrated"), 1u) << "the offerer moved the call onto the link it reached again";
   EXPECT_EQ(sim_.Trace().Count("B", "path changed"), 1u);
@@ -104,14 +103,13 @@ TEST_F(PairOnTheSimulatorTest, AReconnectingCallsReanchorTriesAgain2sAfterAMiss)
 TEST_F(PairOnTheSimulatorTest, AFailoverOntoTheRelayedStandbyTriesForDirectAgainAndMovesBack) {
   net_.Connect("A", "B", SimLinkSpec{30, 0, 0}, SimPathKind::Relayed);
   PlaceAndStart();
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == CallMediaLinkKind::Relayed; }, 10'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == LiveLinkKind::Relayed; }, 10'000))
       << sim_.Trace().Text();
   net_.SetLinkUp("A", "B", false);
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == CallMediaLinkKind::Relayed; }, 1'000));
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == LiveLinkKind::Relayed; }, 1'000));
   const int64_t failed_over = sim_.ElapsedMs();
   net_.SetLinkUp("A", "B", true); // the direct path works again; nobody dials it
-  ASSERT_TRUE(
-      sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == CallMediaLinkKind::Direct; }, 10'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == LiveLinkKind::Direct; }, 10'000))
       << sim_.Trace().TextWithout({"frame-in", "got"});
   EXPECT_GE(sim_.ElapsedMs() - failed_over, kDirectUpgradeDelaysMs[0]) << "the first upgrade punch, 3 s after";
   EXPECT_LE(sim_.ElapsedMs() - failed_over, kDirectUpgradeDelaysMs[0] + 500);
@@ -122,19 +120,18 @@ TEST_F(PairOnTheSimulatorTest, AFailoverOntoTheRelayedStandbyTriesForDirectAgain
 TEST_F(PairOnTheSimulatorTest, AfterAFailoverAPunchTheNatRefusesIsTriedAgainAt20s) {
   net_.Connect("A", "B", SimLinkSpec{30, 0, 0}, SimPathKind::Relayed);
   PlaceAndStart();
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == CallMediaLinkKind::Relayed; }, 10'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == LiveLinkKind::Relayed; }, 10'000))
       << sim_.Trace().Text();
   net_.SetLinkUp("A", "B", false);
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == CallMediaLinkKind::Relayed; }, 1'000));
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == LiveLinkKind::Relayed; }, 1'000));
   net_.SetNat("A", "B", SimNat::CircuitOnly); // the network under the call changed: no punch gets through
   net_.SetLinkUp("A", "B", true);
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return sim_.Trace().Count("A", "reach peerB punch failed") == 1; }, 10'000))
       << sim_.Trace().TextWithout({"frame-in", "got"});
   const int64_t missed = sim_.ElapsedMs();
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed) << "the call stays on the relay";
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed) << "the call stays on the relay";
   net_.SetNat("A", "B", SimNat::PunchNeeded); // a punch gets through again
-  ASSERT_TRUE(
-      sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == CallMediaLinkKind::Direct; }, 30'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == LiveLinkKind::Direct; }, 30'000))
       << sim_.Trace().TextWithout({"frame-in", "got"});
   EXPECT_GE(sim_.ElapsedMs() - missed, kDirectUpgradeDelaysMs[1]) << "the second punch, 20 s after the miss";
   EXPECT_LE(sim_.ElapsedMs() - missed, kDirectUpgradeDelaysMs[1] + 500);
@@ -146,11 +143,10 @@ TEST_F(PairOnTheSimulatorTest, AQuietRebindOntoARelayedLinkTriesForDirectAgainAn
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive(); }, 5'000)) << sim_.Trace().Text();
   net_.SetAssociated("A", "B", SimPathKind::Relayed, true); // the peer is Connected on a relayed link too
   net_.SetLinkUp("A", "B", false);
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == CallMediaLinkKind::Relayed; }, 1'000));
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == LiveLinkKind::Relayed; }, 1'000));
   const int64_t rebound = sim_.ElapsedMs();
   net_.SetLinkUp("A", "B", true);
-  ASSERT_TRUE(
-      sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == CallMediaLinkKind::Direct; }, 10'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive() && a_.ActiveLinkKind() == LiveLinkKind::Direct; }, 10'000))
       << sim_.Trace().TextWithout({"frame-in", "got"});
   EXPECT_GE(sim_.ElapsedMs() - rebound, kDirectUpgradeDelaysMs[0]);
   EXPECT_LE(sim_.ElapsedMs() - rebound, kDirectUpgradeDelaysMs[0] + 500);

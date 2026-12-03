@@ -5,14 +5,14 @@
 
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/media/AudioSession.h"
-#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveAdaptation.h"
 #include "lib/media/IMediaView.h"
 #include "lib/media/CameraCaptureOrientation.h"
 #include "lib/media/DeviceVitals.h"
 #include "lib/media/ThreadCpu.h"
 #include "gui/UiFrameStats.h"
 #include "gui/shell/ShellBaseHide.h"
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallScreen.h"
@@ -2132,17 +2132,17 @@ std::string CallController::StatusHintText(const CallScreen::Hint hint, const Ca
 void CallController::ApplyMediaHealth(IMediaView& media, CallUiBackend& backend, const CallMediaScreen& frame,
                                       const int64_t now_ms) {
   auto& in_call = in_call_;
-  const CallMediaHealthView& view = frame.health;
+  const LiveHealthView& view = frame.health;
   NoteActiveSpeaker(view.engine, in_call.muted ? 0.f : media.LocalInputLevel(), now_ms);
   NoteMediaMetrics(backend, frame, now_ms);
   in_call.quality_bars = view.quality_bars;
   // The network's grade, not the page's: a closed microphone (NoMic) is not a bad line (B233).
-  const CallPathQuality network = view.network_quality;
-  in_call.quality_ok = network <= CallPathQuality::Good;
-  in_call.quality_warn = network == CallPathQuality::Fair;
-  in_call.quality_error = network == CallPathQuality::Poor || network == CallPathQuality::NoAudio ||
-                          network == CallPathQuality::Reconnecting;
-  const char* label_key = CallPathQualityLabelKey(view.quality);
+  const LivePathQuality network = view.network_quality;
+  in_call.quality_ok = network <= LivePathQuality::Good;
+  in_call.quality_warn = network == LivePathQuality::Fair;
+  in_call.quality_error = network == LivePathQuality::Poor || network == LivePathQuality::NoAudio ||
+                          network == LivePathQuality::Reconnecting;
+  const char* label_key = LivePathQualityLabelKey(view.quality);
   in_call.quality_label = label_key && label_key[0] ? Tr(label_key).c_str() : "";
   ApplyDebugSubtitle(media, view, now_ms);
   if (now_ms - last_media_health_log_ms_ >= 2000) {
@@ -2172,7 +2172,7 @@ void CallController::ApplyMediaHealth(IMediaView& media, CallUiBackend& backend,
   // most once per call.
   // NoMic (B233) is not counted: the presenter's pill says it, and this gate speaks once per call — a NoMic that used
   // the turn would silence a later real "no audio".
-  const bool audio_fault = view.quality == CallPathQuality::NoAudio || view.asymmetry != CallAudioAsymmetry::None;
+  const bool audio_fault = view.quality == LivePathQuality::NoAudio || view.asymmetry != LiveAudioAsymmetry::None;
   if (audio_fault_gate_.Update(presenter_.ActiveCallId(), audio_fault, now_ms)) {
     if (!frame.hint_key.empty()) {
       // A 1:1 call's hint is the presenter's pill (hint_pilled). A group's: the phone layout already shows it as the
@@ -2200,7 +2200,7 @@ void CallController::NoteMediaMetrics(CallUiBackend& backend, const CallMediaScr
   EmitMetrics(metrics_.NoteMedia(presenter_.ActiveCallId(), tick, now_ms, Vitals(now_ms)));
 }
 
-void CallController::ApplyDebugSubtitle(IMediaView& media, const CallMediaHealthView& view, const int64_t now_ms) {
+void CallController::ApplyDebugSubtitle(IMediaView& media, const LiveHealthView& view, const int64_t now_ms) {
   auto& in_call = in_call_;
   const bool diagnostics = call_ports_.call_diagnostics_enabled && call_ports_.call_diagnostics_enabled();
   in_call.show_debug_subtitle = diagnostics && media.IsActive();
@@ -2210,7 +2210,7 @@ void CallController::ApplyDebugSubtitle(IMediaView& media, const CallMediaHealth
   }
   const auto now = std::chrono::steady_clock::now();
   if (in_call.debug_subtitle.empty() || now - last_debug_subtitle_ >= kDebugSubtitleInterval) {
-    in_call.debug_subtitle = FormatCallDebugSubtitle(view, now_ms).c_str();
+    in_call.debug_subtitle = FormatLiveDebugSubtitle(view, now_ms).c_str();
     last_debug_subtitle_ = now;
   }
 }
@@ -2235,7 +2235,7 @@ void CallController::ShowCallDetails() {
   }
   const CallMediaScreen& frame = presenter_.MediaScreen();
   const bool diagnostics = call_ports_.call_diagnostics_enabled && call_ports_.call_diagnostics_enabled();
-  const std::string body = FormatCallDetailsText(frame.health, util::MonotonicNowMs(), diagnostics, DetailsCopy(frame));
+  const std::string body = FormatLiveDetailsText(frame.health, util::MonotonicNowMs(), diagnostics, DetailsCopy(frame));
   UserFeedback::Confirm(
       Tr("call.details.title"), body,
       [body](const bool ok) {
@@ -2250,14 +2250,14 @@ void CallController::ShowCallDetails() {
       Tr("call.details.copy"));
 }
 
-CallDetailsCopy CallController::DetailsCopy(const CallMediaScreen& frame) const {
+LiveDetailsCopy CallController::DetailsCopy(const CallMediaScreen& frame) const {
   const auto& in_call = in_call_;
-  const CallMediaHealthView& view = frame.health;
-  CallDetailsCopy copy;
+  const LiveHealthView& view = frame.health;
+  LiveDetailsCopy copy;
   copy.elapsed = in_call.elapsed.empty() ? std::string(in_call.subtitle.c_str()) : std::string(in_call.elapsed.c_str());
   const char* path_key = CallPathWordKey(view.path_kind);
   copy.path_label = Tr(path_key[0] ? path_key : "call.details.path.direct");
-  copy.quality_label = Tr(CallPathQualityDetailsLabelKey(view.quality));
+  copy.quality_label = Tr(LivePathQualityDetailsLabelKey(view.quality));
   copy.mic_label = LevelHint(in_call.mic_level, false, in_call.muted);
   copy.incoming_label = LevelHint(in_call.peer_level, true, false);
   if (!frame.hint_key.empty()) {

@@ -1,6 +1,6 @@
 #include "lib/calls/SoftMigrateLogic.h"
 
-#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/LivePlannerSelectLogic.h"
 #include "lib/calls/CallSessionLogic.h"
 
 #include <algorithm>
@@ -68,7 +68,7 @@ SoftMigrateArming DecideSoftMigrateArming(const SoftMigrateArmingInput& in) {
   if (!in.arming_bound) {
     return SoftMigrateArming::Proceed;
   }
-  const bool group = ShouldArmHopPlanner(in.n_joined);
+  const bool group = ShouldArmRelayPlanner(in.n_joined);
   const bool recover_or_named = in.trigger == SoftMigrateTrigger::IceRecover || in.prefer_named;
   if (in.soft_migrate_may_arm) {
     return group || recover_or_named ? SoftMigrateArming::ArmAndProceed : SoftMigrateArming::StayDirect;

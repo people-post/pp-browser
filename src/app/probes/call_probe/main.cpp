@@ -1,4 +1,4 @@
-#include "lib/live/CallMobility.h"
+#include "lib/live/LiveMobility.h"
 #include "app/probes/call_probe/ProductStackHarness.h"
 #include "core/crypto/CryptoUtil.h"
 #include "amp/L1/Clock.h"
@@ -11,10 +11,10 @@
 #include "common/chat/RelayEnvelope.h"
 #include "mesh/l4/circuit/CircuitRelayTypes.h"
 #include "mesh/l4/circuit/client/AmpCircuitHopRegistry.h"
-#include "domain/call_media/CallMediaLegCoordinator.h"
-#include "domain/call_media/MonotonicClock.h"
+#include "domain/transport/LiveLinkCoordinator.h"
+#include "domain/transport/MonotonicClock.h"
 #include "mesh/l4/circuit/client/CircuitClientCoordinator.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/host/MeshPorts.h"
 #include "mesh/shared/AmpParkUntil.h"
 #include "lib/calls/CallTypes.h"
@@ -970,7 +970,7 @@ int RunAnswerer(const std::string& listen_ma, const std::string& call_id, const 
     std::cout << "ok  warm-hop associated hop=" << warm_hop_ma << "\n";
   }
 
-  auto media = std::make_unique<pbr::CallMediaLegCoordinator>((*peer)->Runtime(), pbr::MonotonicClock::Process());
+  auto media = std::make_unique<pbr::LiveLinkCoordinator>((*peer)->Runtime(), pbr::MonotonicClock::Process());
   media->Start();
 
   auto circuit = std::make_unique<pp::mesh::CircuitClientCoordinator>((*peer)->Runtime());
@@ -995,25 +995,24 @@ int RunAnswerer(const std::string& listen_ma, const std::string& call_id, const 
   int audio_in_session = 0;
   std::atomic<bool> detach_after_audio{false};
 
-  media->SetInboundHandler(
-      pbr::AnswerInline([&](pbr::CallMediaDirectConnectParams& params, pbr::CallMediaDirectCallbacks& cbs) {
-        params.media_key = media_key;
-        params.call_id = call_id;
-        params.media_epoch = 1;
-        params.offerer = false;
-        cbs.on_connected = [&] {
-          audio_in_session = 0;
-          std::lock_guard lock(mu);
-        };
-        cbs.on_audio = [&](const std::vector<uint8_t>&) {
-          std::lock_guard lock(mu);
-          ++cycles_done;
-          ++audio_in_session;
-          if (audio_in_session >= (with_chat ? 2 : 1)) {
-            detach_after_audio.store(true, std::memory_order_release);
-          }
-        };
-      }));
+  media->SetInboundHandler(pbr::AnswerInline([&](pbr::LivePairConnectParams& params, pbr::LivePairCallbacks& cbs) {
+    params.media_key = media_key;
+    params.call_id = call_id;
+    params.media_epoch = 1;
+    params.offerer = false;
+    cbs.on_connected = [&] {
+      audio_in_session = 0;
+      std::lock_guard lock(mu);
+    };
+    cbs.on_audio = [&](const std::vector<uint8_t>&) {
+      std::lock_guard lock(mu);
+      ++cycles_done;
+      ++audio_in_session;
+      if (audio_in_session >= (with_chat ? 2 : 1)) {
+        detach_after_audio.store(true, std::memory_order_release);
+      }
+    };
+  }));
 
   if (!ready_file.empty()) {
     FILE* f = std::fopen(ready_file.c_str(), "w");
@@ -1032,7 +1031,7 @@ int RunAnswerer(const std::string& listen_ma, const std::string& call_id, const 
   while (std::chrono::steady_clock::now() < deadline) {
     (*peer)->Pump();
     if (!no_auto_detach && detach_after_audio.exchange(false, std::memory_order_acq_rel)) {
-      media->HangUpCall(call_id); // the call ends: bye, so the offerer does not hold it as a lost path (K014)
+      media->HangUpSession(call_id); // the call ends: bye, so the offerer does not hold it as a lost path (K014)
     }
     if (min_rx_frames > 0) {
       std::lock_guard lock(mu);
@@ -1104,7 +1103,7 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
   auto circuit = std::make_unique<pp::mesh::CircuitClientCoordinator>((*offerer)->Runtime());
   circuit->Start();
 
-  auto media = std::make_unique<pbr::CallMediaLegCoordinator>((*offerer)->Runtime(), pbr::MonotonicClock::Process());
+  auto media = std::make_unique<pbr::LiveLinkCoordinator>((*offerer)->Runtime(), pbr::MonotonicClock::Process());
   media->Start();
 
   auto pump = [p = offerer->get()]() { p->Pump(); };
@@ -1157,18 +1156,18 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
     }
 
     std::atomic<bool> connected{false};
-    pbr::CallMediaDirectConnectParams params;
+    pbr::LivePairConnectParams params;
     params.peer_key = peer_key;
     params.call_id = call_id;
     params.media_key = media_key;
     params.media_epoch = 1;
     params.offerer = true;
 
-    pbr::CallMediaDirectCallbacks cbs;
+    pbr::LivePairCallbacks cbs;
     cbs.on_connected = [&] { connected.store(true, std::memory_order_release); };
 
-    AsyncWait<void, pbr::CallMediaFailure> leg_done;
-    const pbr::CallMediaLegId leg_id = media->StartLeg(params, std::move(cbs), leg_done.Fn(), timeout_ms);
+    AsyncWait<void, pbr::LiveTransportFailure> leg_done;
+    const pbr::LiveLinkId leg_id = media->StartLink(params, std::move(cbs), leg_done.Fn(), timeout_ms);
     if (!leg_id) {
       if (expect_busy) {
         std::cout << "ok  busy cycle " << cycle << " start rejected\n";
@@ -1182,7 +1181,7 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
       if (expect_busy) {
         std::cout << "ok  busy cycle " << cycle
                   << " connect rejected: " << (leg_done.result ? "failed" : leg_done.result.error().message) << "\n";
-        media->DetachLeg(leg_id);
+        media->DetachLink(leg_id);
         continue;
       }
       std::cerr << "error: connect cycle " << cycle << ": "
@@ -1193,7 +1192,7 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
     if (!PumpUntil(**offerer, [&] { return connected.load(std::memory_order_acquire); }, timeout_ms + 1000)) {
       if (expect_busy) {
         std::cout << "ok  busy cycle " << cycle << " connect timeout\n";
-        media->DetachLeg(leg_id);
+        media->DetachLink(leg_id);
         continue;
       }
       std::cerr << "error: connect timeout cycle " << cycle << "\n";
@@ -1201,7 +1200,7 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
     }
     if (expect_busy) {
       std::cerr << "error: expected busy (second inbound rejected) but connect succeeded\n";
-      media->DetachLeg(leg_id);
+      media->DetachLink(leg_id);
       return 1;
     }
 
@@ -1241,7 +1240,7 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
       }
     }
 
-    media->HangUpLeg(leg_id); // the cycle's call ends: bye, then close (K014)
+    media->HangUpLink(leg_id); // the cycle's call ends: bye, then close (K014)
     if (via_hop) {
       hops->Clear(*peer_id, pp::amp::kAmpCircuitCarrierProtocolId);
       const auto settle = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);

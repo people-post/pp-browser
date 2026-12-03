@@ -7,13 +7,13 @@
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallLivePolicy.h"
 #include "lib/calls/CallTypes.h"
-#include "lib/live/CallDirectPathLogic.h"
+#include "lib/live/LivePairPathLogic.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/calls/CallScreen.h"
 #include "lib/calls/CallSessionLogic.h"
-#include "lib/live/CallMediaBundleLogic.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveBundleLogic.h"
+#include "lib/live/LiveKeyRing.h"
 
 #include <gtest/gtest.h>
 
@@ -30,7 +30,7 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   // is gone after their attach wait plus the window (75 s).
   EXPECT_EQ(kParticipantQuietMs, 3'000);
   EXPECT_EQ(kParticipantGoneMs, 30'000);
-  EXPECT_EQ(kParticipantGoneMs, kCallMediaReconnectWindowMs) << "V067: the window is the 1:1 call's";
+  EXPECT_EQ(kParticipantGoneMs, kLiveReconnectWindowMs) << "V067: the window is the 1:1 call's";
   EXPECT_EQ(kSfuAttachWaitDefaultMs, 45'000);
   EXPECT_EQ(kParticipantNeverHeardGoneMs, 75'000);
   // V067 3 / 5: the watch steps every second; two steps more than 5 s apart: this device was asleep (every clock
@@ -48,8 +48,8 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   EXPECT_EQ(kGroupNoMediaEndMs, 30'000);
 
   // V068 1: a rotation's minter holds the old epoch at most 3 s; V068 2: an epoch no longer sealed with opens 3 s more.
-  EXPECT_EQ(SfuKeyRing::kSealHoldMaxMs, 3'000);
-  EXPECT_EQ(SfuKeyRing::kPreviousEpochGraceMs, 3'000);
+  EXPECT_EQ(LiveKeyRing::kSealHoldMaxMs, 3'000);
+  EXPECT_EQ(LiveKeyRing::kPreviousEpochGraceMs, 3'000);
 
   // Guest reattach (calls' answer to ILivePolicy::Recovery, read through live's LivePathManager since live-sessions S4):
   // 3 quick attempts, 400 ms × n apart, then every 3 s while the call is on the hop (the schedule itself:
@@ -60,16 +60,16 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
 
   // K008: the active path heartbeats every 500 ms, a standby every 10 s (hot); the active path silent 1.5 s fails over
   // (≈ 3 missed heartbeats); a call with no path waits 30 s for one.
-  EXPECT_EQ(kCallMediaActiveHeartbeatMs, 500);
-  EXPECT_EQ(kCallMediaStandbyHeartbeatMs, 10'000);
-  EXPECT_EQ(kCallMediaActiveSilenceFailoverMs, 1'500);
-  EXPECT_EQ(kCallMediaReconnectWindowMs, 30'000);
+  EXPECT_EQ(kLiveActiveHeartbeatMs, 500);
+  EXPECT_EQ(kLiveStandbyHeartbeatMs, 10'000);
+  EXPECT_EQ(kLiveActiveSilenceFailoverMs, 1'500);
+  EXPECT_EQ(kLiveReconnectWindowMs, 30'000);
   // k4 / k7 around K008: silent 3 s with no standby is lost; a standby silent 25 s is stale; no second failover for
   // 3 s; a quiet rebind has 1 s before the loss is said.
-  EXPECT_EQ(kCallMediaActiveSilenceLostMs, 3'000);
-  EXPECT_EQ(kCallMediaStandbyStaleMs, 25'000);
-  EXPECT_EQ(kCallMediaFailoverHoldDownMs, 3'000);
-  EXPECT_EQ(kCallMediaQuietRebindGraceMs, 1'000);
+  EXPECT_EQ(kLiveActiveSilenceLostMs, 3'000);
+  EXPECT_EQ(kLiveStandbyStaleMs, 25'000);
+  EXPECT_EQ(kLiveFailoverHoldDownMs, 3'000);
+  EXPECT_EQ(kLiveQuietRebindGraceMs, 1'000);
 
   // The 1:1 path's own timings (pinned before live-sessions S4c moved its resilience; the re-anchor's are calls' answer
   // to ILivePolicy::Recovery(PairPath) since): K014: a re-anchor that did not reach the peer tries again every 2 s for
@@ -119,7 +119,7 @@ TEST(LiveTimingPinsTest, TheLogicTurnsAtThePinnedTimes) {
   EXPECT_EQ(step(40'000).gone, std::vector<std::string>{"account:bob"}) << "30 s";
 
   // V068: our rotation holds the old epoch until 3 s have passed; the old epoch then opens for 3 s more.
-  SfuKeyRing ring;
+  LiveKeyRing ring;
   ring.Install(1, ByteVector(32, 1), 0);
   ring.Install(2, ByteVector(32, 2), 1'000, {7});
   EXPECT_EQ(ring.Current(3'999).epoch, 1u);
@@ -128,7 +128,7 @@ TEST(LiveTimingPinsTest, TheLogicTurnsAtThePinnedTimes) {
   EXPECT_EQ(ring.ForOpen(7'000).size(), 1u) << "the grace's end";
 
   // K008: silent 1.5 s with a standby fails over; 3 s without one is lost.
-  CallMediaFailoverInput in;
+  LiveFailoverInput in;
   in.peer_heartbeats = true;
   in.have_standby = true;
   in.standby_link_alive = true;

@@ -192,8 +192,8 @@ public:
   void NoteMediaAttempted(const std::string& call_id);
   bool MediaAttempted(const std::string& call_id) const;
   /** A path planner's progress, shown as the call's Status (CallMediaStatusLogic). */
-  void ReportDirectProgress(const std::string& call_id, CallDirectPlannerPhase phase);
-  void ReportHopProgress(const std::string& call_id, CallHopPlannerPhase phase);
+  void ReportDirectProgress(const std::string& call_id, LivePairPlannerPhase phase);
+  void ReportHopProgress(const std::string& call_id, LiveRelayPlannerPhase phase);
   /** The 1:1 planner asks to arm while the Status does not allow it yet (set-up phases only). */
   void RequestDirectArming(const std::string& call_id);
   /** Our placed call starts deciding its path (unless a path already runs). */

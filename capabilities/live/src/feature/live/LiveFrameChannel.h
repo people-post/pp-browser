@@ -6,7 +6,7 @@
 #include "feature/live/LiveLegView.h"
 #include "feature/live/LiveSendPort.h"
 #include "lib/live/ParticipantLiveness.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveKeyRing.h"
 #include "mesh/l4/shared/MediaFrame.h"
 
 #include "common/Module.h"
@@ -56,7 +56,7 @@ public:
 
   // --- Keys (V003) ----------------------------------------------------------------------------
   /** A committed seat: the session's ring seals and takes the session's rotations. */
-  void MakeLive(std::shared_ptr<SfuKeyRing> keys);
+  void MakeLive(std::shared_ptr<LiveKeyRing> keys);
   bool HasLiveKeys() const;
   /**
    * A rotation: the live ring opens with `key` at `epoch` from now (no-op without a live ring). `hold_for`: this device
@@ -70,7 +70,7 @@ public:
    * not wanted (never subscribed, or its publisher left). A frame that opened and advanced its sender's sequence marks
    * its publisher alive (V067).
    */
-  std::function<void(mesh::MediaDataFrame)> MakeFrameSink(std::shared_ptr<SfuKeyRing> keys,
+  std::function<void(mesh::MediaDataFrame)> MakeFrameSink(std::shared_ptr<LiveKeyRing> keys,
                                                           std::shared_ptr<std::atomic<bool>> ready);
   /**
    * The engine's packets → sealed with the live ring's newest key → the send port, as this device's publisher stream
@@ -111,7 +111,7 @@ private:
 
   // The owner's state, from which each view is built (any thread may call the owner's methods; they serialize here).
   mutable std::mutex owner_mu_;
-  std::shared_ptr<SfuKeyRing> keys_;
+  std::shared_ptr<LiveKeyRing> keys_;
   std::unordered_set<uint32_t> wanted_;
   std::shared_ptr<LiveSendPort> send_;
   std::unordered_set<uint32_t> video_refresh_sent_;

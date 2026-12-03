@@ -2,7 +2,7 @@
 
 #include "feature/live/ILivePolicy.h"
 #include "common/runtime/OwnerOutbox.h"
-#include "lib/live/CallDirectPathLogic.h"
+#include "lib/live/LivePairPathLogic.h"
 
 #include <chrono>
 #include <optional>
@@ -38,7 +38,7 @@ using LivePairPathEvent =
  *
  * What each attempt does (the reach, the migration, the standby's add) and what the pair's facts are (the leg's path,
  * the offerer, the planner's phase) are its owner's: today calls' 1:1 path, which drives the manager and acts on what
- * it reports. The leg's own failover and quiet rebind are the leg coordinator's (domain/call_media), unchanged.
+ * it reports. The leg's own failover and quiet rebind are the leg coordinator's (domain/transport), unchanged.
  * Passive (LS006): its timers are delayed events through its owner's outbox, which the owner hands back
  * (`OnUpgradeDue`, `OnStandbyDue`, `OnReanchorDue`). Owner only (`kMediaSessionsOwner`).
  */

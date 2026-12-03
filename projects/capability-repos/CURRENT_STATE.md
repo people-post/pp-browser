@@ -34,12 +34,12 @@ PHASES and in git.
    above media, below calls and broadcast, no conversation; one shared vocabulary and seat, each product's workflow on
    top. **4a** (on `refactor/live-sessions`, stacked on 3e): the media session's shared parts from calls
    (`common/media`, `MediaKeyWrap`); broadcast links live, not calls. **4b** (same branch): the media legs
-   (`domain/call_media` and the direct leg's logic and codec in `lib/live`), headless as the rest of live. **4c** (same
+   (`domain/transport` and the direct leg's logic and codec in `lib/live`), headless as the rest of live. **4c** (same
    branch): the pure session logic to `lib/live` (the seat, mobility and the path policy, adaptation, the planners'
-   decisions, the leg's errors and words, the hop's key ring `SfuKeyRing` from `feature/calls`); nothing of it needed
+   decisions, the leg's errors and words, the hop's key ring `LiveKeyRing` from `feature/calls`); nothing of it needed
    calls. **4d, done** (same branch): the roles (`LiveRole`: publisher, subscriber, both) and the seat a role asks a
    media relay for, one way (`LiveSession`'s `MakeLiveRelaySeatRequest`; the mesh's request of it,
-   `ToMediaRelayAttachRequest`, in `domain/call_media`): calls' group attach, the broadcaster's and the viewer's build
+   `ToMediaRelayAttachRequest`, in `domain/transport`): calls' group attach, the broadcaster's and the viewer's build
    their requests with it, field for field as before (pinned by their workflow tests). **Move 4 is done.**
    Follow-ups (PHASES § P5): the split of calls' hop and direct data paths (`CallHopPath`, `CallDirectPath`, about
    8000 lines, behind new ports) with its own design — [live-sessions](../live-sessions/README.md) (accepted

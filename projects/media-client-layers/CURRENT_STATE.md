@@ -27,11 +27,11 @@
 
 **l7** — call-side cleanup ([PHASES](PHASES.md#l7--call-side-cleanup-after-the-split)). Also open: watch / go-live UI entry; neutral mesh media plane (L014 exit); announce push to followers (Spine D); admission-serving relays (B1). Before a release: dogfood the device arbiter (PHASES l3b).
 
-Known, not from this work (seen 2026-09-26): `--suite node` / `call-hop` fail on this lab machine — pp-node's advertised listen switches to the seed-observed `172.126.x` address, unreachable from the host (same with or without the Amp change); `COLD-DIRTY` nested-circuit dial timeout still intermittent (1 of 3 hard-w5 runs); `AmpCircuitCallMediaComposeTest` leaks a `CallMediaLegCoordinator::Impl` under LeakSanitizer (identical on Amp v2.3.0 and v2.3.2); TSan fails `CallSessionInboundComposeTest` / `CallUiBackendStackTest` (≈14 cases, identical before l6): mostly the CSM port-rebind race (since closed by thread-ownership t2a), plus a few SQLite WAL shared-memory reports; the TSan build fails to compile `http_client_test` / `llm_client_test` (`atomic_thread_fence` with `-fsanitize=thread`, GCC 14) — build test targets individually.
+Known, not from this work (seen 2026-09-26): `--suite node` / `call-hop` fail on this lab machine — pp-node's advertised listen switches to the seed-observed `172.126.x` address, unreachable from the host (same with or without the Amp change); `COLD-DIRTY` nested-circuit dial timeout still intermittent (1 of 3 hard-w5 runs); `AmpCircuitPairComposeTest` leaks a `LiveLinkCoordinator::Impl` under LeakSanitizer (identical on Amp v2.3.0 and v2.3.2); TSan fails `CallSessionInboundComposeTest` / `CallUiBackendStackTest` (≈14 cases, identical before l6): mostly the CSM port-rebind race (since closed by thread-ownership t2a), plus a few SQLite WAL shared-memory reports; the TSan build fails to compile `http_client_test` / `llm_client_test` (`atomic_thread_fence` with `-fsanitize=thread`, GCC 14) — build test targets individually.
 
 ## Open questions
 
-- Seat vs arbiter: does `CallMediaSeat` keep call-path epochs only once `DeviceArbiter` owns devices (l3)?
+- Seat vs arbiter: does `LiveMediaClaim` keep call-path epochs only once `DeviceArbiter` owns devices (l3)?
 
 ## Agent traps
 

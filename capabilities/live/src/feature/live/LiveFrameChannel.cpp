@@ -45,7 +45,7 @@ void LiveFrameChannel::SetSendPort(std::shared_ptr<LiveSendPort> port) {
   PublishLocked();
 }
 
-void LiveFrameChannel::MakeLive(std::shared_ptr<SfuKeyRing> keys) {
+void LiveFrameChannel::MakeLive(std::shared_ptr<LiveKeyRing> keys) {
   std::lock_guard lock(owner_mu_);
   keys_ = std::move(keys);
   PublishLocked();
@@ -57,7 +57,7 @@ bool LiveFrameChannel::HasLiveKeys() const {
 }
 
 void LiveFrameChannel::InstallKey(const uint32_t epoch, const ByteVector& key, const std::vector<uint32_t>& hold_for) {
-  std::shared_ptr<SfuKeyRing> live;
+  std::shared_ptr<LiveKeyRing> live;
   {
     std::lock_guard lock(owner_mu_);
     live = keys_;
@@ -67,7 +67,7 @@ void LiveFrameChannel::InstallKey(const uint32_t epoch, const ByteVector& key, c
   }
 }
 
-std::function<void(mesh::MediaDataFrame)> LiveFrameChannel::MakeFrameSink(std::shared_ptr<SfuKeyRing> keys,
+std::function<void(mesh::MediaDataFrame)> LiveFrameChannel::MakeFrameSink(std::shared_ptr<LiveKeyRing> keys,
                                                                           std::shared_ptr<std::atomic<bool>> ready) {
   return [self = shared_from_this(), ready = std::move(ready), keys = std::move(keys)](mesh::MediaDataFrame frame) {
     if (!ready->load(std::memory_order_acquire)) {
@@ -83,9 +83,9 @@ std::function<void(mesh::MediaDataFrame)> LiveFrameChannel::MakeFrameSink(std::s
     const int64_t now = self->clock_.NowMs();
     // The newest epoch first; the previous one while the others switch to it. No key: nothing opens it (B003: never
     // taken in clear).
-    const std::vector<SfuKeyRing::Key> open_with = keys->ForOpen(now);
+    const std::vector<LiveKeyRing::Key> open_with = keys->ForOpen(now);
     Roe<std::vector<uint8_t>> plain = Error("no key opened the frame");
-    for (const SfuKeyRing::Key& key : open_with) {
+    for (const LiveKeyRing::Key& key : open_with) {
       plain = mesh::OpenMediaFrame(key.key, self->frame_context_, key.epoch, frame);
       if (plain) {
         keys->NoteOpened(frame.stream_id, key.epoch, now); // its sender holds this key (a rotation's hold, V068)
@@ -133,7 +133,7 @@ MediaPacketSendFn LiveFrameChannel::MakeSendFn() {
       self->engine_->NoteOutboundDrop();
       return;
     }
-    const SfuKeyRing::Key key = view->keys->Current(self->clock_.NowMs()); // V003 / V068: the newest the others hold
+    const LiveKeyRing::Key key = view->keys->Current(self->clock_.NowMs()); // V003 / V068: the newest the others hold
     // No key: dropped (B003: never sent in clear). Never the same (channel, seq) twice under one instance and epoch:
     // it would repeat a nonce (A029 H2).
     if (key.key.empty() || !guard->Admit(pkt.instance, key.epoch, static_cast<uint8_t>(pkt.channel_id), pkt.seq) ||

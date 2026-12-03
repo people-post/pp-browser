@@ -13,13 +13,13 @@ int64_t RoundTrip(const SimNet& net, const std::string& a, const std::string& b,
   return 2 * net.DelayMs(a, b, kind);
 }
 
-const char* LinkKindName(CallMediaLinkKind kind) {
+const char* LinkKindName(LiveLinkKind kind) {
   switch (kind) {
-    case CallMediaLinkKind::Direct:
+    case LiveLinkKind::Direct:
       return "direct";
-    case CallMediaLinkKind::Relayed:
+    case LiveLinkKind::Relayed:
       return "relayed";
-    case CallMediaLinkKind::Unknown:
+    case LiveLinkKind::Unknown:
       break;
   }
   return "unknown";
@@ -316,22 +316,22 @@ bool SimPairTransport::IsActive() const {
   return Active() != nullptr;
 }
 
-CallMediaDirectConnectParams SimPairTransport::ActiveParams() const {
+LivePairConnectParams SimPairTransport::ActiveParams() const {
   const Bundle* bundle = Active();
-  return bundle ? bundle->params : CallMediaDirectConnectParams{};
+  return bundle ? bundle->params : LivePairConnectParams{};
 }
 
-CallMediaSessionPhase SimPairTransport::Phase() const {
+LivePairSessionPhase SimPairTransport::Phase() const {
   const Bundle* bundle = Active();
   if (!bundle) {
-    return CallMediaSessionPhase::Idle;
+    return LivePairSessionPhase::Idle;
   }
-  return bundle->state == State::Pending ? CallMediaSessionPhase::HelloOutbound : CallMediaSessionPhase::MediaReady;
+  return bundle->state == State::Pending ? LivePairSessionPhase::HelloOutbound : LivePairSessionPhase::MediaReady;
 }
 
-CallMediaLinkKind SimPairTransport::ActiveLinkKind() const {
+LiveLinkKind SimPairTransport::ActiveLinkKind() const {
   const Bundle* bundle = Active();
-  return bundle && bundle->state == State::Live ? KindOf(bundle->kind) : CallMediaLinkKind::Unknown;
+  return bundle && bundle->state == State::Live ? KindOf(bundle->kind) : LiveLinkKind::Unknown;
 }
 
 std::string SimPairTransport::ActiveRemotePeerId() const {
@@ -339,13 +339,13 @@ std::string SimPairTransport::ActiveRemotePeerId() const {
   return bundle && bundle->state != State::Pending ? net_.PeerIdOf(bundle->peer) : std::string{};
 }
 
-CallMediaLinkKind SimPairTransport::StandbyLinkKind() const {
+LiveLinkKind SimPairTransport::StandbyLinkKind() const {
   const Bundle* bundle = Active();
-  return bundle ? bundle->standby : CallMediaLinkKind::Unknown;
+  return bundle ? bundle->standby : LiveLinkKind::Unknown;
 }
 
-void SimPairTransport::ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                                    std::function<void(CallMediaRoe)> on_done, int timeout_ms) {
+void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
+                                    std::function<void(LiveTransportRoe)> on_done, int timeout_ms) {
   ++connects_;
   const std::string& call_id = params.call_id;
   const std::string peer = net_.EndpointOf(params.peer_key);
@@ -359,7 +359,7 @@ void SimPairTransport::ConnectAsync(const CallMediaDirectConnectParams& params, 
     Note("connect " + call_id + " unreachable");
     net_.Sim().Step(0, [alive, on_done = std::move(on_done)]() {
       if (alive.lock() && on_done) {
-        on_done(CallMediaFailure::Of(CallMediaErr::Unreachable, "sim: no link to the peer"));
+        on_done(LiveTransportFailure::Of(LiveTransportErr::Unreachable, "sim: no link to the peer"));
       }
     });
     return;
@@ -377,7 +377,7 @@ void SimPairTransport::ConnectAsync(const CallMediaDirectConnectParams& params, 
   const uint64_t generation = bundle.generation;
   Note("hello " + call_id + " to " + peer + " " + SimPathKindName(kind));
 
-  CallMediaDirectConnectParams hello = params;
+  LivePairConnectParams hello = params;
   hello.peer_key = net_.PeerIdOf(name_); // the answerer sees who dialed it, as the mesh authenticates it
   hello.offerer = false;
   hello.media_key.clear(); // the key never travels: the answerer takes its own (V033)
@@ -400,12 +400,12 @@ void SimPairTransport::ConnectAsync(const CallMediaDirectConnectParams& params, 
     Forget(call_id);
     Note("connect " + call_id + " timed out");
     if (done) {
-      done(CallMediaFailure::Of(CallMediaErr::Timeout, "sim: no answer to the hello"));
+      done(LiveTransportFailure::Of(LiveTransportErr::Timeout, "sim: no answer to the hello"));
     }
   });
 }
 
-void SimPairTransport::OnHello(const std::string& from, SimPathKind kind, CallMediaDirectConnectParams params,
+void SimPairTransport::OnHello(const std::string& from, SimPathKind kind, LivePairConnectParams params,
                                uint64_t offer_generation) {
   const std::string call_id = params.call_id;
   SimPairs* pairs = &pairs_;
@@ -427,8 +427,8 @@ void SimPairTransport::OnHello(const std::string& from, SimPathKind kind, CallMe
   auto answered = std::make_shared<std::atomic<bool>>(false);
   std::weak_ptr<bool> alive = alive_;
   LiveSim* sim = &net_.Sim();
-  CallMediaInboundAnswer answer = [this, alive, sim, answered, reply, from, kind, call_id](
-                                      CallMediaDirectConnectParams answer_params, CallMediaDirectCallbacks callbacks) {
+  LiveInboundAnswer answer = [this, alive, sim, answered, reply, from, kind, call_id](
+                                 LivePairConnectParams answer_params, LivePairCallbacks callbacks) {
     if (answered->exchange(true)) {
       return;
     }
@@ -480,7 +480,7 @@ void SimPairTransport::OnAnswer(const std::string& call_id, uint64_t generation,
     Forget(call_id);
     Note("connect " + call_id + " refused");
     if (done) {
-      done(CallMediaFailure::Of(CallMediaErr::HelloRejected, "sim: the peer refused the hello"));
+      done(LiveTransportFailure::Of(LiveTransportErr::HelloRejected, "sim: the peer refused the hello"));
     }
     return;
   }
@@ -496,9 +496,9 @@ void SimPairTransport::OnAnswer(const std::string& call_id, uint64_t generation,
   }
 }
 
-CallMediaRoe SimPairTransport::Connect(const CallMediaDirectConnectParams& /*params*/,
-                                       CallMediaDirectCallbacks /*callbacks*/, int /*timeout_ms*/) {
-  return CallMediaFailure::Of(CallMediaErr::Generic, "sim: Connect waits; use ConnectAsync");
+LiveTransportRoe SimPairTransport::Connect(const LivePairConnectParams& /*params*/, LivePairCallbacks /*callbacks*/,
+                                           int /*timeout_ms*/) {
+  return LiveTransportFailure::Of(LiveTransportErr::Generic, "sim: Connect waits; use ConnectAsync");
 }
 
 Roe<void> SimPairTransport::SendAudio(const std::vector<uint8_t>& opus_payload, uint32_t seq, uint8_t mark) {
@@ -515,7 +515,7 @@ Roe<void> SimPairTransport::SendMedia(uint8_t channel, const std::vector<uint8_t
   if (!bundle || bundle->state != State::Live) {
     return Error("sim: no live bundle");
   }
-  CallMediaFrameInfo info;
+  LiveFrameInfo info;
   info.seq = seq;
   info.mark = mark;
   info.capture_ts = capture_ts;
@@ -533,7 +533,7 @@ Roe<void> SimPairTransport::SendMedia(uint8_t channel, const std::vector<uint8_t
 }
 
 void SimPairTransport::OnMedia(const std::string& from, const std::string& call_id, uint8_t channel,
-                               const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload) {
+                               const LiveFrameInfo& info, const std::vector<uint8_t>& payload) {
   const Bundle* bundle = Find(call_id);
   if (!bundle || bundle->state != State::Live || bundle->peer != from) {
     return;
@@ -558,17 +558,17 @@ void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind
     return;
   }
   if (kind != bundle->kind) {
-    if (bundle->standby != CallMediaLinkKind::Unknown && PathOf(bundle->standby) == kind) {
-      bundle->standby = CallMediaLinkKind::Unknown; // the standby went with its path
+    if (bundle->standby != LiveLinkKind::Unknown && PathOf(bundle->standby) == kind) {
+      bundle->standby = LiveLinkKind::Unknown; // the standby went with its path
     }
     return;
   }
   if (bundle->state != State::Live) {
     return;
   }
-  if (bundle->standby != CallMediaLinkKind::Unknown && net_.Associated(name_, bundle->peer, PathOf(bundle->standby))) {
+  if (bundle->standby != LiveLinkKind::Unknown && net_.Associated(name_, bundle->peer, PathOf(bundle->standby))) {
     bundle->kind = PathOf(bundle->standby);
-    bundle->standby = CallMediaLinkKind::Unknown;
+    bundle->standby = LiveLinkKind::Unknown;
     Note(std::string("failover ") + call_id + " " + SimPathKindName(bundle->kind));
     const auto on_path_changed = bundle->callbacks.on_path_changed;
     if (on_path_changed) {
@@ -592,7 +592,7 @@ void SimPairTransport::OnAssociated(const std::string& call_id, SimPathKind kind
       bundle->kind != SimPathKind::Relayed || !bundle->params.offerer || !auto_migrate_to_direct_) {
     return;
   }
-  MigrateTo(CallMediaLinkKind::Direct, nullptr);
+  MigrateTo(LiveLinkKind::Direct, nullptr);
 }
 
 void SimPairTransport::RebindQuietly(const std::string& call_id, SimPathKind other) {
@@ -653,7 +653,7 @@ void SimPairTransport::LoseBundle(const std::string& call_id) {
     Forget(call_id);
     Note("dropped " + call_id);
     if (on_failed) {
-      on_failed(CallMediaFailure::Of(CallMediaErr::Dropped, "sim: no path within the reconnect window"));
+      on_failed(LiveTransportFailure::Of(LiveTransportErr::Dropped, "sim: no path within the reconnect window"));
     }
   });
   const auto on_path_lost = bundle->callbacks.on_path_lost;
@@ -662,7 +662,7 @@ void SimPairTransport::LoseBundle(const std::string& call_id) {
   }
 }
 
-void SimPairTransport::MigrateTo(CallMediaLinkKind kind, std::function<void(Roe<void>)> done) {
+void SimPairTransport::MigrateTo(LiveLinkKind kind, std::function<void(Roe<void>)> done) {
   ++migrates_;
   auto once = std::make_shared<OnceDone>();
   once->done = std::move(done);
@@ -673,7 +673,8 @@ void SimPairTransport::MigrateTo(CallMediaLinkKind kind, std::function<void(Roe<
   }
   const SimPathKind path = PathOf(kind);
   if (bundle->state == State::Live && bundle->kind == path) {
-    once->Fire(Error(static_cast<int32_t>(CallMediaErr::AlreadyOnLink), "call-media migrate: already on that link"));
+    once->Fire(
+        Error(static_cast<int32_t>(LiveTransportErr::AlreadyOnLink), "call-media migrate: already on that link"));
     return;
   }
   if (!net_.Associated(name_, bundle->peer, path)) {
@@ -699,7 +700,7 @@ void SimPairTransport::MigrateTo(CallMediaLinkKind kind, std::function<void(Roe<
       once->Fire({});
     });
   });
-  net_.Sim().Step(5000, [alive, once]() { // kCallMediaMigrateTimeoutMs
+  net_.Sim().Step(5000, [alive, once]() { // kLiveMigrateTimeoutMs
     if (alive.lock()) {
       once->Fire(Error("sim: migrate timed out"));
     }
@@ -721,7 +722,7 @@ void SimPairTransport::OnMigrated(const std::string& call_id, SimPathKind kind) 
   }
 }
 
-void SimPairTransport::AddStandby(CallMediaLinkKind kind, std::function<void(Roe<void>)> done) {
+void SimPairTransport::AddStandby(LiveLinkKind kind, std::function<void(Roe<void>)> done) {
   Bundle* bundle = Find(active_call_);
   const SimPathKind path = PathOf(kind);
   if (!bundle || bundle->state != State::Live || bundle->kind == path || !net_.Associated(name_, bundle->peer, path)) {

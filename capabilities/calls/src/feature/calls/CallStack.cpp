@@ -6,7 +6,7 @@
 #include "lib/calls/PeerCapsLogic.h"
 #include "core/runtime/AppLifecycle.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "mesh/reachability/Reachability.h"
 #include "mesh/reachability/AmpObservedAddrs.h"
 #include "feature/calls/CallDirectPath.h"
@@ -76,7 +76,7 @@ void CallStack::ReloadMobilityOverride() {
 }
 
 void CallStack::Dispatch(CallStackEvent& event) {
-  const auto now = CallPathMobility::Clock::now();
+  const auto now = LivePathMobility::Clock::now();
   std::visit(
       [this, now](auto& e) {
         using E = std::decay_t<decltype(e)>;
@@ -138,11 +138,11 @@ void CallStack::Dispatch(CallStackEvent& event) {
 void CallStack::ApplyMobilityOverrideOnOwner() {
   const auto cfg = mesh_config();
   const auto pinned = ResolveMobilityOverride(cfg ? cfg->mobility : std::string("auto"));
-  AfterMobilityEvent(mobility_.SetOverride(pinned, CallPathMobility::Clock::now()));
+  AfterMobilityEvent(mobility_.SetOverride(pinned, LivePathMobility::Clock::now()));
 }
 
 void CallStack::AfterMobilityEvent(const bool local_class_changed) {
-  mobility_wake_.ArmAt(mobility_.NextWakeAt(CallPathMobility::Clock::now()));
+  mobility_wake_.ArmAt(mobility_.NextWakeAt(LivePathMobility::Clock::now()));
   if (!local_class_changed || !call_sessions_) {
     return;
   }
@@ -182,8 +182,8 @@ void CallStack::SetOnInviteBlocked(std::function<void(const BlockedCallInvite&)>
   });
 }
 
-CallPathPolicy CallStack::PathPolicyFor(const std::string& call_id) const {
-  const CallPathPolicy policy = mobility_.PolicyFor(call_id);
+LivePathPolicy CallStack::PathPolicyFor(const std::string& call_id) const {
+  const LivePathPolicy policy = mobility_.PolicyFor(call_id);
   if (!deps_.address_disclosure) {
     return policy;
   }
@@ -369,7 +369,7 @@ void CallStack::BindMediaProducts() {
   if (direct.diag_env) {
     // The attachment is the stack's (the mesh knows nothing of cellular); both are read on the owner.
     direct.diag_env = [this, mesh_env = std::move(direct.diag_env)](const std::string& peer_key) {
-      CallConnectEnv env = mesh_env(peer_key);
+      LiveConnectEnv env = mesh_env(peer_key);
       env.attachment_known = attachment_known_;
       env.attachment = last_attachment_;
       return env;
@@ -576,21 +576,21 @@ void CallStack::OnMeshServicesStartedOnOwner() {
   ApplyMobilityOverrideOnOwner();
 }
 
-void CallStack::BindTestMediaPath(ICallMediaTransport* transport, mesh::IDialRegistry* dial) {
+void CallStack::BindTestMediaPath(ILiveTransport* transport, mesh::IDialRegistry* dial) {
   BindTestMediaPath(transport, dial, nullptr);
 }
 
-void CallStack::BindTestMediaPath(ICallMediaTransport* transport, mesh::IDialRegistry* dial,
+void CallStack::BindTestMediaPath(ILiveTransport* transport, mesh::IDialRegistry* dial,
                                   mesh::ICircuitHopReach* circuit_reach) {
   BindTestMediaPath(transport, dial, circuit_reach, nullptr);
 }
 
-void CallStack::BindTestMediaPath(ICallMediaTransport* transport, mesh::IDialRegistry* dial,
+void CallStack::BindTestMediaPath(ILiveTransport* transport, mesh::IDialRegistry* dial,
                                   mesh::ICircuitHopReach* circuit_reach, mesh::IMediaRelayClient* relay) {
   executor_.RunAndWait([&]() { BindTestMediaPathOnOwner(transport, dial, circuit_reach, relay); });
 }
 
-void CallStack::BindTestMediaPathOnOwner(ICallMediaTransport* transport, mesh::IDialRegistry* dial,
+void CallStack::BindTestMediaPathOnOwner(ILiveTransport* transport, mesh::IDialRegistry* dial,
                                          mesh::ICircuitHopReach* circuit_reach, mesh::IMediaRelayClient* relay) {
   SyncMediaPlaneDeps();
   DetachMeshMedia();

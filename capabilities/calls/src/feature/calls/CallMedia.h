@@ -7,7 +7,7 @@
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 
 #include "common/Error.h"
 
@@ -38,7 +38,7 @@ using CallHopPathFactory =
 struct CallMediaResources {
   IMediaSessionEngine* engine = nullptr;
   /** Null: no seat bound (mesh stopped / harness). */
-  CallMediaSeat* seat = nullptr;
+  LiveMediaClaim* seat = nullptr;
   /** Empty: no 1:1 path (mesh media not wired). */
   CallDirectPathFactory make_direct;
   /** Empty: no group path (harness). */
@@ -123,7 +123,7 @@ public:
   /** The call's media key epoch landed: the hop re-keys its streams (`origin`: minted here, or a peer's). */
   void OnMediaKeyInstalled(CallMediaKeyOrigin origin);
   /** The doorway accepted an inbound 1:1 bundle for the call (the 1:1 path is built if needed). */
-  CallMediaDirectCallbacks AcceptInbound(const CallMediaInboundHello& hello);
+  LivePairCallbacks AcceptInbound(const LiveInboundHello& hello);
   /** H013: the call's peer gave up reaching us. */
   void OnPeerGaveUpReaching();
   void OnPathPolicyChanged();
@@ -157,7 +157,7 @@ public:
     /** A hop attach / migration / recovery is in flight. */
     bool hop_in_flight = false;
     CallRecovery recovery = CallRecovery::None;
-    CallHopHealth hop_health;
+    LiveRelayHealth hop_health;
     /** V067: the participants nothing has come from for a few seconds (their tiles read "Reconnecting…"). */
     std::vector<std::string> quiet_participants;
   };

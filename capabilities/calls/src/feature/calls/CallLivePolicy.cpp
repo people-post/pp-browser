@@ -3,7 +3,7 @@
 #include "feature/calls/CallHopRanking.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
-#include "lib/live/CallDirectPathLogic.h"
+#include "lib/live/LivePairPathLogic.h"
 #include "lib/pricing/InitiationPricing.h"
 
 #include <span>
@@ -26,10 +26,10 @@ bool CallLivePolicy::MayMigrate(const LiveSessionId& /*call_id*/, const LiveMigr
   // hop when its hop cannot serve a newcomer (full, or out of the newcomer's reach); never back to 1:1, even when only
   // two are left. Who moves, and when, stays calls' (the owner picks, V054).
   switch (move) {
-    case LiveMigration::PairToHop:
+    case LiveMigration::PairToRelay:
     case LiveMigration::RelayMove:
       return true;
-    case LiveMigration::HopToPair:
+    case LiveMigration::RelayToPair:
       return false;
   }
   return false;

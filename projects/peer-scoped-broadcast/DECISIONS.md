@@ -129,14 +129,14 @@ pass: a re-admission through the ladder):
 4. **The viewer** recovers the same way and gives up after **30 s without media** since the loss (armed at the loss,
    cancelled once listening again) — calls' reconnect window, after which calls take a participant as gone
    ([V067](../p2p-av-calls/DECISIONS.md#v067--every-participant-sends-every-40-ms-each-device-watches-each-participant),
-   `kParticipantGoneMs` = `kCallMediaReconnectWindowMs`, K008). It fails as before (Failed, `Status::error`), with
+   `kParticipantGoneMs` = `kLiveReconnectWindowMs`, K008). It fails as before (Failed, `Status::error`), with
    "stream interrupted: no media for 30 s": what an app shows as "Stream interrupted" with Retry (watching the tip
    again). Other viewer failures stay as they were.
 5. Going live and the first admission are not retried: they fail at once as before.
 
 The constants are named once, in `lib/broadcast/BroadcastRecovery.h`: `kBroadcastRecoveryBackoffSteps` (0.5, 1, 2,
 4 s), `kBroadcastRecoveryBackoffCap` (5 s), `kBroadcastRecoveryStableWindow` (30 s), `kBroadcastViewerGiveUp` (30 s,
-calls' `kCallMediaReconnectWindowMs`).
+calls' `kLiveReconnectWindowMs`).
 **Rationale:** Ending a show is the broadcaster's decision, not a timer's: a broadcaster whose network is gone for a
 minute wants the show back when it returns, and viewers have their own give-up. The two failure kinds are kept apart:
 a relay that is unstable (drops the show again and again) is retried ever more slowly by the steps and the 30 s window,

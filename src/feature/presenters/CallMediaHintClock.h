@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 
 #include <cstdint>
 #include <string>
@@ -21,8 +21,8 @@ public:
   void Update(const std::string& call_id, bool sending_only, int64_t now_ms);
   /** The locale key for the sending-only line of a voice or video call. */
   const char* SendingOnlyKey(bool video) const;
-  /** `CallAudioAsymmetryHintKey` with the sending-only case replaced by SendingOnlyKey. */
-  const char* KeyFor(CallAudioAsymmetry asymmetry, bool video) const;
+  /** `LiveAudioAsymmetryHintKey` with the sending-only case replaced by SendingOnlyKey. */
+  const char* KeyFor(LiveAudioAsymmetry asymmetry, bool video) const;
 
 private:
   std::string call_id_;

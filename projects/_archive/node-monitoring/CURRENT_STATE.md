@@ -25,4 +25,4 @@ Rendezvous parking: `CircuitClientCoordinator::ParkedRelayCount` → `pp_circuit
 
 Open channels by protocol (pp-cpp-amp v2.11.0): `pp_amp_channels_open{protocol}`, peer-chosen ids outside the shipped map fold into `other`.
 
-Call quality (pp-cpp-amp v2.12.0 per-connection stats): `CallLinkCounters` / `CallLinkHealthBetween` in `common/media/CallMediaHealth.*`, `CallMediaLegCoordinator::ActiveLinkCounters`, `CallHopHealth::link`; shown in Call details and the `media_health` log.
+Call quality (pp-cpp-amp v2.12.0 per-connection stats): `LiveLinkCounters` / `LiveLinkHealthBetween` in `common/live/LiveHealth.*`, `LiveLinkCoordinator::ActiveLinkCounters`, `LiveRelayHealth::link`; shown in Call details and the `media_health` log.

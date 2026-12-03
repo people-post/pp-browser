@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 

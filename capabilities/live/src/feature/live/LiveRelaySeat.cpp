@@ -1,6 +1,6 @@
 #include "feature/live/LiveRelaySeat.h"
 
-#include "domain/call_media/LiveRelayAttach.h"
+#include "domain/transport/LiveRelayAttach.h"
 #include "mesh/types/MediaChannel.h"
 
 #include <utility>

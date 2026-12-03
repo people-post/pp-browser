@@ -7,7 +7,7 @@
 #include "feature/broadcast/BroadcastViewerWorkflow.h"
 #include "feature/broadcast/BroadcasterWorkflow.h"
 #include "common/runtime/OwnerTasks.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/RuntimeOwnerExecutor.h"
 
 #include "common/Error.h"

@@ -20,17 +20,17 @@ bool StillConnecting(const Status status) {
   }
 }
 
-CallSignalTone ToneFor(const CallPathQuality quality) {
+CallSignalTone ToneFor(const LivePathQuality quality) {
   switch (quality) {
-    case CallPathQuality::Excellent:
-    case CallPathQuality::Good:
-    case CallPathQuality::NoMic: // not a line fault: the words are the status line's (callers pass the network grade)
+    case LivePathQuality::Excellent:
+    case LivePathQuality::Good:
+    case LivePathQuality::NoMic: // not a line fault: the words are the status line's (callers pass the network grade)
       return CallSignalTone::Good;
-    case CallPathQuality::Fair:
+    case LivePathQuality::Fair:
       return CallSignalTone::Fair;
-    case CallPathQuality::Poor:
-    case CallPathQuality::Reconnecting:
-    case CallPathQuality::NoAudio:
+    case LivePathQuality::Poor:
+    case LivePathQuality::Reconnecting:
+    case LivePathQuality::NoAudio:
       return CallSignalTone::Poor;
   }
   return CallSignalTone::Poor;
@@ -238,7 +238,7 @@ const CallStoryView& CallConnectStory::Step(const CallStoryInput& in) {
       signal_changed_ms_ = now;
       // "The line got slower": good turning fair or poor while the call runs. A reconnect says so itself, and no
       // audio is not a slower line (it has its own hint: "you can't hear them"), nor is a microphone that is not open.
-      const bool slower = in.quality == CallPathQuality::Fair || in.quality == CallPathQuality::Poor;
+      const bool slower = in.quality == LivePathQuality::Fair || in.quality == LivePathQuality::Poor;
       if (last_tone_ == CallSignalTone::Good && slower && !reconnecting &&
           (!slow_noticed_ || now - slow_notice_ms_ >= kSlowNoticeEveryMs)) {
         slow_noticed_ = true;
@@ -346,19 +346,19 @@ const char* CallStoryNoticeKey(const CallStoryNotice notice) {
   return "";
 }
 
-const char* CallSignalWordKey(const CallPathQuality quality) {
+const char* CallSignalWordKey(const LivePathQuality quality) {
   switch (quality) {
-    case CallPathQuality::Fair:
+    case LivePathQuality::Fair:
       return "call.quality.fair";
-    case CallPathQuality::Poor:
-    case CallPathQuality::Reconnecting:
+    case LivePathQuality::Poor:
+    case LivePathQuality::Reconnecting:
       return "call.quality.poor";
-    case CallPathQuality::NoAudio:
+    case LivePathQuality::NoAudio:
       return "call.quality.no_audio";
-    case CallPathQuality::NoMic:
+    case LivePathQuality::NoMic:
       return ""; // not the line: the status line says the microphone is not open
-    case CallPathQuality::Excellent:
-    case CallPathQuality::Good:
+    case LivePathQuality::Excellent:
+    case LivePathQuality::Good:
       break;
   }
   return "";

@@ -84,7 +84,7 @@ There is no method that takes free text, so a name, a message, a search query, a
 | `media.codec_stuck` | `role` (`encoder` / `decoder`), `op` (`create` / `configure_encoder` / `configure_decoder` / `encode` / `decode` / `set_bitrate` / `reset`), `ms` (the budget) — a hardware codec call past its budget; the codec is dropped and replaced | `GuardedVideoCodec` |
 | `call.result` | `call`, `role`, `ok`, `attempts`, `ms`, `kind`, `family`; on a give-up also `err` (`MediaErrWord`), `reach_err`, `why`, `relays`, `relays_up`, `peer_state`, `peer_fail`, `peer_fails` | `CallMediaConnectCoordinator::Finish` |
 
-Call events are capped at 8 lines per event and call (`CallDiagBudget`), and a call's `call` value is the same on both devices, so a caller's and a callee's lines join on it. `relay` and every other ref join only within one device's run. Not visible from here (inside pp-cpp-mesh / pp-cpp-amp): each direct dial and circuit attempt (which relay, in what order, its own outcome), the Amp punch's start and outcome, how many relays hold our reservation.
+Call events are capped at 8 lines per event and call (`LiveDiagBudget`), and a call's `call` value is the same on both devices, so a caller's and a callee's lines join on it. `relay` and every other ref join only within one device's run. Not visible from here (inside pp-cpp-mesh / pp-cpp-amp): each direct dial and circuit attempt (which relay, in what order, its own outcome), the Amp punch's start and outcome, how many relays hold our reservation.
 
 Metrics events are listed where they are emitted (`MetricsLine("…")`); they follow the same rule.
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "feature/live/testing/InboundHelloFake.h"
 #include "mesh/reach/MeshReachPorts.h"
 
@@ -61,20 +61,20 @@ private:
   FakePairDial& dial_;
 };
 
-class FakePairTransport final : public ICallMediaTransport {
+class FakePairTransport final : public ILiveTransport {
 public:
   void Start() override {}
   void Stop() override {}
-  void SetInboundHandler(CallMediaInboundHandler handler) override { inbound.Set(std::move(handler)); }
+  void SetInboundHandler(LiveInboundHandler handler) override { inbound.Set(std::move(handler)); }
   void ClearInboundHandler() override { inbound.Clear(); }
   /** Deliver a hello the way the transport's IO hop does and wait for the owner's answer. */
-  bool DeliverHello(CallMediaDirectConnectParams& params, CallMediaDirectCallbacks& cbs) {
+  bool DeliverHello(LivePairConnectParams& params, LivePairCallbacks& cbs) {
     return inbound.DeliverAndWait(params, cbs);
   }
   bool IsActive() const override { return active; }
-  CallMediaDirectConnectParams ActiveParams() const override { return active_params; }
-  CallMediaSessionPhase Phase() const override {
-    return active ? CallMediaSessionPhase::MediaReady : CallMediaSessionPhase::Idle;
+  LivePairConnectParams ActiveParams() const override { return active_params; }
+  LivePairSessionPhase Phase() const override {
+    return active ? LivePairSessionPhase::MediaReady : LivePairSessionPhase::Idle;
   }
   void Detach(const std::string& /*call_id*/) override {
     active = false;
@@ -91,8 +91,8 @@ public:
       Detach(call_id);
     }
   }
-  void ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks /*cbs*/,
-                    std::function<void(CallMediaRoe)> on_done, int /*timeout_ms*/) override {
+  void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks /*cbs*/,
+                    std::function<void(LiveTransportRoe)> on_done, int /*timeout_ms*/) override {
     ++connect_calls;
     if (hang_first_n > 0) {
       --hang_first_n;
@@ -101,7 +101,7 @@ public:
     }
     if (fail_first_n > 0) {
       --fail_first_n;
-      on_done(CallMediaFailure::Of(fail_code, fail_message));
+      on_done(LiveTransportFailure::Of(fail_code, fail_message));
       if (after_fail) {
         after_fail(connect_calls);
       }
@@ -111,14 +111,14 @@ public:
     active_params = params;
     on_done({});
   }
-  CallMediaRoe Connect(const CallMediaDirectConnectParams&, CallMediaDirectCallbacks, int) override { return {}; }
+  LiveTransportRoe Connect(const LivePairConnectParams&, LivePairCallbacks, int) override { return {}; }
   Roe<void> SendAudio(const std::vector<uint8_t>&, uint32_t, uint8_t) override { return {}; }
   Roe<void> SendMedia(uint8_t, const std::vector<uint8_t>&, uint32_t, uint8_t, uint64_t, uint32_t) override {
     return {};
   }
 
   bool active = false;
-  CallMediaDirectConnectParams active_params;
+  LivePairConnectParams active_params;
   int connect_calls = 0;
   int detach_calls = 0;
   int detach_unless_active_calls = 0;
@@ -127,8 +127,8 @@ public:
   int fail_first_n = 0;
   int hang_first_n = 0;
   std::string fail_message = "amp call-media: hello rejected";
-  CallMediaErr fail_code = CallMediaErr::HelloRejected;
-  std::function<void(CallMediaRoe)> pending;
+  LiveTransportErr fail_code = LiveTransportErr::HelloRejected;
+  std::function<void(LiveTransportRoe)> pending;
   test::InboundHelloFake inbound;
   /** Runs on the UI thread right after a failed completion was delivered (attempt number). */
   std::function<void(int attempt)> after_fail;

@@ -16,11 +16,11 @@
 #include "core/people/IContactBook.h"
 #include "core/people/types/ILocalAccount.h"
 #include "feature/calls/CallDeliveryPorts.h"
-#include "lib/live/CallPathPolicy.h"
+#include "lib/live/LivePathPolicy.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallMediaPlane.h"
-#include "lib/live/CallMediaSeat.h"
-#include "lib/live/CallPathMobility.h"
+#include "lib/live/LiveMediaClaim.h"
+#include "lib/live/LivePathMobility.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "feature/calls/CallReads.h"
 #include "feature/calls/CallSessionManager.h"
@@ -28,11 +28,11 @@
 #include "feature/calls/CallUiState.h"
 #include "feature/calls/CallsLoop.h"
 #include "common/runtime/RuntimeOwnerExecutor.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "feature/calls/SharedPorts.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "common/chat/SystemControl.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/host/MeshHost.h"
 
 #include <unordered_map>
@@ -141,12 +141,11 @@ public:
    * Test-only: bind CallDirectPath without Amp mesh.
    * `transport` / `dial` / `circuit_reach` are non-owning; call after BuildSessions.
    */
-  void BindTestMediaPath(ICallMediaTransport* transport, mesh::IDialRegistry* dial);
-  void BindTestMediaPath(ICallMediaTransport* transport, mesh::IDialRegistry* dial,
-                         mesh::ICircuitHopReach* circuit_reach);
+  void BindTestMediaPath(ILiveTransport* transport, mesh::IDialRegistry* dial);
+  void BindTestMediaPath(ILiveTransport* transport, mesh::IDialRegistry* dial, mesh::ICircuitHopReach* circuit_reach);
   /** Test-only, group calls: also stand in for the hub's media_relay client (SoftMigrate / hop attach). */
-  void BindTestMediaPath(ICallMediaTransport* transport, mesh::IDialRegistry* dial,
-                         mesh::ICircuitHopReach* circuit_reach, mesh::IMediaRelayClient* relay);
+  void BindTestMediaPath(ILiveTransport* transport, mesh::IDialRegistry* dial, mesh::ICircuitHopReach* circuit_reach,
+                         mesh::IMediaRelayClient* relay);
   /** Teardown before mesh Stop: clear bindings, PrepareForTeardown; abort circuit via callback. */
   void PrepareForMeshStop(const std::function<void()>& abort_inflight_circuit);
   /** Teardown after mesh Stop: drop the bridge and the call-media transport. */
@@ -175,7 +174,7 @@ public:
    */
   void SetDevFailCallRead(std::function<bool()> fail);
   /** Mobility policy, restricted to the relay when the call's peer may not learn our address. */
-  CallPathPolicy PathPolicyFor(const std::string& call_id) const;
+  LivePathPolicy PathPolicyFor(const std::string& call_id) const;
   /** Before the owner replaces / drops mesh media objects: topology + bridge let go of them. */
   void DetachMeshMedia();
   /** After the owner rewired mesh media: rebind bridge + topology to the new objects. */
@@ -251,7 +250,7 @@ private:
   CallPeerCaps LocalPeerCaps() const;
   void BindSessionMeshReach();
   void OnMeshServicesStartedOnOwner();
-  void BindTestMediaPathOnOwner(ICallMediaTransport* transport, mesh::IDialRegistry* dial,
+  void BindTestMediaPathOnOwner(ILiveTransport* transport, mesh::IDialRegistry* dial,
                                 mesh::ICircuitHopReach* circuit_reach, mesh::IMediaRelayClient* relay);
   void PrepareForMeshStopOnOwner(const std::function<void()>& abort_inflight_circuit);
   void FinishMeshStopOnOwner();
@@ -310,7 +309,7 @@ private:
   std::unique_ptr<CallSessionManager> call_sessions_;
   std::unique_ptr<CallMediaPlane> media_plane_;
   /** k6: this device's and each call peer's mobility → the call's path policy. */
-  CallPathMobility mobility_;
+  LivePathMobility mobility_;
   /** The device's last reported attachment (owner), for the connect lines of the Diag channel. */
   MobilityAttachment last_attachment_;
   bool attachment_known_ = false;

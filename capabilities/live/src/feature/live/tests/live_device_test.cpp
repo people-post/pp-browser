@@ -5,7 +5,7 @@
 #include "feature/live/testing/SimNet.h"
 #include "feature/live/testing/SimRelay.h"
 
-#include "domain/call_media/MonotonicClock.h"
+#include "domain/transport/MonotonicClock.h"
 
 #include <gtest/gtest.h>
 
@@ -61,9 +61,9 @@ TEST_F(LiveDeviceTest, ARewiredRelayClosesTheOldPortFirstAndPublishesTheNew) {
 
 TEST_F(LiveDeviceTest, ItsDoorwayIsReplacedWithThePairTransportAndDropped) {
   FakePairTransport transport;
-  CallMediaDoorway& first = device_.BuildDoorway(transport, MonotonicClock::Process());
+  LiveDoorway& first = device_.BuildDoorway(transport, MonotonicClock::Process());
   EXPECT_EQ(device_.Doorway(), &first);
-  CallMediaDoorway& second = device_.BuildDoorway(transport, MonotonicClock::Process());
+  LiveDoorway& second = device_.BuildDoorway(transport, MonotonicClock::Process());
   EXPECT_EQ(device_.Doorway(), &second);
   device_.DropDoorway();
   EXPECT_EQ(device_.Doorway(), nullptr);

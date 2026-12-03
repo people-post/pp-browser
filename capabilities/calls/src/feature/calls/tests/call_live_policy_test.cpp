@@ -9,7 +9,7 @@
 #include "feature/calls/CallHopRelayDeps.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
-#include "lib/live/CallPathPolicy.h"
+#include "lib/live/LivePathPolicy.h"
 #include "lib/pricing/InitiationPricing.h"
 #include "core/people/ContactsStore.h"
 #include "common/Utilities.h"
@@ -30,7 +30,7 @@ namespace {
 
 using std::chrono::milliseconds;
 
-void ExpectSamePathPolicy(const LivePathPolicy& got, const CallPathPolicy& want) {
+void ExpectSamePathPolicy(const LivePathPolicy& got, const LivePathPolicy& want) {
   EXPECT_EQ(got.punch_at_start, want.punch_at_start);
   EXPECT_EQ(got.race_circuit_at_start, want.race_circuit_at_start);
   EXPECT_EQ(got.upgrade_to_direct, want.upgrade_to_direct);
@@ -44,13 +44,13 @@ TEST(CallLivePolicyTest, ThePairPolicyIsTheStacksForTheCall) {
   CallLivePolicy policy;
   // No source yet: the default policy a 1:1 path without one had (k6: a Stationary pair punches, upgrades, keeps a
   // relayed standby).
-  ExpectSamePathPolicy(policy.PathPolicy("call:1"), CallPathPolicy{});
+  ExpectSamePathPolicy(policy.PathPolicy("call:1"), LivePathPolicy{});
 
   // K013 / K015 from the two mobility classes, and T1's relay-only narrowing, as the stack's source decides them.
   std::vector<std::string> asked;
   policy.SetPathPolicySource([&asked](const LiveSessionId& call_id) {
     asked.push_back(call_id);
-    const CallPathPolicy mobile = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+    const LivePathPolicy mobile = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
     return call_id == "call:private" ? RelayOnlyPolicy(mobile) : mobile;
   });
   ExpectSamePathPolicy(policy.PathPolicy("call:1"),
@@ -64,9 +64,9 @@ TEST(CallLivePolicyTest, ThePairPolicyIsTheStacksForTheCall) {
 TEST(CallLivePolicyTest, ACallsTopologyOnlyMovesUp) {
   // V050: 1:1 → the group's hop at the third join, the group to another hop for a newcomer; never back to 1:1.
   const CallLivePolicy policy;
-  EXPECT_TRUE(policy.MayMigrate("call:1", LiveMigration::PairToHop));
+  EXPECT_TRUE(policy.MayMigrate("call:1", LiveMigration::PairToRelay));
   EXPECT_TRUE(policy.MayMigrate("call:1", LiveMigration::RelayMove));
-  EXPECT_FALSE(policy.MayMigrate("call:1", LiveMigration::HopToPair));
+  EXPECT_FALSE(policy.MayMigrate("call:1", LiveMigration::RelayToPair));
 }
 
 TEST(CallLivePolicyTest, TheRelayCandidatesAreTheDevicesHopRanking) {
@@ -180,9 +180,9 @@ TEST(CallLivePolicyTest, TheLivenessWindowsAreV067s) {
 TEST(CallLivePolicyTest, UnboundAnswersAsADeviceWithNothingBehindIt) {
   const CallLivePolicy& unbound = CallLivePolicy::Unbound();
   EXPECT_EQ(&unbound, &CallLivePolicy::Unbound());
-  ExpectSamePathPolicy(unbound.PathPolicy("call:1"), CallPathPolicy{});
+  ExpectSamePathPolicy(unbound.PathPolicy("call:1"), LivePathPolicy{});
   EXPECT_TRUE(unbound.RelayCandidates("call:1").empty());
-  EXPECT_FALSE(unbound.MayMigrate("call:1", LiveMigration::HopToPair));
+  EXPECT_FALSE(unbound.MayMigrate("call:1", LiveMigration::RelayToPair));
   EXPECT_EQ(unbound.Liveness("call:1").gone_ms, kParticipantGoneMs);
 }
 

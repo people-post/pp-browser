@@ -215,7 +215,7 @@ Notes:
 Notes:
 
 - **Media.** The hop drops a frame of another version without counting it (`mesh MediaRelayServer.cpp:409-412`), as
-  does the 1:1 receiver (`pb CallMediaLegCoordinator.cpp:983-990`); group-call and broadcast receivers count failures
+  does the 1:1 receiver (`pb LiveLinkCoordinator.cpp:983-990`); group-call and broadcast receivers count failures
   but cannot tell a version from a key mismatch. A version mismatch therefore looks like "a call with no media". A
   frame's channel type other than `Forward` (0) or `LatestLossy` (1) is refused like any unknown type
   (COMPATIBILITY.md:111), so simulcast or screen share would need a tolerant reader in the floor first.
@@ -354,10 +354,10 @@ in his repo, O6 (the crash-report destination), X11 (deploy per tag with Lambda 
 | U2 | needed | S | pb | A card with `card_version > 4` marks the peer "needs update", and the card-ask gate stops asking for a version it cannot read | `RelayReceivePipeline.cpp:1025-1046`, `AccountCard.cpp:210` |
 | U3 | needed | S | pb | Text formats with a higher N read as "made by a newer app": locator, join link, PSK bundle, locker file (the link offer and reply do from C9: a higher version byte is "update needed"); the v2 URI scheme registered | `ContactLocator.cpp:66-70`, `GroupInviteLink.cpp:65-69`, `PskBundleCodec.cpp:69`, `Info.plist`, `AndroidManifest.xml` |
 | U4 | needed | M | amp | A reason byte in the ADP Close (compatible: readers ignore the payload today): table full, admission, handshake failed, unsupported MSH version with ours, shutdown; the dialer maps each; an unknown ServerHello version is `VersionMismatch` | `Connection.cpp:64-71`, `PeerLinkManager.cpp:353-361, 1562-1576`, `PeerLink.cpp:490-494, 605-620`, `MshAdpHandshake.cpp:213-215, 307-310` |
-| U5 | needed | S | amp, mesh, pb | `VersionMismatch` says who must update, carried to the reach record and the UI | `PeerLink.cpp:613-620`, `PeerReachRecord.cpp:37-38`, `CallConnectDiag.cpp:152` |
+| U5 | needed | S | amp, mesh, pb | `VersionMismatch` says who must update, carried to the reach record and the UI | `PeerLink.cpp:613-620`, `PeerReachRecord.cpp:37-38`, `LiveConnectDiag.cpp:152` |
 | U6 | needed | S | amp | The offer reader replies with its own offer even when the peer's does not decode, and records "unreadable offer, byte N"; leading byte 4 frozen, new fields append | `PeerLinkManager.cpp:1350-1370`, `Capability.h:26-30` |
 | U7 | needed | M | mesh | DHT and directory: a version mismatch is a coded refusal naming the server's versions; clients map `bad_version` to VersionMismatch, not ProtocolError; codes added to `ERRORS.md` | `DhtServer.cpp:105-113`, `DhtClient.cpp:601-604`, `DirectoryServer.cpp:99-105`, `DirectoryClient.cpp:216-220` |
-| U8 | needed | M | mesh, pb | Media frames do not fail silently: decode errors coded, drops counted by reason, the frame version announced (offer `features` or the call hello), a call whose frames fail on version shows "peer needs update" | `MediaFrame.cpp:96-113`, `MediaRelayServer.cpp:409-412`, `MediaRelayClientCoordinator.cpp:358-364`, `CallMediaLegCoordinator.cpp:983-990` |
+| U8 | needed | M | mesh, pb | Media frames do not fail silently: decode errors coded, drops counted by reason, the frame version announced (offer `features` or the call hello), a call whose frames fail on version shows "peer needs update" | `MediaFrame.cpp:96-113`, `MediaRelayServer.cpp:409-412`, `MediaRelayClientCoordinator.cpp:358-364`, `LiveLinkCoordinator.cpp:983-990` |
 | U9 | needed | M | amp, mesh, pb | "Protocol not served" surfaced as a code to every Amp transport, not as ChannelFailed / HandshakeFailed | `ChannelMux.cpp:390-400`, `PeerLinkManager.h`, `MeshPorts.h`, `AmpDirectChatTransport.cpp:290-292`, `DeliveryNotice.cpp:51-53` |
 | U10 | needed | M | relay, pb | The relay names who updates: a distinct code `relay_upgrade_required` ([RC018](DECISIONS.md#rc018--the-release-1-answers-for-kenneths-and-leos-rows)) for a newer card or `sign_version`; diagnostics the same | `relay account-card.ts:197`, `parse.ts:74`, `diagnostics.ts:76` |
 | U11 | needed | S | pb | The app types "the relay is older" (`unsupported_sign_version`, U10's code, the card codes) and says "relay needs an update" apart from "update the app" | `RelayAudience.cpp:61-83`, `AppError.cpp:76-81`, `OurRelaysStore.cpp:242-263`, `MyRelays.cpp:22-24` |

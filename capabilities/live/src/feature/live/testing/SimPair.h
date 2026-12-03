@@ -1,7 +1,7 @@
 #pragma once
 
 #include "feature/live/testing/SimNet.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/reach/MeshReachPorts.h"
 
 #include <atomic>
@@ -119,7 +119,7 @@ private:
 };
 
 /**
- * One device's 1:1 call-media transport in the simulation (`ICallMediaTransport`, the pair leg's port, which the
+ * One device's 1:1 call-media transport in the simulation (`ILiveTransport`, the pair leg's port, which the
  * calls' 1:1 path and the connect sequence drive). It rides whatever link the mesh has to the peer (`SimDial` /
  * `SimCircuitReach` make them): a connect sends the hello over it, the peer's inbound handler answers (a NACK without a
  * key), and both ends bind the call's bundle. Frames (`SendMedia`) are datagrams on the bundle's path; the peer's
@@ -139,35 +139,34 @@ private:
  * failover, heartbeats, the link counters. A send from any thread but the simulation's (a real engine's capture
  * thread) is counted and dropped.
  */
-class SimPairTransport final : public ICallMediaTransport {
+class SimPairTransport final : public ILiveTransport {
 public:
   /** K011: how long a lost path waits for the quiet rebind before it reports `on_path_lost`. */
   static constexpr int64_t kQuietRebindHoldMs = 1000;
-  /** `reconnect_window_ms`: K014's window (kCallMediaReconnectWindowMs in the product). */
+  /** `reconnect_window_ms`: K014's window (kLiveReconnectWindowMs in the product). */
   SimPairTransport(SimNet& net, SimPairs& pairs, std::string name, int64_t reconnect_window_ms = 30'000);
   ~SimPairTransport() override;
 
   void Start() override { started_ = true; }
   void Stop() override { started_ = false; }
-  void SetInboundHandler(CallMediaInboundHandler handler) override { inbound_ = std::move(handler); }
+  void SetInboundHandler(LiveInboundHandler handler) override { inbound_ = std::move(handler); }
   void ClearInboundHandler() override { inbound_ = nullptr; }
   bool IsActive() const override;
-  CallMediaDirectConnectParams ActiveParams() const override;
-  CallMediaSessionPhase Phase() const override;
-  CallMediaLinkKind ActiveLinkKind() const override;
+  LivePairConnectParams ActiveParams() const override;
+  LivePairSessionPhase Phase() const override;
+  LiveLinkKind ActiveLinkKind() const override;
   std::string ActiveRemotePeerId() const override;
-  void MigrateTo(CallMediaLinkKind kind, std::function<void(Roe<void>)> done) override;
+  void MigrateTo(LiveLinkKind kind, std::function<void(Roe<void>)> done) override;
   void SetAutoMigrateToDirect(bool allow) override { auto_migrate_to_direct_ = allow; }
-  CallMediaLinkKind StandbyLinkKind() const override;
-  void AddStandby(CallMediaLinkKind kind, std::function<void(Roe<void>)> done) override;
+  LiveLinkKind StandbyLinkKind() const override;
+  void AddStandby(LiveLinkKind kind, std::function<void(Roe<void>)> done) override;
   void Detach(const std::string& call_id) override;
   void DetachAll() override;
   void HangUp(const std::string& call_id) override;
-  void ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                    std::function<void(CallMediaRoe)> on_done, int timeout_ms) override;
+  void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
+                    std::function<void(LiveTransportRoe)> on_done, int timeout_ms) override;
   /** Not on manual time (it would wait): refused. */
-  CallMediaRoe Connect(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                       int timeout_ms) override;
+  LiveTransportRoe Connect(const LivePairConnectParams& params, LivePairCallbacks callbacks, int timeout_ms) override;
   Roe<void> SendAudio(const std::vector<uint8_t>& opus_payload, uint32_t seq, uint8_t mark) override;
   Roe<void> SendMedia(uint8_t channel, const std::vector<uint8_t>& payload, uint32_t seq, uint8_t mark,
                       uint64_t instance, uint32_t capture_ts) override;
@@ -182,22 +181,22 @@ private:
   enum class State : uint8_t { Pending, Live, Lost };
   struct Bundle {
     std::string peer;
-    CallMediaDirectConnectParams params;
-    CallMediaDirectCallbacks callbacks;
-    std::function<void(CallMediaRoe)> on_done;
+    LivePairConnectParams params;
+    LivePairCallbacks callbacks;
+    std::function<void(LiveTransportRoe)> on_done;
     SimPathKind kind = SimPathKind::Direct;
-    CallMediaLinkKind standby = CallMediaLinkKind::Unknown;
+    LiveLinkKind standby = LiveLinkKind::Unknown;
     State state = State::Pending;
     /** Bumped on each loss and each bind: a reconnect window or a reply for an older one is stale. */
     uint64_t generation = 0;
     uint64_t watch = 0;
   };
 
-  static SimPathKind PathOf(CallMediaLinkKind kind) {
-    return kind == CallMediaLinkKind::Relayed ? SimPathKind::Relayed : SimPathKind::Direct;
+  static SimPathKind PathOf(LiveLinkKind kind) {
+    return kind == LiveLinkKind::Relayed ? SimPathKind::Relayed : SimPathKind::Direct;
   }
-  static CallMediaLinkKind KindOf(SimPathKind kind) {
-    return kind == SimPathKind::Relayed ? CallMediaLinkKind::Relayed : CallMediaLinkKind::Direct;
+  static LiveLinkKind KindOf(SimPathKind kind) {
+    return kind == SimPathKind::Relayed ? LiveLinkKind::Relayed : LiveLinkKind::Direct;
   }
   SimPairTransport* PeerTransport(const std::string& peer) const;
   Bundle* Find(const std::string& call_id);
@@ -205,10 +204,9 @@ private:
   void Watch(const std::string& call_id, Bundle& bundle);
   void Forget(const std::string& call_id);
   // At this end, on arrival.
-  void OnHello(const std::string& from, SimPathKind kind, CallMediaDirectConnectParams params,
-               uint64_t offer_generation);
+  void OnHello(const std::string& from, SimPathKind kind, LivePairConnectParams params, uint64_t offer_generation);
   void OnAnswer(const std::string& call_id, uint64_t generation, bool accepted);
-  void OnMedia(const std::string& from, const std::string& call_id, uint8_t channel, const CallMediaFrameInfo& info,
+  void OnMedia(const std::string& from, const std::string& call_id, uint8_t channel, const LiveFrameInfo& info,
                const std::vector<uint8_t>& payload);
   void OnPathChange(const std::string& call_id, SimPathKind kind, SimPathChange change);
   void OnMigrated(const std::string& call_id, SimPathKind kind);
@@ -226,7 +224,7 @@ private:
   const int64_t reconnect_window_ms_;
   bool started_ = false;
   bool auto_migrate_to_direct_ = true;
-  CallMediaInboundHandler inbound_;
+  LiveInboundHandler inbound_;
   std::map<std::string, Bundle> bundles_;
   /** The call whose bundle carries media now (the last one bound). */
   std::string active_call_;

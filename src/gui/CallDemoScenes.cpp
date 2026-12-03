@@ -112,7 +112,7 @@ DemoCallFrame DemoCallSceneAt(const std::string_view scene, const int64_t t, con
       // Relayed at first; the direct retry finds a nearer way at 25 s (voice only); slower for a while at 35 s.
       f.path_kind = video || t < 25'000 ? (video ? "direct" : "circuit") : "punched";
       if (t >= 35'000 && t < 50'000) {
-        f.quality = CallPathQuality::Fair;
+        f.quality = LivePathQuality::Fair;
         f.quality_bars = 2;
       }
     }
@@ -128,7 +128,7 @@ DemoCallFrame DemoCallSceneAt(const std::string_view scene, const int64_t t, con
     if (t >= 6'000 && (!recovers || t < 12'000)) {
       f.screen.status = Status::Reconnecting;
       f.screen.media_connected = false;
-      f.quality = CallPathQuality::Reconnecting;
+      f.quality = LivePathQuality::Reconnecting;
       f.quality_bars = 0;
     }
     return f;
@@ -220,7 +220,7 @@ DemoCallFrame DemoCallSceneAt(const std::string_view scene, const int64_t t, con
         f.screen.status = Status::Reconnecting;
       }
       if (video && t >= 15'000) {
-        f.quality = CallPathQuality::Poor;
+        f.quality = LivePathQuality::Poor;
         f.quality_bars = 1;
       }
       // Who speaks: we (5-11 s), then the first member (11-20 s), then the second (20-30 s).
@@ -261,8 +261,8 @@ CallMediaFacts DemoCallMediaFacts(const DemoCallFrame& frame, const int64_t now_
   return facts;
 }
 
-CallMediaHealthView DemoCallHealth(const DemoCallFrame& frame) {
-  CallMediaHealthView health;
+LiveHealthView DemoCallHealth(const DemoCallFrame& frame) {
+  LiveHealthView health;
   health.path_kind = frame.path_kind;
   health.quality = frame.quality;
   health.quality_bars = frame.quality_bars;

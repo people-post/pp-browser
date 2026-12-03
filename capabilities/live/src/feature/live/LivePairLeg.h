@@ -1,8 +1,8 @@
 #pragma once
 
 #include "amp/L1/Clock.h"
-#include "domain/call_media/ICallMediaTransport.h"
-#include "feature/live/CallConnectDiag.h"
+#include "domain/transport/ILiveTransport.h"
+#include "feature/live/LiveConnectDiag.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/live/LiveEvents.h"
 #include "feature/live/LivePairEvents.h"
@@ -27,8 +27,8 @@ namespace pbr {
 /** One connect sequence: the link to reach and the pair bundle to open on it. */
 struct LivePairConnectRequest {
   /** Bundle params (call_id / epoch / key / glare role) — passed to the transport as-is. */
-  CallMediaDirectConnectParams params;
-  CallMediaDirectCallbacks callbacks;
+  LivePairConnectParams params;
+  LivePairCallbacks callbacks;
   /** Link for the first attempt; later attempts drop exclude_direct and set fresh_link as needed. */
   mesh::PeerReachRequest reach;
 };
@@ -46,19 +46,19 @@ struct LivePairConnectHooks {
    * exhausted), or the peer reach's wrapped (`WrapReachFailure`). Runs as its own event; skipped
    * when Abort / Start ran after the sequence ended. Never runs for Abort.
    */
-  std::function<void(CallMediaRoe result)> on_finished;
+  std::function<void(LiveTransportRoe result)> on_finished;
 };
 
 /**
  * A session's pair leg (live-sessions S3, DESIGN § Components; calls' CallMediaConnectCoordinator made neutral): one
  * Amp bundle to one participant. Its connect sequence: per attempt, reach a link (PeerReachCoordinator) then open the
- * bundle on it (ICallMediaTransport::ConnectAsync), with a per-attempt watchdog (B42) and up to kConnectAttempts
+ * bundle on it (ILiveTransport::ConnectAsync), with a per-attempt watchdog (B42) and up to kConnectAttempts
  * retries; a failed attempt that ran on a reused or dead link asks the next reach for a fresh link (B39); the Diag
- * channel's connect lines (CallConnectDiag). And its receive side on the transport's I/O (`Receive`, through a
+ * channel's connect lines (LiveConnectDiag). And its receive side on the transport's I/O (`Receive`, through a
  * `ReceiveGate` the owner sets). Knows the bundle protocol, not the product (no seat, planner or relay seat); the
- * bundle itself runs on the mesh's io lane under the leg coordinator's lock (domain/call_media), as before.
+ * bundle itself runs on the mesh's io lane under the leg coordinator's lock (domain/transport), as before.
  *
- * Outbound only: inbound hellos are the device's doorway's (CallMediaDoorway, V056; LiveDevice's in S3's last item).
+ * Outbound only: inbound hellos are the device's doorway's (LiveDoorway, V056; LiveDevice's in S3's last item).
  * Which path the pair rides, standby, upgrade and re-anchor stay the product's path (S4: the path manager).
  *
  * Threading: passive, on the owner (`kMediaSessionsOwner`, THREADING.md § Owner runners, LS006). Its timers, reach /
@@ -67,10 +67,10 @@ struct LivePairConnectHooks {
  */
 class LivePairLeg : public Module {
 public:
-  LivePairLeg(ICallMediaTransport& transport, mesh::PeerReachCoordinator& reach);
+  LivePairLeg(ILiveTransport& transport, mesh::PeerReachCoordinator& reach);
 
   /** A peer reach that found no link, as this layer's code (CODED_FAILURE.md: wrap the child). */
-  static CallMediaFailure WrapReachFailure(const mesh::PeerReachCoordinator::Failure& child);
+  static LiveTransportFailure WrapReachFailure(const mesh::PeerReachCoordinator::Failure& child);
   ~LivePairLeg() override;
 
   LivePairLeg(const LivePairLeg&) = delete;
@@ -100,7 +100,7 @@ public:
    * What the connect lines of the Diag channel read of this device and the mesh (owner; empty =
    * lines without it). Cleared when the mesh ports are detached.
    */
-  void SetDiagProbe(CallConnectEnvProbe probe);
+  void SetDiagProbe(LiveConnectEnvProbe probe);
 
   // --- The receive side (the transport's I/O) --------------------------------------------------
   /**
@@ -125,7 +125,7 @@ public:
    */
   static void Receive(ReceiveGate& gate, LiveEngineHandle& engine, const OwnerOutbox<LivePairStreamUnbound>& unbound,
                       const pp::adp::Clock& wait_clock, const std::string& session_id, uint32_t fixed_stream,
-                      uint8_t channel, const CallMediaFrameInfo& info, const std::vector<uint8_t>& payload);
+                      uint8_t channel, const LiveFrameInfo& info, const std::vector<uint8_t>& payload);
 
 private:
   bool Current(uint64_t seq) const;
@@ -135,11 +135,11 @@ private:
   void OpenBundle(uint64_t seq, int attempt);
   void ArmWatchdog(uint64_t seq, int attempt);
   void OnWatchdog(uint64_t seq, int attempt);
-  void OnAttemptFinished(uint64_t seq, int attempt, CallMediaRoe connected);
-  void Finish(uint64_t seq, CallMediaRoe result);
+  void OnAttemptFinished(uint64_t seq, int attempt, LiveTransportRoe connected);
+  void Finish(uint64_t seq, LiveTransportRoe result);
   void CancelTimers();
   const char* Role() const;
-  ICallMediaTransport& transport_;
+  ILiveTransport& transport_;
   mesh::PeerReachCoordinator& reach_;
   std::atomic<uint64_t> seq_{0};
   std::atomic<bool> inflight_{false};
@@ -158,7 +158,7 @@ private:
   int attempt_timeout_ms_;
 
   // Diag lines of the sequence (owner). Reset by Start.
-  CallConnectEnvProbe diag_probe_;
+  LiveConnectEnvProbe diag_probe_;
   std::chrono::steady_clock::time_point diag_started_;
   int diag_attempts_ = 0;
   mesh::PeerLinkKind diag_kind_ = mesh::PeerLinkKind::Unknown;
@@ -166,7 +166,7 @@ private:
   bool diag_reach_failed_ = false;
   mesh::PeerReachCoordinator::Err diag_reach_err_ = mesh::PeerReachCoordinator::Err::Ok;
   ShareWord diag_why_ = "none";
-  CallConnectEnv DiagEnv() const;
+  LiveConnectEnv DiagEnv() const;
   int64_t DiagMs() const;
 };
 

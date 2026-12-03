@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/MediaRelayStream.h"
+#include "common/live/MediaRelayStream.h"
 
 #include "lib/calls/CallTypes.h"
 

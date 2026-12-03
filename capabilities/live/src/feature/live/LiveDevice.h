@@ -1,10 +1,10 @@
 #pragma once
 
 #include "amp/L1/Clock.h"
-#include "domain/call_media/ICallMediaTransport.h"
-#include "feature/live/CallMediaDoorway.h"
+#include "domain/transport/ILiveTransport.h"
+#include "feature/live/LiveDoorway.h"
 #include "feature/live/LiveSendPort.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "mesh/media_plane/MediaRelayAttach.h"
 
 #include <memory>
@@ -24,8 +24,8 @@ struct LiveRelayView {
 
 /**
  * This device's side of every live session (live-sessions S3, DESIGN § Components; LS006): what is one per device
- * and never a "current session" — the media seat (`CallMediaSeat`: one session has the media, V036 / V055 3), the
- * pair doorway (`CallMediaDoorway`: an inbound pair hello parked until its key, handed to the session it names), and
+ * and never a "current session" — the media seat (`LiveMediaClaim`: one session has the media, V036 / V055 3), the
+ * pair doorway (`LiveDoorway`: an inbound pair hello parked until its key, handed to the session it names), and
  * the mesh's one relay client (L013) as a published view with its send port. The app's session (`ProductStack`)
  * builds it and lends it to the products' runners (calls today, broadcast in S6); a product's stack built without one
  * (tests, probes) builds its own.
@@ -40,17 +40,17 @@ public:
   LiveDevice& operator=(const LiveDevice&) = delete;
 
   // --- The media seat ---------------------------------------------------------------------------
-  CallMediaSeat& Seat() { return *seat_; }
-  const CallMediaSeat& Seat() const { return *seat_; }
+  LiveMediaClaim& Seat() { return *seat_; }
+  const LiveMediaClaim& Seat() const { return *seat_; }
 
   // --- The pair doorway -------------------------------------------------------------------------
   /**
    * A doorway on `transport` (the pair transport now), replacing the one before; `clock` times a parked hello's key
    * wait. The product sets its outbox and ports.
    */
-  CallMediaDoorway& BuildDoorway(ICallMediaTransport& transport, const pp::adp::Clock& clock);
+  LiveDoorway& BuildDoorway(ILiveTransport& transport, const pp::adp::Clock& clock);
   /** The doorway now (null: none, the pair transport is gone). */
-  CallMediaDoorway* Doorway() const { return doorway_.get(); }
+  LiveDoorway* Doorway() const { return doorway_.get(); }
   /** The pair transport goes: its doorway goes with it. */
   void DropDoorway() { doorway_.reset(); }
 
@@ -70,8 +70,8 @@ public:
   void Reset();
 
 private:
-  std::unique_ptr<CallMediaSeat> seat_ = std::make_unique<CallMediaSeat>();
-  std::unique_ptr<CallMediaDoorway> doorway_;
+  std::unique_ptr<LiveMediaClaim> seat_ = std::make_unique<LiveMediaClaim>();
+  std::unique_ptr<LiveDoorway> doorway_;
   mutable std::mutex relay_mu_;
   std::shared_ptr<const LiveRelayView> relay_;
 };

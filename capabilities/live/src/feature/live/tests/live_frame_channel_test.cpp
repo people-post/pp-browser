@@ -1,9 +1,9 @@
 #include "feature/live/LiveFrameChannel.h"
 #include "feature/live/testing/FakeSessionEngine.h"
-#include "domain/call_media/MonotonicNowClock.h"
+#include "domain/transport/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
 
-#include "domain/call_media/CallMediaFrameCrypto.h"
+#include "domain/transport/LiveFrameCrypto.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
 #include "common/MeshAlias.h"
@@ -56,7 +56,7 @@ protected:
   std::shared_ptr<LiveFrameChannel> channel_;
 };
 
-TEST_F(LiveFrameChannelTest, StreamsAreKeptUntilTheHopIsLeft) {
+TEST_F(LiveFrameChannelTest, StreamsAreKeptUntilTheRelayIsLeft) {
   channel_->SetLocalStreamId(7);
   channel_->AddRemoteStream(11);
   channel_->AddRemoteStream(12);
@@ -81,7 +81,7 @@ TEST_F(LiveFrameChannelTest, AStreamAsksForItsKeyframeOnce) {
 TEST_F(LiveFrameChannelTest, ARotationReachesOnlyALiveRing) {
   channel_->InstallKey(2, ByteVector(32, 0x22)); // no attach yet: nothing to rotate
   EXPECT_FALSE(channel_->HasLiveKeys());
-  auto keys = std::make_shared<SfuKeyRing>();
+  auto keys = std::make_shared<LiveKeyRing>();
   keys->Install(1, ByteVector(32, 0x11), 1000);
   channel_->MakeLive(keys);
   ASSERT_TRUE(channel_->HasLiveKeys());
@@ -138,7 +138,7 @@ TEST_F(LiveFrameChannelTest, NoKeyNothingIsSent) {
   SentFramesRelay relay;
   UseRelay(relay);
   channel_->SetLocalStreamId(7);
-  auto keys = std::make_shared<SfuKeyRing>(); // a ring that holds no key yet
+  auto keys = std::make_shared<LiveKeyRing>(); // a ring that holds no key yet
   channel_->MakeLive(keys);
   const MediaPacketSendFn send = channel_->MakeSendFn();
   send(AudioPacket(1));
@@ -153,14 +153,14 @@ TEST_F(LiveFrameChannelTest, NoKeyNothingIsSent) {
 }
 
 // The hop path's own send, byte for byte (live-sessions S2, LS004): for these fixed inputs it puts out exactly the
-// sealed hop frame live pins in call_media_frame_crypto_test (ASealedHopFrameIsPinned), so a move of the path that
+// sealed hop frame live pins in live_frame_crypto_test (ASealedRelayFrameIsPinned), so a move of the path that
 // changes the frame's header, its stream, its context or its seal fails here.
 TEST_F(LiveFrameChannelTest, ItsSealedFrameIsTheOnePinned) {
   SentFramesRelay relay;
   auto channel = MakeChannel("call:pin", MonotonicNowClock::Process());
   UseRelay(relay, *channel);
   channel->SetLocalStreamId(2267157479u); // PublisherStreamIdForIdentity("alice")
-  auto keys = std::make_shared<SfuKeyRing>();
+  auto keys = std::make_shared<LiveKeyRing>();
   keys->Install(3, ByteVector(32, 0x42), util::MonotonicNowMs()); // a key taken from a peer: it seals at once
   channel->MakeLive(keys);
   MediaPacket pkt;
@@ -190,7 +190,7 @@ TEST_F(LiveFrameChannelTest, ASendWithNoRelayClientIsACountedDrop) {
   // a counted drop, as one the client refuses is. The engine runs the call (its own sends go elsewhere).
   ASSERT_TRUE(engine_.StartDuplex("call:hop", {}));
   channel_->SetLocalStreamId(7);
-  auto keys = std::make_shared<SfuKeyRing>();
+  auto keys = std::make_shared<LiveKeyRing>();
   keys->Install(1, ByteVector(32, 0x11), util::MonotonicNowMs());
   channel_->MakeLive(keys);
   const MediaPacketSendFn send = channel_->MakeSendFn();
@@ -215,7 +215,7 @@ TEST_F(LiveFrameChannelTest, NoKeyNoFrameIsTaken) {
   // The engine runs the call: a frame it takes shows as a remote stream.
   ASSERT_TRUE(engine_.StartDuplex("call:hop", {}));
   channel_->AddRemoteStream(11);
-  auto sink = channel_->MakeFrameSink(std::make_shared<SfuKeyRing>(), std::make_shared<std::atomic<bool>>(true));
+  auto sink = channel_->MakeFrameSink(std::make_shared<LiveKeyRing>(), std::make_shared<std::atomic<bool>>(true));
   mesh::MediaDataFrame frame;
   frame.stream_id = 11;
   frame.channel_id = mesh::kMediaChannelAudio;
@@ -229,7 +229,7 @@ TEST_F(LiveFrameChannelTest, NoKeyNoFrameIsTaken) {
 
 // --- V067: which frames say a publisher is alive ------------------------------------------------------
 
-class HopFrameLivenessTest : public LiveFrameChannelTest {
+class RelayFrameLivenessTest : public LiveFrameChannelTest {
 protected:
   void SetUp() override {
     LiveFrameChannelTest::SetUp();
@@ -256,11 +256,11 @@ protected:
   }
 
   ByteVector key_ = ByteVector(32, 0x11);
-  std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   std::function<void(mesh::MediaDataFrame)> sink_;
 };
 
-TEST_F(HopFrameLivenessTest, AFrameThatOpensAndAdvancesSaysItsPublisherIsAlive) {
+TEST_F(RelayFrameLivenessTest, AFrameThatOpensAndAdvancesSaysItsPublisherIsAlive) {
   EXPECT_EQ(channel_->LastFreshFrameMs(11), 0) << "nothing heard yet";
   Arrives(Sealed(5, key_));
   const int64_t first = channel_->LastFreshFrameMs(11);
@@ -269,7 +269,7 @@ TEST_F(HopFrameLivenessTest, AFrameThatOpensAndAdvancesSaysItsPublisherIsAlive) 
   EXPECT_GT(channel_->LastFreshFrameMs(11), first);
 }
 
-TEST_F(HopFrameLivenessTest, AReplayedOrOldFrameSaysNothing) {
+TEST_F(RelayFrameLivenessTest, AReplayedOrOldFrameSaysNothing) {
   const mesh::MediaDataFrame frame = Sealed(5, key_);
   Arrives(frame);
   const int64_t heard = channel_->LastFreshFrameMs(11);
@@ -278,7 +278,7 @@ TEST_F(HopFrameLivenessTest, AReplayedOrOldFrameSaysNothing) {
   EXPECT_EQ(channel_->LastFreshFrameMs(11), heard) << "the hop can repeat a frame, not make one";
 }
 
-TEST_F(HopFrameLivenessTest, AFrameThatDoesNotOpenSaysNothing) {
+TEST_F(RelayFrameLivenessTest, AFrameThatDoesNotOpenSaysNothing) {
   EXPECT_EQ(channel_->LastUnopenedFrameMs(), 0);
   Arrives(Sealed(5, ByteVector(32, 0x99))); // not the call's key: the hop (or anyone) made it up
   EXPECT_EQ(channel_->LastFreshFrameMs(11), 0);
@@ -286,7 +286,7 @@ TEST_F(HopFrameLivenessTest, AFrameThatDoesNotOpenSaysNothing) {
   EXPECT_EQ(channel_->UnopenedFrames(), 1u);
 }
 
-TEST_F(HopFrameLivenessTest, AFrameOfAStreamLetGoThatDoesNotOpenIsStillNoted) {
+TEST_F(RelayFrameLivenessTest, AFrameOfAStreamLetGoThatDoesNotOpenIsStillNoted) {
   channel_->DropRemoteStream(11); // taken as gone here, while they took us as gone and moved the key on
   Arrives(Sealed(5, ByteVector(32, 0x99)));
   EXPECT_GT(channel_->LastUnopenedFrameMs(), 0) << "how a device left alone learns the others are still there";
@@ -294,7 +294,7 @@ TEST_F(HopFrameLivenessTest, AFrameOfAStreamLetGoThatDoesNotOpenIsStillNoted) {
 
 // --- V068: a rotation this device minted seals once the others hold the key -----------------------------
 
-TEST_F(HopFrameLivenessTest, AFrameUnderOurNewEpochTellsTheHeldRotationItsSenderHoldsIt) {
+TEST_F(RelayFrameLivenessTest, AFrameUnderOurNewEpochTellsTheHeldRotationItsSenderHoldsIt) {
   const ByteVector rotated(32, 0x22);
   keys_->Install(2, rotated, util::MonotonicNowMs(), {11});
   EXPECT_EQ(keys_->Current(util::MonotonicNowMs()).epoch, 1u) << "stream 11 has not shown it holds epoch 2";
@@ -305,7 +305,7 @@ TEST_F(HopFrameLivenessTest, AFrameUnderOurNewEpochTellsTheHeldRotationItsSender
   EXPECT_EQ(channel_->UnopenedFrames(), 0u) << "both epochs opened";
 }
 
-TEST_F(HopFrameLivenessTest, AStreamNotWantedSaysNothing) {
+TEST_F(RelayFrameLivenessTest, AStreamNotWantedSaysNothing) {
   Arrives(Sealed(5, key_, /*stream=*/12)); // never subscribed
   EXPECT_EQ(channel_->LastFreshFrameMs(12), 0);
   Arrives(Sealed(5, key_));
@@ -321,10 +321,10 @@ TEST_F(HopFrameLivenessTest, AStreamNotWantedSaysNothing) {
 // --- live-sessions S2: the channel counts on its path's clock -------------------------------------------------
 
 /** The channel on a manual clock: when it notes a frame and which key it seals with is that clock's alone. */
-class HopChannelOnAManualClockTest : public HopFrameLivenessTest {
+class RelayChannelOnAManualClockTest : public RelayFrameLivenessTest {
 protected:
   void SetUp() override {
-    HopFrameLivenessTest::SetUp();
+    RelayFrameLivenessTest::SetUp();
     channel_ = MakeChannel("call:hop", clock_);
     sink_ = channel_->MakeFrameSink(keys_, std::make_shared<std::atomic<bool>>(true));
     channel_->AddRemoteStream(11);
@@ -332,13 +332,13 @@ protected:
   void TearDown() override {
     sink_ = nullptr; // the channel and what it built go before the clock they read
     channel_.reset();
-    HopFrameLivenessTest::TearDown();
+    RelayFrameLivenessTest::TearDown();
   }
 
   pp::adp::VirtualClock clock_{50'000};
 };
 
-TEST_F(HopChannelOnAManualClockTest, AFrameIsNotedAtTheChannelsTime) {
+TEST_F(RelayChannelOnAManualClockTest, AFrameIsNotedAtTheChannelsTime) {
   sink_(Sealed(5, key_));
   EXPECT_EQ(channel_->LastFreshFrameMs(11), 50'000);
   clock_.Advance(40); // one audio frame later (V067 1), and no real time passed
@@ -350,7 +350,7 @@ TEST_F(HopChannelOnAManualClockTest, AFrameIsNotedAtTheChannelsTime) {
   EXPECT_EQ(channel_->LastFreshFrameMs(11), 50'040);
 }
 
-TEST_F(HopChannelOnAManualClockTest, ARotationWeMintedSealsAtItsHoldBound) {
+TEST_F(RelayChannelOnAManualClockTest, ARotationWeMintedSealsAtItsHoldBound) {
   SentFramesRelay relay;
   UseRelay(relay);
   channel_->SetLocalStreamId(7);
@@ -359,7 +359,7 @@ TEST_F(HopChannelOnAManualClockTest, ARotationWeMintedSealsAtItsHoldBound) {
   channel_->InstallKey(2, rotated, {11}); // stream 11 never shows it holds epoch 2: the hold runs to its bound
   const MediaPacketSendFn send = channel_->MakeSendFn();
 
-  clock_.Advance(SfuKeyRing::kSealHoldMaxMs - 1);
+  clock_.Advance(LiveKeyRing::kSealHoldMaxMs - 1);
   send(AudioPacket(1));
   clock_.Advance(1);
   send(AudioPacket(2));
@@ -456,7 +456,7 @@ TEST_F(LiveFrameChannelTest, DataThreadsRaceTheOwnersChanges) {
   // port closed (#890), every send is either taken or a counted drop (#912), and nothing races (TSan).
   ASSERT_TRUE(engine_.StartDuplex("call:hop", {}));
   channel_->SetLocalStreamId(7);
-  auto keys = std::make_shared<SfuKeyRing>();
+  auto keys = std::make_shared<LiveKeyRing>();
   const ByteVector key(32, 0x11);
   keys->Install(1, key, util::MonotonicNowMs());
   channel_->MakeLive(keys);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "lib/calls/CallScreen.h"
 
 #include <cstdint>
@@ -15,7 +15,7 @@ namespace pbr {
  * really happened, in plain words: no "punched / relay / NAT", no error codes, no latency figures (those stay in the
  * log and the diagnostics view).
  *
- * Fed each poll with what the screen already knows (CallScreen and CallMediaHealthView); nothing new from the
+ * Fed each poll with what the screen already knows (CallScreen and LiveHealthView); nothing new from the
  * connection layer. The live "trying direct, then around the limits" progress needs events the connection layer does
  * not report yet (DEV/NOTE-call-connect-progress-api.md), so before connect only calling / answered / connecting show.
  */
@@ -23,12 +23,12 @@ namespace pbr {
 /** How the call got through, in the user's words. Only trusted once the call is connected. */
 enum class CallRoute { Unknown, Direct, AroundLimits, Relayed };
 
-/** `CallMediaHealthView::path_kind` read once: the one mapping the route and the path word both come from. */
+/** `LiveHealthView::path_kind` read once: the one mapping the route and the path word both come from. */
 enum class CallPathKind { Unknown, Direct, Punched, Circuit, MediaRelay };
 /** "direct" / "punched" / "circuit" / "media_relay" (also the older "relay"); anything else is Unknown. */
 CallPathKind ParseCallPathKind(const std::string& path_kind);
 
-/** `CallMediaHealthView::path_kind` as a route: direct, punched (around the limits), circuit / media_relay (relayed). */
+/** `LiveHealthView::path_kind` as a route: direct, punched (around the limits), circuit / media_relay (relayed). */
 CallRoute CallRouteFromPathKind(const std::string& path_kind);
 
 /** The desktop's short path word (`call.details.path.*`) for a path kind; "" when the kind is not known. */
@@ -51,7 +51,7 @@ struct CallStoryInput {
   /** The call's media is live now. */
   bool media_connected = false;
   std::string path_kind;
-  CallPathQuality quality = CallPathQuality::Good;
+  LivePathQuality quality = LivePathQuality::Good;
   int quality_bars = 4;
   /** util::MonotonicNowMs: every time the story measures. */
   int64_t now_ms = 0;
@@ -114,7 +114,7 @@ struct CallStoryView {
   int signal_bars = 4;
   CallSignalTone signal_tone = CallSignalTone::Good;
   /** The quality word next to the bars: empty when good. */
-  CallPathQuality signal_quality = CallPathQuality::Good;
+  LivePathQuality signal_quality = LivePathQuality::Good;
 
   // --- The top pill.
   CallStoryNotice notice = CallStoryNotice::None;
@@ -201,6 +201,6 @@ const char* CallRouteHowKey(CallRoute route);
 /** The pill's words (empty for None). */
 const char* CallStoryNoticeKey(CallStoryNotice notice);
 /** The word next to the signal bars (empty when good). */
-const char* CallSignalWordKey(CallPathQuality quality);
+const char* CallSignalWordKey(LivePathQuality quality);
 
 } // namespace pbr

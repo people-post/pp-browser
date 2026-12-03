@@ -1,6 +1,6 @@
 #include "feature/live/LiveRelayLeg.h"
 
-#include "common/media/MediaRelayStream.h"
+#include "common/live/MediaRelayStream.h"
 
 #include <algorithm>
 #include <chrono>
@@ -12,7 +12,7 @@
 namespace pbr {
 
 LiveRelayLeg::LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
-                           LiveEngineHandle& engine, std::shared_ptr<SfuKeyRing> keys,
+                           LiveEngineHandle& engine, std::shared_ptr<LiveKeyRing> keys,
                            ParticipantLivenessWatch& liveness, ILiveSignals& signals, LivePathManager& paths,
                            const ILivePolicy& policy, const pp::adp::Clock& clock)
     : session_(std::move(session)),
@@ -150,7 +150,7 @@ bool LiveRelayLeg::InstallKey(const uint32_t epoch, const ByteVector& key, const
 // --- Adaptation -------------------------------------------------------------------------------------------------------
 
 void LiveRelayLeg::RefreshAdaptation(const bool camera_wanted, const bool video_allowed) {
-  CallAdaptationInput in;
+  LiveAdaptationInput in;
   in.camera_user_wants = camera_wanted && video_allowed;
   in.muted = engine_.IsMuted();
   in.per_user_up_bps = quoted_up_bps_;
@@ -161,7 +161,7 @@ void LiveRelayLeg::RefreshAdaptation(const bool camera_wanted, const bool video_
   }
   in.path_pressure = pressure;
   engine_.NoteUplinkBudget(quoted_up_bps_);
-  const CallAdaptationDecision decision = adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), clock_.NowMs());
+  const LiveAdaptationDecision decision = adaptation_steadier_.Step(LiveAdaptation::Evaluate(in), clock_.NowMs());
   // Logged when it changes, with what it was judged on: a session whose video stopped says why (#888).
   const std::string logged =
       std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
@@ -171,7 +171,7 @@ void LiveRelayLeg::RefreshAdaptation(const bool camera_wanted, const bool video_
                << " muted=" << in.muted << " pressure=" << pressure << " up_bps=" << in.per_user_up_bps
                << " session=" << session_;
   }
-  engine_.ApplyTargets(CallMediaAdaptation::ToMediaTargets(decision));
+  engine_.ApplyTargets(LiveAdaptation::ToMediaTargets(decision));
 }
 
 // --- The participants' liveness ---------------------------------------------------------------------------------------

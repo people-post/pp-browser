@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/live/CallMediaBundleLogic.h"
+#include "lib/live/LiveBundleLogic.h"
 
 #include <array>
 #include <chrono>
@@ -30,6 +30,6 @@ inline constexpr std::chrono::milliseconds kBroadcastRecoveryStableWindow{30'000
  * A viewer with no media this long since its loss stops ("Stream interrupted"): calls' reconnect window, the one their
  * participants are taken as gone after (V067, kParticipantGoneMs; K008).
  */
-inline constexpr std::chrono::milliseconds kBroadcastViewerGiveUp{kCallMediaReconnectWindowMs};
+inline constexpr std::chrono::milliseconds kBroadcastViewerGiveUp{kLiveReconnectWindowMs};
 
 } // namespace pbr

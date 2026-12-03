@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/live/CallPathPolicy.h"
+#include "lib/live/LivePathPolicy.h"
 #include "lib/live/LiveIds.h"
 #include "lib/live/ParticipantLiveness.h"
 #include "mesh/l4/media_relay/MediaRelayTypes.h"
@@ -19,8 +19,6 @@
 
 namespace pbr {
 
-/** A pair's path policy (lib/live, K013: punch, race the circuit, upgrade, the relay's role); renamed in S5 (LS003). */
-using LivePathPolicy = CallPathPolicy;
 /** A media relay a session could take a seat on, as the product ranked it. */
 using LiveRelayCandidate = mesh::MeshHopCandidate;
 /** A media relay's quote for a seat (its rate, its uplink). */
@@ -34,9 +32,9 @@ using LiveQuoteGate = std::function<Roe<void>(const LiveRelayQuote&)>;
 /** A move of a session's media from one topology or relay to another (DESIGN § Topologies). */
 enum class LiveMigration {
   /** From the pair leg onto a relay seat (a group call's third join, V050). */
-  PairToHop,
+  PairToRelay,
   /** From a relay seat back onto a pair leg. */
-  HopToPair,
+  RelayToPair,
   /** From one relay to another while on a seat (a relay that cannot serve a newcomer, V050). */
   RelayMove,
 };

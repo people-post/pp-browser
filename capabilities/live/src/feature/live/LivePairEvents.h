@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 
 #include <cstdint>
@@ -26,7 +26,7 @@ struct LinkReady {
 struct AttemptDone {
   uint64_t seq = 0;
   int attempt = 0;
-  CallMediaRoe connected;
+  LiveTransportRoe connected;
 };
 /** Attempt `attempt` ran past its watchdog. */
 struct WatchdogDue {
@@ -41,7 +41,7 @@ struct RetryDue {
 /** Sequence `seq` ended: hand its result to the owner (never inside the step that ended it). */
 struct Finished {
   uint64_t seq = 0;
-  CallMediaRoe result;
+  LiveTransportRoe result;
 };
 
 } // namespace connect_event

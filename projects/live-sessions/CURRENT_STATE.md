@@ -104,7 +104,7 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    host calls today). Next: S5b
    (the renames, LS003; the `capabilities` CI job for `-DPP_CAPABILITIES=live` headless).
    Open: one shared media engine (calls' stack still builds it) for S6; the quality label keys in live's
-   `common/media/CallMediaHealth` are the app's words (with S5b's moves or after).
+   `common/live/LiveHealth` are the app's words (with S5b's moves or after).
 
 8. **LS007, session and participants: accepted by Hongwei** (2026-12-03). Hongwei asked whether a call could be
    framed per peer. On main a call touches 81 classes, and state about a remote participant sits in 29 of them under

@@ -7,20 +7,20 @@ namespace {
 
 // V037: a path planner's progress shows as the call's media Status; idle / stopping change nothing.
 TEST(CallMediaStatusLogicTest, PlannerProgressMapsToStatus) {
-  EXPECT_EQ(MediaStatusForHopProgress(CallHopPlannerPhase::WaitingAttach), CallMediaStatus::HopWaiting);
-  EXPECT_EQ(MediaStatusForHopProgress(CallHopPlannerPhase::Attaching), CallMediaStatus::HopAttaching);
-  EXPECT_EQ(MediaStatusForHopProgress(CallHopPlannerPhase::Live), CallMediaStatus::HopLive);
-  EXPECT_EQ(MediaStatusForHopProgress(CallHopPlannerPhase::Migrating), CallMediaStatus::Migrating);
-  EXPECT_EQ(MediaStatusForHopProgress(CallHopPlannerPhase::Idle), std::nullopt);
-  EXPECT_EQ(MediaStatusForHopProgress(CallHopPlannerPhase::Stopping), std::nullopt);
+  EXPECT_EQ(MediaStatusForHopProgress(LiveRelayPlannerPhase::WaitingAttach), CallMediaStatus::HopWaiting);
+  EXPECT_EQ(MediaStatusForHopProgress(LiveRelayPlannerPhase::Attaching), CallMediaStatus::HopAttaching);
+  EXPECT_EQ(MediaStatusForHopProgress(LiveRelayPlannerPhase::Live), CallMediaStatus::HopLive);
+  EXPECT_EQ(MediaStatusForHopProgress(LiveRelayPlannerPhase::Migrating), CallMediaStatus::Migrating);
+  EXPECT_EQ(MediaStatusForHopProgress(LiveRelayPlannerPhase::Idle), std::nullopt);
+  EXPECT_EQ(MediaStatusForHopProgress(LiveRelayPlannerPhase::Stopping), std::nullopt);
 
   for (const auto phase :
-       {CallDirectPlannerPhase::Arming, CallDirectPlannerPhase::KeyWait, CallDirectPlannerPhase::Connecting}) {
+       {LivePairPlannerPhase::Arming, LivePairPlannerPhase::KeyWait, LivePairPlannerPhase::Connecting}) {
     EXPECT_EQ(MediaStatusForDirectProgress(phase), CallMediaStatus::DirectConnecting);
   }
-  EXPECT_EQ(MediaStatusForDirectProgress(CallDirectPlannerPhase::DegradedTxOnly), CallMediaStatus::DegradedTxOnly);
-  EXPECT_EQ(MediaStatusForDirectProgress(CallDirectPlannerPhase::Reconnecting), CallMediaStatus::Reconnecting);
-  EXPECT_EQ(MediaStatusForDirectProgress(CallDirectPlannerPhase::Live), std::nullopt)
+  EXPECT_EQ(MediaStatusForDirectProgress(LivePairPlannerPhase::DegradedTxOnly), CallMediaStatus::DegradedTxOnly);
+  EXPECT_EQ(MediaStatusForDirectProgress(LivePairPlannerPhase::Reconnecting), CallMediaStatus::Reconnecting);
+  EXPECT_EQ(MediaStatusForDirectProgress(LivePairPlannerPhase::Live), std::nullopt)
       << "DirectConnected moves the call to DirectLive, with its phase";
 }
 

@@ -77,7 +77,7 @@ void CallMedia::DropDirect() {
 }
 
 Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaPacketSendFn send) {
-  CallMediaSeat* const seat = resources_.seat;
+  LiveMediaClaim* const seat = resources_.seat;
   if (seat && !seat->AllowsPathOp(seat->Acquire(call_id_))) {
     return Error("media seat will not hold call " + call_id_);
   }
@@ -131,12 +131,12 @@ void CallMedia::ReleaseDirect() {
   if (!direct) {
     return;
   }
-  CallMediaSeat* const seat = resources_.seat;
+  LiveMediaClaim* const seat = resources_.seat;
   if (!seat) {
     direct->ReleaseDirectTransport();
     return;
   }
-  const CallMediaSeat::Token token = seat->CurrentToken();
+  const LiveMediaClaim::Token token = seat->CurrentToken();
   // Another call took the seat (or none holds it): this call's 1:1 transport is not ours to drop now.
   if (token.call_id != call_id_ || !seat->AllowsPathOp(token)) {
     return;
@@ -158,7 +158,7 @@ CallMediaPath CallMedia::DecideOnRemoteAccept(const size_t n_joined, const std::
   CallHopDriver* hop = Hop();
   CallMediaPath path = CallMediaPath::Direct;
   if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) ||
-      (current == CallMediaPath::Hop && !session_.Policy().MayMigrate(call_id_, LiveMigration::HopToPair))) {
+      (current == CallMediaPath::Hop && !session_.Policy().MayMigrate(call_id_, LiveMigration::RelayToPair))) {
     path = CallMediaPath::Hop; // a group call never goes back to 1:1 (V050)
   }
   CallMediaLog().info << "remote accept call_id=" << call_id_ << " n=" << n_joined << " joiner=" << joiner_identity
@@ -230,9 +230,9 @@ void CallMedia::OnMediaKeyInstalled(const CallMediaKeyOrigin origin) {
   }
 }
 
-CallMediaDirectCallbacks CallMedia::AcceptInbound(const CallMediaInboundHello& hello) {
+LivePairCallbacks CallMedia::AcceptInbound(const LiveInboundHello& hello) {
   CallDirectDriver* direct = Direct();
-  return direct ? direct->AcceptInbound(hello) : CallMediaDirectCallbacks{};
+  return direct ? direct->AcceptInbound(hello) : LivePairCallbacks{};
 }
 
 void CallMedia::OnPeerGaveUpReaching() {

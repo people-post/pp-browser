@@ -6,7 +6,7 @@
 #include "feature/live/LiveEngineHandle.h"
 #include "lib/live/LiveLegKind.h"
 #include "lib/live/ParticipantLiveness.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveKeyRing.h"
 
 #include "common/Error.h"
 
@@ -72,7 +72,7 @@ public:
 
   // --- The keys and the participants -------------------------------------------------------------
   /** The session's key ring (one, for its whole life): lent to the leg that seals and opens its frames. */
-  const std::shared_ptr<SfuKeyRing>& Keys() const { return keys_; }
+  const std::shared_ptr<LiveKeyRing>& Keys() const { return keys_; }
   /** The participants' liveness clocks (owner only). */
   ParticipantLivenessWatch& Liveness() { return liveness_; }
   const ParticipantLivenessWatch& Liveness() const { return liveness_; }
@@ -82,7 +82,7 @@ private:
   IMediaSessionEngine& engine_;
   const ILivePolicy& policy_;
   const std::shared_ptr<LiveEngineHandle> engine_handle_;
-  const std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  const std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   ParticipantLivenessWatch liveness_;
 };
 

@@ -1,5 +1,5 @@
 #include "feature/calls/tests/call_stack_compose_support.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "lib/calls/CallControlCodec.h"
 #include "common/ValueJson.h"
 #include "common/MeshAlias.h"
@@ -37,7 +37,7 @@ protected:
     answer_.dial->endpoints[offer_.local_identity] = "/ip4/127.0.0.1/udp/47100/adp/2/p2p/12D3KooWOffer";
 
     // Answerer reverse-dial arms offerer inbound (product: stream lands on offerer before dial).
-    answer_.transport->peer_inbound = [this](CallMediaDirectConnectParams params) {
+    answer_.transport->peer_inbound = [this](LivePairConnectParams params) {
       if (!offer_.transport || !offer_.transport->inbound.Installed()) {
         return;
       }
@@ -46,12 +46,11 @@ protected:
       // Leg coordinator marks the accepting transport active before invoking the handler.
       offer_.transport->active = true;
       offer_.transport->active_params = params;
-      offer_.transport->inbound.DeliverThen(std::move(params),
-                                            [](CallMediaDirectConnectParams, CallMediaDirectCallbacks cbs) {
-                                              if (cbs.on_connected) {
-                                                cbs.on_connected();
-                                              }
-                                            });
+      offer_.transport->inbound.DeliverThen(std::move(params), [](LivePairConnectParams, LivePairCallbacks cbs) {
+        if (cbs.on_connected) {
+          cbs.on_connected();
+        }
+      });
     };
   }
 

@@ -3,7 +3,7 @@
 // From calls' CallHopPath (live-sessions S5); the product's checks, key and words are asked of its ILiveRelayLegHost.
 #include "feature/live/LiveRelayLeg.h"
 
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 
 #include <utility>

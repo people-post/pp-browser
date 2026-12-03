@@ -39,9 +39,9 @@ public:
   bool MayMigrate(const LiveSessionId& session, const LiveMigration move) const override {
     Ask("MayMigrate", session);
     switch (move) {
-      case LiveMigration::PairToHop:
+      case LiveMigration::PairToRelay:
         return pair_to_hop;
-      case LiveMigration::HopToPair:
+      case LiveMigration::RelayToPair:
         return hop_to_pair;
       case LiveMigration::RelayMove:
         return relay_move;

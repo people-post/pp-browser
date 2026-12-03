@@ -18,19 +18,19 @@
 #include "feature/calls/LiveCallMedia.h"
 #include "feature/calls/tests/call_direct_driver_fake.h"
 #include "feature/calls/tests/calls_on_owner.h"
-#include "domain/call_media/CallMediaFrameCrypto.h"
+#include "domain/transport/LiveFrameCrypto.h"
 #include "feature/live/testing/LiveSim.h"
 #include "feature/live/testing/SimEngine.h"
 #include "feature/live/testing/SimNet.h"
 #include "feature/live/testing/SimPair.h"
 #include "feature/live/testing/SimRelay.h"
-#include "common/media/MediaRelayStream.h"
+#include "common/live/MediaRelayStream.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
-#include "lib/live/CallDirectPlannerLogic.h"
-#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/LivePairPlanner.h"
+#include "lib/live/LiveRelayPlanner.h"
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaEngineAdapter.h"
 #include "core/people/ContactsStore.h"
@@ -203,7 +203,7 @@ inline std::string DirectReportText(const DirectReport& report) {
       [](const auto& r) -> std::string {
         using R = std::decay_t<decltype(r)>;
         if constexpr (std::is_same_v<R, direct_report::Progress>) {
-          return std::string("report progress ") + CallDirectPlannerPhaseName(r.phase);
+          return std::string("report progress ") + LivePairPlannerPhaseName(r.phase);
         } else if constexpr (std::is_same_v<R, direct_report::Connected>) {
           return "report connected";
         } else if constexpr (std::is_same_v<R, direct_report::HandedToHop>) {
@@ -261,14 +261,14 @@ protected:
     host_.call_media.BindMediaResources(&media_port_, nullptr);
     SeedActiveCall();
 
-    b_.SetInboundHandler(AnswerInline([this](CallMediaDirectConnectParams& params, CallMediaDirectCallbacks& cbs) {
+    b_.SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = CallKey();
-      cbs.on_media = [this](uint8_t, const CallMediaFrameInfo&, const std::vector<uint8_t>& payload) {
+      cbs.on_media = [this](uint8_t, const LiveFrameInfo&, const std::vector<uint8_t>& payload) {
         b_got_.Deliver(payload);
       };
       cbs.on_connected = [this] { sim_.Note("B", "connected"); };
       cbs.on_path_lost = [this] { sim_.Note("B", "path lost"); };
-      cbs.on_path_changed = [this](CallMediaLinkKind) { sim_.Note("B", "path changed"); };
+      cbs.on_path_changed = [this](LiveLinkKind) { sim_.Note("B", "path changed"); };
     }));
 
     bridge_ = std::make_unique<CallDirectPath>(
@@ -405,7 +405,7 @@ inline std::string HopReportText(const HopReport& report) {
       [](const auto& r) -> std::string {
         using R = std::decay_t<decltype(r)>;
         if constexpr (std::is_same_v<R, hop_report::Progress>) {
-          return std::string("report progress ") + CallHopPlannerPhaseName(r.phase);
+          return std::string("report progress ") + LiveRelayPlannerPhaseName(r.phase);
         } else if constexpr (std::is_same_v<R, hop_report::Changed>) {
           return "report changed";
         } else if constexpr (std::is_same_v<R, hop_report::MediaError>) {

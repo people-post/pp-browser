@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "feature/presenters/CallMediaFrame.h"
 #include "lib/calls/CallScreen.h"
 
@@ -34,7 +34,7 @@ struct DemoCallFrame {
   bool awaiting_invite = false;
   CallScreen screen;
   std::string path_kind;
-  CallPathQuality quality = CallPathQuality::Good;
+  LivePathQuality quality = LivePathQuality::Good;
   int quality_bars = 4;
   /** The video stage shows (the camera is on). */
   bool video_stage = false;
@@ -50,7 +50,7 @@ DemoCallFrame DemoCallSceneAt(std::string_view scene, int64_t elapsed_ms, int64_
 /** What the engine and the call stack would report for the frame's in-call screen (CallMediaFrame's input). */
 CallMediaFacts DemoCallMediaFacts(const DemoCallFrame& frame, int64_t now_ms);
 /** The frame's made-up media health (its path, quality and bars). */
-CallMediaHealthView DemoCallHealth(const DemoCallFrame& frame);
+LiveHealthView DemoCallHealth(const DemoCallFrame& frame);
 
 /** "voice@12" → {"voice", 12000}. */
 std::pair<std::string, int64_t> ParseDemoCallScene(std::string_view spec);

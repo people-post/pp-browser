@@ -1,7 +1,7 @@
 #pragma once
 
 #include "feature/live/LiveSendPort.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveKeyRing.h"
 
 #include <cstdint>
 #include <memory>
@@ -18,7 +18,7 @@ namespace pbr {
  */
 struct LiveLegView {
   /** The session's key ring (one per session, rule 3), once a seat is live; null before (frames are dropped). */
-  std::shared_ptr<SfuKeyRing> keys;
+  std::shared_ptr<LiveKeyRing> keys;
   /** The others' streams the session takes; a frame of any other is dropped. */
   std::unordered_set<uint32_t> wanted;
   /** This device's publisher stream (0: none). */

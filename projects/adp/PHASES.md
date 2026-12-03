@@ -90,14 +90,14 @@ Coding-first; `MemoryDatagramIo` + unit tests before integration.
 
 ### D6 — L4 port: call-media
 
-- [x] `CallMediaLegCoordinator` — non-blocking hello on Reliable `RealtimeControl` + AEAD on BestEffort `Realtime` (`MeshRuntime` + `PeerLinkManager::OpenChannel`)
+- [x] `LiveLinkCoordinator` — non-blocking hello on Reliable `RealtimeControl` + AEAD on BestEffort `Realtime` (`MeshRuntime` + `PeerLinkManager::OpenChannel`)
 - [x] `MeshRuntime` — io-thread `Pump`/`PostToIo` harness for AMP L4 tests
 - [x] L3 remote terminal events (`peer_close` / `peer_reset`) propagate to `ChannelSession`
 - [x] PeerId-keyed link merge (`FindLinkByPeerId`, inbound adopt/rekey)
 - [x] `CallMediaControlChannelPolicy` + split control/media channel bundle (normative AMP-CHANNEL)
-- [x] `CallMediaLegCoordinatorTest` — 8 tests + `CallMediaLegTripleTest` (audio, video, detach, timeout, handler clear, k-cycle, dual-dial glare, conflict)
+- [x] `LiveLinkCoordinatorTest` — 8 tests + `LiveLinkTripleTest` (audio, video, detach, timeout, handler clear, k-cycle, dual-dial glare, conflict)
 - [x] Shared `mesh_test_harness.h` + `MeshRuntime` for AMP L4 tests
-- [x] Wire `CallMediaLegCoordinator` into `CallStack` via `CallMediaAmpTransport` ([A020](DECISIONS.md#a020--single-transport-entry-per-protocol))
+- [x] Wire `LiveLinkCoordinator` into `CallStack` via `LiveAmpTransport` ([A020](DECISIONS.md#a020--single-transport-entry-per-protocol))
 - [x] Disable `kCallMediaAdpOpusDogfood` (legacy side-path idle; delete header in D9 step 7)
 - [x] Delete `CallMediaAdpDogfood.h` + TCP-hello `K_assoc` ([A015](https://github.com/people-post/pp-cpp-amp/blob/main/docs/DECISIONS.md#a015--k_assoc-and-k_session-from-msh-transcript))
 - [x] SoftMigrate media-relay single entry via `AmpMediaRelayClient` when Amp is up ([A020](DECISIONS.md#a020--single-transport-entry-per-protocol))
@@ -126,7 +126,7 @@ Coding-first; `MemoryDatagramIo` + unit tests before integration.
 - [x] Attach `AmpStack` to `MeshHost` (`mesh_enabled` / `AttachAmpStack`; [A023](DECISIONS.md#a023--meshhost-may-own-ampstack-in-parallel-same-device-keys))
 - [x] Enable Amp in product node/ConversationsHub start (default on; soft-fail)
 - [x] Chat + history single transport entry via Amp when `MeshHost::Amp()` is up ([A020](DECISIONS.md#a020--single-transport-entry-per-protocol))
-- [x] Call-media single transport entry via `CallMediaAmpTransport` / `CallMediaLegCoordinator` when Amp is up; `kCallMediaAdpOpusDogfood=false`
+- [x] Call-media single transport entry via `LiveAmpTransport` / `LiveLinkCoordinator` when Amp is up; `kCallMediaAdpOpusDogfood=false`
 - [x] Circuit / media-relay Amp ownership on MeshHost (step 5a) — hosting + admission
 - [x] SoftMigrate media-relay single entry (step 5b)
 - [x] Amp circuit adopt for SoftMigrate NAT (step 5c) — call-media = A024

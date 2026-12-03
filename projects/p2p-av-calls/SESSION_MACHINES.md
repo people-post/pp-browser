@@ -130,7 +130,7 @@ Cancel flags without `reset()` are insufficient while `libp2p::read`/`write` is 
 
 ## Call-media session machine
 
-**Code today:** [`CallMediaDirectService`](../../src/lib/mesh/CallMediaDirectService.cpp) — **s2a landed** (`CallMediaSessionPhase` + INFO logs). Flag soup collapsed (`outbound_hello_inflight` / `pump_running` / `session_ready` → phase); `connect_settled` remains as the SM-owned Connect waiter token; `offerer_glare` is the Dialing/HelloOutbound glare bit. Phase moves go through **`ApplyLocked(event)`** (CallLifecycle-style); `SetPhaseLocked` is the logger/atomic only.  
+**Code today:** [`CallMediaDirectService`](../../src/lib/mesh/CallMediaDirectService.cpp) — **s2a landed** (`LivePairSessionPhase` + INFO logs). Flag soup collapsed (`outbound_hello_inflight` / `pump_running` / `session_ready` → phase); `connect_settled` remains as the SM-owned Connect waiter token; `offerer_glare` is the Dialing/HelloOutbound glare bit. Phase moves go through **`ApplyLocked(event)`** (CallLifecycle-style); `SetPhaseLocked` is the logger/atomic only.  
 **Policy rows:** [HOST_RECEIVE_POLICY — 1:1 media](HOST_RECEIVE_POLICY.md#11-media-host-call-media).  
 **Product reporter:** `CallMediaBridge` → `CallLifecycle` (`DirectConnected` / `ConnectFailed`).
 
@@ -194,7 +194,7 @@ stateDiagram-v2
 | Situation | Guard / transition |
 |-----------|-------------------|
 | Inbound while `MediaReady` / `Adopting` / `Detaching` | Reject: close stream; log ignore |
-| Inbound while `HelloOutbound` or `Dialing` (offerer fallback) | **Glare:** the winner (`LocalWinsCallMediaGlareForRoles` — offerer beats answerer, same role → PeerId) closes the inbound and keeps its outbound; the loser yields. Antisymmetric — see [CALLS.md](../../docs/architecture/CALLS.md) |
+| Inbound while `HelloOutbound` or `Dialing` (offerer fallback) | **Glare:** the winner (`LocalWinsPairGlareForRoles` — offerer beats answerer, same role → PeerId) closes the inbound and keeps its outbound; the loser yields. Antisymmetric — see [CALLS.md](../../docs/architecture/CALLS.md) |
 | Inbound while `Idle` | → `HelloInbound` |
 | Second `ConnectRequested` while not Idle | Abort prior waiter or reject — pick one in s1; lean **Detach then Connect** |
 | SoftMigrate `ReleaseDirect` | `DetachRequested` from MediaReady; must **not** surface as `ConnectFailed` to lifecycle when SFU path active (bridge policy; SM only reports transport down) |
@@ -244,8 +244,8 @@ Rewrite-debt tracking: [PHASES rd](PHASES.md#rd--amp-call-media-rewrite-debt-v03
 
 | Item | Status |
 |------|--------|
-| **Async `Connect(cb)` API** | **Landed:** `ICallMediaTransport::ConnectAsync` + `CallMediaBridge` grace/retry via coordinator timers; peer-reach `PeerReachCoordinator::Ensure` / `TryEnsurePeerReachableAsync`. Sync `Connect()` remains for tests/harnesses. |
-| **Inbound handler must not stall Normal** | **Landed:** Handler already on a worker hop; inbound MediaKey fill (now in `CallMediaConnectCoordinator`) uses a cancelable `condition_variable` (notify on `OnMediaKeyReady` → `NotifyKeyAvailable` / teardown `Shutdown`) instead of `sleep_for`. Contract documented on `ICallMediaTransport::SetInboundHandler`. |
+| **Async `Connect(cb)` API** | **Landed:** `ILiveTransport::ConnectAsync` + `CallMediaBridge` grace/retry via coordinator timers; peer-reach `PeerReachCoordinator::Ensure` / `TryEnsurePeerReachableAsync`. Sync `Connect()` remains for tests/harnesses. |
+| **Inbound handler must not stall Normal** | **Landed:** Handler already on a worker hop; inbound MediaKey fill (now in `CallMediaConnectCoordinator`) uses a cancelable `condition_variable` (notify on `OnMediaKeyReady` → `NotifyKeyAvailable` / teardown `Shutdown`) instead of `sleep_for`. Contract documented on `ILiveTransport::SetInboundHandler`. |
 | **`AsyncWriteStreamJson` cancel check** | Writes complete or fail via stream `reset()` on Detach/timeout; no separate cancel predicate. Enough for hello; add if write-queue stalls appear without reset. |
 | **Sync L4 RPC wrappers** | Product SoftMigrate/attach/reattach, circuit hop reach, and CallStack punch use Async. Sync façades remain for tests/harnesses (empty-pump park). |
 | **Dual-dial glare** | Higher PeerId keeps outbound; lower PeerId yields to inbound. `DualDialExactlyOneAdoptEachSide` guards a shared duplex (audio round-trip). |

@@ -545,7 +545,7 @@ Demand signals (“want hi?”, subscribe set) inform producers so they do not e
 
 **Rationale:** Auto 1:1→SFU misfired attach-wait and group-only toasts when no hop existed; LAN/Local Network failures need Retry + OS tips, not a group path.  
 **Alternatives:** Auto SFU on 1:1 ICE fail when hop exists (deferred — false group UX); leave call on timeout (rejected — Retry is better).  
-**Cross-link:** [CALLS.md](../../docs/architecture/CALLS.md) topology rules; `CallMediaTopology::ShouldUseMediaRelay` is N≥3 only.  
+**Cross-link:** [CALLS.md](../../docs/architecture/CALLS.md) topology rules; `LiveTopology::ShouldUseMediaRelay` is N≥3 only.  
 **Status:** Partially superseded by [V026](#v026--libp2p-only-call-media-http--libp2p-networking) — ICE Retry is legacy; 1:1 undialable peers use libp2p hop / circuit (mesh), not PeerConnection rebuild.
 
 ---
@@ -835,7 +835,7 @@ One-step transitions only (no Immersive → Minimized in one fling). Restore fro
 
 **Dogfood drivers:** End left SFU capture running → next call Connected/reconnecting with zombie RX; Accept async Stop raced `StartSfu` → both sides Calling; topology vetoed new `CallSfuAttach` via leftover engine `ActiveCallId`; JoinedLocal + leftover TX with no attach → sticky Calling; `ReleaseDirect` promoted Connected without duplex.
 
-**Phase 1:** `CallMediaSeat` + wire Stop/Start/active gates; keep `CallMediaBridge` / `CallTopologyController` names as Direct/Hop path implementations.
+**Phase 1:** `LiveMediaClaim` + wire Stop/Start/active gates; keep `CallMediaBridge` / `CallTopologyController` names as Direct/Hop path implementations.
 **Phase 2:** dual-FSM chrome snapshot + seat-owned attach flight.
 **Phase 3:** thin Path facades (token-gated) + CSM signaling-only for duplex start/stop.
 
@@ -930,8 +930,8 @@ One-step transitions only (no Immersive → Minimized in one fling). Restore fro
 | Layer | Owner | Role |
 |-------|--------|------|
 | Product State+Status | `CallLifecycle` | Phase chrome; Status arms one planner (V037) |
-| Direct planner | `CallMediaBridge` + [`CallDirectPlannerLogic`](../../src/lib/calls/CallDirectPlannerLogic.h) | Schedule / key-wait / Connect / TX-only circuit / Release |
-| Hop planner | `CallTopologyController` + [`CallHopPlannerLogic`](../../src/lib/calls/CallHopPlannerLogic.h) | WaitForAttach / SoftMigrate / inbound CallSfuAttach |
+| Direct planner | `CallMediaBridge` + [`LivePairPlanner`](../../src/lib/calls/LivePairPlanner.h) | Schedule / key-wait / Connect / TX-only circuit / Release |
+| Hop planner | `CallTopologyController` + [`LiveRelayPlanner`](../../src/lib/calls/LiveRelayPlanner.h) | WaitForAttach / SoftMigrate / inbound CallSfuAttach |
 | Transport | `CallMediaDirectService` / media_relay attach SM | Stream hello/duplex / AcceptAndAttach |
 
 ### Invariants
@@ -948,7 +948,7 @@ One-step transitions only (no Immersive → Minimized in one fling). Restore fro
 
 **Direct:** `ScheduleOfferer`, `ScheduleAnswerer`, `KeyReady`, `KeyTimeout`, `ConnectSucceeded`, `ConnectFailed`, `TxOnlyGraceExpired`, `CircuitEscalated`, `ReleaseTransport`, `Stop`.
 
-**Hop:** `LocalAcceptN3`, `RemoteAcceptN3`, `SfuAttachInbound`, `SoftMigrateRequested`, `AttachSucceeded`, `AttachFailed`, `AttachWaitExpired`, `HopRefuse`, `Stop`.
+**Hop:** `LocalAcceptN3`, `RemoteAcceptN3`, `RelayAttachInbound`, `SoftMigrateRequested`, `AttachSucceeded`, `AttachFailed`, `AttachWaitExpired`, `RelayRefuse`, `Stop`.
 
 ### Phases
 
@@ -978,7 +978,7 @@ One-step transitions only (no Immersive → Minimized in one fling). Restore fro
 
 | Owner | Owns |
 |-------|------|
-| **CallStack** | `CallStackDeps`; profile stores (`CallSessionStore`, `CallMediaKeyStore`, `CallMediaEngine`); `CallSessionManager`; `CallLifecycle`; `CallMediaSeat`; `unique_ptr<CallMediaPlane>`; phase hooks (`InitializeStores` / `BuildSessions` / mesh start-stop / `Shutdown`) |
+| **CallStack** | `CallStackDeps`; profile stores (`CallSessionStore`, `CallMediaKeyStore`, `CallMediaEngine`); `CallSessionManager`; `CallLifecycle`; `LiveMediaClaim`; `unique_ptr<CallMediaPlane>`; phase hooks (`InitializeStores` / `BuildSessions` / mesh start-stop / `Shutdown`) |
 | **CallMediaPlane** | Amp call-media transport; `PeerSessionDialRegistry`; `AmpMediaRelayClient`; `AmpCircuitHopReach`; `CallMediaBridge` (+ bound-CSM pointer); test transport/dial overrides; dial book (peer listen multiaddrs + LAN-confirmed PeerIds); `Wire` / reach / warm-bootstrap helpers |
 
 ### Rules
@@ -1030,7 +1030,7 @@ Async workers **copy** `std::function`s into lambdas; `ClearBinding` bumps `asyn
 |-------|---------------------------|-----------|
 | CallStack | owns all | Bind*/Set*/deps |
 | CallLifecycle | none to CSM | SignallingPorts from Stack |
-| CallMediaSeat | none | teardown hooks from Stack |
+| LiveMediaClaim | none | teardown hooks from Stack |
 | CallMediaPlane | none to CSM/seat/life | BindBridge args + deps callbacks |
 | CallSessionManager | stores (ctor); lifecycle/bridge/seat as **installed facets** | Set* from Stack |
 
@@ -1077,7 +1077,7 @@ ScheduleStart / Retry / MediaAttempted / connect-fail health / NotePeerIdRelayMa
 
 **Date:** 2026-09-17  
 **Status:** Accepted — outcomes superseded by [CALLS.md](../../docs/architecture/CALLS.md) (composition-root table); amended by [V055](#v055--call-model-first-one-owner-per-fact-calls-down--events-up-one-media-call-per-device) (owners hold what they own; owned parts report events)  
-**Decision:** `CallSessionManager` must not hold standing `CallLifecycle*` or `CallMediaSeat*` sibling facets. Stack installs **`CallSessionLifecyclePorts`** and **`CallMediaSeatPorts`**. Owned child `CallTopologyController` still receives seat/lifecycle via **`WireTopologySeat` / `WireTopologyLifecycle`** (composition, not peer live-refs).
+**Decision:** `CallSessionManager` must not hold standing `CallLifecycle*` or `LiveMediaClaim*` sibling facets. Stack installs **`CallSessionLifecyclePorts`** and **`CallMediaSeatPorts`**. Owned child `CallTopologyController` still receives seat/lifecycle via **`WireTopologySeat` / `WireTopologyLifecycle`** (composition, not peer live-refs).
 
 ### Lifecycle ports (representative)
 
@@ -1160,7 +1160,7 @@ Topology/MediaHost, dial-book maps, delivery, port install, device mute/camera, 
 
 1. No same-class multi-`.cpp` splits ([AGENTS.md](../../AGENTS.md)).
 2. Behavior-preserving SoftMigrate / attach races (port null-guards only).
-3. Pure who-picks stay in `SoftMigrateLogic` / `CallHopAttachLogic` / `CallHopPlannerLogic`.
+3. Pure who-picks stay in `SoftMigrateLogic` / `CallHopAttachLogic` / `LiveRelayPlanner`.
 4. Do not start Workflow extract until Host + Lifecycle/Seat ports exist.
 
 **Non-goals:** Peer dial-book merge; `CallMediaHost` rewrite; Bridge Lifecycle/Seat ports in this ADR.
@@ -1510,8 +1510,8 @@ Topology needs (example of the litmus): arming, cancel epoch, hop-native progres
 
 **Context:** A second PP call ringing during a call offers End & accept / Ignore. Kenneth proposed Hold & Accept with a Switch row (two open 1:1 calls, one with media, the held side shown "On hold" via V060). The client side is days; the calls side is not: two open calls with one running media means about four weeks, because today:
 
-- `CallMediaSeat::Acquire` force-tears-down the call bound to the seat — a second call takes the seat by ending the first one's media, not by parking it.
-- `CallMediaLegCoordinator` allows one live bundle per device: an outbound `StartLeg` tears the others down, and an inbound hello for another call gets `RejectBusy` (`OtherBundleBusy`).
+- `LiveMediaClaim::Acquire` force-tears-down the call bound to the seat — a second call takes the seat by ending the first one's media, not by parking it.
+- `LiveLinkCoordinator` allows one live bundle per device: an outbound `StartLink` tears the others down, and an inbound hello for another call gets `RejectBusy` (`OtherBundleBusy`).
 - `LiveCalls::Active()` assumes one active call; call state, chrome and the presenter read "the" call.
 - A held call's path cannot re-anchor: `CallDirectPath` gates on the engine running, so a held call loses its path and resume is a reconnect.
 - The peer keeps sending media to the held side: `on_hold` (V060) is a label, nothing pauses the peer's TX.
@@ -1596,7 +1596,7 @@ Topology needs (example of the litmus): arming, cancel epoch, hop-native progres
    | The process suspended (iOS background without audio, the device asleep) | nothing (cannot be helped) | the others take it as gone at 30 s; on waking it leaves (6) |
 
 2. **What is a sign of life:** a frame that opened under the call's key and advanced its sender's sequence (frame v4's `seq` per channel and `instance`, V066). The hop cannot forge a frame; a repeat or an older seq counts for nothing (`PublisherFrameFreshness`, four sender instances kept per stream and channel). Noted per publisher stream by the group path's data plane.
-3. **The rule, on every receiver of a group call on the hop** (`ParticipantLivenessWatch`, stepped every second by the call's `CallHopPath`): nothing for 3 s → that participant's tile reads "Reconnecting…" (zh-Hans 重新连接中…), dimmed, their last picture not shown as live, on phone tiles and desktop cards; nothing for 30 s (`kCallMediaReconnectWindowMs`, the 1:1 reconnect window) → gone, exactly as their leave (`ParticipantGone`: out of the live call, the key rotates without them per V003, the roster says so), and the screen says "{name} lost connection". Frames resuming before that clear it. Someone not heard yet (joining the hop) is not dimmed and is taken as gone only after their attach wait plus the window (75 s). Someone gone who comes back rejoins through the normal join request (V053).
+3. **The rule, on every receiver of a group call on the hop** (`ParticipantLivenessWatch`, stepped every second by the call's `CallHopPath`): nothing for 3 s → that participant's tile reads "Reconnecting…" (zh-Hans 重新连接中…), dimmed, their last picture not shown as live, on phone tiles and desktop cards; nothing for 30 s (`kLiveReconnectWindowMs`, the 1:1 reconnect window) → gone, exactly as their leave (`ParticipantGone`: out of the live call, the key rotates without them per V003, the roster says so), and the screen says "{name} lost connection". Frames resuming before that clear it. Someone not heard yet (joining the hop) is not dimmed and is taken as gone only after their attach wait plus the window (75 s). Someone gone who comes back rejoins through the normal join request (V053).
 4. **Each device decides alone,** from the same signal: no coordinator authority over who is gone (the key's coordinator among the rest rotates, as on any leave). The last other taken as gone leaves this device alone: V053's 2 min wait. B97's call-wide count no longer runs on the hop (it would race the per-participant rule at 30 s); it stays for a group call on its 1:1 path.
 5. **Our side pauses it.** While our own media is not live (not attached, being moved, reattaching, the hop lost) or this device was asleep (two steps more than 5 s apart), every clock starts over and nobody is dimmed: our own drop removes nobody.
 6. **Asleep for the whole window** (the process suspended at least 30 s while in the call): the others have taken this device as gone and moved the key on, so it leaves and says so ("You were away too long, so you left the call"); the group's Join takes it back.
@@ -1629,7 +1629,7 @@ Topology needs (example of the litmus): arming, cancel epoch, hop-native progres
 **Context:** #617's follow-up: after a leave (or a participant taken as gone, V067), the key's coordinator minted the next epoch, sent it (`CallMediaKey`, no ack) and sealed its own media with it at once. The key reached the others about 1.2 s later; meanwhile none of the coordinator's frames opened for them (~30 frames per receiver: an audio gap). V003 asked for overlapping epochs; receivers did keep the previous epoch for 3 s, but that covers the other direction only — nobody can open a frame under a key not yet received.
 
 **Decision:**
-1. **The minter keeps sealing with the old epoch until each remaining participant has shown it holds the new one**: a frame of theirs that opened under the new epoch (`SfuKeyRing::NoteOpened`). The others switch when the key reaches them (as before), so their first new frames are the acknowledgement — no wire change, no new message. Bounded: at most 3 s (`kSealHoldMaxMs`), then it seals with the new key whoever showed it (a member who never got it is cut off from the minter's media until a resend lands, as before).
+1. **The minter keeps sealing with the old epoch until each remaining participant has shown it holds the new one**: a frame of theirs that opened under the new epoch (`LiveKeyRing::NoteOpened`). The others switch when the key reaches them (as before), so their first new frames are the acknowledgement — no wire change, no new message. Bounded: at most 3 s (`kSealHoldMaxMs`), then it seals with the new key whoever showed it (a member who never got it is cut off from the minter's media until a resend lands, as before).
 2. **Opening:** every epoch from the one sealed with on (the newest included at once: the others may already seal with it); an epoch no longer sealed with opens for 3 s after this device stopped sealing with it (`kPreviousEpochGraceMs`), then never.
 3. A key taken from a peer (or the attach's first key) seals at once; a newer rotation during a hold replaces it (the hold waits for the newest).
 

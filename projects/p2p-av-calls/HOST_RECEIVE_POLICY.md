@@ -92,9 +92,9 @@ Hop stays **blind** (no decode, no call keys).
 
 | Surface | Who | Source |
 |---------|-----|--------|
-| Quality bars + Fair/Poor/NoAudio | Everyone | `EvaluateCallMediaHealth` ← engine + hop snapshots |
+| Quality bars + Fair/Poor/NoAudio | Everyone | `EvaluateLiveHealth` ← engine + hop snapshots |
 | Call details sheet | Everyone (thin); debug extras when gated | Same + clipboard copy |
-| Debug subtitle / rich numbers | `call_diagnostics` pref **or** `--debug` | `CallDiagnosticsEnabled` |
+| Debug subtitle / rich numbers | `call_diagnostics` pref **or** `--debug` | `LiveDiagnosticsEnabled` |
 | `media_health` INFO line (~2s) | Logs | `FormatMediaHealthLogLine` |
 
 ---

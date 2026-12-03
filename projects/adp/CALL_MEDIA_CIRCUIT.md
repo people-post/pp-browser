@@ -19,7 +19,7 @@ D9 step 5c installed Amp **media-relay** over circuit by adopting one opaque `Ch
 
 ## Decision: nested end-to-end Session (A024)
 
-Treat the circuit `ChannelSession` as a **carrier** for an authenticated A↔B MSH, then run an inner `Session` + `ChannelMux` (virtual peer link). `CallMediaLegCoordinator` keeps its normal bundle semantics on that virtual link.
+Treat the circuit `ChannelSession` as a **carrier** for an authenticated A↔B MSH, then run an inner `Session` + `ChannelMux` (virtual peer link). `LiveLinkCoordinator` keeps its normal bundle semantics on that virtual link.
 
 ```
 A ──MSH── R ──MSH── B     (outer associations)
@@ -37,8 +37,8 @@ A ══MSH════════════════ B  (inner Session ov
 | Carrier MSH | `PeerLink` carrier ctor + `MshAdpHandshake(chunked_wire=false)` |
 | Install / accept | `PeerLinkManager::EstablishNestedOverCarrier` / `EnableNestedCarrierAccept` |
 | Reach | `AmpCircuitHopReach::TryEnsurePeerReachable`, and `TryEnsureHopReachable` for a media-relay hop (no `RegisterEndpoint`) |
-| L4 | `CallMediaLegCoordinator` opens via Connected nested link without ADP endpoint |
-| Tests | `amp_circuit_call_media_compose_test.cpp` |
+| L4 | `LiveLinkCoordinator` opens via Connected nested link without ADP endpoint |
+| Tests | `amp_circuit_pair_compose_test.cpp` |
 
 ### QoS on the carrier
 

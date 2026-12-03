@@ -112,7 +112,7 @@ TEST(LivePathManagerTest, MovesAreThePolicys) {
   EXPECT_TRUE(paths.MayMigrate(LiveMigration::RelayMove));
   policy.relay_move = false;
   EXPECT_FALSE(paths.MayMigrate(LiveMigration::RelayMove));
-  EXPECT_FALSE(paths.MayMigrate(LiveMigration::HopToPair));
+  EXPECT_FALSE(paths.MayMigrate(LiveMigration::RelayToPair));
   EXPECT_EQ(policy.asks.back(), "MayMigrate session:1");
 }
 

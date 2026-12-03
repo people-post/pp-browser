@@ -7,10 +7,10 @@
 #include "feature/live/LiveEvents.h"
 #include "feature/live/LiveFrameChannel.h"
 #include "feature/live/LiveRelaySeat.h"
-#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveAdaptation.h"
 #include "lib/live/LiveIds.h"
 #include "lib/live/ParticipantLiveness.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveKeyRing.h"
 #include "amp/L1/Clock.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/OwnerSteps.h"
@@ -138,7 +138,7 @@ struct LiveRelayLegPorts {
 class LiveRelayLeg : public Module {
 public:
   LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat, LiveEngineHandle& engine,
-               std::shared_ptr<SfuKeyRing> keys, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
+               std::shared_ptr<LiveKeyRing> keys, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
                LivePathManager& paths, const ILivePolicy& policy, const pp::adp::Clock& clock);
   LiveRelayLeg(const LiveRelayLeg&) = delete;
   LiveRelayLeg& operator=(const LiveRelayLeg&) = delete;
@@ -216,7 +216,7 @@ public:
   /**
    * Judge the engine's targets now: the user's camera wish under the product's leave (`video_allowed`), the mute, the
    * quote's budget and the path's pressure (the engine's and the relay's); a pause for pressure ends only once the path
-   * has been steady (CallAdaptationSteadier). Logged when the decision changes.
+   * has been steady (LiveAdaptationSteadier). Logged when the decision changes.
    */
   void RefreshAdaptation(bool camera_wanted, bool video_allowed);
 
@@ -261,7 +261,7 @@ private:
   LiveFrameChannel& channel_;
   LiveRelaySeat& seat_;
   LiveEngineHandle& engine_;
-  const std::shared_ptr<SfuKeyRing> keys_;
+  const std::shared_ptr<LiveKeyRing> keys_;
   ParticipantLivenessWatch& liveness_;
   ILiveSignals& signals_;
   LivePathManager& paths_;
@@ -278,7 +278,7 @@ private:
   OwnerOutbox<LiveRelayLegEvent> outbox_;
 
   int64_t quoted_up_bps_ = 0;
-  CallAdaptationSteadier adaptation_steadier_;
+  LiveAdaptationSteadier adaptation_steadier_;
   /** The last adaptation decision logged ("video=… reason=…"). */
   std::string adaptation_logged_;
 

@@ -24,7 +24,7 @@ bool LiveRoleSubscribes(LiveRole role);
 
 /**
  * What a live session asks a media relay for its seat, in the session's terms (no mesh: lib/ may not include it);
- * live's domain/call_media makes the mesh's attach request of it (`ToMediaRelayAttachRequest`), with the hop.
+ * live's domain/transport makes the mesh's attach request of it (`ToMediaRelayAttachRequest`), with the hop.
  */
 struct LiveRelaySeatRequest {
   /** The relay's session: a call's id, a show's join handle. */

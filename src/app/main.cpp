@@ -5,8 +5,8 @@
 #include "common/Logger.h"
 #include "core/base/StartupTiming.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/media/CallMediaHealth.h"
-#include "lib/live/CallMobility.h"
+#include "common/live/LiveHealth.h"
+#include "lib/live/LiveMobility.h"
 #include "core/product/AppPaths.h"
 #include "feature/settings/RunLogPrefs.h"
 #include "foundation/platform/IncomingLink.h"
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
   const auto default_level = pp::core::DefaultRootLogLevel(debug_mode);
   root.setLevel(default_level);
   pbr::logging::setEmitFloor(pp::core::DefaultEmitFloor(debug_mode));
-  pbr::SetCallDiagnosticsCliOverride(debug_mode);
+  pbr::SetLiveDiagnosticsCliOverride(debug_mode);
   // Install early so [startup] marks reach logcat before Bootstrap.
   pbr::InstallPlatformLogSink();
   if (startup_timing) {

@@ -14,7 +14,7 @@ enum class CallMediaErrorKind {
   /** The 1:1 call never connected within its connect budget: the call screen's "Couldn't reach them" page. */
   ConnectTimeout,
   /**
-   * The call was connected, then lost its media for good (`CallMediaErr::Dropped`, or the health tick's
+   * The call was connected, then lost its media for good (`LiveTransportErr::Dropped`, or the health tick's
    * backstop for a stream gone with no report): the call screen's "Call dropped" page. Never a connect failure.
    */
   Dropped,

@@ -1,6 +1,6 @@
 #include "feature/live/LiveSession.h"
 
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 
 #include <utility>

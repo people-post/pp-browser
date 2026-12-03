@@ -5,7 +5,7 @@ namespace pbr {
 /**
  * Why live gave up on a session (live-sessions LS005, DESIGN § Ports: `live_event::GaveUp`): a code, never words —
  * the product that holds the session says it in its own (calls: its `call.error.*` sentences). The pair leg's own
- * connect and bundle failures carry their codes on the transport (`CallMediaErr`, `domain/call_media`).
+ * connect and bundle failures carry their codes on the transport (`LiveTransportErr`, `domain/transport`).
  */
 enum class LiveErrorCode {
   /** This device did not run for a whole gone window while in the session (asleep): the others took it as gone and

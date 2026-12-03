@@ -129,7 +129,7 @@ Pay off post-V026/m2 migration so 1:1 Amp call-media is mature: frozen requireme
 - [x] D1 — DESIGN / CALLS / SESSION_MACHINES / CURRENT_STATE: circuit vs `media_relay`; ConnectAsync landed; `StartSfu` naming note
 - [x] D2 — gtests: KickAnswerer Status gates; Direct* blocks hop StartSfu; TX-only circuit escalate
 - [x] D3 — **Automated:** [`CallListenAddrsLogic`](../../capabilities/calls/src/lib/calls/CallListenAddrsLogic.h) + Bridge answerer ScheduleStart/Kick gtests + `B-CALL-DIRECT` evidence; OEM sample optional
-- [x] D4 — **Automated:** `AmpCircuitCallMediaComposeTest` + `B-CALL-HOP` / `B-HARD-CALL` as NAT stand-in; CALLS V038; s4 deferred; no required human NAT pair
+- [x] D4 — **Automated:** `AmpCircuitPairComposeTest` + `B-CALL-HOP` / `B-HARD-CALL` as NAT stand-in; CALLS V038; s4 deferred; no required human NAT pair
 
 **Non-goals:** `StartSfu` rename campaign; L3.5 multi-hop; SoftMigrate-for-1:1 reopen; s4 unless Leave hangs.  
 **Dogfood:** never the only gate — [TESTING.md](../../docs/architecture/TESTING.md); purpose IDs in [TEST_STRATEGY.md](../../docs/ops/TEST_STRATEGY.md).
@@ -139,8 +139,8 @@ Pay off post-V026/m2 migration so 1:1 Amp call-media is mature: frozen requireme
 Layered Apply FSMs under Lifecycle Status: Direct (`CallMediaBridge`) and Hop (`CallTopologyController`). Spec: [V039](DECISIONS.md#v039--call-directhop-planner-machines); [SESSION_MACHINES planner section](SESSION_MACHINES.md#planner-machines-v039). Transport SMs remain V033 — do not rewrite call-media duplex in the same PR as a planner strangler.
 
 - [x] pm0 — V039 ADR + SESSION_MACHINES planner section + this phase; CURRENT_STATE next-agent → `pm`
-- [x] pm1 — Direct `Apply` + [`CallDirectPlannerLogic`](../../capabilities/live/src/lib/live/CallDirectPlannerLogic.h) + gtests; Schedule/Key/Connect/TX-only/Release through Apply
-- [x] pm2 — Hop `Apply` + [`CallHopPlannerLogic`](../../capabilities/live/src/lib/live/CallHopPlannerLogic.h); SoftMigrate-as-event; inbound attach Status gates
+- [x] pm1 — Direct `Apply` + [`LivePairPlanner`](../../capabilities/live/src/lib/live/LivePairPlanner.h) + gtests; Schedule/Key/Connect/TX-only/Release through Apply
+- [x] pm2 — Hop `Apply` + [`LiveRelayPlanner`](../../capabilities/live/src/lib/live/LiveRelayPlanner.h); SoftMigrate-as-event; inbound attach Status gates
 - [x] pm3 — SM-owned timers replace `PollMeshConnectHealth` / `PollPendingSfuAttach` primary path
 - [x] pm4 — Lifecycle/CSM thin Accept media router; CALLS.md critical races → planner phases + epochs
 
@@ -195,7 +195,7 @@ Continue composition independence: CSM talks to Direct media only via **`CallDir
 
 ## sl — CSM Seat + Lifecycle ports (no sibling facets)
 
-Drop standing `CallLifecycle*` / `CallMediaSeat*` on CSM — [V043](DECISIONS.md#v043--callsessionlifecycleports--callmediaseatports).
+Drop standing `CallLifecycle*` / `LiveMediaClaim*` on CSM — [V043](DECISIONS.md#v043--callsessionlifecycleports--callmediaseatports).
 
 - [x] sl0 — ADR + AGENTS/CALLS anti same-class file-split note
 - [x] sl1 — `CallSessionLifecyclePorts`; `SetLifecyclePorts` + `WireTopologyLifecycle`
@@ -263,7 +263,7 @@ Apply the repo-wide [composition vocabulary](../../docs/architecture/COMPOSITION
 - [x] ha6 — Bridge Direct seat ports; Workflow migrate host ports; SessionWorkflow HostPorts vocabulary trim
 - [x] ha7 — SessionWorkflow HostPorts nested clusters (wire/duplex/hop/chrome/reach); Lifecycle signaling ports on CallLifecycle.h
 - [x] ha8 — Topology value-owns Workflow + cluster refs; CallDirectPath ops (no Bridge*); CallHopPath seat-only
-- [x] ha9 — CallDirectPath / CallHopPath Ops-only (no CallMediaSeat*); Stack/CSM project seat into Ops
+- [x] ha9 — CallDirectPath / CallHopPath Ops-only (no LiveMediaClaim*); Stack/CSM project seat into Ops
 
 **Non-goals:** Ownership-tree change (Topology under Lifecycle); moving SoftMigrate races into Lifecycle; rewriting every non-calls debt site in this phase.  
 **Exit:** topology unit + inbound/dual-stack compose gtests green; Topology/Workflow headers free of `CallLifecycleTypes` Status writers.
@@ -294,7 +294,7 @@ One PR per phase; compose tests + call lab scenarios each time.
 - [x] cm1 — Narrow interfaces from below: role interfaces for contacts / identity / transcript / billing; delivery's session-key API instead of calls' copy; pricing's constants; a read-only media view for the app. Done: calls takes `IThreadCatalog` / `IThreadTranscript`, people's `IContactBook` and `ILocalAccount` (the account id and call floor — no keys), pricing's `IInitiationBillingBook`; `CallControlClient::SessionKeyWith` asks delivery's `ensure_peer_session_key` (no `IPeerSessionStore` in calls; a pending key_init keeps riding until confirmed; delivery asks for the peer's KEM key only to open a session, so an open one never waits on a directory lookup); the accept's charge decision is pricing's enum and the currency pricing's constant; the screen reads the engine as media's `IMediaView` (no session control)
 - [x] cm2 — One owner per fact: path, failure and recovery in `LiveCall`; the seat a lock only; typed path / connection enums (CURRENT_STATE § Call state consolidation, "Next"). Done in four steps: the seat is a lock only (cm2a); the paths report as events, the owner arms and starts the deferred answerer (cm2b); the engine holds no call connection state (cm2c); the path is one value on `LiveCall` (cm2d)
 - [x] cm3 — Per-call media paths ([V056](DECISIONS.md#v056--device-level-and-call-level-the-media-paths-are-per-call-objects)); events up; only the session touches the engine
-  - [x] cm3a — Device-level inbound doorway for call media (`CallMediaDoorway`: the transport's inbound handler and the key-wait parking, out of the connect coordinator); "media attempted" onto `LiveCall` (the path reports it; the GUI's cross-thread orphan read becomes the owner's `LeaveIfOrphaned`). "Failed but open" already is `LiveCall`'s Failed status; the path's own "my attempt gave up" and its resume latch become per-path state in cm3b
+  - [x] cm3a — Device-level inbound doorway for call media (`LiveDoorway`: the transport's inbound handler and the key-wait parking, out of the connect coordinator); "media attempted" onto `LiveCall` (the path reports it; the GUI's cross-thread orphan read becomes the owner's `LeaveIfOrphaned`). "Failed but open" already is `LiveCall`'s Failed status; the path's own "my attempt gave up" and its resume latch become per-path state in cm3b
   - [x] cm3b — The 1:1 bridge per call (owned by the call's session): no current-call fields, generations or call-id checks. Done: each call's coordinator builds its `CallMediaBridge` from the device-level deps (factory) and owns it; `CallDirectDriver` is the call's 1:1 path interface; events / reports carry (call, path serial); the bridge knows its call (`call_id_`) and its per-call ids became flags (media session, pending answerer, upgrade / standby / reanchor armed, failed-open); a mis-routed call id is logged and ignored
   - [x] cm3c — The hop path per call; a small device-level hop service (ranking / planning, relay client, relay-loss routing). Done: `CallHopService` (relay deps, ranking, planning) at device level; each call's coordinator builds and owns its `CallTopologyController` (+ migrate workflow), which knows its call (`call_id_`; its flight / attach-wait / inbound-gate / guest ids became flags, the repick map is this call's) and ignores a mis-routed call; each path watches the relay client for its own loss; a call's paths share the "hop carries this call's media" flag
   - [x] cm3d — The session manager reaches a path only through the call's media; the coordinator is `CallMedia`. Done: `CallMedia` takes the inbound / key / network / hop-control calls (`AcceptInbound`, `OnMediaKeyReady`, `OnLocalNetworkMoved`, `OnJoinedCountObserved`, `OnInboundSfuAttach`, …), routes path events by serial (`HandleDirectEvent` / `HandleHopEvent`) and gives the screen one `PathsView`; CSM's path lookups (`DirectPathFor`, `HopPathFor`, `ActiveHopPath`, …) are gone. Both paths stay (V056's hand-off), so "one path behind one interface" became "one object in front of both"

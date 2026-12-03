@@ -10,8 +10,8 @@
 #include "feature/live/testing/SimNet.h"
 #include "feature/live/testing/SimPair.h"
 #include "feature/live/testing/SimRelay.h"
-#include "common/media/MediaRelayStream.h"
-#include "domain/call_media/CallMediaFrameCrypto.h"
+#include "common/live/MediaRelayStream.h"
+#include "domain/transport/LiveFrameCrypto.h"
 #include "mesh/types/MediaChannel.h"
 
 #include "common/runtime/OwnerOutbox.h"
@@ -117,7 +117,7 @@ protected:
   ParticipantLivenessWatch liveness_{Windows()};
   FakeLiveSignals signals_;
   std::optional<std::vector<LiveParticipantId>> participants_ = std::vector<LiveParticipantId>{"A", "B", "C"};
-  std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   FakeLivePolicy policy_;
   LivePathManager paths_{"session:sim", policy_, signals_, sim_.Clock()};
   LiveRelayLeg leg_{"session:sim", channel_, seat_,  *handle_, keys_,

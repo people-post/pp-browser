@@ -3,7 +3,7 @@
 #include "feature/calls/CallLivePolicy.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LivePairPathManager.h"
-#include "lib/live/CallPathPolicy.h"
+#include "lib/live/LivePathPolicy.h"
 #include "common/media_engine/MediaPacket.h"
 #include "lib/calls/ICallSessionReader.h"
 #include "lib/calls/ICallMediaKeyStore.h"
@@ -11,15 +11,15 @@
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallDirectDriver.h"
 #include "lib/calls/CallMediaError.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
-#include "lib/live/CallDirectPlannerLogic.h"
+#include "lib/live/LivePairPlanner.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/CallMediaConnectCoordinator.h"
-#include "feature/live/CallMediaDoorway.h"
+#include "feature/live/LiveDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "amp/L1/Clock.h"
 
 #include "common/Module.h"
@@ -52,12 +52,12 @@ struct CallDirectArmingPorts {
 
 /**
  * MediaSeat façade for Direct path (V048 Bridge facet).
- * Bridge must not hold CallMediaSeat* — Stack projects.
+ * Bridge must not hold LiveMediaClaim* — Stack projects.
  */
 struct CallDirectSeatPorts {
-  std::function<CallMediaSeat::Token(const std::string& call_id)> acquire;
-  std::function<bool(const CallMediaSeat::Token& token)> allows_path_op;
-  std::function<CallMediaSeat::Token()> current_token;
+  std::function<LiveMediaClaim::Token(const std::string& call_id)> acquire;
+  std::function<bool(const LiveMediaClaim::Token& token)> allows_path_op;
+  std::function<LiveMediaClaim::Token()> current_token;
   std::function<std::string()> bound_call_id;
   std::function<void(const std::string& call_id)> note_start;
 
@@ -65,8 +65,8 @@ struct CallDirectSeatPorts {
 };
 
 /**
- * 1:1 call media (m1 / V026) — V036 Phase 3 **Direct path** plugin under CallMediaSeat.
- * Runs the engine through its call's CallEngine (V057) with Opus frames over ICallMediaTransport
+ * 1:1 call media (m1 / V026) — V036 Phase 3 **Direct path** plugin under LiveMediaClaim.
+ * Runs the engine through its call's CallEngine (V057) with Opus frames over ILiveTransport
  * (Amp; [A020]). Path Start / ReleaseTransport require a seat token when the seat is wired.
  */
 class CallDirectPath : public Module, public CallDirectDriver {
@@ -79,7 +79,7 @@ public:
    * to read from any thread and outlive the path and every callback it hands out.
    */
   CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
-                 ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine, ICallMediaTransport& direct,
+                 ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine, ILiveTransport& direct,
                  mesh::PeerReachPorts reach, const pp::adp::Clock& clock, const pp::adp::Clock& wait_clock);
   const std::string& CallId() const { return call_id_; }
   /** The call's "the hop carries its media" flag: once set, 1:1 frames are dropped (before any traffic). */
@@ -115,7 +115,7 @@ public:
   /** Answerer media waits for CallMediaKey (V015 epoch-1-on-accept); kick Start when key lands. */
   void OnMediaKeyReady(const std::string& call_id) override;
   /** The doorway accepted an inbound bundle for `hello.call_id`: bind its peer, return its callbacks (calls owner). */
-  CallMediaDirectCallbacks AcceptInbound(const CallMediaInboundHello& hello) override;
+  LivePairCallbacks AcceptInbound(const LiveInboundHello& hello) override;
 
   // --- The 1:1 path's timings (pinned by live_timing_pins_test; live-sessions S4c names them where tests reach them) ---
   /** B44: a failed attempt waits this long for the peer's inbound hello already under way. */
@@ -145,7 +145,7 @@ public:
   /** Test: the TX-only grace expired now (skips the 15 s / 80-frame gate). */
   void EscalateTxOnlyForTest(const std::string& call_id) {
     paths_.NoteTxOnlyEscalated();
-    Apply(CallDirectPlannerEvent::TxOnlyGraceExpired, call_id, media_peer_identity_);
+    Apply(LivePairPlannerEvent::TxOnlyGraceExpired, call_id, media_peer_identity_);
   }
   /**
    * k5: the device's network changed (calls owner). Links are being re-validated — Amp evicts the
@@ -196,7 +196,7 @@ public:
    */
   void ReleaseDirectTransport() override;
   /** V036 Phase 3: token-gated SoftMigrate release (no-op when token not bound). */
-  void ReleaseDirectTransport(const CallMediaSeat::Token& token) override;
+  void ReleaseDirectTransport(const LiveMediaClaim::Token& token) override;
   /** CallDirectDriver: the call's coordinator starts the 1:1 connect (offerer / answerer). */
   void ScheduleDirectStart(const std::string& call_id, const std::string& peer_identity, bool offerer) override;
 
@@ -233,7 +233,7 @@ public:
   void SetReachDeps(mesh::PeerReachPorts reach);
   /** Fire-and-forget bootstrap seed warm (CallStack::WarmBootstrapSeedSessions). */
   /** The connect sequence's Diag-line probe (calls owner); empty clears it. */
-  void SetConnectDiagProbe(CallConnectEnvProbe probe);
+  void SetConnectDiagProbe(LiveConnectEnvProbe probe);
   void SetSeedWarm(std::function<void()> warm);
   /** Both roles: park circuit reserve on org seed (CallStack::ReserveOnBootstrapSeeds). */
   void SetSeedReserve(std::function<void()> reserve);
@@ -244,17 +244,17 @@ public:
   void SetSeedParkAwait(mesh::PeerReachCoordinator::SeedParkAwait park);
 
   void SetDirectArmingPorts(CallDirectArmingPorts ports);
-  /** V036 exclusive media epoch — Stack installs; Bridge must not hold CallMediaSeat*. */
+  /** V036 exclusive media epoch — Stack installs; Bridge must not hold LiveMediaClaim*. */
   void SetSeatPorts(CallDirectSeatPorts ports);
 
   /** Last successful 1:1 reach mode: direct | punched | circuit (empty before connect). */
   std::string MediaPathKind() const;
   /** The active 1:1 call-media link's figures (unavailable when no direct call is bound). */
-  CallLinkCounters MediaLinkCounters() const;
+  LiveLinkCounters MediaLinkCounters() const;
 
   /** V039 Direct planner Apply — product callbacks on the calls owner. */
-  void Apply(CallDirectPlannerEvent ev, const std::string& call_id = {}, const std::string& peer_identity = {});
-  CallDirectPlannerPhase DirectPlannerPhase() const { return direct_planner_phase_; }
+  void Apply(LivePairPlannerEvent ev, const std::string& call_id = {}, const std::string& peer_identity = {});
+  LivePairPlannerPhase DirectPlannerPhase() const { return direct_planner_phase_; }
 
 private:
   Roe<void> BeginSession(const std::string& call_id, const std::string& peer_identity, bool offerer);
@@ -277,7 +277,7 @@ private:
   Roe<void> StartMediaAsOfferer(const std::string& call_id, const std::string& peer_identity);
   Roe<void> StartMediaAsAnswerer(const std::string& call_id, const std::string& peer_identity);
   /** Link to reach for this session's Connect (call roster → mesh keys, offerer → Reach). */
-  mesh::PeerReachRequest BuildReachRequest(const CallMediaDirectConnectParams& params);
+  mesh::PeerReachRequest BuildReachRequest(const LivePairConnectParams& params);
   /** The pair's path policy and H013 advertised relays on a reach for the call (first connect and re-anchor). */
   void ApplyReachPolicy(mesh::PeerReachRequest& request, const std::string& call_id, bool offerer) const;
   /** Call-side reactions to the connect sequence (media key resend, path label, commit / fail). */
@@ -289,7 +289,7 @@ private:
   void SurfaceConnectFailed(const std::string& call_id, const std::string& err, bool stop_media,
                             CallMediaErrorKind kind = CallMediaErrorKind::Other);
   /**
-   * K014: the connected call lost its media for good (CallMediaErr::Dropped, the health backstop). It stays
+   * K014: the connected call lost its media for good (LiveTransportErr::Dropped, the health backstop). It stays
    * open, failed — the screen says "Call dropped" and closes it — but none of a connect failure's bookkeeping
    * runs: no ConnectFailed, no "couldn't connect", the peer is not told we gave up reaching it.
    */
@@ -313,9 +313,9 @@ private:
   /** UI: map an accepted inbound bundle's mesh PeerId to the roster identity / mixer stream. */
   void BindInboundPeer(const std::string& call_id, const std::string& inbound_peer_id);
   /** Callbacks for one bundle (either direction). fixed_stream 0 = inbound identity binding. */
-  CallMediaDirectCallbacks MakeBundleCallbacks(const std::string& call_id, uint32_t fixed_stream, const char* label);
+  LivePairCallbacks MakeBundleCallbacks(const std::string& call_id, uint32_t fixed_stream, const char* label);
   /** UI: a bundle closed / failed — ignore during SoftMigrate / SFU attach, else ConnectFailed. */
-  void OnBundleFailed(const std::string& call_id, const std::string& reason, CallMediaErr code);
+  void OnBundleFailed(const std::string& call_id, const std::string& reason, LiveTransportErr code);
   /** k4: the transport lost the call's last path — Reconnecting, unless the call is moving onto the hop. */
   void OnPathLost(const std::string& call_id);
   /** K014: the peer said `bye` — report it up; the call's end comes from its call_leave. */
@@ -333,8 +333,8 @@ private:
   /** NAT dogfood: dialable "direct" with TX-only → force circuit ensure + re-dial. */
   void MaybeEscalateTxOnlyDirect();
   void EscalateTxOnlyViaCircuit(const std::string& call_id, const std::string& peer);
-  void SetDirectPlannerPhase(CallDirectPlannerPhase next, CallDirectPlannerEvent ev, const std::string& call_id);
-  CallDirectPlannerApplyContext BuildDirectPlannerContext(const std::string& call_id, const std::string& peer_identity);
+  void SetDirectPlannerPhase(LivePairPlannerPhase next, LivePairPlannerEvent ev, const std::string& call_id);
+  LivePairPlannerApplyContext BuildDirectPlannerContext(const std::string& call_id, const std::string& peer_identity);
   /** Arm health / TX-only / connect-timeout timer (pm3). */
   void ArmDirectHealthTimer();
   void CancelDirectHealthTimer();
@@ -372,8 +372,8 @@ private:
   void CancelReanchor();
   /** k6: the transport's own relayed → direct move follows the pair policy (anchor = stay). */
   void ApplyPathPolicyToTransport(const std::string& call_id);
-  CallPathPolicy PathPolicyFor(const std::string& call_id) const {
-    return live_policy_ ? live_policy_->PathPolicy(call_id) : CallPathPolicy{};
+  LivePathPolicy PathPolicyFor(const std::string& call_id) const {
+    return live_policy_ ? live_policy_->PathPolicy(call_id) : LivePathPolicy{};
   }
   /** Amp PeerId for a call roster key (account: → PeerId); unchanged otherwise. */
   std::string ReachPeerIdFor(const std::string& key);
@@ -399,7 +399,7 @@ private:
   ICallMediaKeyStore& media_keys_;
   /** This call's handle on the engine (V057): whether it runs this call, and the data plane. */
   std::shared_ptr<CallEngine> engine_;
-  ICallMediaTransport& direct_;
+  ILiveTransport& direct_;
   /** Monotonic ms that count a suspend (the constructor says which waits). */
   const pp::adp::Clock& clock_;
   /** Monotonic ms for short waits (steady_clock in the product); read on I/O threads too. */
@@ -459,7 +459,7 @@ private:
       outbox.Emit(direct_event::StepReady{OwnerStepReady{id, std::make_shared<std::any>(std::move(value))}});
     };
   }
-  void OnPathChanged(const std::string& call_id, CallMediaLinkKind kind);
+  void OnPathChanged(const std::string& call_id, LiveLinkKind kind);
   uint64_t direct_health_timer_id_ = 0;
   uint64_t reserve_renew_timer_id_ = 0;
   mesh::PeerReachId standby_reach_id_ = 0;
@@ -477,7 +477,7 @@ private:
   int64_t answerer_await_hold_ms_ = kCallAnswererAwaitHoldMs;
   /** Inside the 15 s StartReserve lease so consecutive leases overlap. */
   int reserve_renew_interval_ms_ = kReserveRenewIntervalMs;
-  CallDirectPlannerPhase direct_planner_phase_ = CallDirectPlannerPhase::Idle;
+  LivePairPlannerPhase direct_planner_phase_ = LivePairPlannerPhase::Idle;
   /**
    * This path's connect gave up while the call stays open (failed ≠ closed; LiveCall's Failed). Its
    * peer and role are the LiveCall's (P2pLiveCall). Set by SurfaceConnectFailed / SurfaceDropped after the stop;

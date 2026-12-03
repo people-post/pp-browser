@@ -1,6 +1,6 @@
 #include "feature/calls/CallMediaPlane.h"
 
-#include "domain/call_media/MonotonicClock.h"
+#include "domain/transport/MonotonicClock.h"
 #include "core/types/MeshConfig.h"
 #include "mesh/reach/PeerReachSelect.h"
 
@@ -40,20 +40,19 @@ void CallMediaPlane::OnMeshStarted() {
   }
   auto pump = [m]() { m->Tick(); };
   // The legs' timers on a monotonic clock: the runtime's amp clock follows the wall clock.
-  call_media_amp_ =
-      std::make_unique<CallMediaAmpTransport>(m->Amp()->Runtime(), MonotonicClock::Process(), std::move(pump));
+  call_media_amp_ = std::make_unique<LiveAmpTransport>(m->Amp()->Runtime(), MonotonicClock::Process(), std::move(pump));
   call_media_amp_->Start();
   log().info << "call-media transport=amp";
 }
 
-ICallMediaTransport* CallMediaPlane::Transport() {
+ILiveTransport* CallMediaPlane::Transport() {
   if (test_media_transport_) {
     return test_media_transport_;
   }
   return call_media_amp_.get();
 }
 
-void CallMediaPlane::BindTestMediaPath(ICallMediaTransport* transport) {
+void CallMediaPlane::BindTestMediaPath(ILiveTransport* transport) {
   test_media_transport_ = transport;
 }
 
@@ -130,7 +129,7 @@ CallDirectPathDeps CallMediaPlane::DirectPathDeps() {
   // The connect sequence's Diag lines (a handful of reads per call, on the calls owner). The dial registry
   // is the one handed to the reach: the stack detaches this probe where it detaches the reach.
   deps.diag_env = [connectivity = connectivity_, dial = deps.dial](const std::string& peer_key) {
-    CallConnectEnv env;
+    LiveConnectEnv env;
     env.local = CountAddrs(connectivity->LocalView()->advertised_listen_multiaddrs);
     const int64_t now_ms = mesh::PeerReachRecord::NowMs();
     for (const mesh::MeshHopCandidate& hop : connectivity->HopPolicy()->Rendezvous()) {
@@ -162,7 +161,7 @@ CallDirectPathDeps CallMediaPlane::DirectPathDeps() {
 }
 
 void CallMediaPlane::StopTransport() {
-  if (ICallMediaTransport* transport = Transport()) {
+  if (ILiveTransport* transport = Transport()) {
     transport->ClearInboundHandler();
     transport->Stop();
   }
@@ -179,7 +178,7 @@ void CallMediaPlane::DetachRelayClient() {
 }
 
 void CallMediaPlane::DetachTransport() {
-  if (ICallMediaTransport* transport = Transport()) {
+  if (ILiveTransport* transport = Transport()) {
     transport->DetachAll();
   }
 }

@@ -1,6 +1,6 @@
 #include "lib/calls/CallHopJoinLogic.h"
 
-#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/LivePlannerSelectLogic.h"
 
 #include "common/PbrCompat.h"
 
@@ -41,10 +41,10 @@ LocalAcceptHopAction DecideLocalAcceptHop(const size_t n_joined, const bool has_
   // A group call's invite naming the hop it is on: the call went there and never comes back
   // (V050) — whoever joins it now joins it there, however few are in it (V053: someone waiting
   // alone). A 1:1's hint is stale: a hint never makes 1:1 a group (V025 / V038).
-  if (has_invite_hint && (group_call || ShouldArmHopPlanner(n_joined))) {
+  if (has_invite_hint && (group_call || ShouldArmRelayPlanner(n_joined))) {
     return LocalAcceptHopAction::AttachToInviteHint;
   }
-  return ShouldArmHopPlanner(n_joined) ? LocalAcceptHopAction::JoinGroup : LocalAcceptHopAction::StayDirect;
+  return ShouldArmRelayPlanner(n_joined) ? LocalAcceptHopAction::JoinGroup : LocalAcceptHopAction::StayDirect;
 }
 
 JoinWithoutHintAction DecideJoinWithoutHint(const JoinWithoutHintInput& in) {
@@ -65,14 +65,14 @@ RemoteAcceptHopAction DecideRemoteAcceptHop(const RemoteAcceptHopInput& in) {
   if (in.on_hop_for_call) {
     return RemoteAcceptHopAction::RefreshOnHop;
   }
-  if (!ShouldArmHopPlanner(in.n_joined)) {
+  if (!ShouldArmRelayPlanner(in.n_joined)) {
     return RemoteAcceptHopAction::StayDirect;
   }
   return in.migrate_in_flight ? RemoteAcceptHopAction::JoinFlight : RemoteAcceptHopAction::ResolveAndMigrate;
 }
 
 JoinedCountHopAction DecideJoinedCountHop(const JoinedCountHopInput& in) {
-  if (!ShouldArmHopPlanner(in.n_joined)) {
+  if (!ShouldArmRelayPlanner(in.n_joined)) {
     return JoinedCountHopAction::None;
   }
   if (in.on_hop_for_call) {
@@ -100,7 +100,7 @@ bool ExpectsGroupAttach(const InboundAttachInput& in) {
   if (!in.active_call) {
     return false;
   }
-  const bool group = ShouldArmHopPlanner(in.n_joined);
+  const bool group = ShouldArmRelayPlanner(in.n_joined);
   // A late accepter tries direct before it knows the group's size; when that fails, the hop's attach
   // still takes it into the call (#380) instead of waiting out the attach wait it would then refuse.
   if (!in.status_allows_hop && !(in.direct_failed && group)) {

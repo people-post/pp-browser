@@ -24,9 +24,9 @@
 #include "feature/calls/CallLiveSignals.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/OwnerSteps.h"
-#include "lib/live/CallMediaAdaptation.h"
-#include "lib/live/CallMediaSeat.h"
-#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/LiveAdaptation.h"
+#include "lib/live/LiveMediaClaim.h"
+#include "lib/live/LiveRelayPlanner.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "amp/L1/Clock.h"
 
@@ -73,10 +73,10 @@ struct CallHopArmingPorts {
 struct CallHopPathSeatPorts {
   std::function<bool(const std::string& call_id)> is_bound;
   std::function<std::string()> bound_call_id;
-  std::function<CallMediaSeat::Token(const std::string& call_id)> acquire;
-  std::function<bool(const CallMediaSeat::Token& token)> allows_path_op;
-  std::function<CallMediaSeat::AttachBeginResult(const std::string& call_id, const std::string& hop,
-                                                 CallMediaSeat::AttachTicket* ticket)>
+  std::function<LiveMediaClaim::Token(const std::string& call_id)> acquire;
+  std::function<bool(const LiveMediaClaim::Token& token)> allows_path_op;
+  std::function<LiveMediaClaim::AttachBeginResult(const std::string& call_id, const std::string& hop,
+                                                  LiveMediaClaim::AttachTicket* ticket)>
       begin_attach;
   std::function<void(const std::string& call_id, const std::string& hop)> end_attach_if_matching;
   std::function<bool()> has_attach_in_flight;
@@ -89,7 +89,7 @@ struct CallHopPathSeatPorts {
 
 /**
  * SFU soft-migrate / attach-wait / hop pick (V021 + V025) — V036 Phase 3 **Hop path** plugin
- * under CallMediaSeat. Pure who-picks / wait / fan-out live in lib/calls SoftMigrateLogic /
+ * under LiveMediaClaim. Pure who-picks / wait / fan-out live in lib/calls SoftMigrateLogic /
  * CallHopAttachLogic; this adapter runs them on the calls owner.
  * Attach StartDuplex requires a seat token when the seat is wired.
  *
@@ -216,13 +216,13 @@ public:
   void SyncSfuSubscriptions(const std::string& call_id);
   uint32_t PublisherStreamIdForLocal() const;
   /** Hop health when SFU attached (V032). */
-  CallHopHealth HopHealth() const override;
+  LiveRelayHealth HopHealth() const override;
   void OnParticipantGone(const std::string& call_id, const std::string& identity) override;
   std::vector<std::string> QuietParticipants() const override { return leg_.Quiet(); }
 
   /** V039 Hop planner Apply. */
-  void Apply(CallHopPlannerEvent ev, const std::string& call_id = {});
-  CallHopPlannerPhase HopPlannerPhase() const;
+  void Apply(LiveRelayPlannerEvent ev, const std::string& call_id = {});
+  LiveRelayPlannerPhase HopPlannerPhase() const;
 
   /**
    * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
@@ -254,10 +254,10 @@ private:
   void FlushPendingHopPrefer(const std::string& call_id);
   /** Apply deferred CallSfuAttach after SoftMigrate finishes (calls owner). */
   void FlushPendingInboundSfuAttach();
-  void SetHopPlannerPhase(CallHopPlannerPhase next, CallHopPlannerEvent ev, const std::string& call_id);
-  void ReportHopProgress(CallHopPlannerPhase phase, const std::string& call_id);
-  CallHopPlannerApplyContext BuildHopPlannerContext(const std::string& call_id, size_t joined_count,
-                                                    bool has_sfu_hint) const;
+  void SetHopPlannerPhase(LiveRelayPlannerPhase next, LiveRelayPlannerEvent ev, const std::string& call_id);
+  void ReportHopProgress(LiveRelayPlannerPhase phase, const std::string& call_id);
+  LiveRelayPlannerApplyContext BuildHopPlannerContext(const std::string& call_id, size_t joined_count,
+                                                      bool has_sfu_hint) const;
   /** The attach wait's deadline came (its manager's current arm): the planner's expiry, then the poll's word. */
   void OnAttachWaitTimerFire();
   /** Learn publisher_stream_id from CallSfuAttach even when roster lacks that peer (dogfood). */
@@ -306,7 +306,7 @@ private:
   };
 
   struct SfuSurface {
-    CallHopPlannerPhase hop_planner_phase = CallHopPlannerPhase::Idle;
+    LiveRelayPlannerPhase hop_planner_phase = LiveRelayPlannerPhase::Idle;
   };
 
   // The hop state (V057 6: one owner — this path; the migrate flight, the attach wait and the seat's recovery are its
@@ -317,7 +317,7 @@ private:
    * The call's media keys (V003 epochs, V068's hold): its live session's one ring, for every attach of this path, so a
    * reattach or a move to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
    */
-  const std::shared_ptr<SfuKeyRing> keys_;
+  const std::shared_ptr<LiveKeyRing> keys_;
   /**
    * Calls' policy, as the call's live session was lent it (live-sessions S4, ILivePolicy): the relays a pick ranks, the
    * quote's payment gate, the guest reattach's pace.

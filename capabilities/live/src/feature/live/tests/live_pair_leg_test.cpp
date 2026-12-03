@@ -7,7 +7,7 @@
 #include "feature/live/testing/PairLegFakes.h"
 
 #include "core/base/Diag.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 #include "core/diagnostics/DiagnosticsSelfCheck.h"
 #include "core/diagnostics/LogFile.h"
@@ -85,7 +85,7 @@ protected:
       key_needed_for_ = needed.who;
     };
     h.on_link_ready = [this](mesh::PeerLinkKind kind) { last_kind_ = kind; };
-    h.on_finished = [this](CallMediaRoe r) {
+    h.on_finished = [this](LiveTransportRoe r) {
       ++finished_;
       result_ = std::move(r);
     };
@@ -128,7 +128,7 @@ protected:
   int key_needed_ = 0;
   std::string key_needed_for_;
   int finished_ = 0;
-  std::optional<CallMediaRoe> result_;
+  std::optional<LiveTransportRoe> result_;
   mesh::PeerLinkKind last_kind_ = mesh::PeerLinkKind::Unknown;
 };
 
@@ -180,7 +180,7 @@ TEST_F(LivePairLegTest, WatchdogFailsOnlyTheAttempt) {
   EXPECT_GE(transport_->detach_calls, 1) << "watchdog detaches the stuck attempt";
   // The hung attempt completing late must not finish the sequence a second time.
   if (transport_->pending) {
-    transport_->pending(CallMediaFailure::Of(CallMediaErr::Timeout, "late"));
+    transport_->pending(LiveTransportFailure::Of(LiveTransportErr::Timeout, "late"));
   }
   PumpFor(std::chrono::milliseconds(100));
   EXPECT_EQ(finished_, 1);
@@ -211,7 +211,7 @@ public:
   }
 };
 
-class CallConnectDiagSequenceTest : public LivePairLegTest {
+class LiveConnectDiagSequenceTest : public LivePairLegTest {
 protected:
   void SetUp() override {
     LivePairLegTest::SetUp();
@@ -221,7 +221,7 @@ protected:
     std::filesystem::remove_all(dir_, ec);
     std::filesystem::create_directories(dir_ / "logs", ec);
     diag_path_ = LogFile::InstallDiag(LogFile::DefaultPath(dir_.string()));
-    CallConnectEnv env;
+    LiveConnectEnv env;
     env.local.v4_private = 1;
     env.local.v6_global = 2;
     env.attachment_known = true;
@@ -265,7 +265,7 @@ protected:
   std::string diag_path_;
 };
 
-TEST_F(CallConnectDiagSequenceTest, SuccessWritesNetReachAndResult) {
+TEST_F(LiveConnectDiagSequenceTest, SuccessWritesNetReachAndResult) {
   OnMediaSessionsOwner([&] { connect_->Start(RequestFor("call:5ca1ab0100000000"), Hooks()); });
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(5)));
   ASSERT_TRUE(result_ && *result_);
@@ -284,9 +284,9 @@ TEST_F(CallConnectDiagSequenceTest, SuccessWritesNetReachAndResult) {
   EXPECT_EQ(lines[2].find("err="), std::string::npos) << "a success carries no failure keys";
 }
 
-TEST_F(CallConnectDiagSequenceTest, GiveUpWritesOneReachLinePerAttemptAndTheReason) {
+TEST_F(LiveConnectDiagSequenceTest, GiveUpWritesOneReachLinePerAttemptAndTheReason) {
   transport_->fail_first_n = 100;
-  transport_->fail_code = CallMediaErr::Timeout;
+  transport_->fail_code = LiveTransportErr::Timeout;
   OnMediaSessionsOwner([&] { connect_->Start(RequestFor("call:5ca1ab0200000000"), Hooks()); });
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(20)));
   ASSERT_TRUE(result_ && !*result_);
@@ -306,7 +306,7 @@ TEST_F(CallConnectDiagSequenceTest, GiveUpWritesOneReachLinePerAttemptAndTheReas
       << lines.back();
 }
 
-TEST_F(CallConnectDiagSequenceTest, ARefusedCircuitIsNamedWithoutItsText) {
+TEST_F(LiveConnectDiagSequenceTest, ARefusedCircuitIsNamedWithoutItsText) {
   dial_->connected.clear();
   RefusingCircuitReach refusing;
   reach_->SetDeps(mesh::PeerReachPorts{dial_.get(), &refusing, AppRuntime::MakeLaneForTesting()});
@@ -325,7 +325,7 @@ TEST_F(CallConnectDiagSequenceTest, ARefusedCircuitIsNamedWithoutItsText) {
 }
 
 // Whatever the sequence wrote must pass the gate every send goes through, or no send happens at all.
-TEST_F(CallConnectDiagSequenceTest, TheLinesPassTheBundleSelfCheck) {
+TEST_F(LiveConnectDiagSequenceTest, TheLinesPassTheBundleSelfCheck) {
   OnMediaSessionsOwner([&] { connect_->Start(RequestFor("call:5ca1ab0400000000"), Hooks()); });
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(5)));
   std::ifstream in(diag_path_);
@@ -335,7 +335,7 @@ TEST_F(CallConnectDiagSequenceTest, TheLinesPassTheBundleSelfCheck) {
 }
 
 // A retry loop cannot flood the file: each event is capped per call.
-TEST_F(CallConnectDiagSequenceTest, ARestartLoopIsBoundedPerCall) {
+TEST_F(LiveConnectDiagSequenceTest, ARestartLoopIsBoundedPerCall) {
   for (int i = 0; i < 20; ++i) {
     finished_ = 0;
     OnMediaSessionsOwner([&] { connect_->Start(RequestFor("call:5ca1ab0500000000"), Hooks()); });
@@ -346,7 +346,7 @@ TEST_F(CallConnectDiagSequenceTest, ARestartLoopIsBoundedPerCall) {
   for (const std::string& line : Lines()) {
     nets += line.rfind("event=call.net ", 0) == 0 ? 1 : 0;
   }
-  EXPECT_EQ(nets, static_cast<size_t>(CallDiagBudget::kPerEventPerCall)) << ::testing::PrintToString(Lines());
+  EXPECT_EQ(nets, static_cast<size_t>(LiveDiagBudget::kPerEventPerSession)) << ::testing::PrintToString(Lines());
 }
 
 // A peer reach that found no link ends the sequence with this layer's code (the reach's chain kept).
@@ -355,13 +355,13 @@ TEST(LivePairLegWrapTest, AReachFailureIsWrappedAsCallMediaCodes) {
   const auto wrap = [](ReachErr code) {
     return LivePairLeg::WrapReachFailure(mesh::PeerReachCoordinator::Failure::Of(code, "why"));
   };
-  EXPECT_EQ(wrap(ReachErr::NoEndpoint).GetCode(), CallMediaErr::Unreachable);
-  EXPECT_EQ(wrap(ReachErr::NotConnected).GetCode(), CallMediaErr::Unreachable);
-  EXPECT_EQ(wrap(ReachErr::CircuitFailed).GetCode(), CallMediaErr::Unreachable);
-  EXPECT_EQ(wrap(ReachErr::NoAnswer).GetCode(), CallMediaErr::Timeout);
-  EXPECT_EQ(wrap(ReachErr::TransportFailed).GetCode(), CallMediaErr::StaleLink);
-  EXPECT_EQ(wrap(ReachErr::Cancelled).GetCode(), CallMediaErr::Aborted);
-  EXPECT_EQ(wrap(ReachErr::VersionMismatch).GetCode(), CallMediaErr::Unreachable);
+  EXPECT_EQ(wrap(ReachErr::NoEndpoint).GetCode(), LiveTransportErr::Unreachable);
+  EXPECT_EQ(wrap(ReachErr::NotConnected).GetCode(), LiveTransportErr::Unreachable);
+  EXPECT_EQ(wrap(ReachErr::CircuitFailed).GetCode(), LiveTransportErr::Unreachable);
+  EXPECT_EQ(wrap(ReachErr::NoAnswer).GetCode(), LiveTransportErr::Timeout);
+  EXPECT_EQ(wrap(ReachErr::TransportFailed).GetCode(), LiveTransportErr::StaleLink);
+  EXPECT_EQ(wrap(ReachErr::Cancelled).GetCode(), LiveTransportErr::Aborted);
+  EXPECT_EQ(wrap(ReachErr::VersionMismatch).GetCode(), LiveTransportErr::Unreachable);
   EXPECT_NE(wrap(ReachErr::NoAnswer).message.find("why"), std::string::npos);
 }
 
@@ -404,7 +404,7 @@ TEST_F(LivePairLegTest, ShutdownRejectsStart) {
   OnMediaSessionsOwner([&] { connect_->Shutdown(); });
   std::string failure;
   auto req = Request();
-  req.callbacks.on_failed = [&failure](const CallMediaFailure& why) { failure = why.message; };
+  req.callbacks.on_failed = [&failure](const LiveTransportFailure& why) { failure = why.message; };
   OnMediaSessionsOwner([&] { connect_->Start(std::move(req), Hooks()); });
   EXPECT_EQ(failure, "shutdown in progress");
   EXPECT_FALSE(connect_->InFlight());
@@ -423,7 +423,7 @@ OwnerOutbox<LivePairStreamUnbound> CountingOutbox(std::shared_ptr<std::atomic<in
 class LivePairReceiveTest : public ::testing::Test {
 protected:
   void Receive(uint32_t fixed_stream, uint32_t seq) {
-    CallMediaFrameInfo info;
+    LiveFrameInfo info;
     info.seq = seq;
     LivePairLeg::Receive(gate_, handle_, unbound_, clock_, "session:pair", fixed_stream, 0, info, {1, 2, 3});
   }

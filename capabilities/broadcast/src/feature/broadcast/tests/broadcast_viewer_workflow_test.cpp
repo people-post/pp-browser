@@ -10,7 +10,7 @@
 #include "feature/broadcast/tests/broadcast_test_fakes.h"
 
 #include "common/runtime/AppRuntime.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
@@ -405,7 +405,7 @@ TEST_F(BroadcastViewerWorkflowTest, TheLossBudgetIsPinned) {
                                                                          milliseconds(2'000), milliseconds(4'000)}));
   EXPECT_EQ(kBroadcastRecoveryBackoffCap, milliseconds(5'000));
   EXPECT_EQ(kBroadcastRecoveryStableWindow, std::chrono::seconds(30));
-  EXPECT_EQ(kBroadcastViewerGiveUp, milliseconds(kCallMediaReconnectWindowMs)) << "calls' window (V067, K008)";
+  EXPECT_EQ(kBroadcastViewerGiveUp, milliseconds(kLiveReconnectWindowMs)) << "calls' window (V067, K008)";
   EXPECT_EQ(kBroadcastViewerGiveUp, std::chrono::seconds(30));
   ASSERT_TRUE(workflow_->Watch(Target({"h1"})));
   Drain();

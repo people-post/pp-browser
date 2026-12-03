@@ -2,15 +2,15 @@
 #include "feature/calls/LiveCallMedia.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallLivePolicy.h"
-#include "domain/call_media/MonotonicClock.h"
-#include "domain/call_media/MonotonicNowClock.h"
+#include "domain/transport/MonotonicClock.h"
+#include "domain/transport/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
-#include "lib/live/CallDirectPathLogic.h"
+#include "lib/live/LivePairPathLogic.h"
 #include "common/runtime/RuntimeOwnerExecutor.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
-#include "feature/live/CallMediaDoorway.h"
+#include "feature/live/LiveDoorway.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "lib/calls/CallLifecycleTypes.h"
 
@@ -20,7 +20,7 @@
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "core/crypto/CryptoConstants.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
@@ -302,27 +302,27 @@ public:
   std::string last_upgrade_peer;
 };
 
-class FakeCallMediaTransport final : public ICallMediaTransport {
+class FakeCallMediaTransport final : public ILiveTransport {
 public:
   void Start() override { started = true; }
   void Stop() override { started = false; }
-  void SetInboundHandler(CallMediaInboundHandler handler) override { inbound.Set(std::move(handler)); }
+  void SetInboundHandler(LiveInboundHandler handler) override { inbound.Set(std::move(handler)); }
   void ClearInboundHandler() override { inbound.Clear(); }
   bool IsActive() const override { return active || half_open; }
-  CallMediaDirectConnectParams ActiveParams() const override { return active_params; }
+  LivePairConnectParams ActiveParams() const override { return active_params; }
   std::string ActiveRemotePeerId() const override { return remote_peer_id; }
   std::string remote_peer_id;
-  CallMediaSessionPhase Phase() const override {
+  LivePairSessionPhase Phase() const override {
     if (active) {
-      return CallMediaSessionPhase::MediaReady;
+      return LivePairSessionPhase::MediaReady;
     }
-    return half_open ? CallMediaSessionPhase::HelloInbound : CallMediaSessionPhase::Idle;
+    return half_open ? LivePairSessionPhase::HelloInbound : LivePairSessionPhase::Idle;
   }
-  CallMediaLinkKind ActiveLinkKind() const override { return link_kind; }
-  void MigrateTo(CallMediaLinkKind kind, std::function<void(Roe<void>)> done) override {
+  LiveLinkKind ActiveLinkKind() const override { return link_kind; }
+  void MigrateTo(LiveLinkKind kind, std::function<void(Roe<void>)> done) override {
     ++migrate_calls;
     if (already_on_link) {
-      done(Error(static_cast<int32_t>(CallMediaErr::AlreadyOnLink), "call-media migrate: already on that link"));
+      done(Error(static_cast<int32_t>(LiveTransportErr::AlreadyOnLink), "call-media migrate: already on that link"));
       return;
     }
     if (!migrate_ok || (fail_first_n_migrates > 0 && fail_first_n_migrates-- > 0)) {
@@ -335,12 +335,12 @@ public:
     }
     done(Roe<void>());
   }
-  CallMediaLinkKind StandbyLinkKind() const override { return standby_kind.load(); }
+  LiveLinkKind StandbyLinkKind() const override { return standby_kind.load(); }
   void SetAutoMigrateToDirect(bool allow) override { auto_migrate_to_direct = allow; }
   /** The migrate finds the call already on the target link. */
   bool already_on_link = false;
   std::atomic<bool> auto_migrate_to_direct{true};
-  void AddStandby(CallMediaLinkKind kind, std::function<void(Roe<void>)> done) override {
+  void AddStandby(LiveLinkKind kind, std::function<void(Roe<void>)> done) override {
     ++add_standby_calls;
     if (!standby_ok) {
       done(Error("call-media standby: peer refused"));
@@ -350,7 +350,7 @@ public:
     done(Roe<void>());
   }
   std::atomic<int> add_standby_calls{0};
-  std::atomic<CallMediaLinkKind> standby_kind{CallMediaLinkKind::Unknown};
+  std::atomic<LiveLinkKind> standby_kind{LiveLinkKind::Unknown};
   bool standby_ok = true;
   std::atomic<int> migrate_calls{0};
   bool migrate_ok = true;
@@ -360,8 +360,8 @@ public:
     ++detach_calls;
   }
   void DetachAll() override { Detach({}); }
-  void ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                    std::function<void(CallMediaRoe)> on_done, int /*timeout_ms*/) override {
+  void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
+                    std::function<void(LiveTransportRoe)> on_done, int /*timeout_ms*/) override {
     ++connect_async_calls;
     last_params = params;
     if (hang_first_n_connects > 0) {
@@ -371,7 +371,7 @@ public:
     if (fail_first_n_connects > 0) {
       --fail_first_n_connects;
       if (on_done) {
-        on_done(CallMediaFailure::Of(connect_fail_code, connect_fail_message));
+        on_done(LiveTransportFailure::Of(connect_fail_code, connect_fail_message));
       }
       return;
     }
@@ -385,10 +385,9 @@ public:
       on_done({});
     }
   }
-  CallMediaRoe Connect(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                       int timeout_ms) override {
-    CallMediaRoe out;
-    ConnectAsync(params, std::move(callbacks), [&](CallMediaRoe r) { out = std::move(r); }, timeout_ms);
+  LiveTransportRoe Connect(const LivePairConnectParams& params, LivePairCallbacks callbacks, int timeout_ms) override {
+    LiveTransportRoe out;
+    ConnectAsync(params, std::move(callbacks), [&](LiveTransportRoe r) { out = std::move(r); }, timeout_ms);
     return out;
   }
   Roe<void> SendAudio(const std::vector<uint8_t>& /*opus*/, uint32_t /*seq*/, uint8_t /*mark*/) override { return {}; }
@@ -399,8 +398,8 @@ public:
 
   bool started = false;
   bool active = false;
-  CallMediaLinkKind link_kind = CallMediaLinkKind::Unknown;
-  CallMediaDirectCallbacks last_callbacks;
+  LiveLinkKind link_kind = LiveLinkKind::Unknown;
+  LivePairCallbacks last_callbacks;
   int connect_async_calls = 0;
   int detach_calls = 0;
   int fail_first_n_connects = 0;
@@ -410,9 +409,9 @@ public:
   std::string connect_fail_message =
       "amp link: transport failed [adp: adp udp: sendto dst=192.168.0.103:54410 errno=64]";
   /** A send on the link failed: the link is dead (B39 — the bridge drops it and redials). */
-  CallMediaErr connect_fail_code = CallMediaErr::StaleLink;
-  CallMediaDirectConnectParams last_params;
-  CallMediaDirectConnectParams active_params;
+  LiveTransportErr connect_fail_code = LiveTransportErr::StaleLink;
+  LivePairConnectParams last_params;
+  LivePairConnectParams active_params;
   test::InboundHelloFake inbound;
 };
 
@@ -439,9 +438,9 @@ protected:
     circuit_->dial = dial_.get();
     transport_ = std::make_unique<FakeCallMediaTransport>();
     // The device's doorway hands inbound hellos to the path, as CallSessionManager wires it.
-    doorway_ = std::make_unique<CallMediaDoorway>(*transport_, MonotonicClock::Process());
+    doorway_ = std::make_unique<LiveDoorway>(*transport_, MonotonicClock::Process());
     doorway_->SetOutbox(doorway_events_.Get());
-    CallMediaInboundPorts inbound;
+    LiveInboundPorts inbound;
     inbound.session_open = [this](const std::string& call_id) {
       auto session = sessions_->LoadSession(call_id);
       return session && session->has_value() && (*session)->state != CallSessionState::Ended;
@@ -452,8 +451,8 @@ protected:
       }
       return std::nullopt;
     };
-    inbound.on_accepted = [this](const CallMediaInboundHello& hello) {
-      return bridge_ ? bridge_->AcceptInbound(hello) : CallMediaDirectCallbacks{};
+    inbound.on_accepted = [this](const LiveInboundHello& hello) {
+      return bridge_ ? bridge_->AcceptInbound(hello) : LivePairCallbacks{};
     };
     doorway_->SetPorts(std::move(inbound));
     dial_->force_dialable["account:peer"] = true;
@@ -594,7 +593,7 @@ protected:
   /** The product's policy the path asks (live-sessions S4): its pair path policy is what a test sets. */
   live_testing::FakeLivePolicy live_policy_;
   std::unique_ptr<CallDirectPath> bridge_;
-  std::unique_ptr<CallMediaDoorway> doorway_;
+  std::unique_ptr<LiveDoorway> doorway_;
   CallsLoopbackOutbox<DoorwayEvent> doorway_events_{[this](DoorwayEvent& event) {
     if (doorway_) {
       doorway_->Handle(event);
@@ -657,14 +656,14 @@ protected:
 TEST_F(CallDirectPathTest, PathKindFollowsBoundLinkNotReachLoop) {
   BuildBridge("call:path-kind");
   transport_->active = true;
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   EXPECT_EQ(bridge_->MediaPathKind(), "circuit");
 
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   EXPECT_NE(bridge_->MediaPathKind(), "circuit");
 
   transport_->active = false;
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   EXPECT_NE(bridge_->MediaPathKind(), "circuit") << "stale bound kind must not label an idle transport";
 }
 
@@ -680,7 +679,7 @@ TEST_F(CallDirectPathTest, InboundHelloBindsPeerIdentityOnCallsOwner) {
   ASSERT_TRUE(transport_->inbound.Installed());
   EXPECT_NE(bridge_->MediaPathKind(), "circuit");
 
-  CallMediaDirectConnectParams params;
+  LivePairConnectParams params;
   params.call_id = call_id;
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
@@ -691,7 +690,7 @@ TEST_F(CallDirectPathTest, InboundHelloBindsPeerIdentityOnCallsOwner) {
   AppRuntime::RunUIAndOwnerTasks();
   ASSERT_TRUE(test::InboundHelloFake::Answered(answer));
   params = answer->params;
-  CallMediaDirectCallbacks cbs = answer->cbs;
+  LivePairCallbacks cbs = answer->cbs;
 
   EXPECT_EQ(params.media_key, TestMediaKey()) << "accepted with the stored epoch key";
   EXPECT_EQ(params.peer_key, "12D3KooWInboundDialer") << "bridge no longer rewrites the transport's peer";
@@ -708,24 +707,23 @@ TEST_F(CallDirectPathTest, InboundHelloIsBoundWhenAnswered) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   dial_->circuit_hops["account:peer"] = true; // "circuit" once the hello's peer is bound
-  CallMediaDirectConnectParams params;
+  LivePairConnectParams params;
   params.call_id = call_id;
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   std::string kind_at_answer;
-  ASSERT_TRUE(transport_->inbound.DeliverThen(params, [&](CallMediaDirectConnectParams, CallMediaDirectCallbacks) {
-    kind_at_answer = bridge_->MediaPathKind();
-  }));
+  ASSERT_TRUE(transport_->inbound.DeliverThen(
+      params, [&](LivePairConnectParams, LivePairCallbacks) { kind_at_answer = bridge_->MediaPathKind(); }));
   AppRuntime::RunUIAndOwnerTasks();
   EXPECT_EQ(kind_at_answer, "circuit") << "bound only after the hello was answered";
 }
 
 TEST_F(CallDirectPathTest, InboundHelloWithoutSessionIsRejected) {
-  CallMediaDirectConnectParams params;
+  LivePairConnectParams params;
   params.call_id = "call:no-such-session";
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
-  CallMediaDirectCallbacks cbs;
+  LivePairCallbacks cbs;
   ASSERT_TRUE(transport_->inbound.DeliverAndWait(params, cbs)) << "answered (NACK)";
   EXPECT_TRUE(params.media_key.empty());
   EXPECT_FALSE(cbs.on_connected);
@@ -1008,7 +1006,7 @@ TEST_F(CallDirectPathTest, CircuitHopMissStopsMediaOnConnectFailed) {
   EXPECT_EQ(host_->live.Phase(), CallPhase::ConnectFailed) << "err=" << host_->last_error;
   EXPECT_TRUE(bridge_->IsMeshConnectFailed());
   EXPECT_FALSE(media_->IsActive()) << "ConnectFailed must StopMeshMedia (no zombie TX)";
-  EXPECT_EQ(bridge_->DirectPlannerPhase(), CallDirectPlannerPhase::Idle);
+  EXPECT_EQ(bridge_->DirectPlannerPhase(), LivePairPlannerPhase::Idle);
   OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
 }
 
@@ -1074,7 +1072,7 @@ TEST_F(CallDirectPathTest, FailedAttemptsKeepTheCallWhenThePeersHelloCompletes) 
 
   transport_->half_open = false;
   transport_->active = true; // the peer's hello completed: direct media is up
-  pump_until([&] { return bridge_->DirectPlannerPhase() == CallDirectPlannerPhase::Live; }, 600);
+  pump_until([&] { return bridge_->DirectPlannerPhase() == LivePairPlannerPhase::Live; }, 600);
   EXPECT_NE(host_->live.Phase(), CallPhase::ConnectFailed);
   EXPECT_FALSE(bridge_->IsMeshConnectFailed());
   EXPECT_TRUE(media_->IsActive()) << "the recovered path keeps the call's media";
@@ -1090,7 +1088,7 @@ TEST_F(CallDirectPathTest, PathWorkTargetsThePeersPeerIdNotALinkAlias) {
   const std::string mesh_peer = "12D3KooWAliasTarget";
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   bridge_->SetDirectUpgradeDelayMsForTest(20);
 
   Placed(call_id);
@@ -1117,7 +1115,7 @@ TEST_F(CallDirectPathTest, RelayedOffererPunchesForADirectPathUntilItMoves) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = mesh_peer;
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   bridge_->SetDirectUpgradeDelayMsForTest(20);
 
   Placed(call_id);
@@ -1131,9 +1129,9 @@ TEST_F(CallDirectPathTest, RelayedOffererPunchesForADirectPathUntilItMoves) {
   EXPECT_EQ(circuit_->LastUpgradePeer(), mesh_peer) << "punch targets the mesh PeerId, not account:";
 
   // The transport moved the call onto a direct path: no more attempts.
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   ASSERT_TRUE(transport_->last_callbacks.on_path_changed);
-  transport_->last_callbacks.on_path_changed(CallMediaLinkKind::Direct);
+  transport_->last_callbacks.on_path_changed(LiveLinkKind::Direct);
   AppRuntime::RunUIAndOwnerTasks();
   const int calls = circuit_->upgrade_calls.load();
   for (int i = 0; i < 20; ++i) {
@@ -1152,7 +1150,7 @@ TEST_F(CallDirectPathTest, TxOnlyCallMovesOntoACircuitWithoutRestarting) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWTxOnlyPeer";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
   OnCallsOwner([&] { return bridge_->ScheduleStartMediaAsOfferer(call_id, "account:peer"); });
@@ -1187,7 +1185,7 @@ TEST_F(CallDirectPathTest, TxOnlyCallThatCannotMoveRestartsViaCircuit) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWTxOnlyPeer";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   transport_->migrate_ok = false;
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
@@ -1218,7 +1216,7 @@ TEST_F(CallDirectPathTest, LostPathReconnectsOntoTheReachedLink) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWReconnectPeer";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   transport_->fail_first_n_migrates = 1;
   bridge_->SetReanchorRetryMsForTest(20);
   Placed(call_id);
@@ -1274,7 +1272,7 @@ TEST_F(CallDirectPathTest, AConnectedStreamThatGoesIsADroppedCallNeverAConnectTi
 }
 
 // live-sessions S2: the 1:1 path's waits count on its owner's clock. On a manual clock, a connected stream that went
-// is a dropped call exactly kDirectStreamGoneGraceMs after the health check first saw it gone, not a tick before.
+// is a dropped call exactly kPairStreamGoneGraceMs after the health check first saw it gone, not a tick before.
 TEST_F(CallDirectPathTest, AGoneStreamDropsTheCallAtItsGraceOnThePathsClock) {
   UseManualClock();
   const std::string call_id = "call:dropped-on-clock";
@@ -1284,7 +1282,7 @@ TEST_F(CallDirectPathTest, AGoneStreamDropsTheCallAtItsGraceOnThePathsClock) {
 
   transport_->active = false; // the leg went; no report reached the path
   HealthTick();               // first seen gone
-  manual_clock_.Advance(kDirectStreamGoneGraceMs - 1);
+  manual_clock_.Advance(kPairStreamGoneGraceMs - 1);
   HealthTick();
   EXPECT_EQ(host_->dropped_reports, 0) << "1 ms short of the grace";
   EXPECT_NE(host_->live.Status(), CallMediaStatus::Failed);
@@ -1297,7 +1295,7 @@ TEST_F(CallDirectPathTest, AGoneStreamDropsTheCallAtItsGraceOnThePathsClock) {
   OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
 }
 
-// K014: the leg's own report of a connected call's end (CallMediaErr::Dropped) is read by its code: a
+// K014: the leg's own report of a connected call's end (LiveTransportErr::Dropped) is read by its code: a
 // dropped call, never the connect-failed path — whatever its message says.
 TEST_F(CallDirectPathTest, TheLegsDroppedCodeIsADroppedCallNotAConnectFailure) {
   const std::string call_id = "call:dropped-code";
@@ -1307,7 +1305,7 @@ TEST_F(CallDirectPathTest, TheLegsDroppedCodeIsADroppedCallNotAConnectFailure) {
 
   ASSERT_TRUE(transport_->last_callbacks.on_failed);
   transport_->active = false;
-  transport_->last_callbacks.on_failed(CallMediaFailure::Of(CallMediaErr::Dropped, "anything at all"));
+  transport_->last_callbacks.on_failed(LiveTransportFailure::Of(LiveTransportErr::Dropped, "anything at all"));
   for (int i = 0; i < 100 && host_->live.Status() != CallMediaStatus::Failed; ++i) {
     AppRuntime::RunUIAndOwnerTasks();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -1334,7 +1332,7 @@ TEST_F(CallDirectPathTest, ThePeersByeIsNotAFailure) {
   transport_->active = false; // the leg is gone with the bye
   transport_->last_callbacks.on_remote_ended();
   bool looked_failed = false;
-  // Past the health grace (kDirectStreamGoneGraceMs) and a few ticks.
+  // Past the health grace (kPairStreamGoneGraceMs) and a few ticks.
   for (int i = 0; i < 350; ++i) {
     AppRuntime::RunUIAndOwnerTasks();
     looked_failed |=
@@ -1355,7 +1353,7 @@ TEST_F(CallDirectPathTest, AReanchorReachesThePeerTheWayTheFirstConnectDid) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWReanchorPolicy";
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   transport_->fail_first_n_migrates = 1; // two re-anchors: both carry the policy
   bridge_->SetReanchorRetryMsForTest(20);
   bridge_->SetAdvertisedRelaysProvider([](const std::string&) { return std::vector<std::string>{"12D3KooWRelayA"}; });
@@ -1386,7 +1384,7 @@ TEST_F(CallDirectPathTest, AnAnchorPairsReanchorRacesTheCircuit) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWReanchorRace";
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   bridge_->SetReanchorRetryMsForTest(20);
   live_policy_.path_policy = [](const std::string&) {
     return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Mobile);
@@ -1415,9 +1413,9 @@ TEST_F(CallDirectPathTest, ARelayOnlyCallReanchorsOnlyOverARelay) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWReanchorRelayOnly";
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   bridge_->SetReanchorRetryMsForTest(20);
-  live_policy_.path_policy = [](const std::string&) { return RelayOnlyPolicy(CallPathPolicy{}); };
+  live_policy_.path_policy = [](const std::string&) { return RelayOnlyPolicy(LivePathPolicy{}); };
   ASSERT_NO_FATAL_FAILURE(ConnectOfferer(call_id));
 
   circuit_->ClearReachLog();
@@ -1443,7 +1441,7 @@ TEST_F(CallDirectPathTest, AReconnectOntoTheLinkTheCallRidesIsConnected) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWReconnectSameLink";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   bridge_->SetReanchorRetryMsForTest(20);
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
@@ -1482,7 +1480,7 @@ TEST_F(CallDirectPathTest, NetworkChangeRestartsTheDirectUpgrade) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWUpgradeNetChange";
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   bridge_->SetDirectUpgradeDelayMsForTest(20);
   Placed(call_id);
   host_->live.SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
@@ -1514,7 +1512,7 @@ TEST_F(CallDirectPathTest, NetworkChangeReanchorsAReconnectingCallAtOnce) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWReconnectNetChange";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   transport_->fail_first_n_migrates = 1;
   bridge_->SetReanchorRetryMsForTest(60'000); // the retry would come far too late
   bridge_->SetNetworkSettleMsForTest(20);
@@ -1554,7 +1552,7 @@ TEST_F(CallDirectPathTest, MobilePairStaysOnTheRelayUntilThePolicyAllowsAnUpgrad
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWMobileAnchor";
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   bridge_->SetDirectUpgradeDelayMsForTest(20);
   std::atomic<MobilityClass> remote{MobilityClass::Mobile};
   live_policy_.path_policy = [&](const std::string&) {
@@ -1567,7 +1565,7 @@ TEST_F(CallDirectPathTest, MobilePairStaysOnTheRelayUntilThePolicyAllowsAnUpgrad
     AppRuntime::RunUIAndOwnerTasks();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
-  ASSERT_EQ(bridge_->DirectPlannerPhase(), CallDirectPlannerPhase::Live);
+  ASSERT_EQ(bridge_->DirectPlannerPhase(), LivePairPlannerPhase::Live);
   EXPECT_EQ(circuit_->upgrade_calls.load(), 0) << "the relay is the anchor";
   EXPECT_FALSE(transport_->auto_migrate_to_direct.load())
       << "nor may the transport move the call onto a direct link that happens to be up";
@@ -1592,7 +1590,7 @@ TEST_F(CallDirectPathTest, AnAnchorPairsOffererRacesTheCircuitBesideItsDial) {
   host_->account_to_peer["account:peer"] = "12D3KooWAnchorRace";
   dial_->endpoints["12D3KooWAnchorRace"] = "/ip4/203.0.113.7/udp/4001/adp/2/p2p/12D3KooWAnchorRace"; // public
   dial_->hang_dial = true;
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   live_policy_.path_policy = [](const std::string&) {
     return DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
   };
@@ -1640,7 +1638,7 @@ TEST_F(CallDirectPathTest, ARelayOnlyPairsOffererNeverDials) {
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWRelayOnlyStart";
   dial_->endpoints["12D3KooWRelayOnlyStart"] = "/ip4/203.0.113.9/udp/4001/adp/2/p2p/12D3KooWRelayOnlyStart";
-  transport_->link_kind = CallMediaLinkKind::Relayed;
+  transport_->link_kind = LiveLinkKind::Relayed;
   live_policy_.path_policy = [](const std::string&) {
     return RelayOnlyPolicy(DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary));
   };
@@ -1687,7 +1685,7 @@ TEST_F(CallDirectPathTest, DirectCallGetsARelayedStandby) {
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWStandbyPeer";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   transport_->active = true;      // the call is bound on a direct link
   transport_->standby_ok = false; // the first add is refused (the relay was full)
   bridge_->SetRelayStandbyDelayMsForTest(20);
@@ -1700,11 +1698,11 @@ TEST_F(CallDirectPathTest, DirectCallGetsARelayedStandby) {
   }
   ASSERT_GE(transport_->add_standby_calls.load(), 1);
   transport_->standby_ok = true;
-  for (int i = 0; i < 400 && transport_->standby_kind.load() != CallMediaLinkKind::Relayed; ++i) {
+  for (int i = 0; i < 400 && transport_->standby_kind.load() != LiveLinkKind::Relayed; ++i) {
     AppRuntime::RunUIAndOwnerTasks();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
-  EXPECT_EQ(transport_->standby_kind.load(), CallMediaLinkKind::Relayed) << "retried after the refusal";
+  EXPECT_EQ(transport_->standby_kind.load(), LiveLinkKind::Relayed) << "retried after the refusal";
   EXPECT_GE(circuit_->call_media_ensure_calls.load(), 1) << "a circuit was built under the call";
   const int adds = transport_->add_standby_calls.load();
   for (int i = 0; i < 20; ++i) {
@@ -1712,7 +1710,7 @@ TEST_F(CallDirectPathTest, DirectCallGetsARelayedStandby) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   EXPECT_EQ(transport_->add_standby_calls.load(), adds) << "done once it is up";
-  EXPECT_EQ(transport_->link_kind, CallMediaLinkKind::Direct) << "the call stayed on its path";
+  EXPECT_EQ(transport_->link_kind, LiveLinkKind::Direct) << "the call stayed on its path";
   OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
 }
 
@@ -1725,7 +1723,7 @@ TEST_F(CallDirectPathTest, DirectBoundCallReachedOverTheRelayStillGetsAStandby) 
   SeedActiveCall(call_id);
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   host_->account_to_peer["account:peer"] = "12D3KooWBoundDirectPeer";
-  transport_->link_kind = CallMediaLinkKind::Direct;
+  transport_->link_kind = LiveLinkKind::Direct;
   transport_->active = true; // bound on a direct link
   // The standby fires after the reach loop settled over the circuit (the lab's order).
   bridge_->SetRelayStandbyDelayMsForTest(300);

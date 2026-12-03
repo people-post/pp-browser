@@ -23,11 +23,11 @@ const char* CallMediaHintClock::SendingOnlyKey(const bool video) const {
   return video ? "call.quality.hint.connecting_video" : "call.quality.hint.connecting_voice";
 }
 
-const char* CallMediaHintClock::KeyFor(const CallAudioAsymmetry asymmetry, const bool video) const {
-  if (asymmetry == CallAudioAsymmetry::SendingOnly) {
+const char* CallMediaHintClock::KeyFor(const LiveAudioAsymmetry asymmetry, const bool video) const {
+  if (asymmetry == LiveAudioAsymmetry::SendingOnly) {
     return SendingOnlyKey(video);
   }
-  return CallAudioAsymmetryHintKey(asymmetry);
+  return LiveAudioAsymmetryHintKey(asymmetry);
 }
 
 } // namespace pbr
