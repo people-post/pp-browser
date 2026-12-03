@@ -103,7 +103,7 @@ TEST_F(LiveAmpTransportTest, LateHangUpOfAnEndedSessionLeavesTheNextSessionsLink
 }
 
 // A call that never had media on this transport has nothing to hang up: the live call is kept.
-TEST_F(LiveAmpTransportTest, HangUpOrDetachOfAnUnknownCallDropsNothing) {
+TEST_F(LiveAmpTransportTest, HangUpOrDetachOfAnUnknownSessionDropsNothing) {
   Connect("call-live", 1);
   a_->HangUp("call-other");
   a_->Detach("call-other");

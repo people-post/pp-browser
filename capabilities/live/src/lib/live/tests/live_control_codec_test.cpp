@@ -114,7 +114,7 @@ TEST(LiveControlCodecTest, DefaultsAndJunk) {
   EXPECT_EQ(DecodeLiveControl(R"({"type":"migrate","call_id":"c"})")->media_epoch, 0u);
 }
 
-TEST(LiveRetiringTest, ThePathACallLeft) {
+TEST(LiveRetiringTest, ThePathASessionLeft) {
   LiveRetiringInput in;
   in.drove_switch = true;
   in.can_send = true;

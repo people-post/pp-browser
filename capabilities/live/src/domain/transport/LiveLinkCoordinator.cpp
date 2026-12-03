@@ -1746,7 +1746,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       target = nullptr;
     }
     if (on_placeholder && target && target != holder &&
-        RejectHelloForExistingCall(*holder, *target, *link, channel_session, hello, from_another_peer)) {
+        RejectHelloForExistingSession(*holder, *target, *link, channel_session, hello, from_another_peer)) {
       return std::nullopt;
     }
     target = on_placeholder ? AdoptHelloChannel(*holder, target, *link, hello) : holder;
@@ -1761,9 +1761,9 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
    * touching it. A rejected hello (e.g. a second hello for a live call) must answer and close only its own
    * channel — evicting the live inbound control first sent the peer a Close and failed the call. True: rejected.
    */
-  bool RejectHelloForExistingCall(Bundle& holder, Bundle& target, const pp::amp::PeerLink& link,
-                                  const std::shared_ptr<pp::amp::ChannelSession>& channel_session,
-                                  const LiveControl& hello, const bool from_another_peer) {
+  bool RejectHelloForExistingSession(Bundle& holder, Bundle& target, const pp::amp::PeerLink& link,
+                                     const std::shared_ptr<pp::amp::ChannelSession>& channel_session,
+                                     const LiveControl& hello, const bool from_another_peer) {
     const auto saved_remote_offerer = target.remote_offerer;
     target.remote_offerer = hello.sender_offerer;
     LiveInboundHelloContext pre = InboundHelloContext(target, link, hello.call_id);

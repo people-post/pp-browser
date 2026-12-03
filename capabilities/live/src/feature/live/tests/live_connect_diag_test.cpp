@@ -10,7 +10,7 @@
 namespace pbr {
 namespace {
 
-const char* kCall = "call:ddc19c94-a3a1-4f57-b5e6-a22c198cb406"; // the failed call of #416
+const char* kSession = "call:ddc19c94-a3a1-4f57-b5e6-a22c198cb406"; // the failed call of #416
 
 std::vector<std::string> IphoneAdvertised() {
   // One private v4 (carrier NAT range) and fifteen global v6, as the iPhone advertised on cellular.
@@ -43,30 +43,30 @@ TEST(LiveConnectDiagTest, NetLineSaysWhatThisDeviceCouldOffer) {
   env.relays_connected = 4;
   env.relays_held_down = 2;
   EXPECT_EQ(
-      LiveNetLine(kCall, true, env).str(),
+      LiveNetLine(kSession, true, env).str(),
       "event=call.net call=ddc19c94 role=caller known=1 online=1 cellular=1 expensive=0 v4_private=1 v4_public=0 "
       "v6_global=15 v6_other=0 relays=9 relays_up=4 relays_down=2 peer_state=unknown peer_fail=none peer_fails=0");
 }
 
 TEST(LiveConnectDiagTest, SignalLineCarriesThePeersAddressCountsAndTheWait) {
-  EXPECT_EQ(LiveSignalLine("invite_in", kCall, IphoneAdvertised(), 0, false).str(),
+  EXPECT_EQ(LiveSignalLine("invite_in", kSession, IphoneAdvertised(), 0, false).str(),
             "event=call.signal call=ddc19c94 phase=invite_in age_ms=0 implicit=0 v4_private=1 v4_public=0 v6_global=15 "
             "v6_other=0");
   EXPECT_EQ(
-      LiveSignalLine("accept_in", kCall, {"/ip4/192.168.0.105/udp/48569/adp/2"}, 6200, false).str(),
+      LiveSignalLine("accept_in", kSession, {"/ip4/192.168.0.105/udp/48569/adp/2"}, 6200, false).str(),
       "event=call.signal call=ddc19c94 phase=accept_in age_ms=6200 implicit=0 v4_private=1 v4_public=0 v6_global=0 "
       "v6_other=0");
-  EXPECT_NE(LiveSignalLine("accept_in", kCall, {}, -5, true).str().find("age_ms=0 implicit=1"), std::string::npos);
+  EXPECT_NE(LiveSignalLine("accept_in", kSession, {}, -5, true).str().find("age_ms=0 implicit=1"), std::string::npos);
 }
 
 TEST(LiveConnectDiagTest, ReachLinesNameTheKindOrTheReasonNotTheText) {
-  EXPECT_EQ(LiveReachOkLine(kCall, true, 2, mesh::PeerLinkKind::Punched, false, 6, 31000).str(),
+  EXPECT_EQ(LiveReachOkLine(kSession, true, 2, mesh::PeerLinkKind::Punched, false, 6, 31000).str(),
             "event=call.reach call=ddc19c94 role=caller attempt=2 ok=1 kind=punched family=6 reused=0 ms=31000");
   const auto refused = mesh::PeerReachCoordinator::Failure::Of(
       mesh::PeerReachCoordinator::Err::CircuitFailed,
       "peer reach: circuit failed [circuit: circuit hop reach failed [tunnel: circuit-relay: refused [relay: circuit "
       "target peer endpoint not registered]]]");
-  const std::string line = LiveReachFailLine(kCall, true, 1, refused, 13500).str();
+  const std::string line = LiveReachFailLine(kSession, true, 1, refused, 13500).str();
   EXPECT_EQ(line,
             "event=call.reach call=ddc19c94 role=caller attempt=1 ok=0 err=circuit_failed why=not_registered ms=13500");
   EXPECT_EQ(line.find("circuit-relay"), std::string::npos);
@@ -92,7 +92,7 @@ TEST(LiveConnectDiagTest, ResultLineOkAndGiveUp) {
   ok.ms = 4200;
   ok.kind = mesh::PeerLinkKind::Direct;
   ok.family = 4;
-  EXPECT_EQ(LiveResultLine(kCall, ok, {}).str(),
+  EXPECT_EQ(LiveResultLine(kSession, ok, {}).str(),
             "event=call.result call=ddc19c94 role=callee ok=1 attempts=1 ms=4200 kind=direct family=4");
 
   LiveResultFacts gave_up;
@@ -110,18 +110,18 @@ TEST(LiveConnectDiagTest, ResultLineOkAndGiveUp) {
   env.peer_fail = mesh::PeerReachFailure::NoAnswer;
   env.peer_fails_in_row = 2;
   EXPECT_EQ(
-      LiveResultLine(kCall, gave_up, env).str(),
+      LiveResultLine(kSession, gave_up, env).str(),
       "event=call.result call=ddc19c94 role=callee ok=0 attempts=1 ms=31000 kind=unknown family=0 err=unreachable "
       "reach_err=not_connected why=other relays=7 relays_up=2 peer_state=down peer_fail=no_answer peer_fails=2");
 }
 
 TEST(LiveConnectDiagTest, RelayAndPunchLines) {
-  const std::string relay = LiveRelayLine("out", kCall, "QmXYY8waMbbuh4cpUXtKiwum8G6no8BKuEmCxFhS1hGwS1").str();
+  const std::string relay = LiveRelayLine("out", kSession, "QmXYY8waMbbuh4cpUXtKiwum8G6no8BKuEmCxFhS1hGwS1").str();
   EXPECT_EQ(relay.rfind("event=call.relay call=ddc19c94 dir=out relay=", 0), 0u);
   EXPECT_EQ(relay.size(), std::string("event=call.relay call=ddc19c94 dir=out relay=").size() + 8)
       << "a short ref, not the id";
   EXPECT_EQ(relay.find("QmXYY8wa"), std::string::npos);
-  EXPECT_EQ(LivePunchLine("burst_fail", kCall, 3000, 4, 3010).str(),
+  EXPECT_EQ(LivePunchLine("burst_fail", kSession, 3000, 4, 3010).str(),
             "event=call.punch call=ddc19c94 phase=burst_fail window_ms=3000 addrs=4 ms=3010");
 }
 
@@ -131,16 +131,16 @@ TEST(LiveConnectDiagTest, EveryLinePassesTheSelfCheck) {
   env.local = CountAddrs(IphoneAdvertised());
   LiveResultFacts facts;
   facts.attempts = 3;
-  const std::string all = LiveNetLine(kCall, true, env).str() + "\n" +
-                          LiveSignalLine("accept_in", kCall, IphoneAdvertised(), 5, false).str() + "\n" +
-                          LiveReachOkLine(kCall, false, 1, mesh::PeerLinkKind::Relayed, true, 0, 7).str() + "\n" +
-                          LiveRelayLine("in", kCall, "QmXYY8waMbbuh4cpUXtKiwum8G6no8BKuEmCxFhS1hGwS1").str() + "\n" +
-                          LivePunchLine("offer_in", kCall, 3000, 4, 0).str() + "\n" +
-                          LiveResultLine(kCall, facts, env).str() + "\n";
+  const std::string all = LiveNetLine(kSession, true, env).str() + "\n" +
+                          LiveSignalLine("accept_in", kSession, IphoneAdvertised(), 5, false).str() + "\n" +
+                          LiveReachOkLine(kSession, false, 1, mesh::PeerLinkKind::Relayed, true, 0, 7).str() + "\n" +
+                          LiveRelayLine("in", kSession, "QmXYY8waMbbuh4cpUXtKiwum8G6no8BKuEmCxFhS1hGwS1").str() + "\n" +
+                          LivePunchLine("offer_in", kSession, 3000, 4, 0).str() + "\n" +
+                          LiveResultLine(kSession, facts, env).str() + "\n";
   EXPECT_EQ(SelfCheck(all, {}), std::nullopt) << all;
 }
 
-TEST(LiveDiagBudgetTest, CapsEachEventPerCallAndForgetsOldCalls) {
+TEST(LiveDiagBudgetTest, CapsEachEventPerSessionAndForgetsOldSessions) {
   LiveDiagBudget budget;
   int allowed = 0;
   for (int i = 0; i < 100; ++i) {

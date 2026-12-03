@@ -361,7 +361,7 @@ TEST_F(AmpCircuitPairComposeTest, LinkOpensOnTheCarrierWhileADeadDialHoldsTheKey
 // A live relayed call must keep caller→callee audio through the disturbances a real call sees:
 // reservation renewals (k2), reserves aimed at the callee, lease expiry, burst loss on the relay hop.
 // Dogfood 2026-09-24 16:17 lost that direction mid-call; these ruled out each local cause.
-class RelayedCallDisturbanceTest : public AmpCircuitPairComposeTest {
+class RelayedSessionDisturbanceTest : public AmpCircuitPairComposeTest {
 protected:
   bool LiveCall() {
     auto nested = EstablishNestedPairPath();
@@ -413,7 +413,7 @@ protected:
   std::vector<uint8_t> received_;
 };
 
-TEST_F(RelayedCallDisturbanceTest, CallerReserveOnCarryingRelayKeepsAudio) {
+TEST_F(RelayedSessionDisturbanceTest, OffererReserveOnCarryingRelayKeepsAudio) {
   ASSERT_TRUE(LiveCall());
   Reserve("relay");
   EXPECT_TRUE(AudioReaches({0x02, 0x02}, 2)) << "caller→callee audio lost after reserve on the carrying relay";
@@ -421,7 +421,7 @@ TEST_F(RelayedCallDisturbanceTest, CallerReserveOnCarryingRelayKeepsAudio) {
 
 // Dogfood timeline: both ends parked on R before the call; B runs the product circuit coordinator
 // (not serving); A renews on R and (B41 gap) on B every 10 s while earlier leases expire.
-TEST_F(RelayedCallDisturbanceTest, RenewalsOverTimeKeepAudioBothWays) {
+TEST_F(RelayedSessionDisturbanceTest, RenewalsOverTimeKeepAudioBothWays) {
   mesh::CircuitClientCoordinator circuit_b(*harness_->runtime_b);
   circuit_b.Start();
   {
@@ -456,7 +456,7 @@ TEST_F(RelayedCallDisturbanceTest, RenewalsOverTimeKeepAudioBothWays) {
 
 // Same, with real-time lease expiry (the circuit coordinator's leases use steady_clock): 300 ms leases renewed
 // every 200 ms, so superseded reservations expire and tear down on client and relay mid-call.
-TEST_F(RelayedCallDisturbanceTest, LeaseExpiryDuringCallKeepsAudio) {
+TEST_F(RelayedSessionDisturbanceTest, LeaseExpiryDuringSessionKeepsAudio) {
   mesh::CircuitClientCoordinator circuit_b(*harness_->runtime_b);
   circuit_b.Start();
   auto reserve = [&](mesh::CircuitClientCoordinator& c, const std::string& key) {
@@ -484,7 +484,7 @@ TEST_F(RelayedCallDisturbanceTest, LeaseExpiryDuringCallKeepsAudio) {
 }
 
 // ~2 s blackout on the relay hop (longer than ADP reliable retransmits) must not wedge one direction.
-TEST_F(RelayedCallDisturbanceTest, BurstLossOnRelayRecovers) {
+TEST_F(RelayedSessionDisturbanceTest, BurstLossOnRelayRecovers) {
   ASSERT_TRUE(LiveCall());
   // Keep media flowing while R's sends are blacked out for 2 s of Amp time.
   harness_->io_r->SetDropRate(1.0);
@@ -506,7 +506,7 @@ TEST_F(RelayedCallDisturbanceTest, BurstLossOnRelayRecovers) {
 // bound the dialer's circuit channel as Control (Reliable, strict in-order) while the dialer sends
 // the call-media carrier best-effort. One lost / reordered caller frame and the hop rejected every
 // later one ("out of order seq"): caller→callee dead for the rest of the call, reverse fine.
-TEST_F(RelayedCallDisturbanceTest, CallerUplinkLossDoesNotWedgeCallerToCallee) {
+TEST_F(RelayedSessionDisturbanceTest, OffererUplinkLossDoesNotWedgeOffererToAnswerer) {
   ASSERT_TRUE(LiveCall());
   harness_->io_a->SetRngSeed(7);
   harness_->io_a->SetDropRate(0.2);
@@ -520,7 +520,7 @@ TEST_F(RelayedCallDisturbanceTest, CallerUplinkLossDoesNotWedgeCallerToCallee) {
   EXPECT_EQ(b_call_->Phase(), LivePairSessionPhase::MediaReady);
 }
 
-TEST_F(RelayedCallDisturbanceTest, CallerReserveOnCalleeViaCarrierKeepsAudio) {
+TEST_F(RelayedSessionDisturbanceTest, OffererReserveOnAnswererViaCarrierKeepsAudio) {
   ASSERT_TRUE(LiveCall());
   Reserve(harness_->peer_id_b);
   EXPECT_TRUE(AudioReaches({0x03, 0x03}, 3))
@@ -533,7 +533,7 @@ TEST_F(RelayedCallDisturbanceTest, CallerReserveOnCalleeViaCarrierKeepsAudio) {
 // tears down with "amp call-media: peer link lost". Enable when k3/k4 land.
 // k0's red test, green since k3-3: a relayed call whose peer becomes reachable over a direct link
 // (a punch landed) moves there by itself; the relay then goes silent and the call does not notice.
-TEST_F(AmpCircuitPairComposeTest, CallSurvivesRelaySilenceWithDirectPath) {
+TEST_F(AmpCircuitPairComposeTest, SessionSurvivesRelaySilenceWithDirectPath) {
   auto nested = EstablishNestedPairPath();
   ASSERT_TRUE(nested) << nested.error().message;
 
@@ -622,7 +622,7 @@ TEST_F(AmpCircuitPairComposeTest, CallSurvivesRelaySilenceWithDirectPath) {
 class LivePathMigrationTest : public AmpCircuitPairComposeTest {
 protected:
   /** Relayed call A (offerer) → B, plus (unless `with_direct` is false) a coexisting direct A↔B link. */
-  void LiveRelayedCallWithDirectLink(const bool with_direct = true) {
+  void LiveRelayedSessionWithDirectLink(const bool with_direct = true) {
     // These tests drive MigrateLink themselves (the automatic move has its own test).
     a_call_->SetAutoMigrateToDirect(false);
     b_call_->SetAutoMigrateToDirect(false);
@@ -765,8 +765,8 @@ protected:
   std::atomic<LiveTransportErr> b_fail_code_{LiveTransportErr::Ok};
 };
 
-TEST_F(LivePathMigrationTest, RelayedCallMovesToDirectWithoutLosingAFrame) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, RelayedSessionMovesToDirectWithoutLosingAFrame) {
+  LiveRelayedSessionWithDirectLink();
   for (int i = 0; i < 5; ++i) {
     SendNext();
     harness_->PumpAll();
@@ -851,7 +851,7 @@ TEST_F(LivePathMigrationTest, RelayedCallMovesToDirectWithoutLosingAFrame) {
  */
 #define ASSERT_ON_DIRECT_WITH_RELAY_STANDBY()                                                     \
   do {                                                                                            \
-    LiveRelayedCallWithDirectLink();                                                              \
+    LiveRelayedSessionWithDirectLink();                                                           \
     std::atomic<bool> moved{false};                                                               \
     a_call_->MigrateLink(leg_, direct_link_, [&](Roe<void> r) { moved = static_cast<bool>(r); }); \
     ASSERT_TRUE(PumpVirtualUntil(                                                                 \
@@ -981,8 +981,8 @@ TEST_F(LivePathMigrationTest, QuietButAliveDirectPathStays) {
 
 // k4-3: the call's only path (the relay) dies and the peer has no other link. Both ends keep the
 // call (reconnecting, no failure) and say so, until the offerer migrates it onto a new direct link.
-TEST_F(LivePathMigrationTest, CallWithNoPathLeftReconnectsOntoANewLink) {
-  LiveRelayedCallWithDirectLink(/*with_direct=*/false);
+TEST_F(LivePathMigrationTest, SessionWithNoPathLeftReconnectsOntoANewLink) {
+  LiveRelayedSessionWithDirectLink(/*with_direct=*/false);
   HearEachOther();
   harness_->io_r->SetDropRate(1.0);
   for (int i = 0;
@@ -1046,8 +1046,8 @@ TEST_F(LivePathMigrationTest, CallWithNoPathLeftReconnectsOntoANewLink) {
 
 // k4-3: a peer from before k4 tears its leg down when the path dies and redials with a fresh hello
 // for the same call. The reconnecting end takes it instead of refusing it as busy.
-TEST_F(LivePathMigrationTest, FreshHelloFromARedialingPeerReplacesAReconnectingCall) {
-  LiveRelayedCallWithDirectLink(/*with_direct=*/false);
+TEST_F(LivePathMigrationTest, FreshHelloFromARedialingPeerReplacesAReconnectingSession) {
+  LiveRelayedSessionWithDirectLink(/*with_direct=*/false);
   HearEachOther();
   harness_->io_r->SetDropRate(1.0);
   for (int i = 0; i < 60 && !b_call_->PathState(b_call_->PrimaryLinkId()).reconnecting; ++i) {
@@ -1080,8 +1080,8 @@ TEST_F(LivePathMigrationTest, FreshHelloFromARedialingPeerReplacesAReconnectingC
 }
 
 // k4-3: no new path within the reconnect window → the call fails (as a lost link did at once before).
-TEST_F(LivePathMigrationTest, NoNewPathWithinTheWindowFailsTheCall) {
-  LiveRelayedCallWithDirectLink(/*with_direct=*/false);
+TEST_F(LivePathMigrationTest, NoNewPathWithinTheWindowFailsTheSession) {
+  LiveRelayedSessionWithDirectLink(/*with_direct=*/false);
   a_call_->SetReconnectWindowForTest(std::chrono::milliseconds(300));
   b_call_->SetReconnectWindowForTest(std::chrono::milliseconds(300));
   HearEachOther();
@@ -1102,7 +1102,7 @@ TEST_F(LivePathMigrationTest, NoNewPathWithinTheWindowFailsTheCall) {
 // K014: hanging up says `bye` on the active path ahead of its close: the peer's leg ends as the
 // call's end — no failure, no lost path, no reconnect window.
 TEST_F(LivePathMigrationTest, AHangUpSaysByeAndThePeersLinkEndsCleanly) {
-  LiveRelayedCallWithDirectLink(/*with_direct=*/false);
+  LiveRelayedSessionWithDirectLink(/*with_direct=*/false);
   for (int i = 0; i < 5; ++i) {
     SendNext();
     harness_->PumpAll();
@@ -1119,8 +1119,8 @@ TEST_F(LivePathMigrationTest, AHangUpSaysByeAndThePeersLinkEndsCleanly) {
 // K014 (diag 2026-11-06 finding 2): one end lost the path (its peer went quiet) and closed it. That
 // close, with no `bye`, is a lost path at the other end too — not a hang-up: both keep the call, and
 // the offerer's re-anchor (a migrate onto a new link) brings it back.
-TEST_F(LivePathMigrationTest, APathClosedWithoutByeIsLostAtBothEndsAndTheCallComesBack) {
-  LiveRelayedCallWithDirectLink(/*with_direct=*/false);
+TEST_F(LivePathMigrationTest, APathClosedWithoutByeIsLostAtBothEndsAndTheSessionComesBack) {
+  LiveRelayedSessionWithDirectLink(/*with_direct=*/false);
   // Heartbeats first: B learns A heartbeats, so A's silence means a dead path to B.
   (void)PumpVirtualUntil(
       [&] {
@@ -1182,7 +1182,7 @@ TEST_F(LivePathMigrationTest, APathClosedWithoutByeIsLostAtBothEndsAndTheCallCom
 // simultaneous punch whose dual-dial election drops the link the call had bound. The offerer moves
 // the call there at once and neither end reports a loss ("Reconnecting…" never shows).
 TEST_F(LivePathMigrationTest, LostLinkWithAnotherLinkToThePeerRebindsQuietly) {
-  LiveRelayedCallWithDirectLink();
+  LiveRelayedSessionWithDirectLink();
   HearEachOther();
   harness_->io_r->SetDropRate(1.0);
   // Coarse steps until the call hears nothing on the relayed path and loses it ...
@@ -1236,8 +1236,8 @@ TEST_F(LivePathMigrationTest, LostLinkWithAnotherLinkToThePeerRebindsQuietly) {
 
 // k6 (K003): a second path joins the call as its warm standby — `path_add`, same handshake as a
 // migration — while TX stays where it is. Losing the active path then fails over onto it.
-TEST_F(LivePathMigrationTest, AddedStandbyKeepsTheCallWhereItIsAndTakesOverOnLoss) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, AddedStandbyKeepsTheSessionWhereItIsAndTakesOverOnLoss) {
+  LiveRelayedSessionWithDirectLink();
   std::atomic<bool> done{false};
   Roe<void> result = Error("pending");
   a_call_->AddStandbyLinkOfKind(leg_, LiveLinkKind::Direct, [&](Roe<void> r) {
@@ -1293,8 +1293,8 @@ TEST_F(LivePathMigrationTest, AddedStandbyKeepsTheCallWhereItIsAndTakesOverOnLos
 // K008: a standby path carries nothing until a failover, so the call's own channels keep its link hot — at
 // both ends — and only while the call holds them. Chat warmed the same peer: when the call ends the link
 // is back to chat's warm tier, not cold, and not left hot.
-TEST_F(LivePathMigrationTest, AStandbyKeepsItsLinkHotOnlyWhileTheCallHoldsIt) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, AStandbyKeepsItsLinkHotOnlyWhileTheSessionHoldsIt) {
+  LiveRelayedSessionWithDirectLink();
   harness_->mgr_a().MarkWarm("b-direct"); // chat to the same peer
   std::atomic<bool> done{false};
   a_call_->AddStandbyLinkOfKind(leg_, LiveLinkKind::Direct, [&](Roe<void>) { done = true; });
@@ -1324,8 +1324,8 @@ TEST_F(LivePathMigrationTest, AStandbyKeepsItsLinkHotOnlyWhileTheCallHoldsIt) {
 
 // A `path_add` the peer never answers (lost, or the peer stopped answering): the add times out and the call is
 // unharmed.
-TEST_F(LivePathMigrationTest, AnUnansweredStandbyAddLeavesTheCallWithoutAStandby) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, AnUnansweredStandbyAddLeavesTheSessionWithoutAStandby) {
+  LiveRelayedSessionWithDirectLink();
   a_call_->SetMigrateTimeoutForTest(std::chrono::milliseconds(300));
   b_call_->SetIgnoreMigrateForTest(true);
   std::atomic<bool> done{false};
@@ -1352,7 +1352,7 @@ TEST_F(LivePathMigrationTest, AnUnansweredStandbyAddLeavesTheCallWithoutAStandby
 // retiring path — it used to be ignored: the call went Reconnecting and every re-anchor was refused
 // as "migration in progress" until the retiring path timed out.
 TEST_F(LivePathMigrationTest, NewPathDyingBeforeTheReleaseFallsBackToThePathItLeft) {
-  LiveRelayedCallWithDirectLink();
+  LiveRelayedSessionWithDirectLink();
   std::atomic<bool> moved{false};
   a_call_->MigrateLink(leg_, direct_link_, [&](Roe<void> r) { moved = static_cast<bool>(r); });
   for (int i = 0; i < 400 && !(moved.load() && b_call_->ActiveLinkKind() == LiveLinkKind::Direct); ++i) {
@@ -1403,8 +1403,8 @@ TEST_F(LivePathMigrationTest, NewPathDyingBeforeTheReleaseFallsBackToThePathItLe
 
 // ...and when another direct link to the peer is up (the dual-dial winner), the driver moves onto
 // it right away — not after the auto-migrate backoff, by which time an unused cold link is dead.
-TEST_F(LivePathMigrationTest, AfterFallingBackTheCallTakesTheSurvivingDirectLinkAtOnce) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, AfterFallingBackTheSessionTakesTheSurvivingDirectLinkAtOnce) {
+  LiveRelayedSessionWithDirectLink();
   a_call_->SetAutoMigrateToDirect(true); // the transport's own move arms its 10 s backoff
   EXPECT_TRUE(PumpVirtualUntil(
       [&] {
@@ -1442,7 +1442,7 @@ TEST_F(LivePathMigrationTest, AfterFallingBackTheCallTakesTheSurvivingDirectLink
 // The candidate link is lost mid-migration (the election dropped it): the driver may take the
 // winning direct link at once instead of waiting out the auto-migrate backoff.
 TEST_F(LivePathMigrationTest, LostCandidateLinkDoesNotHoldBackTheNextDirectLink) {
-  LiveRelayedCallWithDirectLink();
+  LiveRelayedSessionWithDirectLink();
   b_call_->SetIgnoreMigrateForTest(true); // keep the first migration in flight
   a_call_->SetAutoMigrateToDirect(true);
   EXPECT_TRUE(PumpVirtualUntil(
@@ -1477,8 +1477,8 @@ TEST_F(LivePathMigrationTest, LostCandidateLinkDoesNotHoldBackTheNextDirectLink)
 }
 
 // A candidate that goes away mid-migration is abandoned: the call stays on its path, unharmed.
-TEST_F(LivePathMigrationTest, LostCandidateLeavesTheCallOnItsPath) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, LostCandidateLeavesTheSessionOnItsPath) {
+  LiveRelayedSessionWithDirectLink();
   std::atomic<bool> done{false};
   Roe<void> result = Roe<void>();
   a_call_->MigrateLink(leg_, direct_link_, [&](Roe<void> r) {
@@ -1515,8 +1515,8 @@ TEST_F(LivePathMigrationTest, LostCandidateLeavesTheCallOnItsPath) {
 
 // A `migrate` the peer never answers (lost, or the peer stopped answering): the driver gives up at its timeout and
 // the call stays on its path, unharmed.
-TEST_F(LivePathMigrationTest, AnUnansweredMigrateLeavesTheCallOnItsPath) {
-  LiveRelayedCallWithDirectLink();
+TEST_F(LivePathMigrationTest, AnUnansweredMigrateLeavesTheSessionOnItsPath) {
+  LiveRelayedSessionWithDirectLink();
   b_call_->SetIgnoreMigrateForTest(true);
   a_call_->SetMigrateTimeoutForTest(std::chrono::milliseconds(200));
   std::atomic<bool> done{false};
@@ -1542,7 +1542,7 @@ TEST_F(LivePathMigrationTest, AnUnansweredMigrateLeavesTheCallOnItsPath) {
 
 // k3-4: either end may migrate (the answerer can be the one that notices the path is bad).
 TEST_F(LivePathMigrationTest, TheAnswererMayMigrateToo) {
-  LiveRelayedCallWithDirectLink();
+  LiveRelayedSessionWithDirectLink();
   std::atomic<bool> done{false};
   Roe<void> result = Error("pending");
   b_call_->MigrateLinkToKind(b_call_->PrimaryLinkId(), LiveLinkKind::Direct, [&](Roe<void> r) {
@@ -1564,7 +1564,7 @@ TEST_F(LivePathMigrationTest, TheAnswererMayMigrateToo) {
 // Both ends start a migration at once: the glare winner's (the offerer's) goes ahead; the other
 // yields and answers it. The call moves exactly once.
 TEST_F(LivePathMigrationTest, SimultaneousMigrationsTheOffererWins) {
-  LiveRelayedCallWithDirectLink();
+  LiveRelayedSessionWithDirectLink();
   std::atomic<int> finished{0};
   Roe<void> a_result = Error("pending");
   Roe<void> b_result = Roe<void>();
@@ -1661,7 +1661,7 @@ TEST_F(LivePathMigrationTest, OffererThatJoinedTheAnswerersHelloStillWinsGlare) 
 // k3-4 TX-only escalation, make-before-break: a call on a direct link moves onto the relay by
 // transport class; automatic migration never takes it back onto the link it left.
 TEST_F(LivePathMigrationTest, MovedToTheRelayItStaysOffTheLinkItLeft) {
-  LiveRelayedCallWithDirectLink();
+  LiveRelayedSessionWithDirectLink();
   std::atomic<bool> to_direct{false};
   a_call_->MigrateLink(leg_, direct_link_, [&](Roe<void> r) { to_direct = static_cast<bool>(r); });
   for (int i = 0; i < 400 && !(to_direct.load() && b_call_->ActiveLinkKind() == LiveLinkKind::Direct); ++i) {

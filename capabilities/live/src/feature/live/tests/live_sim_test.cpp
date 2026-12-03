@@ -465,7 +465,7 @@ TEST_F(SimPairTest, ALostPathComesBackByAMigrateWithinTheWindow) {
   EXPECT_EQ(sim_.Trace().Count("", "failed (up)"), 0u) << "no window runs out on a restored call";
 }
 
-TEST_F(SimPairTest, NoPathWithinTheWindowDropsTheCallAtBothEnds) {
+TEST_F(SimPairTest, NoPathWithinTheWindowDropsTheSessionAtBothEnds) {
   ASSERT_TRUE(Connect().value());
   net_.SetLinkUp("A", "B", false);
   sim_.Advance(29'999);
@@ -493,7 +493,7 @@ TEST_F(SimPairTest, AStandbyTakesOverWhenThePathGoes) {
   EXPECT_EQ(sim_.Trace().Count("", "path lost (up)"), 0u);
 }
 
-TEST_F(SimPairTest, ADirectLinkThatComesUpUnderARelayedCallTakesTheOfferersCall) {
+TEST_F(SimPairTest, ADirectLinkThatComesUpUnderARelayedSessionTakesTheOfferersSession) {
   net_.SetNat("A", "B", SimNat::CircuitOnly);
   ASSERT_TRUE(Connect(/*offerer=*/true).value());
   ASSERT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
@@ -508,7 +508,7 @@ TEST_F(SimPairTest, ADirectLinkThatComesUpUnderARelayedCallTakesTheOfferersCall)
   EXPECT_EQ(sim_.Trace().Count("B", "path direct (up)"), 1u);
 }
 
-TEST_F(SimPairTest, ADirectLinkUnderARelayedCallIsLeftAloneWhenThePolicySaysSo) {
+TEST_F(SimPairTest, ADirectLinkUnderARelayedSessionIsLeftAloneWhenThePolicySaysSo) {
   net_.SetNat("A", "B", SimNat::CircuitOnly);
   ASSERT_TRUE(Connect(/*offerer=*/true).value());
   a_.SetAutoMigrateToDirect(false); // a pair whose relay anchors the call (K013)

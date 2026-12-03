@@ -40,7 +40,7 @@ TEST(LiveFrameCryptoTest, TheSealContextsArePinned) {
 }
 
 // A029 H2: one frame for every path; the context keeps a frame to the feature, path and session it was sealed for.
-TEST(LiveFrameCryptoTest, AFrameOpensOnlyUnderItsOwnPathAndCall) {
+TEST(LiveFrameCryptoTest, AFrameOpensOnlyUnderItsOwnPathAndSession) {
   const auto sfu = Sealed(RelayContext("call:1"));
   auto opened = mesh::OpenMediaFrame(kKey, RelayContext("call:1"), 1, sfu);
   ASSERT_TRUE(opened) << opened.error().message;

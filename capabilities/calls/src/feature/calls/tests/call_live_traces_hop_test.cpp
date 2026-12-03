@@ -384,7 +384,7 @@ protected:
           continue;
         }
         for (auto& [name, member] : members_) {
-          if (member.client->Hop() == peer_id || seating_[name] == peer_id) {
+          if (member.client->AttachedRelay() == peer_id || seating_[name] == peer_id) {
             continue; // there already, or on its way (a re-announce)
           }
           seating_[name] = peer_id;

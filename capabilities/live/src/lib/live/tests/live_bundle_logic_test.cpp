@@ -134,7 +134,7 @@ TEST(LiveChannelCloseTest, TheClosedChannelsPathDecidesFirst) {
 
 // K014: a live call's active path closing under it goes to the active-close rules (a lost path),
 // whoever closed it and whichever channel — unless this end is ending the leg.
-TEST(LiveChannelCloseTest, ALiveCallsActivePathClosingIsItsOwnCase) {
+TEST(LiveChannelCloseTest, ALiveSessionsActivePathClosingIsItsOwnCase) {
   LiveChannelCloseInput in;
   in.phase = LiveBundlePhase::MediaReady;
   for (const auto role : {LiveChannelRole::OutboundControl, LiveChannelRole::InboundControl, LiveChannelRole::Media}) {

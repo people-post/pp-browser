@@ -355,7 +355,7 @@ TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLinkAlive) {
 // k3-0: a second hello for a live call (a migrate hello to a peer without migration, or a stray
 // retry) is refused on its own channel — it used to evict the live inbound control channel first,
 // whose Close reached the peer and failed the call.
-TEST_F(LiveLinkCoordinatorTest, SecondHelloForALiveCallLeavesTheCallAlone) {
+TEST_F(LiveLinkCoordinatorTest, SecondHelloForALiveSessionLeavesTheSessionAlone) {
   const std::string call_id = "call-amp-second-hello";
   ByteVector media_key(32, 0x5a);
   std::atomic<bool> b_connected{false};

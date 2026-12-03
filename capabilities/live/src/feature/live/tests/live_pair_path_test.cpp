@@ -338,7 +338,7 @@ TEST_F(LiveConnectDiagSequenceTest, TheLinesPassTheBundleSelfCheck) {
 }
 
 // A retry loop cannot flood the file: each event is capped per call.
-TEST_F(LiveConnectDiagSequenceTest, ARestartLoopIsBoundedPerCall) {
+TEST_F(LiveConnectDiagSequenceTest, ARestartLoopIsBoundedPerSession) {
   for (int i = 0; i < 20; ++i) {
     finished_ = 0;
     OnMediaSessionsOwner([&] { connect_->Start(RequestFor("call:5ca1ab0500000000"), Hooks()); });
@@ -353,7 +353,7 @@ TEST_F(LiveConnectDiagSequenceTest, ARestartLoopIsBoundedPerCall) {
 }
 
 // A peer reach that found no link ends the sequence with this layer's code (the reach's chain kept).
-TEST(LivePairPathWrapTest, AReachFailureIsWrappedAsCallMediaCodes) {
+TEST(LivePairPathWrapTest, AReachFailureIsWrappedAsTransportCodes) {
   using ReachErr = mesh::PeerReachCoordinator::Err;
   const auto wrap = [](ReachErr code) {
     return LivePairPath::WrapReachFailure(mesh::PeerReachCoordinator::Failure::Of(code, "why"));

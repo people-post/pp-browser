@@ -29,7 +29,7 @@ TEST(LivePairPlannerTest, PathLostReconnectsAndANewPathRecovers) {
 
 // K014: a connected call that lost its media for good is its own event (Dropped, not ConnectFailed): the 1:1
 // planner goes Idle from any phase a connected call is in; an idle planner has nothing to drop.
-TEST(LivePairPlannerTest, ADroppedCallGoesIdle) {
+TEST(LivePairPlannerTest, ADroppedSessionGoesIdle) {
   LivePairPlannerApplyContext ctx;
   ctx.allows_pair_path = true;
   for (const auto phase :
@@ -45,7 +45,7 @@ TEST(LivePairPlannerTest, ADroppedCallGoesIdle) {
 
 // k3: a path migration keeps a live call live and brings a TX-only one back (k3-4); nothing else
 // has a path to move.
-TEST(LivePairPlannerTest, PathMigratedKeepsALiveCallAndIsIgnoredOtherwise) {
+TEST(LivePairPlannerTest, PathMigratedKeepsALiveSessionAndIsIgnoredOtherwise) {
   LivePairPlannerApplyContext ctx;
   auto live = DecideLivePairPlannerPhase(LivePairPlannerPhase::Live, LivePairPlannerEvent::PathMigrated, ctx);
   EXPECT_EQ(live.decision, LivePairPlannerDecision::Keep);

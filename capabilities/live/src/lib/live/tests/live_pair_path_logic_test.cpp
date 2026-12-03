@@ -48,7 +48,7 @@ TEST(LivePairPathLogicTest, ConnectHealth) {
 
 // K014: a call whose stream was connected and is gone is never a connect timeout — however long
 // since the engine started. Its leg reports the end; past a short grace with no report, it dropped.
-TEST(LivePairPathLogicTest, AConnectedCallDropsItNeverTimesOut) {
+TEST(LivePairPathLogicTest, AConnectedSessionDropsItNeverTimesOut) {
   PairHealthInput in = Connecting();
   in.now_ms = in.started_at_ms + in.timeout_ms * 4; // well past the connect budget
   in.direct_was_connected = true;
