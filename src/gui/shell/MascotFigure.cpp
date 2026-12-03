@@ -6,10 +6,37 @@
 
 namespace pbr {
 
+namespace {
+/** `text` for a double-quoted RML attribute (a pack's folder is a path on the device: it may hold `&`). */
+std::string AttributeText(const std::string& text) {
+  std::string out;
+  for (const char c : text) {
+    switch (c) {
+      case '&':
+        out += "&amp;";
+        break;
+      case '"':
+        out += "&quot;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      default:
+        out += c;
+    }
+  }
+  return out;
+}
+} // namespace
+
 std::string MascotFigureRml(const std::string_view look) {
   std::string part_rml[3];
   std::string open_group[3]; // the group whose div is open in each part ("" none)
-  for (const MascotPackLayer& layer : LookOrDefault(look).layers) {
+  const MascotPackLook& drawn = LookOrDefault(look);
+  for (const MascotPackLayer& layer : drawn.layers) {
     std::string& out = part_rml[layer.part];
     const std::string& group = layer.group;
     if (group != open_group[layer.part]) {
@@ -26,8 +53,8 @@ std::string MascotFigureRml(const std::string_view look) {
       out += ' ';
       out += layer.classes;
     }
-    out += "\" src=\"../icons/mascot/";
-    out += layer.src;
+    out += "\" src=\"";
+    out += AttributeText(LookFileSrc(drawn, layer.src));
     out += "\"></svg>";
   }
   for (int part = 0; part < 3; ++part) {

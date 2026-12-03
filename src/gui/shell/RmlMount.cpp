@@ -222,6 +222,14 @@ bool RmlMount::InjectRcss(ui::ElementDocument* doc, const std::string& rcss, con
   return ReapplyInjectedStyles(doc, state);
 }
 
+bool RmlMount::RemoveInjectedRcss(ui::ElementDocument* doc, const std::string& source_tag) {
+  const auto found = style_state_.find(doc);
+  if (!doc || found == style_state_.end() || found->second.injected.erase(source_tag) == 0) {
+    return true;
+  }
+  return ReapplyInjectedStyles(doc, found->second);
+}
+
 void RmlMount::ClearDocumentStyleState(ui::ElementDocument* doc) {
   if (doc) {
     style_state_.erase(doc);

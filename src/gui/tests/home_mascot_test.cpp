@@ -445,9 +445,10 @@ TEST(MascotPackGoldenTest, EveryPrefResolvesAsBeforeOnEveryDayOfThreeYears) {
   EXPECT_EQ(prefs, golden.at("is-look-pref"));
 }
 
-TEST(MascotPackGoldenTest, ThePreferencesFileAcceptsExactlyAutoAndThePickableLooks) {
-  // ConfigJson (foundation, below the gui) keeps its own check of the stored value; it must agree with the pack: auto
-  // and the looks Settings offers stay, anything else becomes auto. Widening it is step P2's (a format change).
+TEST(MascotPackGoldenTest, ThePreferencesFileKeepsAutoAndTheEverydayLooksAsBeforeAndNowAnyLookId) {
+  // ConfigJson (foundation, below the gui) keeps its own check of the stored value. Step P2 widened it (a format
+  // addition, release-compatibility INVENTORY S6): auto and the everyday looks a-g stay as before; any other id of the
+  // form [a-z0-9-]{1,32} is now kept too (a downloaded look's: the pack loads after the prefs); anything else is auto.
   const auto golden = Golden();
   const auto stored_as = [](const std::string& pref) {
     pp::common::Object object;
@@ -457,15 +458,19 @@ TEST(MascotPackGoldenTest, ThePreferencesFileAcceptsExactlyAutoAndThePickableLoo
     ProfilePrefsFromObject(object, prefs);
     return prefs.ai_dot_look;
   };
-  std::string stored;
   for (const char* pref : kGoldenPrefs) {
-    stored += "'" + std::string(pref) + "'=" + stored_as(pref) + "\n";
-    EXPECT_EQ(stored_as(pref), IsLookPref(pref) ? std::string(pref) : std::string("auto")) << "'" << pref << "'";
+    const std::string line = "'" + std::string(pref) + "'=" + stored_as(pref) + "\n";
+    if (IsLookPref(pref)) {
+      EXPECT_NE(golden.at("config-json").find(line), std::string::npos) << "as before: " << line;
+    }
+    EXPECT_EQ(stored_as(pref), IsStorableLookPref(pref) ? std::string(pref) : std::string("auto"))
+        << "'" << pref << "'";
   }
   for (const MascotPackLook& look : BuiltInMascotPack().looks) {
-    EXPECT_EQ(stored_as(look.id), IsPickable(look) ? look.id : std::string("auto")) << look.id;
+    EXPECT_EQ(stored_as(look.id), look.id) << look.id;
   }
-  EXPECT_EQ(stored, golden.at("config-json"));
+  EXPECT_EQ(stored_as("h"), "h") << "kept; it draws auto's look (not pickable)";
+  EXPECT_EQ(ResolveLook("h", 2026, 11, 10), "b");
 }
 
 TEST(MascotPackGoldenTest, TheSettingsPickerListsThePickableLooksAsBefore) {

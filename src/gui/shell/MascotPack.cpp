@@ -1,6 +1,7 @@
 #include "gui/shell/MascotPack.h"
 
 #include <span>
+#include <utility>
 
 namespace pbr {
 
@@ -192,11 +193,146 @@ bool Holds(const MascotDays& days, const int year, const int month, const int da
          today <= key(days.to.year, days.to.month, days.to.day);
 }
 
+std::shared_ptr<const MascotPack>& ActiveSlot() {
+  static std::shared_ptr<const MascotPack> active;
+  return active;
+}
+uint64_t g_active_generation = 0;
+std::function<void(MascotDrawEvent, const MascotPackLook&)> g_draw_observer;
+
+/** `look`'s drawing, motion and act under `id` (a built-in look the pack replaces keeps its id and Settings place). */
+void TakeDrawing(MascotPackLook& into, const MascotPackLook& from) {
+  into.icon = from.icon; // empty: the built-in picture is not in the pack's folder, Settings draws a default one
+  into.files_dir = from.files_dir;
+  into.layers = from.layers;
+  into.classes = from.classes;
+  into.motion = from.motion;
+  into.act = from.act;
+  if (!from.names.empty()) {
+    into.names = from.names;
+    into.name_key.clear();
+  }
+}
+
 } // namespace
 
 const MascotPack& BuiltInMascotPack() {
   static const MascotPack pack = MakeBuiltInPack();
   return pack;
+}
+
+const MascotPack& ActiveMascotPack() {
+  const std::shared_ptr<const MascotPack>& active = ActiveSlot();
+  return active ? *active : BuiltInMascotPack();
+}
+
+void SetActiveMascotPack(std::shared_ptr<const MascotPack> pack) {
+  ActiveSlot() = std::move(pack);
+  ++g_active_generation;
+}
+
+uint64_t ActiveMascotPackGeneration() {
+  return g_active_generation;
+}
+
+MascotPack MergeMascotPack(const MascotPack& built_in, const DownloadedMascotPack& pack) {
+  MascotPack merged;
+  merged.version = pack.version;
+  std::map<std::string, std::vector<MascotDays>> days;
+  for (const MascotPackSchedule& entry : pack.schedule) {
+    days[entry.look].push_back(entry.days);
+  }
+  std::map<std::string, const MascotPackLook*> by_id;
+  for (const MascotPackLook& look : pack.looks) {
+    by_id[look.id] = &look;
+    merged.rcss += look.rcss;
+    if (!look.rcss.empty() && look.rcss.back() != '\n') {
+      merged.rcss += '\n';
+    }
+  }
+  std::map<std::string, bool> replacing;
+  for (const MascotPackLook& look : built_in.looks) {
+    if (!IsPickable(look)) {
+      continue;
+    }
+    MascotPackLook copy = look;
+    if (const auto it = pack.replace.find(look.id); it != pack.replace.end() && by_id.count(it->second) != 0) {
+      TakeDrawing(copy, *by_id[it->second]);
+      replacing[it->second] = true;
+    }
+    merged.looks.push_back(std::move(copy));
+  }
+  for (const MascotPackLook& look : pack.looks) {
+    if (days.count(look.id) == 0 && replacing.count(look.id) == 0) {
+      merged.looks.push_back(look);
+    }
+  }
+  for (const MascotPackLook& look : pack.looks) {
+    if (const auto it = days.find(look.id); it != days.end()) {
+      MascotPackLook holiday = look;
+      holiday.days = it->second;
+      holiday.weekday = -1;
+      merged.looks.push_back(std::move(holiday));
+    }
+  }
+  for (const MascotPackLook& look : built_in.looks) {
+    if (!IsPickable(look)) {
+      merged.looks.push_back(look);
+    }
+  }
+  return merged;
+}
+
+std::string LookFileSrc(const MascotPackLook& look, const std::string& file) {
+  if (look.files_dir.empty()) {
+    return "../icons/mascot/" + file;
+  }
+  return look.files_dir + "/" + file;
+}
+
+std::string LookName(const MascotPackLook& look, const std::string& language) {
+  if (look.names.empty()) {
+    return {};
+  }
+  if (const auto it = look.names.find(language); it != look.names.end()) {
+    return it->second;
+  }
+  const std::string primary = language.substr(0, language.find('-'));
+  for (const auto& [tag, name] : look.names) {
+    if (tag.substr(0, tag.find('-')) == primary) {
+      return name;
+    }
+  }
+  if (const auto it = look.names.find("en"); it != look.names.end()) {
+    return it->second;
+  }
+  return look.names.begin()->second;
+}
+
+void SetMascotDrawObserver(std::function<void(MascotDrawEvent, const MascotPackLook&)> observer) {
+  g_draw_observer = std::move(observer);
+}
+
+void NoteMascotDraw(const MascotDrawEvent event, const MascotPackLook& look) {
+  if (g_draw_observer) {
+    g_draw_observer(event, look);
+  }
+}
+
+bool IsPackLookId(const std::string_view id) {
+  if (id.empty() || id.size() > 32) {
+    return false;
+  }
+  for (const char c : id) {
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool IsStorableLookPref(const std::string_view pref) {
+  return pref == "auto" || IsPackLookId(pref);
 }
 
 const MascotPackLook* FindLook(const std::string_view id, const MascotPack& pack) {

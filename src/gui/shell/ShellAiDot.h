@@ -85,6 +85,8 @@ private:
   /** The look whose figure and classes are on the dot now ("": none yet). */
   std::string mounted_look_;
   std::string mounted_classes_;
+  /** The looks in use when it was mounted (ActiveMascotPackGeneration): a new pack draws the dot again. */
+  uint64_t mounted_generation_ = 0;
 };
 
 } // namespace pbr

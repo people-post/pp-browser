@@ -102,8 +102,11 @@ public:
     ui::String icon; ///< Relative to the settings views.
     ui::String name;
   };
-  /** The look buttons: the built-in pack's pickable looks, in its order (MascotPack.h; no holiday looks). */
+  /** The look buttons: the pickable looks in use, in their order (MascotPack.h: built-in and downloaded; no holiday
+   * looks). */
   static std::vector<AiLookOption> AiLookOptions();
+  /** The button lit for the stored pref: its own, or Auto when no button has that id (the pref is not changed). */
+  static std::string AiLookShown(const std::string& pref, const std::vector<AiLookOption>& options);
 
   SettingsController();
   ~SettingsController() override;
@@ -521,7 +524,8 @@ private:
   int blocked_count_ = 0;
   /** Me → AI assistant (phones): the AI dot's switch, its look and size (with the size's name for its row). */
   bool ai_dot_shown_ = true;
-  ui::String ai_dot_look_ = "auto";
+  ui::String ai_dot_look_ = "auto";       ///< The lit button (AiLookShown).
+  std::string ai_dot_look_pref_ = "auto"; ///< The stored pref, saved back as it is with the switch and the size.
   std::vector<AiLookOption> ai_look_options_;
   ui::String ai_dot_size_ = "m";
   ui::String ai_dot_size_label_;

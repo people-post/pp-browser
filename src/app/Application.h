@@ -37,6 +37,7 @@ class BadgeAggregator;
 class CallController;
 class CallUiBackend;
 class ClientCompatController;
+class MascotPackController;
 class FlowCoordinator;
 class InputCoordinator;
 class ConversationsFacade;
@@ -174,6 +175,8 @@ private:
   std::unique_ptr<ConversationsFacade> messaging_facade_;
   std::unique_ptr<ConfigApplyBridge> config_apply_;
   std::unique_ptr<ClientCompatController> client_compat_;
+  /** Downloaded looks for the mascot (docs/contracts/MASCOT_PACKS.md). */
+  std::unique_ptr<MascotPackController> mascot_packs_;
   std::optional<ClientCompatSupport> support_discovery_;
   std::unique_ptr<BadgeAggregator> badges_;
   std::unique_ptr<InputCoordinator> input_;

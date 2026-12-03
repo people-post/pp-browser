@@ -173,6 +173,17 @@ if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL "")
   endif()
 endif()
 
+# Test builds only: a local mascot look pack previewed instead of the downloaded ones (docs/contracts/MASCOT_PACKS.md §
+# Preview), baked in as config.json's dev_mascot_pack does (the key still wins). The same builds as PP_DEV_MASCOT_DATE.
+set(PP_DEV_MASCOT_PACK "" CACHE STRING "Test builds only: a local mascot look pack file to preview")
+if(NOT "${PP_DEV_MASCOT_PACK}" STREQUAL "")
+  if(NOT (PP_TESTER_BUILD OR PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL ""
+          OR PP_BROWSER_UI_DEMO OR PP_BROWSER_BUILD_TESTS))
+    message(FATAL_ERROR "PP_DEV_MASCOT_PACK is for tester / developer / test builds only; set PP_TESTER_BUILD, "
+                        "PP_BROWSER_DEV_TOOLS, PP_BROWSER_DEV_PIN or PP_BROWSER_BUILD_TESTS, or leave it empty")
+  endif()
+endif()
+
 include(UiDemo) # after PP_BROWSER_DEV_TOOLS and the PP_API_URL_* settings it checks
 
 add_subdirectory(src)

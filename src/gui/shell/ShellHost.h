@@ -333,8 +333,13 @@ public:
    * Phone AI dot (DESIGN-pp-ui §8.14): the Me → AI assistant switch, look (`a`–`d`) and size (`s` / `m` / `l`); takes
    * effect at once.
    */
-  /** `look` is the pref: `auto` (the day's look, LookForDate) or a pickable look's id (MascotPack.h). */
+  /**
+   * `look` is the pref: `auto` (the day's look, LookForDate) or a look's id (MascotPack.h), kept as stored: an id no
+   * pack in use names draws auto's look until one does.
+   */
   void SetAiDot(bool enabled, const std::string& look, const std::string& size);
+  /** The AI Home's act plays now (a downloaded pack waits for it, MascotPackController). */
+  bool MascotActPlaying() const { return home_mascot_.ActPlaying(); }
   /** PP_DEBUG_MASCOT_ACT (a development aid, CONFIGURATION.md): ShellHomeMascot::SetDebugActDelayMs. */
   void SetDebugMascotActMs(int64_t ms) { home_mascot_.SetDebugActDelayMs(ms); }
   /** Settings -> Appearance -> Animated home logo (the AI Home's logo is the mascot, or the static icon). */
@@ -645,6 +650,11 @@ private:
   /** The look pref (`auto` or a look's id) and when `auto` was last resolved to state_.ai_dot_look (a day can turn over). */
   std::string ai_dot_look_pref_ = "auto";
   int64_t ai_dot_look_checked_ms_ = 0;
+  /** The looks in use whose style rules are in the document (ActiveMascotPackGeneration). */
+  uint64_t mascot_pack_generation_ = 0;
+  /** Puts the active pack's style rules into the shell document (or takes them out); a refusal there falls back to the
+   * built-in looks. */
+  void SyncMascotPackStyles(ui::Context* context);
   std::function<void()> on_ai_dot_tap_;
   std::function<void(bool, int, bool)> on_ai_dot_moved_;
   std::function<bool()> secret_page_;

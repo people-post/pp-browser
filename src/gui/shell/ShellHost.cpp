@@ -1539,8 +1539,28 @@ bool ShellHost::ResolveAiDotLook() {
   return true;
 }
 
+void ShellHost::SyncMascotPackStyles(ui::Context* context) {
+  ui::ElementDocument* document = context && context->GetNumDocuments() > 0 ? context->GetDocument(0) : nullptr;
+  if (!document) {
+    return; // again once the shell document is there
+  }
+  mascot_pack_generation_ = ActiveMascotPackGeneration();
+  constexpr const char* kTag = "mascot_pack";
+  const std::string& rcss = ActiveMascotPack().rcss;
+  const bool ok =
+      rcss.empty() ? RmlMount::RemoveInjectedRcss(document, kTag) : RmlMount::InjectRcss(document, rcss, kTag);
+  if (!ok) {
+    // The engine refused the rules the checks let through: the whole pack goes, the built-in looks stay.
+    log().warning << "mascot pack style rules not taken by the engine; built-in looks used";
+    (void)RmlMount::RemoveInjectedRcss(document, kTag);
+    SetActiveMascotPack(nullptr);
+    mascot_pack_generation_ = ActiveMascotPackGeneration();
+  }
+  Backend::RequestForceFrame();
+}
+
 void ShellHost::SetAiDot(const bool enabled, const std::string& look, const std::string& size) {
-  const std::string next_pref = IsLookPref(look) ? look : "auto";
+  const std::string& next_pref = look;
   const ui::String next_size = size == "s" || size == "l" ? size.c_str() : "m";
   home_mascot_.SetLookPref(next_pref);
   const bool pref_changed = next_pref != ai_dot_look_pref_;
@@ -3719,6 +3739,10 @@ void ShellHost::Update(ui::Context* context) {
       state_.window_corners_small = DesktopWindowChrome::SystemRoundsCorners();
       statusbar_.Dirty();
     }
+  }
+  if (ActiveMascotPackGeneration() != mascot_pack_generation_) {
+    SyncMascotPackStyles(context);
+    ai_dot_look_checked_ms_ = 0; // the looks changed: resolve the dot's again now
   }
   if (const int64_t look_now_ms =
           std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())

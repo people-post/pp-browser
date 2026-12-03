@@ -185,6 +185,8 @@ void ShellAiDot::MountLook() {
   dot_->SetInnerRML(MascotFigureRml(look.id));
   mounted_look_ = state_.ai_dot_look;
   mounted_classes_ = look.classes;
+  mounted_generation_ = ActiveMascotPackGeneration();
+  NoteMascotDraw(MascotDrawEvent::LookDrawn, look);
 }
 
 void ShellAiDot::Update(ui::Context* context, const AiDotScene& scene) {
@@ -196,7 +198,7 @@ void ShellAiDot::Update(ui::Context* context, const AiDotScene& scene) {
   if (dot != dot_) {
     Attach(dot);
   }
-  if (dot_ && mounted_look_ != state_.ai_dot_look) {
+  if (dot_ && (mounted_look_ != state_.ai_dot_look || mounted_generation_ != ActiveMascotPackGeneration())) {
     MountLook();
   }
   const int64_t now = SteadyMs();

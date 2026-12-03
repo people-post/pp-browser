@@ -610,8 +610,9 @@ void SettingsController::SyncBindingsFromSession() {
     handler->SyncFromSession(bootstrap, ui_state_);
   }
   ai_dot_shown_ = bootstrap.profile_prefs.ai_dot_shown;
-  ai_dot_look_ = bootstrap.profile_prefs.ai_dot_look.c_str();
-  ai_look_options_ = AiLookOptions(); // its names follow the language
+  ai_dot_look_pref_ = bootstrap.profile_prefs.ai_dot_look;
+  ai_look_options_ = AiLookOptions(); // its names follow the language, its looks the pack in use
+  ai_dot_look_ = AiLookShown(ai_dot_look_pref_, ai_look_options_).c_str();
   ai_dot_size_ = bootstrap.profile_prefs.ai_dot_size.c_str();
   ai_dot_size_label_ = Tr("settings.ai_dot.size_" + bootstrap.profile_prefs.ai_dot_size).c_str();
   if (commands_.last_mesh_error) {
@@ -2597,17 +2598,31 @@ void SettingsController::ToggleHomeShowDynamic() {
 }
 
 void SettingsController::ToggleAiDot() {
-  SaveAiDot(!ai_dot_shown_, ai_dot_look_.c_str(), ai_dot_size_.c_str());
+  SaveAiDot(!ai_dot_shown_, ai_dot_look_pref_, ai_dot_size_.c_str());
 }
 
 std::vector<SettingsController::AiLookOption> SettingsController::AiLookOptions() {
   std::vector<AiLookOption> options;
-  for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+  const std::string language = LocalizationService::Instance().ResolvedLanguage();
+  const MascotPackLook& fallback = LookOrDefault(kDefaultLook, BuiltInMascotPack());
+  for (const MascotPackLook& look : ActiveMascotPack().looks) {
     if (IsPickable(look)) {
-      options.push_back({look.id.c_str(), ("../icons/mascot/" + look.icon).c_str(), Tr(look.name_key).c_str()});
+      // A downloaded look without a picture of its own shows the default look's.
+      const std::string icon = look.icon.empty() ? LookFileSrc(fallback, fallback.icon) : LookFileSrc(look, look.icon);
+      const std::string name = look.name_key.empty() ? LookName(look, language) : Tr(look.name_key);
+      options.push_back({look.id.c_str(), icon.c_str(), name.c_str()});
     }
   }
   return options;
+}
+
+std::string SettingsController::AiLookShown(const std::string& pref, const std::vector<AiLookOption>& options) {
+  for (const AiLookOption& option : options) {
+    if (pref == option.id.c_str()) {
+      return pref;
+    }
+  }
+  return "auto"; // an id no look in use has (a pack not loaded yet, or withdrawn): Auto lit, the pref kept
 }
 
 void SettingsController::SetAiDotLook(const std::string& look) {
@@ -2624,7 +2639,7 @@ void SettingsController::OnChooseAiDotSize(ui::Event& ev) {
     options.push_back({id, Tr(std::string("settings.ai_dot.size_") + id).c_str(), current == id});
   }
   ShowChoice(ev, "ai_dot_size", Tr("settings.ai_dot.size"), {}, {}, std::move(options),
-             [this](const std::string& id) { SaveAiDot(ai_dot_shown_, ai_dot_look_.c_str(), id); });
+             [this](const std::string& id) { SaveAiDot(ai_dot_shown_, ai_dot_look_pref_, id); });
 }
 
 void SettingsController::SaveAiDot(const bool shown, const std::string& look, const std::string& size) {
@@ -2643,7 +2658,8 @@ void SettingsController::SaveAiDot(const bool shown, const std::string& look, co
     return;
   }
   ai_dot_shown_ = shown;
-  ai_dot_look_ = look.c_str();
+  ai_dot_look_pref_ = look;
+  ai_dot_look_ = AiLookShown(look, ai_look_options_).c_str();
   ai_dot_size_ = size.c_str();
   ai_dot_size_label_ = Tr("settings.ai_dot.size_" + size).c_str();
   DataModelHost::Instance().Dirty("settings", "ai_dot_shown");

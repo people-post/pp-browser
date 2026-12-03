@@ -141,7 +141,9 @@ std::string ShellHomeMascot::ActFrontRml() {
 }
 
 void ShellHomeMascot::SetLookPref(const std::string& pref) {
-  look_pref_ = IsLookPref(pref) ? pref : "auto";
+  // Kept as stored: a downloaded look's id is not known until its pack is loaded (ResolveLook draws auto's look for an
+  // id no pack in use names).
+  look_pref_ = pref;
   look_checked_ms_ = -1;
 }
 
@@ -152,7 +154,9 @@ void ShellHomeMascot::SetDateForTest(const int year, const int month, const int 
 
 const std::string& ShellHomeMascot::TodayLook() {
   const int64_t now = SteadyMs();
-  if (look_checked_ms_ < 0 || test_date_ || now - look_checked_ms_ >= kLookRecheckMs) {
+  if (look_checked_ms_ < 0 || test_date_ || now - look_checked_ms_ >= kLookRecheckMs ||
+      look_generation_ != ActiveMascotPackGeneration()) {
+    look_generation_ = ActiveMascotPackGeneration();
     look_checked_ms_ = now;
     Date date{};
     if (test_date_) {
@@ -175,6 +179,9 @@ void ShellHomeMascot::OnDetach(ui::Element* element) {
     mounted_squeezed_ = false;
     applied_class_.clear();
     model_ = HomeMascotModel{};
+    if (act_playing_) {
+      NoteMascotDraw(MascotDrawEvent::ActEnded, LookOrDefault(mounted_look_));
+    }
     act_playing_ = false; // its elements went with the view
     act_back_ = nullptr;
     act_front_ = nullptr;
@@ -280,6 +287,7 @@ void ShellHomeMascot::StartAct(const int64_t now) {
   act_front_ = logo_->AppendChild(std::move(front));        // in front of the snow and the cap
   logo_->SetClass(kActClass, true);
   act_playing_ = true;
+  NoteMascotDraw(MascotDrawEvent::ActStarted, LookOrDefault(mounted_look_));
   PlaceScene();
   act_start_ms_ = now;
   act_seen_ms_ = now;
@@ -287,6 +295,9 @@ void ShellHomeMascot::StartAct(const int64_t now) {
 }
 
 void ShellHomeMascot::StopAct() {
+  if (act_playing_) {
+    NoteMascotDraw(MascotDrawEvent::ActEnded, LookOrDefault(mounted_look_));
+  }
   if (logo_) {
     if (act_back_) {
       logo_->RemoveChild(act_back_);
@@ -406,7 +417,8 @@ void ShellHomeMascot::Sync(const bool force_classes) {
   // Home and on other pages; its box is gone with a hidden ancestor too).
   const bool scene = HasSleighAct(want) && on_screen_ && logo_->IsVisible(true);
   const bool squeezed = scene && Squeezed();
-  if (want != mounted_look_ || scene != mounted_scene_ || squeezed != mounted_squeezed_) {
+  if (want != mounted_look_ || scene != mounted_scene_ || squeezed != mounted_squeezed_ ||
+      mounted_generation_ != ActiveMascotPackGeneration()) {
     // Off screen, squeezed or another look: a playing act stops and its elements and class go first.
     StopAct();
     // The icon in home.rml is what a view starts with; the mascot replaces it, and the icon comes back when off.
@@ -416,8 +428,12 @@ void ShellHomeMascot::Sync(const bool force_classes) {
     mounted_look_ = want;
     mounted_scene_ = scene;
     mounted_squeezed_ = squeezed;
+    mounted_generation_ = ActiveMascotPackGeneration();
     applied_class_.clear();
     model_ = HomeMascotModel{};
+    if (!want.empty()) {
+      NoteMascotDraw(MascotDrawEvent::LookDrawn, LookOrDefault(want));
+    }
   }
   SyncCap();
   if (mounted_look_.empty() || HasSleighAct(mounted_look_)) {

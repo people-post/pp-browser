@@ -3341,6 +3341,12 @@ select selectbox option {
   display: none;
 }
 
+/* A downloaded look (docs/contracts/MASCOT_PACKS.md): its own rules are scoped to `ai-dot--pack-<id>` and move only
+   its parts; whatever they do stays inside the mascot's box. */
+.ai-dot--pack {
+  overflow: hidden;
+}
+
 /* The weekend looks (DEV/ui-mockups/mascot-weekend.html; classes `ai-dot--look-e/f/g` from the shell dot's binding and
    ShellHomeMascot). They are the face looks (not calm) with their own motions where the mockup has them, and the same
    lengths as AiDotModel, except G (Sunday), whose slower actions are AiDotModel::kTalkSlowMs, kWaveSlowMs, kFiveSlowMs,

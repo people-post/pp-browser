@@ -185,6 +185,9 @@ private:
   HomeMascotModel model_;
   uint32_t seed_ = 0x9e3779b9u;
   int64_t look_checked_ms_ = -1;
+  /** The looks in use (ActiveMascotPackGeneration) when the look was resolved, and when the mascot was mounted. */
+  uint64_t look_generation_ = 0;
+  uint64_t mounted_generation_ = 0;
   std::string look_ = std::string(kDefaultLook);
   struct Date {
     int year, month, day;

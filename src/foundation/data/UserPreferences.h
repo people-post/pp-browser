@@ -132,7 +132,8 @@ struct ProfilePreferences {
   bool ai_dot_shown = true;
   /**
    * Its look, also the AI Home's mascot's: `auto` (default; a different look each weekday, gui/shell/MascotPack.h), or
-   * a fixed one: `a` one eye, `b` two eyes, `c` cool, `d` plain, `e` Friday, `f` Saturday, `g` Sunday.
+   * a fixed one: `a` one eye, `b` two eyes, `c` cool, `d` plain, `e` Friday, `f` Saturday, `g` Sunday, or a downloaded
+   * look's id (`[a-z0-9-]{1,32}`, kept even while no pack in use names it: auto's look is drawn then).
    */
   std::string ai_dot_look = "auto";
   /** Its size: `s` 52dp, `m` 64dp (default), `l` 76dp (Me → AI assistant → Assistant size). */
