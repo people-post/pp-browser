@@ -1589,7 +1589,8 @@ void CallDirectPath::OnDeferredMediaKeyTimeout(const std::string& call_id) {
   pending_answerer_peer_.clear();
   log().warning << "Deferred MediaKey wait exhausted call_id=" << call_id << " — ConnectFailed";
   media_failure_ = MediaFailure::ConnectFailed;
-  reports_.Emit(direct_report::MediaError{call_id_, Localized("call.error.media_key_timeout")});
+  const std::string words = Localized("call.error.media_key_timeout");
+  reports_.Emit(direct_report::MediaError{call_id_, words, CallMediaErrorKind::Other, words});
   Apply(CallDirectPlannerEvent::KeyTimeout, call_id);
   reports_.Emit(direct_report::ConnectFailed{call_id});
   reports_.Emit(direct_report::Changed{call_id_});

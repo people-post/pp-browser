@@ -41,6 +41,21 @@
 
 namespace pbr {
 
+namespace {
+
+/** An error in calls' own words (the user's language): its text is what the user reads (Error::user). */
+Error UserError(const std::string& words) {
+  return Error(words).WithUser(words);
+}
+
+/** A media error the group path words itself from `key`: the notice shows the sentence as is. */
+hop_report::MediaError WordedError(const std::string& call_id, const char* key) {
+  const std::string words = Localized(key);
+  return hop_report::MediaError{call_id, words, words};
+}
+
+} // namespace
+
 CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions, ICallSessionNotes& notes,
                          const IContactBook& contacts, LiveSession& session, CallHopService& hops,
                          const pp::adp::Clock& clock)
@@ -314,7 +329,7 @@ void CallHopPath::PollPendingSfuAttach() {
       return;
     case SfuAttachWaitPollResult::TimeoutLeave:
       ClearSfuAttachWait();
-      reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.no_media_relay_hop")});
+      reports_.Emit(WordedError(call_id_, "call.error.no_media_relay_hop"));
       log().warning << "SFU attach wait timed out call_id=" << call_id;
       reports_.Emit(hop_report::LeaveWanted{call_id});
       return;
@@ -322,11 +337,11 @@ void CallHopPath::PollPendingSfuAttach() {
 }
 
 void CallHopPath::EjectParticipantAfterMigrateFailure(const std::string& call_id, const std::string& identity,
-                                                      const std::string& reason) {
+                                                      const std::string& reason, const std::string& user) {
   if (identity.empty()) {
     return;
   }
-  reports_.Emit(hop_report::MediaError{call_id_, reason});
+  reports_.Emit(hop_report::MediaError{call_id_, reason, user});
   log().warning << "Ejecting " << identity << " after soft-migrate failure: " << reason;
 
   CallLeaveDetail leave;
@@ -468,7 +483,10 @@ void CallHopPath::OnLiveEvent(const live_event::GaveUp& gave_up) {
   // Calls' words for live's codes: asleep past the others' wait (V067 6), shut out and not let back in (V067 8).
   const char* key = gave_up.code == LiveErrorCode::AwayTooLong ? "call.error.away_too_long" : "call.error.cut_off";
   log().warning << "leaving: " << LiveErrorCodeName(gave_up.code) << " call_id=" << call_id_;
-  reports_.Emit(hop_report::MediaError{call_id_, Localized(key)});
+  {
+    const std::string words = Localized(key);
+    reports_.Emit(hop_report::MediaError{call_id_, words, words});
+  }
   reports_.Emit(hop_report::LeaveWanted{call_id_});
 }
 
@@ -701,7 +719,7 @@ void CallHopPath::FinishInviteHintAttach(const std::string& call_id, uint64_t ge
       return;
     }
     log().warning << "AttachLocalToSfu (invite hint) failed: " << ok.error().message;
-    reports_.Emit(hop_report::MediaError{call_id_, ok.error().message});
+    reports_.Emit(hop_report::MediaError{call_id_, ok.error().message, ok.error().user});
     // V050: a joiner the group's hop cannot serve asks the owner (one hop change per joiner, or a
     // refusal) — ReportSfuAttachFailedToInitiator leaves when we are the owner ourselves.
     std::string hop;
@@ -767,7 +785,7 @@ void CallHopPath::FinishJoinSoftMigrate(const std::string& call_id, uint64_t gen
   }
   if (!mig) {
     log().warning << "MaybeSoftMigrateToSfu failed: " << mig.error().message;
-    reports_.Emit(hop_report::MediaError{call_id_, mig.error().message});
+    reports_.Emit(hop_report::MediaError{call_id_, mig.error().message, mig.error().user});
     ClearSfuAttachWait();
     reports_.Emit(hop_report::LeaveWanted{call_id});
   } else if (!attached_when_done && !sfu_.attached) {
@@ -889,9 +907,12 @@ void CallHopPath::FinishRemoteAcceptMigrate(const std::string& call_id, const st
   }
   if (!mig) {
     log().warning << "MaybeSoftMigrateToSfu failed: " << mig.error().message;
-    EjectParticipantAfterMigrateFailure(
-        call_id, joiner_identity,
-        mig.error().message.empty() ? Localized("call.error.no_media_relay_hop") : mig.error().message);
+    if (mig.error().message.empty()) {
+      const std::string words = Localized("call.error.no_media_relay_hop");
+      EjectParticipantAfterMigrateFailure(call_id, joiner_identity, words, words);
+    } else {
+      EjectParticipantAfterMigrateFailure(call_id, joiner_identity, mig.error().message, mig.error().user);
+    }
   }
   // Non-initiator WaitForAttach: keep wait; apply deferred CallSfuAttach from owner.
   FlushPendingInboundSfuAttach();
@@ -972,28 +993,28 @@ void CallHopPath::OnJoinedCountObserved(const std::string& call_id, size_t n_joi
   reports_.Emit(hop_report::Changed{call_id_});
   Apply(CallHopPlannerEvent::SoftMigrateRequested, call_id);
   const uint64_t gen = paths_.ClaimFlight();
-  MaybeSoftMigrateToSfuAsync(call_id, SoftMigrateTrigger::JoinedCountObserved, {}, gen,
-                             [this, call_id, gen](Roe<void> mig) {
-                               Defer([this, call_id, mig, gen]() {
-                                 if (!paths_.IsGenerationCurrent(gen)) {
-                                   return;
-                                 }
-                                 if (SettleFinishedMigrate(call_id)) {
-                                   return;
-                                 }
-                                 if (!mig) {
-                                   log().warning << "MaybeSoftMigrateToSfu (roster) failed: " << mig.error().message;
-                                   reports_.Emit(hop_report::MediaError{call_id_, mig.error().message});
-                                   // Do not LeaveCall here — attach-wait / inviter eject paths handle failure.
-                                 } else {
-                                   FlushPendingInboundSfuAttach();
-                                   if (!sfu_.attached) {
-                                     reports_.Emit(hop_report::InboxSyncWanted{call_id_});
-                                   }
-                                 }
-                                 reports_.Emit(hop_report::Changed{call_id_});
-                               });
-                             });
+  MaybeSoftMigrateToSfuAsync(
+      call_id, SoftMigrateTrigger::JoinedCountObserved, {}, gen, [this, call_id, gen](Roe<void> mig) {
+        Defer([this, call_id, mig, gen]() {
+          if (!paths_.IsGenerationCurrent(gen)) {
+            return;
+          }
+          if (SettleFinishedMigrate(call_id)) {
+            return;
+          }
+          if (!mig) {
+            log().warning << "MaybeSoftMigrateToSfu (roster) failed: " << mig.error().message;
+            reports_.Emit(hop_report::MediaError{call_id_, mig.error().message, mig.error().user});
+            // Do not LeaveCall here — attach-wait / inviter eject paths handle failure.
+          } else {
+            FlushPendingInboundSfuAttach();
+            if (!sfu_.attached) {
+              reports_.Emit(hop_report::InboxSyncWanted{call_id_});
+            }
+          }
+          reports_.Emit(hop_report::Changed{call_id_});
+        });
+      });
 }
 
 Roe<void> CallHopPath::OnInboundSfuAttach(const std::string& call_id, const CallSfuAttachDetail& attach,
@@ -1173,7 +1194,7 @@ void CallHopPath::FinishInboundSfuAttach(const std::string& call_id, const CallS
     reports_.Emit(hop_report::Changed{call_id_});
     return;
   }
-  reports_.Emit(hop_report::MediaError{call_id_, ok.error().message});
+  reports_.Emit(hop_report::MediaError{call_id_, ok.error().message, ok.error().user});
   log().warning << "AttachLocalToSfu (inbound) failed: " << ok.error().message;
   // V029: ask owner to re-pick or refuse — keep attach-wait for a re-fan-out.
   ReportSfuAttachFailedToInitiator(call_id, attach.hop_peer_id, ok.error().message);
@@ -1265,7 +1286,7 @@ void CallHopPath::ReportSfuAttachFailedToInitiator(const std::string& call_id, c
   const std::string initiator = SelectCallInitiator(joined_peers);
   if (initiator.empty() || initiator == *local) {
     // Local is initiator (or unknown): cannot ask self — leave with friendly copy.
-    reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.hop_unreachable_guest")});
+    reports_.Emit(WordedError(call_id_, "call.error.hop_unreachable_guest"));
     ClearSfuAttachWait();
     reports_.Emit(hop_report::LeaveWanted{call_id});
     return;
@@ -1299,7 +1320,7 @@ void CallHopPath::RefuseGuest(const hop_path_event::RefuseGuest& refuse_event) {
     }
   }
   const std::string owner_toast = Localized("call.error.hop_unreachable_owner", {{"name", display}});
-  EjectParticipantAfterMigrateFailure(call_id, guest_identity, owner_toast);
+  EjectParticipantAfterMigrateFailure(call_id, guest_identity, owner_toast, owner_toast);
 }
 
 bool CallHopPath::ForThisCall(const std::string& call_id, const char* what) const {
@@ -1506,7 +1527,7 @@ void CallHopPath::OnInboundHopRefuse(const CallHopRefuseDetail& detail) {
     return;
   }
   const std::string message = detail.message.empty() ? Localized("call.error.hop_unreachable_guest") : detail.message;
-  reports_.Emit(hop_report::MediaError{call_id_, message});
+  reports_.Emit(hop_report::MediaError{call_id_, message, message}); // the owner's words, or ours
   log().warning << "CallHopRefuse call_id=" << detail.call_id << " reason=" << detail.reason;
   ClearSfuAttachWait();
   reports_.Emit(hop_report::LeaveWanted{detail.call_id});
@@ -1677,7 +1698,7 @@ void CallHopPath::RunSoftMigrate(const std::string& call_id, SoftMigrateTrigger 
 
   pick->ranked = RankHopsForSoftMigrate(*pick, prefer_hop_peer_id);
   if (pick->ranked.empty()) {
-    pick->on_done(Error(Localized("call.error.no_media_relay_hop")));
+    pick->on_done(UserError(Localized("call.error.no_media_relay_hop")));
     return;
   }
   reports_.Emit(hop_report::Activity{
@@ -1839,7 +1860,7 @@ void CallHopPath::TryPickHop(std::shared_ptr<HopPick> pick, size_t index) {
 
 void CallHopPath::FailHopPick(HopPick& pick) {
   if (pick.failures.empty()) {
-    pick.on_done(Error(Localized("call.error.no_media_relay_hop")));
+    pick.on_done(UserError(Localized("call.error.no_media_relay_hop")));
     return;
   }
   std::string summary = "media_relay SoftMigrate failed (" + std::to_string(pick.failures.size()) + " hops): ";
@@ -1850,7 +1871,7 @@ void CallHopPath::FailHopPick(HopPick& pick) {
     summary += pick.failures[i];
   }
   log().warning << summary;
-  pick.on_done(Error(SoftMigrateNoHopMessage(pick.failures)));
+  pick.on_done(UserError(SoftMigrateNoHopMessage(pick.failures)));
 }
 
 void CallHopPath::AttachPickedHop(std::shared_ptr<HopPick> pick, size_t index) {
@@ -2132,7 +2153,7 @@ void CallHopPath::AttachAsLocalHop(HopAttach at, std::function<void(Roe<void>)> 
   if (!relay_deps_.prefer_local_as_hop || !relay_deps_.relay->IsStarted()) {
     log().warning << "AttachLocalToSfu refused local hop (prefer_local=" << (relay_deps_.prefer_local_as_hop ? 1 : 0)
                   << " started=" << (relay_deps_.relay->IsStarted() ? 1 : 0) << ")";
-    on_done(Error(Localized("call.error.local_media_relay_unavailable")));
+    on_done(UserError(Localized("call.error.local_media_relay_unavailable")));
     return;
   }
   log().info << "AttachLocalToSfu as local media_relay hop call_id=" << at.call_id;
@@ -2502,7 +2523,7 @@ void CallHopPath::ScheduleSlowGuestReattach(const std::string& call_id) {
   // The call reads Reconnecting (not Connected: nothing flows) while the guest keeps trying at a
   // steady pace: a phone out of coverage comes back without its network moving, and waiting for
   // a move (OnLocalNetworkMoved) left it out of the call for good (lab: group_call_on_the_road).
-  reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.hop_unreachable_guest")});
+  reports_.Emit(WordedError(call_id_, "call.error.hop_unreachable_guest"));
   paths_.ScheduleSteadyRetry();
 }
 

@@ -1265,6 +1265,9 @@ std::string CallController::NoticeUserText(const CallNotice& notice) const {
   if (!notice.key.empty()) {
     return Tr(notice.key);
   }
+  if (!notice.user.empty()) {
+    return notice.user; // calls worded it (a group path's sentence, a refusing owner's)
+  }
   if (const char* key = CallMediaErrorUserKey(notice.text)) {
     log().info << "call media error shown as " << key << " raw=" << notice.text;
     return Tr(key);

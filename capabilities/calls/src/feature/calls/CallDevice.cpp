@@ -139,7 +139,7 @@ void CallDevice::OnHopReport(const HopReport& report) {
         } else if constexpr (std::is_same_v<R, hop_report::Changed>) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, hop_report::MediaError>) {
-          SetLastMediaError({CallMediaErrorKind::Other, r.message});
+          SetLastMediaError({CallMediaErrorKind::Other, r.message, {}, r.user});
         } else if constexpr (std::is_same_v<R, hop_report::Activity>) {
           live_calls_.NoteActivity(r.call_id, r.text);
         } else if constexpr (std::is_same_v<R, hop_report::MediaAttempted>) {
@@ -490,7 +490,7 @@ void CallDevice::OnDirectReport(const DirectReport& report) {
         } else if constexpr (std::is_same_v<R, direct_report::Changed>) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, direct_report::MediaError>) {
-          SetLastMediaError({r.kind, r.message});
+          SetLastMediaError({r.kind, r.message, {}, r.user});
         } else if constexpr (std::is_same_v<R, direct_report::MediaKeyResendWanted>) {
           ResendMediaKey(r.call_id, r.peer_identity);
         } else if constexpr (std::is_same_v<R, direct_report::InboxSyncWanted>) {

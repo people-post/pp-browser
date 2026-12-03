@@ -311,6 +311,8 @@ struct MediaError {
   std::string call_id;
   std::string message;
   CallMediaErrorKind kind = CallMediaErrorKind::Other;
+  /** Calls' own sentence for it when the path worded it (shown as is); empty: `message` is raw text. */
+  std::string user;
 };
 /** The offerer's connect retries: send the call's current media key to `peer_identity` again. */
 struct MediaKeyResendWanted {
@@ -357,6 +359,8 @@ struct Changed {
 struct MediaError {
   std::string call_id;
   std::string message;
+  /** Calls' own sentence for it when the path worded it (shown as is); empty: `message` is raw text. */
+  std::string user;
 };
 /** The call's media activity line ("Switching media path…"); empty clears it. */
 struct Activity {

@@ -164,8 +164,9 @@ public:
 
   void OnMediaStopped(const std::string& call_id) override;
 
+  /** `user`: calls' own sentence for the reason (shown as is), empty when `reason` is raw text. */
   void EjectParticipantAfterMigrateFailure(const std::string& call_id, const std::string& identity,
-                                           const std::string& reason);
+                                           const std::string& reason, const std::string& user);
 
   /** SoftMigrate with quote / attach as completions (no thread parks on them). */
   void MaybeSoftMigrateToSfuAsync(const std::string& call_id, SoftMigrateTrigger trigger,

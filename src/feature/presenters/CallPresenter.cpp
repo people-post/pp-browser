@@ -295,6 +295,7 @@ bool CallPresenter::TakeStackNotices(CallUiBackend& backend) {
       notice.kind = CallNotice::Kind::Error;
       notice.text = media_err->message;
       notice.key = media_err->key;
+      notice.user = media_err->user;
       Notify(notice);
     }
   }
