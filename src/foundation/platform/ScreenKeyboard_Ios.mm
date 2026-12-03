@@ -1,6 +1,7 @@
 #include "foundation/platform/ScreenKeyboard.h"
 #include "foundation/platform/ScreenKeyboardGeometry.h"
 #include "foundation/platform/UikitWindowGeometry.h"
+#include "common/Logger.h"
 
 #import <UIKit/UIKit.h>
 
@@ -48,6 +49,11 @@ CGRect g_keyboard_frame = CGRectZero;
 // The screen the keyboard notification names (iOS 16.1+: the notification's object). nil before the first notification
 // or on older systems.
 UIScreen* g_keyboard_screen = nil;
+// The keyboard frame the Return key acts on (SoftKeyboardShowing), in the screen's coordinates: the end frame of the
+// last will-change-frame, or of a did-change-frame that reports a non-empty frame; empty after a will-hide. Kept apart
+// from g_keyboard_frame, which places the layout.
+CGRect g_soft_frame = CGRectZero;
+bool g_soft_showing = false;
 // iPad: the keyboard notifications seen since the shell last asked (TakeScreenKeyboardEvents), for its log line.
 std::string g_events;
 
@@ -230,6 +236,38 @@ void WatchIpadKeyboardNotifications(NSNotificationCenter* center) {
   }
 }
 
+// The screen the soft-keyboard frame is in: the one the notification named, else our window's.
+KeyboardRect SoftKeyboardScreenRect() {
+  UIScreen* screen = g_keyboard_screen;
+  if (!screen) {
+    UIWindow* window = AppWindow();
+    screen = window ? window.screen : UIScreen.mainScreen;
+  }
+  const CGRect b = screen.bounds;
+  return {b.origin.x, b.origin.y, b.size.width, b.size.height};
+}
+
+double SoftKeyboardVisibleHeight() {
+  return VisibleKeyboardHeight(
+      {g_soft_frame.origin.x, g_soft_frame.origin.y, g_soft_frame.size.width, g_soft_frame.size.height},
+      SoftKeyboardScreenRect());
+}
+
+// Takes the frame a keyboard notification reports and, when the answer the Return key gets changes, logs it once (no
+// text, no ids): what iPadOS really reports for a shortcut bar, a floating or a split keyboard is not known yet.
+void UpdateSoftKeyboard(const char* name, const CGRect& end_frame) {
+  g_soft_frame = end_frame;
+  const double visible = SoftKeyboardVisibleHeight();
+  const bool showing = IsSoftKeyboardFrameHeight(visible);
+  if (showing == g_soft_showing) {
+    return;
+  }
+  g_soft_showing = showing;
+  logging::getLogger("ScreenKeyboard").info
+      << "soft keyboard " << (showing ? "up" : "down") << " note=" << name << " end_frame=" << end_frame.origin.x << ","
+      << end_frame.origin.y << "," << end_frame.size.width << "x" << end_frame.size.height << " visible_h=" << visible;
+}
+
 } // namespace
 
 bool WatchScreenKeyboard(std::function<void()> on_change) {
@@ -248,6 +286,7 @@ bool WatchScreenKeyboard(std::function<void()> on_change) {
                       }
                       g_keyboard_frame = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
                       RememberKeyboardScreen(note.object);
+                      UpdateSoftKeyboard("will_change_frame", g_keyboard_frame);
                       if (g_on_change) {
                         g_on_change();
                       }
@@ -262,9 +301,27 @@ bool WatchScreenKeyboard(std::function<void()> on_change) {
                         return;
                       }
                       g_keyboard_frame = CGRectZero;
+                      UpdateSoftKeyboard("will_hide", CGRectZero);
                       if (g_on_change) {
                         g_on_change();
                       }
+                    }];
+    // A floating keyboard may come with a will-hide (or an empty end frame) first; a later did-change-frame with a
+    // non-empty frame is what says it is up. An empty one says nothing, and a will-hide's zero stays.
+    [center addObserverForName:UIKeyboardDidChangeFrameNotification
+                        object:nil
+                         queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification* note) {
+                      NSNumber* local = note.userInfo[UIKeyboardIsLocalUserInfoKey];
+                      if (local && !local.boolValue) {
+                        return;
+                      }
+                      const CGRect end_frame = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+                      if (CGRectIsEmpty(end_frame)) {
+                        return;
+                      }
+                      RememberKeyboardScreen(note.object);
+                      UpdateSoftKeyboard("did_change_frame", end_frame);
                     }];
     if (IsIpadDevice()) {
       WatchIpadKeyboardNotifications(center);
@@ -282,6 +339,10 @@ CGRect KeyboardFrameInWindow(UIWindow* window) {
 }
 
 } // namespace
+
+bool SoftKeyboardShowing() {
+  return IsSoftKeyboardFrameHeight(SoftKeyboardVisibleHeight());
+}
 
 // Worked out on every call (the shell asks each frame), so a rotation, a window resize or a window move with the
 // keyboard up is followed without waiting for another keyboard notification.

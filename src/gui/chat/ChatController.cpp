@@ -14,6 +14,7 @@
 #include "gui/UpdateCard.h"
 #include "gui/chat/ApprovalCard.h"
 #include "gui/chat/AttachCardMenu.h"
+#include "gui/chat/ComposerReturnKey.h"
 #include "gui/chat/ContactCardFlow.h"
 #include "gui/chat/AttachMenuRules.h"
 
@@ -38,6 +39,7 @@
 #include "gui/ScreenAwakeHolds.h"
 #include "foundation/platform/ImageThumbnail.h"
 #include "foundation/platform/PlatformLifecycleEvents.h"
+#include "foundation/platform/ScreenKeyboard.h"
 #include "gui/UiFrameStats.h"
 #include "core/diagnostics/OsCurrentMemory.h"
 #include "core/base/Diag.h"
@@ -7656,51 +7658,42 @@ bool ChatController::Setup(ui::Context* context) {
   // people_picker handles; a full Clear made DirtyNavChrome/DirtyCallChrome no-ops (handle=0) while
   // MountInner still updated live Context models — mute/speaker icons stuck until remount.
 
-  const auto register_enter_send = [this](ui::Input::KeyIdentifier key) {
-    if (!input_) {
-      return;
-    }
-    input_->Register(KeyBinding{
-        .key = key,
-        .forbidden_modifiers = ui::Input::KM_SHIFT,
-        .when =
-            [](ui::Context* ctx) {
-              ui::Element* focus = ctx ? ctx->GetFocusElement() : nullptr;
-              return focus && focus->GetId() == "draft-input";
-            },
-        .action =
-            [this]() {
-              OnSendMessage();
-              return false;
-            },
-        .priority = 50,
-    });
+  // Enter in the message box: sends with a hardware keyboard; the on-screen keyboard's Return is a line break (the send
+  // button sends), and so is Shift+Enter. An IME's Enter confirming a candidate is neither (ComposerReturnKey.h).
+  const auto composer_return_ports = [](std::function<bool(ui::Context*)> in_box, std::function<void()> send) {
+    return ComposerReturnPorts{
+        .soft_keyboard_showing = [] { return SoftKeyboardShowing(); },
+        .ime_composing = [](ui::Context* ctx) { return ImeIsComposing(ctx); },
+        .send = std::move(send),
+        .in_box = std::move(in_box),
+    };
   };
-  register_enter_send(ui::Input::KI_RETURN);
-  register_enter_send(ui::Input::KI_NUMPADENTER);
-  InstallPasteTriggers();
-  // The send-preview page on the wide layout: Enter in its text sends the pictures, Shift+Enter is a new line (a phone's
-  // Enter key stays a new line there).
   for (const ui::Input::KeyIdentifier key : {ui::Input::KI_RETURN, ui::Input::KI_NUMPADENTER}) {
     if (!input_) {
       break;
     }
-    input_->Register(KeyBinding{
-        .key = key,
-        .forbidden_modifiers = ui::Input::KM_SHIFT,
-        .when =
-            [this](ui::Context* ctx) {
-              ui::Element* focus = ctx ? ctx->GetFocusElement() : nullptr;
-              return focus && focus->GetId() == "ps-text" && picture_send_.IsOpen() &&
-                     ChromeSnapshot().layout_mode == LayoutMode::Expanded;
-            },
-        .action =
-            [this]() {
-              picture_send_.OnSend();
-              return false;
-            },
-        .priority = 50,
-    });
+    input_->Register(ComposerReturnBinding(key, composer_return_ports(
+                                                    [](ui::Context* ctx) {
+                                                      ui::Element* focus = ctx ? ctx->GetFocusElement() : nullptr;
+                                                      return focus && focus->GetId() == "draft-input";
+                                                    },
+                                                    [this]() { OnSendMessage(); })));
+  }
+  InstallPasteTriggers();
+  // The send-preview page on the wide layout: Enter in its text sends the pictures with a hardware keyboard; the
+  // on-screen keyboard's Return and Shift+Enter are a new line (a phone's Enter key stays a new line there).
+  for (const ui::Input::KeyIdentifier key : {ui::Input::KI_RETURN, ui::Input::KI_NUMPADENTER}) {
+    if (!input_) {
+      break;
+    }
+    input_->Register(ComposerReturnBinding(key, composer_return_ports(
+                                                    [this](ui::Context* ctx) {
+                                                      ui::Element* focus = ctx ? ctx->GetFocusElement() : nullptr;
+                                                      return focus && focus->GetId() == "ps-text" &&
+                                                             picture_send_.IsOpen() &&
+                                                             ChromeSnapshot().layout_mode == LayoutMode::Expanded;
+                                                    },
+                                                    [this]() { picture_send_.OnSend(); })));
   }
   RegisterMentionPickerKeys();
   RegisterNewsReaderKeys();

@@ -10,6 +10,10 @@ int ScreenKeyboardHeight() {
   return 0;
 }
 
+bool SoftKeyboardShowing() {
+  return false;
+}
+
 std::string TakeScreenKeyboardEvents() {
   return {};
 }
