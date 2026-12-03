@@ -905,18 +905,18 @@ std::string CallRingCardRml() {
   // not on the other end of the card.
   out << "<div class=\"call-card-keys\">";
   out << "<div class=\"call-card-key\"><button id=\"call-ring-decline\" class=\"call-card-btn call-card-btn--decline\" "
-         "type=\"button\" data-event-click=\"call_decline()\"><svg src=\"../icons/phone-hangup.svg\" width=\"24\" "
-         "height=\"24\" crop-to-content=\"true\"></svg></button><p class=\"call-card-key-label\">"
+         "type=\"button\" data-event-click=\"call_decline()\"><svg src=\"../icons/v2/phone-hangup-fill.svg\" "
+         "width=\"28\" height=\"28\"></svg></button><p class=\"call-card-key-label\">"
       << Tr("call.ring.short.decline") << "</p></div>";
   out << "<div class=\"call-card-answers\">";
   out << "<div class=\"call-card-key\" data-if=\"call_ring_video_allowed\"><button id=\"call-ring-voice\" "
          "class=\"call-card-btn call-card-btn--voice\" type=\"button\" data-event-click=\"call_accept_voice()\"><svg "
-         "src=\"../icons/phone.svg\" width=\"22\" height=\"22\" crop-to-content=\"true\"></svg></button>"
+         "src=\"../icons/v2/phone.svg\" width=\"22\" height=\"22\"></svg></button>"
          "<p class=\"call-card-key-label\">{{call_ring_voice_short}}</p></div>";
   out << "<div class=\"call-card-key\"><button id=\"call-ring-accept\" class=\"call-card-btn call-card-btn--accept\" "
          "type=\"button\" data-event-click=\"call_accept()\"><svg width=\"26\" height=\"26\" "
-         "crop-to-content=\"true\" data-attr-src=\"call_ring_video_allowed ? '../icons/video.svg' : "
-         "'../icons/phone.svg'\"></svg></button><p class=\"call-card-key-label call-card-key-label--accept\">"
+         "data-attr-src=\"call_ring_video_allowed ? '../icons/v2/video.svg' : "
+         "'../icons/v2/phone.svg'\"></svg></button><p class=\"call-card-key-label call-card-key-label--accept\">"
          "<span data-if=\"call_ring_group && !call_ring_conflict\">"
       << Tr("call.join")
       << "</span><span data-if=\"!call_ring_group || call_ring_conflict\">{{call_ring_accept_short}}</span></p></div>";
@@ -1047,19 +1047,22 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
   }
   if (!call.failed_kept) {
     AppendLiveKey(out, prefix + "mute", "call_mute()", "call_in_progress_muted",
-                  "data-attr-src=\"call_in_progress_muted ? '../icons/mic-off.svg' : '../icons/mic.svg'\"",
-                  Tr("call.control.mute"));
+                  "data-attr-src=\"call_in_progress_muted ? '../icons/v2/mic-off.svg' : '../icons/v2/mic.svg'\"",
+                  Tr("call.control.mute"), "", false);
     if (call.show_speaker) {
       AppendLiveKey(out, prefix + "speaker", "call_speaker()", "call_in_progress_speaker_on",
-                    "src=\"../icons/speaker.svg\"", Tr("call.control.speaker"), "", true, kFoldKey);
+                    "data-attr-src=\"call_in_progress_speaker_on ? '../icons/v2/speaker.svg' : "
+                    "'../icons/v2/speaker-off.svg'\"",
+                    Tr("call.control.speaker"), "", false, kFoldKey);
     }
     if (call.show_camera) {
       AppendLiveKey(out, prefix + "camera", "call_camera()", "call_in_progress_camera_on",
-                    "data-attr-src=\"call_in_progress_camera_on ? '../icons/video.svg' : '../icons/video-off.svg'\"",
+                    "data-attr-src=\"call_in_progress_camera_on ? '../icons/v2/video.svg' : "
+                    "'../icons/v2/video-off.svg'\"",
                     "<span data-if=\"!call_in_progress_camera_on\">" + Tr("call.control.camera_on") +
                         "</span><span data-if=\"call_in_progress_camera_on\">" + Tr("call.control.camera_off") +
                         "</span>",
-                    "", true, kFoldKey);
+                    "", false, kFoldKey);
     }
     if (call.show_invite) {
       // The phone's add-people icon (a square drawing: its own box, not cropped).
@@ -1086,8 +1089,8 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
                                 : call.calling     ? Tr("call.cancel_calling")
                                 : call.show_roster ? Tr("call.control.leave")
                                                    : Tr("call.control.end");
-  AppendLiveKey(out, prefix + "end", "call_leave()", nullptr, "src=\"../icons/phone-hangup.svg\"", end_label,
-                "call-live-btn--end");
+  AppendLiveKey(out, prefix + "end", "call_leave()", nullptr, "src=\"../icons/v2/phone-hangup-fill.svg\"", end_label,
+                "call-live-btn--end", false);
   out << "</div>";
 }
 
