@@ -41,7 +41,7 @@ void LiveRelayLeg::SyncSubscriptions(const bool seated) {
   int subscribed = 0;
   if (participants) {
     const auto self = ports_.self ? ports_.self() : std::nullopt;
-    for (const LiveParticipant& who : *participants) {
+    for (const LiveParticipantId& who : *participants) {
       if (self && who == *self) {
         continue;
       }
@@ -99,7 +99,7 @@ void LiveRelayLeg::AskKeyframeOnFirstSubscribe(const uint32_t stream_id) {
   if (!participants) {
     return;
   }
-  for (const LiveParticipant& who : *participants) {
+  for (const LiveParticipantId& who : *participants) {
     if (PublisherStreamIdForIdentity(who) == stream_id) {
       signals_.Send(session_, {who}, LiveKeyframeWanted{stream_id}); // V034: its publisher sends a keyframe
       return;
@@ -107,7 +107,7 @@ void LiveRelayLeg::AskKeyframeOnFirstSubscribe(const uint32_t stream_id) {
   }
 }
 
-bool LiveRelayLeg::DropParticipant(const LiveParticipant& who) {
+bool LiveRelayLeg::DropParticipant(const LiveParticipantId& who) {
   const uint32_t stream = PublisherStreamIdForIdentity(who);
   if (stream == channel_.LocalStreamId()) {
     return false; // never our own publisher
@@ -135,7 +135,7 @@ bool LiveRelayLeg::InstallKey(const uint32_t epoch, const ByteVector& key, const
     const auto self = ports_.self ? ports_.self() : std::nullopt;
     const auto participants = ports_.participants ? ports_.participants() : std::nullopt;
     if (self && participants) {
-      for (const LiveParticipant& who : *participants) {
+      for (const LiveParticipantId& who : *participants) {
         if (who != *self) {
           hold_for.push_back(PublisherStreamIdForIdentity(who));
         }
@@ -209,7 +209,7 @@ ParticipantLivenessSample LiveRelayLeg::LivenessSample(const bool our_media_live
   }
   sample.our_media_live = our_media_live;
   sample.last_unopened_ms = channel_.LastUnopenedFrameMs();
-  for (const LiveParticipant& who : *participants) {
+  for (const LiveParticipantId& who : *participants) {
     if (who != *self) {
       sample.peers.push_back({who, channel_.LastFreshFrameMs(PublisherStreamIdForIdentity(who))});
     }

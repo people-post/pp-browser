@@ -77,12 +77,12 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
   redirectLogger("CallHopPath");
   // The relay leg reads who is in the call from its roster (joined, this device included) when it needs to.
   LiveRelayLegPorts leg_ports;
-  leg_ports.participants = [this]() -> std::optional<std::vector<LiveParticipant>> {
+  leg_ports.participants = [this]() -> std::optional<std::vector<LiveParticipantId>> {
     auto rows = sessions_.ListParticipants(call_id_);
     if (!rows) {
       return std::nullopt;
     }
-    std::vector<LiveParticipant> joined;
+    std::vector<LiveParticipantId> joined;
     for (const CallParticipant& row : *rows) {
       if (row.state == CallParticipantState::Joined) {
         joined.push_back(row.identity);
@@ -90,9 +90,9 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
     }
     return joined;
   };
-  leg_ports.self = [this]() -> std::optional<LiveParticipant> {
+  leg_ports.self = [this]() -> std::optional<LiveParticipantId> {
     auto local = host_.local_account_identity ? host_.local_account_identity() : Roe<std::string>(Error("unbound"));
-    return local ? std::optional<LiveParticipant>(*local) : std::nullopt;
+    return local ? std::optional<LiveParticipantId>(*local) : std::nullopt;
   };
   leg_ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel); // calls send one video level, the default
   leg_.SetPorts(std::move(leg_ports));

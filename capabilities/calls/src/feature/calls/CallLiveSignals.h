@@ -35,7 +35,7 @@ public:
   CallLiveSignals();
   void SetPorts(CallLiveSignalsPorts ports) { ports_ = std::move(ports); }
 
-  void Send(const LiveSessionId& call_id, const std::vector<LiveParticipant>& to, LiveSignal signal) override;
+  void Send(const LiveSessionId& call_id, const std::vector<LiveParticipantId>& to, LiveSignal signal) override;
 
 private:
   CallLiveSignalsPorts ports_;

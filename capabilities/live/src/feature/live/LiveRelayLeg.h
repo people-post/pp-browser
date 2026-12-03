@@ -111,9 +111,9 @@ public:
 /** What a relay leg asks of the product that holds its session. */
 struct LiveRelayLegPorts {
   /** Everyone the product counts in the session now, this device included (calls: the joined roster); none: unreadable. */
-  std::function<std::optional<std::vector<LiveParticipant>>()> participants;
+  std::function<std::optional<std::vector<LiveParticipantId>>()> participants;
   /** This device as the product names it (none: unknown). */
-  std::function<std::optional<LiveParticipant>()> self;
+  std::function<std::optional<LiveParticipantId>()> self;
   /** The video channel the leg subscribes the others' streams on (the product's level; calls: the default). */
   uint16_t video_channel = 0;
 };
@@ -193,7 +193,7 @@ public:
    */
   void OnSignal(const LiveSignal& signal, bool seated);
   /** `who` is out of the session: its stream and its frames go, its clock is forgotten. False: it is this device. */
-  bool DropParticipant(const LiveParticipant& who);
+  bool DropParticipant(const LiveParticipantId& who);
 
   // --- The keys (the product mints and sends them; the ring and V068's hold are the session's) -----------------------
   /**

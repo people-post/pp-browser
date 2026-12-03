@@ -61,7 +61,7 @@ protected:
     }));
     LiveRelayLegPorts ports;
     ports.participants = [this]() { return participants_; };
-    ports.self = []() { return std::optional<LiveParticipant>("A"); };
+    ports.self = []() { return std::optional<LiveParticipantId>("A"); };
     ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel);
     leg_.SetPorts(std::move(ports));
     OwnerOutbox<LiveRelayLegEvent>::Sink sink;
@@ -85,11 +85,11 @@ protected:
     ASSERT_TRUE(done);
     ASSERT_TRUE(engine_.StartDuplex("session:sim", {}));
   }
-  bool Subscribed(const LiveParticipant& who) const {
+  bool Subscribed(const LiveParticipantId& who) const {
     return relay_.Subscribed("peerA", PublisherStreamIdForIdentity(who), mesh::VideoChannel(mesh::kDefaultVideoLevel));
   }
-  std::vector<LiveParticipant> KeyframesAsked() const {
-    std::vector<LiveParticipant> asked;
+  std::vector<LiveParticipantId> KeyframesAsked() const {
+    std::vector<LiveParticipantId> asked;
     for (const auto& sent : signals_.sent) {
       if (std::holds_alternative<LiveKeyframeWanted>(sent.signal)) {
         asked.insert(asked.end(), sent.to.begin(), sent.to.end());
@@ -116,7 +116,7 @@ protected:
   LiveFrameChannel channel_{"session:sim", CallMediaSfuContext("session:sim"), handle_, nullptr, sim_.Clock()};
   ParticipantLivenessWatch liveness_{Windows()};
   FakeLiveSignals signals_;
-  std::optional<std::vector<LiveParticipant>> participants_ = std::vector<LiveParticipant>{"A", "B", "C"};
+  std::optional<std::vector<LiveParticipantId>> participants_ = std::vector<LiveParticipantId>{"A", "B", "C"};
   std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
   FakeLivePolicy policy_;
   LivePathManager paths_{"session:sim", policy_, signals_, sim_.Clock()};
@@ -146,7 +146,7 @@ TEST_F(LiveRelayLegTest, StreamsAreSubscribedOnlyWhileSeatedAndEachPublisherIsAs
   EXPECT_FALSE(Subscribed("A")) << "never our own stream";
   EXPECT_TRUE(relay_.Subscribed("peerA", 4242, mesh::VideoChannel(mesh::kDefaultVideoLevel)))
       << "the announced one too";
-  EXPECT_EQ(KeyframesAsked(), (std::vector<LiveParticipant>{"B", "C"}))
+  EXPECT_EQ(KeyframesAsked(), (std::vector<LiveParticipantId>{"B", "C"}))
       << "each counted publisher once (V034); the announced stream names nobody the product counts";
   for (const auto& sent : signals_.sent) {
     EXPECT_EQ(sent.session, "session:sim");
@@ -180,7 +180,7 @@ TEST_F(LiveRelayLegTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDeparte
   EXPECT_TRUE(first->empty()) << "everyone just started: nothing to say";
   ASSERT_EQ(due_.size(), 2u) << "the next step is armed";
 
-  participants_ = std::vector<LiveParticipant>{"A", "C"}; // B left the session (the product's roster)
+  participants_ = std::vector<LiveParticipantId>{"A", "C"}; // B left the session (the product's roster)
   sim_.Advance(1'000);
   const auto second = leg_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
   ASSERT_TRUE(second.has_value());

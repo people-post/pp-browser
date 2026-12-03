@@ -50,21 +50,21 @@ public:
    * Wait for the key for `who`: the first look is due after a round, or at once (as the next event) when the wait
    * makes no rounds. True: a round runs first (the owner may ask its carrier for the key meanwhile).
    */
-  bool Begin(LiveParticipant who);
+  bool Begin(LiveParticipantId who);
   /** The look `due` came: `key_present` is asked only when a look may still find it. */
   Look OnPollDue(const live_key_event::PollDue& due, const std::function<bool()>& key_present);
   /** The wait is over (the key came, it gave up, the session stopped): later looks are stale. */
   void End();
   bool Waiting() const { return waiting_; }
   /** Whom the wait is for (empty: no one named). */
-  const LiveParticipant& Who() const { return who_; }
+  const LiveParticipantId& Who() const { return who_; }
 
 private:
   int rounds_;
   const std::chrono::milliseconds round_;
   OwnerOutbox<live_key_event::PollDue> outbox_;
   bool waiting_ = false;
-  LiveParticipant who_;
+  LiveParticipantId who_;
   uint64_t wait_ = 0;
 };
 

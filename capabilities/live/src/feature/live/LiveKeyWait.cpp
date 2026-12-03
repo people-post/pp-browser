@@ -4,7 +4,7 @@
 
 namespace pbr {
 
-bool LiveKeyWait::Begin(LiveParticipant who) {
+bool LiveKeyWait::Begin(LiveParticipantId who) {
   waiting_ = true;
   who_ = std::move(who);
   const uint64_t wait = ++wait_;
