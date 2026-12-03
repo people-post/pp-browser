@@ -372,6 +372,29 @@ Callers read the table: `ActiveBackendTable()` (the backend this run latched), `
 `BriefRelayBaseUrl()`, `BriefOrgRelayIdentity()`, `HubSettings` (`account_locker_url`, `client_compat_url`,
 `llm_token_url`).
 
+### Service categories
+
+Every connection the app makes is one of four categories ([multi-relay MR009](../../projects/multi-relay/DECISIONS.md#mr009--every-connection-has-a-category-signed-content-is-carried-by-any-of-them);
+provider and home provider as in [profile-model PM014](../../projects/profile-model/DECISIONS.md#pm014--providers-run-services-an-account-registers-once-per-provider)).
+A PR that adds a connection adds its row here.
+
+| Category | Who can provide it | Account | Connections today |
+|---|---|---|---|
+| **Home provider** — only the home provider can: its authority at run time, its money, a legal duty, or work on its side | The home provider's own services that are not relays | Some (the LLM) | Client compatibility and with it Support ([below](#client-compatibility-discovery)), crash reports ([below](#http-crash-reports-opt-in)), the Brief LLM gateway and its token ([below](#brief-llm-gateway)), the promoted MCP server, quotes and billing ([NETWORKING](../architecture/NETWORKING.md)) |
+| **Relay** — any provider's relay on the user's list, or a lookup any provider answers | Providers of the user's choosing ([My relays](#my-relays)) | Registration per provider | The inbox, push binding ([below](#http-device-push-opaque-wake)), cards, account lockers ([below](#http-account-lockers-multi-device-m023); the home provider's relay for release 1), profile photos and blobs, chat attachment files, stream history; the directory (no registration, [below](#the-directory-on-each)) |
+| **Node** — a capability any mesh node advertises | Any node ([MESH_DHT](MESH_DHT.md), [L4_PROTOCOL_KINDS](L4_PROTOCOL_KINDS.md)) | None | Circuit relay, media relay (hop), DHT, discovery; the seeds a backend lists |
+| **Peer** — this account's devices and its contacts, directly | Them | None (identity) | Messages and control over the mesh, calls (signalling and media), device-to-device sync |
+
+- **Home provider only when it must be:** for one of the reasons in its row; "it is ours" is not one. A third-party relay or
+  node need not run any home-provider service.
+- **Authority and carriage are separate.** Signed content the receiver checks against keys it already holds is fetched
+  through a source-agnostic port (a named item in, verified bytes out; an ordered list of sources, each with its own
+  transport), cached by the authority that signed it — not by the source or backend — and a home-provider address is at
+  most one source (a mirror). Planned on these terms: files from custom relays, social-posts' publish targets,
+  content-by-id from nodes.
+- **Every category but Peer is optional:** an empty address is an absent service ([Backend tables](#backend-tables-profile-model-p2)).
+- **Each home-provider call** is also listed in [privacy](../../projects/privacy/DESIGN.md) T2 (what the org's servers see).
+
 ### Relay services and org services
 
 Two origins ([multi-relay MR006](../../projects/multi-relay/DECISIONS.md#mr006--the-preferred-relay-carries-the-users-relay-services-org-services-stay-on-the-orgs-origin);
