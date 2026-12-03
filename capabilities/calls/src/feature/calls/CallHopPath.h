@@ -495,6 +495,8 @@ private:
   void OnLiveEvent(const live_event::CutOff& cut_off);
   void OnLiveEvent(const live_event::TakenAsGone& taken);
   void OnLiveEvent(const live_event::GaveUp& gave_up);
+  /** A pair leg's (the offerer's key resend, CallDirectPath): never from the relay leg. */
+  void OnLiveEvent(const live_event::KeyNeeded& /*needed*/) {}
   /** The call's live session's participant clocks (built on calls' windows, CallLivenessWindows). */
   ParticipantLivenessWatch& liveness_;
   /** RefreshAdaptation: a pause for path pressure ends only once the path has been steady (re-judged every tick). */

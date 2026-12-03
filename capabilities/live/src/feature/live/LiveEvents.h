@@ -43,9 +43,16 @@ struct TakenAsGone {};
 struct GaveUp {
   LiveErrorCode code = LiveErrorCode::AwayTooLong;
 };
+/**
+ * `who` may lack the session's key (the product mints and sends keys, settled question 1): a pair's offerer is about
+ * to open its bundle to them, and their hello waits for the key (V011). The product sends its key again.
+ */
+struct KeyNeeded {
+  LiveParticipant who;
+};
 } // namespace live_event
 
-using LiveEvent =
-    std::variant<live_event::Left, live_event::Quiet, live_event::CutOff, live_event::TakenAsGone, live_event::GaveUp>;
+using LiveEvent = std::variant<live_event::Left, live_event::Quiet, live_event::CutOff, live_event::TakenAsGone,
+                               live_event::GaveUp, live_event::KeyNeeded>;
 
 } // namespace pbr
