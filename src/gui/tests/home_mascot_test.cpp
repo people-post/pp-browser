@@ -1220,14 +1220,15 @@ protected:
     }
 
     // The mascot stands on the heap: its visible bottom (12% up its box) at or a little under the snow's top in the
-    // picture's column under its middle, never over it.
+    // picture's column under its middle. The phone heap was lowered at the owner's request (2026-12-03), who accepted
+    // the mascot hovering a little over the snow on short phones, so up to 4dp of air is fine.
     const float feet = m.bottom - 0.12f * (m.bottom - m.top);
     const int snow_row = SnowTopAt(picture.file, static_cast<int>((m.CentreX() - image.left) / scale));
     ASSERT_GE(snow_row, 0) << where << ": the picture decodes and has snow under the mascot";
     const float sink = feet - (image.top + static_cast<float>(snow_row) * scale);
     std::printf("[ %s ] mascot top %.1f, composer top %.1f, heap top %.1f, feet %.1f: sunk %.1fdp into the snow\n",
                 where, m.top, c.top, image.top + static_cast<float>(snow_row) * scale, feet, sink);
-    EXPECT_GE(sink, -0.5f) << where << ": the feet do not float over the snow";
+    EXPECT_GE(sink, -4.f) << where << ": the feet hover at most a little over the snow";
     EXPECT_LE(sink, 16.f) << where << ": nor sink deep into it";
 
     // A tap where the picture lies over the mascot's feet still reaches the logo (the picture takes no taps).
