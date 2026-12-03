@@ -1018,24 +1018,22 @@ TEST_F(AskAiSidePanelTest, ARequestFromTheSidePanelContainsOnlyTheQuestionAndNot
   }
 }
 
-TEST(AskAiSidePanelSourceTest, TheMessageMenusAskAiNeverUsesTheSidePanel) {
-  // "Ask AI" on a message quotes it into the composer (StartQuoteReply, the phone's path); the side panel promises not to
-  // carry chat content, so the menu must not open it. And the one place that opens it is the top bar's button.
-  std::ifstream menus_in(std::string(PP_SOURCE_DIR) + "/src/gui/chat/ChatMenus.cpp");
-  std::stringstream menus;
-  menus << menus_in.rdbuf();
-  EXPECT_EQ(menus.str().find("AskAiEntry::Side"), std::string::npos);
-  EXPECT_EQ(menus.str().find("toggle_ask_ai_side"), std::string::npos);
-  EXPECT_EQ(menus.str().find("OpenAskSide"), std::string::npos);
-  std::ifstream chat_in(std::string(PP_SOURCE_DIR) + "/src/gui/chat/ChatController.cpp");
-  std::stringstream chat;
-  chat << chat_in.rdbuf();
-  size_t uses = 0;
-  for (size_t at = chat.str().find("AskAiEntry::Side"); at != std::string::npos;
-       at = chat.str().find("AskAiEntry::Side", at + 1)) {
-    ++uses;
-  }
-  EXPECT_EQ(uses, 1u) << "only ToggleAskAiSide opens the side panel";
+// "Ask AI" on a message quotes it into the composer (the phone's path, ChatMenus::StartQuoteReply) and the panel promises
+// not to carry chat content, so on the wide layout nothing but the top bar's Side entry opens it: the chat menu's entry,
+// the dot, a Home chip and a settings "?" are the phone's sheets and open nothing there, whatever calls them.
+TEST_F(AskAiSidePanelTest, OnTheWideLayoutNoEntryButTheTopBarsOpensTheSidePanel) {
+  EXPECT_FALSE(panel_.Open(AskAiEntry::ChatMenu));
+  EXPECT_FALSE(panel_.Open(AskAiEntry::Dot));
+  EXPECT_FALSE(panel_.Open(AskAiEntry::HomeChip));
+  EXPECT_FALSE(panel_.OpenAndAsk(AskAiEntry::HomeChip, "what can you do?"));
+  EXPECT_FALSE(panel_.OpenAndAsk(AskAiEntry::ChatMenu, "a quoted message"));
+  EXPECT_FALSE(panel_.OpenSupport("how?"));
+  EXPECT_FALSE(panel_.IsOpen());
+  EXPECT_TRUE(panel_host_.sheets.empty());
+  EXPECT_TRUE(panel_host_.sent.empty());
+  EXPECT_EQ(panel_host_.new_threads, 0);
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_EQ(panel_host_.sheets.size(), 1u);
 }
 
 // --- copying one answer (a long press / right click on a bubble) -------------------------------------------------
