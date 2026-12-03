@@ -14,7 +14,7 @@ int ScreenKeyboardHeight() {
   return 0;
 }
 
-/** MainActivity.isSoftKeyboardShowing(): the keyboard height the safe-area publisher last measured is above 0. */
+/** MainActivity.isSoftKeyboardShowing(): the keyboard height the safe-area publisher last measured reaches 120 dp. */
 bool SoftKeyboardShowing() {
   JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
   if (env == nullptr) {

@@ -91,6 +91,11 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MainActivity extends SDLActivity {
     private static final String TAG = "pp-browser";
     private static final int THUMBNAIL_MAX_EDGE = 512;
+    /**
+     * A keyboard shorter than this (dp) is not the on-screen letters keyboard: the small toolbar strip an IME shows
+     * over a hardware keyboard must not turn Enter into a line break. Same number as iOS (ScreenKeyboardGeometry.h).
+     */
+    private static final int SOFT_KEYBOARD_MIN_DP = 120;
     private static final long PIXEL_COPY_TIMEOUT_MS = 80;
     private static final String CHANNEL_MESSAGES = "messages";
     private static final String PREFS = "pp_browser_device";
@@ -1502,10 +1507,11 @@ public class MainActivity extends SDLActivity {
 
     /**
      * For native ScreenKeyboard_Android: the system's on-screen keyboard is up (a hardware keyboard's Enter is then not
-     * the soft Return). Taken from the height the safe-area publisher last measured.
+     * the soft Return). Taken from the height the safe-area publisher last measured, which must reach
+     * SOFT_KEYBOARD_MIN_DP so a thin IME toolbar strip does not count.
      */
     public boolean isSoftKeyboardShowing() {
-        return mKeyboardBottomPx > 0;
+        return mKeyboardBottomPx >= dpToPx(SOFT_KEYBOARD_MIN_DP);
     }
 
     /**
