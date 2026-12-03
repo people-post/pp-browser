@@ -200,9 +200,9 @@ protected:
       return std::any_of(back_stack.begin(), back_stack.end(), [&id](const auto& entry) { return entry.first == id; });
     };
     nav.clear_local_back = [this](const std::string& id) {
-      back_stack.erase(std::remove_if(back_stack.begin(), back_stack.end(),
-                                      [&id](const auto& entry) { return entry.first == id; }),
-                       back_stack.end());
+      back_stack.erase(
+          std::remove_if(back_stack.begin(), back_stack.end(), [&id](const auto& entry) { return entry.first == id; }),
+          back_stack.end());
     };
     // The arrow, the system back and Escape all end here: the top entry's commit (ShellHost::CommitDismiss).
     nav.request_dismiss_instant = [this]() { return Escape(); };
@@ -315,8 +315,8 @@ TEST_P(SettingsPushedPagesTest, EveryPushingRowOpensItsPageWithTheSameRowsInside
     EXPECT_TRUE(PageShown());
     EXPECT_FALSE(Text("spt").empty()) << "the page has its title";
     const std::string inside = entry.inside;
-    const std::string selector = inside.rfind("data-value", 0) == 0 ? "[" + inside + "]"
-                                                                    : "[data-event-click^=\"" + inside + "\"]";
+    const std::string selector =
+        inside.rfind("data-value", 0) == 0 ? "[" + inside + "]" : "[data-event-click^=\"" + inside + "\"]";
     EXPECT_GT(InPage(selector), 0u) << "the page holds " << inside;
     ASSERT_TRUE(Escape()) << "one level, on the local back";
     Settle();
