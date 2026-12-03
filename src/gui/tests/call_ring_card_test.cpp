@@ -158,6 +158,8 @@ protected:
     AppRuntime::InitializeUI();
     IAssetLocator::SetInstance(nullptr);
     ViewCatalog::ClearCache();
+    // DocumentLoader keeps the page it loaded in a static: left set, the next test's load would close a freed document.
+    DocumentLoader::CloseActive(context_);
     DataModelHost::Instance().Clear();
     ui::RemoveContext("call-ring-card-test");
     ui::Shutdown();
