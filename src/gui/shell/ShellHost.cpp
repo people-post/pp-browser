@@ -3739,6 +3739,10 @@ void ShellHost::Update(ui::Context* context) {
     AiDotScene scene = AiDotSceneNow();
     scene.enabled = true;
     home_mascot_.SetActive(state_.nav_tab == NavTab::Home && AiDotModel::Shown(scene));
+    // The Christmas scene (snow, blinking, the sleigh act) lives only while the Home is on screen, on any layout, with
+    // the app in front; the keyboard keeps it (ShellHomeMascot::SceneOnScreen).
+    home_mascot_.SetOnScreen(
+        ShellHomeMascot::SceneOnScreen(state_.nav_tab == NavTab::Home, scene, AppLifecycle::IsForeground()));
   }
   home_mascot_.Update(context);
   call_chrome_gesture_.Reflow(state_.call_in_progress);

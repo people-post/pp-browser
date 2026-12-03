@@ -108,6 +108,12 @@ struct AppConfig {
    */
   int64_t initiation_floor = 0;
   /**
+   * `dev_mascot_date` (`YYYY-MM-DD`): developer builds pretend today is this day for the mascot's look, to see a holiday
+   * look before its day (MascotFigure.h MascotDateOverride; release, TestFlight and store builds ignore it). No settings
+   * UI; written back only when set.
+   */
+  std::string dev_mascot_date;
+  /**
    * `node`: the settings of a node's optional services (projects/node-relay NR001), `node.<service>.…`, kept as the
    * file has them. A build with the service reads its own section; pp-node itself reads only each `enabled` (an
    * explicit ask for a service the build lacks fails its start). Tier-free; kept and written back as read.
