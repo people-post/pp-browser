@@ -230,6 +230,20 @@ void WatchIpadKeyboardNotifications(NSNotificationCenter* center) {
   }
 }
 
+// How much of the keyboard frame lies on the screen it is on, in points (a shortcut bar can come as a full-size frame
+// placed mostly below the screen).
+double SoftKeyboardVisibleHeight() {
+  UIScreen* screen = g_keyboard_screen;
+  if (!screen) {
+    UIWindow* window = AppWindow();
+    screen = window ? window.screen : UIScreen.mainScreen;
+  }
+  const CGRect b = screen.bounds;
+  return VisibleKeyboardHeight(
+      {g_keyboard_frame.origin.x, g_keyboard_frame.origin.y, g_keyboard_frame.size.width, g_keyboard_frame.size.height},
+      {b.origin.x, b.origin.y, b.size.width, b.size.height});
+}
+
 } // namespace
 
 bool WatchScreenKeyboard(std::function<void()> on_change) {
@@ -284,7 +298,7 @@ CGRect KeyboardFrameInWindow(UIWindow* window) {
 } // namespace
 
 bool SoftKeyboardShowing() {
-  return IsSoftKeyboardFrameHeight(g_keyboard_frame.size.height);
+  return IsSoftKeyboardFrameHeight(SoftKeyboardVisibleHeight());
 }
 
 // Worked out on every call (the shell asks each frame), so a rotation, a window resize or a window move with the
