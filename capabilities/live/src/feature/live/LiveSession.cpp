@@ -20,7 +20,7 @@ Roe<void> LiveSession::StartEngine(MediaPacketSendFn send) {
   return engine_.StartDuplex(session_id_, std::move(send));
 }
 
-void LiveSession::NoteEngineStarted(const LiveLegKind leg) {
+void LiveSession::NoteEngineStarted(const LivePathKind leg) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   engine_handle_->NoteStarted(leg);
 }

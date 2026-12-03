@@ -293,7 +293,7 @@ TEST_F(LiveLinkCoordinatorTest, CallbacksMayReenterCoordinator) {
 
 // B18: EnsureAssociation may move a Connected link's dial alias (one alias per link). The leg bound
 // on that link must survive: resolve by authenticated remote PeerId, not only by the alias.
-TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLegAlive) {
+TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLinkAlive) {
   const std::string call_id = "call-amp-alias";
   ByteVector media_key(32, 0x33);
 

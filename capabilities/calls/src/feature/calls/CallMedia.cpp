@@ -28,16 +28,16 @@ const char* PathName(const CallMediaPath path) {
 }
 
 /** The leg a call's path runs on (live's neutral words, LS003): the 1:1 path on the pair leg, the hop on the relay seat. */
-LiveLegKind LegOf(const CallMediaPath path) {
+LivePathKind LegOf(const CallMediaPath path) {
   switch (path) {
     case CallMediaPath::Direct:
-      return LiveLegKind::Pair;
+      return LivePathKind::Pair;
     case CallMediaPath::Hop:
-      return LiveLegKind::RelaySeat;
+      return LivePathKind::RelaySeat;
     case CallMediaPath::Undecided:
       break;
   }
-  return LiveLegKind::None;
+  return LivePathKind::None;
 }
 
 } // namespace

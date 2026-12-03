@@ -97,7 +97,7 @@ public:
   std::string ActiveRemotePeerId() const;
   /** Any thread: the primary bundle's active link, read under the link strand (not under this lock). */
   LiveLinkCounters ActiveLinkCounters() const;
-  LiveLinkPhase LegPhase(LiveLinkId id) const;
+  LiveLinkPhase LinkPhase(LiveLinkId id) const;
   /** Transitional: maps active bundle phase → LivePairSessionPhase for existing tests. */
   LivePairSessionPhase Phase() const;
   LiveBundlePhase BundlePhase(LiveLinkId id) const;

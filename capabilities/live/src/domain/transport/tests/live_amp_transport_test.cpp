@@ -74,7 +74,7 @@ protected:
   std::atomic<int> b_remote_ended_{0};
 };
 
-TEST_F(LiveAmpTransportTest, LateHangUpOfAnEndedCallLeavesTheNextCallsLegAlone) {
+TEST_F(LiveAmpTransportTest, LateHangUpOfAnEndedSessionLeavesTheNextSessionsLinkAlone) {
   Connect("call-first", 1);
   a_->HangUp("call-first");
   harness_->PumpUntil([&] { return b_remote_ended_.load(std::memory_order_acquire) >= 1; });

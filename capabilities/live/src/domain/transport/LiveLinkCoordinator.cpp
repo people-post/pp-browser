@@ -52,7 +52,7 @@ int64_t MsSince(const int64_t now, const LinkTime& then) {
 }
 
 /** Dogfood filter matches CallLifecycle|StartDuplex — keep that token in messages. */
-logging::Logger& CallMediaLegLog() {
+logging::Logger& LiveLinkLog() {
   static logging::Logger log = logging::getLogger("CallMediaLeg");
   return log;
 }
@@ -541,9 +541,9 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
                       const LiveTransportFailure& failure) {
     const std::string& fail_message = failure.message;
     const std::string call_id = bundle.call_id;
-    CallMediaLegLog().info << "CallMediaLeg teardown call_id=" << call_id << " peer=" << bundle.params.peer_key
-                           << " phase=" << BundlePhaseName(bundle.phase) << " abort=" << (finish_with_abort ? 1 : 0)
-                           << " notify=" << (notify_failed ? 1 : 0) << " reason=" << fail_message;
+    LiveLinkLog().info << "CallMediaLeg teardown call_id=" << call_id << " peer=" << bundle.params.peer_key
+                       << " phase=" << BundlePhaseName(bundle.phase) << " abort=" << (finish_with_abort ? 1 : 0)
+                       << " notify=" << (notify_failed ? 1 : 0) << " reason=" << fail_message;
     const bool was_ready = bundle.phase == LiveBundlePhase::MediaReady;
     bundle.local_cancel = bundle.local_cancel || finish_with_abort;
     bundle.phase = LiveBundlePhase::Closing;
@@ -647,7 +647,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       TickPaths(bundle, now);
       if (bundle.Reconnecting()) {
         if (Reached(bundle.path_lost_notify_at, now)) {
-          CallMediaLegLog().info << "CallMediaLeg quiet rebind did not land call_id=" << call_id;
+          LiveLinkLog().info << "CallMediaLeg quiet rebind did not land call_id=" << call_id;
           NotifyPathLost(bundle);
         }
         if (Reached(bundle.reconnect_deadline, now)) {
@@ -681,7 +681,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     for (const auto& call_id : due.reconnect_expired) {
       CallbackLock lock(*this);
       if (auto* bundle = FindBySessionId(call_id); bundle && bundle->Reconnecting()) {
-        CallMediaLegLog().warning << "CallMediaLeg reconnect window expired call_id=" << call_id;
+        LiveLinkLog().warning << "CallMediaLeg reconnect window expired call_id=" << call_id;
         // Reported up as a dropped call (TearDownBundle: the leg had connected).
         TearDownBundle(*bundle, /*finish_with_abort=*/false, /*notify_failed=*/true,
                        Fail(LiveTransportErr::Closed, "amp call-media: no path within the reconnect window"));
@@ -701,9 +701,9 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       if (!bundle || bundle->finished) {
         continue;
       }
-      CallMediaLegLog().info << "CallMediaLeg timeout call_id=" << call_id << " peer=" << bundle->params.peer_key
-                             << " phase=" << BundlePhaseName(bundle->phase)
-                             << " role=" << (bundle->offerer ? "offerer" : "answerer");
+      LiveLinkLog().info << "CallMediaLeg timeout call_id=" << call_id << " peer=" << bundle->params.peer_key
+                         << " phase=" << BundlePhaseName(bundle->phase)
+                         << " role=" << (bundle->offerer ? "offerer" : "answerer");
       TearDownBundle(*bundle, /*finish_with_abort=*/false, /*notify_failed=*/false,
                      Fail(LiveTransportErr::Timeout, "amp call-media connect timed out"));
     }
@@ -761,7 +761,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
         bundle->retiring.reset();
         return;
       case LiveChannelCloseAction::DropStandby:
-        CallMediaLegLog().info << "CallMediaLeg standby path closed call_id=" << bundle->call_id << " reason=" << why;
+        LiveLinkLog().info << "CallMediaLeg standby path closed call_id=" << bundle->call_id << " reason=" << why;
         DropPath(*bundle, *bundle->standby);
         bundle->standby.reset();
         return;
@@ -804,8 +804,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (action == LiveActiveCloseAction::AwaitControl) {
       DropPathRole(bundle, bundle.active, LiveChannelRole::Media);
       bundle.bye_await_deadline = NowMs() + kLiveByeAwaitMs;
-      CallMediaLegLog().info << "CallMediaLeg media channel closed by the peer call_id=" << bundle.call_id
-                             << " — waiting " << kLiveByeAwaitMs << "ms for its control channel";
+      LiveLinkLog().info << "CallMediaLeg media channel closed by the peer call_id=" << bundle.call_id << " — waiting "
+                         << kLiveByeAwaitMs << "ms for its control channel";
       return;
     }
     LoseActivePath(bundle, action, why);
@@ -856,7 +856,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       return;
     }
     const bool sent = control->EnqueueOutbound(Utf8Body(EncodeLiveBye()));
-    CallMediaLegLog().info << "CallMediaLeg bye call_id=" << bundle.call_id << " sent=" << (sent ? 1 : 0);
+    LiveLinkLog().info << "CallMediaLeg bye call_id=" << bundle.call_id << " sent=" << (sent ? 1 : 0);
   }
 
   /** K014: the peer ended the call. The leg goes now; its call's end comes on the control lane. */
@@ -867,7 +867,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
         bundle->local_cancel) {
       return;
     }
-    CallMediaLegLog().info << "CallMediaLeg peer ended the call (bye) call_id=" << bundle->call_id;
+    LiveLinkLog().info << "CallMediaLeg peer ended the call (bye) call_id=" << bundle->call_id;
     if (bundle->callbacks.on_remote_ended) {
       pending_user_cbs.push_back(bundle->callbacks.on_remote_ended);
     }
@@ -1157,9 +1157,9 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     migration.done = std::move(done);
     migration.standby_only = standby_only;
     bundle->migration = std::move(migration);
-    CallMediaLegLog().info << "CallMediaLeg " << (standby_only ? "standby add" : "migrate")
-                           << " start call_id=" << bundle->call_id << " path_gen=" << bundle->candidate->gen
-                           << " to=" << (bundle->candidate->kind == LiveLinkKind::Relayed ? "relayed" : "direct");
+    LiveLinkLog().info << "CallMediaLeg " << (standby_only ? "standby add" : "migrate")
+                       << " start call_id=" << bundle->call_id << " path_gen=" << bundle->candidate->gen
+                       << " to=" << (bundle->candidate->kind == LiveLinkKind::Relayed ? "relayed" : "direct");
   }
 
   /**
@@ -1174,7 +1174,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
 
   /** Drop the candidate path; the call stays on its active path. */
   void AbandonMigration(Bundle& bundle, const std::string& why) {
-    CallMediaLegLog().info << "CallMediaLeg migrate abandoned call_id=" << bundle.call_id << " reason=" << why;
+    LiveLinkLog().info << "CallMediaLeg migrate abandoned call_id=" << bundle.call_id << " reason=" << why;
     if (bundle.candidate) {
       DropPath(bundle, *bundle.candidate);
       bundle.candidate.reset();
@@ -1210,8 +1210,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (bundle.standby) {
       DropPath(bundle, *bundle.standby);
     }
-    CallMediaLegLog().info << "CallMediaLeg standby added call_id=" << bundle.call_id << " path_gen=" << added.gen
-                           << " path=" << (added.kind == LiveLinkKind::Relayed ? "relayed" : "direct");
+    LiveLinkLog().info << "CallMediaLeg standby added call_id=" << bundle.call_id << " path_gen=" << added.gen
+                       << " path=" << (added.kind == LiveLinkKind::Relayed ? "relayed" : "direct");
     bundle.standby = std::move(added);
     if (done) {
       pending_user_cbs.push_back([done = std::move(done)]() { done(Roe<void>()); });
@@ -1229,8 +1229,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (bundle.Reconnecting()) {
       // The active path is the lost one's empty placeholder: nothing to drain or release. Unbound,
       // it would even resolve to the new link by alias and pass for a live standby.
-      CallMediaLegLog().info << "CallMediaLeg reconnected call_id=" << bundle.call_id
-                             << (bundle.path_lost_notify_at ? " (quiet rebind)" : "");
+      LiveLinkLog().info << "CallMediaLeg reconnected call_id=" << bundle.call_id
+                         << (bundle.path_lost_notify_at ? " (quiet rebind)" : "");
       bundle.reconnect_deadline = {};
       bundle.path_lost_notify_at = {};
       bundle.retiring.reset();
@@ -1248,10 +1248,10 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     bundle.switched_at = NowMs();
     bundle.rx_since_switch = false;
     bundle.release_sent = false;
-    CallMediaLegLog().info << "CallMediaLeg migrate switched call_id=" << bundle.call_id
-                           << " path_gen=" << bundle.active.gen
-                           << " path=" << (bundle.active.kind == LiveLinkKind::Relayed ? "relayed" : "direct")
-                           << " driver=" << (drove ? 1 : 0);
+    LiveLinkLog().info << "CallMediaLeg migrate switched call_id=" << bundle.call_id
+                       << " path_gen=" << bundle.active.gen
+                       << " path=" << (bundle.active.kind == LiveLinkKind::Relayed ? "relayed" : "direct")
+                       << " driver=" << (drove ? 1 : 0);
     if (bundle.callbacks.on_path_changed) {
       pending_user_cbs.push_back([cb = bundle.callbacks.on_path_changed, kind = bundle.active.kind]() { cb(kind); });
     }
@@ -1272,7 +1272,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     const uint32_t gen = msg.path_gen;
     const uint32_t epoch = msg.media_epoch;
     const auto reject = [&](const char* why) {
-      CallMediaLegLog().info << "CallMediaLeg migrate reject call_id=" << call_id << " reason=" << why;
+      LiveLinkLog().info << "CallMediaLeg migrate reject call_id=" << call_id << " reason=" << why;
       (void)session->EnqueueOutbound(Utf8Body(EncodeLiveMigrateAck(false, gen, why)));
       EraseBundle(holder->call_id);
     };
@@ -1318,7 +1318,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     migration.standby_only = standby_only;
     target->migration = std::move(migration);
     (void)session->EnqueueOutbound(Utf8Body(EncodeLiveMigrateAck(true, gen)));
-    CallMediaLegLog().info << "CallMediaLeg migrate accept call_id=" << call_id << " path_gen=" << gen;
+    LiveLinkLog().info << "CallMediaLeg migrate accept call_id=" << call_id << " path_gen=" << gen;
   }
 
   /** Initiator: the responder's answer on the candidate control channel. */
@@ -1382,16 +1382,16 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
         (!bundle.standby || (released.kind == LiveLinkKind::Relayed && bundle.standby->kind != LiveLinkKind::Relayed));
     if (!keep) {
       DropPath(bundle, released);
-      CallMediaLegLog().info << "CallMediaLeg path released call_id=" << bundle.call_id << " path_gen=" << released.gen;
+      LiveLinkLog().info << "CallMediaLeg path released call_id=" << bundle.call_id << " path_gen=" << released.gen;
       return;
     }
     if (bundle.standby) {
       DropPath(bundle, *bundle.standby);
     }
     released.last_rx = NowMs();
-    CallMediaLegLog().info << "CallMediaLeg path released to standby call_id=" << bundle.call_id
-                           << " path_gen=" << released.gen
-                           << " path=" << (released.kind == LiveLinkKind::Relayed ? "relayed" : "direct");
+    LiveLinkLog().info << "CallMediaLeg path released to standby call_id=" << bundle.call_id
+                       << " path_gen=" << released.gen
+                       << " path=" << (released.kind == LiveLinkKind::Relayed ? "relayed" : "direct");
     bundle.standby = std::move(released);
   }
 
@@ -1411,9 +1411,9 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     // (the dual-dial winner) may be taken at once — an unused cold link lives only ~5 s.
     bundle.next_auto_migrate = {};
     DropPath(bundle, dead);
-    CallMediaLegLog().warning << "CallMediaLeg back onto the path it left call_id=" << bundle.call_id
-                              << " reason=" << why << " path_gen=" << bundle.active.gen
-                              << " path=" << (bundle.active.kind == LiveLinkKind::Relayed ? "relayed" : "direct");
+    LiveLinkLog().warning << "CallMediaLeg back onto the path it left call_id=" << bundle.call_id << " reason=" << why
+                          << " path_gen=" << bundle.active.gen
+                          << " path=" << (bundle.active.kind == LiveLinkKind::Relayed ? "relayed" : "direct");
     if (bundle.callbacks.on_path_changed) {
       pending_user_cbs.push_back([cb = bundle.callbacks.on_path_changed, kind = bundle.active.kind]() { cb(kind); });
     }
@@ -1429,9 +1429,9 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (bundle.active.kind == LiveLinkKind::Relayed && old_active.kind == LiveLinkKind::Direct) {
       bundle.left_direct = old_active.link;
     }
-    CallMediaLegLog().warning << "CallMediaLeg failover call_id=" << bundle.call_id << " reason=" << why
-                              << " to=" << (bundle.active.kind == LiveLinkKind::Relayed ? "relayed" : "direct")
-                              << " path_gen=" << bundle.active.gen;
+    LiveLinkLog().warning << "CallMediaLeg failover call_id=" << bundle.call_id << " reason=" << why
+                          << " to=" << (bundle.active.kind == LiveLinkKind::Relayed ? "relayed" : "direct")
+                          << " path_gen=" << bundle.active.gen;
     if (!PathLinkMissing(bundle, old_active)) {
       old_active.last_rx = NowMs();
       bundle.standby = std::move(old_active); // silent, not gone: it may come back
@@ -1459,8 +1459,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     DropPath(bundle, bundle.active);
     bundle.active = std::move(lost);
     bundle.reconnect_deadline = NowMs() + reconnect_window_ms;
-    CallMediaLegLog().warning << "CallMediaLeg path lost call_id=" << bundle.call_id << " reason=" << why
-                              << " — reconnecting (window " << reconnect_window_ms << "ms)";
+    LiveLinkLog().warning << "CallMediaLeg path lost call_id=" << bundle.call_id << " reason=" << why
+                          << " — reconnecting (window " << reconnect_window_ms << "ms)";
     pp::amp::PeerLink* other = QuietRebindTarget(bundle, lost_kind, lost_link);
     if (!other) {
       NotifyPathLost(bundle);
@@ -1471,14 +1471,14 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     // unless that fails to land within the grace.
     bundle.path_lost_notify_at = NowMs() + kLiveQuietRebindGraceMs;
     const bool drive = LocalWinsForBundle(bundle, *other);
-    CallMediaLegLog().info << "CallMediaLeg quiet rebind call_id=" << bundle.call_id
-                           << " to=" << (other->IsCarrierBacked() ? "relayed" : "direct")
-                           << " drive=" << (drive ? 1 : 0) << " phase=" << BundlePhaseName(bundle.phase);
+    LiveLinkLog().info << "CallMediaLeg quiet rebind call_id=" << bundle.call_id
+                       << " to=" << (other->IsCarrierBacked() ? "relayed" : "direct") << " drive=" << (drive ? 1 : 0)
+                       << " phase=" << BundlePhaseName(bundle.phase);
     if (drive) {
       BeginMigrationLocked(bundle.leg_id, other->Handle(), [call_id = bundle.call_id](Roe<void> moved) {
         if (!moved) {
-          CallMediaLegLog().info << "CallMediaLeg quiet rebind failed call_id=" << call_id << " ("
-                                 << moved.error().message << ")";
+          LiveLinkLog().info << "CallMediaLeg quiet rebind failed call_id=" << call_id << " (" << moved.error().message
+                             << ")";
         }
       });
     }
@@ -1562,7 +1562,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       return;
     }
     bundle.next_auto_migrate = now + kLiveAutoMigrateBackoffMs;
-    CallMediaLegLog().info << "CallMediaLeg direct link up for relayed call_id=" << bundle.call_id << " — migrating";
+    LiveLinkLog().info << "CallMediaLeg direct link up for relayed call_id=" << bundle.call_id << " — migrating";
     BeginMigrationLocked(bundle.leg_id, direct->Handle(), {});
   }
 
@@ -1570,7 +1570,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
   void TickPaths(Bundle& bundle, const int64_t now) {
     MaybeEndByeAwait(bundle, now);
     if (bundle.standby && PathLinkMissing(bundle, *bundle.standby)) {
-      CallMediaLegLog().info << "CallMediaLeg standby link gone call_id=" << bundle.call_id;
+      LiveLinkLog().info << "CallMediaLeg standby link gone call_id=" << bundle.call_id;
       DropPath(bundle, *bundle.standby);
       bundle.standby.reset();
     }
@@ -1741,7 +1741,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (on_placeholder && target && target != holder && target->Reconnecting() && !from_another_peer) {
       // k4: a peer that lost the path the old way (tear down, redial) sends a fresh hello: take it
       // instead of waiting out the window for a migration it will never send.
-      CallMediaLegLog().info << "CallMediaLeg fresh hello replaces reconnecting call_id=" << hello.call_id;
+      LiveLinkLog().info << "CallMediaLeg fresh hello replaces reconnecting call_id=" << hello.call_id;
       EraseBundle(hello.call_id);
       target = nullptr;
     }
@@ -1777,8 +1777,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     const char* reason = decision == LiveInboundHelloDecision::RejectBusy    ? "busy"
                          : decision == LiveInboundHelloDecision::RejectGlare ? "glare"
                                                                              : "peer";
-    CallMediaLegLog().info << "CallMediaLeg inbound hello reject call_id=" << hello.call_id
-                           << " peer=" << link.PeerKey() << " reason=" << reason << " (existing bundle kept)";
+    LiveLinkLog().info << "CallMediaLeg inbound hello reject call_id=" << hello.call_id << " peer=" << link.PeerKey()
+                       << " reason=" << reason << " (existing bundle kept)";
     (void)channel_session->EnqueueOutbound(Utf8Body(EncodeLiveHelloAck(false, reason)));
     EraseBundle(holder.call_id); // the placeholder and its new channel only
     return true;
@@ -1827,8 +1827,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     const auto decision = DecideLiveInboundHello(InboundHelloContext(target, link, hello.call_id));
     if (decision == LiveInboundHelloDecision::RejectBusy || decision == LiveInboundHelloDecision::RejectGlare) {
       const bool busy = decision == LiveInboundHelloDecision::RejectBusy;
-      CallMediaLegLog().info << "CallMediaLeg inbound hello reject call_id=" << hello.call_id
-                             << " peer=" << link.PeerKey() << " reason=" << (busy ? "busy" : "glare");
+      LiveLinkLog().info << "CallMediaLeg inbound hello reject call_id=" << hello.call_id << " peer=" << link.PeerKey()
+                         << " reason=" << (busy ? "busy" : "glare");
       (void)channel_session->EnqueueOutbound(Utf8Body(EncodeLiveHelloAck(false, busy ? "busy" : "glare")));
       DropRole(target, LiveChannelRole::InboundControl);
       if (busy && !target.active.outbound_control && target.phase == LiveBundlePhase::Idle) {
@@ -1848,12 +1848,12 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (!target.deadline) {
       target.deadline = NowMs() + kLiveConnectTimeoutMs;
     }
-    CallMediaLegLog().info << "CallMediaLeg inbound hello call_id=" << hello.call_id << " peer=" << link.PeerKey()
-                           << " decision="
-                           << (decision == LiveInboundHelloDecision::AcceptAndYield ? "yield"
-                               : decision == LiveInboundHelloDecision::Accept       ? "accept"
-                                                                                    : "other")
-                           << " local_offerer=" << (target.offerer ? 1 : 0);
+    LiveLinkLog().info << "CallMediaLeg inbound hello call_id=" << hello.call_id << " peer=" << link.PeerKey()
+                       << " decision="
+                       << (decision == LiveInboundHelloDecision::AcceptAndYield ? "yield"
+                           : decision == LiveInboundHelloDecision::Accept       ? "accept"
+                                                                                : "other")
+                       << " local_offerer=" << (target.offerer ? 1 : 0);
     return true;
   }
 
@@ -2091,7 +2091,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
    */
   void OpenOutboundControl(OutboundOpen open, const int retries) {
     if (retries == 0) {
-      CallMediaLegLog().info << "CallMediaLeg OpenChannel invoke call_id=" << open.call_id << " peer=" << open.peer_key;
+      LiveLinkLog().info << "CallMediaLeg OpenChannel invoke call_id=" << open.call_id << " peer=" << open.peer_key;
     }
     auto on_channel = [this, self = shared_from_this(), open, retries](const pp::amp::LinkHandle bound,
                                                                        pp::amp::PeerLinkManager::ChannelRoe channel) {
@@ -2102,9 +2102,8 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (pp::amp::PeerLink* link = runtime->Links().ResolveConnectedLink(open.peer_key)) {
       const pp::amp::LinkHandle bound = link->Handle();
       if (retries > 0 || link->IsCarrierBacked()) {
-        CallMediaLegLog().info << "CallMediaLeg OpenChannel on connected link call_id=" << open.call_id
-                               << " peer=" << open.peer_key
-                               << " path=" << (link->IsCarrierBacked() ? "relayed" : "direct");
+        LiveLinkLog().info << "CallMediaLeg OpenChannel on connected link call_id=" << open.call_id
+                           << " peer=" << open.peer_key << " path=" << (link->IsCarrierBacked() ? "relayed" : "direct");
       }
       runtime->Links().OpenChannelOnLink(*link, kLivePairProtocolId, pp::amp::CallMediaControlChannelPolicy(),
                                          [on_channel, bound](pp::amp::PeerLinkManager::ChannelRoe channel) mutable {
@@ -2138,29 +2137,28 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       const bool assoc_not_ready = pp::amp::PeerLinkManager::IsAssociationNotReady(channel.error());
       if (assoc_not_ready && retries < 500 && !bundle->finished && NowMs() < open.deadline) {
         if (retries == 0 || (retries % 50) == 0) {
-          CallMediaLegLog().info << "CallMediaLeg OpenChannel wait call_id=" << open.call_id
-                                 << " peer=" << open.peer_key << " retries=" << retries
-                                 << " err=" << channel.error().message;
+          LiveLinkLog().info << "CallMediaLeg OpenChannel wait call_id=" << open.call_id << " peer=" << open.peer_key
+                             << " retries=" << retries << " err=" << channel.error().message;
         }
         lock.unlock();
         PostIo([this, self = shared_from_this(), open, retries]() { OpenOutboundControl(open, retries + 1); });
         return;
       }
-      CallMediaLegLog().info << "CallMediaLeg OpenChannel fail call_id=" << open.call_id << " peer=" << open.peer_key
-                             << " retries=" << retries << " err=" << channel.error().message;
+      LiveLinkLog().info << "CallMediaLeg OpenChannel fail call_id=" << open.call_id << " peer=" << open.peer_key
+                         << " retries=" << retries << " err=" << channel.error().message;
       if (bundle->phase == LiveBundlePhase::OutboundHello) {
         TearDownBundle(*bundle, false, false, WrapLinkFailure(channel.error()));
       }
       return;
     }
     if (retries > 0) {
-      CallMediaLegLog().info << "CallMediaLeg OpenChannel ok call_id=" << open.call_id << " peer=" << open.peer_key
-                             << " after_retries=" << retries;
+      LiveLinkLog().info << "CallMediaLeg OpenChannel ok call_id=" << open.call_id << " peer=" << open.peer_key
+                         << " after_retries=" << retries;
     }
     auto* link = LiveLink(bound); // the link the channel was opened on (its id is that mux's)
     if (!link) {
-      CallMediaLegLog().info << "CallMediaLeg OpenChannel ok but link missing call_id=" << open.call_id
-                             << " peer=" << open.peer_key;
+      LiveLinkLog().info << "CallMediaLeg OpenChannel ok but link missing call_id=" << open.call_id
+                         << " peer=" << open.peer_key;
       if (bundle->phase == LiveBundlePhase::OutboundHello) {
         TearDownBundle(*bundle, false, false, Fail(LiveTransportErr::Closed, "amp call-media: peer link missing"));
       }
@@ -2192,8 +2190,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     auto* link = LiveLink(handle);
     if (!opened) {
       if (bundle->phase == LiveBundlePhase::OutboundHello) {
-        CallMediaLegLog().info << "CallMediaLeg channel open failed call_id=" << open.call_id
-                               << " peer=" << open.peer_key;
+        LiveLinkLog().info << "CallMediaLeg channel open failed call_id=" << open.call_id << " peer=" << open.peer_key;
         TearDownBundle(*bundle, false, false,
                        Fail(LiveTransportErr::ChannelFailed, "amp call-media: channel open failed"));
       } else if (link && link->Mux()) {
@@ -2214,13 +2211,13 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     BindControlChannel(*bundle, *link, channel_id, LiveChannelRole::OutboundControl);
     if (!bundle->active.outbound_control || !bundle->active.outbound_control->EnqueueOutbound(Utf8Body(EncodeLiveHello(
                                                 open.params.call_id, open.params.media_epoch, open.params.offerer)))) {
-      CallMediaLegLog().info << "CallMediaLeg hello write failed call_id=" << open.call_id << " peer=" << open.peer_key;
+      LiveLinkLog().info << "CallMediaLeg hello write failed call_id=" << open.call_id << " peer=" << open.peer_key;
       TearDownBundle(*bundle, false, false,
                      Fail(LiveTransportErr::ChannelFailed, "amp call-media: hello write failed"));
       return;
     }
-    CallMediaLegLog().info << "CallMediaLeg hello sent call_id=" << open.call_id << " peer=" << open.peer_key
-                           << " role=" << (open.params.offerer ? "offerer" : "answerer");
+    LiveLinkLog().info << "CallMediaLeg hello sent call_id=" << open.call_id << " peer=" << open.peer_key
+                       << " role=" << (open.params.offerer ? "offerer" : "answerer");
   }
 
   void BeginOutboundLink(const LiveLinkId leg_id, const LivePairConnectParams& params, LivePairCallbacks callbacks,
@@ -2274,10 +2271,10 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
       if (auto preferred = runtime->Links().PreferredMultiaddr(peer_key)) {
         ma = *preferred;
       }
-      CallMediaLegLog().info << "CallMediaLeg outbound begin call_id=" << call_id << " peer=" << peer_key
-                             << " role=" << (params.offerer ? "offerer" : "answerer")
-                             << " has_endpoint=" << (snap.has_endpoint ? 1 : 0) << " connected=" << (connected ? 1 : 0)
-                             << " ma=" << (ma.empty() ? "(none)" : ma);
+      LiveLinkLog().info << "CallMediaLeg outbound begin call_id=" << call_id << " peer=" << peer_key
+                         << " role=" << (params.offerer ? "offerer" : "answerer")
+                         << " has_endpoint=" << (snap.has_endpoint ? 1 : 0) << " connected=" << (connected ? 1 : 0)
+                         << " ma=" << (ma.empty() ? "(none)" : ma);
     }
 
     OpenOutboundControl(OutboundOpen{leg_id, peer_key, call_id, params, deadline}, 0);
@@ -2403,8 +2400,8 @@ LiveLinkId LiveLinkCoordinator::StartLink(const LivePairConnectParams& params, L
   if (params.peer_key.empty() || params.call_id.empty() || params.media_key.empty()) {
     if (on_finished) {
       const char* which = params.peer_key.empty() ? "peer_key" : params.call_id.empty() ? "call_id" : "media_key";
-      CallMediaLegLog().info << "CallMediaLeg reject invalid params missing=" << which << " call_id=" << params.call_id
-                             << " peer=" << params.peer_key << " media_key_len=" << params.media_key.size();
+      LiveLinkLog().info << "CallMediaLeg reject invalid params missing=" << which << " call_id=" << params.call_id
+                         << " peer=" << params.peer_key << " media_key_len=" << params.media_key.size();
       runtime_.PostToIo([on_finished = std::move(on_finished)]() mutable {
         on_finished(Fail(LiveTransportErr::BadRequest, "amp call-media: invalid connect params"));
       });
@@ -2584,7 +2581,7 @@ LiveLinkKind LiveLinkCoordinator::ActiveLinkKind() const {
   return bundle ? bundle->active.kind : LiveLinkKind::Unknown;
 }
 
-LiveLinkPhase LiveLinkCoordinator::LegPhase(const LiveLinkId id) const {
+LiveLinkPhase LiveLinkCoordinator::LinkPhase(const LiveLinkId id) const {
   if (!id) {
     return LiveLinkPhase::Closed;
   }

@@ -4,7 +4,7 @@
 #include "common/media_engine/MediaPacket.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveEngineHandle.h"
-#include "lib/live/LiveLegKind.h"
+#include "lib/live/LivePathKind.h"
 #include "lib/live/ParticipantLiveness.h"
 #include "lib/live/LiveKeyRing.h"
 
@@ -56,7 +56,7 @@ public:
   /** Run the engine for this session (start, or re-point its send when it already runs it), sending with `send`. */
   Roe<void> StartEngine(MediaPacketSendFn send);
   /** The engine now runs this session for `leg` (after its start held). */
-  void NoteEngineStarted(LiveLegKind leg);
+  void NoteEngineStarted(LivePathKind leg);
   /** Stop the engine, whichever session it runs (a drifted engine is worse than a stop). */
   void StopEngine();
   /** The engine runs a session, or is still in packet mode: there is something to stop. */

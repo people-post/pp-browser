@@ -22,19 +22,19 @@ LiveFrameChannel::LiveFrameChannel(std::string session_id, std::string frame_con
   PublishLocked();
 }
 
-std::shared_ptr<const LiveLegView> LiveFrameChannel::View() const {
+std::shared_ptr<const LivePathView> LiveFrameChannel::View() const {
   std::lock_guard lock(view_mu_);
   return view_;
 }
 
 void LiveFrameChannel::PublishLocked() {
-  auto view = std::make_shared<LiveLegView>();
+  auto view = std::make_shared<LivePathView>();
   view->keys = keys_;
   view->wanted = wanted_;
   view->local_stream_id = local_stream_id_.load();
   view->frame_context = frame_context_;
   view->send = send_;
-  std::shared_ptr<const LiveLegView> published = std::move(view);
+  std::shared_ptr<const LivePathView> published = std::move(view);
   std::lock_guard lock(view_mu_);
   view_.swap(published); // the one replaced goes once the last frame reading it is done
 }
@@ -116,7 +116,7 @@ std::function<void(mesh::MediaDataFrame)> LiveFrameChannel::MakeFrameSink(std::s
 MediaPacketSendFn LiveFrameChannel::MakeSendFn() {
   return [self = shared_from_this(), pub = LocalStreamId(),
           guard = std::make_shared<mesh::MediaFrameSendGuard>()](const MediaPacket& pkt) {
-    const std::shared_ptr<const LiveLegView> view = self->View(); // once per frame
+    const std::shared_ptr<const LivePathView> view = self->View(); // once per frame
     if (!view->send || !view->send->IsOpen()) {
       self->engine_->NoteOutboundDrop(); // no transport now (the relay deps changed, #890): a counted drop (#912)
       return;

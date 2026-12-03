@@ -150,7 +150,7 @@ TEST(LiveChannelCloseTest, ALiveCallsActivePathClosingIsItsOwnCase) {
 
 // A connecting leg: any channel closing fails it — reported only when the peer closed it; a dual-dial
 // inbound that goes while our outbound wins glare drops that slot only.
-TEST(LiveChannelCloseTest, AConnectingLegFailsOnAnyCloseAndReportsThePeers) {
+TEST(LiveChannelCloseTest, AConnectingLinkFailsOnAnyCloseAndReportsThePeers) {
   LiveChannelCloseInput in;
   in.phase = LiveBundlePhase::OutboundHello;
   in.role = LiveChannelRole::InboundControl;
