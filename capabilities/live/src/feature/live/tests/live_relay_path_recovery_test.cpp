@@ -1,10 +1,11 @@
-// live-sessions S4b: a session's path manager, relay-seat side (LivePathManager) — the migrate flight and its
+// live-sessions S4b: a session's relay path's recovery (LiveRelayPath, the path manager's part before S5b) — the migrate flight and its
 // generation, a move waiting for the flight, the attach wait on the policy's window, the seat's recovery on the
 // policy's attempts, backoff and steady pace. Passive: its timers are delayed events through the outbox a test plays
 // here (each `After` recorded, nothing run by itself).
-#include "feature/live/LivePathManager.h"
+#include "feature/live/LiveRelayPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeLiveSignals.h"
+#include "feature/live/testing/FakeSessionEngine.h"
 
 #include <gtest/gtest.h>
 
@@ -26,23 +27,37 @@ using std::chrono::milliseconds;
 struct Timers {
   struct Due {
     milliseconds delay{0};
-    LivePathEvent event;
+    LiveRelayPathEvent event;
     pp::OwnerExecutor::TimerId id = 0;
   };
   std::vector<Due> after;
   std::vector<pp::OwnerExecutor::TimerId> cancelled;
   pp::OwnerExecutor::TimerId next = 0;
 
-  OwnerOutbox<LivePathEvent> Outbox() {
-    OwnerOutbox<LivePathEvent>::Sink sink;
-    sink.emit = [](LivePathEvent) {};
-    sink.after = [this](milliseconds delay, LivePathEvent event) {
+  OwnerOutbox<LiveRelayPathEvent> Outbox() {
+    OwnerOutbox<LiveRelayPathEvent>::Sink sink;
+    sink.emit = [](LiveRelayPathEvent) {};
+    sink.after = [this](milliseconds delay, LiveRelayPathEvent event) {
       after.push_back({delay, std::move(event), ++next});
       return next;
     };
     sink.cancel = [this](pp::OwnerExecutor::TimerId id) { cancelled.push_back(id); };
-    return OwnerOutbox<LivePathEvent>(std::move(sink));
+    return OwnerOutbox<LiveRelayPathEvent>(std::move(sink));
   }
+};
+
+/** A relay path with its lent parts (a seat on no relay, a fake engine): these tests drive its recovery alone. */
+struct Rig {
+  Rig(const ILivePolicy& policy, ILiveSignals& signals, const pp::adp::Clock& clock)
+      : channel("session:1", "frames|session:1", handle, nullptr, clock),
+        path("session:1", channel, seat, *handle, keys, liveness, signals, policy, clock) {}
+  live_testing::FakeSessionEngine engine;
+  std::shared_ptr<LiveEngineHandle> handle = std::make_shared<LiveEngineHandle>("session:1", engine);
+  LiveFrameChannel channel;
+  LiveRelaySeat seat{[]() { return mesh::MediaRelayAttachPorts{}; }};
+  ParticipantLivenessWatch liveness{LiveLivenessWindows{}};
+  std::shared_ptr<LiveKeyRing> keys = std::make_shared<LiveKeyRing>();
+  LiveRelayPath path;
 };
 
 FakeLivePolicy Policy() {
@@ -54,11 +69,12 @@ FakeLivePolicy Policy() {
   return policy;
 }
 
-TEST(LivePathManagerTest, AFlightFencesEveryEarlierContinuation) {
+TEST(LiveRelayPathRecoveryTest, AFlightFencesEveryEarlierContinuation) {
   const FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock(1'000);
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   EXPECT_FALSE(paths.InFlight());
   EXPECT_TRUE(paths.IsGenerationCurrent(0)) << "unfenced";
 
@@ -80,11 +96,12 @@ TEST(LivePathManagerTest, AFlightFencesEveryEarlierContinuation) {
   EXPECT_FALSE(paths.IsGenerationCurrent(second));
 }
 
-TEST(LivePathManagerTest, TheRelaysAndAMoveWaitingForTheFlight) {
+TEST(LiveRelayPathRecoveryTest, TheRelaysAndAMoveWaitingForTheFlight) {
   const FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock;
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   paths.SetAttachingRelay("relay:a");
   EXPECT_EQ(paths.AttachingRelay(), "relay:a");
   paths.SetAttachedRelay("relay:a");
@@ -104,11 +121,12 @@ TEST(LivePathManagerTest, TheRelaysAndAMoveWaitingForTheFlight) {
   EXPECT_TRUE(paths.TakePendingMove().empty());
 }
 
-TEST(LivePathManagerTest, MovesAreThePolicys) {
+TEST(LiveRelayPathRecoveryTest, MovesAreThePolicys) {
   FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock;
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   EXPECT_TRUE(paths.MayMigrate(LiveMigration::RelayMove));
   policy.relay_move = false;
   EXPECT_FALSE(paths.MayMigrate(LiveMigration::RelayMove));
@@ -116,12 +134,13 @@ TEST(LivePathManagerTest, MovesAreThePolicys) {
   EXPECT_EQ(policy.asks.back(), "MayMigrate session:1");
 }
 
-TEST(LivePathManagerTest, TheAttachWaitRunsOnThePolicysWindowAndAStaleDeadlineIsDropped) {
+TEST(LiveRelayPathRecoveryTest, TheAttachWaitRunsOnThePolicysWindowAndAStaleDeadlineIsDropped) {
   FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock(10'000);
   Timers timers;
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   paths.SetOutbox(timers.Outbox());
 
   paths.BeginAttachWait();
@@ -129,7 +148,7 @@ TEST(LivePathManagerTest, TheAttachWaitRunsOnThePolicysWindowAndAStaleDeadlineIs
   EXPECT_EQ(paths.AttachWaitDeadlineMs(), 55'000) << "now plus the policy's wait";
   ASSERT_EQ(timers.after.size(), 1u);
   EXPECT_EQ(timers.after[0].delay, milliseconds(45'000));
-  const auto first = std::get<live_path_event::AttachWaitDue>(timers.after[0].event);
+  const auto first = std::get<live_relay_path_event::AttachWaitDue>(timers.after[0].event);
 
   // Waiting again re-arms: the first deadline is stale, its timer cancelled.
   clock.Advance(5'000);
@@ -137,14 +156,14 @@ TEST(LivePathManagerTest, TheAttachWaitRunsOnThePolicysWindowAndAStaleDeadlineIs
   EXPECT_EQ(paths.AttachWaitDeadlineMs(), 60'000);
   ASSERT_EQ(timers.after.size(), 2u);
   EXPECT_EQ(timers.cancelled, std::vector<pp::OwnerExecutor::TimerId>{1});
-  const auto second = std::get<live_path_event::AttachWaitDue>(timers.after[1].event);
+  const auto second = std::get<live_relay_path_event::AttachWaitDue>(timers.after[1].event);
   EXPECT_FALSE(paths.OnAttachWaitDue(first));
   EXPECT_TRUE(paths.OnAttachWaitDue(second));
   EXPECT_TRUE(paths.AttachWaiting()) << "the owner decides what a deadline means";
 
   // A stop cancels the deadline but leaves the wait; a clear ends it.
   paths.BeginAttachWait();
-  const auto third = std::get<live_path_event::AttachWaitDue>(timers.after.back().event);
+  const auto third = std::get<live_relay_path_event::AttachWaitDue>(timers.after.back().event);
   paths.CancelAttachWaitTimer();
   EXPECT_FALSE(paths.OnAttachWaitDue(third));
   EXPECT_TRUE(paths.AttachWaiting());
@@ -153,12 +172,13 @@ TEST(LivePathManagerTest, TheAttachWaitRunsOnThePolicysWindowAndAStaleDeadlineIs
   EXPECT_EQ(paths.AttachWaitDeadlineMs(), 0);
 }
 
-TEST(LivePathManagerTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccessAndOnANetworkMove) {
+TEST(LiveRelayPathRecoveryTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccessAndOnANetworkMove) {
   FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock;
   Timers timers;
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   paths.SetOutbox(timers.Outbox());
 
   for (int n = 1; n <= 2; ++n) {
@@ -169,7 +189,7 @@ TEST(LivePathManagerTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccess
     EXPECT_EQ(paths.AttemptFailed(n), LiveRetryAfterFailure::Backoff) << n;
     ASSERT_EQ(timers.after.size(), static_cast<size_t>(n));
     EXPECT_EQ(timers.after.back().delay, milliseconds(400 * n)) << n;
-    EXPECT_FALSE(std::get<live_path_event::RetryDue>(timers.after.back().event).steady);
+    EXPECT_FALSE(std::get<live_relay_path_event::RetryDue>(timers.after.back().event).steady);
   }
   // The last quick attempt's failure earns no backoff: the steady pace takes over from it.
   EXPECT_EQ(paths.BeginAttempt(), 3);
@@ -183,12 +203,12 @@ TEST(LivePathManagerTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccess
   paths.ScheduleSteadyRetry();
   EXPECT_TRUE(paths.SteadyRetryPending());
   EXPECT_EQ(timers.after.back().delay, milliseconds(3'000));
-  EXPECT_TRUE(paths.OnRetryDue(std::get<live_path_event::RetryDue>(timers.after.back().event)));
+  EXPECT_TRUE(paths.OnRetryDue(std::get<live_relay_path_event::RetryDue>(timers.after.back().event)));
   EXPECT_FALSE(paths.SteadyRetryPending());
-  EXPECT_FALSE(paths.OnRetryDue(live_path_event::RetryDue{}));
+  EXPECT_FALSE(paths.OnRetryDue(live_relay_path_event::RetryDue{}));
 
   // A network move with the loop stopped (spent, none in flight): start over, and say so.
-  EXPECT_TRUE(paths.OnNetworkMoved());
+  EXPECT_TRUE(paths.RestartRecovery());
   EXPECT_EQ(paths.Attempts(), 0);
   // With an attempt in flight it starts over too, but the attempt goes on.
   for (int n = 1; n <= 3; ++n) {
@@ -196,7 +216,7 @@ TEST(LivePathManagerTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccess
     paths.AttemptEnded();
   }
   (void)paths.BeginAttempt();
-  EXPECT_FALSE(paths.OnNetworkMoved());
+  EXPECT_FALSE(paths.RestartRecovery());
   EXPECT_EQ(paths.Attempts(), 0);
 
   // Success starts over; a fresh seat counts nothing; a stop clears the attempt in flight.
@@ -209,12 +229,13 @@ TEST(LivePathManagerTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccess
   EXPECT_FALSE(paths.AttemptInFlight());
 }
 
-TEST(LivePathManagerTest, TheGenerationIsReadOnAnyThread) {
+TEST(LiveRelayPathRecoveryTest, TheGenerationIsReadOnAnyThread) {
   // An attach's still-wanted check runs on the relay's I/O while the owner claims and cancels flights.
   const FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock;
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   std::atomic<bool> stop{false};
   std::atomic<uint64_t> reads{0};
   std::thread io([&] {
@@ -236,11 +257,12 @@ TEST(LivePathManagerTest, TheGenerationIsReadOnAnyThread) {
   EXPECT_EQ(paths.Generation(), 2'000u);
 }
 
-TEST(LivePathManagerTest, ASeatIsAnnouncedToEveryoneAndAgainTwoSecondsLater) {
+TEST(LiveRelayPathRecoveryTest, ASeatIsAnnouncedToEveryoneAndAgainTwoSecondsLater) {
   const FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock(1'000);
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   Timers timers;
   paths.SetOutbox(timers.Outbox());
   paths.SetAttachedRelay("relay-a");
@@ -255,23 +277,24 @@ TEST(LivePathManagerTest, ASeatIsAnnouncedToEveryoneAndAgainTwoSecondsLater) {
   EXPECT_EQ(timers.after[0].delay, milliseconds(2'000)) << "the repeat the traces pin (call_sfu_attach + 2 s)";
   EXPECT_EQ(kLiveSeatAnnounceRepeat, milliseconds(2'000));
 
-  paths.OnAnnounceDue(std::get<live_path_event::AnnounceDue>(timers.after[0].event), /*seated=*/true, 77);
+  paths.OnAnnounceDue(std::get<live_relay_path_event::AnnounceDue>(timers.after[0].event), /*seated=*/true, 77);
   ASSERT_EQ(signals.sent.size(), 2u) << "still the seat announced: once more";
   EXPECT_EQ(std::get<LiveSeatNotice>(signals.sent[1].signal), notice);
   EXPECT_EQ(timers.after.size(), 1u) << "and only once";
 }
 
-TEST(LivePathManagerTest, ARepeatForASeatThatChangedSinceIsDropped) {
+TEST(LiveRelayPathRecoveryTest, ARepeatForASeatThatChangedSinceIsDropped) {
   const FakeLivePolicy policy = Policy();
   pp::adp::VirtualClock clock(1'000);
   FakeLiveSignals signals;
-  LivePathManager paths("session:1", policy, signals, clock);
+  Rig rig(policy, signals, clock);
+  LiveRelayPath& paths = rig.path;
   Timers timers;
   paths.SetOutbox(timers.Outbox());
   paths.SetAttachedRelay("relay-a");
   paths.Announce(LiveSeatNotice{"relay-a", "", 77});
   ASSERT_EQ(timers.after.size(), 1u);
-  const auto due = std::get<live_path_event::AnnounceDue>(timers.after[0].event);
+  const auto due = std::get<live_relay_path_event::AnnounceDue>(timers.after[0].event);
   signals.sent.clear();
 
   paths.OnAnnounceDue(due, /*seated=*/false, 77);

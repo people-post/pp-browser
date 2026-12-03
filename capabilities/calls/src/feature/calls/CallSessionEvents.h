@@ -3,8 +3,7 @@
 #include "feature/live/LiveKeyWait.h"
 #include "feature/live/LivePairEvents.h"
 #include "feature/live/LivePairPathManager.h"
-#include "feature/live/LivePathManager.h"
-#include "feature/live/LiveRelayLeg.h"
+#include "feature/live/LiveRelayPath.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/transport/ILiveTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
@@ -160,8 +159,8 @@ struct Continue {
 } // namespace hop_path_event
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
-using HopPathEvent = std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, LiveRelayLegEvent, HopMigrateEvent>;
+using HopPathEvent = std::variant<LiveRelaySeatEvent, LiveRelayPathEvent, hop_path_event::RefuseGuest,
+                                  hop_path_event::Continue, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`LivePairLeg`) reports to itself. */

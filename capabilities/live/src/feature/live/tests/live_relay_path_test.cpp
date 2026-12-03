@@ -1,8 +1,8 @@
-// live-sessions S5: a session's leg on a relay seat (LiveRelayLeg) — the streams the seat carries (announced and
+// live-sessions S5: a session's relay path (LiveRelayPath) — the streams the seat carries (announced and
 // counted in, subscribed only while seated, a keyframe asked of each publisher once, a leaver's stream dropped, never our
 // own) and the participants' liveness tick on the product's windows, its findings reported as LiveEvents. On the
 // simulator's relay, a fake engine port and a recording outbox (nothing runs by itself).
-#include "feature/live/LiveRelayLeg.h"
+#include "feature/live/LiveRelayPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
@@ -51,7 +51,7 @@ LiveLivenessWindows Windows() {
 }
 
 /** This device ("A") in session "session:sim" with B and C, its seat on the simulator's relay. */
-class LiveRelayLegTest : public ::testing::Test {
+class LiveRelayPathTest : public ::testing::Test {
 protected:
   void SetUp() override {
     net_.AddEndpoint("relay", "peerRelay", "1.2.3.4");
@@ -63,19 +63,19 @@ protected:
         seat_.OnAttached(*attached);
       }
     }));
-    LiveRelayLegPorts ports;
+    LiveRelayPathPorts ports;
     ports.participants = [this]() { return participants_; };
     ports.self = []() { return std::optional<LiveParticipantId>("A"); };
     ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel);
-    leg_.SetPorts(std::move(ports));
-    OwnerOutbox<LiveRelayLegEvent>::Sink sink;
-    sink.emit = [](LiveRelayLegEvent) {};
-    sink.after = [this](milliseconds delay, LiveRelayLegEvent event) {
-      due_.push_back({delay, std::get<live_leg_event::LivenessDue>(event)});
+    path_.SetPorts(std::move(ports));
+    OwnerOutbox<LiveRelayPathEvent>::Sink sink;
+    sink.emit = [](LiveRelayPathEvent) {};
+    sink.after = [this](milliseconds delay, LiveRelayPathEvent event) {
+      due_.push_back({delay, std::get<live_relay_path_event::LivenessDue>(event)});
       return static_cast<pp::OwnerExecutor::TimerId>(due_.size());
     };
     sink.cancel = [this](pp::OwnerExecutor::TimerId id) { cancelled_.push_back(id); };
-    leg_.SetOutbox(OwnerOutbox<LiveRelayLegEvent>(std::move(sink)));
+    path_.SetOutbox(OwnerOutbox<LiveRelayPathEvent>(std::move(sink)));
   }
   void TearDown() override { relays_.Remove(relay_); }
 
@@ -123,27 +123,25 @@ protected:
   std::optional<std::vector<LiveParticipantId>> participants_ = std::vector<LiveParticipantId>{"A", "B", "C"};
   std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   FakeLivePolicy policy_;
-  LivePathManager paths_{"session:sim", policy_, signals_, sim_.Clock()};
-  LiveRelayLeg leg_{"session:sim", channel_, seat_,  *handle_, keys_,
-                    liveness_,     signals_, paths_, policy_,  sim_.Clock()};
+  LiveRelayPath path_{"session:sim", channel_, seat_, *handle_, keys_, liveness_, signals_, policy_, sim_.Clock()};
   struct Due {
     milliseconds delay;
-    live_leg_event::LivenessDue due;
+    live_relay_path_event::LivenessDue due;
   };
   std::vector<Due> due_;
   std::vector<pp::OwnerExecutor::TimerId> cancelled_;
 };
 
-TEST_F(LiveRelayLegTest, StreamsAreSubscribedOnlyWhileSeatedAndEachPublisherIsAskedForAKeyframeOnce) {
-  leg_.OnSignal(LiveSeatNotice{"peerRelay", "", 4242}, /*seated=*/false);
-  leg_.SyncSubscriptions(/*seated=*/false);
+TEST_F(LiveRelayPathTest, StreamsAreSubscribedOnlyWhileSeatedAndEachPublisherIsAskedForAKeyframeOnce) {
+  path_.OnSignal(LiveSeatNotice{"peerRelay", "", 4242}, /*seated=*/false);
+  path_.SyncSubscriptions(/*seated=*/false);
   EXPECT_EQ(channel_.RemoteStreams(), std::vector<uint32_t>{4242}) << "an announced publisher is noted at once";
   EXPECT_FALSE(Subscribed("B")) << "not seated: nothing is subscribed";
   EXPECT_TRUE(signals_.sent.empty());
 
   Seat();
   channel_.SetLocalStreamId(PublisherStreamIdForIdentity("A"));
-  leg_.SyncSubscriptions(/*seated=*/true);
+  path_.SyncSubscriptions(/*seated=*/true);
   sim_.Advance(100);
   EXPECT_TRUE(Subscribed("B"));
   EXPECT_TRUE(Subscribed("C"));
@@ -156,37 +154,37 @@ TEST_F(LiveRelayLegTest, StreamsAreSubscribedOnlyWhileSeatedAndEachPublisherIsAs
     EXPECT_EQ(sent.session, "session:sim");
   }
 
-  leg_.SyncSubscriptions(/*seated=*/true);
+  path_.SyncSubscriptions(/*seated=*/true);
   EXPECT_EQ(KeyframesAsked().size(), 2u) << "a later sync asks nobody again";
 }
 
-TEST_F(LiveRelayLegTest, OurOwnAnnounceIsNotNotedAndALeaversStreamGoes) {
+TEST_F(LiveRelayPathTest, OurOwnAnnounceIsNotNotedAndALeaversStreamGoes) {
   channel_.SetLocalStreamId(PublisherStreamIdForIdentity("A"));
-  leg_.OnSignal(LiveSeatNotice{"peerRelay", "", PublisherStreamIdForIdentity("A")}, /*seated=*/true);
-  leg_.OnSignal(LiveSeatTrouble{"peerRelay", "x", {}}, /*seated=*/true);
+  path_.OnSignal(LiveSeatNotice{"peerRelay", "", PublisherStreamIdForIdentity("A")}, /*seated=*/true);
+  path_.OnSignal(LiveSeatTrouble{"peerRelay", "x", {}}, /*seated=*/true);
   EXPECT_TRUE(channel_.RemoteStreams().empty()) << "our own seat notice, and signals that are not the leg's";
 
-  leg_.OnSignal(LiveSeatNotice{"peerRelay", "", PublisherStreamIdForIdentity("B")}, /*seated=*/false);
-  EXPECT_FALSE(leg_.DropParticipant("A")) << "never our own publisher";
-  EXPECT_TRUE(leg_.DropParticipant("B"));
+  path_.OnSignal(LiveSeatNotice{"peerRelay", "", PublisherStreamIdForIdentity("B")}, /*seated=*/false);
+  EXPECT_FALSE(path_.DropParticipant("A")) << "never our own publisher";
+  EXPECT_TRUE(path_.DropParticipant("B"));
   EXPECT_TRUE(channel_.RemoteStreams().empty());
 }
 
-TEST_F(LiveRelayLegTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDeparted) {
-  leg_.StartLivenessWatch();
-  leg_.StartLivenessWatch();
+TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDeparted) {
+  path_.StartLivenessWatch();
+  path_.StartLivenessWatch();
   ASSERT_EQ(due_.size(), 1u) << "a watch running stays as it is";
   EXPECT_EQ(due_[0].delay, milliseconds(1'000)) << "the windows' step";
 
   sim_.Advance(1'000);
-  const auto first = leg_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
+  const auto first = path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
   ASSERT_TRUE(first.has_value());
   EXPECT_TRUE(first->empty()) << "everyone just started: nothing to say";
   ASSERT_EQ(due_.size(), 2u) << "the next step is armed";
 
   participants_ = std::vector<LiveParticipantId>{"A", "C"}; // B left the session (the product's roster)
   sim_.Advance(1'000);
-  const auto second = leg_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
+  const auto second = path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
   ASSERT_TRUE(second.has_value());
   ASSERT_EQ(second->size(), 1u);
   const auto* left = std::get_if<live_event::Left>(&second->front());
@@ -194,10 +192,10 @@ TEST_F(LiveRelayLegTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDeparte
   EXPECT_EQ(left->who, "B");
   EXPECT_EQ(left->why, LiveLeftWhy::Departed);
 
-  const live_leg_event::LivenessDue armed = due_.back().due;
-  leg_.StopLivenessWatch();
+  const live_relay_path_event::LivenessDue armed = due_.back().due;
+  path_.StopLivenessWatch();
   EXPECT_FALSE(cancelled_.empty()) << "the armed step is cancelled";
-  EXPECT_FALSE(leg_.OnLivenessDue(armed, true).has_value()) << "a step armed before the stop is stale";
+  EXPECT_FALSE(path_.OnLivenessDue(armed, true).has_value()) << "a step armed before the stop is stale";
 }
 
 } // namespace

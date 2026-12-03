@@ -1,4 +1,4 @@
-#include "feature/live/LiveRelayLeg.h"
+#include "feature/live/LiveRelayPath.h"
 
 #include "common/live/MediaRelayStream.h"
 
@@ -11,10 +11,10 @@
 
 namespace pbr {
 
-LiveRelayLeg::LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
-                           LiveEngineHandle& engine, std::shared_ptr<LiveKeyRing> keys,
-                           ParticipantLivenessWatch& liveness, ILiveSignals& signals, LivePathManager& paths,
-                           const ILivePolicy& policy, const pp::adp::Clock& clock)
+LiveRelayPath::LiveRelayPath(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
+                             LiveEngineHandle& engine, std::shared_ptr<LiveKeyRing> keys,
+                             ParticipantLivenessWatch& liveness, ILiveSignals& signals, const ILivePolicy& policy,
+                             const pp::adp::Clock& clock)
     : session_(std::move(session)),
       channel_(channel),
       seat_(seat),
@@ -22,15 +22,14 @@ LiveRelayLeg::LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, Liv
       keys_(std::move(keys)),
       liveness_(liveness),
       signals_(signals),
-      paths_(paths),
       policy_(policy),
       clock_(clock) {
-  redirectLogger("LiveRelayLeg");
+  redirectLogger("LiveRelayPath");
 }
 
 // --- The streams it carries -------------------------------------------------------------------------------------------
 
-void LiveRelayLeg::SyncSubscriptions(const bool seated) {
+void LiveRelayPath::SyncSubscriptions(const bool seated) {
   if (!seat_.HasRelay() || !seated || !engine_.Runs()) {
     return;
   }
@@ -63,7 +62,7 @@ void LiveRelayLeg::SyncSubscriptions(const bool seated) {
              << " announced=" << announced;
 }
 
-void LiveRelayLeg::OnSignal(const LiveSignal& signal, const bool seated) {
+void LiveRelayPath::OnSignal(const LiveSignal& signal, const bool seated) {
   const auto* notice = std::get_if<LiveSeatNotice>(&signal);
   if (!notice || notice->stream_id == 0) {
     return;
@@ -79,7 +78,7 @@ void LiveRelayLeg::OnSignal(const LiveSignal& signal, const bool seated) {
   }
 }
 
-void LiveRelayLeg::Subscribe(const uint32_t stream_id) {
+void LiveRelayPath::Subscribe(const uint32_t stream_id) {
   if (!seat_.HasRelay() || stream_id == 0) {
     return;
   }
@@ -91,7 +90,7 @@ void LiveRelayLeg::Subscribe(const uint32_t stream_id) {
   AskKeyframeOnFirstSubscribe(stream_id);
 }
 
-void LiveRelayLeg::AskKeyframeOnFirstSubscribe(const uint32_t stream_id) {
+void LiveRelayPath::AskKeyframeOnFirstSubscribe(const uint32_t stream_id) {
   if (stream_id == 0 || !channel_.FirstVideoRefresh(stream_id) || !engine_.Runs()) {
     return;
   }
@@ -107,7 +106,7 @@ void LiveRelayLeg::AskKeyframeOnFirstSubscribe(const uint32_t stream_id) {
   }
 }
 
-bool LiveRelayLeg::DropParticipant(const LiveParticipantId& who) {
+bool LiveRelayPath::DropParticipant(const LiveParticipantId& who) {
   const uint32_t stream = PublisherStreamIdForIdentity(who);
   if (stream == channel_.LocalStreamId()) {
     return false; // never our own publisher
@@ -122,11 +121,11 @@ bool LiveRelayLeg::DropParticipant(const LiveParticipantId& who) {
 
 // --- The keys ---------------------------------------------------------------------------------------------------------
 
-void LiveRelayLeg::TakeKey(const uint32_t epoch, const ByteVector& key) const {
+void LiveRelayPath::TakeKey(const uint32_t epoch, const ByteVector& key) const {
   keys_->Install(epoch, key, clock_.NowMs());
 }
 
-bool LiveRelayLeg::InstallKey(const uint32_t epoch, const ByteVector& key, const bool minted_here) {
+bool LiveRelayPath::InstallKey(const uint32_t epoch, const ByteVector& key, const bool minted_here) {
   if (!channel_.HasLiveKeys()) {
     return false;
   }
@@ -149,7 +148,7 @@ bool LiveRelayLeg::InstallKey(const uint32_t epoch, const ByteVector& key, const
 
 // --- Adaptation -------------------------------------------------------------------------------------------------------
 
-void LiveRelayLeg::RefreshAdaptation(const bool camera_wanted, const bool video_allowed) {
+void LiveRelayPath::RefreshAdaptation(const bool camera_wanted, const bool video_allowed) {
   LiveAdaptationInput in;
   in.camera_user_wants = camera_wanted && video_allowed;
   in.muted = engine_.IsMuted();
@@ -176,7 +175,7 @@ void LiveRelayLeg::RefreshAdaptation(const bool camera_wanted, const bool video_
 
 // --- The participants' liveness ---------------------------------------------------------------------------------------
 
-void LiveRelayLeg::StartLivenessWatch() {
+void LiveRelayPath::StartLivenessWatch() {
   if (liveness_watching_) {
     return;
   }
@@ -184,7 +183,7 @@ void LiveRelayLeg::StartLivenessWatch() {
   ScheduleLivenessStep();
 }
 
-void LiveRelayLeg::StopLivenessWatch() {
+void LiveRelayPath::StopLivenessWatch() {
   liveness_watching_ = false;
   ++liveness_armed_;
   outbox_.Cancel(liveness_timer_);
@@ -192,12 +191,12 @@ void LiveRelayLeg::StopLivenessWatch() {
   liveness_.Reset();
 }
 
-void LiveRelayLeg::ScheduleLivenessStep() {
+void LiveRelayPath::ScheduleLivenessStep() {
   liveness_timer_ = outbox_.After(std::chrono::milliseconds(liveness_.Windows().step_ms),
-                                  live_leg_event::LivenessDue{liveness_armed_});
+                                  live_relay_path_event::LivenessDue{liveness_armed_});
 }
 
-ParticipantLivenessSample LiveRelayLeg::LivenessSample(const bool our_media_live) const {
+ParticipantLivenessSample LiveRelayPath::LivenessSample(const bool our_media_live) const {
   ParticipantLivenessSample sample;
   sample.now_ms = clock_.NowMs();
   const auto self = ports_.self ? ports_.self() : std::nullopt;
@@ -217,8 +216,8 @@ ParticipantLivenessSample LiveRelayLeg::LivenessSample(const bool our_media_live
   return sample;
 }
 
-std::optional<std::vector<LiveEvent>> LiveRelayLeg::OnLivenessDue(const live_leg_event::LivenessDue& due,
-                                                                  const bool our_media_live) {
+std::optional<std::vector<LiveEvent>> LiveRelayPath::OnLivenessDue(const live_relay_path_event::LivenessDue& due,
+                                                                   const bool our_media_live) {
   if (!liveness_watching_ || due.armed != liveness_armed_) {
     return std::nullopt;
   }
