@@ -363,7 +363,7 @@ TEST_F(AmpCircuitPairComposeTest, LinkOpensOnTheCarrierWhileADeadDialHoldsTheKey
 // Dogfood 2026-09-24 16:17 lost that direction mid-call; these ruled out each local cause.
 class RelayedSessionDisturbanceTest : public AmpCircuitPairComposeTest {
 protected:
-  bool LiveCall() {
+  bool SessionLive() {
     auto nested = EstablishNestedPairPath();
     if (!nested) {
       ADD_FAILURE() << nested.error().message;
@@ -414,7 +414,7 @@ protected:
 };
 
 TEST_F(RelayedSessionDisturbanceTest, OffererReserveOnCarryingRelayKeepsAudio) {
-  ASSERT_TRUE(LiveCall());
+  ASSERT_TRUE(SessionLive());
   Reserve("relay");
   EXPECT_TRUE(AudioReaches({0x02, 0x02}, 2)) << "caller→callee audio lost after reserve on the carrying relay";
 }
@@ -430,7 +430,7 @@ TEST_F(RelayedSessionDisturbanceTest, RenewalsOverTimeKeepAudioBothWays) {
     wb.PumpUntilDone(*harness_, 1500);
   }
   Reserve("relay");
-  ASSERT_TRUE(LiveCall());
+  ASSERT_TRUE(SessionLive());
 
   std::vector<uint8_t> back;
   for (int round = 0; round < 4; ++round) {
@@ -466,7 +466,7 @@ TEST_F(RelayedSessionDisturbanceTest, LeaseExpiryDuringSessionKeepsAudio) {
   };
   reserve(circuit_b, "relay");
   reserve(*circuit_a_, "relay");
-  ASSERT_TRUE(LiveCall());
+  ASSERT_TRUE(SessionLive());
   for (int round = 0; round < 12; ++round) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
     while (std::chrono::steady_clock::now() < until) {
@@ -485,7 +485,7 @@ TEST_F(RelayedSessionDisturbanceTest, LeaseExpiryDuringSessionKeepsAudio) {
 
 // ~2 s blackout on the relay hop (longer than ADP reliable retransmits) must not wedge one direction.
 TEST_F(RelayedSessionDisturbanceTest, BurstLossOnRelayRecovers) {
-  ASSERT_TRUE(LiveCall());
+  ASSERT_TRUE(SessionLive());
   // Keep media flowing while R's sends are blacked out for 2 s of Amp time.
   harness_->io_r->SetDropRate(1.0);
   for (int i = 0; i < 40; ++i) {
@@ -507,7 +507,7 @@ TEST_F(RelayedSessionDisturbanceTest, BurstLossOnRelayRecovers) {
 // the call-media carrier best-effort. One lost / reordered caller frame and the hop rejected every
 // later one ("out of order seq"): caller→callee dead for the rest of the call, reverse fine.
 TEST_F(RelayedSessionDisturbanceTest, OffererUplinkLossDoesNotWedgeOffererToAnswerer) {
-  ASSERT_TRUE(LiveCall());
+  ASSERT_TRUE(SessionLive());
   harness_->io_a->SetRngSeed(7);
   harness_->io_a->SetDropRate(0.2);
   for (int i = 0; i < 60; ++i) {
@@ -521,7 +521,7 @@ TEST_F(RelayedSessionDisturbanceTest, OffererUplinkLossDoesNotWedgeOffererToAnsw
 }
 
 TEST_F(RelayedSessionDisturbanceTest, OffererReserveOnAnswererViaCarrierKeepsAudio) {
-  ASSERT_TRUE(LiveCall());
+  ASSERT_TRUE(SessionLive());
   Reserve(harness_->peer_id_b);
   EXPECT_TRUE(AudioReaches({0x03, 0x03}, 3))
       << "caller→callee audio lost after reserve on the callee via nested carrier";
