@@ -19,7 +19,7 @@ A user can tell, and bound, what others learn about them from using pp-browser. 
 ## Themes
 
 - **T1 — Network address disclosure.** Our IP goes only to peers the user allows; everyone else reaches us through a relay. The unit is *disclosure of our address*, not "a direct connection": a peer learns our IP when we dial it, punch toward it, answer its punch, send it our listen addresses (call signalling, ch0, directory), or it finds them published. Each of those is gated by one audience setting ([P001](DECISIONS.md#p001--the-unit-is-address-disclosure)).
-- **T2 — Server-side metadata.** What the org server and Brief relay see (routing metadata, directory lookups, IP). Minimise, then document what remains.
+- **T2 — Server-side metadata.** What the org server and Brief relay see (routing metadata, directory lookups, IP). Minimise, then document what remains. Every call to the home provider's own services is one of these: each is listed in [SERVICE_ENDPOINTS § Service categories](../../docs/contracts/SERVICE_ENDPOINTS.md#service-categories) (MR009), and a new one adds what it reveals here.
 - **T3 — Discoverability and inbound control.** Who can find, message, call or add us; Blocked enforced at the link, not only in the UI.
 - **T4 — Relay trust.** Which relays may carry our traffic (they see both IPs); a strict mode limited to org seeds and trusted contacts' nodes.
 - **T5 — Presence and activity.** Online / live / typing / read state, and who gets it.
