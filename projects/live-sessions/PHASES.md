@@ -157,20 +157,48 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
       `CallMediaErrorText` are calls'; the copy check is gone (calls' own notices carry their key). Left for the app:
       the quality label keys in `common/media/CallMediaHealth`.
 - [ ] LS003's renames in one mechanical PR (types, files, the `common/media/` and `domain/call_media/` paths); a
-      `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless. (S5b, after S5a.)
+      `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless. (S5b, after S5a.) With them: the
+      `LiveParticipant` id alias becomes `LiveParticipantId` (35 uses in 14 files) so LS007's class can take the name;
+      the vocabulary of [LS003](DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged) (Pair / Relay, `LiveMediaClaim`,
+      `LivePairPath` / `LiveRelayPath`, `common/live/`, `domain/transport/`, `DecideCallPathPolicy` to calls);
+      the calls' aliases (`CallEngine`, `CallHopMediaChannel`, `CallMediaConnectCoordinator`) go; the session owns its
+      legs' give-ups as events through its outbox; `CallMediaHealth`'s label keys go to the app.
+- [ ] S5c — session and participants ([LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
+      if accepted; [DESIGN § Target](DESIGN.md#target)). One commit per step, each keeping S2's traces, the byte pins
+      and the screen pin equal:
+      1. **Pins first.** First, a per-participant line in the traces: each participant's id, stream id, sender state
+         and liveness, as the screen's sources give them today (the rows through `CallReads`, the snapshot's quiet
+         list). Second, an app test of `CallPresenter`'s `CallScreen::Member` per person over fixed rows, both on 1:1,
+         group, guest and quiet scenarios.
+      2. **`LiveParticipant` as a table inside `LiveSession`.** Calls' workflow calls `Admit` and `Remove` on its
+         roster changes. The stream id is computed once. Each participant's V067 clocks move in (the watch keeps the
+         group checks). `LiveRelayLeg` reads the session's participants instead of its roster port.
+      3. **The session holds its legs and path managers.** `LiveRelaySeat`, `LiveRelayLeg`, `LiveFrameChannel`,
+         `LivePathManager` move from `CallHopPath`; `LivePairLeg`, `LivePairPathManager`, `LiveKeyWait` from
+         `CallDirectPath`. The paths command the session (`ConnectPair`, `TakeSeat`, `MoveSeat`). `CallMedia`'s
+         Direct → Hop hand-off and the engine become the session's, and `CallDirectDriver` / `CallHopDriver` go.
+      4. **The view.** The workflow hands each participant its sender state (`SetSenderState`), and the session
+         publishes `LiveSessionView`. `CallUiState` carries it (`quiet_participants` goes); the presenter, the tiles
+         and the active speaker read people and stream ids from it, so the UI no longer hashes.
+      5. **The 1:1 assumptions go.** `CallReachSignals` and `CallPathMobility` are addressed by participant.
 - [x] CALLS.md, THREADING.md and live's docs README updated to the new homes (S5a).
+- [ ] Later (after S5c): the engine's per-stream decode becomes the Receiver card's own (today `MediaEngine` holds it, so the
+      Receiver cannot own its state end to end — COMPONENTS.md rule 1); an audio/video engine change, its own design step.
 
-**Pinned:** S2's traces and byte pins; the compose tests. **Risk:** low per change, wide in files; renames alone in
-their PR. **Size:** M (≈1500 lines changed, plus the rename).
+**Pinned:** S2's traces and byte pins; the compose tests; for S5c also its step 1's per-participant pins. **Risk:**
+low per change, wide in files; renames alone in their PR; in S5c the screen reading people from a new source. **Size:** M (≈1500 lines changed, plus the rename).
 
 ## S6 — Broadcast adopts the engine (after the lab confirms)
 
 - [ ] The lab on real networks (Leo's pp-lab runner, pending): B-HARD-GROUP-CALL-NAT, the COLD phases and
       B-HARD-BCAST-NAT green on S5's build.
 - [ ] `BroadcasterWorkflow`'s `Sender` and attach loop → a Tree `LiveSession`, `LiveRelaySeat` as Publisher; program,
-      key, tips stay.
+      key, tips stay. Under LS007 its session has no participants (nothing knows its viewers).
 - [ ] `BroadcastViewerWorkflow`'s attach, `FrameSink` and re-admit loop → `LiveRelaySeat` as Subscriber; the ticket
-      and ladder (B007) stay and answer `ILivePolicy::Recovery`'s "ask" with the next relay.
+      and ladder (B007) stay and answer `ILivePolicy::Recovery`'s "ask" with the next relay. Under LS007 its session
+      has one participant, the publisher; B010's stop stays broadcast's (DESIGN open question 10).
+- [ ] Broadcast's two engines (its own playback and capture `MediaEngine`s, beside calls') become one shared engine,
+      the open item S5 left.
 
 **Pinned:** broadcast's three-node compose test, S2's broadcast traces (no migration, no rotation: B001, B004),
 broadcast's frame context and stream id bytes. **Risk:** broadcast picks up call defaults; its policy is written
