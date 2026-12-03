@@ -361,15 +361,69 @@ TEST_F(AskSideLayoutTest, EscapeClosesItAfterADialogAndBeforeTheRest) {
   EXPECT_EQ(changes_, (std::vector<bool>{true, false})) << "whoever owns the panel hears both";
 }
 
-TEST_F(AskSideLayoutTest, FocusGoesToTheInputWhenItOpensAndBackToTheChatComposerWhenItCloses) {
+std::string FocusId(ui::Context* context) {
+  return context->GetFocusElement() ? std::string(context->GetFocusElement()->GetId().c_str()) : std::string();
+}
+
+TEST_F(AskSideLayoutTest, FocusGoesToTheInputWhenItOpensAndBackToTheChatComposerWhenTheUserCloses) {
   ASSERT_TRUE(host_->OpenAskSide());
   Frames();
-  ASSERT_NE(context_->GetFocusElement(), nullptr);
-  EXPECT_EQ(std::string(context_->GetFocusElement()->GetId().c_str()), "ask-ai-input");
-  host_->CloseAskSide();
+  EXPECT_EQ(FocusId(context_), "ask-ai-input");
+  host_->CloseAskSide(/*by_user=*/true);
   Frames();
-  ASSERT_NE(context_->GetFocusElement(), nullptr);
-  EXPECT_EQ(std::string(context_->GetFocusElement()->GetId().c_str()), "draft-input");
+  EXPECT_EQ(FocusId(context_), "draft-input");
+  // Escape is the user closing it too.
+  ASSERT_TRUE(host_->OpenAskSide());
+  Frames();
+  EXPECT_TRUE(host_->HandleDismiss());
+  Frames();
+  EXPECT_EQ(FocusId(context_), "draft-input");
+}
+
+// D3: a close the user did not start leaves the focus alone (an iPad rotation would pop the keyboard).
+TEST_F(AskSideLayoutTest, ACloseTheUserDidNotStartDoesNotMoveFocusToTheChatComposer) {
+  ASSERT_TRUE(host_->OpenAskSide());
+  Frames();
+  host_->CloseAskSide(); // moving into an AI chat, "Open in AI chat"
+  Frames();
+  EXPECT_NE(FocusId(context_), "draft-input");
+
+  ASSERT_TRUE(host_->OpenAskSide());
+  Frames();
+  SetWindow(600); // the layout switch to narrow
+  Frames();
+  EXPECT_FALSE(host_->AskSideOpen());
+  EXPECT_NE(FocusId(context_), "draft-input");
+}
+
+// D2: the panel belongs to the chat pane. With Home, Contacts or Settings in its place it closes (and its owner hears
+// it), so nothing treats it as on screen; showing a chat again does not bring it back.
+TEST_F(AskSideLayoutTest, LeavingTheChatPaneClosesThePanelAndTellsItsOwner) {
+  for (const char* other : {"home", "contact_detail", "settings_detail", ""}) {
+    SCOPED_TRACE(other);
+    ASSERT_TRUE(host_->OpenAskSide());
+    Frames();
+    changes_.clear();
+    host_->SetPrimaryPane(other);
+    Frames();
+    EXPECT_FALSE(host_->AskSideOpen());
+    EXPECT_EQ(changes_, (std::vector<bool>{false})) << "the owner hears it closed";
+    host_->SetPrimaryPane("chat");
+    Frames();
+    EXPECT_FALSE(host_->AskSideOpen()) << "a chat shown again does not bring it back";
+    EXPECT_FALSE(Open());
+    EXPECT_EQ(Find("shell-ask-side-mount")->GetNumChildren(), 0) << "no view left to flash";
+  }
+}
+
+TEST_F(AskSideLayoutTest, PickingAnotherTabClosesThePanelToo) {
+  ASSERT_TRUE(host_->OpenAskSide());
+  Frames();
+  changes_.clear();
+  host_->SelectNavTab(NavTab::Contacts);
+  Frames();
+  EXPECT_FALSE(host_->AskSideOpen());
+  EXPECT_EQ(changes_, (std::vector<bool>{false}));
 }
 
 TEST_F(AskSideLayoutTest, SwitchingChatsKeepsItOpenWithItsView) {

@@ -1187,6 +1187,8 @@ private:
   /** The wide layout's side panel (AskAiEntry::Side) stands in for a layer id: >= 0 while it is open. */
   static constexpr int kAskSideLayerId = 1 << 30;
   int ask_side_layer_ = -1;
+  /** The close in progress is the user's (the top bar button), not a layout switch, a chat move or "Open in AI chat". */
+  bool ask_side_user_close_ = false;
   std::function<void()> ask_side_on_closed_;
   void ToggleAskAiSide();
   /** The top bar's "Ask AI" button (wide layout) and closing the panel when the chat becomes an AI chat. */

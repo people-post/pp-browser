@@ -150,7 +150,8 @@ public:
    */
   /** True when the panel is open after the call (it was open already, or the slot of a shown chat took it). */
   bool OpenAskSide();
-  void CloseAskSide();
+  /** `by_user`: the user closed it (its X, Escape, the top bar button): the chat composer takes the focus back. */
+  void CloseAskSide(bool by_user = false);
   bool AskSideOpen() const { return state_.ask_side_open; }
   /** After the panel's slot opened or closed by any path (the button, its X, Escape, a layout change). */
   void SetOnAskSideChanged(std::function<void(bool open)> callback) { on_ask_side_changed_ = std::move(callback); }
@@ -621,7 +622,8 @@ private:
   ShellSplitterDrag aux_splitter_drag_;
   std::function<void(bool)> on_ask_side_changed_;
   /** The slot's classes, the mounted view and the beside / drawer choice follow `ask_side_open` (UI thread). */
-  void RefreshAskSide(bool opening);
+  void RefreshAskSide(bool opening, bool refocus_chat = false);
+  void CloseAskSideWhenNoChat();
   bool ApplyAskSideFit(ui::ElementDocument* doc, bool opening);
   bool AskSideSlotShown() const;
   /** A drawer's inline right / bottom (dp) measured from the conversation and its composer strip; {-1, -1}: none. */

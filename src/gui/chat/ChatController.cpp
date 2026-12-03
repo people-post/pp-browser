@@ -9107,7 +9107,9 @@ bool ChatController::AskAiSideAvailable() const {
 
 void ChatController::ToggleAskAiSide() {
   if (ask_ai_.IsOpen()) {
+    ask_side_user_close_ = true; // the top bar's button: the composer takes the focus back
     ask_ai_.Close();
+    ask_side_user_close_ = false;
   } else {
     (void)ask_ai_.Open(AskAiEntry::Side);
   }
@@ -9164,7 +9166,7 @@ void ChatController::OnAskSideChanged(const bool open) {
 void ChatController::AskAiCloseSheet(const int layer_id) {
   if (layer_id >= 0 && layer_id == ask_side_layer_) {
     if (shell_navigation_.close_ask_side) {
-      shell_navigation_.close_ask_side(); // OnAskSideChanged(false) tells the panel
+      shell_navigation_.close_ask_side(ask_side_user_close_); // OnAskSideChanged(false) tells the panel
     }
     return;
   }

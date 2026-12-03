@@ -371,7 +371,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.BindEventCallback("toggle_sidebar", DataEvent<>([this]() { ToggleSidebarCollapsed(); }));
     ctor.BindEventCallback("toggle_auxiliary", DataEvent<>([this]() { ToggleAuxiliary(); }));
     ctor.BindEventCallback("open_auxiliary", DataEvent<>([this]() { OpenAuxiliary(); }));
-    ctor.BindEventCallback("close_ask_side", DataEvent<>([this]() { CloseAskSide(); }));
+    ctor.BindEventCallback("close_ask_side", DataEvent<>([this]() { CloseAskSide(/*by_user=*/true); }));
     ctor.BindEventCallback("select_nav_tab",
                            DataEvent<std::string>([this](const std::string& tab) { OnNavTabClicked(tab); }));
     ctor.BindEventCallback("compact_chat_back", DataEvent<>([this]() {
@@ -653,19 +653,19 @@ bool ShellHost::OpenAskSide() {
   return true;
 }
 
-void ShellHost::CloseAskSide() {
+void ShellHost::CloseAskSide(const bool by_user) {
   if (!state_.ask_side_open) {
     return;
   }
   state_.ask_side_open = false;
   state_.ask_side_drawer = false;
-  RefreshAskSide(/*opening=*/false);
+  RefreshAskSide(/*opening=*/false, /*refocus_chat=*/by_user);
   if (on_ask_side_changed_) {
     on_ask_side_changed_(false);
   }
 }
 
-void ShellHost::RefreshAskSide(const bool opening) {
+void ShellHost::RefreshAskSide(const bool opening, const bool refocus_chat) {
   if (!context_ || context_->GetNumDocuments() == 0) {
     return;
   }
@@ -703,7 +703,7 @@ void ShellHost::RefreshAskSide(const bool opening) {
   slot->SetClass("shell-ask-side--drawer", false);
   (void)ApplyAskSideDrawerEdges(slot, nullptr, 1.f); // not a drawer any more: the measured edges go
   // Never clear the view from inside its own click (its "Open in AI chat" closes the panel): the next UI turn.
-  AppRuntime::PostUI([this]() {
+  AppRuntime::PostUI([this, refocus_chat]() {
     if (state_.ask_side_open || !context_ || context_->GetNumDocuments() == 0) {
       return;
     }
@@ -711,9 +711,12 @@ void ShellHost::RefreshAskSide(const bool opening) {
     if (ui::Element* mount = later->GetElementById("shell-ask-side-mount"); mount && mount->GetNumChildren() > 0) {
       RmlMount::MountInner(mount, {});
     }
-    // Back to typing in the chat.
-    if (ui::Element* draft = later->GetElementById("draft-input")) {
-      draft->Focus();
+    // Back to typing in the chat, only when the user closed the panel (its button, Escape) with a chat showing: a
+    // close the user did not start (a layout switch, moving into an AI chat, "Open in AI chat") leaves focus alone.
+    if (refocus_chat && AskSideSlotShown()) {
+      if (ui::Element* draft = later->GetElementById("draft-input")) {
+        draft->Focus();
+      }
     }
   });
 }
@@ -806,6 +809,7 @@ void ShellHost::ClearTabContext(const bool keep_compact_chat) {
   if (!keep_compact_chat) {
     state_.primary_pane_key.clear();
     state_.compact_chat_open = false;
+    CloseAskSideWhenNoChat();
   }
   state_.auxiliary_open = false;
   while (!state_.transient_stack.empty()) {
@@ -821,7 +825,17 @@ void ShellHost::ClearTabContext(const bool keep_compact_chat) {
 
 void ShellHost::SetPrimaryPane(const std::string& key) {
   state_.primary_pane_key = key.c_str();
+  CloseAskSideWhenNoChat();
   RequestSyncLayout();
+}
+
+void ShellHost::CloseAskSideWhenNoChat() {
+  // The side panel belongs to the chat pane: with Home, Contacts or Settings in its place nobody can see it, so it
+  // closes (the phone's dot panel is a sheet that must be closed before leaving). Its owner hears it closed, so
+  // nothing keeps treating it as on screen (an unread mark held back for an answer nobody sees).
+  if (state_.ask_side_open && state_.layout_mode == LayoutMode::Expanded && state_.primary_pane_key != "chat") {
+    CloseAskSide();
+  }
 }
 
 void ShellHost::ClearPrimaryPane() {
@@ -1546,7 +1560,7 @@ bool ShellHost::HandleDismiss() {
   }
   // The wide chat's ask-AI panel: after every layer, dialog and pushed page, before the rest.
   if (state_.ask_side_open && AskSideSlotShown() && state_.overlay_stack.empty() && state_.transient_stack.empty()) {
-    CloseAskSide();
+    CloseAskSide(/*by_user=*/true);
     return true;
   }
   // Then RequestDismiss: (2) a settings page (local back), a layer, a pushed page, the auxiliary sheet or the chat

@@ -125,7 +125,7 @@ struct ShellNavigationPorts {
   /** The wide chat's ask-AI side panel (ShellHost::OpenAskSide); `changed` runs after it opens or closes, by any path. */
   /** True when it opened (the wide layout, a chat shown). */
   std::function<bool()> open_ask_side;
-  std::function<void()> close_ask_side;
+  std::function<void(bool by_user)> close_ask_side;
   std::function<void(std::function<void(bool open)> changed)> set_on_ask_side_changed;
   std::function<int(const PaneSpec& spec)> push_layer;
   std::function<void(int layer_id)> close_layer;
