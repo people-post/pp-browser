@@ -505,7 +505,7 @@ TEST_F(AskAiSupportRenderTest, MessagingNeverUpSaysTryLaterNotUnavailable) {
 // ⑦ The AI sheet's privacy card "?": the AI sheet closes and PP 客服's opens anew, with no AI row in it.
 TEST_F(AskAiSupportRenderTest, ThePrivacyCardQuestionMarkReopensTheSheetOnPPSupport) {
   host_.chats["ai-used-last"] = {{.own = true, .text = "AI question"}, {.own = false, .text = "AI answer"}};
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   ASSERT_EQ(Bubbles(), 2u);
   ASSERT_EQ(TextOf(".sheet-title"), Tr("ask_ai.title"));
   Tap(".ask-ai-intro-q");

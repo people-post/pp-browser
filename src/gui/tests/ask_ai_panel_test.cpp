@@ -318,9 +318,9 @@ TEST_F(AskAiPanelTest, AHomeAnswerWithNoChatIsNeverStoredInTheOpenChat) {
 
 // --- the shared conversation -------------------------------------------------------------------------
 
-TEST_F(AskAiPanelTest, EveryEntryAndOpenInAiChatUseTheOneSharedThread) {
+TEST_F(AskAiPanelTest, TheHomeChipAndOpenInAiChatUseTheOneSharedThread) {
   panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   EXPECT_EQ(panel_.View().rows.size(), 2u) << "the conversation so far shows";
   panel_.SetDraftForTest("hello");
   panel_.Send();
@@ -380,16 +380,62 @@ TEST_F(AskAiPanelTest, ClosingAndTappingTheDotAgainStartsAnotherEmptyPanel) {
   EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-2");
 }
 
-TEST_F(AskAiPanelTest, TheChatMenuStillContinuesTheMostRecentChat) {
-  ASSERT_TRUE(panel_.Open(AskAiEntry::Dot));
-  panel_host_.AskAiCloseSheet(0); // runs on_closed itself (moved out: calling it again throws on MSVC)
-  panel_host_.messages["ai-used-last"] = {{true, "earlier"}};
+// Every entry that calls the panel up from somewhere else (the chat menu, the dot, the wide side panel) starts a NEW
+// conversation; the Home chip, inside the AI's own page, continues the shared one.
+TEST_F(AskAiPanelTest, TheChatMenuOpensEmptyEvenWithASharedConversationAndMakesNoChatUntilAQuestionIsSent) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
   ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
-  EXPECT_EQ(panel_.View().rows.size(), 1u);
-  panel_.SetDraftForTest("hello");
+  EXPECT_TRUE(panel_.View().rows.empty()) << "none of the last AI chat shows";
+  panel_.Close();
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  panel_.Close();
+  EXPECT_EQ(panel_host_.new_threads, 0) << "opened and closed without a question leaves no empty AI chat";
+}
+
+TEST_F(AskAiPanelTest, TheChatMenusFirstQuestionMakesExactlyOneNewChatFollowUpsStayAndReopeningStartsEmpty) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  panel_.SetDraftForTest("first");
   panel_.Send();
-  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-used-last");
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  EXPECT_EQ(panel_host_.sent[0].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.new_threads, 1);
+  EXPECT_EQ(panel_host_.messages["ai-used-last"].size(), 2u) << "the earlier AI chat is untouched";
+  EndSharedTurn("ai-new-1", "answer");
+  panel_.SetDraftForTest("second");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent[1].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.new_threads, 1);
+  panel_.OpenInChat();
+  ASSERT_EQ(panel_host_.opened_in_chat.size(), 1u);
+  EXPECT_EQ(panel_host_.opened_in_chat[0], "ai-new-1");
+
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  EXPECT_TRUE(panel_.View().rows.empty()) << "closed and opened again starts empty";
+  panel_.SetDraftForTest("again");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-2");
+  EXPECT_EQ(panel_host_.new_threads, 2);
+}
+
+TEST_F(AskAiPanelTest, TheHomeChipStillContinuesTheSharedConversation) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.OpenAndAsk(AskAiEntry::HomeChip, "what can you do?"));
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  EXPECT_EQ(panel_host_.sent[0].thread_id, "ai-used-last");
   EXPECT_EQ(panel_host_.new_threads, 0);
+  EXPECT_EQ(panel_.View().rows.size(), 3u) << "the conversation so far, and the question";
+}
+
+// The chat menu after the dot (or the side panel) is still a fresh panel; a Home chip after a dot panel continues the
+// most recent AI chat, which is the dot's new one.
+TEST_F(AskAiPanelTest, AHomeChipAfterAFreshPanelContinuesTheMostRecentChat) {
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  panel_.SetDraftForTest("first");
+  panel_.Send();
+  panel_host_.AskAiCloseSheet(0);
+  ASSERT_TRUE(panel_.OpenAndAsk(AskAiEntry::HomeChip, "next"));
+  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-1");
 }
 
 TEST_F(AskAiPanelTest, WithNoAiChatYetTheFirstQuestionMakesOne) {
@@ -401,7 +447,7 @@ TEST_F(AskAiPanelTest, WithNoAiChatYetTheFirstQuestionMakesOne) {
 }
 
 TEST_F(AskAiPanelTest, ClosingKeepsTheDraftAndTheRunningAnswerAndSendsNothingAgain) {
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   panel_.SetDraftForTest("q");
   panel_.Send();
   ASSERT_EQ(panel_host_.sent.size(), 1u);
@@ -412,7 +458,7 @@ TEST_F(AskAiPanelTest, ClosingKeepsTheDraftAndTheRunningAnswerAndSendsNothingAga
   EXPECT_TRUE(cancels_.empty()) << "the answer goes on";
   EXPECT_TRUE(agent_.Busy().BusyIn("ai-used-last"));
 
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   EXPECT_EQ(std::string(panel_.View().draft.c_str()), "half typed");
   EXPECT_EQ(panel_host_.sent.size(), 1u) << "opening again sends nothing";
   EXPECT_TRUE(panel_.View().thinking);
@@ -449,7 +495,7 @@ TEST_F(AskAiPanelTest, AnUnansweredQuestionShowsPlainWordsAndSupport) {
   ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
   panel_.SetDraftForTest("why?");
   panel_.Send();
-  EndSharedTurn("ai-used-last", std::nullopt); // timed out, no answer stored
+  EndSharedTurn("ai-new-1", std::nullopt); // timed out, no answer stored
   EXPECT_TRUE(panel_.View().error);
   EXPECT_TRUE(panel_.View().show_support);
   EXPECT_FALSE(panel_.View().thinking);
@@ -768,13 +814,13 @@ TEST_F(AskAiInputRowTest, ANonImageOrTooLargePictureSaysWhyAndShowsNoThumbnail) 
   EXPECT_EQ(panel_host_.toasts.back(), Tr("chat.image.not_supported"));
 }
 
-TEST_F(AskAiInputRowTest, APictureQuestionGoesToTheSharedThread) {
+TEST_F(AskAiInputRowTest, APictureQuestionGoesToThePanelsNewChat) {
   ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
   panel_.PickPicture(false);
   panel_.SetDraftForTest("What is this?");
   panel_.Send();
   ASSERT_EQ(sends_.size(), 1u);
-  EXPECT_EQ(sends_[0].thread_id, "ai-used-last");
+  EXPECT_EQ(sends_[0].thread_id, "ai-new-1");
   EXPECT_EQ(sends_[0].text, "What is this?");
   EXPECT_EQ(sends_[0].file, "thumb-1.jpg");
   EXPECT_TRUE(panel_host_.sent.empty()) << "the picture path, not the text queue";

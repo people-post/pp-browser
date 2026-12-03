@@ -313,9 +313,10 @@ bool AskAiPanel::Show(const AskAiEntry entry, const bool support) {
   SwitchMode(support);
   SyncModeWords();
   if (!support) {
-    if (entry == AskAiEntry::Dot || entry == AskAiEntry::Side) {
-      // The phone's floating dot and the desktop side panel are the same general assistant: opened again while open
-      // keeps its new chat; a closed panel starts empty (the chat is made by the first question).
+    if (entry == AskAiEntry::Dot || entry == AskAiEntry::Side || entry == AskAiEntry::ChatMenu) {
+      // Every entry that calls the panel up from somewhere else (the floating dot, the desktop side panel, a chat's
+      // More menu) starts a new conversation: opened again while open keeps its new chat; a closed panel starts empty
+      // (the chat is made by the first question). Only the Home chip, inside the AI's own page, continues the shared one.
       if (!IsOpen()) {
         fresh_ = true;
         shared_thread_.clear();
