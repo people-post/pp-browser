@@ -120,7 +120,8 @@ public:
   static constexpr SnowCapPicture kCapWide{
       "home-xmas-cap-wide", "h-snowcap-wide.png", 1632.f, 640.f, 125.f, 1532.f, 343.f};
   static std::string ActFrontRml();
-  /** The act's length, and the spans while the reindeer run (the sleigh comes in; it leaves), from the tap. */
+  /** The act's length, and the spans while the team runs and the hooves throw snow (the sleigh comes in; it leaves),
+   * from the tap. */
   static constexpr int64_t kActMs = 18500;
   static constexpr int64_t kRunUntilMs = 6740;
   static constexpr int64_t kRunAgainMs = 12865;

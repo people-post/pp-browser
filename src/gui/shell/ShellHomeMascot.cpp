@@ -33,7 +33,7 @@ constexpr int kFlakes = 9;
 constexpr int64_t kLookRecheckMs = 60000;
 /** The sleigh act is on (components.rcss: the mascot's own act keyframes run under it). */
 constexpr const char* kActClass = "home-logo--act";
-/** The reindeer gallop and the hooves throw snow only under this class on the back stage. */
+/** The hooves throw snow only under this class on the back stage (the reindeer leap all through the act). */
 constexpr const char* kActRunClass = "home-xmas-act--run";
 /** Frames come every few milliseconds while the act plays (its keyframes run); a gap this long means the app was away. */
 constexpr int64_t kActGapMs = 1000;
@@ -51,21 +51,15 @@ std::string Svg(const std::string& classes, const char* file) {
   return "<svg class=\"" + classes + "\" src=\"../icons/mascot/h-act-" + file + ".svg\"></svg>";
 }
 
-/** One leg: the thigh turns about the hip, the shin (with the hoof) about the knee inside it. */
-std::string Leg(const char* end, const char* side) {
-  const std::string far = std::string(side) == "far" ? "-far" : "";
-  const std::string cls = std::string(" xmas-") + side;
-  return "<div class=\"xmas-thigh-" + std::string(end) + cls + "\">" +
-         Svg("xmas-bone", (std::string(end) + "-thigh" + far).c_str()) + "<div class=\"xmas-shin-" + end + cls + "\">" +
-         Svg("xmas-bone", (std::string(end) + "-shin" + far).c_str()) + "</div></div>";
-}
-
-/** A reindeer in the mockup's deer units, drawn back to front: shadow, far legs, tail, body, head, near legs. */
-std::string Deer(const int n) {
-  return "<div class=\"xmas-deer xmas-deer-" + std::to_string(n) + "\">" + Svg("xmas-deer-shadow", "deer-shadow") +
-         "<div class=\"xmas-deer-bob\">" + Leg("hind", "far") + Leg("front", "far") +
-         Svg("xmas-deer-tail", "deer-tail") + Svg("xmas-deer-body", "deer-body") + Svg("xmas-deer-head", "deer-head") +
-         Leg("hind", "near") + Leg("front", "near") + "</div></div>";
+/** A painted reindeer (gen_xmas_act.py): four images of the same deer, each clipped to its part, drawn head, hind legs,
+ * front legs, body (the body has the others' holes); the head and the legs each swing about their joint. */
+std::string Reindeer(const int n) {
+  std::string parts;
+  for (const char* part : {"head", "hind", "front", "body"}) {
+    parts += Svg(std::string("xmas-reindeer-part xmas-reindeer-") + part, (std::string("reindeer-") + part).c_str());
+  }
+  return "<div class=\"xmas-reindeer xmas-reindeer-" + std::to_string(n) + "\"><div class=\"xmas-reindeer-bob\">" +
+         parts + "</div></div>";
 }
 
 } // namespace
@@ -125,7 +119,7 @@ std::string ShellHomeMascot::ActBackRml() {
          Svg("xmas-trail xmas-trail-2", "star") +
          "</div><div class=\"xmas-team-x\"><div class=\"xmas-team-y\"><div class=\"xmas-team\">"
          "<div class=\"xmas-team-back\">" +
-         puffs + Svg("xmas-harness", "harness") + Deer(1) + Deer(2) + Svg("xmas-sleigh-back", "sleigh-back") +
+         puffs + Svg("xmas-harness", "harness") + Reindeer(1) + Reindeer(2) + Svg("xmas-sleigh-back", "sleigh-back") +
          "</div><div class=\"ai-dot ai-dot--shown ai-dot--look-h xmas-rider\">" + MascotFigureRml(kChristmas) +
          "</div><div class=\"xmas-team-front\">" + Svg("xmas-sleigh-front", "sleigh-front") +
          Svg("xmas-spray", "spray") + "</div></div></div></div>";
@@ -490,7 +484,7 @@ std::optional<int64_t> ShellHomeMascot::MsUntilNext() const {
     return 0; // lay the cap's pictures out where PlaceCap put them, and check once more
   }
   if (act_playing_) {
-    // The next change of the reindeer's run, or the act's end (its keyframes ask for every frame meanwhile anyway).
+    // The next change of the team's run (the snow puffs), or the act's end (its keyframes ask for every frame anyway).
     const int64_t t = NowMs() - act_start_ms_;
     int64_t next = kActMs;
     for (const int64_t edge : {kRunUntilMs, kRunAgainMs, kRunEndMs}) {

@@ -637,6 +637,22 @@ int CountClass(ui::ElementDocument* document, const char* name) {
   return static_cast<int>(found.size());
 }
 
+std::string TransformOf(ui::Element* element) {
+  const ui::Property* transform = element->GetProperty("transform");
+  return transform ? transform->ToString() : std::string();
+}
+
+// The painted reindeer's moving pieces (gen_xmas_act.py): each part's swing and each reindeer's bob.
+std::vector<ui::Element*> ReindeerMovers(ui::ElementDocument* document) {
+  std::vector<ui::Element*> movers;
+  for (const char* name : {"xmas-reindeer-head", "xmas-reindeer-hind", "xmas-reindeer-front", "xmas-reindeer-bob"}) {
+    ui::ElementList found;
+    document->GetElementsByClassName(found, name);
+    movers.insert(movers.end(), found.begin(), found.end());
+  }
+  return movers;
+}
+
 // The sleigh act (phase 2): a tap plays it once; it never starts by itself; taps while it plays are ignored; it ends
 // on the still scene and can be played again.
 TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStillScene) {
@@ -653,13 +669,22 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
   ui::Element* logo = document->GetElementById("home-logo");
   EXPECT_FALSE(mascot.ActPlaying()) << "no autoplay on opening the AI Home";
   EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
+  EXPECT_EQ(CountClass(document, "xmas-reindeer-part"), 0) << "no reindeer, so nothing of theirs animates";
   EXPECT_FALSE(logo->IsClassSet("home-logo--act"));
 
   logo->DispatchEvent(ui::EventId::Click, {});
   EXPECT_TRUE(mascot.ActPlaying());
   EXPECT_TRUE(logo->IsClassSet("home-logo--act"));
   EXPECT_EQ(CountClass(document, "home-xmas-act"), 2) << "the stage behind the mascot and the one in front";
-  EXPECT_EQ(CountClass(document, "xmas-deer"), 2);
+  EXPECT_EQ(CountClass(document, "xmas-reindeer"), 2);
+  for (const char* part : {"xmas-reindeer-head", "xmas-reindeer-hind", "xmas-reindeer-front", "xmas-reindeer-body"}) {
+    EXPECT_EQ(CountClass(document, part), 2) << part;
+  }
+  EXPECT_EQ(CountClass(document, "xmas-reindeer-part"), 8) << "four painted parts each";
+  for (const char* old : {"xmas-deer", "xmas-deer-body", "xmas-deer-head", "xmas-deer-tail", "xmas-deer-shadow",
+                          "xmas-bone", "xmas-thigh-hind", "xmas-thigh-front", "xmas-shin-hind", "xmas-shin-front"}) {
+    EXPECT_EQ(CountClass(document, old), 0) << "the old reindeer's pieces are gone: " << old;
+  }
   EXPECT_EQ(CountClass(document, "xmas-rider"), 1);
   EXPECT_EQ(CountClass(document, "xmas-gift"), 7);
   EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9) << "the snow keeps falling";
@@ -669,7 +694,7 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
   document->GetElementsByClassName(backs, "home-xmas-act--back");
   ASSERT_EQ(backs.size(), 1u);
   EXPECT_EQ(backs[0]->GetNextSibling(), document->GetElementById("home-mascot")) << "the team is behind the mascot";
-  EXPECT_TRUE(backs[0]->IsClassSet("home-xmas-act--run")) << "the reindeer gallop in";
+  EXPECT_TRUE(backs[0]->IsClassSet("home-xmas-act--run")) << "the hooves throw snow";
   EXPECT_EQ(logo->GetLastChild()->IsClassSet("home-xmas-act--front"), true) << "the gifts are over the snow cap";
   const auto next = mascot.MsUntilNext();
   ASSERT_TRUE(next.has_value());
@@ -698,10 +723,11 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
   EXPECT_EQ(CountClass(document, "home-xmas-act"), 2);
   EXPECT_EQ(CountClass(document, "xmas-rider"), 1);
 
-  // The reindeer stand still while the sleigh waits, and run again when it leaves.
-  const int64_t at[] = {7000, 13000, 17000, 18000};
-  const bool runs[] = {false, true, false, false};
-  for (int i = 0; i < 4; ++i) {
+  // The reindeer leap all through the act (each part and each bob moves), the stretch where the sleigh waits included;
+  // the hooves throw snow only while the sleigh comes in and while it leaves.
+  const int64_t at[] = {3000, 7000, 13000, 17000, 18000};
+  const bool runs[] = {true, false, true, false, false};
+  for (int i = 0; i < 5; ++i) {
     for (int64_t t = 1000; t <= 1000 + at[i]; t += 500) { // frames keep coming while it plays
       mascot.SetNowForTest(t);
       mascot.Update(context);
@@ -710,6 +736,27 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
     document->GetElementsByClassName(stages, "home-xmas-act--back");
     ASSERT_EQ(stages.size(), 1u);
     EXPECT_EQ(stages[0]->IsClassSet("home-xmas-act--run"), runs[i]) << at[i];
+    context->Update(); // the class change takes effect
+    const std::vector<ui::Element*> movers = ReindeerMovers(document);
+    ASSERT_EQ(movers.size(), 8u);
+    std::vector<std::string> before;
+    for (ui::Element* mover : movers) {
+      before.push_back(TransformOf(mover));
+    }
+    // Two steps: a swing passes the same angle twice a period, so one pair of moments can match by chance.
+    std::vector<std::string> mid;
+    clock.now += 0.1;
+    context->Update();
+    for (ui::Element* mover : movers) {
+      mid.push_back(TransformOf(mover));
+    }
+    clock.now += 0.1;
+    context->Update();
+    for (size_t m = 0; m < movers.size(); ++m) {
+      EXPECT_FALSE(before[m].empty()) << at[i] << " " << movers[m]->GetClassNames();
+      EXPECT_TRUE(mid[m] != before[m] || TransformOf(movers[m]) != mid[m])
+          << at[i] << " " << movers[m]->GetClassNames() << " stays at " << before[m];
+    }
   }
 
   // At its end: no act element or class is left, the still scene is.
@@ -720,6 +767,8 @@ TEST_F(ShellHomeMascotTest, ChristmasTapPlaysTheSleighActOnceAndItEndsOnTheStill
   EXPECT_FALSE(mascot.ActPlaying());
   EXPECT_EQ(CountClass(document, "home-xmas-act"), 0);
   EXPECT_EQ(CountClass(document, "xmas-rider"), 0);
+  EXPECT_EQ(CountClass(document, "xmas-reindeer-part"), 0)
+      << "the reindeer go with the act: nothing of theirs animates";
   EXPECT_FALSE(logo->IsClassSet("home-logo--act"));
   EXPECT_TRUE(logo->IsClassSet("home-logo--xmas"));
   EXPECT_EQ(CountClass(document, "home-xmas-flake"), 9);
@@ -899,10 +948,35 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
     EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/" + file).good()) << file;
   }
   const std::string rcss = ReadAsset("themes/components.rcss");
-  for (const char* rule : {".home-xmas-act {", "@keyframes xmas-act-team-x", "@keyframes xmas-act-pp", ".xmas-gift-5 {",
-                           ".xmas-spark-10 {", ".xmas-puff-5 {", ".xmas-deer-2 {", "@keyframes xmas-act-thf"}) {
+  for (const char* rule :
+       {".home-xmas-act {", "@keyframes xmas-act-team-x", "@keyframes xmas-act-pp", ".xmas-gift-5 {",
+        ".xmas-spark-10 {", ".xmas-puff-5 {", ".xmas-reindeer-2 {", "@keyframes xmas-act-reindeer-1-head",
+        "@keyframes xmas-act-reindeer-2-front", ".xmas-reindeer-1 .xmas-reindeer-hind {"}) {
     EXPECT_NE(rcss.find(rule), std::string::npos) << rule;
   }
+  // The painted reindeer replace the old ones: their four part files ship, the old pieces' files and rules are gone.
+  for (const char* part : {"head", "hind", "front", "body"}) {
+    EXPECT_NE(back.find(std::string("h-act-reindeer-") + part + ".svg"), std::string::npos) << part;
+  }
+  for (const char* old : {"h-act-deer-", "thigh", "shin-", "xmas-deer", "xmas-bone"}) {
+    EXPECT_EQ(back.find(old), std::string::npos) << old;
+    EXPECT_EQ(rcss.find(old), std::string::npos) << old;
+  }
+  for (const char* old : {"h-act-deer-body.svg", "h-act-hind-thigh.svg", "h-act-front-shin-far.svg"}) {
+    EXPECT_FALSE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + old).good()) << old;
+  }
+  // The reindeer's swings only run on the act's own elements (made for the act and removed after it).
+  const std::regex reindeer_rule("([^{}]*)\\{[^}]*xmas-act-reindeer-");
+  int reindeer_rules = 0;
+  for (std::sregex_iterator it(rcss.begin(), rcss.end(), reindeer_rule), end; it != end; ++it) {
+    const std::string selector = (*it)[1].str();
+    if (selector.find("@keyframes") != std::string::npos) {
+      continue;
+    }
+    ++reindeer_rules;
+    EXPECT_EQ(selector.find_first_not_of(" \n"), selector.find(".xmas-reindeer-")) << selector;
+  }
+  EXPECT_EQ(reindeer_rules, 8) << "head, hind legs, front legs and bob of each reindeer";
   EXPECT_NE(ReadAsset("themes/wide.rcss").find(".shell-body--wide .home-logo--xmas .home-xmas-act {"),
             std::string::npos)
       << "the desktop's stage is its column";
