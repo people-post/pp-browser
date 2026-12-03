@@ -79,13 +79,11 @@ data-value="llm_preset"	1	llm	advanced	advanced;;advanced	llm
 {{i18n:settings.network.backend.help}}	1	-	advanced	advanced;;show_backend_switch	network	
 {{i18n:settings.network.backend.restart}}	1	-	advanced	advanced;;show_backend_switch && backend_restart_pending	network	
 {{i18n:settings.network.backend}}	1	-	advanced	advanced;;show_backend_switch	network	
-{{i18n:settings.network.circuit_relay_hint}}	1	-	advanced	advanced;;advanced && show_circuit_relay_toggle	network	
 {{i18n:settings.network.circuit_relay}}	1	-	advanced	advanced;;advanced && show_circuit_relay_toggle	network	
 {{i18n:settings.network.connection.learn}}	1	-	advanced	advanced;;show_connection_card	network	
 {{i18n:settings.network.connection.retest}}	1	-	advanced	advanced;;show_connection_card	network	
 {{i18n:settings.network.connection.title}}	1	-	advanced	advanced;;show_connection_card	network	
 {{i18n:settings.network.connection.try_upnp}}	1	-	advanced	advanced;;show_connection_card	network	
-{{i18n:settings.network.dht_hint}}	1	-	advanced	advanced;;advanced && show_dht_toggle	network	
 {{i18n:settings.network.dht}}	1	-	advanced	advanced;;advanced && show_dht_toggle	network	
 {{i18n:settings.network.direct_connections.help}}	1	-	advanced	advanced	network	
 {{i18n:settings.network.direct_connections}}	1	-	advanced	advanced	network	
@@ -96,16 +94,11 @@ data-value="llm_preset"	1	llm	advanced	advanced;;advanced	llm
 {{i18n:settings.network.help.reachable}}	1	-	advanced	advanced;;show_connection_card;;show_reachability_help && reachability_help_kind == 'reachable'	network	
 {{i18n:settings.network.help.skip_relay}}	1	-	advanced	advanced;;show_connection_card;;show_reachability_help && reachability_help_kind == 'blocked'	network	
 {{i18n:settings.network.help.skip_relay}}	1	-	advanced	advanced;;show_connection_card;;show_reachability_help && reachability_help_kind == 'outbound_only'	network	
-{{i18n:settings.network.help_network_hint}}	1	-	advanced	advanced;;advanced && show_node_toggle	network	
 {{i18n:settings.network.help_network}}	1	-	advanced	advanced;;advanced && show_node_toggle	network	
 {{i18n:settings.network.listen}}	1	-	advanced	advanced;;advanced;;show_node_toggle && node_enabled == 'on'	network	
-{{i18n:settings.network.media_relay_hint}}	1	-	advanced	advanced;;advanced && show_media_relay_toggle	network	
 {{i18n:settings.network.media_relay}}	1	-	advanced	advanced;;advanced && show_media_relay_toggle	network	
-{{i18n:settings.network.prefer_contacts_hint}}	1	-	advanced	advanced;;advanced && show_prefer_contacts_toggle	network	
 {{i18n:settings.network.prefer_contacts}}	1	-	advanced	advanced;;advanced && show_prefer_contacts_toggle	network	
-{{i18n:settings.network.reachable_without_relay.help}}	1	-	advanced	advanced;;show_node_toggle	network	
 {{i18n:settings.network.reachable_without_relay}}	1	-	advanced	advanced;;show_node_toggle	network	
-{{i18n:settings.network.trusted_relays.help}}	1	-	advanced	advanced	network	
 {{i18n:settings.network.trusted_relays}}	1	-	advanced	advanced	network	
 {{i18n:settings.relays.title}}	2	-	advanced	advanced	advanced	
 {{i18n:settings.security.tool_permissions.help}}	1	-	advanced	advanced;;advanced	security	
@@ -498,20 +491,20 @@ data-class-settings-switch--on="show_advanced_settings == 'on'"	1	-	help	-	-
 data-event-click="open_privacy_policy()"	1	-	help	-	-	
 data-event-click="open_support_chat()"	1	-	help	support_visible	-	
 data-event-click="open_terms()"	1	-	help	-	-	
-data-event-click="tap_version()"	2	-	help	-	-	
+data-event-click="tap_version()"	1	-	help	-	-	
 data-event-click="toggle_advanced_settings()"	1	about	help	-	-	
-{{app_build}}	2	-	help	-	about	
-{{app_version}}	2	-	help	-	about	
-{{i18n:settings.about.build}}	2	-	help	-	about	
-{{i18n:settings.about.tester_build}}	2	-	help	tester_build_number != ''	about	
-{{i18n:settings.about.version}}	2	-	help	-	about	
+{{app_build}}	1	-	help	-	about	
+{{app_version}}	1	-	help	-	about	
+{{i18n:settings.about.build}}	1	-	help	-	about	
+{{i18n:settings.about.tester_build}}	1	-	help	tester_build_number != ''	about	
+{{i18n:settings.about.version}}	1	-	help	-	about	
 {{i18n:settings.help.privacy_policy}}	1	-	help	-	-	
 {{i18n:settings.help.show_advanced.hint}}	1	-	help	-	-	
 {{i18n:settings.help.show_advanced}}	1	-	help	-	-	
 {{i18n:settings.help.terms}}	1	-	help	-	-	
 {{support_display_name}}	1	-	help	support_visible	-	
 {{support_subtitle}}	1	-	help	support_visible	-	
-{{tester_build_number}}	2	-	help	tester_build_number != ''	about	
+{{tester_build_number}}	1	-	help	tester_build_number != ''	about	
 data-class-settings-switch--on="call_diagnostics == 'on'"	1	-	tester	tester	appearance	
 data-event-click="clear_undelivered_older_than()"	1	security	tester	tester;;tester	security	
 data-event-click="copy_cas_tip(item_index)"	1	storage	tester	tester;;tester;;item.can_copy_tip	storage	
@@ -596,9 +589,7 @@ data-event-click="remove_pin()"	2	-	security	show_change_pin && security_can_cha
 {{i18n:settings.tester.banner}}	1	-	tester	tester	-	
 data-event-click="add_my_relay()"	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding;;!my_relays_busy	advanced_relays	
 data-event-click="cancel_add_my_relay()"	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding;;!my_relays_busy	advanced_relays	
-data-event-click="make_relay_preferred(relay_index)"	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove));;my_relays_editable && !my_relays_busy && relay.can_make_preferred	advanced_relays	
 data-event-click="make_relay_preferred(relay_index)"	1	-	advanced_relays	advanced;;my_relays_shown;;my_relays_editable && !my_relays_busy;;relay.can_make_preferred	advanced_relays	
-data-event-click="remove_my_relay(relay_index)"	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove));;my_relays_editable && !my_relays_busy && relay.can_remove	advanced_relays	
 data-event-click="remove_my_relay(relay_index)"	1	-	advanced_relays	advanced;;my_relays_shown;;my_relays_editable && !my_relays_busy;;relay.can_remove	advanced_relays	
 data-event-click="start_add_my_relay()"	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;!my_relay_adding	advanced_relays	
 data-value="my_relay_draft"	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding	advanced_relays	
@@ -611,24 +602,20 @@ data-value="my_relay_draft"	1	-	advanced_relays	advanced;;my_relays_shown && my_
 {{i18n:settings.relays.add}}	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;!my_relay_adding	advanced_relays	
 {{i18n:settings.relays.help}}	1	-	advanced_relays	advanced;;my_relays_shown	advanced_relays	
 {{i18n:settings.relays.intro}}	1	-	advanced_relays	advanced	advanced_relays	
-{{i18n:settings.relays.make_preferred}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove));;my_relays_editable && !my_relays_busy && relay.can_make_preferred	advanced_relays	
 {{i18n:settings.relays.make_preferred}}	1	-	advanced_relays	advanced;;my_relays_shown;;my_relays_editable && !my_relays_busy;;relay.can_make_preferred	advanced_relays	
 {{i18n:settings.relays.not_main}}	1	-	advanced_relays	advanced;;my_relays_shown;;!my_relays_editable	advanced_relays	
-{{i18n:settings.relays.preferred}}	2	-	advanced_relays	advanced;;my_relays_shown;;relay.preferred	advanced_relays	
-{{i18n:settings.relays.remove}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove));;my_relays_editable && !my_relays_busy && relay.can_remove	advanced_relays	
+{{i18n:settings.relays.preferred}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.preferred	advanced_relays	
 {{i18n:settings.relays.remove}}	1	-	advanced_relays	advanced;;my_relays_shown;;my_relays_editable && !my_relays_busy;;relay.can_remove	advanced_relays	
 {{i18n:settings.relays.unavailable}}	1	-	advanced_relays	advanced;;!my_relays_shown	advanced_relays	
 {{my_relay_add_error}}	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding;;my_relay_add_error != ''	advanced_relays	
 {{my_relays_org_mismatch}}	1	-	advanced_relays	advanced;;my_relays_shown;;my_relays_org_mismatch != ''	advanced_relays	
-{{relay.label}}	2	-	advanced_relays	advanced;;my_relays_shown	advanced_relays	
-{{relay.reach}}	2	-	advanced_relays	advanced;;my_relays_shown;;relay.reach != '' && !relay.reach_failed	advanced_relays	
-{{relay.reach}}	2	-	advanced_relays	advanced;;my_relays_shown;;relay.reach_failed	advanced_relays	
-{{relay.state}}	2	-	advanced_relays	advanced;;my_relays_shown;;relay.state_kind != 'error'	advanced_relays	
-{{relay.state}}	2	-	advanced_relays	advanced;;my_relays_shown;;relay.state_kind == 'error'	advanced_relays	
+{{relay.label}}	1	-	advanced_relays	advanced;;my_relays_shown	advanced_relays	
+{{relay.reach}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.reach != '' && !relay.reach_failed	advanced_relays	
+{{relay.reach}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.reach_failed	advanced_relays	
+{{relay.state}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.state_kind != 'error'	advanced_relays	
+{{relay.state}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.state_kind == 'error'	advanced_relays	
 data-event-click="copy_relay_link(relay_index)"	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link	advanced_relays	
-data-event-click="copy_relay_link(relay_index)"	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove));;relay.has_link	advanced_relays	
 {{i18n:settings.relays.copy_link}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link	advanced_relays	
-{{i18n:settings.relays.copy_link}}	1	-	advanced_relays	advanced;;my_relays_shown;;relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove));;relay.has_link	advanced_relays	
 {{i18n:settings.relays.add.hint}}	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding;;my_relay_add_error == '' && !my_relays_busy	advanced_relays	
 data-event-click="scan_my_relay_link()"	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding;;!my_relays_busy && my_relay_can_scan	advanced_relays	
 {{i18n:settings.relays.add.scan}}	1	-	advanced_relays	advanced;;my_relays_shown && my_relays_can_add;;my_relay_adding;;!my_relays_busy && my_relay_can_scan	advanced_relays	
