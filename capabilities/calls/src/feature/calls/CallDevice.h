@@ -4,7 +4,7 @@
 #include "common/media_engine/IMediaSessionEngine.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "feature/calls/CallReads.h"
 #include "feature/calls/CallMeshGlue.h"
@@ -173,8 +173,16 @@ public:
   std::string AcceptingCallId() const;
   /** Why the last accept failed; empty when it did not. */
   const std::string& LastError() const { return last_error_; }
-  std::string& LastErrorMutable() { return last_error_; }
-  void ClearLastError() { last_error_.clear(); }
+  /** The locale key of `LastError` when calls worded it (empty: raw text, which the notice layer maps). */
+  const std::string& LastErrorKey() const { return last_error_key_; }
+  void SetLastError(std::string text) {
+    last_error_ = std::move(text);
+    last_error_key_.clear();
+  }
+  void ClearLastError() {
+    last_error_.clear();
+    last_error_key_.clear();
+  }
   int64_t AloneUntilMs(const std::string& call_id) const { return workflow_.AloneUntilMs(call_id); }
   bool IsAwaitingSfuRecovery() const;
   /** Why the hop path is being recovered (the screen's status line). */
@@ -309,6 +317,7 @@ private:
   std::optional<CallMediaError> last_media_error_;
   /** Why the last accept failed (the workflow's ports write it). */
   std::string last_error_;
+  std::string last_error_key_;
   std::function<void()> on_call_state_changed_;
   OwnerOutbox<SessionEvent> outbox_;
   /** What each call's 1:1 path is built from (device level, V056); empty: none attached. */

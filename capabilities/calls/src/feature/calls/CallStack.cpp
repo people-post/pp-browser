@@ -249,6 +249,7 @@ void CallStack::PublishUiState() {
       state.last_ring_call_id = ring->Id();
     }
     state.last_error = call_device_->LastError();
+    state.last_error_key = call_device_->LastErrorKey();
     if (const LiveCall* ended = call_device_->Live().LastEndedByPeer()) {
       state.remote_ended_call_id = ended->Id();
       state.remote_ended_declined = ended->EndReason() == LiveCallEndReason::DeclinedByPeer;

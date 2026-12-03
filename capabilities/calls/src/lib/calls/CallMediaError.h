@@ -25,6 +25,8 @@ struct CallMediaError {
   CallMediaErrorKind kind = CallMediaErrorKind::Other;
   /** The raw reason (the log); an Other's words for the notice. */
   std::string message;
+  /** The locale key of calls' words for it, when calls worded it (the notice says Tr(key), never compares words). */
+  std::string key;
 
   bool operator==(const CallMediaError&) const = default;
 };

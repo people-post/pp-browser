@@ -12,6 +12,7 @@ pp_browser_add_lib_library(pp_lib_calls
     CallHopPlan.cpp
     CallLifecycleTypes.cpp
     CallLiveSignalWire.cpp
+    CallMediaErrorText.cpp
     CallMediaKeyExchange.cpp
     ICallMediaKeyStore.cpp
     CallScreen.cpp

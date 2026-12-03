@@ -49,7 +49,7 @@
 #include "core/product/DevTools.h"
 #include "gui/CallMetricsTracker.h"
 #include "lib/ui/CallConflictCopy.h"
-#include "lib/live/CallMediaErrorText.h"
+#include "lib/calls/CallMediaErrorText.h"
 #include "lib/ui/PaymentFeedback.h"
 #include "gui/contacts/PeoplePickerNotifyPorts.h"
 #include "CallVideoTileRenderer.h"
@@ -1268,9 +1268,6 @@ std::string CallController::NoticeUserText(const CallNotice& notice) const {
   if (const char* key = CallMediaErrorUserKey(notice.text)) {
     log().info << "call media error shown as " << key << " raw=" << notice.text;
     return Tr(key);
-  }
-  if (CallNoticeIsLocalizedCopy(notice.text)) {
-    return notice.text;
   }
   return PaymentErrorUserMessage(notice.text);
 }

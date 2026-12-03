@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "lib/live/CallMediaSeat.h"
 #include "common/media/CallMediaHealth.h"
 
@@ -28,6 +28,8 @@ struct CallUiState {
   std::string accepting_call_id;
   std::string last_ring_call_id;
   std::string last_error;
+  /** Its locale key when calls worded it (empty: raw text). */
+  std::string last_error_key;
   // Session manager / topology / bridge
   /** Why the hop path is being recovered (one reason; CallHopPath::Recovery). */
   CallRecovery recovery = CallRecovery::None;

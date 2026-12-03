@@ -227,6 +227,7 @@ void CallDevice::OnWorkflowReport(const WorkflowReport& report) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, workflow_report::Notice>) {
           last_error_ = r.message;
+          last_error_key_ = r.key;
           NotifyCallStateChanged();
         } else if constexpr (std::is_same_v<R, workflow_report::InboxSyncFromWake>) {
           if (delivery_.sync_inbox_from_wake) {
@@ -769,7 +770,8 @@ void CallDevice::ScheduleStartDirectMedia(const std::string& call_id, const std:
           call_media ? call_media->BeginDirect(peer_identity, offerer) : Roe<void>(Error("no live call for media"));
       !begun) {
     log().error << "ScheduleStartDirectMedia: " << begun.error().message << " call_id=" << call_id;
-    last_media_error_ = CallMediaError{CallMediaErrorKind::Other, Localized("call.error.media_unavailable")};
+    last_media_error_ = CallMediaError{CallMediaErrorKind::Other, Localized("call.error.media_unavailable"),
+                                       "call.error.media_unavailable"};
     NotifyRingChanged();
   }
 }

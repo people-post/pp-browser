@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 
 #include <string>
 
@@ -20,11 +20,5 @@ const char* CallMediaErrorUserKey(const std::string& technical);
  * notice layer says nothing more (#181, one prompt in one place). Read from the error's kind (K014), never its text.
  */
 bool CallMediaErrorShownOnCallScreen(const CallMediaError& error);
-
-/**
- * The text is one of the calls feature's own localized notices (CallSessionWorkflow / CallDevice lines), in the
- * current language: shown as is. Any other text that is not a stable code becomes the generic error (#178).
- */
-bool CallNoticeIsLocalizedCopy(const std::string& text);
 
 } // namespace pbr

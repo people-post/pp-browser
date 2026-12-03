@@ -11,7 +11,7 @@
 #include "lib/live/LiveSignal.h"
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "feature/live/CallMediaDoorway.h"
 #include "feature/live/CallMediaInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
@@ -80,6 +80,8 @@ struct Changed {};
 /** A one-shot notice for the screen ("That call has ended"). */
 struct Notice {
   std::string message;
+  /** The locale key `message` was worded from (the notice layer says Tr(key)). */
+  std::string key;
 };
 /** A group call someone else started rang here and ended unanswered and undeclined: the chat counts it as unread. */
 struct MissedGroupCall {

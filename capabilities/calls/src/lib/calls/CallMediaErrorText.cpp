@@ -1,6 +1,4 @@
-#include "lib/live/CallMediaErrorText.h"
-
-#include "core/types/Localized.h"
+#include "lib/calls/CallMediaErrorText.h"
 
 namespace pbr {
 
@@ -29,27 +27,7 @@ bool LooksTechnical(const std::string& text) {
                             Has(text, "signaling") || Has(text, "relay") || Has(text, "circuit"));
 }
 
-/** The locale keys of the notices the calls feature words itself (the one place to extend). */
-constexpr const char* kLocalizedNoticeKeys[] = {
-    "call.notice.removed",
-    "call.notice.left_group",
-    "call.notice.call_ended",
-    "call.error.media_unavailable",
-};
-
 } // namespace
-
-bool CallNoticeIsLocalizedCopy(const std::string& text) {
-  if (text.empty()) {
-    return false;
-  }
-  for (const char* key : kLocalizedNoticeKeys) {
-    if (text == Localized(key)) {
-      return true;
-    }
-  }
-  return false;
-}
 
 bool CallMediaErrorShownOnCallScreen(const CallMediaError& error) {
   // K014: a call that was connected and lost its media for good shows "Call dropped" on the failed page; a 1:1

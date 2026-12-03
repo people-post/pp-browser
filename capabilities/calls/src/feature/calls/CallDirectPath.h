@@ -10,7 +10,7 @@
 #include "feature/calls/CallEngine.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallDirectDriver.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "lib/live/CallMediaSeat.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
