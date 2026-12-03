@@ -3,12 +3,15 @@
 
 Source: the approved mockup pp-marketing app-animation/2026-12-christmas/mockup-v20.html and its generator
 build_v20.py (with part-legcss-v20.txt). This script carries that timeline (O, M(t), A(t) = M(t) + O, the keyframe lists team, pp, ppbody,
-hatwag, spray, trail, g1..g5, flash, spk, the deer gallop) and the reindeer / sleigh / gift artwork over to RmlUi:
+hatwag, spray, trail, g1..g5, flash, spk) and the sleigh / gift artwork over to RmlUi. The reindeer are v21's
+(mockup-v21.html, build_v21.py, reindeer-cc0/painted/paint.py and anim/rig.py): a painted CC0 deer in four parts.
 
   * the artwork, one SVG per independently moving piece, into assets/icons/mascot/h-act-*.svg (RmlUi draws an
-    SVG as one image, so every thigh, shin, head, tail, puff, gift and sparkle is its own file; both reindeer use the
-    same files);
-  * the keyframes and the act's piece styles into components.rcss between the BEGIN / END lines below.
+    SVG as one image, so every reindeer part, puff, gift and sparkle is its own file; both reindeer use the same
+    files);
+  * the keyframes and the act's piece styles into components.rcss between the BEGIN / END lines below;
+  * the Christmas hat's two images (h-hat-tail.svg, h-hat-body.svg, cut from xmas_hat.svg) and its tail's swing in the
+    still scene.
 
 Conversions (the mockup is laid out in cqw of a phone screen; the app in dp):
   * 1cqw = 3.84dp (the mascot is 25cqw there and 96dp here).
@@ -27,6 +30,7 @@ Conversions (the mockup is laid out in cqw of a phone screen; the app in dp):
 Run:  python3 -I scripts/ui/gen_xmas_act.py   (--check: exit 1 if the files on disk differ)
 """
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -95,10 +99,6 @@ FUR_DEFS = ('<defs><linearGradient id="furB" x1="0" y1="0" x2="0" y2="1"><stop o
             'y2="0"><stop offset="0" stop-color="#a88c64"/><stop offset="1" stop-color="#f1e6cd"/></linearGradient>'
             '<linearGradient id="sleighRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e03a52"/>'
             '<stop offset="1" stop-color="#9a1328"/></linearGradient></defs>')
-HIND_THIGH = 'M-9 -6 C-11 12 -7 26 -4 38 L4 38 C7 24 10 10 9 -6 Z'
-HIND_SHIN = '<path d="M-3.4 0 L-2.4 40 L2.6 40 L3.4 0 Z" fill="{c}"/><path d="M-4 39 L5 39 L6 45 L-4 45 Z" fill="#15100a"/>'
-FRONT_THIGH = 'M-7 -4 C-9 12 -7 28 -4 40 L4 40 C6 28 8 12 7 -4 Z'
-FRONT_SHIN = '<path d="M-3 0 L-2.2 42 L2.4 42 L3 0 Z" fill="{c}"/><path d="M-4 41 L5 41 L6 47 L-4 47 Z" fill="#15100a"/>'
 SPARK = 'M0 -9 C1 -2 2 -1 9 0 C2 1 1 2 0 9 C-1 2 -2 1 -9 0 C-2 -1 -1 -2 0 -9 Z'
 # What flies out (v20): four gift boxes, a teddy bear, a little snowy tree and a bell; they land a bit messy (tilted, one
 # box on its side, the bell fallen, one box on another). (art, act time tossed, landing left cqw, top cqw, tilt, width cqw)
@@ -153,39 +153,126 @@ def svg(view_box, body):
             '</svg>\n')
 
 
+# The reindeer (v21): the CC0 "Leaping reindeer silhouette" (OpenClipart via freesvg.org, public domain; its outline is
+# vendored in xmas_reindeer_cc0_path.txt) with volume painted inside it, as pp-marketing reindeer-cc0/painted/paint.py
+# draws it; source units 1560 x 1645. The outline is defined once and reused (<use>) for the fill, the clip, the rim
+# light and shade and the outline stroke.
+DEER_PATH = (Path(__file__).resolve().parent / "xmas_reindeer_cc0_path.txt").read_text().strip()
+DEER_W, DEER_H = 1560, 1645
+DEER_DEFS = (
+    '<path id="rd" d="{d}"/><clipPath id="rdC"><use href="#rd"/></clipPath>'
+    '<linearGradient id="rdBody" gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="0" y2="1180"><stop offset="0" '
+    'stop-color="#7d5635"/><stop offset=".3" stop-color="#6b472a"/><stop offset=".52" stop-color="#4c301a"/><stop '
+    'offset=".75" stop-color="#77502e"/><stop offset=".93" stop-color="#a67e55"/><stop offset="1" '
+    'stop-color="#c3a079"/></linearGradient>'
+    '<linearGradient id="rdLegH" gradientUnits="userSpaceOnUse" x1="330" y1="1120" x2="60" y2="1600"><stop offset="0" '
+    'stop-color="#4c301a" stop-opacity="0"/><stop offset=".4" stop-color="#4c301a" stop-opacity=".7"/><stop offset="1" '
+    'stop-color="#2d1c0e"/></linearGradient>'
+    '<linearGradient id="rdLegF" gradientUnits="userSpaceOnUse" x1="1300" y1="1110" x2="1300" y2="1520"><stop '
+    'offset="0" stop-color="#4c301a" stop-opacity="0"/><stop offset=".4" stop-color="#4c301a" stop-opacity=".7"/><stop '
+    'offset="1" stop-color="#2d1c0e"/></linearGradient>'
+    '<linearGradient id="rdAnt" gradientUnits="userSpaceOnUse" x1="0" y1="440" x2="0" y2="20"><stop offset="0" '
+    'stop-color="#9b7d55" stop-opacity="0"/><stop offset=".09" stop-color="#9b7d55"/><stop offset=".5" '
+    'stop-color="#d8c39c"/><stop offset="1" stop-color="#f7eed9"/></linearGradient>'
+    '<radialGradient id="rdLt"><stop offset="0" stop-color="#ffe9c9" stop-opacity=".5"/><stop offset="1" '
+    'stop-color="#ffe9c9" stop-opacity="0"/></radialGradient>'
+    '<radialGradient id="rdDk"><stop offset="0" stop-color="#1e1208" stop-opacity=".45"/><stop offset="1" '
+    'stop-color="#1e1208" stop-opacity="0"/></radialGradient>'
+    '<radialGradient id="rdCream"><stop offset="0" stop-color="#f6eddc"/><stop offset=".7" stop-color="#ead9bd" '
+    'stop-opacity=".9"/><stop offset="1" stop-color="#ead9bd" stop-opacity="0"/></radialGradient>'
+    '<linearGradient id="rdRed" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9c1428"/><stop offset=".5" '
+    'stop-color="#e5394f"/><stop offset="1" stop-color="#9c1428"/></linearGradient>'
+    '<radialGradient id="rdGold" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" '
+    'stop-color="#e9b949"/><stop offset="1" stop-color="#a87a1e"/></radialGradient>'
+    '<radialGradient id="rdEye" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#5a3a22"/><stop offset=".55" '
+    'stop-color="#1c120a"/><stop offset="1" stop-color="#070403"/></radialGradient>').format(d=DEER_PATH)
+FUR_DOWN = [(520, 880), (600, 960), (700, 900), (780, 1000), (860, 920), (640, 1060), (980, 1040), (1060, 980),
+            (1160, 960), (560, 1020), (900, 1080), (720, 1100)]
+MANE = [(1290, 660), (1310, 720), (1300, 790), (1320, 850), (1290, 900)]
+DEER_INSIDE = (  # painted inside the outline (clipped to it)
+    f'<rect x="0" y="0" width="{DEER_W}" height="{DEER_H}" fill="url(#rdBody)"/>'
+    # antlers (everything above the skull and left of the face)
+    '<path d="M520 0 L1040 0 L1020 390 L990 425 L560 425 Z" fill="url(#rdAnt)"/>'
+    # legs: darker, darkest at the hooves
+    '<path d="M0 1100 L380 1080 L460 1200 L300 1300 L220 1660 L0 1660 Z" fill="url(#rdLegH)"/>'
+    '<path d="M1180 1040 L1560 1000 L1560 1660 L1150 1660 Z" fill="url(#rdLegF)"/>'
+    # volume: lights on the shoulder, haunch, neck and head; shade under the belly and behind the shoulder
+    '<ellipse cx="1130" cy="880" rx="230" ry="180" fill="url(#rdLt)"/>'
+    '<ellipse cx="470" cy="930" rx="250" ry="200" fill="url(#rdLt)"/>'
+    '<ellipse cx="1090" cy="620" rx="150" ry="200" fill="url(#rdLt)" transform="rotate(25 1090 620)"/>'
+    '<ellipse cx="1110" cy="420" rx="120" ry="70" fill="url(#rdLt)"/>'
+    '<ellipse cx="800" cy="1170" rx="460" ry="90" fill="url(#rdDk)"/>'
+    '<ellipse cx="930" cy="980" rx="90" ry="220" fill="url(#rdDk)" opacity=".55"/>'
+    '<ellipse cx="300" cy="1300" rx="120" ry="260" fill="url(#rdDk)" opacity=".5" transform="rotate(35 300 1300)"/>'
+    # pale parts: rump and tail, belly, the neck's shaggy mane, the muzzle, fetlock bands
+    '<ellipse cx="330" cy="880" rx="95" ry="140" fill="url(#rdCream)"/>'
+    '<path d="M300 700 L420 700 L400 880 L280 900 Z" fill="#f2e7d4"/>'
+    '<ellipse cx="820" cy="1150" rx="330" ry="55" fill="url(#rdCream)" opacity=".7"/>'
+    '<ellipse cx="1300" cy="790" rx="70" ry="230" fill="url(#rdCream)" transform="rotate(-12 1300 790)"/>'
+    '<ellipse cx="1240" cy="420" rx="70" ry="45" fill="#c9a77f" opacity=".85"/>'
+    '<path d="M60 1480 L170 1470 L150 1520 L40 1530 Z" fill="#e8dcc6" opacity=".55"/>'
+    '<path d="M1200 1300 L1300 1330 L1290 1360 L1190 1340 Z" fill="#e8dcc6" opacity=".55"/>'
+    '<path d="M1230 1420 L1340 1450 L1325 1480 L1220 1460 Z" fill="#e8dcc6" opacity=".55"/>'
+    # hooves
+    '<path d="M0 1520 L180 1530 L200 1660 L0 1660 Z" fill="#17110c"/>'
+    '<path d="M1180 1345 L1300 1370 L1280 1440 L1170 1430 Z" fill="#17110c"/>'
+    '<path d="M1210 1465 L1340 1490 L1320 1570 L1200 1560 Z" fill="#17110c"/>'
+    # rounded edges: a warm rim light along the top-left edges, a soft shade along the bottom-right ones
+    '<use href="#rd" fill="none" stroke="#ffe7c2" stroke-width="40" opacity=".24" transform="translate(16 20)"/>'
+    '<use href="#rd" fill="none" stroke="#1e1208" stroke-width="56" opacity=".26" transform="translate(-18 -22)"/>'
+    # fur texture
+    + "".join(f'<path d="M{x} {y} q14 6 30 4" fill="none" stroke="#3a2412" stroke-width="7" stroke-linecap="round" '
+              'opacity=".28"/>' for x, y in FUR_DOWN)
+    + "".join(f'<path d="M{x} {y} q10 14 8 34" fill="none" stroke="#d9c4a2" stroke-width="7" stroke-linecap="round" '
+              'opacity=".6"/>' for x, y in MANE)
+    # harness: a red girth round the chest, a collar on the neck
+    + '<path d="M985 800 C1000 900 1000 1020 980 1130" fill="none" stroke="#5e0a18" stroke-width="52"/>'
+    '<path d="M985 800 C1000 900 1000 1020 980 1130" fill="none" stroke="url(#rdRed)" stroke-width="40"/>'
+    '<path d="M1010 690 C1100 760 1220 800 1340 790" fill="none" stroke="#5e0a18" stroke-width="50"/>'
+    '<path d="M1010 690 C1100 760 1220 800 1340 790" fill="none" stroke="url(#rdRed)" stroke-width="38"/>')
+DEER_FACE = (  # on top of the outline: eye, nose, buckle, bells
+    '<ellipse cx="1118" cy="428" rx="20" ry="18" fill="url(#rdEye)"/>'
+    '<path d="M1094 418 C1104 404 1130 402 1142 416" fill="none" stroke="#2a190b" stroke-width="7" '
+    'stroke-linecap="round"/>'
+    '<circle cx="1111" cy="421" r="6" fill="#ffffff"/><circle cx="1124" cy="435" r="3" fill="#ffffff" opacity=".8"/>'
+    '<ellipse cx="1268" cy="400" rx="24" ry="18" fill="#1d130c" transform="rotate(25 1268 400)"/>'
+    '<path d="M1258 392 C1266 388 1274 390 1276 396" fill="none" stroke="#6b5a4c" stroke-width="5" opacity=".8"/>'
+    '<rect x="958" y="935" width="56" height="50" rx="10" fill="none" stroke="#e9b949" stroke-width="13"/>'
+    + "".join(f'<circle cx="{x}" cy="{y}" r="24" fill="url(#rdGold)" stroke="#8a6214" stroke-width="4"/>'
+              for x, y in [(1110, 790), (1180, 812), (1250, 822)]))
+DEER_PAINTED = (f'<use href="#rd" fill="#76502e"/><g clip-path="url(#rdC)">{DEER_INSIDE}</g>'
+                f'<use href="#rd" fill="none" stroke="#2e1c0d" stroke-width="7" stroke-linejoin="round"/>{DEER_FACE}')
+
+# The rig (pp-marketing reindeer-cc0/painted/anim/rig.py): four parts, each the whole painted deer clipped to its
+# region; head and legs are drawn behind the body and swing about their joints (their clip turns with them), the body
+# has their holes cut out (a little smaller than the parts' regions, so no gap opens as they turn). Draw order: head,
+# hind, front, body. part: (region the part draws, hole cut from the body, pivot)
+DEER_PARTS = {
+    "hind": ("M-60 880 L290 905 L420 935 L560 1000 L650 1120 L600 1720 L-60 1720 Z",
+             "M-60 800 L300 900 L470 1080 L560 1165 L560 1720 L-60 1720 Z", (430, 1000)),
+    "front": ("M1262 960 L1620 940 L1620 1720 L1120 1720 L1120 1170 L1262 1180 Z",
+              "M1330 960 L1620 940 L1620 1720 L1140 1720 L1140 1180 L1330 1172 Z", (1324, 1088)),
+    "head": ("M480 -40 L1600 -40 L1600 850 L1340 862 C1220 872 1100 834 1000 764 L955 548 L835 538 L480 460 Z",
+             "M480 -60 L1620 -60 L1620 812 L1340 812 C1220 822 1100 782 1000 712 L960 540 L840 530 L480 456 Z",
+             (1150, 880)),
+}
+DEER_ORDER = ("head", "hind", "front", "body")
+
+
+def deer_part_svg(part):
+    """The painted deer clipped to one part (the body: everything but the other parts' holes, even-odd)."""
+    if part == "body":
+        d = "M-200 -200 H1800 V1900 H-200 Z " + " ".join(v[1] for v in DEER_PARTS.values())
+        clip = f'<clipPath id="rdPart"><path clip-rule="evenodd" d="{d}"/></clipPath>'
+    else:
+        clip = f'<clipPath id="rdPart"><path d="{DEER_PARTS[part][0]}"/></clipPath>'
+    return svg(f"0 0 {DEER_W} {DEER_H}", f'<defs>{DEER_DEFS}{clip}</defs>\n'
+                                         f'<g clip-path="url(#rdPart)">{DEER_PAINTED}</g>')
+
+
 ART = {
-    # reindeer, in the mockup's deer units (viewBox 0 -60 280 270); each limb in its joint's own frame
-    "h-act-deer-shadow.svg": svg("56 184 164 16", '<ellipse cx="138" cy="192" rx="80" ry="6" fill="#000000" '
-                                                  'fill-opacity=".14"/>'),
-    "h-act-hind-thigh-far.svg": svg("-12 -8 24 48", f'<path d="{HIND_THIGH}" fill="#3e2915"/>'),
-    "h-act-hind-shin-far.svg": svg("-5 -1 12 47", HIND_SHIN.format(c="#2c1c0f")),
-    "h-act-front-thigh-far.svg": svg("-10 -6 20 48", f'<path d="{FRONT_THIGH}" fill="#3e2915"/>'),
-    "h-act-front-shin-far.svg": svg("-5 -1 12 49", FRONT_SHIN.format(c="#2c1c0f")),
-    "h-act-hind-thigh.svg": svg("-12 -8 24 48", f'<path d="{HIND_THIGH}" fill="#704c2e"/>'),
-    "h-act-hind-shin.svg": svg("-5 -1 12 47", HIND_SHIN.format(c="#3f2a17")),
-    "h-act-front-thigh.svg": svg("-10 -6 20 48", f'<path d="{FRONT_THIGH}" fill="#704c2e"/>'),
-    "h-act-front-shin.svg": svg("-5 -1 12 49", FRONT_SHIN.format(c="#3f2a17")),
-    "h-act-deer-tail.svg": svg("-10 -16 14 18", '<path d="M0 0 C-6 -6 -9 -13 -5 -15 C-1 -10 2 -5 3 1 Z" '
-                                                'fill="#efe5d4"/>'),
-    "h-act-deer-body.svg": svg("58 54 152 74", FUR_DEFS + '''
-<path d="M64 86 C66 66 92 58 124 60 C154 58 178 62 192 74 C204 84 206 104 196 116 C188 124 176 124 168 120 C150 124 128 124 110 120 C96 124 78 122 70 114 C62 106 62 96 64 86 Z" fill="url(#furB)"/>
-<path d="M76 70 C102 60 150 58 186 70" fill="none" stroke="#3a2614" stroke-width="6" opacity=".3" stroke-linecap="round"/>
-<path d="M66 82 C60 92 62 108 74 116 C70 104 70 94 76 84 Z" fill="#f1e8da"/>
-<path d="M112 118 C132 114 156 114 170 118" stroke="#d2b089" stroke-width="3" opacity=".55" fill="none" stroke-linecap="round"/>
-<path d="M152 62 C158 82 158 104 152 122" fill="none" stroke="#b81d34" stroke-width="6"/>
-<circle cx="156" cy="92" r="4.5" fill="#e9b949" stroke="#b8902c" stroke-width="1.2"/>'''),
-    "h-act-deer-head.svg": svg("156 -52 104 160", FUR_DEFS + '''
-<path d="M176 78 C184 58 194 40 208 28 L228 36 C220 52 212 72 204 98 C196 102 186 100 176 78 Z" fill="url(#furN)"/>
-<path d="M188 102 L183 94 L191 92 L187 84 L196 82 L193 74 L202 72 L199 64 L208 62 L205 54 L213 52 L214 60 C208 74 202 88 196 104 Z" fill="#ece0cb"/>
-<path d="M182 86 C190 92 200 98 210 97" fill="none" stroke="#b81d34" stroke-width="6" stroke-linecap="round"/>
-<circle cx="191" cy="93" r="3.6" fill="#e9b949"/><circle cx="201" cy="97" r="3.6" fill="#e9b949"/>
-<g fill="none" stroke="url(#antler)" stroke-linecap="round" opacity=".8"><path d="M222 20 C222 2 220 -15 211 -32" stroke-width="4.2"/><path d="M219 -2 C229 -11 235 -20 235 -31 M213 -17 C219 -27 223 -36 221 -45" stroke-width="2.8"/></g>
-<path d="M208 22 C200 14 193 11 191 13 C195 20 202 24 210 26 Z" fill="#5e3f26"/><path d="M205 22 C200 17 196 15 195 16 C198 20 202 22 206 23 Z" fill="#a77d58"/>
-<path d="M204 26 C212 18 230 17 244 24 C254 29 258 37 254 43 C249 49 236 49 222 46 C212 44 204 40 202 33 Z" fill="#5e3f26"/>
-<path d="M238 30 C248 30 256 36 254 43 C249 48 240 47 234 44 Z" fill="#7d5838"/>
-<ellipse cx="252" cy="40" rx="4.2" ry="3.2" fill="#1e140c"/>
-<circle cx="221" cy="29" r="2.6" fill="#120c07"/><circle cx="220.2" cy="28.2" r=".9" fill="#ffffff"/>
-<g fill="none" stroke="url(#antler)" stroke-linecap="round"><path d="M214 20 C208 0 202 -20 186 -36" stroke-width="5.2"/><path d="M206 -2 C215 -12 219 -22 217 -33 M197 -20 C204 -30 206 -39 201 -48 M186 -36 C180 -44 170 -48 159 -47 M212 10 C222 6 227 -1 227 -9 M210 4 C202 0 196 -6 194 -12" stroke-width="3.4"/></g>'''),
+    # the reindeer's four parts (both reindeer use the same files)
+    **{f"h-act-reindeer-{p}.svg": deer_part_svg(p) for p in DEER_ORDER},
     # the sleigh, in team units (viewBox 0 -40 760 300): what is behind the mascot and what is in front of it
     "h-act-harness.svg": svg("246 144 314 44", '<path d="M250 150 C300 164 330 176 372 178 M250 160 C330 170 470 '
                                                '178 556 184" fill="none" stroke="#7a4a22" stroke-width="3"/>'),
@@ -326,50 +413,50 @@ def magic_rules():
     return out
 
 
-GALLOP = """@keyframes xmas-act-thf {
-  0% { transform: rotate(-28deg); }
-  35% { transform: rotate(4deg); }
-  62% { transform: rotate(22deg); }
-  82% { transform: rotate(3deg); }
-  100% { transform: rotate(-28deg); }
-}
-@keyframes xmas-act-shf {
-  0%, 30% { transform: rotate(0deg); }
-  55% { transform: rotate(13deg); }
-  72% { transform: rotate(70deg); }
-  88% { transform: rotate(31deg); }
-  100% { transform: rotate(0deg); }
-}
-@keyframes xmas-act-thh {
-  0% { transform: rotate(21deg); }
-  25% { transform: rotate(-8deg); }
-  50% { transform: rotate(-24deg); }
-  75% { transform: rotate(-4deg); }
-  100% { transform: rotate(21deg); }
-}
-@keyframes xmas-act-shh {
-  0% { transform: rotate(0deg); }
-  15% { transform: rotate(-52deg); }
-  40% { transform: rotate(-24deg); }
-  60%, 100% { transform: rotate(0deg); }
-}
-@keyframes xmas-act-bob {
-  0%, 100% { transform: translateY(0dp); }
-  50% { transform: translateY(-5dp); }
-}
-@keyframes xmas-act-shadow {
-  0%, 100% { transform: scaleX(1); opacity: 1; }
-  50% { transform: scaleX(0.8); opacity: 0.55; }
-}
-@keyframes xmas-act-nod {
-  0%, 100% { transform: rotate(-2deg); }
-  50% { transform: rotate(3deg); }
-}
-@keyframes xmas-act-tail {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-28deg); }
-}
-@keyframes xmas-act-puff {
+# The reindeer's swings (build_v21.py: rigged('dRigA', ...) is the front one in the team markup, #deer at x 496; dRigB
+# the one behind, #deerB at x 318): degrees (hind, front, head), periods (legs, head) in seconds, and how much earlier
+# everything started. The front legs swing half a period after the hind legs; the body bobs 18 source units up at half
+# a legs period. Each swing goes smoothly from -a to +a and back.
+REINDEER = {1: {"amp": (28, 32, 13), "dur": (1.85, 3.1), "phase": -0.92},  # behind (#deerB)
+            2: {"amp": (30, 36, 14), "dur": (1.5, 2.6), "phase": 0.0}}  # in front (#deer)
+DEER_FIT = 0.1474  # the painted deer in the old deer's box: translate(15 -57) scale(.1474), in deer units
+DEER_SCALE = {1: 250 / 280, 2: 270 / 280}  # each reindeer's size in the team (its <use> width / the deer box's)
+DEER_AT = {1: (318, 40), 2: (496, 28)}  # each reindeer's box in the team's back layer (team units, y from -40)
+SWING_STEPS = 24  # keys per period
+
+
+def swing_keyframes(name, period, begin, prop):
+    """One period of a smooth swing as SWING_STEPS linear segments (RmlUi has no cubic-bezier or per-key easing, and a
+    negative animation-delay only reaches 0.1 s into the animation, so the phase is in the keys): prop(c) gives the
+    value at c = cos(2 pi (t - begin) / period), t the time since the animation started."""
+    out = [f"@keyframes {name} {{"]
+    for k in range(SWING_STEPS + 1):
+        t = k / SWING_STEPS * period
+        c = math.cos(2 * math.pi * (t - begin) / period)
+        out.append(f"  {k / SWING_STEPS * 100:.2f}% {{ transform: {prop(c)}; }}")
+    out.append("}")
+    return "\n".join(out)
+
+
+def reindeer_rules():
+    """The keyframes and styles of the two painted reindeer: each laid out at its size on screen (crisp images), the
+    four parts on one box, each turning about its joint."""
+    out = []
+    for n, rd in REINDEER.items():
+        hind, front, head = rd["amp"]
+        legs, nod = rd["dur"]
+        ph = rd["phase"]
+        rot = lambda a: (lambda c: f"rotate({f(-a * c)}deg)")
+        s = DEER_SCALE[n] * TEAM_U  # dp on screen per deer unit
+        out.append(swing_keyframes(f"xmas-act-reindeer-{n}-hind", legs, ph, rot(hind)))
+        out.append(swing_keyframes(f"xmas-act-reindeer-{n}-front", legs, ph - legs / 2, rot(front)))
+        out.append(swing_keyframes(f"xmas-act-reindeer-{n}-head", nod, ph, rot(head)))
+        out.append(swing_keyframes(f"xmas-act-reindeer-{n}-bob", legs, ph,
+                                   lambda c: f"translateY({f(-9 * (1 - c) * DEER_FIT * s)}dp)"))
+    return out
+
+
+PUFF = """@keyframes xmas-act-puff {
   0% { transform: translate(0dp, 0dp) scale(0.3); opacity: 0.81; }
   100% { transform: translate(-44dp, -16dp) scale(1.5); opacity: 0; }
 }"""
@@ -428,41 +515,29 @@ def piece_rules():
         rule(".xmas-trail-1", left=f"{f(X(14))}dp", top=f"{f(230 + Y(96))}dp"),
         rule(".xmas-trail-2", left=f"{f(X(24))}dp", top=f"{f(230 + Y(104))}dp",
              animation=f"{t} 0.12s quadratic-out xmas-act-trail"),
-        # the reindeer, in deer units (1 unit = 1dp before the deer's own scale)
-        rule(".xmas-deer", width="280dp", height="270dp", transform_origin="0 0"),
-        rule(".xmas-deer-1", left="318dp", top="40dp", transform=f"scale({250 / 280:.5f})"),
-        rule(".xmas-deer-2", left="496dp", top="28dp", transform=f"scale({270 / 280:.5f})"),
-        rule(".xmas-deer-shadow", **box(56, 244, 164, 16, "50% 50%")),
-        rule(".xmas-deer-bob", left="0dp", top="0dp", width="280dp", height="270dp"),
-        rule(".xmas-bone", left="0dp", top="0dp", width="100%", height="100%"),
-        rule(".xmas-thigh-hind", width="24dp", height="48dp", transform_origin="12dp 8dp"),
-        rule(".xmas-thigh-hind.xmas-far", left="80dp", top="152dp"),
-        rule(".xmas-thigh-hind.xmas-near", left="72dp", top="150dp"),
-        rule(".xmas-shin-hind", **box(7, 44, 12, 47, "5dp 1dp")),
-        rule(".xmas-thigh-front", width="20dp", height="48dp", transform_origin="10dp 6dp"),
-        rule(".xmas-thigh-front.xmas-far", left="176dp", top="156dp"),
-        rule(".xmas-thigh-front.xmas-near", left="168dp", top="154dp"),
-        rule(".xmas-shin-front", **box(5, 44, 12, 49, "5dp 1dp")),
-        rule(".xmas-deer-tail", **box(54, 124, 14, 18, "10dp 16dp")),
-        rule(".xmas-deer-body", **box(58, 114, 152, 74)),
-        rule(".xmas-deer-head", **box(156, 8, 104, 160, "34dp 144dp")),
+        # the reindeer: the container sits at the deer's place in the team's back layer and undoes the layer's scale,
+        # so the parts are laid out (and their images drawn) at their size on screen
+        rule(".xmas-reindeer-bob, .xmas-reindeer-part", left="0dp", top="0dp", width="100%", height="100%"),
         rule(".xmas-puff", opacity="0"),
     ]
-    # the head nods and the tail flicks all through the act; legs, bob, shadow and puffs only while the team runs
-    # (ShellHomeMascot sets home-xmas-act--run while the sleigh comes in and while it leaves)
-    for d, ph in ((1, -.13), (2, 0)):
-        deer = f".xmas-deer-{d}"
-        R.append(rule(f"{deer} .xmas-deer-head", animation=f"1.25s {f(ph)}s sine-in-out infinite xmas-act-nod"))
-        R.append(rule(f"{deer} .xmas-deer-tail", animation="0.58s sine-in-out infinite xmas-act-tail"))
-        R.append(rule(f".home-xmas-act--run {deer} .xmas-deer-bob",
-                      animation=f"{STRIDE}s {f(ph)}s sine-in-out infinite xmas-act-bob"))
-        R.append(rule(f".home-xmas-act--run {deer} .xmas-deer-shadow",
-                      animation=f"{STRIDE}s {f(ph)}s sine-in-out infinite xmas-act-shadow"))
-        for side, lag in (("near", 0), ("far", -.08)):
-            for part, kf in (("thigh-front", "thf"), ("shin-front", "shf"), ("thigh-hind", "thh"),
-                             ("shin-hind", "shh")):
-                R.append(rule(f".home-xmas-act--run {deer} .xmas-{part}.xmas-{side}",
-                              animation=f"{STRIDE}s {f(ph + lag)}s linear infinite xmas-act-{kf}"))
+    # the reindeer swing all through the act, the stretch where the sleigh waits included; the snow puffs behind the
+    # hooves only while the team runs (ShellHomeMascot sets home-xmas-act--run while the sleigh comes in and leaves)
+    for n, rd in REINDEER.items():
+        s = DEER_SCALE[n] * TEAM_U
+        x, y = DEER_AT[n]
+        R.append(rule(f".xmas-reindeer-{n}", left=f"{f(x + 15 * DEER_SCALE[n])}dp",
+                      top=f"{f(y + 3 * DEER_SCALE[n])}dp", width=f"{f(DEER_W * DEER_FIT * s)}dp",
+                      height=f"{f(DEER_H * DEER_FIT * s)}dp", transform=f"scale({1 / TEAM_U:.5f})",
+                      transform_origin="0 0"))
+        legs, nod = rd["dur"]
+        R.append(rule(f".xmas-reindeer-{n} .xmas-reindeer-bob",
+                      animation=f"{f(legs)}s linear infinite xmas-act-reindeer-{n}-bob"))
+        for part in ("head", "hind", "front"):
+            px, py = DEER_PARTS[part][2]
+            R.append(rule(f".xmas-reindeer-{n} .xmas-reindeer-{part}",
+                          transform_origin=f"{px / DEER_W * 100:.2f}% {py / DEER_H * 100:.2f}%",
+                          animation=f"{f(nod if part == 'head' else legs)}s linear infinite "
+                                    f"xmas-act-reindeer-{n}-{part}"))
     for i, (cx, cy, r, delay) in enumerate(PUFFS, 1):
         R.append(rule(f".xmas-puff-{i}", **box(cx - r, cy + 40 - r, 2 * r, 2 * r, "50% 50%")))
         R.append(rule(f".home-xmas-act--run .xmas-puff-{i}",
@@ -483,14 +558,57 @@ def piece_rules():
     return R
 
 
-STRIDE = 0.95  # v20: a slower gallop (0.58 s before), the swings about 30% smaller
+# The Christmas hat (look h's ai-dot-hat layer) in two images so its tail can swing on its own (the owner's pick from
+# hats/hat-tail-swing.html, "中：帽尾 ±10°"): the source picture xmas_hat.svg is the whole hat (its art inside a
+# translate(912 0) scale(-1 1) mirror); the TAIL is it clipped to the droop and the pom (reaching up inside the crown,
+# clear of the crown's outline), the BODY is it with the tail's hole cut out (even-odd; the strip next to the brim's end
+# stays on the body). The tail is drawn behind the body and turns about (772, 292) of the art, where the droop starts.
+HAT_SOURCE = Path(__file__).resolve().parent / "xmas_hat.svg"
+HAT_MIRROR = '<g transform="translate(912 0) scale(-1 1)">'
+HAT_PARTS = {
+    "h-hat-tail.svg": '<clipPath id="hatPart"><path d="M610 210 L690 210 L735 250 L757 292 L900 292 L900 540 L700 540 '
+                      'L700 300 L610 300 Z"/></clipPath>',
+    "h-hat-body.svg": '<clipPath id="hatPart"><path clip-rule="evenodd" d="M0 0 H1100 V1100 H0 Z M730 292 L900 292 '
+                      'L900 540 L730 540 Z"/></clipPath>',
+}
+HAT_PIVOT = (772, 292)  # in the art's (unmirrored) units
+HAT_VIEW = (16, -24, 1028)  # the layer's viewBox: x, y, size
+HAT_TAIL = (10, 1.7)  # degrees each way, seconds per back-and-forth
+
+
+def hat_part_svg(name):
+    """The source hat with one part's clip round everything inside the mirror."""
+    src = HAT_SOURCE.read_text()
+    start = src.index(HAT_MIRROR) + len(HAT_MIRROR)
+    end = src.rindex("</g>")
+    defs_end = src.index("</defs>")
+    return (src[:defs_end] + HAT_PARTS[name] + src[defs_end:start] + '\n<g clip-path="url(#hatPart)">' +
+            src[start:end] + "</g>\n" + src[end:])
+
+
+def hat_rules():
+    x0, y0, size = HAT_VIEW
+    px, py = 912 - HAT_PIVOT[0], HAT_PIVOT[1]  # mirrored into the layer
+    a, period = HAT_TAIL
+    r = lambda d: {"transform": f"rotate({f(d)}deg)"}
+    # the mockup's tail starts at -a in the art's units, +a on screen (the art is mirrored); the whole hat's sway starts
+    # with it, so the two run in step as there
+    return [keyframes("home-xmas-hat-tail", [(0, r(a)), (period / 2, r(-a)), (period, r(a))], total=period),
+            "/* The hat's tail swings on its own in the still scene (riding on the whole hat's sway); not during the act "
+            "(the act's\n   own hat motion only) and never on the floating dot (no home-mascot--live). */\n" +
+            rule(".home-mascot--live .ai-dot-hat-tail",
+                 transform_origin=f"{(px - x0) / size * 100:.2f}% {(py - y0) / size * 100:.2f}%",
+                 animation=f"{f(period)}s sine-in-out infinite home-xmas-hat-tail"),
+            rule(".home-logo--act .ai-dot--look-h .ai-dot-hat-tail", animation="none")]
+
+
 PUFFS = [(582, 227, 7, 0), (572, 230, 5, -.27), (398, 221, 6, -.14), (388, 224, 4, -.4), (20, 240, 7, -.2)]
 
 
 def block():
     parts = [BEGIN]
-    parts += team_rules() + mascot_rules() + sleigh_fx_rules() + gift_rules() + magic_rules() + [GALLOP]
-    parts += piece_rules()
+    parts += team_rules() + mascot_rules() + sleigh_fx_rules() + gift_rules() + magic_rules() + reindeer_rules() + [PUFF]
+    parts += piece_rules() + hat_rules()
     parts.append(END)
     return "\n\n".join(parts) + "\n"
 
@@ -504,19 +622,24 @@ def main():
     if start < 0 or end < 0:
         sys.exit(f"{RCSS}: the BEGIN / END lines are missing")
     new_text = text[:start] + block() + text[end + len(END) + 1:]
+    art = {**ART, **{name: hat_part_svg(name) for name in HAT_PARTS}}
     changed = []
     if new_text != text:
         changed.append(RCSS)
-    for name, content in ART.items():
+    for name, content in art.items():
         path = ICONS / name
         if not path.exists() or path.read_text() != content:
             changed.append(path)
+    # act pieces this script no longer makes (left for a person to remove with git rm)
+    stale = sorted(p for p in ICONS.glob("h-act-*.svg") if p.name not in ART)
+    for p in stale:
+        print(f"no longer generated, remove: {p.relative_to(ROOT)}")
     if args.check:
         for p in changed:
             print(f"out of date: {p.relative_to(ROOT)}")
-        sys.exit(1 if changed else 0)
+        sys.exit(1 if changed or stale else 0)
     RCSS.write_text(new_text)
-    for name, content in ART.items():
+    for name, content in art.items():
         (ICONS / name).write_text(content)
     print(f"wrote {len(changed)} file(s)")
 

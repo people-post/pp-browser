@@ -36,6 +36,18 @@ namespace pbr {
  * it ends, or the Home goes off screen, or the app was away, its elements and classes are removed and the still scene is
  * what is left.
  */
+/**
+ * One picture of the Christmas snow cap (assets/icons/mascot): its size in pixels and the composer box drawn into it
+ * (its left and right x and its top edge's y, in the same pixels). ShellHomeMascot scales it uniformly so that box lies
+ * on the real composer. The numbers belong to the files: change them together.
+ */
+struct SnowCapPicture {
+  const char* css_class;
+  const char* file;
+  float width, height;
+  float box_left, box_right, box_top;
+};
+
 class ShellHomeMascot : public ui::EventListener {
 public:
   ShellHomeMascot() = default;
@@ -100,11 +112,16 @@ public:
   /** The sleigh act's stage behind the mascot (stars, reindeer, sleigh, the riding mascot) and the one in front of the
    * snow cap (flash, sparkles, gifts). Public for the markup tests. */
   static std::string ActBackRml();
-  /** The snow cap, put into the composer's mount (#home-composer-mount) while the scene is on: the phone's image and
+  /** The snow cap, put into the composer's mount (#home-composer-mount) while the scene is on: the phone's picture and
    * the desktop's, one shown by width (components.rcss, wide.rcss). Public for the markup tests. */
   static std::string CapRml();
+  /** The snow cap's pictures: the phone's, and the desktop's (drawn for its 560dp composer). */
+  static constexpr SnowCapPicture kCapPhone{"home-xmas-cap-phone", "h-snowcap.png", 1034.f, 640.f, 125.f, 934.f, 343.f};
+  static constexpr SnowCapPicture kCapWide{
+      "home-xmas-cap-wide", "h-snowcap-wide.png", 1632.f, 640.f, 125.f, 1532.f, 343.f};
   static std::string ActFrontRml();
-  /** The act's length, and the spans while the reindeer run (the sleigh comes in; it leaves), from the tap. */
+  /** The act's length, and the spans while the team runs and the hooves throw snow (the sleigh comes in; it leaves),
+   * from the tap. */
   static constexpr int64_t kActMs = 18500;
   static constexpr int64_t kRunUntilMs = 6740;
   static constexpr int64_t kRunAgainMs = 12865;
@@ -128,6 +145,9 @@ private:
   void SyncCap();
   /** While the act plays, puts its stages on the composer column and their centre on the mascot (layout). */
   void PlaceScene();
+  /** Sizes and places the cap's pictures on the composer (layout); true when they moved or are not laid out yet (one
+   * more frame then). */
+  bool PlaceCap();
   void StartAct(int64_t now);
   /** Takes the act's elements and class out (safe when nothing plays). */
   void StopAct();
@@ -150,6 +170,8 @@ private:
   /** When Update last ran while the act played: a long gap means the app was away and the act stops. */
   int64_t act_seen_ms_ = 0;
   bool act_run_ = false;
+  /** PlaceCap moved the pictures this frame: one more frame lays them out and checks again. */
+  bool cap_moved_ = false;
   /** PP_DEBUG_MASCOT_ACT's delay (-1: off or done) and when the scene was first on screen (-1: not yet). */
   int64_t debug_act_delay_ms_ = -1;
   int64_t debug_act_from_ms_ = -1;

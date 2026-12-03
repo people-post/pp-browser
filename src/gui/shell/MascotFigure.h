@@ -13,6 +13,9 @@ struct MascotLayer {
   const char* classes; ///< After `ai-dot-layer`.
   const char* src;     ///< File in assets/icons/mascot/.
   const char* looks;
+  /** When set, the layer is drawn inside a `<div class="ai-dot-layer <group>">` with its neighbours of the same group
+   * (one box that moves as a whole, each layer in it free to move on its own: the Christmas hat and its tail). */
+  const char* group = nullptr;
 };
 
 std::span<const MascotLayer> MascotLayers();
