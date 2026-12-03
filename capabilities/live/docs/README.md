@@ -142,6 +142,16 @@ go. Passive: the runner that holds it drives it. Its tests: `live_device_test`, 
 engine and its adapter stay with calls' stack until broadcast shares it (S6: today broadcast runs two engines of its
 own).
 
+Live-sessions S4 gives a session's choices a port, `ILivePolicy` (`feature/live/ILivePolicy.h`, DESIGN § Ports): what a
+session may do, asked of the product that holds it, in neutral words — the pair leg's path policy (`PathPolicy`: punch,
+race the circuit, upgrade, the relay's role), whether its media may move between topologies (`MayMigrate`: pair to
+hop, hop to pair, to another relay), the relays it could take a seat on, best first (`RelayCandidates`), the payment
+gate on a relay's quote (`QuoteGate`: a function the relay client's I/O runs, holding nothing of the owner's), how it
+recovers a loss (`Recovery`: quick attempts, the backoff each failure earns, then a steady pace; `LiveRecovery`) and its
+participants' liveness windows (`Liveness`). Live owns the mechanism and asks at each choice; the product answers from
+its own decisions, and its object outlives every session it is lent to. The simulator's library has a product's
+policy as a test writes it (`FakeLivePolicy`: each answer a field, each ask recorded). Its tests: `live_policy_test`.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

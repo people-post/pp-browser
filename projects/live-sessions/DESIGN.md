@@ -178,17 +178,19 @@ public:
   virtual void Send(const LiveSessionId&, const std::vector<LiveParticipant>& to, LiveSignal) = 0;
 };                                   // inbound: the product decodes its wire, then LiveSession::OnSignal(from, signal)
 
-class ILivePolicy {                  // what the session may do
+class ILivePolicy {                  // what the session may do (S4: feature/live/ILivePolicy.h, as built)
 public:
   virtual ~ILivePolicy() = default;
   virtual LivePathPolicy PathPolicy(const LiveSessionId&) const = 0;     // today's DecideCallPathPolicy (K013)
-  virtual bool MayMigrate(const LiveSessionId&, LiveMigration) const = 0; // Pair→Hop, relay move; B001: never for Tree
-  virtual std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId&) const = 0; // ordered
-  virtual LiveRates Rates(const LiveSessionId&, int participants) const = 0;           // the seat's up / down
-  virtual Roe<void> AcceptQuote(const LiveSessionId&, const LiveRelayQuote&) const = 0; // the payment gate
-  virtual LiveRecovery Recovery(const LiveSessionId&, LiveLoss) const = 0;  // attempts, backoff, then give up or ask
+  virtual bool MayMigrate(const LiveSessionId&, LiveMigration) const = 0; // PairToHop, HopToPair, RelayMove; B001: Tree none
+  virtual std::vector<LiveRelayCandidate> RelayCandidates(const LiveSessionId&) const = 0; // best first
+  virtual LiveQuoteGate QuoteGate(const LiveSessionId&) const = 0;        // the payment gate, run on the relay's I/O
+  virtual LiveRecovery Recovery(const LiveSessionId&, LiveLoss) const = 0;  // quick attempts, backoff, steady pace
   virtual LiveLivenessWindows Liveness(const LiveSessionId&) const = 0;     // quiet / gone (V067: 3 s / 30 s)
 };
+struct LiveRecovery { int quick_attempts; std::vector<ms> backoff; ms steady_retry; ms BackoffAfter(int) const; };
+// LiveRelayCandidate, LiveRelayQuote: the mesh's MeshHopCandidate, MediaRelayQuote; LivePathPolicy: lib/live's
+// CallPathPolicy (renamed in S5); LiveQuoteGate: std::function<Roe<void>(const LiveRelayQuote&)>.
 
 namespace live_event {               // up, through the session's OwnerOutbox<LiveEvent>
 struct Joined { LiveParticipant who; LiveRole role; };
@@ -203,6 +205,15 @@ struct ShutOut {};                                        // V067 8: frames come
 struct GaveUp { LiveErrorCode code; };                    // codes; the product owns the words
 }
 ```
+
+`ILivePolicy` as built in S4 (step a) differs from the first sketch in three places. The quote's gate is handed out
+(`QuoteGate`, a function holding nothing) rather than asked (`AcceptQuote`): the mesh runs it on the relay client's
+I/O thread, where a call into the product's object would hold owner state on a data thread (§ Threads rule 2).
+`Rates` waits for the attach's request to move with the reattach loop (S4b): until then the product builds the seat
+request and its rates as S3 left it. `LiveLoss` has one kind so far, a relay seat's transport (the guest reattach);
+the pair's losses join it with the pair side (S4c), and broadcast's B010 brings the steps' start-over after a stable
+window and the viewer's give-up (S6). A pair's own move onto a direct link (K013: never for a Mobile pair) stays
+the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer.
 
 Commands down are plain methods on the owner: `Start(spec)`, `ConnectPair(participant, offerer)`,
 `TakeSeat(relay, auth)`, `MoveSeat(relay)`, `InstallKey(epoch, key, hold_for)`, `AddParticipant` /
@@ -295,7 +306,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 | Blocker | Where | Step |
 |---|---|---|
 | The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` — done: `IMediaSessionEngine` and `MediaPacket` in `common/media_engine`, `MediaEngineAdapter` in media's lib, built beside the engine (`CallStack`; `ProductStack` with `LiveDevice`) |
-| The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::AcceptQuote` |
+| The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::QuoteGate` |
 | User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) |
 | Contacts and caps in relay ranking (`IContactBook`, `MeshNodeReputation`, V030 caps learned from call control) | `CallHopRanking` | stays calls, behind `ILivePolicy::RelayCandidates` |
 | Call vocabulary in live's names (`Call*` files, `common/media/`, `domain/call_media/`) | live | S5 renames (LS003); wire names unchanged |
