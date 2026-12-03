@@ -1,8 +1,8 @@
 #include "lib/storage/SqliteThreadStore.h"
 
 #include "lib/storage/SqliteThreadSchema.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/DeliveryNotice.h"
 #include "common/chat/ChatPayloadTypes.h"

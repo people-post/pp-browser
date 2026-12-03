@@ -2,8 +2,8 @@
 
 #include "common/Error.h"
 #include "common/Module.h"
-#include "domain/registration/RegistrationClient.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/RegistrationClient.h"
+#include "core/people/IdentityStore.h"
 
 #include <atomic>
 #include <cstdint>

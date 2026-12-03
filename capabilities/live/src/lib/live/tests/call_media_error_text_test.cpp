@@ -2,7 +2,7 @@
 // only when it is already a feature's sentence (B89, 2026-10-23).
 #include "lib/live/CallMediaErrorText.h"
 
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include <gtest/gtest.h>
 #include <map>

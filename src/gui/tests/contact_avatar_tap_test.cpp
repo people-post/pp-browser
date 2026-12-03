@@ -1,7 +1,7 @@
 // Tapping a person's photo on their page opens it large (the avatar viewer); a letter avatar does nothing.
 #include "gui/contacts/ContactsController.h"
 
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <gtest/gtest.h>
 

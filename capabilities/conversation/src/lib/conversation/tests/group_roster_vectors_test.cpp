@@ -8,13 +8,13 @@
 #include "lib/conversation/GroupRosterStatement.h"
 
 #include "common/ValueJson.h"
-#include "common/directory/IAccountSigningAccess.h"
-#include "common/tests/VectorFile.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/error/AppError.h"
+#include "core/people/types/IAccountSigningAccess.h"
+#include "core/base/testing/VectorFile.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 
@@ -46,7 +46,7 @@ constexpr char kDevice[] = "12D3KooWVectorDevice";
 class SeededAccount final : public IAccountSigningAccess {
 public:
   explicit SeededAccount(const uint8_t fill)
-      : keys_(MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::kMlDsa65SeedBytes, fill)).value()),
+      : keys_(MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::crypto::kMlDsa65SeedBytes, fill)).value()),
         id_(AccountIdFromMlDsaPublicKey(keys_.public_key).value()) {}
   Roe<std::string> GetAccountId() const override { return id_; }
   Roe<std::string> SignAccountBytes(const AccountSignBytes& bytes) const override {
@@ -56,7 +56,7 @@ public:
   std::string KeyB64() const { return Base64Encode(keys_.public_key); }
   /** The key typed, as a card (and the key stores) hold it. */
   std::string TypedKeyB64() const {
-    return WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, keys_.public_key).value();
+    return WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, keys_.public_key).value();
   }
   const MlDsaKeyPair& keys() const { return keys_; }
 

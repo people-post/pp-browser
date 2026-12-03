@@ -1,4 +1,4 @@
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "common/thread/E2eIntegrityUtil.h"
 #include "lib/conversation/E2eIngestClassifier.h"
 #include "lib/storage/SqliteThreadStore.h"

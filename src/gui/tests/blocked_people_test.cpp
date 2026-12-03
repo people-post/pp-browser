@@ -1,7 +1,7 @@
 // Blocked people (Kenneth 2026-11-04): findable again to unblock — the list's contents, its markup and the
 // Settings > Security row that opens it.
 #include "gui/contacts/ContactsController.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 #include "lib/ui/ViewCatalog.h"
 
 #include <gtest/gtest.h>

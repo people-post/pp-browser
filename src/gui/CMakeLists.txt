@@ -44,7 +44,7 @@ add_library(pp_gui_view STATIC ${PP_GUI_VIEW_SOURCES})
 pp_browser_own_include_root(_pp_own_root)
 target_include_directories(pp_gui_view PUBLIC ${_pp_own_root})
 target_link_libraries(pp_gui_view PUBLIC
-  pp_pbr_common
+  pp_core_base
   pp_lib_ui
   pp_foundation_platform
   pp_foundation_i18n
@@ -158,5 +158,5 @@ if(PP_BROWSER_BUILD_TESTS)
     pp_browser_link_rmlui_core(pp_mascot_pack_check)
     pp_browser_apply_warnings(pp_mascot_pack_check)
   endif()
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

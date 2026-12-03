@@ -5,7 +5,7 @@
 #include "common/thread/IThreadCatalog.h"
 #include "lib/conversation/GroupTypes.h"
 #include "lib/conversation/IGroupRosterStore.h"
-#include "lib/people/IContactBook.h"
+#include "core/people/IContactBook.h"
 
 #include <functional>
 #include <optional>

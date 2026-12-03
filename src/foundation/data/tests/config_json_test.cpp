@@ -1,4 +1,4 @@
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "foundation/data/ConfigJson.h"
 #include "common/ValueJson.h"
 #include "foundation/platform/ICredentialStore.h"
@@ -158,9 +158,9 @@ TEST(ConfigJsonTest, RoundTripsDirectoryProviders) {
 
   pbr::DirectoryConfig providers_only;
   providers_only.providers = {{"https://only.example", "http"}};
-  pbr::NormalizeDirectoryConfig(providers_only);
+  pp::core::NormalizeDirectoryConfig(providers_only);
   EXPECT_EQ(providers_only.base_url, "https://only.example");
-  ASSERT_EQ(pbr::EffectiveDirectoryProviders(providers_only).size(), 1u);
+  ASSERT_EQ(pp::core::EffectiveDirectoryProviders(providers_only).size(), 1u);
 }
 
 TEST(ConfigJsonTest, ProfilePrefsSidebarFieldsDefaultWhenAbsentAndRoundTrip) {
@@ -295,7 +295,7 @@ TEST(ConfigJsonTest, ProfilePrefsUnlockGraceMinutesRoundTripsAndRejectsOddValues
   pbr::ProfilePrefsFromObject(*absent, loaded);
   EXPECT_EQ(loaded.unlock_grace_minutes, 15);
 
-  for (int minutes : {0, 5, 15, 60, pbr::kUnlockGraceAlways}) {
+  for (int minutes : {0, 5, 15, 60, pp::core::kUnlockGraceAlways}) {
     pbr::ProfilePreferences edited;
     edited.unlock_grace_minutes = minutes;
     pbr::ProfilePreferences parsed;

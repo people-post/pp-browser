@@ -1,7 +1,7 @@
 #include "foundation/data/BackendProfile.h"
 
-#include "foundation/data/ProfileManifest.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/ProfileManifest.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <cctype>
 #include <cstdint>

@@ -1,8 +1,8 @@
 #include "lib/conversation/PeerThreadLogic.h"
 
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/Utilities.h"
 
 #include <filesystem>

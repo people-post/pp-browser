@@ -5,7 +5,7 @@
 #include "common/runtime/AppRuntime.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/CallSystemUi.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "gui/CallController.h"
 #include "gui/tests/CallControllerTestAccess.h"
 

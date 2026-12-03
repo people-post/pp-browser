@@ -6,7 +6,7 @@
 #include "foundation/platform/UikitWindowGeometry.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
-#include "foundation/runtime/FramePacing.h"
+#include "core/runtime/FramePacing.h"
 #include "foundation/platform/ImageEncode.h"
 #include "common/Logger.h"
 #include <ui/platform/Platform_SDL.h>
@@ -593,7 +593,7 @@ bool Backend::ProcessEvents(ui::Context* context, KeyDownCallback key_down_callb
   SDL_Event ev;
   int timeout_ms = 0;
   if (power_save) {
-    constexpr double k_max_power_save_wait_sec = pbr::kIdleFrameMaxWaitSec;
+    constexpr double k_max_power_save_wait_sec = pp::core::kIdleFrameMaxWaitSec;
     double delay_sec = context->GetNextUpdateDelay();
     if (!std::isfinite(delay_sec) || delay_sec > k_max_power_save_wait_sec) {
       delay_sec = k_max_power_save_wait_sec;

@@ -8,12 +8,12 @@
 
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
-#include "common/tests/VectorFile.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/base/testing/VectorFile.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
 
 #include <gtest/gtest.h>
 
@@ -26,10 +26,10 @@
 namespace pbr {
 namespace {
 
-using ::pp::kMlDsa65SeedBytes;
 using pp::common::Array;
 using pp::common::Object;
 using pp::common::Value;
+using ::pp::crypto::kMlDsa65SeedBytes;
 using test::VectorFile;
 using test::WithoutKeys;
 

@@ -1,5 +1,5 @@
 #include "foundation/data/Config.h"
-#include "foundation/data/MeshRole.h"
+#include "core/product/MeshRole.h"
 #include "foundation/data/UserPreferences.h"
 #include "lib/messaging/AttachmentDownloadPolicy.h"
 #include "feature/product/HubSettingsProjection.h"
@@ -45,10 +45,10 @@ TEST(HubSettingsProjectionTest, ClientCircuitRelayFlagDoesNotImplyHostingRole) {
   pbr::AppConfig config = pbr::Config::DefaultAppConfig();
   config.mesh.node_enabled = false;
   config.mesh.capabilities.circuit_relay = true;
-  EXPECT_EQ(pbr::ResolveMeshRole(config.mesh), pbr::MeshRole::Client);
+  EXPECT_EQ(pp::core::ResolveMeshRole(config.mesh), pbr::MeshRole::Client);
   EXPECT_TRUE(config.mesh.capabilities.circuit_relay);
   // Host gate in ConversationsHub: role == Node && capabilities.circuit_relay.
-  EXPECT_FALSE(pbr::ResolveMeshRole(config.mesh) == pbr::MeshRole::Node && config.mesh.capabilities.circuit_relay);
+  EXPECT_FALSE(pp::core::ResolveMeshRole(config.mesh) == pbr::MeshRole::Node && config.mesh.capabilities.circuit_relay);
 }
 
 TEST(HubSettingsProjectionTest, ProjectsPolicyAndNotificationPrefs) {

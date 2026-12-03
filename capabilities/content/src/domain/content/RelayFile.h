@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/net/BlobClient.h"
+#include "core/net/BlobClient.h"
 
 #include <cstddef>
 #include <cstdint>

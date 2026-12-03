@@ -1,12 +1,12 @@
 #include "lib/delivery/PeerRequestAuth.h"
 
-#include "lib/people/PeerSigningKeyStore.h"
-#include "lib/people/AccountCard.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/people/PeerSigningKeyStore.h"
+#include "core/people/AccountCard.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
 #include "common/chat/ThreadChannel.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 
 #include <cstdlib>
 #include "common/PbrCompat.h"
@@ -72,7 +72,7 @@ SignedReceipt ReceiveImpl(const Request& request, const SigningKeySource& signin
         return {};
       },
       .algorithms = [&]() -> Roe<void> {
-        signature = ReadTypedBlobB64(pp::BlobKind::kSignature, request.signature, "peer request signature");
+        signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, request.signature, "peer request signature");
         if (!signature.ok()) {
           return signature.ToError();
         }
@@ -80,7 +80,7 @@ SignedReceipt ReceiveImpl(const Request& request, const SigningKeySource& signin
         if (!key_b64) {
           return Error("no signing key for the requester");
         }
-        key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, *key_b64, "requester signing key");
+        key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, *key_b64, "requester signing key");
         if (!key.ok()) {
           return key.ToError();
         }

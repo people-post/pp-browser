@@ -1,11 +1,11 @@
 #include "feature/product/BriefLlmTokenRenewal.h"
 
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"
 #include "feature/delivery/RelayAccess.h"
-#include "foundation/error/AppError.h"
-#include "lib/people/RegistrationStatus.h"
+#include "core/error/AppError.h"
+#include "core/people/RegistrationStatus.h"
 
 #include <chrono>
 #include <utility>

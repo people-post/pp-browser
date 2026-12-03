@@ -3,15 +3,15 @@
 // PIN steps, then go to their own completion.
 #include "gui/PinGateController.h"
 
-#include "foundation/crypto/PinDefaults.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/PinDefaults.h"
+#include "core/error/AppError.h"
 #include "foundation/i18n/LocalizationService.h"
 
 #include <gtest/gtest.h>
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
-#include "foundation/crypto/ProfileUnlockGate.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/ProfileUnlockGate.h"
 
 #include <filesystem>
 

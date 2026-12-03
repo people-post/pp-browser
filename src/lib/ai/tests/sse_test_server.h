@@ -2,7 +2,7 @@
 
 // Scripted loopback HTTP/SSE server shared by the SSE client tests.
 
-#include "foundation/sockets/TcpSockets.h"
+#include "core/sockets/TcpSockets.h"
 
 #include <algorithm>
 #include <atomic>

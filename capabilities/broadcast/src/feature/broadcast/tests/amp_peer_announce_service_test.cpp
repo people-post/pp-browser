@@ -3,15 +3,15 @@
 #include "lib/broadcast/PeerAnnounceCodec.h"
 #include "lib/broadcast/PeerAnnounceKeyResolve.h"
 #include "lib/broadcast/PeerAnnouncePublisher.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "mesh/testing/mesh_test_harness.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/crypto/MlDsa.h"
 #include "crypto/PeerId.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 
 #include <gtest/gtest.h>
 
@@ -136,12 +136,13 @@ TEST_F(AmpPeerAnnounceTransportTest, PushTipFailsAckWhenPublisherKeyUnknown) {
 TEST_F(AmpPeerAnnounceTransportTest, PushTipRoundTripWithStoreBackedResolver) {
   auto keys = MlDsa::GenerateKeyPair();
   ASSERT_TRUE(keys);
-  auto peer_id = pp::PeerIdFromMlDsaPublicKey(keys->public_key);
+  auto peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(keys->public_key);
   ASSERT_TRUE(peer_id);
 
   PeerSigningKeyStore store;
   PeerSigningKeyRecord record;
-  record.signing_public_key_b64 = WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, keys->public_key).value();
+  record.signing_public_key_b64 =
+      WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, keys->public_key).value();
   record.source = "test";
   store.Put(ContactIdKindToString(mesh::ContactIdKind::PeerId), *peer_id, record);
 
@@ -154,7 +155,7 @@ TEST_F(AmpPeerAnnounceTransportTest, PushTipRoundTripWithStoreBackedResolver) {
             return std::nullopt;
           }
           const TypedRead key =
-              ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, stored->signing_public_key_b64, "key");
+              ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, stored->signing_public_key_b64, "key");
           return key.ok() ? std::optional<std::string>(Base64Encode(key.raw)) : std::nullopt;
         });
   });

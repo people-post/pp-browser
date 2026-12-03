@@ -1,7 +1,7 @@
 #include "foundation/data/ConfigSecretsStore.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 
 #include <filesystem>
 #include <gtest/gtest.h>

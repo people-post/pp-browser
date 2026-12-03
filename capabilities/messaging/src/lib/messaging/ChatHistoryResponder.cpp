@@ -6,7 +6,7 @@
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/ReactionTypes.h"
 
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/EnvelopeSigner.h"
 #include "common/chat/MessagingLimits.h"

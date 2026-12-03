@@ -1,7 +1,7 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/IDekConsumer.h"
 #include "foundation/data/ConfigSecrets.h"
 
 #include <functional>
@@ -9,8 +9,6 @@
 #include <string>
 
 namespace pbr {
-
-class ProfileSecretsEngine;
 
 /**
  * `{profile}/secrets.enc`: the typed model API key under the profile DEK (FileCipher, AAD purpose

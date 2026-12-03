@@ -2,9 +2,9 @@
 
 #include "common/Utilities.h"
 #include "feature/delivery/RelayAccess.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
 
 #include <atomic>
 #include <filesystem>

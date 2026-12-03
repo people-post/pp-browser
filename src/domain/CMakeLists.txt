@@ -6,12 +6,12 @@ include(PpBrowserDomain)
 # capability folders now (capabilities/<name>/src/domain/, CR022); this keeps the app's aggregate.
 
 set(_pp_domain_modules
-  pp_domain_registration
-  pp_domain_node
+  pp_core_net_registration
+  pp_core_node
   pp_domain_call_media
 )
 if(NOT PP_BROWSER_HEADLESS)
-  list(APPEND _pp_domain_modules pp_domain_peers pp_domain_attachments pp_domain_delivery)
+  list(APPEND _pp_domain_modules pp_core_people_peers pp_domain_attachments pp_domain_delivery)
 endif()
 
 # Aggregate for this build's domain modules (mirrors pp_lib).

@@ -6,7 +6,7 @@
 #include "feature/presenters/MessageForward.h"
 
 #include "common/Logger.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 
 #include <gtest/gtest.h>

@@ -5,12 +5,12 @@
 #include "common/Utilities.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <algorithm>
 #include <filesystem>

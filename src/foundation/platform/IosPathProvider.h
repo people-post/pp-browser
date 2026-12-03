@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/platform/IPathProvider.h"
+#include "core/product/IPathProvider.h"
 
 namespace pbr {
 

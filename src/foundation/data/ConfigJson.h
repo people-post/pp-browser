@@ -1,7 +1,7 @@
 #pragma once
 
 #include "foundation/data/Config.h"
-#include "foundation/data/ConfigSectionsJson.h"
+#include "core/product/ConfigSectionsJson.h"
 #include "foundation/data/UserPreferences.h"
 #include "common/Value.h"
 

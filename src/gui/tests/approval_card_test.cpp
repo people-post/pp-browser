@@ -11,7 +11,7 @@
 #include "lib/ai/ToolRegistry.h"
 #include "lib/storage/SqliteThreadStore.h"
 
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 
 #include <gtest/gtest.h>
 

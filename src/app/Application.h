@@ -9,12 +9,12 @@
 #include "app/Bootstrap.h"
 #include "app/ConfigApplyBridge.h"
 #include "foundation/data/SessionStore.h"
-#include "lib/net/ClientCompat.h"
+#include "core/net/ClientCompat.h"
 #include "common/Error.h"
 #include "common/Module.h"
 #include "feature/conversations/ConversationsHub.h"
 #include "feature/product/ProductStack.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #include <atomic>
 #include <cstdint>
@@ -42,8 +42,6 @@ class FlowCoordinator;
 class InputCoordinator;
 class ConversationsFacade;
 class PinGateController;
-class ProfileSecretsEngine;
-class ProfileUnlockGate;
 class SettingsController;
 class ContactsController;
 class QrScanController;

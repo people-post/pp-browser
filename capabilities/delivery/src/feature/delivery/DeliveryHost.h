@@ -27,10 +27,7 @@
 
 namespace pbr {
 
-class AccountKeyResolver;
 class E2ePublicSessionKeys;
-class IdentityStore;
-class OwnCards;
 
 /**
  * Delivery's runtime for the records the products send and receive, on the records plane below them (capability-repos

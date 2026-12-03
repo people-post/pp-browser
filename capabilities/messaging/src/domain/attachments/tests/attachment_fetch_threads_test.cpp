@@ -8,19 +8,19 @@
 #include "domain/attachments/AttachmentFetch.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include "common/Utilities.h"
 #include "common/chat/MessagingLimits.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/AttachmentSuppressionStore.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
-#include "lib/people/ContactTypes.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/ContactTypes.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 
 #include <atomic>
 #include <chrono>
@@ -36,7 +36,7 @@ namespace pbr {
 namespace {
 
 using State = AttachmentFetchWorkflow::DownloadState;
-using pbr::test::ScriptedHttpServer;
+using pp::core::test::ScriptedHttpServer;
 using Bytes = std::vector<uint8_t>;
 using PeerAnswer = std::function<void(Roe<Bytes>)>;
 

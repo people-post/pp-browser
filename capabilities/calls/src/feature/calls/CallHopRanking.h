@@ -1,8 +1,8 @@
 #pragma once
 
 #include "lib/calls/CallHopPlan.h"
-#include "lib/people/IContactBook.h"
-#include "lib/people/MeshHopPolicy.h"
+#include "core/people/IContactBook.h"
+#include "core/people/MeshHopPolicy.h"
 #include "feature/calls/CallHopRelayDeps.h"
 
 #include <string>

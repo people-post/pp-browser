@@ -1,7 +1,7 @@
 #pragma once
 
-#include "common/directory/IAccountSigningAccess.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/people/types/IAccountSigningAccess.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/pricing/PaymentPromiseTypes.h"
 #include "common/Error.h"
 

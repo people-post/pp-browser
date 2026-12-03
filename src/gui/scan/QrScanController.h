@@ -5,7 +5,7 @@
 #include "gui/shell/ShellNavigationPorts.h"
 #include "lib/media/CameraPermission.h"
 #include "lib/scan/QrScanner.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #include <functional>
 #include <memory>

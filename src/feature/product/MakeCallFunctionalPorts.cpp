@@ -4,7 +4,7 @@
 #include "common/media/CallMediaHealth.h"
 #include "feature/calls/CallUiBackend.h"
 #include "lib/conversation/LiveSessionConversation.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 #include "common/ValueJson.h"
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"

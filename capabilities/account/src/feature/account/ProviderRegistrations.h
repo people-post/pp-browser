@@ -1,10 +1,10 @@
 #pragma once
 
-#include "domain/registration/RegistrationClient.h"
-#include "domain/registration/RelayRegistrationsWorkflow.h"
+#include "core/net/RegistrationClient.h"
+#include "core/net/RelayRegistrationsWorkflow.h"
 #include "feature/delivery/AccountRegistrations.h"
-#include "lib/net/OurRelaysStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/OurRelaysStore.h"
+#include "core/people/IdentityStore.h"
 #include "common/Module.h"
 
 #include <cstdint>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/ContactLimits.h"
+#include "core/types/ContactLimits.h"
 
 #include <array>
 #include <cstddef>

@@ -2,8 +2,8 @@
 
 #include "lib/content/AttachmentContentCipher.h"
 #include "lib/conversation/PeerDirectRequestChat.h"
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "common/chat/MessagingLimits.h"

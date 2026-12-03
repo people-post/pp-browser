@@ -4,18 +4,18 @@
 #include "feature/delivery/DeliveryHost.h"
 
 #include "domain/delivery/E2ePublicSessionKeys.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/OwnCards.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/OwnCards.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/testing/InMemoryPeerCards.h"
+#include "core/people/tests/TestAccount.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 #include "common/Utilities.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 

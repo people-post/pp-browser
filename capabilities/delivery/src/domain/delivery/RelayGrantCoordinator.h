@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/Module.h"
-#include "common/directory/RelayGrant.h"
+#include "core/people/types/RelayGrant.h"
 #include "common/chat/SystemControl.h"
 #include "lib/delivery/HttpRelayClient.h"
 #include "lib/delivery/IRelayGrantStore.h"
@@ -20,9 +20,7 @@
 
 namespace pbr {
 
-class AccountKeyResolver;
 class ControlLane;
-class IdentityStore;
 
 /**
  * This account's relay grants (multi-relay MR005). A relay cannot see contact lists: it takes a send as a contact's

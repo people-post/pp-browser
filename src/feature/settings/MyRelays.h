@@ -1,7 +1,7 @@
 #pragma once
 
 #include "feature/settings/SettingsPortsViews.h"
-#include "lib/net/OurRelaysStore.h"
+#include "core/net/OurRelaysStore.h"
 #include "common/Error.h"
 
 #include <cstdint>

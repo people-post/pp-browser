@@ -8,9 +8,9 @@ target_link_libraries(pp_browser_domain_call_media_test PRIVATE
   pp_domain_call_media
   pp_mesh
   pp_mesh_testing
-  pp_lib_people
-  pp_foundation_identity
-  pp_lib_net
+  pp_core_people
+  pp_crypto pp_core_base
+  pp_core_net
   GTest::gtest
   GTest::gtest_main)
 pp_browser_apply_warnings(pp_browser_domain_call_media_test)

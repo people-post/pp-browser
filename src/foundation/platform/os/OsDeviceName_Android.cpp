@@ -1,6 +1,6 @@
 #include "foundation/platform/os/OsDeviceName.h"
 
-#include "common/DeviceName.h"
+#include "core/base/DeviceName.h"
 
 #include <SDL3/SDL.h>
 #include <jni.h>

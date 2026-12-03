@@ -43,5 +43,5 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/SimTrace.cpp
     PUBLIC_LIBS
       pp_domain_call_media)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

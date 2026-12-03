@@ -10,7 +10,7 @@
 namespace pbr {
 
 /** Replay protection per (thread, epoch, sender): pp-cpp-crypto's. */
-using ::pp::ReplayWindow;
+using ::pp::crypto::ReplayWindow;
 
 enum class IngestDecision {
   BenignDuplicate,

@@ -1,8 +1,8 @@
 #include "feature/product/MeshConnectivityWiring.h"
 
-#include "lib/people/ContactsStore.h"
-#include "lib/people/MeshHopPolicy.h"
-#include "common/MeshConfig.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/MeshHopPolicy.h"
+#include "core/types/MeshConfig.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "common/runtime/AppRuntime.h"

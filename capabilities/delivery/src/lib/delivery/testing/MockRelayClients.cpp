@@ -2,9 +2,9 @@
 
 #include "common/Utilities.h"
 #include "common/chat/RelayStreamKey.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/TypedBlob.h"
 
 #include <algorithm>
 #include <mutex>

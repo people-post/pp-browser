@@ -1,7 +1,7 @@
 #include "feature/presenters/AttachmentExit.h"
 
 #include "common/Logger.h"
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/voice/AudioFilePlayer.h"

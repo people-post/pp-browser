@@ -2,22 +2,22 @@
 
 #include "domain/delivery/DeliveryOutbox.h"
 #include "domain/delivery/E2ePublicSessionKeys.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "domain/peers/OwnCards.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/OwnCards.h"
 #include "lib/delivery/RelayClients.h"
 #include "lib/delivery/testing/InMemoryDeliveryStores.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/testing/InMemoryPeerCards.h"
+#include "core/people/tests/TestAccount.h"
 #include "common/chat/SystemControl.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
-#include "common/tests/TeardownLikeTheApp.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/HybridKem.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/HybridKem.h"
 
 #include <gtest/gtest.h>
 
@@ -54,7 +54,8 @@ public:
   AnyPeerKem() : public_key_(HybridKem::GenerateKeyPair().value().public_key) {}
   Roe<PeerKemKeyRecord> Resolve(const std::string&, const std::string&) override {
     PeerKemKeyRecord record;
-    record.kem_public_key_b64 = WriteTypedBlobB64(pp::BlobKind::kKemPublicKey, public_key_).value(); // held typed
+    record.kem_public_key_b64 =
+        WriteTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, public_key_).value(); // held typed
     return record;
   }
 

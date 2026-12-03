@@ -13,8 +13,6 @@
 
 namespace pbr {
 
-class IPeerSigningKeyResolver;
-
 /** D060 responder — serve signed outbound envelopes from local thread.db. */
 class ChatHistoryResponder {
 public:

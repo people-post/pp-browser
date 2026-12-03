@@ -4,8 +4,8 @@
 
 #include "lib/ai/LocalizedLabels.h"
 #include "lib/ai/WorkingSetPolicy.h"
-#include "common/PlatformLimits.h"
-#include "common/directory/PeopleDiscoveryBlocks.h"
+#include "core/types/PlatformLimits.h"
+#include "core/people/types/PeopleDiscoveryBlocks.h"
 
 #include "common/ValueJson.h"
 #include <algorithm>

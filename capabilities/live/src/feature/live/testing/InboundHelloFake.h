@@ -10,7 +10,8 @@
 #include <thread>
 #include <utility>
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /**
  * Test side of the async inbound hello (CallMediaInboundHandler, t3): fakes store the product's
@@ -106,4 +107,4 @@ private:
   CallMediaInboundHandler handler_;
 };
 
-} // namespace pbr::test
+} // namespace pp::core::test

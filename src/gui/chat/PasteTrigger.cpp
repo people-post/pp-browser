@@ -1,6 +1,6 @@
 #include "gui/chat/PasteTrigger.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include <ui/base/Input.h>
 #include <ui/dom/Context.h>

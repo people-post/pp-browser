@@ -6,7 +6,7 @@
 #include "lib/messaging/SentCopy.h"
 
 #include "common/chat/SystemControl.h"
-#include "common/directory/IContactTrustAccess.h"
+#include "core/people/types/IContactTrustAccess.h"
 #include "common/thread/IThreadStore.h"
 #include "common/thread/ThreadTypes.h"
 #include "lib/conversation/IGroupRosterStore.h"
@@ -14,8 +14,8 @@
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/InboundSender.h"
 #include "lib/delivery/LocalKeys.h"
-#include "lib/people/AccountCard.h"
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/AccountCard.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "common/Module.h"
 
 #include <functional>

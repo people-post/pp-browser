@@ -2,14 +2,15 @@
 
 #include "lib/posts/PostEntry.h"
 
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 
 #include <gtest/gtest.h>
 
 #include <string>
 #include "common/PbrCompat.h"
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /** An account for post tests: its id, its signing key, and a signer. */
 struct PostTestAccount {
@@ -27,9 +28,9 @@ struct PostTestAccount {
     return a;
   }
 
-  PostSigner Signer() const {
+  pbr::PostSigner Signer() const {
     return [secret = secret_key](const ByteVector& message) { return MlDsa::Sign(secret, message); };
   }
 };
 
-} // namespace pbr::test
+} // namespace pp::core::test

@@ -6,7 +6,7 @@
 #include "gui/UserFeedback.h"
 #include "gui/chat/MessageTimeLabel.h"
 #include "gui/shell/DataModelHost.h"
-#include "lib/people/AvatarGlyph.h"
+#include "core/people/AvatarGlyph.h"
 #include "lib/ui/ContextMenuHost.h"
 #include "lib/ui/DataEvent.h"
 #include "lib/voice/VoiceAudioSession.h"

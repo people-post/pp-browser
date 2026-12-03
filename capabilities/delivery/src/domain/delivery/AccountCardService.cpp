@@ -1,8 +1,8 @@
 #include "domain/delivery/AccountCardService.h"
 
-#include "domain/peers/AccountCardPolicy.h"
+#include "core/people/AccountCardPolicy.h"
 #include "lib/delivery/PeerRequestAuth.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"

@@ -1,7 +1,7 @@
 #include "foundation/i18n/LocalizationService.h"
 
 #include "foundation/product/ProductBranding.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include "foundation/platform/AssetIO.h"
 #include "foundation/platform/IAssetLocator.h"

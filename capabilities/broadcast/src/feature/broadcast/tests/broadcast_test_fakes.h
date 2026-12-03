@@ -26,7 +26,8 @@
 #include <utility>
 #include <vector>
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 inline constexpr const char* kFakeRelaySelf = "12D3KooWViewer";
 
@@ -241,4 +242,4 @@ private:
   std::unordered_map<TimerId, int64_t> due_;
 };
 
-} // namespace pbr::test
+} // namespace pp::core::test

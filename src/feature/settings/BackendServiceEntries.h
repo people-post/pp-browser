@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/platform/BackendTable.h"
+#include "core/product/BackendTable.h"
 
 #include <string>
 #include <vector>

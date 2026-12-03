@@ -4,7 +4,7 @@
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
 #include "common/Utilities.h"
-#include "foundation/sockets/testing/LocalHttpServer.h"
+#include "core/sockets/testing/LocalHttpServer.h"
 
 #include <filesystem>
 #include <fstream>
@@ -128,7 +128,7 @@ protected:
   std::filesystem::path dir_;
   std::vector<uint8_t> plain_;
   AttachmentFetchContext context_;
-  pbr::test::LocalHttpServer server_;
+  pp::core::test::LocalHttpServer server_;
 };
 
 TEST_F(CdnFetchTest, ADownloadAboveTheBufferedClientsLimitIsStreamedAndDecrypted) {

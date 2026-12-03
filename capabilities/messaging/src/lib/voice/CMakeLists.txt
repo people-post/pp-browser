@@ -31,6 +31,4 @@ else()
   target_sources(pp_lib_voice PRIVATE VoiceSupport_Default.cpp)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

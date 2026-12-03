@@ -3,7 +3,7 @@
 #include "lib/conversation/GroupRosterRules.h"
 #include "lib/delivery/ControlSend.h"
 #include "lib/delivery/SendRelayOptions.h"
-#include "domain/peers/OwnCards.h"
+#include "core/people/OwnCards.h"
 #include "common/Error.h"
 #include "common/WorkerPool.h"
 #include "common/chat/MessageRecordTypes.h"

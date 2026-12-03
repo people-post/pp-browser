@@ -1,12 +1,12 @@
 #include "lib/ai/SseClient.h"
 
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "lib/ai/LlmClient.h"
-#include "foundation/crypto/Sha256Hex.h"
-#include "foundation/error/AppError.h"
-#include "foundation/error/CurlNetworkError.h"
-#include "foundation/tls/ContentSha256Policy.h"
-#include "foundation/tls/CurlSsl.h"
+#include "core/crypto/Sha256Hex.h"
+#include "core/error/AppError.h"
+#include "core/error/CurlNetworkError.h"
+#include "core/tls/ContentSha256Policy.h"
+#include "core/tls/CurlSsl.h"
 
 #include <curl/curl.h>
 #include "common/PbrCompat.h"

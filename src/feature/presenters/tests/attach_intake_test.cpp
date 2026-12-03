@@ -2,7 +2,7 @@
 // and in what order, what the worker's facts turn a batch into, and the intake that ties them to ports.
 #include "feature/presenters/AttachIntake.h"
 
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "lib/messaging/AttachmentLimits.h"
 
 #include <gtest/gtest.h>

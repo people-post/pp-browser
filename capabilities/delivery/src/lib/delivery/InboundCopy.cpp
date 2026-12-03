@@ -1,6 +1,6 @@
 #include "lib/delivery/InboundCopy.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/MeshAlias.h"
 
 namespace pbr {

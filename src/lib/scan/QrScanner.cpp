@@ -4,7 +4,7 @@
 #include "lib/scan/QrScanPolicy.h"
 #include "lib/media/CameraCaptureOrientation.h"
 #include "lib/media/VideoYuv.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>

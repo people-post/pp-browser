@@ -1,8 +1,8 @@
 #include "lib/delivery/InboundSender.h"
 
 #include "lib/delivery/EnvelopeSigner.h"
-#include "foundation/error/AppError.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/error/AppError.h"
+#include "core/people/types/DirectoryJson.h"
 #include "common/MeshAlias.h"
 #include "common/Utilities.h"
 

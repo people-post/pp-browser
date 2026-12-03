@@ -1,4 +1,4 @@
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #include "common/runtime/AppRuntime.h"
 

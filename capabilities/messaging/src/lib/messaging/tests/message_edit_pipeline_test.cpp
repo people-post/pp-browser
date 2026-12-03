@@ -18,9 +18,9 @@
 #include "common/Serialize.hpp"
 #include "common/Utilities.h"
 #include "common/chat/RelayStreamKey.h"
-#include "common/directory/DirectoryJson.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/people/types/DirectoryJson.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <gtest/gtest.h>
 

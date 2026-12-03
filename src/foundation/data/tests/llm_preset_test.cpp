@@ -1,5 +1,5 @@
 #include "foundation/data/LlmPreset.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <gtest/gtest.h>
 
@@ -78,7 +78,7 @@ TEST(LlmPresetTest, NormalizeFillsEmptyModel) {
 
 TEST(LlmPresetTest, BriefPresetWithoutOriginHasEmptyBaseUrl) {
   ScopedOrigin origin(nullptr);
-  if (pbr::BriefOrigin().empty()) { // this run's backend has no compiled origin (a tester build's staging may)
+  if (pp::core::BriefOrigin().empty()) { // this run's backend has no compiled origin (a tester build's staging may)
     pbr::AppConfig config;
     config.llm.preset = "brief";
     pbr::NormalizeLlmConfig(config);

@@ -4,7 +4,7 @@
 #include "lib/pricing/InitiationBillingStore.h"
 #include "lib/pricing/PaymentPromiseCodec.h"
 #include "lib/pricing/PaymentPromiseStore.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "common/ValueJson.h"
 #include "lib/pricing/PaymentPromiseWireCodec.h"
 #include "common/Utilities.h"

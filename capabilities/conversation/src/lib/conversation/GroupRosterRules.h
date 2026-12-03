@@ -2,7 +2,7 @@
 
 #include "lib/conversation/GroupChange.h"
 #include "lib/conversation/GroupRosterStatement.h"
-#include "lib/people/AccountCard.h"
+#include "core/people/AccountCard.h"
 
 #include <cstdint>
 #include <functional>

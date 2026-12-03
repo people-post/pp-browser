@@ -24,20 +24,18 @@ pp_browser_add_lib_library(pp_lib_ai
     WorkingSetPolicy.cpp
   PUBLIC_LIBS
     pp_common_ui
-    pp_people_common
+    pp_core_people_types
     pp_delivery_common
     pp_conversation_common
-    pp_foundation_crypto
-    pp_foundation_error
-    pp_foundation_curl_error
+    pp_core_crypto
+    pp_core_error
+    pp_core_error_curl
     pp_foundation_platform_core
-    pp_foundation_tls
+    pp_core_tls
     pp_foundation_i18n
     CURL::libcurl)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)
 
 add_subdirectory(conversation)
 add_subdirectory(mcp)

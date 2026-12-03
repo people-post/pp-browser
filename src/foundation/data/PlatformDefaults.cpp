@@ -1,7 +1,7 @@
 #include "foundation/data/PlatformDefaults.h"
 
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <cstdlib>
 #include <utility>

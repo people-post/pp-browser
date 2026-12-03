@@ -3,7 +3,7 @@
 // runs on a worker, every state change and pill happens on the UI thread (the test's own thread here).
 #include "feature/presenters/AttachmentExit.h"
 
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "common/Utilities.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/SavedFileCopy.h"

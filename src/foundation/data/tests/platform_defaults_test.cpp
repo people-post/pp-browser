@@ -1,6 +1,6 @@
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/data/PlatformDefaults.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <cstdlib>
 #include <gtest/gtest.h>

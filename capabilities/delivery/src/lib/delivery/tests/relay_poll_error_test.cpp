@@ -3,7 +3,7 @@
 #include "lib/delivery/HttpRelayClient.h"
 #include "lib/delivery/RelayClients.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 

@@ -2,7 +2,7 @@
 
 #include "common/chat/MessagingJson.h"
 #include "common/thread/ThreadJson.h"
-#include "lib/people/ContactJson.h"
+#include "core/people/ContactJson.h"
 
 namespace pbr {
 

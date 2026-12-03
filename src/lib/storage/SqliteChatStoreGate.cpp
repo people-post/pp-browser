@@ -1,6 +1,6 @@
 #include "lib/storage/SqliteChatStoreGate.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <mutex>
 #include <unordered_map>

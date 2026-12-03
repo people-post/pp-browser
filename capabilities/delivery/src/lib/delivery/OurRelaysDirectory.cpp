@@ -1,9 +1,9 @@
 #include "lib/delivery/OurRelaysDirectory.h"
 
 #include "common/Utilities.h"
-#include "lib/net/certificate/RelayOrigins.h"
-#include "lib/people/DirectoryAnswers.h"
-#include "lib/people/PeopleLookupFailure.h"
+#include "core/net/certificate/RelayOrigins.h"
+#include "core/people/DirectoryAnswers.h"
+#include "core/people/PeopleLookupFailure.h"
 
 #include <chrono>
 #include <condition_variable>

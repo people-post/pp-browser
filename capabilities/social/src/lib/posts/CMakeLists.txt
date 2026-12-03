@@ -7,7 +7,7 @@ pp_browser_add_lib_library(pp_lib_posts
     PostEntry.cpp
     IPostStore.cpp
   PUBLIC_LIBS
-    pp_foundation_crypto
+    pp_core_crypto
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)
@@ -17,5 +17,5 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/InMemoryPostStore.cpp
     PUBLIC_LIBS
       pp_lib_posts)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

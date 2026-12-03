@@ -1,7 +1,7 @@
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/PlatformLifecycleEvents.h"
 #include "foundation/platform/SdlEventWatchScope.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 
 #include <SDL3/SDL.h>
 
@@ -46,7 +46,7 @@ bool SDLCALL AppLifecycleWatch(void* /*userdata*/, SDL_Event* event) {
 
 } // namespace
 
-bool Platform::EarlyInit() {
+bool EarlyInit() {
   // B215: SDL reads this only in SDL_VideoInit and, finding it unset, turns the OS's screen sleep off for good. On
   // phones ResolveMobileWindowSize starts video before BrowserHost does, so the hint is set here: main() calls this
   // before anything else touches SDL (the arg loop and logging above it use no SDL), on every platform.
@@ -77,3 +77,9 @@ bool Platform::EarlyInit() {
 }
 
 } // namespace pbr
+
+namespace pp::core {
+bool Platform::EarlyInit() {
+  return ::pbr::EarlyInit();
+}
+} // namespace pp::core

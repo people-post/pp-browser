@@ -2,7 +2,7 @@
 
 #include "feature/presenters/CallUiAttachGuard.h"
 #include "feature/presenters/NewCallGuard.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "lib/calls/CallGuests.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/live/CallMediaErrorText.h"
@@ -11,7 +11,7 @@
 #include "lib/live/CallMediaAdaptation.h"
 #include "lib/media/IMediaView.h"
 #include "feature/calls/CallUiBackend.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include "lib/pricing/PricingTypes.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"

@@ -4,9 +4,9 @@
 #include "lib/delivery/RelayClients.h"
 #include "common/chat/ChatPayloadTypes.h"
 #include "common/thread/IThreadCatalog.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 
 #include "common/Error.h"
 

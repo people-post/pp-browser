@@ -1,7 +1,7 @@
 #include "lib/delivery/RelayMessageSignPayload.h"
 
 #include "common/chat/RelayStreamKey.h"
-#include "lib/net/RelayMailboxSignPayload.h"
+#include "core/net/RelayMailboxSignPayload.h"
 
 namespace pbr {
 

@@ -1,10 +1,10 @@
 #include "foundation/data/ConfigSecretsStore.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/FileCipher.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/FileCipher.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "common/AtomicFileWrite.h"
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
 
 #include <sodium.h>

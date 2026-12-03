@@ -15,30 +15,30 @@
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
 #include "common/chat/RelayStreamKey.h"
-#include "common/directory/DirectoryJson.h"
-#include "foundation/sockets/testing/ScriptedHttpServer.h"
-#include "common/tests/VectorFile.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/HybridKem.h"
-#include "foundation/crypto/KemKeyBinding.h"
-#include "foundation/crypto/RelayId.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/Sha256Hex.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "lib/net/ClientCompat.h"
-#include "lib/net/HttpLockerClient.h"
-#include "lib/net/OrgBackendClientsImpl.h"
-#include "lib/net/RegistrationSignPayload.h"
-#include "lib/net/RelayApiSignPayload.h"
-#include "lib/net/RelayAudience.h"
-#include "lib/net/RelayBlobSignPayload.h"
-#include "lib/net/RelayIdentity.h"
-#include "lib/net/RelaySignBytes.h"
-#include "lib/net/testing/FakeRelaySigner.h"
-#include "lib/people/AccountCard.h"
-#include "lib/people/CardKeys.h"
-#include "lib/people/AccountLocker.h"
+#include "core/people/types/DirectoryJson.h"
+#include "core/sockets/testing/ScriptedHttpServer.h"
+#include "core/base/testing/VectorFile.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/HybridKem.h"
+#include "core/crypto/KemKeyBinding.h"
+#include "core/crypto/RelayId.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/Sha256Hex.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/net/ClientCompat.h"
+#include "core/net/HttpLockerClient.h"
+#include "core/net/OrgBackendClientsImpl.h"
+#include "core/net/RegistrationSignPayload.h"
+#include "core/net/RelayApiSignPayload.h"
+#include "core/net/RelayAudience.h"
+#include "core/net/RelayBlobSignPayload.h"
+#include "core/net/RelayIdentity.h"
+#include "core/net/RelaySignBytes.h"
+#include "core/net/testing/FakeRelaySigner.h"
+#include "core/people/AccountCard.h"
+#include "core/people/CardKeys.h"
+#include "core/people/AccountLocker.h"
 
 #include "crypto/PeerId.h"
 
@@ -57,7 +57,7 @@ namespace pbr {
 namespace {
 
 using pp::ExtArea;
-using ::pp::kMlDsa65SeedBytes;
+using ::pp::crypto::kMlDsa65SeedBytes;
 using test::VectorFile;
 using test::WithoutKeys;
 
@@ -107,15 +107,15 @@ MlDsaKeyPair KeysOfSeed(uint8_t fill) {
 const VectorKeys& Keys() {
   static const VectorKeys keys = [] {
     VectorKeys k{.relay_a = KeysOfSeed(0x07), .relay_b = KeysOfSeed(0x08), .account = KeysOfSeed(0x09)};
-    k.peer_a = pp::PeerIdFromMlDsaPublicKey(k.relay_a.public_key).value();
-    k.peer_b = pp::PeerIdFromMlDsaPublicKey(k.relay_b.public_key).value();
+    k.peer_a = pp::crypto::PeerIdFromMlDsaPublicKey(k.relay_a.public_key).value();
+    k.peer_b = pp::crypto::PeerIdFromMlDsaPublicKey(k.relay_b.public_key).value();
     k.kem = HybridKem::GenerateKeyPairFromSeed(ByteVector(64, 0x0a)).value();
     k.account_id = AccountIdFromMlDsaPublicKey(k.account.public_key).value();
     k.typed_public_key = TypedSigningPublicKey(k.account.public_key).value();
     k.typed_kem_public_key = TypedKemPublicKey(k.kem.public_key).value();
     k.device = KeysOfSeed(0x0b);
     k.device_kem = HybridKem::GenerateKeyPairFromSeed(ByteVector(64, 0x0c)).value();
-    k.device_peer_id = pp::PeerIdFromMlDsaPublicKey(k.device.public_key).value();
+    k.device_peer_id = pp::crypto::PeerIdFromMlDsaPublicKey(k.device.public_key).value();
     return k;
   }();
   return keys;
@@ -561,17 +561,17 @@ std::string RelayAnswer(const CallSpec& spec, const Object& body, const std::str
     return kMalformed;
   }
   const bool registering = spec.domain == kRelayRegisterDomain;
-  const TypedRead key = registering
-                            ? ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, Str(body, "public_key"), "public_key")
-                            : ReadTypedBlob(pp::BlobKind::kSignaturePublicKey, Keys().typed_public_key, "account key");
-  const TypedRead signature = ReadTypedBlobB64(pp::BlobKind::kSignature, Str(body, "signature"), "signature");
+  const TypedRead key =
+      registering ? ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, Str(body, "public_key"), "public_key")
+                  : ReadTypedBlob(pp::crypto::BlobKind::kSignaturePublicKey, Keys().typed_public_key, "account key");
+  const TypedRead signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, Str(body, "signature"), "signature");
   std::vector<TypedRead> reads{key, signature};
   if (registering) {
-    reads.push_back(ReadTypedBlobB64(pp::BlobKind::kKemPublicKey, Str(body, "kem_public_key_b64"), "KEM key"));
+    reads.push_back(ReadTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, Str(body, "kem_public_key_b64"), "KEM key"));
   }
   if (body.contains("sender_public_key_b64")) {
     reads.push_back(
-        ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, Str(body, "sender_public_key_b64"), "sender key"));
+        ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, Str(body, "sender_public_key_b64"), "sender key"));
   }
   for (const TypedRead& read : reads) {
     if (auto answer = AlgorithmAnswer(read)) {
@@ -897,19 +897,20 @@ Roe<std::string> RawSign(const ByteVector& bytes) {
 
 AccountCard VectorCard(std::vector<AccountCardRelay> relays) {
   const VectorKeys& keys = Keys();
-  AccountCard card{.keys = MakeKeyCard(keys.account_id, Base64Encode(keys.account.public_key),
-                                       Base64Encode(keys.kem.public_key), RawSign)
-                               .value(),
-                   .nickname = "alice",
-                   .devices = {AccountCardDevice{
-                       .peer_id = keys.device_peer_id,
-                       .signing_public_key_b64 =
-                           TypedKeyB64(pp::BlobKind::kSignaturePublicKey, Base64Encode(keys.device.public_key)).value(),
-                       .kem_public_key_b64 =
-                           TypedKeyB64(pp::BlobKind::kKemPublicKey, Base64Encode(keys.device_kem.public_key)).value()}},
-                   .relays = std::move(relays),
-                   .initiation_floor = 250,
-                   .issued_at = kNowMs};
+  AccountCard card{
+      .keys = MakeKeyCard(keys.account_id, Base64Encode(keys.account.public_key), Base64Encode(keys.kem.public_key),
+                          RawSign)
+                  .value(),
+      .nickname = "alice",
+      .devices = {AccountCardDevice{
+          .peer_id = keys.device_peer_id,
+          .signing_public_key_b64 =
+              TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, Base64Encode(keys.device.public_key)).value(),
+          .kem_public_key_b64 =
+              TypedKeyB64(pp::crypto::BlobKind::kKemPublicKey, Base64Encode(keys.device_kem.public_key)).value()}},
+      .relays = std::move(relays),
+      .initiation_floor = 250,
+      .issued_at = kNowMs};
   return SignAccountCard(std::move(card), RawSign).value();
 }
 
@@ -993,7 +994,7 @@ Object BuildVectors() {
   for (const uint8_t fill : {uint8_t{0x42}, uint8_t{0x01}}) {
     Object fixture;
     fixture.set("public_key_fill_byte", BytesToHex(ByteVector{fill}));
-    fixture.set("peer_id", pp::PeerIdFromMlDsaPublicKey(ByteVector(kMlDsa65PublicKeyBytes, fill)).value());
+    fixture.set("peer_id", pp::crypto::PeerIdFromMlDsaPublicKey(ByteVector(kMlDsa65PublicKeyBytes, fill)).value());
     fixtures.push_back(ObjectValue(std::move(fixture)));
   }
   Object account;
@@ -1067,7 +1068,8 @@ TEST(RelaySignVectorsTest, TheCommittedFileIsWhatTheBuildersMake) {
 // account; the plain rows carry sign_version 4 and name `a`.
 TEST(RelaySignVectorsTest, EveryCallsBytesAreItsBodysAndSigned) {
   const VectorKeys& keys = Keys();
-  const TypedRead account_key = ReadTypedBlob(pp::BlobKind::kSignaturePublicKey, keys.typed_public_key, "account");
+  const TypedRead account_key =
+      ReadTypedBlob(pp::crypto::BlobKind::kSignaturePublicKey, keys.typed_public_key, "account");
   for (const Object* row : Rows("calls")) {
     const std::string name = Str(*row, "name");
     const CallSpec* spec = SpecOfRow(name);
@@ -1080,7 +1082,7 @@ TEST(RelaySignVectorsTest, EveryCallsBytesAreItsBodysAndSigned) {
     EXPECT_EQ(Timestamp(*body), kNowMs) << name;
     const std::string signature = Str(*body, "signature");
     // The account signed these bytes (a row whose signature's id was changed after signing: its body under id 1).
-    const TypedRead typed = ReadTypedBlobB64(pp::BlobKind::kSignature, WithAlgId(signature, 1), "signature");
+    const TypedRead typed = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, WithAlgId(signature, 1), "signature");
     ASSERT_TRUE(typed.ok()) << name;
     EXPECT_TRUE(static_cast<bool>(VerifyTyped(account_key, *bytes, typed))) << name;
     // Rows signed as sent rebuild their bytes from the body (the others were changed after signing).
@@ -1163,9 +1165,10 @@ bool VerifiesKemBinding(const std::string& binding_b64) {
   const ExtArea ext = in.Ext();
   const ByteVector signature = in.Bytes();
   return in.Done() && version == kKemBindingVersion &&
-         static_cast<bool>(VerifyTyped(ReadTypedBlob(pp::BlobKind::kSignaturePublicKey, keys.typed_public_key, "key"),
-                                       KemBindingSignBytes(keys.typed_public_key, keys.typed_kem_public_key, ext),
-                                       ReadTypedBlob(pp::BlobKind::kSignature, signature, "binding")));
+         static_cast<bool>(
+             VerifyTyped(ReadTypedBlob(pp::crypto::BlobKind::kSignaturePublicKey, keys.typed_public_key, "key"),
+                         KemBindingSignBytes(keys.typed_public_key, keys.typed_kem_public_key, ext),
+                         ReadTypedBlob(pp::crypto::BlobKind::kSignature, signature, "binding")));
 }
 
 // MR007-ID: the relays' keys come from their seeds and name the PeerIds a node's would (MESH_IDENTITY's fixtures); the
@@ -1178,7 +1181,7 @@ TEST(RelaySignVectorsTest, TheKeysDeriveFromTheirSeeds) {
     ASSERT_TRUE(seed);
     const MlDsaKeyPair keys = MlDsa::GenerateKeyPairFromSeed(*seed).value();
     EXPECT_EQ(Base64Encode(keys.public_key), Str(*relay, "public_key_b64")) << name;
-    EXPECT_EQ(pp::PeerIdFromMlDsaPublicKey(keys.public_key).value(), Str(*relay, "peer_id")) << name;
+    EXPECT_EQ(pp::crypto::PeerIdFromMlDsaPublicKey(keys.public_key).value(), Str(*relay, "peer_id")) << name;
   }
   const std::vector<const Object*> fixtures = Rows("peer_id_fixtures");
   ASSERT_EQ(fixtures.size(), 2u);
