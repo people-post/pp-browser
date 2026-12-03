@@ -930,15 +930,20 @@ TEST_F(CallRingCardTest, AGuestNoticeOrAPriceTakesTheStepsPlaceAndStaysInsideThe
   EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
 }
 
-// The keys are never narrowed, so in a narrow pane the left part gives way (RCSS, "The incoming-call card in a main pane's
-// slot"): the pair from 1000dp of window width, the caller's avatar alone from 900dp, then the words alone. A video ring
-// (three keys) is the widest case. The floating form has the whole window's width (up to its own maximum) and keeps the pair.
+// The card in the slot follows the PANE's width (review F2, CallCardFitFor): the pair while the pane has room for it
+// beside the words and the keys, else no avatars (then icon-only keys, then the folded form: CallCardWidthTest). A video
+// ring (three keys) is the widest case. The floating form has the whole window's width (up to its own maximum), takes
+// no fit and keeps the pair. Widest first: narrowing takes effect at once (widening waits for a margin, the hysteresis).
 TEST_F(CallRingCardTest, TheVideoRingsKeysAndWordsFitInEveryWideWidthInTheSlotAndFloating) {
-  for (const int width : {768, 780, 899, 900, 999, 1000, 1099, 1100, 1280}) {
+  for (const int width : {1280, 1100, 1099, 1000, 999, 900, 899, 780, 768}) {
     SCOPED_TRACE(width);
     context_->SetDimensions({width, 800});
     Show("chat");
     StartRing(Ring("c1", /*video=*/true));
+    host_.NotifyFrameEnd(context_); // the shell's after-layout step: the pane's width decides the card's form
+    Settle();
+    const float pane = BoxOf(Id("pane-chat")).W();
+    const CallCardWidths need = CallRingCardWidths(host_.State(), static_cast<float>(width));
     for (const bool floating : {false, true}) {
       SCOPED_TRACE(floating ? "floating" : "slot");
       int layer = 0;
@@ -959,8 +964,8 @@ TEST_F(CallRingCardTest, TheVideoRingsKeysAndWordsFitInEveryWideWidthInTheSlotAn
         EXPECT_LE(card.W(), 800.f + 0.5f) << "the floating form's own maximum";
       }
       const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
-      const size_t expected = floating || width >= 1000 ? 2u : width >= 900 ? 1u : 0u;
-      ASSERT_EQ(avatars.size(), expected);
+      const size_t expected = floating || pane >= static_cast<float>(need.full) ? 2u : 0u;
+      ASSERT_EQ(avatars.size(), expected) << "pane " << pane << " full " << need.full;
       for (ui::Element* avatar : avatars) {
         EXPECT_GE(BoxOf(avatar).left, card.left);
         EXPECT_GE(BoxOf(avatar).W(), (avatar == avatars.back() ? 72.f : 56.f) - 0.5f) << "no avatar is squeezed";

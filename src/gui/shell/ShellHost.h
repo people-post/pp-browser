@@ -1,6 +1,7 @@
 #pragma once
 
 #include "foundation/platform/ScreenKeyboardGeometry.h"
+#include "lib/ui/ContextMenuHost.h"
 #include "lib/ui/NameWords.h"
 #include "lib/ui/ShellTypes.h"
 #include "foundation/data/UserPreferences.h"
@@ -436,6 +437,8 @@ private:
   void CallCardOpen(ui::Event& event);
   /** Wide in-call card / picture: "More" - add people, make a group, flip the camera (whichever the call offers). */
   void CallMore(ui::Event& event);
+  /** What CallMore offers: the folded keys first while the slot's card is folded (review F2), then More's own. */
+  std::vector<ContextMenuAction> CallMoreActions();
   void CallDetails();
   void TitlebarMinimize();
   void TitlebarToggleMaximize();
@@ -489,6 +492,12 @@ private:
   bool InCallChat() const;
   /** What the current main pane's call slot holds now: CallSlotContentFor, or None while a pushed page covers it. */
   CallSlotContent CallSlotContentNow() const;
+  /**
+   * Review F2: the slot's cards follow the main pane's width (CallCardFitFor): `measure` reads the pane's laid-out
+   * width (after a layout: NotifyFrameEnd), else the last one is used (a mount, before its first layout). Sets the
+   * fits' classes on the slot's two mounts; true when a fit changed (one more frame lays the card out in its new form).
+   */
+  bool ApplyCallCardFits(ui::ElementDocument* doc, bool measure);
   /** The photo preview (#shell-photo-mount, z 56, over the ring's 53) is up. */
   bool PhotoViewerOpen() const;
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
@@ -641,6 +650,10 @@ private:
   std::string ring_card_markup_;
   /** The wide call slot's card / picture as last mounted ("" none), and what the slot was to hold then. */
   std::string live_slot_markup_;
+  /** Review F2: the main pane's width (dp) as last laid out (0: not yet), and the slot's cards' forms. */
+  float call_pane_dp_ = 0.f;
+  CallCardFit ring_card_fit_ = CallCardFit::Full;
+  CallCardFit live_card_fit_ = CallCardFit::Full;
   /** #shell-call-in-progress-mount's markup as last mounted, and whether that was on the wide layout. */
   std::string in_progress_markup_;
   bool in_progress_markup_wide_ = false;

@@ -590,27 +590,32 @@ TEST(ShellCallChromeRmlTest, WithNoCallSlotTheWideCardFloatsAtTheWindowsTop) {
 }
 
 // "More" holds make a group and flip the camera; it is on the card only when one of them is offered. Add people is
-// its own key (the phone's person-plus), never inside More.
+// its own key (the phone's person-plus), never inside More. (The overflow key that shows only while a narrow pane folds
+// the secondary keys - review F2 - is another key, "call-live-overflow", hidden by the RCSS otherwise.)
 TEST(ShellCallChromeRmlTest, TheWideCardsMoreKeyIsThereOnlyWithSomethingInIt) {
+  const char* const more_key = "id=\"call-live-more\"";
   ShellState state = WideCall();
-  EXPECT_FALSE(Has(CallLiveSlotRml(state, false), "call_more()"));
+  EXPECT_FALSE(Has(CallLiveSlotRml(state, false), more_key));
   for (const int which : {0, 1}) {
     ShellState offered = state;
     offered.call_in_progress.show_make_group = which == 0;
     offered.call_in_progress.show_flip = which == 1;
     const std::string rml = CallLiveSlotRml(offered, false);
-    EXPECT_TRUE(Has(rml, "call_more()")) << which;
-    EXPECT_LT(rml.find("call_camera()"), rml.find("call_more()")) << "after the camera";
-    EXPECT_LT(rml.find("call_more()"), rml.find("call_leave()")) << "before End";
+    EXPECT_TRUE(Has(rml, more_key)) << which;
+    EXPECT_LT(rml.find("call_camera()"), rml.find(more_key)) << "after the camera";
+    EXPECT_LT(rml.find(more_key), rml.find("call_leave()")) << "before End";
     // The More key's three dots keep their own square box (cropped to content they are stretched into bars).
-    const size_t more = rml.find("call_more()");
+    const size_t more = rml.find(more_key);
     const size_t icon = rml.find("<svg", more);
     EXPECT_NE(rml.find("icons/more.svg", icon), std::string::npos);
     EXPECT_EQ(rml.substr(icon, rml.find("</svg>", icon) - icon).find("crop-to-content"), std::string::npos);
   }
   ShellState inviteOnly = state;
   inviteOnly.call_in_progress.show_invite = true;
-  EXPECT_FALSE(Has(CallLiveSlotRml(inviteOnly, false), "call_more()"));
+  EXPECT_FALSE(Has(CallLiveSlotRml(inviteOnly, false), more_key));
+  const std::string folding = CallLiveSlotRml(inviteOnly, false);
+  EXPECT_TRUE(Has(folding, "id=\"call-live-overflow\"")) << "keys that can fold: the overflow key for them";
+  EXPECT_LT(folding.find("call-live-overflow"), folding.find("call_leave()")) << "End stays the last key";
 }
 
 TEST(ShellCallChromeRmlTest, TheWideCardAndPictureHaveAnAddPeopleKeyWhenInvitingIsPossible) {

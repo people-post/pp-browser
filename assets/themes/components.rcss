@@ -7905,26 +7905,6 @@ call-video-tile {
   }
 }
 
-/* The incoming-call card in a main pane's slot has the pane's width, not the window's, and its keys (a video ring: three,
-   244dp) are never narrowed. In a narrower window the left part gives way, the keys never: first our avatar and the path
-   (the caller's avatar stays), then the avatars, so the name and the lines keep their room. The floating form is not as
-   narrow as the slot and keeps the pair. */
-@media (max-width: 999dp) {
-  .shell-pane-call-slot .call-ring-card .call-live-avatar--self,
-  .shell-pane-call-slot .call-ring-card .call-live-pair-path {
-    display: none;
-  }
-  .shell-pane-call-slot .call-ring-card .call-live-avatar-wrap--pair {
-    flex: 0 0 72dp;
-  }
-}
-
-@media (max-width: 899dp) {
-  .shell-pane-call-slot .call-ring-card .call-live-avatar-wrap {
-    display: none;
-  }
-}
-
 .call-live-steps {
   display: flex;
   flex-direction: column;
@@ -8230,6 +8210,90 @@ call-video-tile {
 
 .call-picture--idle .call-picture-bar .call-live-key:last-child {
   opacity: 1;
+}
+
+/* ---- The slot's cards in a narrow main pane (review F2) ----------------------------------------------------------------
+   The cards in a main pane's slot follow the PANE's width, not the window's: ShellHost measures the pane after each
+   layout and sets these classes on the slot's mount (CallCardFitFor, with hysteresis; ShellCallChromeRml.h holds the
+   widths they are computed from - change both together). A class, never a remount. Cumulative, in this order: the
+   avatars go (the pair, the caller's, ours); then the keys' words (icon-only keys, still 44dp targets); then the
+   secondary keys fold into More (the overflow key), a video ring's voice answer becomes a small key and the tall cards
+   put their words above their keys. Mute and End, Decline and the answer never go. The floating forms (the window's
+   width, up to 800dp) take none of these. */
+.call-fit--no-avatars .call-live-avatar-wrap {
+  display: none;
+}
+
+.call-fit--icons .call-live-key-label,
+.call-fit--icons .call-card-key-label,
+.call-fit--icons .call-picture-toggle-label {
+  display: none;
+}
+
+.call-fit--icons .call-live-key {
+  flex: 0 0 48dp;
+  min-width: 0;
+}
+
+.call-fit--icons .call-card-key {
+  width: auto;
+}
+
+.call-live-key--overflow {
+  display: none;
+}
+
+.call-fit--folded .call-live-key--fold {
+  display: none;
+}
+
+.call-fit--folded .call-live-key--overflow {
+  display: flex;
+}
+
+.call-fit--folded .call-card {
+  margin: 12dp 8dp 8dp 8dp;
+  padding-left: 10dp;
+  padding-right: 10dp;
+}
+
+/* The tall cards (a ring, a call connecting) have the height for two rows: the words on top, the keys under them on
+   the right. */
+.call-fit--folded .call-ring-card,
+.call-fit--folded .call-live-card--connecting {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: flex-end;
+}
+
+.call-fit--folded .call-ring-card .call-card-text,
+.call-fit--folded .call-live-card--connecting .call-card-text {
+  flex: 1 1 100%;
+}
+
+.call-fit--folded .call-ring-card .call-live-steps,
+.call-fit--folded .call-live-card--connecting .call-live-steps {
+  display: none;
+}
+
+.call-fit--folded .call-ring-card .call-card-keys,
+.call-fit--folded .call-live-card--connecting .call-live-keys {
+  margin-top: 0;
+}
+
+.call-fit--folded .call-card-keys {
+  gap: 16dp;
+}
+
+.call-fit--folded .call-card-answers {
+  gap: 8dp;
+}
+
+.call-fit--folded .call-card-btn--voice {
+  width: 44dp;
+  height: 44dp;
+  margin: 8dp 0;
+  border-radius: 22dp;
 }
 
 .shell-dialog-checkbox {

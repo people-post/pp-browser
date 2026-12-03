@@ -52,6 +52,13 @@ struct ShellHostRingCardAccess {
   static void Tick(ShellHost& host) { host.TickRingTapGuard(); }
   static bool Guarded(const ShellHost& host) { return host.RingTapGuarded(); }
   static void TickKeys(ShellHost& host) { host.TickPictureKeys(); }
+  static std::vector<std::string> MoreLabels(ShellHost& host) {
+    std::vector<std::string> labels;
+    for (const ContextMenuAction& action : host.CallMoreActions()) {
+      labels.push_back(action.label);
+    }
+    return labels;
+  }
 };
 
 namespace {
@@ -2394,6 +2401,295 @@ TEST_F(CallCardTest, OnThePhonesCallPagesTheConnectionPillSitsOnTheTimersRowRigh
     const Box p = BoxOf(pill);
     EXPECT_NEAR((p.top + p.bottom) / 2, (t.top + t.bottom) / 2, 2.f) << "vertically centred with the timer";
     EXPECT_GT(p.left, t.right - 0.5f) << "right after the timer";
+    End();
+  }
+}
+
+// --- Review F2: the keys at every main-pane width ------------------------------------------------------------------
+// The main pane can be 420dp (the list at its widest in the narrowest wide window) and 240dp with the side panel open
+// (wide.rcss). Whatever the width, End and Mute (a call) and Decline and the answers (a ring) are wholly on the card,
+// inside the pane, and take a click. The cards follow the PANE's width, not the window's: ShellHost measures the pane
+// after each layout and sets a fit class on the slot's mounts (CallCardFitFor, with hysteresis): a class, never a
+// remount, and no flapping when the width sits on a boundary.
+
+class CallCardWidthTest : public CallCardTest {
+protected:
+  void SetUp() override {
+    CallCardTest::SetUp();
+    host_.RegisterPane({.key = "aux", .rml_path = "views/dialog.rml", .role = PaneRole::Auxiliary});
+    host_.SetAuxiliaryAvailable(true); // PaneWidth opens it: its row lets the main pane down to 240dp
+  }
+  /** A layout pass and the shell's after-layout step (the app's frame loop: Context::Update, NotifyFrameEnd). */
+  void Layout() {
+    Settle();
+    host_.NotifyFrameEnd(context_);
+    Settle();
+    host_.NotifyFrameEnd(context_);
+    Settle();
+  }
+  float PaneDp() {
+    const std::string key = ShellLayoutRml::CallSlotKey(host_.State());
+    ui::Element* pane = Id(key == "empty" ? "shell-empty-chat" : ("pane-" + key).c_str());
+    return pane ? BoxOf(pane).W() : 0.f;
+  }
+  /** The window resized so the main pane is `dp` wide; no SyncLayout (a window resize does not rebuild the shell). */
+  void PaneWidth(const float dp) {
+    if (!host_.State().auxiliary_open) {
+      host_.OpenAuxiliary(); // a tab switch closes it
+      host_.SyncLayout();
+      Layout();
+    }
+    for (int i = 0; i < 6 && std::fabs(PaneDp() - dp) > 0.25f; ++i) {
+      const ui::Vector2i dims = context_->GetDimensions();
+      const int width =
+          PaneDp() > 0.f ? dims.x + static_cast<int>(std::lround(dp - PaneDp())) : static_cast<int>(dp) + 704;
+      context_->SetDimensions({width, dims.y});
+      Layout();
+    }
+    ASSERT_NEAR(PaneDp(), dp, 0.25f);
+  }
+  float WindowDp() { return static_cast<float>(context_->GetDimensions().x); }
+  ui::Element* Pane() {
+    const std::string key = ShellLayoutRml::CallSlotKey(host_.State());
+    return Id(key == "empty" ? "shell-empty-chat" : ("pane-" + key).c_str());
+  }
+  /** `element` is shown, wholly inside `card` and inside the pane, at least 44dp each way, and takes the click. */
+  void ExpectUsable(const char* id, ui::Element* card) {
+    SCOPED_TRACE(id);
+    ui::Element* element = Id(id);
+    ASSERT_NE(element, nullptr);
+    ASSERT_TRUE(element->IsVisible(true));
+    const Box b = BoxOf(element);
+    const Box c = BoxOf(card);
+    const Box p = BoxOf(Pane());
+    EXPECT_GE(b.left, c.left - 0.5f);
+    EXPECT_LE(b.right, c.right + 0.5f);
+    EXPECT_GE(b.top, c.top - 0.5f);
+    EXPECT_LE(b.bottom, c.bottom + 0.5f);
+    EXPECT_GE(b.left, p.left - 0.5f);
+    EXPECT_LE(b.right, p.right + 0.5f);
+    EXPECT_GE(b.W(), 44.f - 0.5f);
+    EXPECT_GE(b.H(), 44.f - 0.5f);
+    EXPECT_TRUE(Reachable(element));
+  }
+  /** A connected 1:1 call with every key a desktop card can have: Show video (no chat here), Mute, Camera, Add people,
+   *  More, End. */
+  static CallChromeSnapshot Busiest() {
+    CallChromeSnapshot call = Call("", /*video=*/true);
+    call.in_progress.show_invite = true;
+    call.in_progress.show_make_group = true;
+    return call;
+  }
+  std::string FitClasses(const std::function<ui::Element*()>& find) {
+    ui::Element* mount = find();
+    if (!mount) {
+      return "none";
+    }
+    std::string out;
+    for (const char* cls : {"call-fit--no-avatars", "call-fit--icons", "call-fit--folded"}) {
+      out += mount->IsClassSet(cls) ? "1" : "0";
+    }
+    return out;
+  }
+};
+
+TEST_F(CallCardWidthTest, EndAndMuteAreOnTheCardAndWorkAtEveryPaneWidth) {
+  Show("contact_detail", NavTab::Contacts);
+  Apply(Busiest());
+  std::vector<float> widths = {240, 300, 360, 420, 480};
+  const CallCardWidths need = CallLiveSlotWidths(host_.State(), false, 1184.f);
+  for (const int edge : {need.full, need.no_avatars, need.icon_keys}) {
+    for (const int d : {-1, 0, 1}) {
+      if (edge + d >= 240) {
+        widths.push_back(static_cast<float>(edge + d));
+      }
+    }
+  }
+  for (const float w : widths) {
+    SCOPED_TRACE(w);
+    PaneWidth(w);
+    ASSERT_NE(Card(), nullptr);
+    ExpectUsable("call-live-end", Card());
+    ExpectUsable("call-live-mute", Card());
+    const int leaves = leaves_;
+    const int mutes = mutes_;
+    Click(Id("call-live-end"));
+    Click(Id("call-live-mute"));
+    EXPECT_EQ(leaves_, leaves + 1);
+    EXPECT_EQ(mutes_, mutes + 1);
+    EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp)) << "the height never changes";
+  }
+}
+
+TEST_F(CallCardWidthTest, TheConnectingCardKeepsEndAndMuteAtEveryPaneWidth) {
+  Show("contact_detail", NavTab::Contacts);
+  CallChromeSnapshot connecting = Connecting(Busiest());
+  Apply(connecting);
+  for (const float w : {240.f, 300.f, 360.f, 420.f, 480.f, 560.f}) {
+    SCOPED_TRACE(w);
+    PaneWidth(w);
+    ASSERT_NE(Card(), nullptr);
+    ExpectUsable("call-live-end", Card());
+    ExpectUsable("call-live-mute", Card());
+    EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+    const std::vector<ui::Element*> names = ShownIn(Card(), "call-card-name");
+    ASSERT_EQ(names.size(), 1u);
+    EXPECT_LE(BoxOf(names[0]).right, BoxOf(Card()).right + 0.5f) << "the name stays on the card";
+  }
+}
+
+// What gives way, in order: the avatars, then the keys' words (icon-only keys, still 44dp targets), then the secondary
+// keys fold into More; Mute and End never go.
+TEST_F(CallCardWidthTest, TheCardGivesWayAvatarsFirstThenWordsThenTheSecondaryKeys) {
+  Show("contact_detail", NavTab::Contacts);
+  Apply(Busiest());
+  const CallCardWidths need = CallLiveSlotWidths(host_.State(), false, 1184.f);
+  ASSERT_GT(need.full, need.no_avatars);
+  ASSERT_GT(need.no_avatars, need.icon_keys);
+  ASSERT_GT(need.icon_keys, 240);
+  const auto live = [this]() { return Id("pane-call-live-contact_detail"); };
+  PaneWidth(static_cast<float>(need.full + 2 * kCallCardFitHysteresisDp)); // from the wide side
+  PaneWidth(static_cast<float>(need.full));
+  ASSERT_NE(live(), nullptr);
+  EXPECT_EQ(FitClasses(live), "000");
+  EXPECT_EQ(ShownIn(Card(), "call-live-avatar").size(), 1u);
+  EXPECT_FALSE(ShownIn(Card(), "call-live-key-label").empty());
+  PaneWidth(static_cast<float>(need.full - 1));
+  EXPECT_EQ(FitClasses(live), "100");
+  EXPECT_TRUE(ShownIn(Card(), "call-live-avatar").empty()) << "the avatar went first";
+  EXPECT_FALSE(ShownIn(Card(), "call-live-key-label").empty()) << "the words stay";
+  PaneWidth(static_cast<float>(need.icon_keys));
+  EXPECT_EQ(FitClasses(live), "110");
+  EXPECT_TRUE(ShownIn(Card(), "call-live-key-label").empty()) << "icon-only keys";
+  for (const char* id : {"call-live-show-video", "call-live-camera", "call-live-invite", "call-live-more"}) {
+    EXPECT_TRUE(Id(id)->IsVisible(true)) << id;
+  }
+  PaneWidth(static_cast<float>(need.icon_keys - 1));
+  EXPECT_EQ(FitClasses(live), "111");
+  for (const char* id : {"call-live-show-video", "call-live-camera", "call-live-invite", "call-live-more"}) {
+    EXPECT_FALSE(Id(id)->IsVisible(true)) << id << " folded";
+  }
+  ExpectUsable("call-live-overflow", Card());
+  ExpectUsable("call-live-mute", Card());
+  ExpectUsable("call-live-end", Card());
+}
+
+// The fit is a class on the slot's mount, never a remount; a width that sits on a boundary and jitters by 1dp moves
+// the card across it once and then stays (the hysteresis), with the keys always usable.
+TEST_F(CallCardWidthTest, AWidthJitteringOnABoundaryNeitherRemountsNorFlaps) {
+  Show("contact_detail", NavTab::Contacts);
+  Apply(Busiest());
+  const CallCardWidths need = CallLiveSlotWidths(host_.State(), false, 1184.f);
+  const auto live = [this]() { return Id("pane-call-live-contact_detail"); };
+  PaneWidth(static_cast<float>(need.full + 2 * kCallCardFitHysteresisDp)); // the side panel opened (a rebuild) first
+  for (const int edge : {need.full, need.no_avatars, need.icon_keys}) {
+    SCOPED_TRACE(edge);
+    PaneWidth(static_cast<float>(edge + 2 * kCallCardFitHysteresisDp)); // well on the wide side
+    const std::string wide = FitClasses(live);
+    ui::Element* card = Card();
+    ui::Element* end = Id("call-live-end");
+    PaneWidth(static_cast<float>(edge - 1));
+    const std::string narrow = FitClasses(live);
+    EXPECT_NE(narrow, wide) << "crossed the boundary";
+    for (int i = 0; i < 4; ++i) {
+      PaneWidth(static_cast<float>(edge));
+      EXPECT_EQ(FitClasses(live), narrow) << "1dp back does not flap";
+      PaneWidth(static_cast<float>(edge - 1));
+      EXPECT_EQ(FitClasses(live), narrow);
+      ExpectUsable("call-live-end", Card());
+    }
+    PaneWidth(static_cast<float>(edge + kCallCardFitHysteresisDp));
+    EXPECT_EQ(FitClasses(live), wide) << "clearly wider again: back";
+    EXPECT_EQ(Card(), card) << "never remounted";
+    EXPECT_EQ(Id("call-live-end"), end);
+  }
+}
+
+// The picture's own key strip (the call's chat, video): its hang-up and Mute at every width.
+TEST_F(CallCardWidthTest, ThePicturesHangUpAndMuteWorkAtEveryPaneWidth) {
+  Show("chat");
+  CallChromeSnapshot call = Call("t1", /*video=*/true);
+  call.in_progress.show_invite = true;
+  call.in_progress.show_make_group = true;
+  Apply(call);
+  for (const float w : {240.f, 300.f, 360.f, 420.f, 480.f}) {
+    SCOPED_TRACE(w);
+    PaneWidth(w);
+    ASSERT_NE(Picture(), nullptr);
+    ExpectUsable("call-picture-end", Picture());
+    ExpectUsable("call-picture-mute", Picture());
+    const int leaves = leaves_;
+    Click(Id("call-picture-end"));
+    EXPECT_EQ(leaves_, leaves + 1);
+  }
+}
+
+// A folded card's More holds what folded into it: Show video, the camera, Add people (and Make a group as before).
+TEST_F(CallCardWidthTest, AFoldedCardsMoreHoldsTheFoldedKeys) {
+  Show("contact_detail", NavTab::Contacts);
+  Apply(Busiest());
+  PaneWidth(600.f);
+  const std::vector<std::string> unfolded = ShellHostRingCardAccess::MoreLabels(host_);
+  EXPECT_EQ(unfolded, std::vector<std::string>{Tr("call.make_group")}) << "More's own item only";
+  PaneWidth(240.f);
+  ASSERT_TRUE(Id("call-live-overflow")->IsVisible(true));
+  EXPECT_FALSE(Id("call-live-more")->IsVisible(true));
+  EXPECT_EQ(ShellHostRingCardAccess::MoreLabels(host_),
+            (std::vector<std::string>{Tr("call.card.show_video"), Tr("call.control.camera_off"),
+                                      Tr("call.card.add_people"), Tr("call.make_group")}))
+      << "what folded, in the keys' order, then More's own";
+}
+
+// The ring's card: Decline and the answers at every width, a voice ring and a video ring.
+TEST_F(CallCardWidthTest, TheRingsDeclineAndAnswersAreOnTheCardAndWorkAtEveryPaneWidth) {
+  Show("contact_detail", NavTab::Contacts);
+  for (const bool video : {false, true}) {
+    CallChromeSnapshot ring;
+    ring.ring.active = true;
+    ring.ring.call_id = video ? "rv" : "ra";
+    ring.ring.thread_id = "t1";
+    ring.ring.phone_title = "Carol with a rather long name indeed";
+    ring.ring.media_label = "Incoming call";
+    ring.ring.video_allowed = video;
+    ring.ring.accept_short = video ? "Video" : "Accept";
+    ring.ring.voice_short = "Voice";
+    ring.ring.show_steps = true;
+    ring.ring.step1 = "Voice call received";
+    ring.ring.step2 = "Verifying who is calling";
+    ring.ring.step3 = "Joining the encrypted network";
+    Apply(ring);
+    now_ += std::chrono::milliseconds(700);
+    ShellHostRingCardAccess::Tick(host_);
+    std::vector<float> widths = {240, 300, 360, 420, 480};
+    const CallCardWidths need = CallRingCardWidths(host_.State(), 1184.f);
+    for (const int edge : {need.full, need.no_avatars, need.icon_keys}) {
+      for (const int d : {-1, 0, 1}) {
+        if (edge + d >= 240) {
+          widths.push_back(static_cast<float>(edge + d));
+        }
+      }
+    }
+    for (const float w : widths) {
+      SCOPED_TRACE(std::string(video ? "video " : "voice ") + std::to_string(w));
+      PaneWidth(w);
+      ui::Element* card = Id("call-ring-card");
+      ASSERT_NE(card, nullptr);
+      ExpectUsable("call-ring-decline", card);
+      ExpectUsable("call-ring-accept", card);
+      if (video) {
+        ExpectUsable("call-ring-voice", card);
+      }
+      EXPECT_FLOAT_EQ(BoxOf(card).H(), static_cast<float>(kCallCardConnectingHeightDp));
+      const std::vector<ui::Element*> names = ShownIn(card, "call-card-name");
+      ASSERT_EQ(names.size(), 1u);
+      EXPECT_GE(BoxOf(names[0]).W(), 60.f) << "who is calling stays readable";
+      const int accepts = accepts_;
+      const int declines = declines_;
+      Click(Id("call-ring-accept"));
+      Click(Id("call-ring-decline"));
+      EXPECT_EQ(accepts_, accepts + 1);
+      EXPECT_EQ(declines_, declines + 1);
+    }
     End();
   }
 }

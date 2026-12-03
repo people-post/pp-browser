@@ -3683,6 +3683,72 @@ void ShellHost::MountRingCard(ui::ElementDocument* doc) {
     RmlMount::MountInner(target, markup);
     ring_card_markup_ = markup;
   }
+  (void)ApplyCallCardFits(doc, false); // a slot rebuilt by a SyncLayout gets its form before it is laid out
+}
+
+namespace {
+
+void SetCallCardFitClasses(ui::Element* mount, const CallCardFit fit) {
+  const int level = static_cast<int>(fit);
+  const std::pair<const char*, bool> classes[] = {
+      {"call-fit--no-avatars", level >= 1}, {"call-fit--icons", level >= 2}, {"call-fit--folded", level >= 3}};
+  for (const auto& [cls, on] : classes) {
+    if (mount->IsClassSet(cls) != on) {
+      mount->SetClass(cls, on);
+    }
+  }
+}
+
+} // namespace
+
+bool ShellHost::ApplyCallCardFits(ui::ElementDocument* doc, const bool measure) {
+  if (!doc || !context_ || state_.layout_mode == LayoutMode::Compact) {
+    return false;
+  }
+  const std::string key = ShellLayoutRml::CallSlotKey(state_);
+  ui::Element* ring = key.empty() ? nullptr : doc->GetElementById(("pane-call-ring-" + key).c_str());
+  ui::Element* live = key.empty() ? nullptr : doc->GetElementById(("pane-call-live-" + key).c_str());
+  if (!ring && !live) {
+    return false;
+  }
+  const float ratio =
+      context_->GetDensityIndependentPixelRatio() > 0.f ? context_->GetDensityIndependentPixelRatio() : 1.f;
+  if (measure) {
+    // The pane, not the slot or the card: its width is the row's, whatever the card in it needs (it hides overflow), so
+    // a form changing never changes what is measured.
+    for (ui::Element* up = live ? live : ring; up; up = up->GetParentNode()) {
+      if (up->IsClassSet("shell-pane")) {
+        const float width_dp = up->GetBox().GetSize(ui::BoxArea::Border).x / ratio;
+        if (width_dp > 0.f) {
+          call_pane_dp_ = width_dp;
+        }
+        break;
+      }
+    }
+  }
+  if (call_pane_dp_ <= 0.f) {
+    return false; // not laid out yet: the full forms until the first layout says otherwise
+  }
+  const float window_dp = static_cast<float>(context_->GetDimensions().x) / ratio;
+  bool changed = false;
+  if (ring && ring->GetNumChildren() > 0) {
+    const CallCardFit fit = CallCardFitFor(call_pane_dp_, CallRingCardWidths(state_, window_dp), ring_card_fit_);
+    changed = changed || fit != ring_card_fit_;
+    ring_card_fit_ = fit;
+  }
+  if (live && live->GetNumChildren() > 0) {
+    const CallCardFit fit =
+        CallCardFitFor(call_pane_dp_, CallLiveSlotWidths(state_, InCallChat(), window_dp), live_card_fit_);
+    changed = changed || fit != live_card_fit_;
+    live_card_fit_ = fit;
+  }
+  if (ring) {
+    SetCallCardFitClasses(ring, ring_card_fit_);
+  }
+  if (live) {
+    SetCallCardFitClasses(live, live_card_fit_);
+  }
+  return changed;
 }
 
 bool ShellHost::InCallChat() const {
@@ -3729,6 +3795,7 @@ void ShellHost::MountLiveSlot(ui::ElementDocument* doc) {
     RmlMount::MountInner(live, markup);
     live_slot_markup_ = markup;
   }
+  (void)ApplyCallCardFits(doc, false); // its form from the pane's last width, before its first layout
 }
 
 bool ShellHost::CallPictureOnScreen() const {
@@ -4129,6 +4196,12 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
   const auto now = clock::now();
   double delay_sec = std::numeric_limits<double>::infinity();
 
+  // Review F2: the slot's call cards follow the main pane's width as laid out; a new form is laid out next frame.
+  if (state_.layout_mode != LayoutMode::Compact && (state_.call_ring.active || state_.call_in_progress.active) &&
+      context->GetNumDocuments() > 0 && ApplyCallCardFits(context->GetDocument(0), true)) {
+    delay_sec = 0.0;
+  }
+
   if (pending_dismiss_) {
     const double remaining = std::chrono::duration<double>(pending_dismiss_->at - now).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
@@ -4507,8 +4580,35 @@ void ShellHost::CallCardOpen(ui::Event& event) {
 }
 
 void ShellHost::CallMore(ui::Event& event) {
+  std::vector<ContextMenuAction> actions = CallMoreActions();
+  if (actions.empty()) {
+    return;
+  }
+  ContextMenuHost::Instance().ShowActions(MenuPositionBelowEvent(event), std::move(actions));
+}
+
+std::vector<ContextMenuAction> ShellHost::CallMoreActions() {
   const CallInProgressState& call = state_.call_in_progress;
   std::vector<ContextMenuAction> actions;
+  if (live_card_fit_ == CallCardFit::Folded && state_.layout_mode != LayoutMode::Compact) {
+    // A pane too narrow for them folded the secondary keys into More (review F2): they are its first items, in the
+    // keys' order. (The overflow key that opens this shows only while folded; a floating card is never folded.)
+    if (CallSlotContentNow() == CallSlotContent::Card && CallShowsVideoKey(state_, InCallChat())) {
+      actions.push_back({"call_more_show_video", Tr("call.card.show_video"), nullptr, [this]() {
+                           SetCallPicture(InCallChat() ? CallPicture::TwoThirds : CallPicture::FillWindow);
+                         }});
+    }
+    if (!call.failed_kept && call.show_speaker) {
+      actions.push_back({"call_more_speaker", Tr("call.control.speaker"), nullptr, [this]() { CallSpeaker(); }});
+    }
+    if (!call.failed_kept && call.show_camera) {
+      actions.push_back({"call_more_camera", Tr(call.camera_on ? "call.control.camera_off" : "call.control.camera_on"),
+                         nullptr, [this]() { CallCamera(); }});
+    }
+    if (!call.failed_kept && call.show_invite) {
+      actions.push_back({"call_more_invite", Tr("call.card.add_people"), nullptr, [this]() { CallInvite(); }});
+    }
+  }
   if (call.show_make_group) {
     actions.push_back({"call_more_make_group", Tr("call.make_group"), nullptr, [this]() {
                          if (call_actions_.make_group_from_call) {
@@ -4519,10 +4619,7 @@ void ShellHost::CallMore(ui::Event& event) {
   if (call.show_flip) {
     actions.push_back({"call_more_flip", Tr("call.control.flip"), nullptr, [this]() { CallFlipCamera(); }});
   }
-  if (actions.empty()) {
-    return;
-  }
-  ContextMenuHost::Instance().ShowActions(MenuPositionBelowEvent(event), std::move(actions));
+  return actions;
 }
 
 void ShellHost::CallRestore() {
