@@ -1730,15 +1730,61 @@ TEST_F(CallCardTest, TheChatsListIsToldWhenTheRingOrTheCallOrItsClockChangesAndO
   EXPECT_EQ(told, 4);
   CallChromeSnapshot tick = Call("t1");
   tick.in_progress.elapsed = "02:15";
+  int clock = 0;
+  host_.SetOnCallClockChanged([&clock]() { ++clock; });
   host_.ApplyCallChromeSnapshot(tick, CallChromeUpdate::PartsOnly);
-  EXPECT_EQ(told, 5) << "the clock";
+  EXPECT_EQ(told, 4) << "the clock does not walk the rows (review F6(e))";
+  EXPECT_EQ(clock, 1) << "it rewrites the call row's one text";
   CallChromeSnapshot meter = tick;
   meter.in_progress.mic_level = 3;
   host_.ApplyCallChromeSnapshot(meter, CallChromeUpdate::LevelsOnly);
-  EXPECT_EQ(told, 5) << "a level meter does not touch the list";
+  EXPECT_EQ(told, 4) << "a level meter does not touch the list";
+  EXPECT_EQ(clock, 1);
   End();
-  EXPECT_EQ(told, 6);
+  EXPECT_EQ(told, 5);
   host_.SetOnCallRowsChanged({});
+  host_.SetOnCallClockChanged({});
+}
+
+// Review F6(e): the phone's Chats list has no call marks: its call's clock ticking walks no row and tells no one.
+TEST_F(CallCardTest, OnThePhoneTheCallsClockTellsTheChatsListNothing) {
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.SelectNavTab(NavTab::Home);
+  host_.SyncLayout();
+  Settle();
+  int told = 0;
+  int clock = 0;
+  host_.SetOnCallRowsChanged([&told]() { ++told; });
+  host_.SetOnCallClockChanged([&clock]() { ++clock; });
+  Apply(Call("t1"));
+  const int after_start = told;
+  for (int second = 15; second < 25; ++second) {
+    CallChromeSnapshot tick = Call("t1");
+    tick.in_progress.elapsed = ("02:" + std::to_string(second)).c_str();
+    host_.ApplyCallChromeSnapshot(tick, CallChromeUpdate::PartsOnly);
+  }
+  EXPECT_EQ(told, after_start) << "no walk of the rows for the clock";
+  EXPECT_EQ(clock, 0);
+  host_.SetOnCallRowsChanged({});
+  host_.SetOnCallClockChanged({});
+}
+
+// Review F6(b): the open chat changing with nothing else (a chat opened straight through the messaging layer, as an AI
+// tool or a restore does) moves the call's picture at the next frame, not at the next call update.
+TEST_F(CallCardTest, TheOpenChatChangingAloneMovesThePictureAtTheNextFrame) {
+  PaneHeight(776.f);
+  Apply(Call("t1", /*video=*/true));
+  ASSERT_NE(Picture(), nullptr);
+  open_thread_ = "t2";
+  host_.NotifyFrameEnd(context_);
+  Settle();
+  EXPECT_EQ(Picture(), nullptr) << "not left in another chat's slot";
+  EXPECT_NE(Card(), nullptr);
+  open_thread_ = "t1";
+  host_.NotifyFrameEnd(context_);
+  Settle();
+  EXPECT_NE(Picture(), nullptr) << "back in the call's chat: the picture, at once";
 }
 
 TEST_F(CallCardTest, TheChatsListIsToldWhenTheLayoutCrossesBetweenPhoneAndDesktop) {
@@ -2353,6 +2399,38 @@ TEST_F(CallCardFlappingPathTest, AfterTheCameraGoesOffAFlappingPathRebuildsNoKey
     ASSERT_EQ(Id("call-picture-camera"), camera) << "tick " << tick;
   }
   EXPECT_EQ(UiCostCounters::Instance().TakeAndReset().chrome_force_frames_remount, 0) << "no remount once settled";
+}
+
+// Review F6(c): CallMediaFrame is shared, so the phone's camera key also stays once offered while video is allowed,
+// instead of coming and going with the path's per-frame pressure: the same fix, intended for the phone too (a key that
+// vanishes under the finger is the bug). Pinned on the phone's call page.
+TEST_F(CallCardFlappingPathTest, OnThePhoneTooTheCameraKeyStaysWhileThePathFlaps) {
+  host_.State().layout_mode = LayoutMode::Compact;
+  ShellLayout::SyncLayoutModeString(host_.State());
+  host_.SelectNavTab(NavTab::Home);
+  host_.SyncLayout();
+  Settle();
+  const auto camera_key_shown = [this]() {
+    ui::ElementList buttons;
+    document_->GetElementsByTagName(buttons, "button");
+    for (ui::Element* button : buttons) {
+      if (button->GetAttribute<ui::String>("data-event-click", "") == "call_camera()" && button->IsVisible(true)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (int tick = 0; tick < 4; ++tick) {
+    Tick(true);
+  }
+  ASSERT_NE(Id("call-phone-page"), nullptr);
+  ASSERT_TRUE(camera_key_shown());
+  facts_.camera_on = false; // the user turns the camera off
+  for (int tick = 0; tick < 30; ++tick) {
+    Tick(tick % 2 == 0);
+    ASSERT_TRUE(snapshot_.in_progress.show_camera) << "tick " << tick;
+    ASSERT_TRUE(camera_key_shown()) << "tick " << tick << ": the phone's camera key stays to turn it back on";
+  }
 }
 
 TEST_F(CallCardFlappingPathTest, APressAndReleaseOnTheCameraKeyAcrossFlappingFramesTogglesOnce) {

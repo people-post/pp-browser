@@ -147,6 +147,8 @@ public:
    * The clock rewrites one text and dirties only it. DEV/PLAN-desktop-call-ui.md step E.
    */
   void OnCallRowsChanged();
+  /** The call's clock ticked (ShellHost::SetOnCallClockChanged): the call row's one text, no walk of the rows. */
+  void OnCallClockChanged();
   /** An imported account's first sync is running / late (AccountSyncState): the empty Chats list shows it. */
   void SetAccountSync(bool syncing, bool delayed);
 

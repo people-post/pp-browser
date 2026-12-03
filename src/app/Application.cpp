@@ -279,6 +279,7 @@ void WireShellPresentationEvents(ShellHost& shell, BadgeAggregator* badges, Sett
 
   // The Chats list marks the rows of the chats a ring / a call belongs to (the wide layout; DEV/PLAN-desktop-call-ui.md E).
   shell.SetOnCallRowsChanged([&chat]() { chat.OnCallRowsChanged(); });
+  shell.SetOnCallClockChanged([&chat]() { chat.OnCallClockChanged(); });
 
   shell.SetOnLayoutModeChanged([&shell, &settings, &contacts, &chat](LayoutMode mode) {
     const ShellChromeSnapshot chrome = ProjectShellChromeSnapshot(shell.State());

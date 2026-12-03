@@ -2151,6 +2151,10 @@ void ShellHost::SetOnCallRowsChanged(std::function<void()> callback) {
   on_call_rows_changed_ = std::move(callback);
 }
 
+void ShellHost::SetOnCallClockChanged(std::function<void()> callback) {
+  on_call_clock_changed_ = std::move(callback);
+}
+
 void ShellHost::RefreshCallIndicators() {
   const bool wide = state_.layout_mode != LayoutMode::Compact;
   const CallRingState& ring = state_.call_ring;
@@ -2160,13 +2164,25 @@ void ShellHost::RefreshCallIndicators() {
     state_.nav_badges.sessions_call = dot;
     DataModelHost::Instance().Dirty("window", "nav_sessions_call");
   }
-  const std::string key = std::string(wide ? "w" : "n") + (ring.active ? "r" : "-") + (ring.video_allowed ? "v" : "-") +
-                          "|" + (ring.active ? ring.thread_id.c_str() : "") + "|" +
-                          (call.active ? call.thread_id.c_str() : "") + "|" + (call.active ? call.elapsed.c_str() : "");
-  if (key != call_rows_key_) {
+  // Which rows are marked: walked again only when that changes (review F6(e)); the phone's list has no marks, so its
+  // key never changes after the layout's own.
+  const std::string key = !wide ? std::string("n")
+                                : std::string("w") + (ring.active ? "r" : "-") + (ring.video_allowed ? "v" : "-") +
+                                      "|" + (ring.active ? ring.thread_id.c_str() : "") + "|" +
+                                      (call.active ? call.thread_id.c_str() : "");
+  const bool rows_changed = key != call_rows_key_;
+  if (rows_changed) {
     call_rows_key_ = key;
     if (on_call_rows_changed_) {
-      on_call_rows_changed_();
+      on_call_rows_changed_(); // it writes the call row's text with the clock as it is now
+    }
+  }
+  // The running time: the call row's one text, no walk; the wide layout's call in a chat only.
+  const std::string clock = wide && call.active && !call.thread_id.empty() ? call.elapsed.c_str() : "";
+  if (clock != call_clock_key_) {
+    call_clock_key_ = clock;
+    if (!rows_changed && !clock.empty() && on_call_clock_changed_) {
+      on_call_clock_changed_();
     }
   }
 }
@@ -4205,6 +4221,18 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
   using clock = std::chrono::steady_clock;
   const auto now = clock::now();
   double delay_sec = std::numeric_limits<double>::infinity();
+
+  // Review F6(b): the open chat changed with nothing else (a chat opened straight through the messaging layer): the
+  // call's slot follows it now (its picture in the call's chat only), not at the next call update. Posted.
+  if (state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active && open_chat_thread_) {
+    std::string open = open_chat_thread_();
+    if (open != call_open_chat_seen_) {
+      call_open_chat_seen_ = std::move(open);
+      if (InCallChat() != live_slot_in_call_chat_ || CallSlotContentNow() != live_slot_content_) {
+        RemountCallChrome();
+      }
+    }
+  }
 
   // Review F2: the slot's call cards follow the main pane's width as laid out; a new form is laid out next frame.
   if (state_.layout_mode != LayoutMode::Compact && (state_.call_ring.active || state_.call_in_progress.active) &&

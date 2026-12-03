@@ -329,6 +329,11 @@ public:
    * the other call updates that leave those alone.
    */
   void SetOnCallRowsChanged(std::function<void()> callback);
+  /**
+   * The wide layout's call's running time ticked (review F6(e)): the call row's one text is rewritten
+   * (ChatController::OnCallClockChanged), no row is walked. Never on the phone layout (its list has no call marks).
+   */
+  void SetOnCallClockChanged(std::function<void()> callback);
 
   /** Secondary-pane prefs from disk (width is clamped). Remounts when they differ from the current state. */
   void SetSidebarPrefs(int width_dp, bool collapsed);
@@ -730,8 +735,13 @@ private:
   std::function<void(NavTab)> on_nav_tab_changed_;
   std::function<void(LayoutMode)> on_layout_mode_changed_;
   std::function<void()> on_call_rows_changed_;
+  std::function<void()> on_call_clock_changed_;
   /** What on_call_rows_changed_ last fired for (chat ids and time as one string, never logged). */
   std::string call_rows_key_;
+  /** The call's running time on_call_clock_changed_ last fired for ("" none). */
+  std::string call_clock_key_;
+  /** The open chat as the frame loop last saw it during a wide call (review F6(b)). */
+  std::string call_open_chat_seen_;
   std::function<void(int, bool)> on_sidebar_changed_;
   std::function<void(int)> on_auxiliary_width_changed_;
   std::function<void()> on_layout_synced_;

@@ -2114,8 +2114,13 @@ SessionCallInputs CallRowInputs(const ShellChromeSnapshot& chrome) {
 } // namespace
 
 void ChatController::OnCallRowsChanged() {
-  // The clock dirties one text; a ring or call coming or going dirties the list (same size: its rows stay).
+  // A ring or call coming or going dirties the list (same size: its rows stay), and writes the call row's text.
   ApplySessionCalls(shell_.sessions, shell_.call_row_text, CallRowInputs(ChromeSnapshot()), /*dirty_list=*/true);
+}
+
+void ChatController::OnCallClockChanged() {
+  // The clock: one text, no walk of the rows (review F6(e)).
+  (void)ApplySessionCallClock(shell_.call_row_text, CallRowInputs(ChromeSnapshot()));
 }
 
 void ChatController::ApplySessionList() {

@@ -52,6 +52,14 @@ TEST(SessionCallRowsWiringTest, TheAppBindsTheShellsCallRowsCallbackToTheChatCon
   const std::string app = ReadFile("src/app/Application.cpp");
   ASSERT_FALSE(app.empty());
   EXPECT_NE(app.find("shell.SetOnCallRowsChanged([&chat]() { chat.OnCallRowsChanged(); });"), std::string::npos);
+  // Review F6(e): the clock goes to its own callback, which rewrites one text and walks no row.
+  EXPECT_NE(app.find("shell.SetOnCallClockChanged([&chat]() { chat.OnCallClockChanged(); });"), std::string::npos);
+  const std::string controller = ReadFile("src/gui/chat/ChatController.cpp");
+  const size_t clock = controller.find("void ChatController::OnCallClockChanged()");
+  ASSERT_NE(clock, std::string::npos);
+  const std::string body = controller.substr(clock, controller.find("\n}\n", clock) - clock);
+  EXPECT_NE(body.find("ApplySessionCallClock("), std::string::npos);
+  EXPECT_EQ(body.find("ApplySessionCalls("), std::string::npos) << "no walk of the rows for the clock";
 }
 
 TEST(SessionCallRowsWiringTest, TheShellFiresItFromTheCallChromeAndFromTheNavTabAndTheLayout) {

@@ -11,6 +11,9 @@ namespace pbr {
 
 /** Snapshot of call overlay layers used to decide Dirty vs SyncLayout. */
 struct CallChromeLayer {
+  /** A markup binds the audio meters, so their levels are worth a LevelsOnly update. None does today (the desktop's
+   *  Expanded bar that had them is gone; the phone page never had them): CallController leaves it false. */
+  bool meters_drawn = false;
   bool ring_active = false;
   bool in_call_active = false;
   bool ring_pulse = false;
