@@ -398,6 +398,11 @@ bool AgentTurnController::MayStartAiPicture(const std::string& queue_thread) {
   return true;
 }
 
+namespace {
+/** A thread id no turn ever runs in: the home send asks "may a turn start in a new conversation" with it. */
+constexpr const char* kNewHomeThreadProbe = "\x01new-home-thread";
+} // namespace
+
 void AgentTurnController::SendAiPicture(const std::string& queue_thread, std::string path, std::string caption,
                                         std::function<void(bool started)> done) {
   PrepareAiImage(std::move(path), [this, queue_thread, caption = std::move(caption),
@@ -409,12 +414,32 @@ void AgentTurnController::SendAiPicture(const std::string& queue_thread, std::st
     }
     const std::string thumb = prepared->file_path;
     // The AI home: the conversation is made now, as the first text send from the home composer does (the page it
-    // came from is closed; the new thread is the open one).
-    if (queue_thread == ThreadDrafts::kHome && !host_.EnsureHomeOutboundSession()) {
-      RemoveSessionFile(thumb);
-      UserFeedback::Fail(Tr("ai.image.not_ready"));
-      done(false);
-      return;
+    // came from is closed; the new thread is the open one). The picture was being prepared meanwhile, so first check
+    // that the person is still on the AI home and that a turn may start: when not, nothing is created or switched, the
+    // picture and the line go back (done(false): the page keeps them, the line returns to the home composer) and the
+    // pill says why. A new thread is not busy, so the checks SendAiImageTo makes are made here on a thread id that is
+    // never busy: it cannot refuse a thread made now, and no empty AI thread is ever left behind.
+    if (queue_thread == ThreadDrafts::kHome) {
+      if (!(host_.InAiComposerContext() && SendStartsHomeConversation(host_.ChromeSnapshot()))) {
+        RemoveSessionFile(thumb);
+        UserFeedback::Fail(Tr("chat.attach.not_sent_left_chat"));
+        done(false);
+        return;
+      }
+      if (const ImageSend block = ImageSendBlock(kNewHomeThreadProbe); block != ImageSend::Started) {
+        RemoveSessionFile(thumb);
+        UserFeedback::Fail(Tr(block == ImageSend::Full       ? "chat.ai_queue.image_busy"
+                              : block == ImageSend::BusyHere ? "chat.ai_queue.image_busy_here"
+                                                             : "ai.image.not_ready"));
+        done(false);
+        return;
+      }
+      if (!host_.EnsureHomeOutboundSession()) {
+        RemoveSessionFile(thumb);
+        UserFeedback::Fail(Tr("ai.image.not_ready"));
+        done(false);
+        return;
+      }
     }
     const std::string thread_id = queue_thread == ThreadDrafts::kHome ? host_.ActiveThreadId() : queue_thread;
     const ImageSend sent = SendAiImageTo(thread_id, caption, std::move(*prepared));
@@ -570,14 +595,20 @@ void AgentTurnController::DropAiImage(const PendingAiImage& image) {
   RemoveSessionFile(image.file_path);
 }
 
-AgentTurnController::ImageSend AgentTurnController::SendAiImageTo(const std::string& thread_id, const std::string& text,
-                                                                  PendingAiImage image) {
-  if (thread_id.empty() || !host_.MessagingIsReady() || !host_.Facade() || !agent_ports_.submit_image_to_thread ||
-      !AgentCloudReady()) {
+AgentTurnController::ImageSend AgentTurnController::ImageSendBlock(const std::string& thread_id) const {
+  if (thread_id.empty() || !host_.MessagingIsReady() || !agent_ports_.submit_image_to_thread || !AgentCloudReady()) {
     return ImageSend::Unavailable;
   }
   if (const TurnStart start = CanStart(thread_id); start != TurnStart::Yes) {
     return start == TurnStart::Full ? ImageSend::Full : ImageSend::BusyHere;
+  }
+  return host_.Facade() ? ImageSend::Started : ImageSend::Unavailable;
+}
+
+AgentTurnController::ImageSend AgentTurnController::SendAiImageTo(const std::string& thread_id, const std::string& text,
+                                                                  PendingAiImage image) {
+  if (const ImageSend block = ImageSendBlock(thread_id); block != ImageSend::Started) {
+    return block;
   }
   StartPreparedImageSend(thread_id, text, std::move(image));
   return ImageSend::Started;

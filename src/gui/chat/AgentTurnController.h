@@ -325,6 +325,8 @@ public:
   /** Removes the picture's session thumbnail file. */
   void DropAiImage(const PendingAiImage& image);
   enum class ImageSend { Started, Full, BusyHere, Unavailable };
+  /** Why a picture question cannot start in `thread_id` right now; Started: nothing stands in the way. */
+  ImageSend ImageSendBlock(const std::string& thread_id) const;
   /** Stores the picture in `thread_id` and starts its question there (not queued: the picture lives in the panel). */
   ImageSend SendAiImageTo(const std::string& thread_id, const std::string& text, PendingAiImage image);
 
