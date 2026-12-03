@@ -129,12 +129,12 @@ protected:
   }
 
   /** The AI question bubble and the chat's picture card for a `w` x `h` picture, each with its caption. */
-  void Load(const int w, const int h, const bool caption) {
+  void Load(const int w, const int h, const bool caption, const bool size_known = true) {
     renderer.natural = {w, h};
     const std::string question = caption ? "What is this?" : "";
     std::string ai = "<div class=\"bubble bubble-user\" selectable=\"text\"><p class=\"bubble-text\">" +
                      std::string(kAiImageTurnMarker) + question + "</p></div>";
-    ai = DecorateAiImageBubble(ai, "/nonexistent/a.jpg", w, h, "[Image]", "ai1");
+    ai = DecorateAiImageBubble(ai, "/nonexistent/a.jpg", size_known ? w : 0, size_known ? h : 0, "[Image]", "ai1");
     const PictureBubbleSize fit = FitPictureInBubble(w, h);
     const std::string chat =
         "<div class=\"chat-card chat-attachment-card chat-attachment-card--image\"><div "
@@ -242,6 +242,19 @@ TEST_P(AiPictureBubbleTest, AWidePictureHugsItsBubbleWithAndWithoutACaption) {
   context->Update();
   document->Close();
   CheckSize(2400, 600, false);
+}
+
+TEST_P(AiPictureBubbleTest, APictureWithoutAStoredSizeIsCappedLikeAChatsAndNeverTallerThanItsBox) {
+  // An older record has no width / height: the picture still lays out at its natural ratio (600 x 20000 would be a
+  // 9,700dp bubble if nothing capped it), in the box a chat uses for a picture of unknown size.
+  Load(600, 20000, true, false);
+  ui::Element* bubble = In("ai", "bubble");
+  ui::Element* clip = In("ai", "chat-ai-image-clip");
+  ASSERT_TRUE(bubble && clip);
+  EXPECT_LE(BoxOf(clip).H(), kPictureBubbleMaxHeightDp + 1.f);
+  EXPECT_LE(BoxOf(clip).W(), kPictureBubbleMaxWidthDp + 1.f);
+  EXPECT_LE(BoxOf(bubble).H(), kPictureBubbleMaxHeightDp + 60.f) << "the box plus the frame and the caption";
+  EXPECT_GT(BoxOf(clip).H(), 100.f) << "the picture is still shown";
 }
 
 TEST_P(AiPictureBubbleTest, AClickOnTheAiPictureAsksForTheBigViewLikeAChatPictureAndARightClickDoesNot) {

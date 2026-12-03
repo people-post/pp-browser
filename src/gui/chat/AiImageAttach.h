@@ -73,9 +73,12 @@ inline std::string DecorateAiImageBubble(std::string rml, const std::string& ima
     return rml;
   }
   const PictureBubbleSize fit = FitPictureInBubble(width, height);
+  // Unknown size (an older record): the chat's own fallback, a full-width box capped at the same height (--auto).
   const std::string size = fit.width_dp > 0 ? " style=\"width: " + std::to_string(fit.width_dp) +
                                                   "dp; height: " + std::to_string(fit.height_dp) + "dp;\""
                                             : std::string();
+  const std::string clip_class =
+      fit.width_dp > 0 ? "chat-ai-image-clip" : "chat-ai-image-clip chat-ai-image-clip--auto";
   const std::string img_size =
       fit.width_dp > 0
           ? " width=\"" + std::to_string(fit.width_dp) + "\" height=\"" + std::to_string(fit.image_height_dp) + "\"" +
@@ -85,7 +88,7 @@ inline std::string DecorateAiImageBubble(std::string rml, const std::string& ima
   // A tap opens the big view: the chat picture's own event, handled for an AI question by ChatController::OpenPicture.
   const std::string tap = message_id.empty() ? std::string() : PictureTapAttr(message_id);
   rml.replace(at, anchor.size(),
-              "<div class=\"chat-ai-image-clip\"" + size + tap + "><img class=\"chat-ai-image\" src=\"" + image_src +
+              "<div class=\"" + clip_class + "\"" + size + tap + "><img class=\"chat-ai-image\" src=\"" + image_src +
                   "\"" + img_size + "/></div>" + head);
   // The user bubble (its class may carry more names, e.g. the tail's host): a picture bubble, as wide as the picture.
   const std::string bubble = "<div class=\"bubble bubble-user";
@@ -98,9 +101,8 @@ inline std::string DecorateAiImageBubble(std::string rml, const std::string& ima
     return rml;
   }
   std::string extra = " bubble-user--picture\"";
-  if (fit.width_dp > 0) {
-    extra += " style=\"width: " + std::to_string(fit.width_dp + 2 * kAiPictureFrameDp) + "dp;\"";
-  }
+  const int box_width = fit.width_dp > 0 ? fit.width_dp : kPictureBubbleMaxWidthDp;
+  extra += " style=\"width: " + std::to_string(box_width + 2 * kAiPictureFrameDp) + "dp;\"";
   rml.replace(class_end, 1, extra);
   return rml;
 }
