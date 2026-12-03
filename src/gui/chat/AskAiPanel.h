@@ -42,7 +42,7 @@ enum class AskAiEntry {
   ChatMenu,    // a chat's "⋯ → Ask AI": nothing of the chat goes along
   SettingHelp, // a setting's "?": the PP 客服 chat (AskAiPanel::OpenSupport)
   Dot,         // the floating AI dot (5c): like the chat menu, at the sheet's usual height
-  Side, // the wide layout's chat top bar "Ask AI": the same panel in the chat's side slot; nothing of the chat goes
+  Side, // the wide layout's chat top bar "Ask AI": the dot's panel in the chat's side slot; nothing of the chat goes
 };
 
 /** One bubble in the panel, drawn like the chat's. */
@@ -307,7 +307,7 @@ private:
 
   std::string shared_thread_;
   /**
-   * The panel was opened from the floating dot: it starts empty, and its first question makes a new AI chat
+   * The panel was opened from the floating dot or the wide layout's side slot: it starts empty, and its first question makes a new AI chat
    * (`shared_thread_`), which the panel keeps until it is opened again. Nothing is made if no question is sent.
    */
   bool fresh_ = false;

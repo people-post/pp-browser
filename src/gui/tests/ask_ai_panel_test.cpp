@@ -939,6 +939,43 @@ TEST_F(AskAiSidePanelTest, TheSideEntryOpensTheSameViewInTheSideSlotAndNothingEl
   EXPECT_FALSE(panel_.IsOpen());
 }
 
+// The side panel is the desktop counterpart of the phone's floating dot: the same rule, the same code (`fresh_`).
+TEST_F(AskAiSidePanelTest, TheSidePanelOpensEmptyAndMakesNoChatUntilAQuestionIsSent) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_TRUE(panel_.View().rows.empty()) << "none of the last AI chat shows";
+  panel_.Close();
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  panel_.Close();
+  EXPECT_EQ(panel_host_.new_threads, 0) << "opened and closed without a question leaves no empty AI chat";
+}
+
+TEST_F(AskAiSidePanelTest, TheFirstQuestionStartsANewChatFollowUpsStayAndReopeningStartsAnother) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  panel_.SetDraftForTest("first");
+  panel_.Send();
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  EXPECT_EQ(panel_host_.sent[0].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.messages["ai-used-last"].size(), 2u) << "the earlier AI chat is untouched";
+  EndSharedTurn("ai-new-1", "answer");
+  EXPECT_TRUE(panel_.Open(AskAiEntry::Side)) << "a second open while open keeps the conversation";
+  panel_.SetDraftForTest("second");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent[1].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.new_threads, 1);
+  panel_.OpenInChat();
+  ASSERT_EQ(panel_host_.opened_in_chat.size(), 1u);
+  EXPECT_EQ(panel_host_.opened_in_chat[0], "ai-new-1") << "Open in AI chat opens the panel's own conversation";
+  EXPECT_FALSE(panel_.IsOpen());
+
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_TRUE(panel_.View().rows.empty()) << "closed and opened again starts empty";
+  panel_.SetDraftForTest("again");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-2");
+}
+
 TEST_F(AskAiSidePanelTest, ThePhoneKeepsItsSheetAndHasNoSideEntry) {
   panel_host_.compact = true;
   panel_host_.side_available = false;
@@ -967,10 +1004,10 @@ TEST_F(AskAiSidePanelTest, ARequestFromTheSidePanelContainsOnlyTheQuestionAndNot
   EXPECT_EQ(sent.text, question) << "exactly what was typed";
   EXPECT_FALSE(sent.payload.has_value()) << "no quoted message, no structured context";
   EXPECT_FALSE(sent.shared_confirmed) << "not an @ai+ share";
-  EXPECT_EQ(sent.thread_id, "ai-used-last") << "the shared AI conversation, not the open chat";
+  EXPECT_EQ(sent.thread_id, "ai-new-1") << "the panel's own new AI conversation, not the open chat";
   EXPECT_NE(sent.thread_id, "chat-with-ann");
   for (const std::string& thread : panel_host_.threads_asked) {
-    EXPECT_EQ(thread, "ai-used-last") << "the panel read only its own conversation";
+    EXPECT_EQ(thread, "ai-new-1") << "the panel read only its own conversation";
   }
   for (const std::string& field : {sent.thread_id, sent.text}) {
     EXPECT_EQ(field.find(marker), std::string::npos);
