@@ -67,6 +67,37 @@ TEST_F(PairOnTheSimulatorTest, ALinkThatGoesAndComesBackIsReconnectedOnManualTim
   EXPECT_EQ(sim_.Trace().Count("A", "report dropped"), 0u);
 }
 
+TEST_F(PairOnTheSimulatorTest, AReconnectingCallsReanchorTriesAgain2sAfterAMiss) {
+  // K014's re-anchor, pinned before live-sessions S4c moves it (the dials the offerer's reach makes, after the link
+  // went): the re-anchor reaches at once; while the link is down the mesh's reach keeps dialing on its own (each dial
+  // fails at the simulator's 3 s, the next 1.5 s later), so 1, 4500, 9000 ms. A network move then (K012) cancels the
+  // reach in flight, which the re-anchor takes as a miss: its next reach comes the retry's 2 s later, at 11000, and the
+  // mesh's cadence again from there. The settle's 2.5 s (kNetworkSettleMs) never shows here: the miss's retry
+  // replaces the settle's timer (as today's code does; a finding for S4c, kept).
+  PlaceAndStart();
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive(); }, 5'000)) << sim_.Trace().Text();
+  const int64_t down = sim_.ElapsedMs();
+  net_.SetLinkUp("A", "B", false);
+  std::vector<int64_t> dials;
+  int seen = dial_.Dials();
+  const auto run = [&](const int64_t until) {
+    while (sim_.ElapsedMs() - down < until) {
+      sim_.Advance(1);
+      if (dial_.Dials() != seen) {
+        seen = dial_.Dials();
+        dials.push_back(sim_.ElapsedMs() - down);
+      }
+    }
+  };
+  run(9'000);
+  net_.MoveEndpoint("A", "198.51.100.7");
+  OnCallsOwner([&] { bridge_->OnLocalNetworkChanged(); });
+  run(18'000);
+  EXPECT_EQ(dials, (std::vector<int64_t>{1, 4'500, 9'000, 11'000, 15'500}))
+      << sim_.Trace().TextWithout({"frame-in", "got"});
+  EXPECT_EQ(sim_.Trace().Count("A", "report progress Reconnecting"), 1u);
+}
+
 // k3 / K013: a relayed call, Live, has its offerer punch for a direct link at +3 / +20 / +60 s — also when it got onto
 // the relay by a failover onto its relayed standby (K003) or a quiet rebind (K011), not only at a connect.
 

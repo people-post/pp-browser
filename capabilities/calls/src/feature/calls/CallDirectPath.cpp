@@ -26,19 +26,6 @@
 #include "common/MeshAlias.h"
 
 namespace pbr {
-namespace {
-
-/** B44: how long a failed attempt waits for the peer's in-progress inbound hello to finish. */
-constexpr std::chrono::milliseconds kInboundRecoveryGrace{3000};
-
-/** Answerer waits for offerer dial; offerer retries can take ~60s — keep chrome aligned. */
-constexpr int64_t kMeshConnectTimeoutMs = 75000;
-/** Cover long PollInbox HTTP + offerer MediaKey send/resend window. */
-constexpr int kMediaKeyInboxPollRounds = 90;
-/** One deferred-key poll round (90 rounds ≈ 90 s). */
-constexpr std::chrono::milliseconds kMediaKeyPollRound{1000};
-/** Rate-limit PeerId→relay unknown drops (PreferLocal / non-contact dogfood). */
-} // namespace
 
 CallDirectPath::CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
                                ICallMediaKeyStore& media_keys, std::shared_ptr<CallEngine> engine,

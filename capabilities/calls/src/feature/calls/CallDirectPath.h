@@ -23,6 +23,7 @@
 #include "common/Module.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -113,6 +114,23 @@ public:
   void OnMediaKeyReady(const std::string& call_id) override;
   /** The doorway accepted an inbound bundle for `hello.call_id`: bind its peer, return its callbacks (calls owner). */
   CallMediaDirectCallbacks AcceptInbound(const CallMediaInboundHello& hello) override;
+
+  // --- The 1:1 path's timings (pinned by live_timing_pins_test; live-sessions S4c names them where tests reach them) ---
+  /** B44: a failed attempt waits this long for the peer's inbound hello already under way. */
+  static constexpr std::chrono::milliseconds kInboundRecoveryGrace{3000};
+  /** A call with no media yet is a connect timeout after this: the answerer waits for the offerer's dial and its
+   *  retries (about 60 s, H013's hold) — the chrome stays aligned with it. */
+  static constexpr int64_t kMeshConnectTimeoutMs = 75000;
+  /** The deferred answerer polls its inbox for the media key this many rounds (V015: the key rides the accept). */
+  static constexpr int kMediaKeyInboxPollRounds = 90;
+  /** One round of that poll: 90 rounds ≈ 90 s, a slow inbox and the offerer's resend window. */
+  static constexpr std::chrono::milliseconds kMediaKeyPollRound{1000};
+  /** K014: a re-anchor that did not reach the peer tries again after this, for the whole reconnect window. */
+  static constexpr int kReanchorRetryMs = 2000;
+  /** K012: after a network change a reconnecting call re-anchors this long later, past Amp's 2 s probe of its links. */
+  static constexpr int kNetworkSettleMs = 2500;
+  /** A circuit reservation (StartReserve's 15 s lease) is renewed this often, so one lease overlaps the next. */
+  static constexpr int kReserveRenewIntervalMs = 10000;
 
   /**
    * Test seam: answerer deferred-key inbox poll rounds (production default 90 ≈ 90s).
@@ -458,14 +476,14 @@ private:
   bool reanchor_armed_ = false;
   uint64_t reanchor_timer_id_ = 0;
   mesh::PeerReachId reanchor_reach_id_ = 0;
-  int reanchor_retry_ms_ = 2000;
+  int reanchor_retry_ms_ = kReanchorRetryMs;
   /** Past Amp's network-change grace (2 s): the links left are the ones that answered. */
-  int network_settle_ms_ = 2500;
+  int network_settle_ms_ = kNetworkSettleMs;
   const ILivePolicy* live_policy_ = nullptr;
   AdvertisedRelaysProvider advertised_relays_;
   int64_t answerer_await_hold_ms_ = kCallAnswererAwaitHoldMs;
   /** Inside the 15 s StartReserve lease so consecutive leases overlap. */
-  int reserve_renew_interval_ms_ = 10000;
+  int reserve_renew_interval_ms_ = kReserveRenewIntervalMs;
   CallDirectPlannerPhase direct_planner_phase_ = CallDirectPlannerPhase::Idle;
   /**
    * This path's connect gave up while the call stays open (failed ≠ closed; LiveCall's Failed). Its

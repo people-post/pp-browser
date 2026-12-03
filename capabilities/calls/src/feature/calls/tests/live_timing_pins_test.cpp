@@ -4,7 +4,10 @@
 // times, so a copy defined elsewhere that the code read instead would show. Broadcast's loss budget is pinned in
 // broadcast's own tests (BroadcasterWorkflowTest / BroadcastViewerWorkflowTest, TheLossBudgetIsPinned): calls does not
 // see broadcast.
+#include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallLivePolicy.h"
+#include "lib/calls/CallTypes.h"
+#include "lib/live/CallDirectPathLogic.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "lib/calls/CallScreen.h"
@@ -15,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -66,6 +70,28 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   EXPECT_EQ(kCallMediaStandbyStaleMs, 25'000);
   EXPECT_EQ(kCallMediaFailoverHoldDownMs, 3'000);
   EXPECT_EQ(kCallMediaQuietRebindGraceMs, 1'000);
+
+  // The 1:1 path's own timings (CallDirectPath; pinned before live-sessions S4c moves its resilience):
+  // K014: a re-anchor that did not reach the peer tries again every 2 s for the whole window; K012: after a network
+  // change a reconnecting call re-anchors 2.5 s later (past Amp's 2 s probe of its links).
+  EXPECT_EQ(CallDirectPath::kReanchorRetryMs, 2'000);
+  EXPECT_EQ(CallDirectPath::kNetworkSettleMs, 2'500);
+  // k3 / K013: a relayed call's offerer punches for a direct link 3, 20, 60 s apart, then stays; K003 / K013: a direct
+  // call's offerer asks a relayed standby 5, 20, 60 s apart, then a lost path re-anchors.
+  EXPECT_EQ(std::vector<int>(std::begin(kDirectUpgradeDelaysMs), std::end(kDirectUpgradeDelaysMs)),
+            (std::vector<int>{3'000, 20'000, 60'000}));
+  EXPECT_EQ(std::vector<int>(std::begin(kRelayStandbyDelaysMs), std::end(kRelayStandbyDelaysMs)),
+            (std::vector<int>{5'000, 20'000, 60'000}));
+  // The circuit reservation (StartReserve's 15 s lease) is renewed every 10 s; B44: a failed attempt waits 3 s for the
+  // peer's inbound hello under way; a call with no media yet times out at 75 s (the answerer's wait for the dial and
+  // its retries, H013's 60 s hold inside it).
+  EXPECT_EQ(CallDirectPath::kReserveRenewIntervalMs, 10'000);
+  EXPECT_EQ(CallDirectPath::kInboundRecoveryGrace.count(), 3'000);
+  EXPECT_EQ(CallDirectPath::kMeshConnectTimeoutMs, 75'000);
+  EXPECT_EQ(kCallAnswererAwaitHoldMs, 60'000);
+  // V015: the deferred answerer polls for the media key 90 rounds of 1 s.
+  EXPECT_EQ(CallDirectPath::kMediaKeyInboxPollRounds, 90);
+  EXPECT_EQ(CallDirectPath::kMediaKeyPollRound.count(), 1'000);
 }
 
 // The values above are the ones the logic reads: stepped at the pinned times, it turns exactly there.
