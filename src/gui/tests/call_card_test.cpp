@@ -53,9 +53,10 @@ struct ShellHostRingCardAccess {
   static bool Guarded(const ShellHost& host) { return host.RingTapGuarded(); }
   static void TickKeys(ShellHost& host) { host.TickPictureKeys(); }
   static bool KeysIdle(const ShellHost& host) { return host.picture_keys_.Idle(); }
-  static std::vector<std::string> MoreLabels(ShellHost& host) {
+  /** What the More / overflow key `key` would list. */
+  static std::vector<std::string> MoreLabels(ShellHost& host, const ui::Element* key) {
     std::vector<std::string> labels;
-    for (const ContextMenuAction& action : host.CallMoreActions()) {
+    for (const ContextMenuAction& action : host.CallMoreActions(key)) {
       labels.push_back(action.label);
     }
     return labels;
@@ -1491,6 +1492,57 @@ TEST_F(CallCardTest, OnlyAReleaseOnTheSameKeyClicksAndNeverTwice) {
   EXPECT_EQ(leaves_, 1) << "no rebuild: the engine's own click, once";
 }
 
+// Second review: the duplicate guard of a rebuilt press covers the engine's click of that one release only. A later
+// independent click on the same key (the keyboard, a programmatic Click) is a click of its own and is not swallowed.
+TEST_F(CallCardTest, ARebuiltPressClicksOnceAndALaterIndependentClickOnTheSameKeyStillFires) {
+  Show("chat");
+  Apply(Call());
+  const Box end = BoxOf(Id("call-live-end"));
+  context_->ProcessMouseMove(static_cast<int>((end.left + end.right) / 2), static_cast<int>((end.top + end.bottom) / 2),
+                             0);
+  context_->ProcessMouseButtonDown(0, 0);
+  host_.RequestSyncLayout(false, "test");
+  Settle();
+  context_->ProcessMouseButtonUp(0, 0);
+  Settle();
+  ASSERT_EQ(leaves_, 1) << "the synthesised click, once";
+  host_.Update(context_); // the next frame: that release is over
+  Id("call-live-end")->Click();
+  Settle();
+  EXPECT_EQ(leaves_, 2) << "an independent click is not a duplicate";
+}
+
+// Second review: only a left release completes a press whose key was rebuilt; another button's release, or a second
+// press, cancels it.
+TEST_F(CallCardTest, OnlyALeftReleaseCompletesARebuiltPress) {
+  Show("chat");
+  Apply(Call());
+  const Box end = BoxOf(Id("call-live-end"));
+  context_->ProcessMouseMove(static_cast<int>((end.left + end.right) / 2), static_cast<int>((end.top + end.bottom) / 2),
+                             0);
+  for (const int other : {1, 2}) {
+    SCOPED_TRACE(other);
+    context_->ProcessMouseButtonDown(0, 0);
+    host_.RequestSyncLayout(false, "test");
+    Settle();
+    context_->ProcessMouseButtonUp(other, 0);
+    Settle();
+    context_->ProcessMouseButtonUp(0, 0);
+    Settle();
+    EXPECT_EQ(leaves_, 0) << "a right / middle release is no click";
+  }
+  context_->ProcessMouseButtonDown(0, 0);
+  host_.RequestSyncLayout(false, "test");
+  Settle();
+  context_->ProcessMouseButtonDown(1, 0);
+  context_->ProcessMouseButtonUp(1, 0);
+  context_->ProcessMouseButtonUp(0, 0);
+  Settle();
+  EXPECT_EQ(leaves_, 0) << "a second press cancels the pending one";
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1) << "a plain click still works";
+}
+
 // F1: a ring during a call with a pushed page up: both cards float over the page (the ring's in its own mount, z 53).
 TEST_F(CallCardTest, APushedPageFloatsBothTheRingCardAndTheCallCard) {
   Show("contact_detail", NavTab::Contacts);
@@ -2842,15 +2894,51 @@ TEST_F(CallCardWidthTest, AFoldedCardsMoreHoldsTheFoldedKeys) {
   Show("contact_detail", NavTab::Contacts);
   Apply(Busiest());
   PaneWidth(600.f);
-  const std::vector<std::string> unfolded = ShellHostRingCardAccess::MoreLabels(host_);
+  const std::vector<std::string> unfolded = ShellHostRingCardAccess::MoreLabels(host_, Id("call-live-more"));
   EXPECT_EQ(unfolded, std::vector<std::string>{Tr("call.make_group")}) << "More's own item only";
   PaneWidth(240.f);
   ASSERT_TRUE(Id("call-live-overflow")->IsVisible(true));
   EXPECT_FALSE(Id("call-live-more")->IsVisible(true));
-  EXPECT_EQ(ShellHostRingCardAccess::MoreLabels(host_),
+  EXPECT_EQ(ShellHostRingCardAccess::MoreLabels(host_, Id("call-live-overflow")),
             (std::vector<std::string>{Tr("call.card.show_video"), Tr("call.control.camera_off"),
                                       Tr("call.card.add_people"), Tr("call.make_group")}))
       << "what folded, in the keys' order, then More's own";
+}
+
+// Second review: the fold is remembered while the slot holds the card; a pushed page (the card floats) or the picture
+// filling the window empties the slot and the old Folded stayed, so the card that is showing those keys listed them in
+// More again. The menu follows the card whose key is opened, and a slot that empties forgets the fold.
+TEST_F(CallCardWidthTest, AMoreOnAFloatingOrFullWindowCardNeverRepeatsTheKeysItShows) {
+  const std::vector<std::string> folded = {Tr("call.card.show_video"), Tr("call.control.camera_off"),
+                                           Tr("call.card.add_people"), Tr("call.make_group")};
+  for (const bool fill_window : {false, true}) {
+    SCOPED_TRACE(fill_window ? "the picture fills the window" : "a pushed page");
+    Show("contact_detail", NavTab::Contacts);
+    Apply(Busiest());
+    PaneWidth(240.f);
+    ASSERT_EQ(ShellHostRingCardAccess::MoreLabels(host_, Id("call-live-overflow")), folded) << "the premise";
+    if (fill_window) {
+      host_.SetCallPicture(CallPicture::FillWindow);
+      Settle();
+    } else {
+      host_.PushTransient({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+      Settle();
+    }
+    ui::Element* more = Id(fill_window ? "call-window-more" : "call-live-more");
+    ASSERT_NE(more, nullptr);
+    EXPECT_EQ(ShellHostRingCardAccess::MoreLabels(host_, more), std::vector<std::string>{Tr("call.make_group")})
+        << "Speaker, Camera and Add people are keys of that card";
+    if (fill_window) {
+      host_.SetCallPicture(CallPicture::TwoThirds);
+    } else {
+      host_.PopTransient();
+    }
+    Layout();
+    ASSERT_NE(Id("call-live-overflow"), nullptr);
+    EXPECT_EQ(ShellHostRingCardAccess::MoreLabels(host_, Id("call-live-overflow")), folded)
+        << "back in the pane, folded again";
+    End();
+  }
 }
 
 // The ring's card: Decline and the answers at every width, a voice ring and a video ring.

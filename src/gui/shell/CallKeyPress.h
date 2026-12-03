@@ -23,7 +23,7 @@ namespace pbr {
  * release on the rebuilt key with the same id, within kSlopDp and kMaxPress of the press, clicks it once (Element::Click:
  * its own handler runs, so the ring's tap guard still holds). A key that was not rebuilt is left to the engine; a
  * release elsewhere is no click, as without a rebuild. The engine cannot click a destroyed press, so there is no
- * second click; one that came anyway for the same key right after is dropped.
+ * second click; one that came anyway for the same key right after, in the same release, is dropped (EndRelease).
  */
 class CallKeyPress : public ui::EventListener {
 public:
@@ -38,6 +38,9 @@ public:
   /** Listens on `document` (once; a new document moves the listeners). */
   void Attach(ui::ElementDocument* document);
   void Detach();
+
+  /** The frame tick: the release that synthesised a click is over, so a later Click is its own, not a duplicate. */
+  void EndRelease() { clicked_id_.clear(); }
 
   void ProcessEvent(ui::Event& event) override;
   void OnDetach(ui::Element* element) override;

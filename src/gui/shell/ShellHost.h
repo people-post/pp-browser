@@ -446,7 +446,7 @@ private:
   /** Wide in-call card / picture: "More" - add people, make a group, flip the camera (whichever the call offers). */
   void CallMore(ui::Event& event);
   /** What CallMore offers: the folded keys first while the slot's card is folded (review F2), then More's own. */
-  std::vector<ContextMenuAction> CallMoreActions();
+  std::vector<ContextMenuAction> CallMoreActions(const ui::Element* key);
   void CallDetails();
   void TitlebarMinimize();
   void TitlebarToggleMaximize();
