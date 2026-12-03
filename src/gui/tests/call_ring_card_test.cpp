@@ -30,6 +30,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace pbr {
 
@@ -89,6 +90,8 @@ CallChromeSnapshot Ring(const char* call_id = "c1", const bool video = false) {
   ring.voice_short = "Voice";
   ring.avatar_letter = "B";
   ring.avatar_tone = 3;
+  ring.self_avatar_letter = "Y";
+  ring.self_avatar_tone = 1;
   ring.step1 = "Voice call received";
   ring.step2 = "Verifying who is calling";
   ring.step3 = "Joining the encrypted network…";
@@ -228,6 +231,25 @@ protected:
     return {at.x, at.y, at.x + size.x, at.y + size.y};
   }
   ui::Element* Card() { return Id("call-ring-card"); }
+  /** The elements of class `cls` inside `root` that are shown (a data-if that is false hides them). */
+  static std::vector<ui::Element*> ShownIn(ui::Element* root, const char* cls) {
+    std::vector<ui::Element*> out;
+    if (!root) {
+      return out;
+    }
+    ui::ElementList found;
+    root->GetElementsByClassName(found, cls);
+    for (ui::Element* element : found) {
+      if (element->IsVisible(true)) {
+        out.push_back(element);
+      }
+    }
+    return out;
+  }
+  static std::string SparkRule(ui::Element* spark) {
+    const ui::Property* animation = spark ? spark->GetProperty("animation") : nullptr;
+    return animation ? std::string(animation->ToString().c_str()) : std::string();
+  }
   /** The element that holds the card: the slot id it is in, "float" for the window-top mount, "" if it is nowhere. */
   std::string Holder() {
     ui::Element* card = Card();
@@ -334,7 +356,7 @@ TEST_F(CallRingCardTest, InTheChatPageTheCardSitsUnderTheHeaderAndPushesTheTrans
   EXPECT_FLOAT_EQ(header_after.top, header_before.top) << "the title does not move";
   EXPECT_FLOAT_EQ(header_after.bottom, header_before.bottom);
   EXPECT_GE(card.top, header_after.bottom) << "under the header";
-  EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardHeightDp)) << "the named fixed height";
+  EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardConnectingHeightDp)) << "the connecting card's height";
   EXPECT_GE(BoxOf(wrap).top, card.bottom) << "the transcript starts under the card";
   EXPECT_GT(BoxOf(wrap).top, wrap_top_before) << "and was pushed down by it";
   EXPECT_EQ(Count("shell-scrim"), 0) << "no scrim";
@@ -364,7 +386,7 @@ TEST_F(CallRingCardTest, EveryKindOfMainPaneShowsTheCardAtItsTop) {
     SCOPED_TRACE(c.what);
     ASSERT_NE(Card(), nullptr);
     EXPECT_EQ(Holder(), c.holder);
-    EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp));
+    EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
     if (!c.key.empty()) {
       ui::Element* body = Id(("pane-body-" + c.key).c_str());
       ASSERT_NE(body, nullptr);
@@ -534,8 +556,8 @@ TEST_F(CallRingCardTest, WhileALayerIsOpenTheCardFloatsAtTheWindowsTopAndComesBa
   const Box card = BoxOf(Card());
   EXPECT_LT(card.top, 40.f) << "at the top of the window";
   EXPECT_NEAR((card.left + card.right) / 2, 640.f, 2.f) << "centred";
-  EXPECT_LE(card.W(), 740.f) << "limited in width";
-  EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardHeightDp)) << "the same card";
+  EXPECT_LE(card.W(), 820.f) << "limited in width";
+  EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardConnectingHeightDp)) << "the same card";
   EXPECT_EQ(Id("shell-call-ring-mount")->GetNumChildren(), 1);
   ui::ElementList scrims;
   Id("shell-call-ring-mount")->GetElementsByClassName(scrims, "shell-scrim");
@@ -717,14 +739,11 @@ TEST_F(CallRingCardTest, AScrolledUpTranscriptDoesNotMoveWhenTheCardComesAndGoes
 // The one card shows a group, a stranger, a person with a photo or a letter, and a ring over a call, by bound switches.
 TEST_F(CallRingCardTest, TheCardShowsAGroupAStrangerAndACallToEndByItsBoundParts) {
   Show("chat");
-  auto shown = [this](const char* cls) {
-    ui::Element* element = First(cls);
-    return element && element->IsVisible(true);
-  };
+  auto shown = [this](const char* cls) { return !ShownIn(Card(), cls).empty(); };
   StartRing();
-  EXPECT_FALSE(shown("call-card-avatar--group"));
-  EXPECT_FALSE(shown("call-card-avatar--unknown"));
-  EXPECT_FALSE(shown("call-card-avatar--photo"));
+  EXPECT_FALSE(shown("call-live-avatar--group"));
+  EXPECT_FALSE(shown("call-live-avatar--unknown"));
+  EXPECT_FALSE(shown("call-live-avatar--photo"));
 
   CallChromeSnapshot group = Ring();
   group.ring.group = true;
@@ -732,21 +751,26 @@ TEST_F(CallRingCardTest, TheCardShowsAGroupAStrangerAndACallToEndByItsBoundParts
   group.ring.phone_subtitle = "Li started a voice call";
   host_.ApplyCallChromeSnapshot(group, CallChromeUpdate::Remount);
   Settle();
-  EXPECT_TRUE(shown("call-card-avatar--group")) << "the group's icon, and its name and inviter in the lines";
+  EXPECT_TRUE(shown("call-live-avatar--group")) << "the group's icon, and its name and inviter in the lines";
+  EXPECT_EQ(ShownIn(Card(), "call-live-avatar").size(), 1u) << "the group's picture alone, no pair";
+  EXPECT_TRUE(ShownIn(Card(), "call-live-pair-path").empty());
+  EXPECT_EQ(ShownIn(Card(), "call-live-step").size(), 3u) << "the three steps as for a person";
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
 
   CallChromeSnapshot stranger = Ring();
   stranger.ring.caller_unknown = true;
   host_.ApplyCallChromeSnapshot(stranger, CallChromeUpdate::Remount);
   Settle();
-  EXPECT_TRUE(shown("call-card-avatar--unknown")) << "a silhouette for a stranger";
-  EXPECT_FALSE(shown("call-card-avatar--group"));
+  EXPECT_TRUE(shown("call-live-avatar--unknown")) << "a silhouette for a stranger";
+  EXPECT_FALSE(shown("call-live-avatar--group"));
+  EXPECT_EQ(ShownIn(Card(), "call-live-avatar").size(), 2u) << "ours, and the silhouette";
 
   CallChromeSnapshot photo = Ring();
   photo.ring.has_avatar = true;
   photo.ring.avatar_src = "icons/bob.png";
   host_.ApplyCallChromeSnapshot(photo, CallChromeUpdate::Remount);
   Settle();
-  EXPECT_TRUE(shown("call-card-avatar--photo"));
+  EXPECT_TRUE(shown("call-live-avatar--photo"));
 
   CallChromeSnapshot conflict = Ring();
   conflict.ring.conflict = true;
@@ -755,6 +779,135 @@ TEST_F(CallRingCardTest, TheCardShowsAGroupAStrangerAndACallToEndByItsBoundParts
   Settle();
   EXPECT_EQ(Holder(), "chat") << "a ring over a call is the same card in the same place";
   EXPECT_TRUE(Card()->IsVisible(true));
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  EXPECT_EQ(ShownIn(Card(), "call-live-avatar").size(), 2u) << "still the pair";
+  EXPECT_NE(std::string(First("call-card-line")->GetInnerRML().c_str()).find("Zhang Wei"), std::string::npos);
+}
+
+// The ring is the connecting card's tall form (mockup call-desktop-2026-12-02) and the phone's ring page: us on the left,
+// the caller on the right, the phone's travelling dot running from them to us, the three steps with the current one marked.
+TEST_F(CallRingCardTest, TheCardShowsThePairThePathWithTheDotComingTowardsUsAndTheThreeSteps) {
+  Show("chat");
+  StartRing();
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 2u) << "ours and the caller's";
+  EXPECT_LT(BoxOf(avatars[0]).right, BoxOf(avatars[1]).left) << "ours on the left";
+  EXPECT_LT(BoxOf(avatars[0]).W(), BoxOf(avatars[1]).W()) << "theirs the bigger";
+  EXPECT_GE(BoxOf(avatars[1]).left - BoxOf(avatars[0]).right, 140.f) << "the phone's long path between them";
+  EXPECT_NE(std::string(avatars[0]->GetInnerRML().c_str()).find("Y"), std::string::npos);
+  EXPECT_NE(std::string(avatars[1]->GetInnerRML().c_str()).find("B"), std::string::npos);
+  EXPECT_TRUE(ShownIn(Card(), "call-card-pulse").empty()) << "the phone's ring page has no pulsing ring";
+
+  const std::vector<ui::Element*> sparks = ShownIn(Card(), "call-live-pair-spark");
+  ASSERT_EQ(sparks.size(), 1u);
+  EXPECT_NE(SparkRule(sparks[0]).find("call-phone-spark-in"), std::string::npos)
+      << "from the caller to us, as on the phone: " << SparkRule(sparks[0]);
+  EXPECT_NE(SparkRule(sparks[0]).find("infinite"), std::string::npos);
+
+  const std::vector<ui::Element*> steps = ShownIn(Card(), "call-live-step");
+  ASSERT_EQ(steps.size(), 3u);
+  EXPECT_TRUE(steps[0]->IsClassSet("call-live-step--done"));
+  EXPECT_TRUE(steps[1]->IsClassSet("call-live-step--current"));
+  EXPECT_FALSE(steps[1]->IsClassSet("call-live-step--done"));
+  EXPECT_FALSE(steps[2]->IsClassSet("call-live-step--done"));
+  EXPECT_NE(std::string(steps[0]->GetInnerRML().c_str()).find("Voice call received"), std::string::npos);
+  EXPECT_NE(std::string(steps[1]->GetInnerRML().c_str()).find("Verifying who is calling"), std::string::npos);
+  EXPECT_NE(std::string(steps[2]->GetInnerRML().c_str()).find("Joining the encrypted network"), std::string::npos);
+  for (size_t i = 1; i < steps.size(); ++i) {
+    EXPECT_LT(BoxOf(steps[i - 1]).bottom, BoxOf(steps[i]).top + 1.f) << "one under the other";
+  }
+  EXPECT_LE(BoxOf(steps.back()).bottom, BoxOf(Card()).bottom) << "all three inside the card";
+  EXPECT_NE(std::string(ShownIn(Card(), "call-card-line")[0]->GetInnerRML().c_str()).find("Incoming voice call"),
+            std::string::npos);
+
+  // The invite arriving moves the steps on by bound values: the card and its keys are not rebuilt.
+  ui::Element* card = Card();
+  ui::Element* accept = Id("call-ring-accept");
+  CallChromeSnapshot next = Ring();
+  next.ring.step2_current = false;
+  next.ring.step3_done = true;
+  host_.ApplyCallChromeSnapshot(next, CallChromeUpdate::DirtyOnly);
+  Settle();
+  EXPECT_EQ(Card(), card);
+  EXPECT_EQ(Id("call-ring-accept"), accept);
+  const std::vector<ui::Element*> later = ShownIn(Card(), "call-live-step");
+  ASSERT_EQ(later.size(), 3u);
+  EXPECT_TRUE(later[1]->IsClassSet("call-live-step--done"));
+  EXPECT_TRUE(later[2]->IsClassSet("call-live-step--done"));
+}
+
+// The guest notice and the price matter more than the steps: they take the steps' place (the card has no room for both).
+TEST_F(CallRingCardTest, AGuestNoticeOrAPriceTakesTheStepsPlaceAndStaysInsideTheCard) {
+  Show("chat");
+  CallChromeSnapshot guest = Ring();
+  guest.ring.guest_hint = "A guest is calling you.";
+  StartRing(guest);
+  EXPECT_TRUE(ShownIn(Card(), "call-live-step").empty());
+  ui::Element* hint = First("call-card-hint");
+  ASSERT_NE(hint, nullptr);
+  EXPECT_TRUE(hint->IsVisible(true));
+  EXPECT_LE(BoxOf(hint).bottom, BoxOf(Card()).bottom);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+}
+
+// The keys are never narrowed, so in a narrow pane the left part gives way (RCSS, "The incoming-call card in a main pane's
+// slot"): the pair from 1000dp of window width, the caller's avatar alone from 900dp, then the words alone. A video ring
+// (three keys) is the widest case. The floating form has the whole window's width (up to its own maximum) and keeps the pair.
+TEST_F(CallRingCardTest, TheVideoRingsKeysAndWordsFitInEveryWideWidthInTheSlotAndFloating) {
+  for (const int width : {768, 780, 899, 900, 999, 1000, 1099, 1100, 1280}) {
+    SCOPED_TRACE(width);
+    context_->SetDimensions({width, 800});
+    Show("chat");
+    StartRing(Ring("c1", /*video=*/true));
+    for (const bool floating : {false, true}) {
+      SCOPED_TRACE(floating ? "floating" : "slot");
+      int layer = 0;
+      if (floating) {
+        layer = host_.PushLayer({.key = "dialog", .rml_path = "views/dialog.rml"});
+        Settle();
+        ASSERT_EQ(Holder(), "float");
+      } else {
+        ASSERT_EQ(Holder(), "chat");
+      }
+      const Box card = BoxOf(Card());
+      EXPECT_FLOAT_EQ(card.H(), static_cast<float>(kCallCardConnectingHeightDp));
+      EXPECT_GE(card.left, 0.f);
+      EXPECT_LE(card.right, static_cast<float>(width));
+      if (!floating) {
+        EXPECT_LE(card.right, BoxOf(Id("pane-chat")).right) << "the ring card stays in its pane";
+      } else {
+        EXPECT_LE(card.W(), 800.f + 0.5f) << "the floating form's own maximum";
+      }
+      const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+      const size_t expected = floating || width >= 1000 ? 2u : width >= 900 ? 1u : 0u;
+      ASSERT_EQ(avatars.size(), expected);
+      for (ui::Element* avatar : avatars) {
+        EXPECT_GE(BoxOf(avatar).left, card.left);
+        EXPECT_GE(BoxOf(avatar).W(), (avatar == avatars.back() ? 72.f : 56.f) - 0.5f) << "no avatar is squeezed";
+      }
+      const Box decline = BoxOf(Id("call-ring-decline"));
+      const Box voice = BoxOf(Id("call-ring-voice"));
+      const Box accept = BoxOf(Id("call-ring-accept"));
+      EXPECT_LE(accept.right, card.right) << "Video is on the card";
+      EXPECT_LT(decline.right, voice.left);
+      EXPECT_LT(voice.right, accept.left);
+      if (!avatars.empty()) {
+        EXPECT_GE(decline.left, BoxOf(avatars.back()).right) << "the keys stay clear of the avatars";
+      }
+      ui::Element* text = First("call-card-text");
+      ASSERT_NE(text, nullptr);
+      EXPECT_GE(BoxOf(text).W(), expected == 0u ? 80.f : 100.f) << "the name and the lines keep room";
+      EXPECT_LE(BoxOf(text).right, decline.left + 0.5f);
+      EXPECT_EQ(ShownIn(Card(), "call-live-step").size(), 3u);
+      EXPECT_EQ(ShownIn(Card(), "call-live-pair-spark").size(), expected == 2u ? 1u : 0u);
+      if (floating) {
+        host_.CloseLayer(layer);
+        Settle();
+      }
+    }
+  }
 }
 
 // Decline apart from the answers; the answer that matches the call is the right-most and the biggest.

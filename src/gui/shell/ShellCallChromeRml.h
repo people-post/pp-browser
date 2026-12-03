@@ -8,15 +8,13 @@
 
 namespace pbr {
 
-/**
- * The fixed height (dp) of the wide layout's call cards: the incoming-call card now, the in-call card too (DEV/PLAN-
- * desktop-call-ui.md B and C), so the card that replaces the other never moves what is under it.
- */
+/** The fixed height (dp) of the wide layout's in-call card once connected (DEV/PLAN-desktop-call-ui.md C). */
 inline constexpr int kCallCardHeightDp = 100;
 /**
- * Before connect the wide in-call card is taller (mockup call-desktop-2026-12-02, "接通中"): our avatar and theirs, the
- * name, the line and the three steps of the connection story. At connect it is kCallCardHeightDp again; the ring's card
- * and the connected card keep that height, so only this one state moves what is under it.
+ * The height of the wide layout's incoming-call card and of the in-call card before connect (mockup call-desktop-2026-12-02,
+ * "来电" and "接通中"): our avatar and theirs with the path between, the name, the line and the three steps. The ring's card
+ * and the connecting card are the same height and shape, so answering moves nothing under them; only at connect the card
+ * shrinks to kCallCardHeightDp.
  */
 inline constexpr int kCallCardConnectingHeightDp = 160;
 /** After the incoming-call card first shows, its answer / decline keys ignore clicks for this long (PinGateController's

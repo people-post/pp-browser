@@ -825,38 +825,55 @@ std::string CallPhoneRml(const ShellState& state) {
   return out.str();
 }
 
+void AppendLivePairPath(std::ostringstream& out, bool inbound); // the connecting card's path (below)
+
 /**
  * The wide layout's incoming-call card (DEV/PLAN-desktop-call-ui.md B; mockup call-desktop-2026-12-02, "来电"): the
- * caller's round avatar inside a pulsing green ring, their name, one line of what is calling, one small line of the
- * three steps, and the keys left to right: Decline, then the answers (a video ring: voice only, then video; the answer
+ * connecting card's tall form (kCallCardConnectingHeightDp), so answering does not move what is under it, and the phone's
+ * ring page: our round avatar, the path with the phone's travelling dot running from the caller to us, theirs (a group:
+ * its picture alone), their name, one line of what is calling, the three steps (the phone ring page's own, the current
+ * one marked), and the keys left to right: Decline, then the answers (a video ring: voice only, then video; the answer
  * that matches the call is the right-most and the biggest). Everything that changes while it rings is a bound value, so
  * the markup is one constant string per language: a step moving on, the name or the photo arriving never rebuilds the
  * keys (a press and its release must land on the same button). The keys take no keyboard focus, and the card has no
  * Enter / Esc binding and opens no modal: a ring never takes what the person is typing.
  */
 std::string CallRingCardRml() {
-  const char* const check = "<svg src=\"../icons/v2/check.svg\" width=\"10\" height=\"10\"></svg>";
+  const char* const check = "<svg src=\"../icons/v2/check.svg\" width=\"12\" height=\"12\"></svg>";
   std::ostringstream out;
   out << "<div id=\"call-ring-card\" class=\"call-card call-ring-card\" data-model=\"window\" "
          "data-class-call-card--locked=\"call_ring_locked\" "
          "data-class-call-card--waiting=\"call_ring_awaiting_invite\">";
-  // The avatar: a group's icon, a silhouette for a stranger (and while the invite is awaited), a photo, or the letter.
-  out << "<div class=\"call-card-avatar-wrap\"><div class=\"call-card-pulse\"></div>";
-  out << "<div class=\"call-card-avatar call-card-avatar--group avatar-tone-2\" data-if=\"call_ring_group\"><svg "
-         "src=\"../icons/v2/group.svg\" width=\"30\" height=\"30\"></svg></div>";
-  out << "<div class=\"call-card-avatar call-card-avatar--unknown avatar-tone-0\" "
-         "data-if=\"!call_ring_group && (call_ring_awaiting_invite || call_ring_caller_unknown)\"><svg "
+  // The pair, as the phone's ring page and the connecting card have it: us on the left (the photo, else the letter), the
+  // path with the dot coming towards us, them on the right (a silhouette for a stranger and while the invite is awaited,
+  // a photo, or the letter).
+  out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--pair\" data-if=\"!call_ring_group\">";
+  out << "<div class=\"call-live-avatar call-live-avatar--photo call-live-avatar--self\" "
+         "data-if=\"call_ring_self_has_avatar\"><img class=\"call-live-avatar-image\" "
+         "data-attr-src=\"call_ring_self_avatar_src\"/></div>";
+  out << "<div class=\"call-live-avatar call-live-avatar--self\" data-if=\"!call_ring_self_has_avatar\"";
+  for (int tone = 0; tone < 8; ++tone) {
+    out << " data-class-avatar-tone-" << tone << "=\"call_ring_self_avatar_tone == " << tone << "\"";
+  }
+  out << "><p class=\"avatar-letter\">{{call_ring_self_avatar_letter}}</p></div>";
+  AppendLivePairPath(out, true);
+  out << "<div class=\"call-live-avatar call-live-avatar--unknown avatar-tone-0 call-live-avatar--tall\" "
+         "data-if=\"call_ring_awaiting_invite || call_ring_caller_unknown\"><svg "
          "src=\"../icons/v2/unknown-caller.svg\" width=\"46\" height=\"46\"></svg></div>";
-  out << "<div class=\"call-card-avatar call-card-avatar--photo\" "
-         "data-if=\"!call_ring_group && !call_ring_awaiting_invite && !call_ring_caller_unknown && "
-         "call_ring_has_avatar\"><img class=\"call-card-avatar-image\" data-attr-src=\"call_ring_avatar_src\"/></div>";
-  out << "<div class=\"call-card-avatar\" data-if=\"!call_ring_group && !call_ring_awaiting_invite && "
-         "!call_ring_caller_unknown && !call_ring_has_avatar\"";
+  out << "<div class=\"call-live-avatar call-live-avatar--photo call-live-avatar--tall\" "
+         "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && call_ring_has_avatar\"><img "
+         "class=\"call-live-avatar-image\" data-attr-src=\"call_ring_avatar_src\"/></div>";
+  out << "<div class=\"call-live-avatar call-live-avatar--tall\" "
+         "data-if=\"!call_ring_awaiting_invite && !call_ring_caller_unknown && !call_ring_has_avatar\"";
   for (int tone = 0; tone < 8; ++tone) {
     out << " data-class-avatar-tone-" << tone << "=\"call_ring_avatar_tone == " << tone << "\"";
   }
   out << "><p class=\"avatar-letter\">{{call_ring_avatar_letter}}</p></div>";
   out << "</div>";
+  // A group: its picture alone, as the connecting card and the phone's ring page have it.
+  out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--tall\" data-if=\"call_ring_group\"><div "
+         "class=\"call-live-avatar call-live-avatar--group avatar-tone-2 call-live-avatar--tall\"><svg "
+         "src=\"../icons/v2/group.svg\" width=\"30\" height=\"30\"></svg></div></div>";
   // Who, what, and where it is up to.
   out << "<div class=\"call-card-text\">";
   out << "<p class=\"call-card-name\">{{call_ring_phone_title}}</p>";
@@ -864,21 +881,19 @@ std::string CallRingCardRml() {
   out << "<p class=\"call-card-line\" data-if=\"!call_ring_conflict && call_ring_group\">"
          "{{call_ring_phone_subtitle}}</p>";
   out << "<p class=\"call-card-line\" data-if=\"!call_ring_conflict && !call_ring_group\">{{call_ring_media}}</p>";
-  // The small line: the steps, or (in their place) the guest notice / the price, which matter more.
-  out << "<div class=\"call-card-steps\" data-if=\"call_ring_show_steps && call_ring_guest_hint == '' && "
+  // The three steps (the ring page's own, AppendRingSteps' values), or (in their place) the guest notice / the price,
+  // which matter more.
+  out << "<div class=\"call-live-steps\" data-if=\"call_ring_show_steps && call_ring_guest_hint == '' && "
          "!call_ring_show_pricing\">";
-  out << "<span class=\"call-card-step call-card-step--done\"><span class=\"call-card-step-dot\">" << check
-      << "</span><span class=\"call-card-step-text\">{{call_ring_step1}}</span></span>";
-  out << "<span class=\"call-card-step-gap\"></span>";
-  out << "<span class=\"call-card-step\" data-class-call-card-step--current=\"call_ring_step2_current\" "
-         "data-class-call-card-step--done=\"!call_ring_step2_current\"><span class=\"call-card-step-dot\">"
-         "<svg data-if=\"!call_ring_step2_current\" src=\"../icons/v2/check.svg\" width=\"10\" height=\"10\"></svg>"
-         "</span><span class=\"call-card-step-text\">{{call_ring_step2}}</span></span>";
-  out << "<span class=\"call-card-step-gap\"></span>";
-  out << "<span class=\"call-card-step\" data-class-call-card-step--done=\"call_ring_step3_done\">"
-         "<span class=\"call-card-step-dot\"><svg data-if=\"call_ring_step3_done\" src=\"../icons/v2/check.svg\" "
-         "width=\"10\" height=\"10\"></svg></span><span "
-         "class=\"call-card-step-text\">{{call_ring_step3}}</span></span>";
+  out << "<div class=\"call-live-step call-live-step--done\"><div class=\"call-live-step-dot\">" << check
+      << "</div><p class=\"call-live-step-text\">{{call_ring_step1}}</p></div>";
+  out << "<div class=\"call-live-step\" data-class-call-live-step--current=\"call_ring_step2_current\" "
+         "data-class-call-live-step--done=\"!call_ring_step2_current\"><div class=\"call-live-step-dot\">"
+         "<svg data-if=\"!call_ring_step2_current\" src=\"../icons/v2/check.svg\" width=\"12\" height=\"12\"></svg>"
+         "</div><p class=\"call-live-step-text\">{{call_ring_step2}}</p></div>";
+  out << "<div class=\"call-live-step\" data-class-call-live-step--done=\"call_ring_step3_done\">"
+         "<div class=\"call-live-step-dot\"><svg data-if=\"call_ring_step3_done\" src=\"../icons/v2/check.svg\" "
+         "width=\"12\" height=\"12\"></svg></div><p class=\"call-live-step-text\">{{call_ring_step3}}</p></div>";
   out << "</div>";
   out << "<p class=\"call-card-hint\" data-if=\"call_ring_guest_hint != ''\">{{call_ring_guest_hint}}</p>";
   out << "<div class=\"call-card-price\" data-if=\"call_ring_show_pricing\"><p class=\"call-card-hint\">"
@@ -1113,8 +1128,7 @@ void AppendConnectingCardBody(std::ostringstream& out, const CallInProgressState
 }
 
 /**
- * The wide layout's in-call card (DEV/PLAN-desktop-call-ui.md C-1; mockup "已连接"): one row the height of the ring's card
- * (kCallCardHeightDp), the round avatar (dimmed while the call waits), the name, one status line and the plain sentence
+ * The wide layout's in-call card (DEV/PLAN-desktop-call-ui.md C-1; mockup "已连接"): one row (kCallCardHeightDp), the round avatar (dimmed while the call waits), the name, one status line and the plain sentence
  * under it, and the keys. A click on its blank area opens the call's chat (ShellHost::CallCardOpen leaves a key's click
  * to the key). Every line is a bound value, so the clock ticking or the line changing never rebuilds a key.
  */
