@@ -143,10 +143,15 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
       streams (subscriptions, keyframe asks, a leaver's stream) and V067's liveness tick in live's `LiveRelayLeg`,
       reporting `LiveEvent`s; the offerer's key resend answering the pair leg's `KeyNeeded`; then the key install and
       adaptation, and taking and keeping the seat (the attach, its commit's generation fence and engine start, the
-      reattach attempt) in `LiveRelayLeg`, behind a neutral host port (`ILiveRelayLegHost`) calls answer. Left in
-      `CallHopPath` (2806 lines): calls' policy and words, plus the pick walk, the inbound attach's coalescing gate and
-      the hop planner's phase bookkeeping; in `CallDirectPath` the planner, the connect start and key wait, the failure
-      decision and S4c's acts (1908 + 511).
+      reattach attempt) in `LiveRelayLeg`, behind a neutral host port (`ILiveRelayLegHost`) calls answer; the
+      answerer's key wait in `LiveKeyWait`. Left in `CallHopPath` (2806 lines) is calls' policy and words: who picks
+      and the pick walk (V054), the planned hop (V050), guest hints and refusal (V029 / V062), ejection, N ≥ 3, the
+      inbound attach's coalescing gate (it defers an owner's `call_sfu_attach` and re-enters calls' inbound decision) and
+      the hop planner's phase bookkeeping (its table is `lib/live`'s; its inputs are calls' arming, N ≥ 3 and the
+      invite's hint). Left in `CallDirectPath` (2407 lines): the planner's bookkeeping on calls' arming (the table is
+      `lib/live`'s), the connect start's request (the roster's account → the peer's key, H013's advertised relays, the
+      seed park; the sequence is `LivePairLeg`'s), the failure's acts and reports around `lib/live`'s
+      `DecideConnectFailure`, S4c's acts, Retry and the key resend.
 - [x] Live reports `LiveErrorCode`s; the `call.*` words move to calls / the app (`CallMediaErrorText`'s copy check goes).
       S5a: `LiveErrorCode` in `live_event::GaveUp` (the liveness give-ups), worded by calls; `CallMediaError` and
       `CallMediaErrorText` are calls'; the copy check is gone (calls' own notices carry their key). Left for the app:

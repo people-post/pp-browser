@@ -187,7 +187,11 @@ it for a keyframe; a participant out of the session loses its stream) and the pa
 `step_ms` of the product's windows, from the first live attach until the media stops), whose findings come back as
 `LiveEvent`s (`feature/live/LiveEvents.h`: who left and why, who is quiet, cut off, taken as gone, `GaveUp` with a
 `LiveErrorCode`); it reads the product's roster through its ports and the product says each event in its own words.
-A pair leg's offerer raises `KeyNeeded` before each attempt opens its bundle (the other end may lack the key); the
+The leg also takes and keeps the seat: the attach (the session's relay, or this device's own), the commit's flight
+generation fence and the engine's start for the seat, the reattach attempt after a lost transport, the key install into
+the session's ring (V068's hold) and adaptation's mechanism — asking the product, through `ILiveRelayLegHost`, for its
+key, seat request and rates, admission, the engine's hold and words. A pair leg waits for the session's key in
+`LiveKeyWait` (a look every round, at most N looks; the product reads its store). A pair leg's offerer raises `KeyNeeded` before each attempt opens its bundle (the other end may lack the key); the
 product answers by sending its key again. Live's lib holds no words: the call screen's error kinds and the text they
 map to went to calls (`CallMediaError`, `CallMediaErrorText`). Its tests: `live_signals_test`, `live_relay_leg_test`,
 and the path manager's and pair leg's.

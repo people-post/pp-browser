@@ -93,7 +93,14 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    - `refactor(calls): calls' error words leave live; calls' notices carry their keys, the copy check goes (S5)` (only
      the app probe's `last_error` reads differently: the key for those four notices);
    - `refactor(live): a pair's offerer reports KeyNeeded; calls' 1:1 path answers with its key resend (S5)`.
-   `CallHopPath` 3346 → 3156 lines, `CallDirectPath` 2422 → 2419: what is left in each is in PHASES § S5. Next: S5b
+   Then: `fix(calls): calls' worded media errors reach the user as worded, not as "Something went wrong"` (a
+   user-visible fix: a refused guest, "no media path", "away too long", the 1:1 key timeout all read the generic error
+   on main); `refactor(live): the relay leg installs the session's keys and runs adaptation (S5)`; `refactor(live): the
+   relay leg takes and keeps the seat — the attach, its commit and the reattach attempt (S5)`; `refactor(live):
+   LiveKeyWait — a pair leg's wait for the session's key (S5)`.
+   `CallHopPath` 3346 → 2806 lines, `CallDirectPath` 2422 → 2407: what is left in each, and why, is in PHASES § S5.
+   For S5b: the session owning its legs' give-ups as events through its outbox (they come back as return values or
+   host calls today). Next: S5b
    (the renames, LS003; the `capabilities` CI job for `-DPP_CAPABILITIES=live` headless).
    Open: one shared media engine (calls' stack still builds it) for S6; the quality label keys in live's
    `common/media/CallMediaHealth` are the app's words (with S5b's moves or after).
