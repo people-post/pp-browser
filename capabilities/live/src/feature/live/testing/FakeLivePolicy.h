@@ -26,7 +26,9 @@ public:
   /** Empty: every quote accepted. */
   LiveQuoteGate quote_gate;
   std::chrono::milliseconds attach_wait{0};
+  /** Every loss's recovery, unless `recovery_for` answers per loss. */
   LiveRecovery recovery;
+  std::function<LiveRecovery(LiveLoss)> recovery_for;
   LiveLivenessWindows liveness;
   mutable std::vector<std::string> asks;
 
@@ -61,9 +63,9 @@ public:
     Ask("AttachWait", session);
     return attach_wait;
   }
-  LiveRecovery Recovery(const LiveSessionId& session, LiveLoss /*loss*/) const override {
+  LiveRecovery Recovery(const LiveSessionId& session, const LiveLoss loss) const override {
     Ask("Recovery", session);
-    return recovery;
+    return recovery_for ? recovery_for(loss) : recovery;
   }
   LiveLivenessWindows Liveness(const LiveSessionId& session) const override {
     Ask("Liveness", session);

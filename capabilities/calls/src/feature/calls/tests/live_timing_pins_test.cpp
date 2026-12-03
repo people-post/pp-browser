@@ -71,11 +71,11 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   EXPECT_EQ(kCallMediaFailoverHoldDownMs, 3'000);
   EXPECT_EQ(kCallMediaQuietRebindGraceMs, 1'000);
 
-  // The 1:1 path's own timings (CallDirectPath; pinned before live-sessions S4c moves its resilience):
-  // K014: a re-anchor that did not reach the peer tries again every 2 s for the whole window; K012: after a network
-  // change a reconnecting call re-anchors 2.5 s later (past Amp's 2 s probe of its links).
-  EXPECT_EQ(CallDirectPath::kReanchorRetryMs, 2'000);
-  EXPECT_EQ(CallDirectPath::kNetworkSettleMs, 2'500);
+  // The 1:1 path's own timings (pinned before live-sessions S4c moved its resilience; the re-anchor's are calls' answer
+  // to ILivePolicy::Recovery(PairPath) since): K014: a re-anchor that did not reach the peer tries again every 2 s for
+  // the whole window; K012: after a network change a reconnecting call re-anchors 2.5 s later (past Amp's 2 s probe).
+  EXPECT_EQ(CallLivePolicy::kPairReanchorRetry.count(), 2'000);
+  EXPECT_EQ(CallLivePolicy::kPairNetworkSettle.count(), 2'500);
   // k3 / K013: a relayed call's offerer punches for a direct link 3, 20, 60 s apart, then stays; K003 / K013: a direct
   // call's offerer asks a relayed standby 5, 20, 60 s apart, then a lost path re-anchors.
   EXPECT_EQ(std::vector<int>(std::begin(kDirectUpgradeDelaysMs), std::end(kDirectUpgradeDelaysMs)),

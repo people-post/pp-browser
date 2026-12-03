@@ -72,7 +72,7 @@ TEST_F(PairOnTheSimulatorTest, AReconnectingCallsReanchorTriesAgain2sAfterAMiss)
   // went): the re-anchor reaches at once; while the link is down the mesh's reach keeps dialing on its own (each dial
   // fails at the simulator's 3 s, the next 1.5 s later), so 1, 4500, 9000 ms. A network move then (K012) cancels the
   // reach in flight, which the re-anchor takes as a miss: its next reach comes the retry's 2 s later, at 11000, and the
-  // mesh's cadence again from there. The settle's 2.5 s (kNetworkSettleMs) never shows here: the miss's retry
+  // mesh's cadence again from there. The settle's 2.5 s (CallLivePolicy::kPairNetworkSettle) never shows here: the miss's retry
   // replaces the settle's timer (as today's code does; a finding for S4c, kept).
   PlaceAndStart();
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return DirectLive(); }, 5'000)) << sim_.Trace().Text();

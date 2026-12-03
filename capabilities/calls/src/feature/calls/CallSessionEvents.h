@@ -1,6 +1,7 @@
 #pragma once
 
 #include "feature/live/LivePairEvents.h"
+#include "feature/live/LivePairPathManager.h"
 #include "feature/live/LivePathManager.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
@@ -180,14 +181,6 @@ namespace direct_event {
 struct HealthTick {};
 /** Circuit reservation renewal tick (re-armed by its handler). */
 struct ReserveRenewTick {};
-/** The next direct-upgrade attempt is due. */
-struct UpgradeDue {};
-/** The next relay-standby attempt is due. */
-struct StandbyDue {};
-/** Re-anchor a call that lost its last path. */
-struct ReanchorDue {
-  std::string call_id;
-};
 /** The grace for the peer's in-progress hello ended. */
 struct RecoveryGraceOver {
   std::string call_id;
@@ -252,13 +245,11 @@ struct StepReady {
 
 } // namespace direct_event
 
-using DirectPathEvent =
-    std::variant<direct_event::HealthTick, direct_event::ReserveRenewTick, direct_event::UpgradeDue,
-                 direct_event::StandbyDue, direct_event::ReanchorDue, direct_event::RecoveryGraceOver,
-                 direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost,
-                 direct_event::PeerEnded, direct_event::PathChanged, direct_event::EscalateRestart,
-                 direct_event::StartOfferer, direct_event::MediaKeyReady, direct_event::KeyPollDue,
-                 direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
+using DirectPathEvent = std::variant<
+    direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent, direct_event::RecoveryGraceOver,
+    direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost, direct_event::PeerEnded,
+    direct_event::PathChanged, direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
+    direct_event::KeyPollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
 
 /**
  * What the 1:1 path reports to the calls it serves (V055: events up, in its own terms). The calls'

@@ -166,6 +166,14 @@ to attach, the attach's checks, what to tell the others and when a wait gives up
 group path, which drives the manager. Passive: its timers come back through its owner's outbox (`LivePathEvent`). The
 seat request (and so its rates) stays the product's, built per attach as S3 left it. Its tests: `live_path_manager_test`.
 
+Its pair side is `LivePairPathManager` (S4c): the mechanism that keeps a pair leg on its best path — the upgrade's
+punches for a direct link (whether: the policy's `PathPolicy`, never for a Mobile pair, K013; how often:
+`Recovery(PairDirect)`), the asks for a relayed standby (`PathPolicy`, `Recovery(PairStandby)`), the re-anchor of a pair
+that lost its last path (`Recovery(PairPath)`: at once, once the links settle after a network move, again after a miss)
+and their timers, and the TX-only escalation's once per session. The attempts themselves (the reach, the migration, the
+standby's add, the escalation's circuit) and the pair's facts stay its owner's — today calls' 1:1 path; the leg's own
+failover, quiet rebind and io-lane lock stay the leg coordinator's. Its tests: `live_pair_path_manager_test`.
+
 **Paths** (under this folder; includes read as before, e.g. `"common/media/…"`, `"lib/live/…"`,
 `"domain/call_media/…"`, `"feature/live/…"`): [`src/common/media/`](../src/common/media/),
 [`src/lib/live/`](../src/lib/live/), [`src/domain/call_media/`](../src/domain/call_media/),

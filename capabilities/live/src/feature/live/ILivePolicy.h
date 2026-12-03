@@ -42,22 +42,33 @@ enum class LiveMigration {
   RelayMove,
 };
 
-/** What a session lost and recovers (DESIGN § Components: `LivePathManager`). */
+/** What a session lost (or lacks) and recovers (DESIGN § Components: `LivePathManager`). */
 enum class LiveLoss {
   /** Its seat's transport to the relay: the seat is taken again on the same relay (a reattach). */
   RelaySeat,
+  /** Its pair leg's last path: the peer is reached again and the leg moved onto that link (a re-anchor). */
+  PairPath,
+  /** A relayed pair's direct link: punches for one, which the leg moves onto (an upgrade). */
+  PairDirect,
+  /** A direct pair's relayed standby: asks for one beside the direct path (a failover's target). */
+  PairStandby,
 };
 
 /**
- * How a session recovers a loss: a few quick attempts, each after the backoff the one before earned, then a steady pace
- * from the last quick attempt's failure on, for as long as the loss lasts. The attempt the loss starts runs at once.
+ * How a session recovers a loss: a first attempt (at once, or after `first_wait`), a few quick attempts, each after the
+ * backoff the one before earned, then a steady pace from the last quick attempt's failure on, for as long as the loss
+ * lasts — or, with no steady pace, nothing more (the attempts gave up).
  */
 struct LiveRecovery {
+  /** The wait before the first attempt (0: at once). */
+  std::chrono::milliseconds first_wait{0};
+  /** After a network change, the next attempt waits this long (the links settle; 0: no such wait). */
+  std::chrono::milliseconds after_network_move{0};
   /** Attempts at the quick pace before the steady one. */
   int quick_attempts = 0;
   /** The wait after the n-th failed quick attempt (n from 1), in order; past the list's end, its last entry. */
   std::vector<std::chrono::milliseconds> backoff;
-  /** Past the quick attempts: the next attempt this long after the last one failed. */
+  /** Past the quick attempts: the next attempt this long after the last one failed (0: none, the attempts give up). */
   std::chrono::milliseconds steady_retry{0};
 
   /** The wait after failed attempt `attempt` (from 1; 0 or less reads as the first); zero when `backoff` is empty. */

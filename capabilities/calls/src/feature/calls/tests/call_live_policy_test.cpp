@@ -3,6 +3,7 @@
 // moves, the device's hop ranking (V054), the quote's payment gate (pricing), the guest reattach's pace and V067's
 // liveness windows, and how long a joiner waits for the hop's attach. A change of any is a decision first, then here.
 #include "feature/calls/CallLivePolicy.h"
+#include "feature/live/LivePairPathManager.h"
 
 #include "feature/calls/CallHopRanking.h"
 #include "feature/calls/CallHopRelayDeps.h"
@@ -19,6 +20,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include "common/PbrCompat.h"
@@ -123,6 +125,32 @@ TEST(CallLivePolicyTest, AGuestReattachesAtOnceThen400MsTimesNThenEvery3S) {
     EXPECT_EQ(recovery.BackoffAfter(attempt), milliseconds(400 * std::min(attempt, 3))) << attempt;
   }
   EXPECT_EQ(recovery.steady_retry, milliseconds(3'000));
+}
+
+TEST(CallLivePolicyTest, ThePairsSchedulesAreTodays) {
+  // Read by live's LivePairPathManager since live-sessions S4c (CallDirectPath's literals and lib/live's tables before;
+  // pinned by live_timing_pins_test and PairOnTheSimulatorTest.AReconnectingCallsReanchorTriesAgain2sAfterAMiss).
+  const CallLivePolicy policy;
+  const auto waits = [](const LiveRecovery& recovery) {
+    std::vector<int64_t> out;
+    for (int attempt = 0;; ++attempt) {
+      const std::optional<milliseconds> wait = LivePairPathManager::NextWait(recovery, attempt);
+      if (!wait || attempt > 10) {
+        return out;
+      }
+      out.push_back(wait->count());
+    }
+  };
+  // k3 / K013: punches for a direct link 3, 20, 60 s apart, then the pair stays on the relay.
+  EXPECT_EQ(waits(policy.Recovery("call:1", LiveLoss::PairDirect)), (std::vector<int64_t>{3'000, 20'000, 60'000}));
+  // K003 / K013: asks for a relayed standby 5, 20, 60 s apart, then a lost path re-anchors.
+  EXPECT_EQ(waits(policy.Recovery("call:1", LiveLoss::PairStandby)), (std::vector<int64_t>{5'000, 20'000, 60'000}));
+  // k4 / K014: a re-anchor at once, then every 2 s (the reconnect window ends it); K012: 2.5 s after a network move.
+  const LiveRecovery reanchor = policy.Recovery("call:1", LiveLoss::PairPath);
+  EXPECT_EQ(reanchor.first_wait, milliseconds(0));
+  EXPECT_EQ(reanchor.steady_retry, milliseconds(2'000));
+  EXPECT_EQ(reanchor.after_network_move, milliseconds(2'500));
+  EXPECT_EQ(LivePairPathManager::NextWait(reanchor, 5), milliseconds(2'000)) << "no give-up of its own";
 }
 
 TEST(CallLivePolicyTest, AJoinerWaits45SForTheHopsAttach) {

@@ -30,6 +30,13 @@ public:
   static constexpr int kGuestReattachQuickAttempts = 3;
   static constexpr std::chrono::milliseconds kGuestReattachBackoffStep{400};
   static constexpr std::chrono::milliseconds kGuestReattachSlowRetry{3'000};
+  /** K014: a 1:1 call's re-anchor that did not reach the peer tries again this often, for the whole reconnect window. */
+  static constexpr std::chrono::milliseconds kPairReanchorRetry{2'000};
+  /**
+   * K012: after a network change a reconnecting 1:1 call re-anchors this long later, past Amp's 2 s probe of its
+   * links (the links left are the ones that answered).
+   */
+  static constexpr std::chrono::milliseconds kPairNetworkSettle{2'500};
 
   /** Calls' answers with no device behind them (a harness's call media): no relays, the pair's default policy. */
   static const CallLivePolicy& Unbound();

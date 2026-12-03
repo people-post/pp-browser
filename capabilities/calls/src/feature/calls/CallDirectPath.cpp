@@ -412,7 +412,7 @@ void CallDirectPath::Apply(CallDirectPlannerEvent ev, const std::string& call_id
         // The offerer reaches the peer again and moves the call onto that link; the answerer's
         // transport accepts the migrate (invite / accept is the agreement, as for the first connect).
         if (session_offerer_) {
-          ScheduleReanchor(call_id, std::chrono::milliseconds(0));
+          ScheduleReanchor(LivePairPathManager::ReanchorWhen::Now);
         }
       }
       break;
@@ -423,6 +423,35 @@ void CallDirectPath::SetOutbox(OwnerOutbox<DirectPathEvent> outbox) {
   outbox_ = std::move(outbox);
   connect_.SetOutbox(outbox_.For<ConnectEvent>(
       [](ConnectEvent event) { return DirectPathEvent{direct_event::ForConnect{std::move(event)}}; }));
+  paths_.SetOutbox(outbox_.For<LivePairPathEvent>([](LivePairPathEvent event) { return DirectPathEvent{event}; }));
+}
+
+void CallDirectPath::SetLivePolicy(const ILivePolicy* policy) {
+  live_policy_ = policy;
+  paths_.SetPolicy(policy ? *policy : CallLivePolicy::Unbound());
+}
+
+void CallDirectPath::HandlePathEvent(const LivePairPathEvent& event) {
+  std::visit(
+      [this](const auto& e) {
+        using E = std::decay_t<decltype(e)>;
+        if constexpr (std::is_same_v<E, live_pair_path_event::UpgradeDue>) {
+          if (paths_.OnUpgradeDue()) {
+            OnDirectUpgradeFire();
+          }
+        } else if constexpr (std::is_same_v<E, live_pair_path_event::StandbyDue>) {
+          if (paths_.OnStandbyDue()) {
+            OnRelayStandbyFire();
+          }
+        } else if constexpr (std::is_same_v<E, live_pair_path_event::ReanchorDue>) {
+          if (paths_.OnReanchorDue()) {
+            Reanchor(call_id_);
+          }
+        } else {
+          static_assert(!sizeof(E), "handle every LivePairPathEvent");
+        }
+      },
+      event);
 }
 
 void CallDirectPath::Handle(DirectPathEvent& event) {
@@ -442,19 +471,8 @@ void CallDirectPath::Handle(DirectPathEvent& event) {
           reserve_renew_timer_id_ =
               outbox_.After(std::chrono::milliseconds(reserve_renew_interval_ms_), direct_event::ReserveRenewTick{});
           OnReserveRenewFire();
-        } else if constexpr (std::is_same_v<E, direct_event::UpgradeDue>) {
-          if (upgrade_timer_id_ != 0) {
-            OnDirectUpgradeFire();
-          }
-        } else if constexpr (std::is_same_v<E, direct_event::StandbyDue>) {
-          if (standby_timer_id_ != 0) {
-            OnRelayStandbyFire();
-          }
-        } else if constexpr (std::is_same_v<E, direct_event::ReanchorDue>) {
-          if (reanchor_timer_id_ != 0 && reanchor_armed_ && e.call_id == call_id_) {
-            reanchor_timer_id_ = 0;
-            Reanchor(e.call_id);
-          }
+        } else if constexpr (std::is_same_v<E, LivePairPathEvent>) {
+          HandlePathEvent(e);
         } else if constexpr (std::is_same_v<E, direct_event::RecoveryGraceOver>) {
           FailUnlessDirectRecovered(e.call_id, e.error, /*grace_used=*/true);
         } else if constexpr (std::is_same_v<E, direct_event::BundleConnected>) {
@@ -553,55 +571,53 @@ void CallDirectPath::OnReserveRenewFire() {
 
 // --- k3: a relayed call keeps trying for a direct path; the transport moves onto it by itself ------
 
+LivePairPathManager::Facts CallDirectPath::PathFacts(const std::string& call_id) {
+  LivePairPathManager::Facts facts;
+  facts.offerer = session_offerer_;
+  facts.has_session = !call_id.empty();
+  facts.same_session = call_id == call_id_;
+  facts.on_relay = MediaPathKind() == "circuit";
+  facts.has_circuit_reach = reach_.HasCircuitReach();
+  return facts;
+}
+
 void CallDirectPath::ArmDirectUpgrade(const std::string& call_id) {
-  PathKeepingInput in;
-  in.offerer = session_offerer_;
-  in.has_call = !call_id.empty();
-  in.on_relay = MediaPathKind() == "circuit";
-  in.already_for_call = upgrade_armed_ && call_id == call_id_;
-  in.policy_upgrade_to_direct = in.has_call && PathPolicyFor(call_id).upgrade_to_direct;
-  if (!ShouldArmDirectUpgrade(in)) {
-    if (in.offerer && in.has_call && in.on_relay && !in.already_for_call) {
+  const LivePairPathManager::Facts facts = PathFacts(call_id);
+  if (!paths_.MayArmUpgrade(facts)) {
+    if (facts.offerer && facts.has_session && facts.on_relay && !(paths_.UpgradeArmed() && facts.same_session)) {
       log().info << "direct upgrade: not for this pair (a mobile end anchors on the relay) call_id=" << call_id;
     }
     return;
   }
   CancelDirectUpgrade();
-  upgrade_armed_ = true;
-  upgrade_attempt_ = 0;
-  ScheduleDirectUpgrade();
+  paths_.StartUpgrade(); // the policy's first wait (k3: 3 s)
 }
 
 void CallDirectPath::ScheduleDirectUpgrade() {
-  const std::optional<int> delay = RetryDelayMs(kDirectUpgradeDelaysMs, upgrade_attempt_);
-  if (!delay) {
+  if (!paths_.ScheduleUpgrade()) {
     log().info << "direct upgrade: giving up call_id=" << call_id_ << " (stays on the relay)";
-    return;
   }
-  const int delay_ms = upgrade_delay_ms_for_test_ > 0 ? upgrade_delay_ms_for_test_ : *delay;
-  upgrade_timer_id_ = outbox_.After(std::chrono::milliseconds(delay_ms), direct_event::UpgradeDue{});
 }
 
 void CallDirectPath::CancelDirectUpgrade() {
-  outbox_.Cancel(upgrade_timer_id_);
-  upgrade_armed_ = false;
+  paths_.CancelUpgradeTimer();
+  paths_.DisarmUpgrade();
 }
 
 void CallDirectPath::OnDirectUpgradeFire() {
-  upgrade_timer_id_ = 0;
-  const std::string call_id = upgrade_armed_ ? call_id_ : std::string{};
+  const std::string call_id = paths_.UpgradeArmed() ? call_id_ : std::string{};
   if (stopping_.load(std::memory_order_acquire) || call_id.empty() || !(media_session_ && call_id == call_id_) ||
       direct_planner_phase_ != CallDirectPlannerPhase::Live || MediaPathKind() != "circuit") {
     CancelDirectUpgrade();
     return;
   }
-  ++upgrade_attempt_;
+  const int attempt = paths_.BeginUpgradeAttempt();
   const std::string peer_id = CallPeerMeshId();
-  log().info << "direct upgrade attempt=" << upgrade_attempt_ << " call_id=" << call_id << " peer=" << peer_id;
+  log().info << "direct upgrade attempt=" << attempt << " call_id=" << call_id << " peer=" << peer_id;
   reach_.UpgradeToDirect(
       peer_id,
       OnOwner<mesh::PeerReachCoordinator::UpgradeRoe>([this, call_id](mesh::PeerReachCoordinator::UpgradeRoe result) {
-        if (!(upgrade_armed_ && call_id == call_id_)) {
+        if (!(paths_.UpgradeArmed() && call_id == call_id_)) {
           return;
         }
         if (result) {
@@ -616,44 +632,30 @@ void CallDirectPath::OnDirectUpgradeFire() {
 // --- k6: a direct call keeps a relayed standby (K003) -----------------------------------------------
 
 void CallDirectPath::ArmRelayStandby(const std::string& call_id) {
-  PathKeepingInput in;
-  in.offerer = session_offerer_;
-  in.has_call = !call_id.empty();
-  in.on_relay = MediaPathKind() == "circuit";
-  in.already_for_call = standby_armed_ && call_id == call_id_;
-  in.has_circuit_reach = reach_.HasCircuitReach();
-  in.policy_relay_standby = in.has_call && PathPolicyFor(call_id).want_relay_standby;
-  if (!ShouldArmRelayStandby(in)) {
+  if (!paths_.MayArmStandby(PathFacts(call_id))) {
     return;
   }
   CancelRelayStandby();
-  standby_armed_ = true;
-  standby_attempt_ = 0;
-  ScheduleRelayStandby();
+  paths_.StartStandby(); // the policy's first wait (K003: 5 s)
 }
 
 void CallDirectPath::ScheduleRelayStandby() {
-  const std::optional<int> delay = RetryDelayMs(kRelayStandbyDelaysMs, standby_attempt_);
-  if (!delay) {
+  if (!paths_.ScheduleStandby()) {
     log().info << "relay standby: giving up call_id=" << call_id_ << " (a lost path re-anchors)";
-    return;
   }
-  const int delay_ms = standby_delay_ms_for_test_ > 0 ? standby_delay_ms_for_test_ : *delay;
-  standby_timer_id_ = outbox_.After(std::chrono::milliseconds(delay_ms), direct_event::StandbyDue{});
 }
 
 void CallDirectPath::CancelRelayStandby() {
-  outbox_.Cancel(standby_timer_id_);
+  paths_.CancelStandbyTimer();
   if (standby_reach_id_ != 0) {
     reach_.Cancel(standby_reach_id_);
     standby_reach_id_ = 0;
   }
-  standby_armed_ = false;
+  paths_.DisarmStandby();
 }
 
 void CallDirectPath::OnRelayStandbyFire() {
-  standby_timer_id_ = 0;
-  const std::string call_id = standby_armed_ ? call_id_ : std::string{};
+  const std::string call_id = paths_.StandbyArmed() ? call_id_ : std::string{};
   const bool still_wanted = !stopping_.load(std::memory_order_acquire) && !call_id.empty() && media_session_ &&
                             call_id == call_id_ && direct_planner_phase_ == CallDirectPlannerPhase::Live &&
                             MediaPathKind() != "circuit" && PathPolicyFor(call_id).want_relay_standby;
@@ -667,7 +669,7 @@ void CallDirectPath::OnRelayStandbyFire() {
     CancelRelayStandby();
     return;
   }
-  ++standby_attempt_;
+  const int attempt = paths_.BeginStandbyAttempt();
   const std::string peer_id = CallPeerMeshId();
   mesh::PeerReachRequest request;
   request.keys.push_back(peer_id);
@@ -677,10 +679,10 @@ void CallDirectPath::OnRelayStandbyFire() {
   request.circuit_standby_priority = priority == CallStandbyPriority::High     ? mesh::CircuitStandbyPriority::High
                                      : priority == CallStandbyPriority::Medium ? mesh::CircuitStandbyPriority::Medium
                                                                                : mesh::CircuitStandbyPriority::Low;
-  log().info << "relay standby attempt=" << standby_attempt_ << " call_id=" << call_id << " peer=" << peer_id
+  log().info << "relay standby attempt=" << attempt << " call_id=" << call_id << " peer=" << peer_id
              << " priority=" << CallStandbyPriorityName(priority);
   const auto retry = [this, call_id]() {
-    if (standby_armed_ && call_id == call_id_) {
+    if (paths_.StandbyArmed() && call_id == call_id_) {
       ScheduleRelayStandby();
     }
   };
@@ -688,7 +690,7 @@ void CallDirectPath::OnRelayStandbyFire() {
       std::move(request),
       OnOwner<mesh::PeerReachCoordinator::ReachRoe>(
           [this, call_id, retry](mesh::PeerReachCoordinator::ReachRoe reached) {
-            if (!(standby_armed_ && call_id == call_id_)) {
+            if (!(paths_.StandbyArmed() && call_id == call_id_)) {
               return;
             }
             standby_reach_id_ = 0;
@@ -698,7 +700,7 @@ void CallDirectPath::OnRelayStandbyFire() {
               return;
             }
             direct_.AddStandby(CallMediaLinkKind::Relayed, OnOwner<Roe<void>>([this, call_id, retry](Roe<void> added) {
-                                 if (!(standby_armed_ && call_id == call_id_)) {
+                                 if (!(paths_.StandbyArmed() && call_id == call_id_)) {
                                    return;
                                  }
                                  if (!added) {
@@ -707,7 +709,7 @@ void CallDirectPath::OnRelayStandbyFire() {
                                    return;
                                  }
                                  log().info << "relay standby up call_id=" << call_id;
-                                 standby_armed_ = false;
+                                 paths_.DisarmStandby();
                                }));
           }));
 }
@@ -747,7 +749,7 @@ void CallDirectPath::OnLocalNetworkChanged() {
   switch (DecideOnNetworkChange(direct_planner_phase_, MediaPathKind() == "circuit", session_offerer_)) {
     case NetworkChangeAction::Reanchor:
       log().info << "network changed: re-anchoring after the links settle call_id=" << call_id;
-      ScheduleReanchor(call_id, std::chrono::milliseconds(network_settle_ms_));
+      ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterNetworkMove); // K012: once the links settle
       return;
     case NetworkChangeAction::RestartDirectUpgrade:
       log().info << "network changed: direct upgrade starts over call_id=" << call_id;
@@ -761,19 +763,18 @@ void CallDirectPath::OnLocalNetworkChanged() {
 
 // --- k4: re-anchor a call that lost its last path ----------------------------------------------
 
-void CallDirectPath::ScheduleReanchor(const std::string& call_id, const std::chrono::milliseconds delay) {
+void CallDirectPath::ScheduleReanchor(const LivePairPathManager::ReanchorWhen when) {
   CancelReanchor();
-  reanchor_armed_ = true;
-  reanchor_timer_id_ = outbox_.After(delay, direct_event::ReanchorDue{call_id});
+  paths_.ScheduleReanchor(when);
 }
 
 void CallDirectPath::CancelReanchor() {
-  outbox_.Cancel(reanchor_timer_id_);
+  paths_.CancelReanchorTimer();
   if (reanchor_reach_id_ != 0) {
     reach_.Cancel(reanchor_reach_id_);
     reanchor_reach_id_ = 0;
   }
-  reanchor_armed_ = false;
+  paths_.DisarmReanchor();
 }
 
 void CallDirectPath::Reanchor(const std::string& call_id) {
@@ -791,15 +792,16 @@ void CallDirectPath::Reanchor(const std::string& call_id) {
              << " exclude_direct=" << (request.exclude_direct ? 1 : 0)
              << " race_circuit=" << (request.race_circuit ? 1 : 0);
   const auto retry = [this, call_id]() {
-    if (direct_planner_phase_ == CallDirectPlannerPhase::Reconnecting && reanchor_armed_ && call_id == call_id_) {
-      ScheduleReanchor(call_id, std::chrono::milliseconds(reanchor_retry_ms_));
+    if (direct_planner_phase_ == CallDirectPlannerPhase::Reconnecting && paths_.ReanchorArmed() &&
+        call_id == call_id_) {
+      ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterMiss); // K014: every 2 s for the window
     }
   };
   reanchor_reach_id_ = reach_.Ensure(
       std::move(request),
       OnOwner<mesh::PeerReachCoordinator::ReachRoe>(
           [this, call_id, retry](mesh::PeerReachCoordinator::ReachRoe reached) {
-            if (!(reanchor_armed_ && call_id == call_id_)) {
+            if (!(paths_.ReanchorArmed() && call_id == call_id_)) {
               return;
             }
             reanchor_reach_id_ = 0;
@@ -814,7 +816,7 @@ void CallDirectPath::Reanchor(const std::string& call_id) {
             const CallMediaLinkKind kind =
                 reached->kind == mesh::PeerLinkKind::Relayed ? CallMediaLinkKind::Relayed : CallMediaLinkKind::Direct;
             direct_.MigrateTo(kind, OnOwner<Roe<void>>([this, call_id, retry](Roe<void> moved) {
-                                if (!(reanchor_armed_ && call_id == call_id_)) {
+                                if (!(paths_.ReanchorArmed() && call_id == call_id_)) {
                                   return;
                                 }
                                 if (!moved && moved.error().code == static_cast<int32_t>(CallMediaErr::AlreadyOnLink)) {
@@ -989,7 +991,7 @@ void CallDirectPath::MaybeEscalateTxOnlyDirect() {
   }
   const auto snap = engine_->HealthSnapshot();
   CallTxOnlyEscalateDecisionInput in;
-  in.already_done = tx_only_escalation_done_;
+  in.already_done = paths_.TxOnlyEscalated();
   in.sfu_attached = HopAttachedFor(call_id_);
   in.stopping = stopping_.load();
   // Bound-link truth: never "escalate via circuit" when media already rides a relay carrier.
@@ -1006,7 +1008,7 @@ void CallDirectPath::MaybeEscalateTxOnlyDirect() {
   if (!ShouldEscalateTxOnlyDirect(in)) {
     return;
   }
-  tx_only_escalation_done_ = true;
+  paths_.NoteTxOnlyEscalated();
   log().warning << "Call-media TX-only on path=" << (in.media_path_kind.empty() ? "unknown" : in.media_path_kind)
                 << " — escalate via circuit call_id=" << call_id << " peer=" << peer
                 << " tx_frames=" << snap.tx_audio_frames;
@@ -1327,7 +1329,7 @@ Roe<void> CallDirectPath::BeginSession(const std::string& call_id, const std::st
 void CallDirectPath::ResetDirectSessionState(const std::string& call_id, const std::string& peer_identity,
                                              bool offerer) {
   if (!(media_session_ && call_id == call_id_)) {
-    tx_only_escalation_done_ = false;
+    paths_.ResetTxOnly();
   }
   failed_open_.reset();
   reports_.Emit(direct_report::MediaAttempted{call_id});
@@ -1665,7 +1667,7 @@ void CallDirectPath::StopMeshMedia(const std::string& call_id) {
   direct_connected_at_ms_ = 0;
   stream_gone_since_ms_ = 0;
   peer_ended_ = false;
-  tx_only_escalation_done_ = false;
+  paths_.ResetTxOnly();
   ClearMediaFailure();
   failed_open_.reset();
 

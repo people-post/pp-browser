@@ -119,10 +119,17 @@ splits along the wrong line (V047's mistake): only what DESIGN's table moves, mo
       keeps who picks (V054), the planned hop (V050), guests and refusals (V029, V062), the attach's commit checks, the
       give-up's word (the attach-wait poll, with calls' N ≥ 3) and `call_*`; it drives the manager. No `Rates`: the seat
       request stays per attach, the product's.
-- [ ] S4c — `LivePathManager`, pair side: standby, upgrade, re-anchor, TX-only escalation, rebind — from
-      `CallDirectPath`.
+- [x] S4c — the path manager, pair side (`LivePairPathManager`): the upgrade's and the relayed standby's schedules
+      (whether: `PathPolicy`; how often: `Recovery(PairDirect / PairStandby)`), the re-anchor's (`Recovery(PairPath)`:
+      at once, after a network move, after a miss) and their timers, the TX-only escalation's once — from
+      `CallDirectPath`, whose timings were pinned first. `CallDirectPath` keeps the acts (the reach, the migration, the
+      standby's add, the escalation's circuit), the planner, the failure decision and its reports; the leg's failover,
+      quiet rebind and io-lane lock stay the leg coordinator's; the inbound stream's rebind stays calls' (it resolves an
+      account).
 
-**Pinned:** S2's traces equal; the pure planners' tests unchanged. **Risk:** a choice that was implicit in a path (a
+**Pinned:** S2's traces equal; the pure planners' tests unchanged. Done (`refactor/live-s4`): every refactor kept the
+25 traces and the byte pins equal; the pins S4 added first (the guest reattach's schedule, the 1:1 path's timings)
+held through the moves; one behaviour fix, the guest reattach's 3 s pace. **Risk:** a choice that was implicit in a path (a
 backoff, an "only for N ≥ 3") becomes a policy default that differs; every such constant is pinned in S2.
 **Size:** L (≈2500 lines moved).
 

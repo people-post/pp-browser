@@ -3,7 +3,10 @@
 #include "feature/calls/CallHopRanking.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
+#include "lib/live/CallDirectPathLogic.h"
 #include "lib/pricing/InitiationPricing.h"
+
+#include <span>
 
 #include "common/PbrCompat.h"
 
@@ -48,8 +51,41 @@ std::chrono::milliseconds CallLivePolicy::AttachWait(const LiveSessionId& /*call
   return std::chrono::milliseconds(kSfuAttachWaitDefaultMs);
 }
 
-LiveRecovery CallLivePolicy::Recovery(const LiveSessionId& /*call_id*/, const LiveLoss /*loss*/) const {
-  // The one loss a call recovers through live today: a guest's relay seat (the 1:1 path's are S4c's).
+namespace {
+
+/** A schedule that gives up (k3, K003): attempt n after `waits[n - 1]`, none past the list. */
+LiveRecovery GivingUpAfter(const std::span<const int> waits) {
+  LiveRecovery recovery;
+  recovery.first_wait = std::chrono::milliseconds(waits.front());
+  recovery.quick_attempts = static_cast<int>(waits.size());
+  for (size_t i = 1; i < waits.size(); ++i) {
+    recovery.backoff.push_back(std::chrono::milliseconds(waits[i]));
+  }
+  return recovery; // no steady pace: after the last miss, nothing more
+}
+
+} // namespace
+
+LiveRecovery CallLivePolicy::Recovery(const LiveSessionId& /*call_id*/, const LiveLoss loss) const {
+  switch (loss) {
+    case LiveLoss::PairPath: {
+      // k4 / K014: at once when the path is lost, then every 2 s while the reconnect window lasts (the leg's window
+      // ends it); K012: after a network change, once the links settle.
+      LiveRecovery recovery;
+      recovery.steady_retry = kPairReanchorRetry;
+      recovery.after_network_move = kPairNetworkSettle;
+      return recovery;
+    }
+    case LiveLoss::PairDirect:
+      // k3 / K013: a relayed call's offerer punches for a direct link 3, 20, 60 s apart, then stays on the relay.
+      return GivingUpAfter(kDirectUpgradeDelaysMs);
+    case LiveLoss::PairStandby:
+      // K003 / K013: a direct call's offerer asks a relayed standby 5, 20, 60 s apart, then a lost path re-anchors.
+      return GivingUpAfter(kRelayStandbyDelaysMs);
+    case LiveLoss::RelaySeat:
+      break;
+  }
+  // A guest's relay seat (V067's hop; lab group_call_on_the_road).
   LiveRecovery recovery;
   recovery.quick_attempts = kGuestReattachQuickAttempts;
   for (int n = 1; n <= kGuestReattachQuickAttempts; ++n) {

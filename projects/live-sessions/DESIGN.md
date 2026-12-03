@@ -189,7 +189,8 @@ public:
   virtual LiveRecovery Recovery(const LiveSessionId&, LiveLoss) const = 0;  // quick attempts, backoff, steady pace
   virtual LiveLivenessWindows Liveness(const LiveSessionId&) const = 0;     // quiet / gone (V067: 3 s / 30 s)
 };
-struct LiveRecovery { int quick_attempts; std::vector<ms> backoff; ms steady_retry; ms BackoffAfter(int) const; };
+struct LiveRecovery { ms first_wait, after_network_move; int quick_attempts; std::vector<ms> backoff; ms steady_retry; };
+enum class LiveLoss { RelaySeat, PairPath, PairDirect, PairStandby };  // a seat; a pair's path, direct link, standby
 // LiveRelayCandidate, LiveRelayQuote: the mesh's MeshHopCandidate, MediaRelayQuote; LivePathPolicy: lib/live's
 // CallPathPolicy (renamed in S5); LiveQuoteGate: std::function<Roe<void>(const LiveRelayQuote&)>.
 
@@ -212,9 +213,13 @@ struct GaveUp { LiveErrorCode code; };                    // codes; the product 
 I/O thread, where a call into the product's object would hold owner state on a data thread (§ Threads rule 2).
 There is no `Rates`: the product builds the seat request per attach (`LiveRelaySeat::Request`, its rates
 included), so the path manager never sizes a seat and stays neutral (S4b's choice; calls size it as before:
-`QuoteWantUpBps` up, times the others down). `LiveLoss` has one kind so far, a relay seat's transport (the guest reattach);
-the pair's losses join it with the pair side (S4c), and broadcast's B010 brings the steps' start-over after a stable
-window and the viewer's give-up (S6). A pair's own move onto a direct link (K013: never for a Mobile pair) stays
+`QuoteWantUpBps` up, times the others down). `LiveLoss` names what a session recovers: a relay
+seat's transport (the guest reattach), and the pair's (S4c) — its last path (the re-anchor: at once, `after_network_move`
+once the links settle, `steady_retry` after a miss), its direct link (the upgrade's punches) and its relayed standby (the
+standby's asks); the last two give up (no steady pace), their first try after `first_wait`. Broadcast's B010 brings the
+steps' start-over after a stable window and the viewer's give-up (S6). The path manager is two classes so far, one per
+leg kind — `LivePathManager` (relay seat, S4b) and `LivePairPathManager` (pair, S4c) — each held by the path that drives
+it until the session routes them (S5). A pair's own move onto a direct link (K013: never for a Mobile pair) stays
 the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer. Calls answer the port with
 `CallLivePolicy` (today's decisions, each pinned); a live session takes its product's policy when it is made
 (`LiveSession(id, engine, policy)`, the participants' windows from `Liveness`) and lends it to its legs.

@@ -1,6 +1,7 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "feature/calls/CallDirectPath.h"
+#include "feature/calls/CallLivePolicy.h"
 #include "domain/call_media/MonotonicClock.h"
 #include "domain/call_media/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
@@ -525,6 +526,8 @@ protected:
         call_id, *host_, *sessions_, *keys_, std::make_shared<CallEngine>(call_id, *media_port_), *transport_,
         mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()}, *path_clock_,
         *wait_clock_);
+    // Calls' schedules (upgrade, standby, re-anchor) as the device's policy answers them; the pair policy per test.
+    live_policy_.recovery_for = [](const LiveLoss loss) { return CallLivePolicy::Unbound().Recovery({}, loss); };
     bridge_->SetLivePolicy(&live_policy_);
     bridge_->SetDirectArmingPorts(TestDirectArmingPorts(&host_->live));
     bridge_->SetOutbox(bridge_events_.Get());
