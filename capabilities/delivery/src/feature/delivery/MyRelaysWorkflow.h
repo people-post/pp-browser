@@ -1,8 +1,8 @@
 #pragma once
 
-#include "lib/net/OurRelaysStore.h"
-#include "lib/net/certificate/RelayOrigins.h"
-#include "lib/net/RelayPins.h"
+#include "core/net/OurRelaysStore.h"
+#include "core/net/certificate/RelayOrigins.h"
+#include "core/net/RelayPins.h"
 #include "common/Error.h"
 #include "common/Module.h"
 

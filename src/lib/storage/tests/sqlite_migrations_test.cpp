@@ -1,5 +1,5 @@
-#include "lib/people/IdentityStore.h"
-#include "lib/people/CardKeys.h"
+#include "core/people/IdentityStore.h"
+#include "core/people/CardKeys.h"
 #include "lib/storage/SqliteCallSessionStore.h"
 #include "lib/storage/SqliteChatDbLadders.h"
 #include "lib/storage/SqliteChatStoreGate.h"
@@ -214,8 +214,8 @@ TEST_F(SqliteMigrationsTest, BelowTheFloorTheResetLeavesOurCardBesideTheIdentity
                     .value();
     card.devices = {AccountCardDevice{
         .peer_id = me.peer_id,
-        .signing_public_key_b64 = TypedKeyB64(pp::BlobKind::kSignaturePublicKey, me.public_key_b64).value(),
-        .kem_public_key_b64 = TypedKeyB64(pp::BlobKind::kKemPublicKey, me.device_kem_public_key_b64).value()}};
+        .signing_public_key_b64 = TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, me.public_key_b64).value(),
+        .kem_public_key_b64 = TypedKeyB64(pp::crypto::BlobKind::kKemPublicKey, me.device_kem_public_key_b64).value()}};
     card.issued_at = 1'761'235'200'000;
     ASSERT_TRUE(identity.KeepOwnCard(
         SignAccountCard(card, [&identity](const ByteVector& bytes) { return identity.SignBytes(bytes); }).value()));

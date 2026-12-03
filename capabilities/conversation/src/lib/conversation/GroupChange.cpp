@@ -1,11 +1,11 @@
 #include "lib/conversation/GroupChange.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/error/AppError.h"
-#include "lib/people/CardKeys.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/error/AppError.h"
+#include "core/people/CardKeys.h"
 #include "common/ValueJson.h"
 
 #include <algorithm>
@@ -341,12 +341,12 @@ Roe<void> VerifyDeviceSignature(const GroupChange& change, const AccountCardDevi
                              return {};
                            },
                            .algorithms = [&]() -> Roe<void> {
-                             key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, device.signing_public_key_b64,
-                                                    "roster change device key");
+                             key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey,
+                                                    device.signing_public_key_b64, "roster change device key");
                              if (!key.ok()) {
                                return key.ToError();
                              }
-                             signature = ReadTypedBlobB64(pp::BlobKind::kSignature, change.signature_b64,
+                             signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, change.signature_b64,
                                                           "roster change signature");
                              if (!signature.ok()) {
                                return signature.ToError();
@@ -430,7 +430,7 @@ Roe<GroupChange> FromJson(const Object& json) {
   }
   // 3. The signature's algorithm id.
   if (const TypedRead signature =
-          ReadTypedBlobB64(pp::BlobKind::kSignature, change.signature_b64, "roster change signature");
+          ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, change.signature_b64, "roster change signature");
       !signature.ok()) {
     return signature.ToError();
   }

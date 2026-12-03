@@ -1,13 +1,13 @@
-#include "lib/people/PeerSigningKeyStore.h"
-#include "lib/people/CardKeys.h"
+#include "core/people/PeerSigningKeyStore.h"
+#include "core/people/CardKeys.h"
 #include "feature/conversations/AmpChatHistoryTransport.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "mesh/testing/mesh_test_harness.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/IdentityStore.h"
 
 #include "common/Utilities.h"
 #include "common/MeshAlias.h"
@@ -133,7 +133,8 @@ protected:
     client_history_->SetLocalPeerIdForTest(mesh_->peer_id_a);
     PeerSigningKeyRecord key;
     key.signing_public_key_b64 =
-        TypedKeyB64(pp::BlobKind::kSignaturePublicKey, data_->identity->Get()->account_signing_public_key_b64).value();
+        TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, data_->identity->Get()->account_signing_public_key_b64)
+            .value();
     key.source = "test";
     keys_.Put("account", data_->identity->Get()->account_id, key);
 

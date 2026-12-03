@@ -5,7 +5,7 @@
 // system's; the real one is never touched. The ChatController wiring is read from its source (it cannot be built here).
 #include "feature/presenters/AttachIntake.h"
 #include "foundation/platform/ClipboardAttachments.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "gui/chat/PasteTrigger.h"
 #include "lib/ui/InputCoordinator.h"
 

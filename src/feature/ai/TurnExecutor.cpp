@@ -4,7 +4,7 @@
 #include "lib/ai/LocalizedLabels.h"
 #include "lib/ai/ToolResultFormatter.h"
 #include "feature/ai/PeopleDiscoveryContactAdapt.h"
-#include "lib/people/ContactJson.h"
+#include "core/people/ContactJson.h"
 #include "common/ValueJson.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"

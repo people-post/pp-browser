@@ -1,9 +1,9 @@
 #include "lib/ai/LlmClient.h"
 
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
-#include "foundation/sockets/testing/LocalHttpServer.h"
-#include "foundation/error/AppError.h"
+#include "core/sockets/testing/LocalHttpServer.h"
+#include "core/error/AppError.h"
 #include "foundation/i18n/LocalizationService.h"
 
 #include <gtest/gtest.h>
@@ -107,7 +107,7 @@ protected:
 
   void WriteResponse(std::string response) { server_.SetResponse(std::move(response)); }
 
-  pbr::test::LocalHttpServer server_;
+  pp::core::test::LocalHttpServer server_;
 };
 
 pbr::ChatCompletionRequest RequestWithPayloadSize(const size_t payload_size) {
@@ -245,7 +245,7 @@ TEST(LlmClientTest, KeyMayGoToLoopbackOverPlainHttp) {
 
 TEST_F(LlmClientLimitsTest, AcceptsRequestAtConfiguredLimit) {
   WriteResponse(CompletionResponseOfSize(128));
-  const auto request = RequestWithPayloadSize(pbr::kMaxLlmRequestBytes);
+  const auto request = RequestWithPayloadSize(pp::core::kMaxLlmRequestBytes);
 
   auto result = Client().Complete(request);
 
@@ -255,7 +255,7 @@ TEST_F(LlmClientLimitsTest, AcceptsRequestAtConfiguredLimit) {
 }
 
 TEST_F(LlmClientLimitsTest, RejectsRequestOverConfiguredLimitBeforeCurl) {
-  const auto request = RequestWithPayloadSize(pbr::kMaxLlmRequestBytes + 1);
+  const auto request = RequestWithPayloadSize(pp::core::kMaxLlmRequestBytes + 1);
 
   const auto result = Client().Complete(request);
 
@@ -264,7 +264,7 @@ TEST_F(LlmClientLimitsTest, RejectsRequestOverConfiguredLimitBeforeCurl) {
 }
 
 TEST_F(LlmClientLimitsTest, AcceptsResponseAtConfiguredLimit) {
-  WriteResponse(CompletionResponseOfSize(pbr::kMaxLlmResponseBytes));
+  WriteResponse(CompletionResponseOfSize(pp::core::kMaxLlmResponseBytes));
 
   auto result = Client().Complete("system", "user");
 
@@ -273,7 +273,7 @@ TEST_F(LlmClientLimitsTest, AcceptsResponseAtConfiguredLimit) {
 }
 
 TEST_F(LlmClientLimitsTest, RejectsResponseOverConfiguredLimit) {
-  WriteResponse(CompletionResponseOfSize(pbr::kMaxLlmResponseBytes + 1));
+  WriteResponse(CompletionResponseOfSize(pp::core::kMaxLlmResponseBytes + 1));
 
   const auto result = Client().Complete("system", "user");
 

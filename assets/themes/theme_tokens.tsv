@@ -163,3 +163,6 @@ x-drop-tint	#007aff0f	#0a84ff1f	extra: the drop hint's tint over the chat (accen
 x-drop-ring	#007aff59	#0a84ff59	extra: the drop hint's ring (accent at 35%)
 x-drop-no-tint	#78788012	#7878801f	extra: the drop hint when dropping is refused: a grey tint
 x-drop-no-ring	#78788059	#78788066	extra: the refused drop hint's ring
+x-xmas-glow	#cee4f7f2	#4d7aa859	extra: the Christmas look's glow behind the AI Home mascot, its middle (the mockup's pale blue)
+x-xmas-glow-mid	#deedfa99	#3a5f852e	extra: the Christmas glow at 42%
+x-xmas-glow-edge	#deedfa00	#3a5f8500	extra: the Christmas glow's clear edge

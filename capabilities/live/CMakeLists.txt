@@ -19,7 +19,7 @@ include(PpBrowserFeature)
 add_library(pp_live_common STATIC
   src/common/media/CallMediaHealth.cpp)
 target_include_directories(pp_live_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
-target_link_libraries(pp_live_common PUBLIC pp_pbr_common pp_media_common)
+target_link_libraries(pp_live_common PUBLIC pp_core_base pp_media_common)
 pp_browser_apply_warnings(pp_live_common)
 
 add_subdirectory(src/lib/live)

@@ -1,7 +1,7 @@
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaDeviceArbiter.h"
 #include "common/Logger.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 
 #include <gtest/gtest.h>
 

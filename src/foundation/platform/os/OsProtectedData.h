@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <functional>
 
-#include "foundation/crypto/GraceUnlock.h"
+#include "core/crypto/GraceUnlock.h"
 
 namespace pbr::os {
 

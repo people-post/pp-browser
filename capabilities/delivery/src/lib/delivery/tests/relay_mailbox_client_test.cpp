@@ -2,9 +2,9 @@
 
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/testing/TypedBlobFakes.h"
-#include "lib/net/testing/FakeRelaySigner.h"
+#include "core/net/testing/FakeRelaySigner.h"
 
 #include <gtest/gtest.h>
 

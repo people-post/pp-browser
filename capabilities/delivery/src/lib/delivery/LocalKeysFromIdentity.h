@@ -1,8 +1,8 @@
 #pragma once
 
-#include "lib/people/DevicePeerId.h"
+#include "core/people/DevicePeerId.h"
 #include "lib/delivery/LocalKeys.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/IdentityStore.h"
 
 #include <string>
 #include "common/PbrCompat.h"

@@ -2,8 +2,8 @@
 
 #include "feature/presenters/SessionListText.h"
 
-#include "common/BoundedRead.h"
-#include "common/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
+#include "core/types/PlatformLimits.h"
 #include "common/ValueJson.h"
 
 #include <algorithm>

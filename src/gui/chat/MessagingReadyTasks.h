@@ -1,8 +1,8 @@
 #pragma once
 
 #include "common/Error.h"
-#include "common/Secret.h"
-#include "lib/net/OrgBackendClients.h"
+#include "core/base/Secret.h"
+#include "core/net/OrgBackendClients.h"
 
 #include <algorithm>
 #include <chrono>

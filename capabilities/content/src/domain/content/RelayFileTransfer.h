@@ -2,7 +2,7 @@
 
 #include "common/content/ContentRef.h"
 #include "common/Error.h"
-#include "lib/net/BlobClient.h"
+#include "core/net/BlobClient.h"
 
 #include <cstdint>
 #include <functional>

@@ -1,6 +1,6 @@
 #include "foundation/data/LlmPreset.h"
 
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <cstring>
 

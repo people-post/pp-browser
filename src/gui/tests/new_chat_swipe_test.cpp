@@ -5,7 +5,7 @@
 #include "gui/shell/ShellSwipeBackGesture.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "lib/people/ContactTypes.h"
+#include "core/people/ContactTypes.h"
 
 #include <ui/core/Core.h>
 #include <ui/dom/Context.h>

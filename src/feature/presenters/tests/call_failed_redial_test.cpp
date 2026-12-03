@@ -7,7 +7,7 @@
 
 #include "feature/calls/tests/call_stack_compose_support.h"
 #include "feature/presenters/CallUiAttachGuard.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "lib/calls/CallControlCodec.h"
 #include "common/media/MediaSessionsOwner.h"
 

@@ -2,7 +2,7 @@
 
 #include "lib/delivery/SendRelayOptions.h"
 #include "lib/delivery/ControlSend.h"
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/thread/ThreadTypes.h"
 #include "common/Error.h"
 

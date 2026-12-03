@@ -2,7 +2,7 @@
 
 #include "common/ExtArea.h"
 #include "common/Value.h"
-#include "common/directory/RelayGrant.h"
+#include "core/people/types/RelayGrant.h"
 #include "common/chat/ThreadChannel.h"
 
 #include <cstdint>

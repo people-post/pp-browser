@@ -1285,9 +1285,9 @@ struct AmpTripleMeshHarness {
     harness->ep_b->SetAcceptEnabled(true);
     harness->ep_c->SetAcceptEnabled(true);
 
-    auto alice_keys = pp::MlDsa::GenerateKeyPair();
-    auto bob_keys = pp::MlDsa::GenerateKeyPair();
-    auto charlie_keys = pp::MlDsa::GenerateKeyPair();
+    auto alice_keys = pp::crypto::MlDsa::GenerateKeyPair();
+    auto bob_keys = pp::crypto::MlDsa::GenerateKeyPair();
+    auto charlie_keys = pp::crypto::MlDsa::GenerateKeyPair();
     if (!alice_keys || !bob_keys || !charlie_keys) {
       return pp::Error("triple harness: keygen failed");
     }

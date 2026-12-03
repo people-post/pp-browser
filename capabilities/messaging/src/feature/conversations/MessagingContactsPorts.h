@@ -1,10 +1,10 @@
 #pragma once
 
-#include "lib/people/PeerSigningKeyStore.h"
+#include "core/people/PeerSigningKeyStore.h"
 #include "common/chat/ChatPayloadTypes.h"
 #include "common/thread/ThreadTypes.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/people/ContactTypes.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/people/ContactTypes.h"
 #include "common/Error.h"
 #include "feature/account/ContactRefreshWorkflow.h"
 #include "feature/conversations/ContactShareResult.h"

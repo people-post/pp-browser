@@ -2,7 +2,7 @@
 
 #include "feature/settings/UpdatePrefs.h"
 #include "gui/RecoveryReminder.h"
-#include "lib/net/ClientCompat.h"
+#include "core/net/ClientCompat.h"
 
 #include <cstdint>
 #include <functional>

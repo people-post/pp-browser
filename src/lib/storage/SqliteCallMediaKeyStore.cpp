@@ -1,12 +1,12 @@
 #include "lib/storage/SqliteCallMediaKeyStore.h"
 #include "lib/storage/SqliteChatStoreGate.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/EncryptedPayload.h"
-#include "foundation/crypto/FileCipher.h"
-#include "foundation/crypto/MessageCipher.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/EncryptedPayload.h"
+#include "core/crypto/FileCipher.h"
+#include "core/crypto/MessageCipher.h"
+#include "core/error/AppError.h"
 #include "lib/storage/SqliteCallSessionStore.h"
 #include "common/Utilities.h"
 

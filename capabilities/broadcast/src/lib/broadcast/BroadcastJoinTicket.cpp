@@ -2,11 +2,11 @@
 
 #include "lib/broadcast/BroadcastSignedJson.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "common/ValueJson.h"
 
@@ -170,13 +170,14 @@ struct TicketReceive {
   TypedRead signature;
 
   Roe<void> Algorithms() {
-    signature = ReadTypedBlobB64(pp::BlobKind::kSignature, ticket->signature_b64, "broadcast join ticket signature");
+    signature =
+        ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, ticket->signature_b64, "broadcast join ticket signature");
     if (!signature.ok()) {
       return signature.ToError();
     }
     if (!keys.wrapped_key.empty()) {
       if (const TypedRead wrapped =
-              ReadTypedBlob(pp::BlobKind::kAeadSealed, keys.wrapped_key, "broadcast join ticket wrapped key");
+              ReadTypedBlob(pp::crypto::BlobKind::kAeadSealed, keys.wrapped_key, "broadcast join ticket wrapped key");
           !wrapped.ok()) {
         return wrapped.ToError();
       }

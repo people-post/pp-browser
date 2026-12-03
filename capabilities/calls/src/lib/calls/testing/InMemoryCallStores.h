@@ -7,7 +7,7 @@
 // participant keeps the earliest joined_at of a stay and a new stay starts a new one (B102); the invites still to
 // answer are the pending ones, newest first; a media key slot is one per (call, epoch), a new key replacing it.
 
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/calls/CallStores.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"

@@ -1,6 +1,6 @@
 #include "gui/SettingsOwnDevices.h"
 
-#include "common/DeviceName.h"
+#include "core/base/DeviceName.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"

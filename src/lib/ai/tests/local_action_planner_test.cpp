@@ -95,8 +95,8 @@ void ExpectAsk(const LocalPlan& p, const std::string& key, const std::string& co
   EXPECT_EQ(ask->question_key, key) << context;
 }
 
-LocalPlanContact Contact(const std::string& id, const std::string& remark, const std::string& nickname,
-                         const int64_t last = 0, const std::string& thread = "") {
+LocalPlanContact PlanContact(const std::string& id, const std::string& remark, const std::string& nickname,
+                             const int64_t last = 0, const std::string& thread = "") {
   return LocalPlanContact{id, thread.empty() ? "t-" + id : thread, remark, nickname, last};
 }
 
@@ -141,7 +141,7 @@ TEST(LocalActionPlannerTest, SingleCharacterConnectivesStayInTheName) {
   ExpectText(PlanFor("搜索用户 再见青春"), "search_people", "query", "再见青春", "再见青春");
   ExpectText(PlanFor("改昵称为 李并"), "update_profile_nickname", "nickname", "李并", "李并");
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "", "王再明", 0, "thread-1")};
+  ctx.contacts = {PlanContact("c1", "", "王再明", 0, "thread-1")};
   ExpectText(PlanFor("打开和 王再明 的聊天", ctx), "open_conversation", "thread_id", "thread-1", "王再明");
 }
 
@@ -383,7 +383,7 @@ TEST(LocalActionPlannerTest, NoSpansMeansNoParameters) {
 
 TEST(LocalActionPlannerTest, ContactNotFound) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "", "Alice")};
+  ctx.contacts = {PlanContact("c1", "", "Alice")};
   const LocalPlan p = PlanFor("打开和 Tom 的聊天", ctx);
   const auto* amb = std::get_if<LocalAmbiguous>(&p);
   ASSERT_NE(amb, nullptr);
@@ -393,7 +393,7 @@ TEST(LocalActionPlannerTest, ContactNotFound) {
 
 TEST(LocalActionPlannerTest, OneContactOpensItsThread) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "", "Tom", 0, "thread-1"), Contact("c2", "", "Alice")};
+  ctx.contacts = {PlanContact("c1", "", "Tom", 0, "thread-1"), PlanContact("c2", "", "Alice")};
   ExpectText(PlanFor("打开和 Tom 的聊天", ctx), "open_conversation", "thread_id", "thread-1", "打开和 Tom 的聊天");
   ExpectText(PlanFor("open the chat with tom", ctx), "open_conversation", "thread_id", "thread-1", "case-insensitive");
   ExpectText(PlanFor("打开和 Tom 的聊天，然后关掉通知", ctx), "open_conversation", "thread_id", "thread-1",
@@ -405,7 +405,7 @@ TEST(LocalActionPlannerTest, OneContactOpensItsThread) {
 
 TEST(LocalActionPlannerTest, ContactWithoutAChatIsStarted) {
   LocalPlanContext ctx;
-  LocalPlanContact c = Contact("c1", "", "Tom");
+  LocalPlanContact c = PlanContact("c1", "", "Tom");
   c.thread_id.clear();
   ctx.contacts = {c};
   ExpectText(PlanFor("打开和 Tom 的聊天", ctx), "start_conversation", "contact_id", "c1", "no thread yet");
@@ -413,15 +413,15 @@ TEST(LocalActionPlannerTest, ContactWithoutAChatIsStarted) {
 
 TEST(LocalActionPlannerTest, RemarkAndNicknameAreMergedAndDeduplicated) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "欠钱的老王", "Wang", 0, "t1"), Contact("c2", "", "Alice")};
+  ctx.contacts = {PlanContact("c1", "欠钱的老王", "Wang", 0, "t1"), PlanContact("c2", "", "Alice")};
   ExpectText(PlanFor("打开和 老王 的聊天", ctx), "open_conversation", "thread_id", "t1", "remark");
   ExpectText(PlanFor("打开和 Wang 的聊天", ctx), "open_conversation", "thread_id", "t1", "nickname");
 
-  ctx.contacts = {Contact("c1", "Tom", "Tom", 0, "t1"), Contact("c2", "", "Alice")};
+  ctx.contacts = {PlanContact("c1", "Tom", "Tom", 0, "t1"), PlanContact("c2", "", "Alice")};
   ExpectText(PlanFor("打开和 Tom 的聊天", ctx), "open_conversation", "thread_id", "t1",
              "same name twice is one contact");
 
-  ctx.contacts = {Contact("c1", "Tom-公司", "Tomas", 0, "t1"), Contact("c2", "", "Tom", 0, "t2")};
+  ctx.contacts = {PlanContact("c1", "Tom-公司", "Tomas", 0, "t1"), PlanContact("c2", "", "Tom", 0, "t2")};
   const LocalPlan p = PlanFor("打开和 Tom 的聊天", ctx);
   const auto* amb = std::get_if<LocalAmbiguous>(&p);
   ASSERT_NE(amb, nullptr);
@@ -431,45 +431,45 @@ TEST(LocalActionPlannerTest, RemarkAndNicknameAreMergedAndDeduplicated) {
 
 TEST(LocalActionPlannerTest, WholeWordBeatsPrefix) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "", "Tommy", 0, "t1"), Contact("c2", "", "Tom", 0, "t2")};
+  ctx.contacts = {PlanContact("c1", "", "Tommy", 0, "t1"), PlanContact("c2", "", "Tom", 0, "t2")};
   ExpectText(PlanFor("打开和 Tom 的聊天", ctx), "open_conversation", "thread_id", "t2", "whole word");
-  ctx.contacts = {Contact("c1", "", "Tommy", 0, "t1"), Contact("c2", "", "Alice")};
+  ctx.contacts = {PlanContact("c1", "", "Tommy", 0, "t1"), PlanContact("c2", "", "Alice")};
   ExpectText(PlanFor("打开和 Tom 的聊天", ctx), "open_conversation", "thread_id", "t1", "a single prefix hit");
 }
 
 TEST(LocalActionPlannerTest, PrefixHitsAreCapped) {
   LocalPlanContext ctx;
   for (int i = 0; i < static_cast<int>(kMaxPrefixCandidates); ++i) {
-    ctx.contacts.push_back(Contact("c" + std::to_string(i), "", "Tomas" + std::to_string(i), i));
+    ctx.contacts.push_back(PlanContact("c" + std::to_string(i), "", "Tomas" + std::to_string(i), i));
   }
   const LocalPlan five = PlanFor("打开和 Tom 的聊天", ctx);
   const auto* amb = std::get_if<LocalAmbiguous>(&five);
   ASSERT_NE(amb, nullptr);
   EXPECT_EQ(amb->candidates.size(), kMaxPrefixCandidates);
-  ctx.contacts.push_back(Contact("c9", "", "Tomas9", 9));
+  ctx.contacts.push_back(PlanContact("c9", "", "Tomas9", 9));
   ExpectAsk(PlanFor("打开和 Tom 的聊天", ctx), "contacts.ask.which_contact", "six prefix hits");
 }
 
 TEST(LocalActionPlannerTest, IdenticalRowsAreFlagged) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "老王", "", 100), Contact("c2", "老王", "", 100)};
+  ctx.contacts = {PlanContact("c1", "老王", "", 100), PlanContact("c2", "老王", "", 100)};
   const LocalPlan same = PlanFor("打开和 老王 的聊天", ctx);
   ASSERT_TRUE(std::holds_alternative<LocalAmbiguous>(same));
   EXPECT_TRUE(std::get<LocalAmbiguous>(same).identical_rows);
   EXPECT_EQ(std::get<LocalAmbiguous>(same).candidates.size(), 2u);
 
-  ctx.contacts = {Contact("c1", "老王", "", 100), Contact("c2", "老王", "", 200)};
+  ctx.contacts = {PlanContact("c1", "老王", "", 100), PlanContact("c2", "老王", "", 200)};
   const LocalPlan differ = PlanFor("打开和 老王 的聊天", ctx);
   ASSERT_TRUE(std::holds_alternative<LocalAmbiguous>(differ));
   EXPECT_FALSE(std::get<LocalAmbiguous>(differ).identical_rows) << "only the last-contact time differs";
 
-  ctx.contacts = {Contact("c1", "老王", "Wang", 100), Contact("c2", "老王", "", 100)};
+  ctx.contacts = {PlanContact("c1", "老王", "Wang", 100), PlanContact("c2", "老王", "", 100)};
   EXPECT_FALSE(std::get<LocalAmbiguous>(PlanFor("打开和 老王 的聊天", ctx)).identical_rows) << "nickname differs";
 }
 
 TEST(LocalActionPlannerTest, NoNameOrAPronounIsAsked) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "", "Tom")};
+  ctx.contacts = {PlanContact("c1", "", "Tom")};
   ExpectAsk(PlanAs("start_conversation", "给他发消息", "给他发消息", ctx), "contacts.ask.which_contact", "pronoun");
   ExpectAsk(PlanAs("open_conversation", "打开聊天", "打开聊天", ctx), "contacts.ask.which_contact", "no name");
 }
@@ -576,7 +576,7 @@ TEST(LocalActionPlannerTest, MeshAnswers) {
 
 TEST(LocalActionPlannerTest, ContactAnswer) {
   LocalPlanContext ctx;
-  ctx.contacts = {Contact("c1", "", "Tom", 0, "t1")};
+  ctx.contacts = {PlanContact("c1", "", "Tom", 0, "t1")};
   const LocalAsk ask{"open_conversation", "contact", "contacts.ask.which_contact", ""};
   ExpectText(ResolvePendingAnswer(ask, "Tom", ctx), "open_conversation", "thread_id", "t1", "name");
   ExpectText(ResolvePendingAnswer(ask, "和 Tom 的聊天", ctx), "open_conversation", "thread_id", "t1",

@@ -2,7 +2,7 @@
 
 #include "common/media/MediaRelayStream.h"
 #include "lib/calls/CallScreen.h"
-#include "lib/people/AvatarGlyph.h"
+#include "core/people/AvatarGlyph.h"
 #include "lib/ui/CallConflictCopy.h"
 #include "lib/ui/ShellTypes.h"
 

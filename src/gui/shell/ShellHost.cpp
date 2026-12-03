@@ -5,17 +5,17 @@
 #include "gui/chat/PhotoPreview.h"
 
 #include "lib/ui/DataEvent.h"
-#include "foundation/runtime/AppLifecycle.h"
-#include "foundation/runtime/FramePacing.h"
+#include "core/runtime/AppLifecycle.h"
+#include "core/runtime/FramePacing.h"
 
-#include "common/Diag.h"
-#include "common/Metrics.h"
+#include "core/base/Diag.h"
+#include "core/base/Metrics.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "foundation/platform/ui/DesktopWindowChrome.h"
-#include "foundation/crypto/LinkHandshake.h"
-#include "foundation/platform/Platform.h"
+#include "core/crypto/LinkHandshake.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/PlatformShare.h"
 #include "foundation/platform/ScreenKeyboard.h"
 #include "foundation/platform/ScreenKeyboardGeometry.h"
@@ -4196,6 +4196,10 @@ void ShellHost::Update(ui::Context* context) {
     AiDotScene scene = AiDotSceneNow();
     scene.enabled = true;
     home_mascot_.SetActive(state_.nav_tab == NavTab::Home && AiDotModel::Shown(scene));
+    // The Christmas scene (snow, blinking, the sleigh act) lives only while the Home is on screen, on any layout, with
+    // the app in front; the keyboard keeps it (ShellHomeMascot::SceneOnScreen).
+    home_mascot_.SetOnScreen(
+        ShellHomeMascot::SceneOnScreen(state_.nav_tab == NavTab::Home, scene, AppLifecycle::IsForeground()));
   }
   home_mascot_.Update(context);
   call_chrome_gesture_.Reflow(state_.call_in_progress);

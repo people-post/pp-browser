@@ -2,12 +2,12 @@
 
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include "domain/delivery/ControlLane.h"
-#include "domain/peers/AccountKeyResolver.h"
-#include "lib/people/RelayGrantSigner.h"
-#include "lib/people/ContactIdentity.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/AccountKeyResolver.h"
+#include "core/people/RelayGrantSigner.h"
+#include "core/people/ContactIdentity.h"
+#include "core/people/IdentityStore.h"
 
 namespace pbr {
 

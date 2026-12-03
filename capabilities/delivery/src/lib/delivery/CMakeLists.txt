@@ -38,11 +38,11 @@ pp_browser_add_lib_library(pp_lib_delivery
     TypedSigning.cpp
   PUBLIC_LIBS
     pp_delivery_common
-    pp_lib_people
-    pp_lib_net
-    pp_foundation_error
-    pp_foundation_crypto
-    pp_foundation_identity
+    pp_core_people
+    pp_core_net
+    pp_core_error
+    pp_core_crypto
+    pp_crypto pp_core_base
     sodium)
 
 if(PP_BROWSER_BUILD_TESTS)
@@ -53,5 +53,5 @@ if(PP_BROWSER_BUILD_TESTS)
       testing/MockRelayClients.cpp
     PUBLIC_LIBS
       pp_lib_delivery)
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

@@ -3,7 +3,7 @@
 
 #include "common/chat/RelayEnvelope.h"
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "lib/calls/CallTypes.h"
 
 #include <gtest/gtest.h>

@@ -5,7 +5,7 @@
 
 #include "lib/delivery/EnvelopeSigner.h"
 #include "lib/messaging/RelayReceivePipeline.h"
-#include "lib/people/tests/TestAccount.h"
+#include "core/people/tests/TestAccount.h"
 
 #include <gtest/gtest.h>
 
@@ -15,7 +15,8 @@
 #include <vector>
 #include "common/PbrCompat.h"
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /**
  * Signs `envelope` as `account`'s device sends it (naming the device). A fixture that set only the read view
@@ -57,4 +58,4 @@ inline AccountCardLookup CardsOf(std::vector<const TestAccount*> accounts) {
   };
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

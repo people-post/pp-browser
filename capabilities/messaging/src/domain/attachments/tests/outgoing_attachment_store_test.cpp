@@ -1,7 +1,7 @@
 #include "domain/attachments/OutgoingAttachmentStore.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
 #include "common/Utilities.h"
 
 #include <chrono>

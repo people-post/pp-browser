@@ -18,18 +18,18 @@
 #include "domain/content/AttachmentMetrics.h"
 #include "common/chat/MessagingLimits.h"
 #include "lib/content/AttachmentContentCipher.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/delivery/ChatPayloadCodec.h"
-#include "lib/net/HttpBlobClient.h"
-#include "lib/net/HttpClient.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/HttpBlobClient.h"
+#include "core/net/HttpClient.h"
+#include "core/people/IdentityStore.h"
 #include "common/Utilities.h"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include "lib/net/testing/FakeRelaySigner.h"
+#include "core/net/testing/FakeRelaySigner.h"
 
 #include <gtest/gtest.h>
 

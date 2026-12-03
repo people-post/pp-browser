@@ -1,6 +1,6 @@
 #include "foundation/platform/AndroidPushDeviceRegistrar.h"
 
-#include "common/IPushDeviceRegistrar.h"
+#include "core/types/IPushDeviceRegistrar.h"
 
 #include <mutex>
 #include <string>

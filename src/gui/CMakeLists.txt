@@ -46,7 +46,7 @@ add_library(pp_gui_view STATIC ${PP_GUI_VIEW_SOURCES})
 pp_browser_own_include_root(_pp_own_root)
 target_include_directories(pp_gui_view PUBLIC ${_pp_own_root})
 target_link_libraries(pp_gui_view PUBLIC
-  pp_pbr_common
+  pp_core_base
   pp_lib_ui
   pp_foundation_platform
   pp_foundation_i18n
@@ -148,5 +148,5 @@ if(PP_BROWSER_BUILD_TESTS)
   file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gui_view_closure_check_main.cpp "int main() { return 0; }\n")
   add_executable(pp_gui_view_closure_check ${CMAKE_CURRENT_BINARY_DIR}/gui_view_closure_check_main.cpp)
   target_link_libraries(pp_gui_view_closure_check PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,pp_gui_view>")
-  add_subdirectory(tests)
+  pp_add_test_subdirectory(tests)
 endif()

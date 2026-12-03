@@ -2,7 +2,7 @@
 
 #if !defined(_WIN32)
 
-#include "common/DeviceName.h"
+#include "core/base/DeviceName.h"
 
 #include <unistd.h>
 

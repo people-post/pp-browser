@@ -53,3 +53,8 @@ function(pp_browser_finalize_compiler_cache)
     endforeach()
   endif()
 endfunction()
+
+# pp-cpp-core's root calls this. Dude's CompilerCache is the one on the module path.
+function(pp_core_finalize_compiler_cache)
+  pp_browser_finalize_compiler_cache()
+endfunction()

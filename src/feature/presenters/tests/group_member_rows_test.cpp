@@ -1,4 +1,4 @@
-#include "common/directory/ShortPersonId.h"
+#include "core/people/types/ShortPersonId.h"
 #include "feature/presenters/ChatPresenter.h"
 
 #include <gtest/gtest.h>

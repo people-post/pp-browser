@@ -7,7 +7,7 @@
 #include <windows.h>
 #include <shellapi.h>
 
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "foundation/platform/ClipboardFiles.h"
 
 #include <filesystem>

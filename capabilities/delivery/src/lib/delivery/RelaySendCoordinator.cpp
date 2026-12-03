@@ -1,8 +1,8 @@
 #include "lib/delivery/RelaySendCoordinator.h"
 
 #include "common/Utilities.h"
-#include "foundation/error/AppError.h"
-#include "lib/net/certificate/RelayOrigins.h"
+#include "core/error/AppError.h"
+#include "core/net/certificate/RelayOrigins.h"
 
 #include <algorithm>
 #include <chrono>

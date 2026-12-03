@@ -17,7 +17,7 @@
 #include "foundation/platform/ui/DropCollector.h"
 #include "gui/chat/AgentTurnController.h"
 #include "gui/chat/AskAiPanel.h"
-#include "foundation/runtime/BackgroundActivity.h"
+#include "core/runtime/BackgroundActivity.h"
 #include "gui/chat/AttachmentPreparing.h"
 #include "gui/chat/CameraCaptureFlow.h"
 #include "gui/chat/DownloadRings.h"

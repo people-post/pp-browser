@@ -2,8 +2,8 @@
 
 #include "lib/delivery/RelayClients.h"
 #include "lib/delivery/RelayHealth.h"
-#include "lib/net/RelayPins.h"
-#include "lib/people/AccountCard.h"
+#include "core/net/RelayPins.h"
+#include "core/people/AccountCard.h"
 #include "common/Module.h"
 
 #include <cstdint>

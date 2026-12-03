@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/PbrCompat.h"
-#include "common/ProtocolIds.h"
+#include "core/types/ProtocolIds.h"
 
 namespace pbr {
 

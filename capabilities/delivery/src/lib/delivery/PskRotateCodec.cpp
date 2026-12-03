@@ -1,7 +1,7 @@
 #include "lib/delivery/PskRotateCodec.h"
 
 #include "common/ValueJson.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 #include <cstdint>
 #include "common/PbrCompat.h"
 

@@ -1,13 +1,13 @@
 #include "feature/product/ProductStack.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/Utilities.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/tests/TeardownLikeTheApp.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
 #include "feature/product/ProductOwners.h"
 #include "feature/product/SessionParticipant.h"
-#include "foundation/runtime/AppLifecycle.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/runtime/AppLifecycle.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "foundation/platform/PlatformOpenFile.h"
 #include "lib/messaging/AttachmentPlatform.h"
 

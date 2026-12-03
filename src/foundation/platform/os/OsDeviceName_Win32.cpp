@@ -2,7 +2,7 @@
 
 #if defined(_WIN32)
 
-#include "common/DeviceName.h"
+#include "core/base/DeviceName.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

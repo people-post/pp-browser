@@ -1,8 +1,8 @@
-#include "common/PlatformLimits.h"
+#include "core/types/PlatformLimits.h"
 #include "lib/ai/LlmClient.h"
 #include "lib/ai/SseClient.h"
 #include "lib/ai/tests/sse_test_server.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 

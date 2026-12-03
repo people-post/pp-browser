@@ -6,7 +6,7 @@
 #include "lib/ai/ToolRegistry.h"
 #include "lib/ai/TurnPlan.h"
 #include "lib/ai/TurnTrace.h"
-#include "common/ShareableLine.h"
+#include "core/base/ShareableLine.h"
 #include "lib/ai/conversation/ConversationTypes.h"
 #include "lib/ai/mcp/McpClient.h"
 #include "foundation/data/Config.h"

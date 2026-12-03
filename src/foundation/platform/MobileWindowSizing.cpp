@@ -1,6 +1,6 @@
 #include "foundation/platform/MobileWindowSizing.h"
 
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 
 #include <SDL3/SDL.h>
 

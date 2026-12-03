@@ -2,9 +2,9 @@
 // empty name goes back to the automatic one), Delete takes the thread and its memory with it, Pin is stored.
 #include "lib/messaging/testing/InMemoryMessagingStores.h"
 #include "lib/conversation/testing/InMemoryConversationStore.h"
-#include "lib/net/testing/MockOrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/net/testing/MockOrgBackendClients.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/PeerDisplaySources.h"
 

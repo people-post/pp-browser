@@ -2,7 +2,7 @@
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 
 #include "lib/messaging/AiImageRef.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "lib/messaging/AttachmentPlaintextMemoryCache.h"
 #include "lib/content/CasStore.h"
 #include "lib/delivery/ChatPayloadCodec.h"
@@ -12,7 +12,7 @@
 #include "common/chat/MessagingLimits.h"
 #include "common/runtime/AppRuntime.h"
 #include "domain/attachments/AttachmentContent.h"
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/AttachmentPlatform.h"
 

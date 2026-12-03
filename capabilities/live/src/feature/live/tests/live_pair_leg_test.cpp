@@ -6,11 +6,11 @@
 #include "feature/live/testing/OnOwner.h"
 #include "feature/live/testing/PairLegFakes.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/media/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
-#include "foundation/diagnostics/DiagnosticsSelfCheck.h"
-#include "foundation/diagnostics/LogFile.h"
+#include "core/diagnostics/DiagnosticsSelfCheck.h"
+#include "core/diagnostics/LogFile.h"
 #include "amp/L1/Clock.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 

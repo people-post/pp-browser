@@ -379,6 +379,8 @@ public:
    */
   /** `look` is the pref: `auto` (the day's look, LookForDate) or `a`-`d`. */
   void SetAiDot(bool enabled, const std::string& look, const std::string& size);
+  /** PP_DEBUG_MASCOT_ACT (a development aid, CONFIGURATION.md): ShellHomeMascot::SetDebugActDelayMs. */
+  void SetDebugMascotActMs(int64_t ms) { home_mascot_.SetDebugActDelayMs(ms); }
   /** Settings -> Appearance -> Animated home logo (the AI Home's logo is the mascot, or the static icon). */
   void SetHomeAnimatedLogo(bool animated);
   /** Where the AI dot rests, from disk (side, height in its band 0–1000). */

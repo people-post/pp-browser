@@ -4,7 +4,7 @@
 #include "lib/voice/AudioFilePlayer.h"
 
 #include "common/Logger.h"
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 #include "lib/voice/AudioContainerSniff.h"
 
 #include <TargetConditionals.h>

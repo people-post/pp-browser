@@ -2,8 +2,8 @@
 
 #include "lib/content/CasStore.h"
 #include "lib/delivery/RelayClients.h"
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/messaging/AttachmentDownloadPolicy.h"
 #include "domain/content/LargeTransferLane.h"
 #include "domain/attachments/StoredAttachments.h"
@@ -11,9 +11,9 @@
 #include "lib/messaging/AttachmentSuppressionStore.h"
 #include "common/chat/ChatPayloadTypes.h"
 #include "common/thread/IThreadStore.h"
-#include "lib/net/OrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/net/OrgBackendClients.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 
 #include "common/Error.h"
 #include "common/WorkerPool.h"

@@ -120,15 +120,15 @@
 //   container with no camera or GPU, for measuring how video travels.
 
 #include "lib/conversation/GroupRosterSync.h"
-#include "lib/people/DevicePeerId.h"
+#include "core/people/DevicePeerId.h"
 #include "app/Bootstrap.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 #include "lib/delivery/TextSpans.h"
 #include "lib/messaging/MentionAlert.h"
 #include "lib/delivery/PeerRequestAuth.h"
-#include "lib/net/RelayIdentity.h"
+#include "core/net/RelayIdentity.h"
 #include "feature/account/ContactCardExchange.h"
 #include "feature/account/ContactRefreshWorkflow.h"
 #include "common/chat/MessagingJson.h"
@@ -149,21 +149,21 @@
 #include "feature/product/ProductStack.h"
 #include "feature/product/HubSettingsProjection.h"
 #include "lib/ai/StructuredTextParser.h"
-#include "lib/people/PeerDisplayLabel.h"
+#include "core/people/PeerDisplayLabel.h"
 #include "lib/ui/PeoplePickerLogic.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/ProfileSecretsEngine.h"
 #include "feature/account/AccountLockerWorkflow.h"
-#include "lib/people/ContactClock.h"
-#include "foundation/crypto/RecoveryPhrase.h"
-#include "foundation/crypto/LinkHandshake.h"
+#include "core/people/ContactClock.h"
+#include "core/crypto/RecoveryPhrase.h"
+#include "core/crypto/LinkHandshake.h"
 #include "foundation/data/SessionStore.h"
-#include "foundation/diagnostics/LogFile.h"
-#include "foundation/platform/Platform.h"
-#include "foundation/runtime/AppLifecycle.h"
-#include "foundation/runtime/BackgroundSyncScheduler.h"
+#include "core/diagnostics/LogFile.h"
+#include "core/product/Platform.h"
+#include "core/runtime/AppLifecycle.h"
+#include "core/runtime/BackgroundSyncScheduler.h"
 #include "common/runtime/AppRuntime.h"
 #include "feature/product/ProductOwners.h"
-#include "foundation/runtime/FramePacing.h"
+#include "core/runtime/FramePacing.h"
 
 #include <SDL3/SDL_hints.h>
 
@@ -372,7 +372,7 @@ public:
           }
           Object out = Reply(id, true);
           out.set("message_id", sent->id);
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -550,7 +550,7 @@ public:
       if (auto identity = Hub().Identity().Get()) {
         out.set("peer_id", DevicePeerIdFromKey(identity->public_key_b64).valueOr(""));
       }
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "locator") {
       // This account's locator, as a QR code or an invite line carries it.
       auto locator = facade_->OwnContactLocator();
@@ -560,7 +560,7 @@ public:
       }
       Object out = Reply(id, true);
       out.set("locator", *locator);
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "add_from_locator") {
       // "Add contact" with a pasted invite: the contact, then the account's card from a listed device.
       facade_->AddContactFromLocator(request->getString("text").value_or(""),
@@ -573,7 +573,7 @@ public:
                                          Object out = Reply(id, true);
                                          out.set("contact", added.value().contact.id);
                                          out.set("keys_known", added.value().keys_known);
-                                         Emit(out);
+                                         pbr::Emit(out);
                                        });
                                      });
     } else if (cmd == "fetch_card") {
@@ -597,7 +597,7 @@ public:
                                                      }
                                                      out.set("devices", ArrayValue(std::move(devices)));
                                                      out.set("nickname", kept.value().nickname);
-                                                     Emit(out);
+                                                     pbr::Emit(out);
                                                    });
                                                  });
     } else if (cmd == "kept_card") {
@@ -622,7 +622,7 @@ public:
         }
       }
       out.set("devices", ArrayValue(std::move(devices)));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "refresh_contact") {
       // The contact page's *Refresh account info* for contact `account` (multi-relay R3): who was asked, and how.
       auto contact =
@@ -655,13 +655,13 @@ public:
                        : view.reach == ContactRelayView::Reach::Unreachable      ? "unreachable"
                        : view.reach == ContactRelayView::Reach::IdentityMismatch ? "identity_mismatch"
                                                                                  : "not_known");
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "held_grant") {
       // Whether we hold `account`'s relay grant to us (MR005): our sends to it count as a contact's.
       Object out = Reply(id, true);
       out.set("held", Hub().IsMessagingReady() &&
                           Hub().MeshMessaging().RelayGrants().GrantFor(request->getString("account").value_or("")));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "relays") {
       // Our relays (multi-relay R2): preferred first, whether each other one holds our registration, and our card's.
       Object out = Reply(id, true);
@@ -685,7 +685,7 @@ public:
         }
       }
       out.set("card_relays", ArrayValue(std::move(card)));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "my_relays") {
       // My relays (multi-relay R3) as the settings page reads them: preferred first, each one's registration.
       AppRuntime::PostWorkerAndReplyOnUI<Roe<OurRelaysStatus>>(
@@ -709,7 +709,7 @@ public:
             }
             out.set("relays", ArrayValue(std::move(relays)));
             out.set("editable", status->editable);
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "add_relay" || cmd == "remove_relay" || cmd == "make_relay_preferred") {
       // Me → My relays' actions: `text` as pasted (add: a relay link), or a relay's `origin` (remove, make preferred).
@@ -747,7 +747,7 @@ public:
             out.set("devices", ArrayValue(std::move(devices)));
             out.set("self", list->self_peer_id);
             out.set("signed_out", list->signed_out);
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "remove_device" || cmd == "make_main") {
       const std::string peer_id = request->getString("peer_id").value_or("");
@@ -770,7 +770,7 @@ public:
             Object out = Reply(id, true);
             out.set("offer", shown->text);
             out.set("code", shown->code);
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "link_reply") {
       // The main device (M027): the new device's offer read, its digits (the lab compares them, as the person does),
@@ -797,7 +797,7 @@ public:
             Object out = Reply(id, true);
             out.set("code", sealed->first);
             out.set("reply", LinkPayloadText(kLinkReplyTextPrefix, sealed->second));
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "recovery_phrase") {
       const std::string pin = request->getString("pin").value_or("");
@@ -811,7 +811,7 @@ public:
             Object out = Reply(id, true);
             // The test probe hands the phrase to its driver (lab: restore on another device).
             out.set("phrase", phrase->has_value() ? (*phrase)->Reveal() : std::string());
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "contacts") {
       auto listed = Hub().Contacts().List();
@@ -828,7 +828,7 @@ public:
       }
       Object out = Reply(id, true);
       out.set("contacts", ArrayValue(std::move(rows)));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "rename_contact" || cmd == "remove_contact") {
       auto found =
           Hub().Contacts().FindByIdentity(request->getString("account").value_or(""), mesh::ContactIdKind::Account);
@@ -860,7 +860,7 @@ public:
             }
             Object out = Reply(id, true);
             out.setJsonUInt("version", *version);
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "locker_export") {
       const std::string path = request->getString("path").value_or("");
@@ -880,7 +880,7 @@ public:
             }
             Object out = Reply(id, true);
             out.setJsonUInt("version", record->version);
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "locker_fetch") {
       const std::string phrase = request->getString("phrase").value_or("");
@@ -922,7 +922,7 @@ public:
               out.set("groups", ArrayValue(std::move(groups)));
               out.set("card_floors", static_cast<int64_t>(s.extras.card_floors.size()));
             }
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "link_import") {
       // The new device takes the main device's reply (M027), opened with the key of its last link_offer.
@@ -945,7 +945,7 @@ public:
             }
             Object out = Reply(id, true);
             out.set("message_id", sent->id);
-            Emit(out);
+            pbr::Emit(out);
           });
     } else if (cmd == "threads") {
       ListThreads(id);
@@ -968,7 +968,7 @@ public:
       const auto call =
           calls_->Available() ? calls_->JoinableCallInThread(request->getString("thread").value_or("")) : std::nullopt;
       out.set("call_id", call.value_or(""));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "invite_to_call") {
       InviteToCall(id, request->getString("account").value_or(""));
     } else if (cmd == "create_group") {
@@ -1022,7 +1022,7 @@ public:
           out.setJsonUInt("held_changes", held ? static_cast<uint64_t>(held->size()) : 0);
         }
         out.set("links", LinkRows(request->getString("group_id").value_or("")));
-        Emit(out);
+        pbr::Emit(out);
       }
     } else if (cmd == "remove_member") {
       auto thread = facade_->GetThread(request->getString("thread").value_or(""));
@@ -1099,7 +1099,7 @@ public:
       out.set("nonce", screen.group_invite ? screen.group_invite->invite_id : std::string());
       out.set("title", screen.group_invite ? screen.group_invite->group_title : std::string());
       out.set("from", screen.group_invite ? screen.group_invite->maker_identity : std::string());
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "call_group_invite_join") {
       JoinCallGroupInvite(id);
     } else if (cmd == "call_group_invite_not_now") {
@@ -1123,7 +1123,7 @@ public:
       Object out = SurfaceObject();
       out.set("id", id);
       out.set("ok", true);
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "show_chat") {
       // The chat on screen: what tapping it in the chats list does (ChatPresenter).
       chats_.SelectThread(request->getString("thread").value_or("")) ? Emit(Reply(id, true))
@@ -1179,7 +1179,7 @@ public:
       }
       Object out = Reply(id, true);
       out.set("contact", *added);
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "add_from_card") {
       // *Add to contacts* on a contact card in the open chat (ChatPresenter): the card checked, keys kept.
       auto added = chats_.AddContactFromCard(request->getString("message").value_or(""));
@@ -1189,7 +1189,7 @@ public:
       }
       Object out = Reply(id, true);
       out.set("contact", *added);
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "chat_with") {
       // A direct chat with contact `account`, as from the contacts screen (no directory lookup).
       auto contact =
@@ -1205,7 +1205,7 @@ public:
       }
       Object out = Reply(id, true);
       out.set("thread", thread->id);
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "react") {
       // A message's reaction button in the open chat (ChatPresenter): adds, or takes ours back.
       auto done =
@@ -1233,7 +1233,7 @@ public:
       chats_.StartQuoteReply((*found)->text);
       Object out = Reply(id, true);
       out.set("preview", chats_.QuotePreview());
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "compose_send") {
       // The composer's Send in the open chat: validate, add the quote, route (as ChatController).
       const std::string text = util::Trim(request->getString("text").value_or(""));
@@ -1255,7 +1255,7 @@ public:
         successors.emplace_back(s);
       }
       out.set("successors", ArrayValue(std::move(successors)));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "group_sheet") {
       // A group's side of the chat header's sheet (ChatPeerSheet): owner, and who the owner may remove.
       const ChatGroupSheet sheet = chats_.GroupSheetOf(request->getString("group_id").value_or(""));
@@ -1267,7 +1267,7 @@ public:
         unreachable.emplace_back(member.first);
       }
       out.set("unreachable", ArrayValue(std::move(unreachable)));
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "close_chat") {
       // Close a chat the way its plan says (an owner names a `successor`, or dissolves with none).
       const std::string thread = request->getString("thread").value_or("");
@@ -1317,7 +1317,7 @@ public:
       Object out = Reply(id, true);
       out.set("foreground", AppLifecycle::IsForeground());
       out.set("attentive", AppLifecycle::IsUserAttentive());
-      Emit(out);
+      pbr::Emit(out);
     } else if (cmd == "stay_connected") {
       // Me → Profile → "Stay connected in the background" (P011): the profile pref, applied as
       // ConfigApplyBridge applies a pref change.
@@ -1329,7 +1329,7 @@ public:
         Hub().Apply(ProjectNotifications(prefs));
         Object out = Reply(id, true);
         out.set("stay_connected", AppLifecycle::StaysConnected());
-        Emit(out);
+        pbr::Emit(out);
       }
     } else if (cmd == "call_invite_policy") {
       // Me → Security → Who can call me (privacy P007; `contacts_only` for a new profile): the profile pref,
@@ -1347,7 +1347,7 @@ public:
         Hub().Apply(ProjectPolicy(prefs));
         Object out = Reply(id, true);
         out.set("call_invite_policy", store_.Snapshot().profile_prefs.call_invite_policy);
-        Emit(out);
+        pbr::Emit(out);
       }
     } else if (cmd == "push_wake") {
       // A call push arrived (PushWakeJni: FCM → RequestUrgentWakeSync).
@@ -1430,7 +1430,7 @@ private:
             out.set("mismatch", pin && pin->Mismatched());
             // The audience the held certificate proves (empty: none held that lists this origin).
             out.set("audience", pins ? pins->HeldAudience(origin).value_or("") : std::string());
-            Emit(out);
+            pbr::Emit(out);
           });
       return;
     }
@@ -1451,7 +1451,7 @@ private:
             Object out = Reply(id, true);
             out.set("messages", static_cast<int64_t>(polled->messages.size()));
             out.set("next_cursor", polled->next_cursor);
-            Emit(out);
+            pbr::Emit(out);
           });
       return;
     }
@@ -1465,7 +1465,7 @@ private:
           }
           Object out = Reply(id, true);
           out.set("deleted", cleared->deleted);
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -1514,7 +1514,7 @@ private:
             }
             Object out = Reply(id, true);
             out.set("thread", thread->id);
-            Emit(out);
+            pbr::Emit(out);
           });
         });
   }
@@ -1566,7 +1566,7 @@ private:
     out.set("threads", ArrayValue(std::move(rows)));
     out.set("archived_count", static_cast<int64_t>(list.archived_count));
     out.set("showing_archived", list.showing_archived);
-    Emit(out);
+    pbr::Emit(out);
   }
 
   /** The chat's transcript as the user sees it (reactions folded onto their messages, AssembleTranscript). */
@@ -1595,7 +1595,7 @@ private:
     }
     Object out = Reply(id, true);
     out.set("rows", ArrayValue(std::move(rows)));
-    Emit(out);
+    pbr::Emit(out);
   }
 
   void ListMessages(int64_t id, const std::string& thread) {
@@ -1617,7 +1617,7 @@ private:
     }
     Object out = Reply(id, true);
     out.set("messages", ArrayValue(std::move(rows)));
-    Emit(out);
+    pbr::Emit(out);
   }
 
   /**
@@ -1630,7 +1630,7 @@ private:
         Object out = Reply(id, true);
         out.set("call_id", result.call_id);
         out.set("joined", result.kind == CallStartResult::Kind::Joined);
-        Emit(out);
+        pbr::Emit(out);
         return;
       }
       ReplyError(id, result.error_key.empty() ? result.error_text : result.error_key);
@@ -1721,7 +1721,7 @@ private:
           Object out = Reply(id, true);
           out.set("thread", thread->id);
           out.set("group_id", thread->group_id.value_or(""));
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -1755,7 +1755,7 @@ private:
       }
       Object out = Reply(id, true);
       out.setJsonUInt("removed", static_cast<uint64_t>(*removed));
-      Emit(out);
+      pbr::Emit(out);
       return;
     }
     const bool reinvite = cmd == "reinvite_everyone_removed_by";
@@ -1779,7 +1779,7 @@ private:
           if (reinvite) {
             out.setJsonUInt("invited", static_cast<uint64_t>(*invited));
           }
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -1832,7 +1832,7 @@ private:
             out.set("link_id", done->link_id);
             out.set("expires_at", done->expires_at);
           }
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -1875,7 +1875,7 @@ private:
           } else {
             out.set("no_answer", true);
           }
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -1891,7 +1891,7 @@ private:
           Object out = Reply(id, true);
           out.set("thread", thread->id);
           out.set("group_id", thread->group_id.value_or(""));
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -1927,7 +1927,7 @@ private:
     }
     Object out = Reply(id, true);
     out.set("invites", ArrayValue(std::move(rows)));
-    Emit(out);
+    pbr::Emit(out);
   }
 
   /** Someone in a call by their account, as the picker names them: their contact, else their card's nickname. */
@@ -1996,7 +1996,7 @@ private:
             invited.emplace_back(account);
           }
           out.set("invited", ArrayValue(std::move(invited)));
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -2031,7 +2031,7 @@ private:
           }
         }
       }
-      Emit(out);
+      pbr::Emit(out);
     });
   }
 
@@ -2056,7 +2056,7 @@ private:
               }
             }
           }
-          Emit(out);
+          pbr::Emit(out);
         });
   }
 
@@ -2069,7 +2069,7 @@ private:
     }
     Object out = Reply(id, true);
     out.set("call_id", call_id);
-    Emit(out);
+    pbr::Emit(out);
   }
 
   void Decline(int64_t id) {
@@ -2080,7 +2080,7 @@ private:
     }
     Object out = Reply(id, true);
     out.set("call_id", call_id);
-    Emit(out);
+    pbr::Emit(out);
   }
 
   /** The call panel's End (CallPresenter::Leave). */
@@ -2092,7 +2092,7 @@ private:
     }
     Object out = Reply(id, true);
     out.set("call_id", call_id);
-    Emit(out);
+    pbr::Emit(out);
   }
 
   SessionStore store_;
@@ -2219,7 +2219,7 @@ int main(int argc, char** argv) {
   // work is posted, else after kLiveChromeFrameIntervalSec while a ring / call panel shows, or
   // kIdleFrameMaxWaitSec when idle. Each frame runs the UI tasks, then ticks (CallController::Tick).
   while (!probe->QuitRequested() && !stdin_closed) {
-    const double wait_sec = probe->CallShown() ? pbr::kLiveChromeFrameIntervalSec : pbr::kIdleFrameMaxWaitSec;
+    const double wait_sec = probe->CallShown() ? pp::core::kLiveChromeFrameIntervalSec : pp::core::kIdleFrameMaxWaitSec;
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int64_t>(wait_sec * 1000.0));
     while (!pbr::AppRuntime::HasPendingUITasks() && std::chrono::steady_clock::now() < deadline &&

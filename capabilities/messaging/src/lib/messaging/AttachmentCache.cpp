@@ -1,18 +1,18 @@
 #include "lib/messaging/AttachmentCache.h"
 #include "common/AtomicFileWrite.h"
-#include "common/ImageMetadata.h"
-#include "common/PlatformLimits.h"
-#include "common/BoundedRead.h"
-#include "common/PathUtf8.h"
+#include "core/base/ImageMetadata.h"
+#include "core/types/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
+#include "core/base/PathUtf8.h"
 
 #include "lib/messaging/AttachmentPlaintextMemoryCache.h"
 
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 #include "lib/messaging/AttachmentPlatform.h"
 #include "common/Logger.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 
 #include <algorithm>
 #include <atomic>

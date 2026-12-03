@@ -2,7 +2,7 @@
 
 #include "lib/conversation/GroupRosterStatement.h"
 
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "common/Error.h"
 
 #include <cstdint>

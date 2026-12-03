@@ -2,8 +2,8 @@
 
 #include "lib/storage/SqliteThreadDb.h"
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/IDekConsumer.h"
 #include "common/Module.h"
 #include "common/thread/IThreadStore.h"
 

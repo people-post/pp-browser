@@ -1,15 +1,15 @@
 #include "lib/delivery/RelayMailboxClient.h"
-#include "lib/people/RelayGrantSigner.h"
+#include "core/people/RelayGrantSigner.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
 #include "common/chat/MessagingJson.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/RelayMessageSignPayload.h"
-#include "lib/people/CardKeys.h"
+#include "core/people/CardKeys.h"
 
 #include "common/Logger.h"
 #include "common/PbrCompat.h"
@@ -174,7 +174,7 @@ Roe<void> RelayMailboxClient::Send(const RelayEnvelope& envelope) {
     if (retry == SendRetry::WithKey) {
       const std::string held = hooks.sender_public_key ? hooks.sender_public_key() : std::string();
       auto typed = held.empty() ? Roe<std::string>(Error("no account key"))
-                                : TypedKeyB64(pp::BlobKind::kSignaturePublicKey, held);
+                                : TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, held);
       if (!typed) {
         return sent;
       }

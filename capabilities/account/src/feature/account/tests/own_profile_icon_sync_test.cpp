@@ -1,6 +1,6 @@
 #include "feature/account/OwnProfileIconSync.h"
 
-#include "lib/people/ProfileIconCache.h"
+#include "core/people/ProfileIconCache.h"
 
 #include <gtest/gtest.h>
 

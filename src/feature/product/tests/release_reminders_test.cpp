@@ -1,7 +1,7 @@
 // What the app's release version decides: reminders that fail on purpose once a version is reached, and the
 // version constants themselves (AppVersion.h, the product's).
-#include "foundation/product/AppVersion.h"
-#include "lib/people/RetiredKeychainBackup.h"
+#include "core/product/AppVersion.h"
+#include "core/people/RetiredKeychainBackup.h"
 
 #include <gtest/gtest.h>
 

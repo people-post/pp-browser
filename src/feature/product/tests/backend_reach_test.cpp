@@ -7,15 +7,15 @@
 #include "foundation/data/Config.h"
 #include "foundation/data/LlmPreset.h"
 #include "foundation/data/PlatformDefaults.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/data/UserPreferences.h"
-#include "foundation/diagnostics/CrashReportEnvelope.h"
-#include "foundation/platform/BackendTable.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/diagnostics/CrashReportEnvelope.h"
+#include "core/product/BackendTable.h"
+#include "core/product/DeploymentProfile.h"
 #include "lib/delivery/BackendClientSet.h"
-#include "lib/net/OrgBackendClientsImpl.h"
-#include "lib/net/HttpClient.h"
-#include "lib/net/SwitchableDirectoryClient.h"
+#include "core/net/OrgBackendClientsImpl.h"
+#include "core/net/HttpClient.h"
+#include "core/net/SwitchableDirectoryClient.h"
 
 #include <gtest/gtest.h>
 
@@ -210,12 +210,13 @@ TEST(BackendReachTest, ACustomBackendReachesOnlyItsOwnUrlsWhateverServiceIsMissi
     }
 
     // The LLM, the promoted MCP and the crash intake are not HTTP clients of this set: their addresses are the table's.
-    EXPECT_EQ(pbr::BriefLlmBaseUrl().empty(), gone == "llm_gateway");
+    EXPECT_EQ(pp::core::BriefLlmBaseUrl().empty(), gone == "llm_gateway");
     EXPECT_EQ(pbr::BriefLlmServiceBaseUrl(*loaded),
               gone == "llm_gateway" ? "" : "https://custom.example.test/api/llm/v1");
     EXPECT_EQ(pbr::ResolvePromotedMcp(*loaded, pbr::Config::DefaultAppConfig(false)).url.empty(),
               gone == "promoted_mcp");
-    const std::string crash_url = pbr::ResolveCrashReportUploadUrl(pbr::ActiveBackendTable().crash_intake_url, "");
+    const std::string crash_url =
+        pp::core::ResolveCrashReportUploadUrl(pp::core::ActiveBackendTable().crash_intake_url, "");
     EXPECT_EQ(crash_url.empty(), gone == "crash_intake");
     if (!crash_url.empty()) {
       EXPECT_EQ(crash_url, "https://custom.example.test/api/relay/v1/crash-reports");
@@ -290,7 +291,7 @@ TEST(BackendReachTest, ACustomBackendWithNoRelayRegistrationOrDirectoryFallsBack
   // What the app did before the fix: defaults taken before the latch are the build's fallback (prod's), and would have
   // been filled in. The test holds the ordering: a built-in table's defaults are not what a custom backend is given.
   const pbr::AppConfig prod_defaults =
-      pbr::PlatformDefaults::ForTable(pbr::BuiltInBackendTable(pbr::BackendEnv::Prod, kCompiled));
+      pbr::PlatformDefaults::ForTable(pp::core::BuiltInBackendTable(pbr::BackendEnv::Prod, kCompiled));
   EXPECT_EQ(prod_defaults.relay.base_url, "https://prod.example.test/api/relay");
   EXPECT_NE(prod_defaults.relay.base_url, defaults.relay.base_url);
 }

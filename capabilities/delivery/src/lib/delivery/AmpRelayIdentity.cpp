@@ -1,7 +1,7 @@
 #include "lib/delivery/AmpRelayIdentity.h"
 
-#include "foundation/error/AppError.h"
-#include "lib/net/RelayIdentity.h"
+#include "core/error/AppError.h"
+#include "core/net/RelayIdentity.h"
 
 namespace pbr {
 

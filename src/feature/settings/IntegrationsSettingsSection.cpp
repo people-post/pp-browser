@@ -1,8 +1,8 @@
 #include "feature/settings/IntegrationsSettingsSection.h"
 
-#include "common/ArgsText.h"
+#include "core/base/ArgsText.h"
 #include "foundation/data/Config.h"
-#include "foundation/platform/BackendTable.h"
+#include "core/product/BackendTable.h"
 #include "foundation/data/SessionStore.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "feature/settings/SettingsLogic.h"

@@ -3,13 +3,13 @@
 #include "lib/delivery/HttpRelayClient.h"
 #include "lib/delivery/OurRelaysDirectory.h"
 #include "lib/delivery/RelaySendCoordinator.h"
-#include "lib/net/HttpBlobClient.h"
-#include "lib/net/HttpLockerClient.h"
-#include "lib/net/OrgBackendClientsImpl.h"
-#include "lib/net/RelayPins.h"
-#include "lib/net/SwitchableDirectoryClient.h"
+#include "core/net/HttpBlobClient.h"
+#include "core/net/HttpLockerClient.h"
+#include "core/net/OrgBackendClientsImpl.h"
+#include "core/net/RelayPins.h"
+#include "core/net/SwitchableDirectoryClient.h"
 #include "common/Module.h"
-#include "common/ServiceEndpoints.h"
+#include "core/types/ServiceEndpoints.h"
 
 #include <memory>
 #include <mutex>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/thread/IThreadStore.h"
-#include "foundation/crypto/IDekConsumer.h"
+#include "core/crypto/IDekConsumer.h"
 #include "lib/delivery/IControlLaneSeenStore.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/IRelayGrantStore.h"
@@ -9,7 +9,7 @@
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
 #include "lib/messaging/IThreadMentionsStore.h"
-#include "lib/people/PeerCards.h"
+#include "core/people/PeerCards.h"
 
 #include "common/Error.h"
 

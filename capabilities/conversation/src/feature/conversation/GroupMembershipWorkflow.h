@@ -4,13 +4,13 @@
 #include "lib/conversation/IGroupRosterStore.h"
 #include "lib/conversation/GroupRosterSync.h"
 #include "lib/conversation/GroupRosterSyncFamily.h"
-#include "lib/people/AccountStateCodec.h"
+#include "core/people/AccountStateCodec.h"
 #include "common/thread/IThreadStore.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 #include "lib/conversation/GroupInviteGate.h"
 #include "feature/conversation/IGroupMembershipMessaging.h"
-#include "domain/peers/AccountKeyResolver.h"
+#include "core/people/AccountKeyResolver.h"
 
 #include "common/Module.h"
 

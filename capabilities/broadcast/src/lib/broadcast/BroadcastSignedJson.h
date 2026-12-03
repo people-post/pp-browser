@@ -1,7 +1,7 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoTypes.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "common/Error.h"
 #include "common/Value.h"

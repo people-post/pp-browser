@@ -10,7 +10,7 @@ namespace pbr {
 /**
  * The mascot's looks by day (Kenneth 2026-11-09: one look setting for the floating AI dot and the AI Home's logo;
  * "auto" changes it with the weekday). A look is one letter: `a`-`d` are the four looks of Me -> AI assistant (one
- * eye, two eyes, cool, plain), `e`-`g` the weekend looks.
+ * eye, two eyes, cool, plain), `e`-`g` the weekend looks, `h` Christmas (only from the date table, never a pref).
  */
 struct MascotDayLook {
   /** A date range inside one month, both ends included; a holiday look shows on these days instead of the weekday's. */
@@ -21,11 +21,13 @@ struct MascotDayLook {
 };
 
 /**
- * Date overrides (holiday looks, like a Google doodle): empty for now. Add `{month, first_day, last_day, look}` rows
- * here; `LookForDate` consults them before the weekday.
+ * Date overrides (holiday looks, like a Google doodle): `{month, first_day, last_day, look}` rows that `LookForDate`
+ * consults before the weekday. Christmas (`h`, DEV/PLAN-mascot-look-packs.md P0) shows December 20-26; only an `auto`
+ * pref sees it (ResolveLook).
  */
 inline std::span<const MascotDayLook> HolidayLooks() {
-  return {};
+  static constexpr MascotDayLook kHolidays[] = {{12, 20, 26, 'h'}};
+  return kHolidays;
 }
 
 /**
@@ -54,11 +56,11 @@ inline int WeekdayOf(const int year, const int month, const int day) {
 
 /**
  * The artwork a look is drawn with: every look has its own parts (`a`-`d` the four fixed looks, `e`-`g` the weekend
- * looks with their accessories, see MascotFigure.cpp); anything else falls back to `b`. The one place to change if a
- * look ever borrows another's artwork again.
+ * looks with their accessories, `h` look B's with a Santa hat, see MascotFigure.cpp); anything else falls back to `b`.
+ * The one place to change if a look ever borrows another's artwork again.
  */
 inline char PartsFor(const char look) {
-  return look >= 'a' && look <= 'g' ? look : 'b';
+  return look >= 'a' && look <= 'h' ? look : 'b';
 }
 
 inline AiDotLook DotLookOf(const char parts) {
@@ -75,6 +77,8 @@ inline AiDotLook DotLookOf(const char parts) {
       return AiDotLook::Outing;
     case 'g':
       return AiDotLook::Lazy;
+    case 'h':
+      return AiDotLook::Christmas;
     default:
       return AiDotLook::TwoEyes;
   }

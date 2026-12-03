@@ -1,12 +1,12 @@
 #include "lib/content/CasStore.h"
 #include "common/AtomicFileWrite.h"
-#include "common/PlatformLimits.h"
-#include "common/BoundedRead.h"
+#include "core/types/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
 
-#include "foundation/crypto/AttachmentContentHash.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/FileCipher.h"
+#include "core/crypto/AttachmentContentHash.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/FileCipher.h"
 #include "common/PbrCompat.h"
 
 #include <cstring>
