@@ -13,7 +13,8 @@ namespace pbr {
 
 LiveRelayLeg::LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
                            LiveEngineHandle& engine, std::shared_ptr<SfuKeyRing> keys,
-                           ParticipantLivenessWatch& liveness, ILiveSignals& signals, const pp::adp::Clock& clock)
+                           ParticipantLivenessWatch& liveness, ILiveSignals& signals, LivePathManager& paths,
+                           const ILivePolicy& policy, const pp::adp::Clock& clock)
     : session_(std::move(session)),
       channel_(channel),
       seat_(seat),
@@ -21,6 +22,8 @@ LiveRelayLeg::LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, Liv
       keys_(std::move(keys)),
       liveness_(liveness),
       signals_(signals),
+      paths_(paths),
+      policy_(policy),
       clock_(clock) {
   redirectLogger("LiveRelayLeg");
 }

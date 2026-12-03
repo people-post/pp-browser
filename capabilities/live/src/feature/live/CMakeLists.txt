@@ -20,6 +20,7 @@ pp_browser_add_feature_library(pp_feature_live
     LivePairPathManager.cpp
     LivePathManager.cpp
     LiveRelayLeg.cpp
+    LiveRelayLegSeat.cpp
     LiveRelaySeat.cpp
     LiveSendPort.cpp
     LiveSession.cpp

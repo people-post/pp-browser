@@ -13,6 +13,8 @@ enum class LiveErrorCode {
   AwayTooLong,
   /** Frames come and none opens, and the asks to be let back in went unanswered (V067 8). */
   ShutOut,
+  /** A seat on this device's own relay was asked for and the device does not host one (or it is not started). */
+  LocalRelayUnavailable,
 };
 
 /** The code's name, for logs ("away_too_long", "shut_out"). */

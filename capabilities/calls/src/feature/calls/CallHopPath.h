@@ -96,7 +96,7 @@ struct CallHopPathSeatPorts {
  * One object for the call's group path (V057 6): the planner, the move to the hop (SoftMigrate), the
  * attach and the guest reattach, over one hop state it alone writes.
  */
-class CallHopPath : public Module, public CallHopDriver {
+class CallHopPath : public Module, public CallHopDriver, private ILiveRelayLegHost {
 public:
   using HostPorts = CallHopPathHostPorts;
   using MediaRelayDeps = CallHopMediaRelayDeps;
@@ -117,7 +117,7 @@ public:
 
   void SetHostPorts(HostPorts ports);
   /** The call's "the hop carries its media" flag, written as the hop attaches / detaches (its 1:1 path reads it). */
-  void SetCarriesMediaFlag(std::shared_ptr<std::atomic<bool>> flag) { sfu_.carries_media = std::move(flag); }
+  void SetCarriesMediaFlag(std::shared_ptr<std::atomic<bool>> flag) { leg_.SetSeatedFlag(std::move(flag)); }
   /** The device's relay deps are about to change: stop watching the relay client (it is still alive). */
   void UnwatchRelay() override;
   /**
@@ -128,7 +128,7 @@ public:
   /** Required for SFU E2E AEAD (V032). */
   void SetMediaKeyStore(ICallMediaKeyStore* keys);
   /** The device's network came back or moved (the hop path, as the direct path's OnLocalNetworkChanged). */
-  void OnLocalNetworkMoved() override;
+  void OnLocalNetworkMoved() override { leg_.OnNetworkMoved(); }
   /** A new media epoch for `call_id` is stored: the hop path switches to it (V003; V068: ours once the others hold it). */
   void OnMediaKeyInstalled(const std::string& call_id, CallMediaKeyOrigin origin) override {
     if (call_id == call_id_) {
@@ -223,8 +223,6 @@ public:
   /** V039 Hop planner Apply. */
   void Apply(CallHopPlannerEvent ev, const std::string& call_id = {});
   CallHopPlannerPhase HopPlannerPhase() const;
-  /** The engine runs `call_id` on the hop (attached, SFU mode). */
-  bool IsLiveOnHopFor(const std::string& call_id) const;
 
   /**
    * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
@@ -264,13 +262,6 @@ private:
   void OnAttachWaitTimerFire();
   /** Learn publisher_stream_id from CallSfuAttach even when roster lacks that peer (dogfood). */
   void NoteRemotePublisherFromAttach(const CallSfuAttachDetail& attach);
-  /** Fan-out our publisher stream so peers with incomplete Joined roster still subscribe. */
-  void AnnounceLocalPublisher(const std::string& call_id, const CallSfuAttachDetail& hop_attach);
-  /**
-   * Guest media-relay duplex died mid-call — re-AcceptAndAttach without restarting capture.
-   * Calls owner (the relay-loss observer emits an event).
-   */
-  void OnGuestSfuTransportLost();
   /** A migrate flight runs for `call_id` (this path's call). */
   bool MigrateFlightBusyFor(const std::string& call_id) const;
   // Local accept steps (OnLocalAcceptJoined → invite hint / group without hint / stay direct).
@@ -314,30 +305,13 @@ private:
     std::string last_fail_hop;
   };
 
-  struct GuestSfuSession {
-    std::optional<CallSfuAttachDetail> active_attach;
-    /** This path's call is a guest on the hop (its seat's recovery counts: the path manager's). */
-    bool active = false;
-  };
-
   struct SfuSurface {
-    /** Owner writes; the 1:1 receive path reads it on transport I/O (the hop carries the call). */
-    std::atomic<bool> attached{false};
-    /** The call's "the hop carries its media" flag (its 1:1 path reads it on I/O); null: none. */
-    std::shared_ptr<std::atomic<bool>> carries_media;
-    void SetAttached(const bool on) {
-      attached = on;
-      if (carries_media) {
-        carries_media->store(on, std::memory_order_release);
-      }
-    }
     CallHopPlannerPhase hop_planner_phase = CallHopPlannerPhase::Idle;
   };
 
   // The hop state (V057 6: one owner — this path; the migrate flight, the attach wait and the seat's recovery are its
   // path manager's, paths_, live's since live-sessions S4b).
   InboundAttachGate inbound_gate_;
-  GuestSfuSession guest_;
   SfuSurface sfu_;
   /**
    * The call's media keys (V003 epochs, V068's hold): its live session's one ring, for every attach of this path, so a
@@ -357,19 +331,10 @@ private:
   void HandleMigrateEvent(HopMigrateEvent& event);
   /** The call moved to a new media epoch (V003): the live hop attach seals with its key from now. */
   void InstallMediaKey(const std::string& call_id, CallMediaKeyOrigin origin);
-  void ReattachGuestSfuTransportAsync(const std::string& call_id, const CallSfuAttachDetail& attach,
-                                      std::function<void(Roe<void>)> on_done);
   struct HopPick;
-  struct HopAttach;
 
-  /** The call whose hop transport a guest should re-attach now, if any. */
-  std::optional<std::string> GuestReattachCallId() const;
-  void StartGuestReattachAttempt(const std::string& call_id);
-  /** The reattach loop's next attempt came due (`steady`: past the quick attempts). */
-  void OnGuestReattachRetry(bool steady);
   /** The path manager's timers, back from the queue. */
   void HandlePathEvent(LivePathEvent& event);
-  void ScheduleSlowGuestReattach(const std::string& call_id);
 
   // SoftMigrate steps (MaybeSoftMigrateToSfuAsync → gate → control thread → pick hops in order).
   /** False when the arming state settles the request here (`on_done` already called). */
@@ -395,36 +360,37 @@ private:
   Roe<bool> ClaimHopAttachFlight(const std::string& call_id, const CallSfuAttachDetail& attach);
   std::function<void(Roe<void>)> ReleaseHopAttachFlightOnError(const std::string& call_id, const std::string& hop,
                                                                std::function<void(Roe<void>)> on_done);
-  Roe<void> LoadHopMediaKey(HopAttach& at) const;
-  std::function<void(mesh::MediaDataFrame)> MakeHopFrameSink(const HopAttach& at);
-  void AttachAsLocalHop(HopAttach at, std::function<void(Roe<void>)> on_done);
-  void AttachThroughRelay(HopAttach at, std::function<void(Roe<void>)> on_done);
-  /** Calls owner: commit an attached hop (StartDuplex, state, chrome) unless the call moved on. */
-  Roe<void> CompleteHopAttach(const HopAttach& at, int64_t a_up_bps);
-  void ApplyQuoteAdaptation(int64_t a_up_bps);
-  Roe<void> CheckHopAttachStillWanted(const HopAttach& at);
-  bool OwnsHopAttachFlight(const HopAttach& at) const;
-  /** Detach the relay session and report the attach as aborted. */
-  Roe<void> AbortHopAttach();
-  Roe<void> StartHopMedia(const HopAttach& at);
-  void MarkHopAttachLive(const HopAttach& at, bool fresh_start);
-  void ReleaseDirectAfterHopAttach(const HopAttach& at);
+  void ReleaseDirectAfterHopAttach(const LiveSeatAttach& at);
+
+  // --- What live's relay leg asks of the call (ILiveRelayLegHost): calls' key, request, checks, engine hold, words ---
+  /** The call's current epoch key from calls' store, taken into the session's ring (fail closed). */
+  Roe<void> LoadKey(LiveSeatAttach& at) override;
+  mesh::MediaRelayAttachRequest SeatRequest(const LiveSeatNotice& target) override;
+  std::string RelayAddr(const std::string& relay) override;
+  bool MayHostSeats() override;
+  int64_t OwnRelayUpBps() override;
+  uint32_t LocalStream() override;
+  /** The call's row notes the hop, the quote sizes adaptation, the call's media holds its seat for the hop. */
+  void OnSeatAnswered(const LiveSeatAttach& at, int64_t up_bps) override;
+  /** Calls' admission (V048): the media seat's token, the hop's arming, the media cancel generation, the call active. */
+  Roe<void> Admits(const LiveSeatAttach& at) override;
+  bool HoldsMedia() override;
+  Roe<void> StartEngine(MediaPacketSendFn send) override;
+  void StopEngine(const char* why) override;
+  bool SessionActive() override;
+  void RefreshAdaptation() override;
+  void ReleaseClaim(const std::string& relay) override;
+  /** The planner reads Live; a fresh start lets the 1:1 leg go once the hop is heard (#431). */
+  void OnSeatLive(const LiveSeatAttach& at, bool fresh) override;
+  void OnReattaching(int attempt) override;
+  void OnReattached() override;
+  void OnReattachSlow() override;
+  void InstallCurrentKey() override;
+  Error Failure(LiveErrorCode code) override;
   void RefanOutPickedHop(const hop_migrate_event::RefanOutPickedHop& again);
-  /**
-   * Attach `at` through the relay seat; the answer (on the owner) commits it — `CompleteGuestReattach` for a guest's
-   * reattach, else `CompleteHopAttach` — or fails `on_done`.
-   */
-  void AttachThroughSeat(HopAttach at, mesh::MediaRelayAttachHooks hooks, std::function<void(Roe<void>)> on_done,
-                         bool guest);
-  /** The relay seat's events, back from the queue: an attach's answer to it, a current transport loss to recovery. */
-  void HandleSeatEvent(LiveRelaySeatEvent& event);
   void ReleaseDirectWhenHopHeard(const hop_migrate_event::ReleaseDirectWhenHopHeard& wait);
   void ReleaseDirectSettled(const hop_migrate_event::ReleaseDirectAfterAttach& release);
   void ReleaseDirectFor(const std::string& call_id);
-  // Guest reattach after a lost relay transport (engine stays live).
-  void StartGuestReattach(const std::string& call_id, const CallSfuAttachDetail& attach_in,
-                          std::function<void(Roe<void>)> on_done);
-  Roe<void> CompleteGuestReattach(const HopAttach& at, int64_t a_up_bps);
   /** Call policy for a relay attach: session id / auth = call id; quote sized by roster + video. */
   mesh::MediaRelayAttachRequest MakeRelayAttachRequest(const std::string& call_id,
                                                        const CallSfuAttachDetail& attach) const;
@@ -505,7 +471,7 @@ private:
    * this path's channel and seat, the session's engine handle and clocks, its signals; the roster read through its
    * ports. This path says when, and what the call does about what it reports.
    */
-  LiveRelayLeg leg_{call_id_, *channel_, relay_seat_, *engine_, keys_, liveness_, signals_, clock_};
+  LiveRelayLeg leg_{call_id_, *channel_, relay_seat_, *engine_, keys_, liveness_, signals_, paths_, policy_, clock_};
 };
 
 } // namespace pbr

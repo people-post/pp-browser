@@ -91,6 +91,8 @@ public:
   bool HasRelay() const { return Relay() != nullptr; }
   /** The relay client now (null: the mesh has none). */
   mesh::IMediaRelayClient* Relay() const { return ports_().relay; }
+  /** The mesh has a dial registry now (an attach can reach a relay). */
+  bool HasDial() const { return ports_().dial != nullptr; }
 
 private:
   const PortsFn ports_;

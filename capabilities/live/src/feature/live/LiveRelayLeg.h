@@ -1,6 +1,8 @@
 #pragma once
 
+#include "feature/live/ILivePolicy.h"
 #include "feature/live/ILiveSignals.h"
+#include "feature/live/LivePathManager.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/live/LiveEvents.h"
 #include "feature/live/LiveFrameChannel.h"
@@ -11,11 +13,15 @@
 #include "lib/live/SfuKeyRing.h"
 #include "amp/L1/Clock.h"
 #include "common/runtime/OwnerOutbox.h"
+#include "common/runtime/OwnerSteps.h"
+#include "mesh/media_plane/MediaRelayAttach.h"
 
 #include "common/Module.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -29,8 +35,78 @@ namespace live_leg_event {
 struct LivenessDue {
   uint64_t armed = 0;
 };
+/** A deferred step of the leg's (it runs as the next event, never inside the flow that asked for it). */
+struct Continue {
+  uint64_t id = 0;
+};
 } // namespace live_leg_event
-using LiveRelayLegEvent = std::variant<live_leg_event::LivenessDue>;
+using LiveRelayLegEvent = std::variant<live_leg_event::LivenessDue, live_leg_event::Continue>;
+
+/** One attach of the session to a relay seat (the session's relay, or this device's own): what its commit checks. */
+struct LiveSeatAttach {
+  /** The relay, its address, and the publisher stream the notice that asked for it named. */
+  LiveSeatNotice target;
+  /** The relay is this device's own (it hosts the session's seats). */
+  bool own_relay = false;
+  /** The path manager's flight generation, and the product's admission stamp, when the attach began. */
+  uint64_t gen_at_start = 0;
+  uint64_t stamp_at_start = 0;
+  /** The session's key the attach seals with (the product's, loaded by it). */
+  uint32_t epoch = 1;
+  ByteVector key;
+  /** Inbound frames are dropped until the attach is committed. */
+  std::shared_ptr<std::atomic<bool>> frames_ready = std::make_shared<std::atomic<bool>>(false);
+};
+
+/**
+ * What taking and keeping a relay seat asks of the product holding the session (owner only; it outlives the leg). The
+ * leg runs the mechanism — the attach on the session's relay or this device's own, the commit's generation fence, the
+ * engine's start for the seat, the reattach attempt after a lost transport — and asks here for what is the product's:
+ * its key, its seat request and rates, its admission checks, the engine's hold, its words, and what the call does at
+ * each step.
+ */
+class ILiveRelayLegHost {
+public:
+  virtual ~ILiveRelayLegHost() = default;
+  /** The product's key for the attach (`at.epoch`, `at.key`), taken into the session's ring; error: none (fail closed). */
+  virtual Roe<void> LoadKey(LiveSeatAttach& at) = 0;
+  /** The product's seat request for `target` (its rates, the seat's auth). */
+  virtual mesh::MediaRelayAttachRequest SeatRequest(const LiveSeatNotice& target) = 0;
+  /** The address the product knows for `relay` (empty: none). */
+  virtual std::string RelayAddr(const std::string& relay) = 0;
+  /** This device may host the session's seats on its own relay. */
+  virtual bool MayHostSeats() = 0;
+  /** The uplink a seat on this device's own relay is budgeted (no quote: the product's want). */
+  virtual int64_t OwnRelayUpBps() = 0;
+  /** This device's publisher stream. */
+  virtual uint32_t LocalStream() = 0;
+  /** The relay answered an attach (`up_bps`: the quote's uplink): the product's own bookkeeping before the commit. */
+  virtual void OnSeatAnswered(const LiveSeatAttach& at, int64_t up_bps) = 0;
+  /** The product's admission before the engine starts on the seat; an error aborts the attach (the seat is left). */
+  virtual Roe<void> Admits(const LiveSeatAttach& at) = 0;
+  /** The product holds the session's media here (there is something to start the engine for). */
+  virtual bool HoldsMedia() = 0;
+  /** Start (or re-point) the engine for the seat, sending with `send` (the product holds the device's media seat). */
+  virtual Roe<void> StartEngine(MediaPacketSendFn send) = 0;
+  virtual void StopEngine(const char* why) = 0;
+  /** The session is still the one the product runs. */
+  virtual bool SessionActive() = 0;
+  /** Re-judge adaptation (the product says whether video is allowed). */
+  virtual void RefreshAdaptation() = 0;
+  /** The attach for `relay` ended its claim on the device's media seat (committed, or failed). */
+  virtual void ReleaseClaim(const std::string& relay) = 0;
+  /** The seat is live (`fresh`: the engine started for it now, the pair leg may go). */
+  virtual void OnSeatLive(const LiveSeatAttach& at, bool fresh) = 0;
+  /** The reattach after a lost transport: attempt `attempt` starts; it succeeded. */
+  virtual void OnReattaching(int attempt) = 0;
+  virtual void OnReattached() = 0;
+  /** The reattach's quick attempts are spent: it goes on at the steady pace (the product says so to the user). */
+  virtual void OnReattachSlow() = 0;
+  /** The session's current key, installed into the ring if a seat's keys are live (one that came while attaching). */
+  virtual void InstallCurrentKey() = 0;
+  /** The product's error for a failure live names by code (its words). */
+  virtual Error Failure(LiveErrorCode code) = 0;
+};
 
 /** What a relay leg asks of the product that holds its session. */
 struct LiveRelayLegPorts {
@@ -63,11 +139,45 @@ class LiveRelayLeg : public Module {
 public:
   LiveRelayLeg(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat, LiveEngineHandle& engine,
                std::shared_ptr<SfuKeyRing> keys, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
-               const pp::adp::Clock& clock);
+               LivePathManager& paths, const ILivePolicy& policy, const pp::adp::Clock& clock);
   LiveRelayLeg(const LiveRelayLeg&) = delete;
   LiveRelayLeg& operator=(const LiveRelayLeg&) = delete;
 
   void SetPorts(LiveRelayLegPorts ports) { ports_ = std::move(ports); }
+  /** The product's side of taking and keeping a seat (null: none — no attach completes). */
+  void SetHost(ILiveRelayLegHost* host) { host_ = host; }
+
+  // --- The seat ---------------------------------------------------------------------------------------------------------
+  /** The seat carries the session's media (owner writes; any thread may read). */
+  bool Seated() const { return seated_.load(); }
+  void SetSeated(bool on);
+  /** A flag mirroring `Seated` that the product's other legs read on their I/O (null: none). */
+  void SetSeatedFlag(std::shared_ptr<std::atomic<bool>> flag) { seated_flag_ = std::move(flag); }
+  /** Seated, and the engine runs the session. */
+  bool LiveOnSeat() const { return Seated() && engine_.Runs(); }
+  /** The seat taken on another device's relay, while the session is a guest there (none: own relay, or no seat). */
+  const std::optional<LiveSeatNotice>& RemoteSeat() const { return remote_seat_; }
+  bool OnRemoteSeat() const { return remote_seat_active_; }
+  /** The session's media stopped: no seat, no remote seat. */
+  void ForgetSeat();
+  /** Announce this device's seat on `target`'s relay (its publisher stream), while seated with a stream. */
+  void AnnounceSeat(const LiveSeatNotice& target);
+  /**
+   * Take the seat `at` names, the product's claim and key done: on this device's own relay, or through the session's
+   * relay seat; the commit (the generation fence, the engine's start, the seat live) runs when the relay answers, on
+   * the owner; `done` gets its outcome.
+   */
+  void TakeSeat(LiveSeatAttach at, std::function<void(Roe<void>)> done);
+  /** The seat's events, back from the queue: an attach's answer, a transport loss (the reattach). */
+  void OnSeatEvent(LiveRelaySeatEvent& event);
+  /** A seat's transport was lost (or the mesh's relay client came back without the session): reattach, if a guest. */
+  void OnSeatLost();
+  /** The reattach's next attempt came due (`steady`: past the quick attempts). */
+  void OnReattachRetry(bool steady);
+  /** The device's network moved: a guest whose reattach had stopped tries again with a fresh budget. */
+  void OnNetworkMoved();
+  /** A deferred step of the leg's, back from the queue. */
+  void OnContinue(const live_leg_event::Continue& next) { steps_.Run(next.id); }
   /** Where its timer goes (the owner hands it back). */
   void SetOutbox(OwnerOutbox<LiveRelayLegEvent> outbox) { outbox_ = std::move(outbox); }
 
@@ -126,6 +236,22 @@ public:
   const std::vector<std::string>& Quiet() const { return liveness_.Quiet(); }
 
 private:
+  void TakeOwnRelaySeat(LiveSeatAttach at, std::function<void(Roe<void>)> done);
+  void TakeSeatThroughRelay(LiveSeatAttach at, std::function<void(Roe<void>)> done);
+  void AttachThroughSeat(LiveSeatAttach at, mesh::MediaRelayAttachHooks hooks, std::function<void(Roe<void>)> done,
+                         bool reattach);
+  std::function<void(mesh::MediaDataFrame)> FrameSink(const LiveSeatAttach& at);
+  Roe<void> CommitSeat(const LiveSeatAttach& at, int64_t up_bps);
+  bool OwnsAttachFlight(const LiveSeatAttach& at) const;
+  Roe<void> StartSeatMedia(const LiveSeatAttach& at);
+  void MarkSeatLive(const LiveSeatAttach& at, bool fresh_start);
+  void Defer(std::function<void()> step);
+  // The reattach after a lost transport (a guest's: the engine stays live).
+  bool MayReattach() const;
+  void StartReattachAttempt();
+  void Reattach(std::function<void(Roe<void>)> done);
+  Roe<void> CommitReattach(const LiveSeatAttach& at, int64_t up_bps);
+
   void Subscribe(uint32_t stream_id);
   void AskKeyframeOnFirstSubscribe(uint32_t stream_id);
   void ScheduleLivenessStep();
@@ -138,8 +264,17 @@ private:
   const std::shared_ptr<SfuKeyRing> keys_;
   ParticipantLivenessWatch& liveness_;
   ILiveSignals& signals_;
+  LivePathManager& paths_;
+  const ILivePolicy& policy_;
   const pp::adp::Clock& clock_;
   LiveRelayLegPorts ports_;
+  ILiveRelayLegHost* host_ = nullptr;
+  OwnerSteps steps_;
+
+  std::atomic<bool> seated_{false};
+  std::shared_ptr<std::atomic<bool>> seated_flag_;
+  std::optional<LiveSeatNotice> remote_seat_;
+  bool remote_seat_active_ = false;
   OwnerOutbox<LiveRelayLegEvent> outbox_;
 
   int64_t quoted_up_bps_ = 0;

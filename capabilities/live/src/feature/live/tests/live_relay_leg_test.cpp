@@ -3,6 +3,7 @@
 // own) and the participants' liveness tick on the product's windows, its findings reported as LiveEvents. On the
 // simulator's relay, a fake engine port and a recording outbox (nothing runs by itself).
 #include "feature/live/LiveRelayLeg.h"
+#include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 #include "feature/live/testing/LiveSim.h"
@@ -117,7 +118,10 @@ protected:
   FakeLiveSignals signals_;
   std::optional<std::vector<LiveParticipant>> participants_ = std::vector<LiveParticipant>{"A", "B", "C"};
   std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
-  LiveRelayLeg leg_{"session:sim", channel_, seat_, *handle_, keys_, liveness_, signals_, sim_.Clock()};
+  FakeLivePolicy policy_;
+  LivePathManager paths_{"session:sim", policy_, signals_, sim_.Clock()};
+  LiveRelayLeg leg_{"session:sim", channel_, seat_,  *handle_, keys_,
+                    liveness_,     signals_, paths_, policy_,  sim_.Clock()};
   struct Due {
     milliseconds delay;
     live_leg_event::LivenessDue due;
