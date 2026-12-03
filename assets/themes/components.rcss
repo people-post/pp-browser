@@ -6052,6 +6052,12 @@ call-video-tile {
   justify-content: flex-end;
 }
 
+/* The ask-AI side panel (wide.rcss) stays out of the fill-window call: beside or drawer, it would sit over the strip
+   and the picture. Its open state is kept; it comes back when the picture leaves the full window. */
+.shell-body--wide.shell-body--call-strip .shell-ask-side.shell-ask-side--open {
+  display: none;
+}
+
 .shell-body--wide.shell-body--call-strip .shell-pane-primary {
   flex: 0 0 320dp;
   width: 320dp;

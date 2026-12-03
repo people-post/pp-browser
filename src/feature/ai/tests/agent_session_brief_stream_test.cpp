@@ -117,6 +117,31 @@ TEST_F(AgentSessionBriefStreamTest, DoneStreamsDeltasThenReady) {
   EXPECT_EQ(*entries.back().assistant_raw, "Hello");
 }
 
+// The ask-AI side panel's question (DEV/DESIGN-desktop-ui.md step 3) is the first turn of an AI thread: the request the
+// stream receives is that one question, with no history, summary, image or intent, and a second question carries only
+// the AI thread's own earlier turn. Nothing of any other chat is in reach of the session to send.
+TEST_F(AgentSessionBriefStreamTest, AnAiThreadsQuestionGoesOutAloneThenWithItsOwnHistoryOnly) {
+  Start();
+  MemoryThreadStore store;
+  session_->SetThreadStore(&store);
+  Script({Meta(), Token("An answer"), Done("An answer")}, BriefAiOutcome::Done);
+  session_->SubmitToThread("ai-thread", "How do I say hello?");
+  WaitForTurn();
+  session_->SubmitToThread("ai-thread", "And goodbye?");
+  WaitForTurn();
+  const auto requests = Requests();
+  ASSERT_EQ(requests.size(), 2u);
+  EXPECT_EQ(requests[0].message, "How do I say hello?");
+  EXPECT_TRUE(requests[0].history.empty());
+  EXPECT_TRUE(requests[0].summary.empty());
+  EXPECT_FALSE(requests[0].intent.has_value());
+  EXPECT_FALSE(requests[0].image.has_value());
+  EXPECT_EQ(requests[1].message, "And goodbye?");
+  ASSERT_EQ(requests[1].history.size(), 2u) << "the thread's own question and answer";
+  EXPECT_EQ(requests[1].history[0].content, "How do I say hello?");
+  EXPECT_EQ(requests[1].history[1].content, "An answer");
+}
+
 TEST_F(AgentSessionBriefStreamTest, DoneWithEmptyResponseUsesTokens) {
   Start();
   Script({Meta(), Token("a"), Token("b"), Done("")}, BriefAiOutcome::Done);

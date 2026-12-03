@@ -94,6 +94,12 @@ public:
   virtual void OpenAskAiPanel() = 0;
 };
 
+/**
+ * Whether a thread's "⋯" menu offers "Ask AI" (the small assistant window): phones only, in a chat with one person
+ * (an AI chat is the AI already). Not in a group: there the way to ask is a long press / right click on a message.
+ */
+bool ThreadMenuOffersAskAi(bool panel_available, bool thread_is_ai, bool thread_is_group);
+
 /** Puts "Edit" (running `start_edit`) right under "Copy" in a message's menu, or last when there is no Copy. */
 void InsertEditAction(std::vector<ContextMenuAction>& actions, std::function<void()> start_edit);
 

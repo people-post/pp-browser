@@ -279,6 +279,9 @@ jobs:
           ./scripts/check/check_private_infra.sh --self-test
           ./scripts/check/check_private_infra.sh
       # Only the self-test: the check itself still fails on main (hard-coded colours in components.rcss).
+      # pp-ledger RL013 / pp-node RELEASE.md: a release branch pins only library tags a released product contains.
+      - name: Release pins (a release branch ships only tested pp-node / pp-ledger library code)
+        run: ./scripts/check/check_release_pins.sh
       - name: Theme colour check (self-test)
         run: python3 ./scripts/check/check_theme_colors.py --self-test
       - name: App lab selection (tags, --changed, the registry self-check)

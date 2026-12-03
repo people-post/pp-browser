@@ -42,6 +42,7 @@ enum class AskAiEntry {
   ChatMenu,    // a chat's "⋯ → Ask AI": nothing of the chat goes along
   SettingHelp, // a setting's "?": the PP 客服 chat (AskAiPanel::OpenSupport)
   Dot,         // the floating AI dot (5c): like the chat menu, at the sheet's usual height
+  Side, // the wide layout's chat top bar "Ask AI": the same panel in the chat's side slot; nothing of the chat goes
 };
 
 /** One bubble in the panel, drawn like the chat's. */
@@ -89,6 +90,8 @@ public:
   virtual ~AskAiPanelHost() = default;
   /** The panel is a phone surface; the desktop keeps its own entries. */
   virtual bool AskAiCompact() const = 0;
+  /** The wide layout's side slot exists (AskAiEntry::Side): the panel's view mounts there, not as a sheet. */
+  virtual bool AskAiSideAvailable() const { return false; }
   /**
    * The shared AI conversation (the one Home and the panel continue): the AI chat used last, so a new one from New
    * chat's "AI chat" is it from then on. `create`:

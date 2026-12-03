@@ -107,6 +107,13 @@
               data-event-click="open_search()">
         <svg src="../icons/v2/search.svg" width="20" height="20"></svg>
       </button>
+      <!-- Ask AI (wide layout only): opens / closes the ask-AI side panel beside or over this conversation. Nothing of the
+           chat goes to it; the message menu's "Ask AI" (which quotes one message) does not use it. -->
+      <button class="chat-header-ask-btn" type="button" data-if="show_ask_ai_side"
+              data-class-chat-header-ask-btn--on="ask_ai_side_open" data-event-click="toggle_ask_ai_side()">
+        <svg src="../icons/v2/sparkle-fill.svg" width="18" height="18"></svg>
+        <span>{{i18n:ask_ai.title}}</span>
+      </button>
       <button class="chat-header-more-btn" type="button" data-if="show_thread_menu"
               data-event-click="open_thread_actions_menu()">
         <svg src="../icons/more.svg"></svg>
