@@ -476,6 +476,12 @@ struct CallInProgressState {
   ui::String card_status;
   ui::String card_note;
   bool card_dim = false;
+  /** The taller card before connect (mockup call-desktop-2026-12-02, "接通中"): its three rows of the connection story
+   *  and which of them is current (0..2; 3 once all three are done). Decided by CallCardSteps; bound. */
+  ui::String card_step1;
+  ui::String card_step2;
+  ui::String card_step3;
+  int card_step_current = 0;
   /** V060: this call is on hold, here or on the other side (the 1:1 page shows an "On hold" pill; the line says whose). */
   bool on_hold = false;
   bool muted = false;
@@ -722,6 +728,11 @@ struct ShellState {
   CallInProgressState call_in_progress;
   /** Wide layout: the call picture's size (CallPicture); ShellHost sets it back to TwoThirds for each new call. */
   CallPicture call_picture = CallPicture::TwoThirds;
+  /** Wide layout, the picture filling the window: the person hid the call's chat strip (per call; shown by default). */
+  bool call_strip_hidden = false;
+  /** Wide layout: the call's chat shows as the narrow strip beside the picture filling the window (ShellHost sets it:
+   *  FillWindow, not hidden, and the main pane is the call's chat). The chat is usable then: the call is not the top. */
+  bool call_strip_shown = false;
   /** Wide layout: the incoming-call card's answer and decline keys are dimmed and dead for a moment after the card
    *  first shows (ShellHost's ring tap guard), so a click aimed at the page under it cannot answer. Bound. */
   bool call_ring_locked = false;
@@ -756,8 +767,6 @@ struct ShellState {
   ui::String statusbar_load_media_title;
   /** Sparse word for off/degraded states; empty when healthy. */
   ui::String statusbar_label;
-  /** The one plain sentence about a ring or a call (CallStatusLine); "" when there is none. */
-  ui::String statusbar_call;
   bool statusbar_label_warn = false;
   bool statusbar_label_error = false;
   /** Accessible names for icon-only slots (data-attr-title). */

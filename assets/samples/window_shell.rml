@@ -248,11 +248,6 @@
            data-class-shell-statusbar-label--error="statusbar_label_error">{{statusbar_label}}</p>
       </div>
     </div>
-    <!-- While an incoming call rings or a call is on: one plain sentence, after the cluster (ShellHost::RefreshCallIndicators). -->
-    <div class="shell-statusbar-call" data-if="statusbar_call != ''">
-      <span class="shell-statusbar-call-dot"></span>
-      <p class="shell-statusbar-call-text text-xs">{{statusbar_call}}</p>
-    </div>
     <!-- Right side left empty on purpose (Kenneth 2026-10-28): what the AI is doing shows above the composer. -->
   </div>
   <div id="shell-statusbar-popover-scrim" class="shell-statusbar-popover-scrim"

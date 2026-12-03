@@ -5,19 +5,21 @@
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/broadcast/BroadcastRecovery.h"
 #include "foundation/crypto/MlDsa.h"
 #include "feature/broadcast/tests/broadcast_test_fakes.h"
 
 #include "common/runtime/AppRuntime.h"
 #include "common/media/MediaSessionsOwner.h"
 #include "common/runtime/OwnerOutbox.h"
-#include "common/runtime/QueueOwnerExecutor.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>
 #include <opus.h>
 
+#include <array>
+#include <chrono>
 #include <deque>
 #include <map>
 #include <optional>
@@ -126,13 +128,8 @@ protected:
     return p;
   }
 
-  void Drain() {
-    for (int i = 0; i < 1000 && !ui_.empty(); ++i) {
-      auto task = std::move(ui_.front());
-      ui_.pop_front();
-      task();
-    }
-  }
+  /** What is queued, and the timers due within 10 s (a back-off, not a 30 s window: B010). */
+  void Drain() { owner_.RunFor(10'000); }
 
   static BroadcastWatchTarget Target(std::vector<std::string> hops) {
     return BroadcastWatchTarget{kPublisher, kProgram, kJoin, std::move(hops)};
@@ -182,7 +179,7 @@ protected:
   std::vector<BroadcastTicketRequest> ticket_requests_;
   std::vector<std::pair<std::string, BroadcastViewerAttachRequest>> admissions_;
   std::deque<std::function<void()>> ui_;
-  pp::QueueOwnerExecutor owner_{ui_};
+  test::ManualClockOwnerExecutor owner_{ui_};
   OwnerTasks tasks_{owner_};
   MediaDeviceArbiter devices_{CreateNullMediaDeviceBackend()};
   MediaEngine engine_{devices_};
@@ -376,7 +373,7 @@ TEST_F(BroadcastViewerWorkflowTest, RelayHeldByACallIsRefusedClearly) {
   EXPECT_EQ(relay_.detaches, 0) << "never detaches a session it does not own";
 }
 
-TEST_F(BroadcastViewerWorkflowTest, RelayLossReadmitsAndGivesUpAfterConsecutiveFailures) {
+TEST_F(BroadcastViewerWorkflowTest, RelayLossReadmitsAndStopsAfterThirtySecondsWithoutMedia) {
   ASSERT_TRUE(workflow_->Watch(Target({"h1"})));
   Drain();
   ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Listening);
@@ -390,9 +387,52 @@ TEST_F(BroadcastViewerWorkflowTest, RelayLossReadmitsAndGivesUpAfterConsecutiveF
   relay_.failing_hops["h1"] = true;
   relay_.Lose();
   Drain();
+  EXPECT_NE(workflow_->CurrentStatus().phase, Phase::Failed) << "a re-admission no relay takes is retried (B010)";
+  owner_.Advance(30'000);
   const auto& status = workflow_->CurrentStatus();
   EXPECT_EQ(status.phase, Phase::Failed);
-  EXPECT_NE(status.error.find("no relay admitted"), std::string::npos) << status.error;
+  EXPECT_EQ(status.error.rfind("stream interrupted", 0), 0u) << status.error;
+  EXPECT_FALSE(engine_.IsActive());
+}
+
+// Live-sessions S2 (LS004): broadcast's recovery rule, as the traces depend on it (B010, lib/broadcast/BroadcastRecovery.h).
+// Each re-admission waits 0.5, 1, 2, 4 s, then 5 s; the steps start over only after 30 s Listening since the last
+// recovery; 30 s without media end the watch ("stream interrupted"). BroadcastRecoveryTest pins the same on the
+// simulator.
+TEST_F(BroadcastViewerWorkflowTest, TheLossBudgetIsPinned) {
+  using std::chrono::milliseconds;
+  EXPECT_EQ(kBroadcastRecoveryBackoffSteps, (std::array<milliseconds, 4>{milliseconds(500), milliseconds(1'000),
+                                                                         milliseconds(2'000), milliseconds(4'000)}));
+  EXPECT_EQ(kBroadcastRecoveryBackoffCap, milliseconds(5'000));
+  EXPECT_EQ(kBroadcastRecoveryStableWindow, std::chrono::seconds(30));
+  EXPECT_EQ(kBroadcastViewerGiveUp, milliseconds(kCallMediaReconnectWindowMs)) << "calls' window (V067, K008)";
+  EXPECT_EQ(kBroadcastViewerGiveUp, std::chrono::seconds(30));
+  ASSERT_TRUE(workflow_->Watch(Target({"h1"})));
+  Drain();
+  ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Listening);
+  std::vector<int64_t> waits;
+  for (int loss = 1; loss <= 6; ++loss) {
+    const int64_t lost_at = owner_.NowMs();
+    relay_.Lose();
+    Drain();
+    waits.push_back(owner_.NowMs() - lost_at);
+    EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Listening) << "loss " << loss;
+    EXPECT_EQ(workflow_->CurrentStatus().recoveries, loss);
+  }
+  EXPECT_EQ(waits, (std::vector<int64_t>{500, 1'000, 2'000, 4'000, 5'000, 5'000}));
+  owner_.Advance(30'000);
+  const int64_t lost_at = owner_.NowMs();
+  relay_.Lose();
+  Drain();
+  EXPECT_EQ(owner_.NowMs() - lost_at, 500) << "30 s listening: the first step again";
+  // No relay takes it: re-admitted until 30 s without media, then the watch stops.
+  relay_.failing_hops["h1"] = true;
+  relay_.Lose();
+  owner_.Advance(29'999);
+  EXPECT_NE(workflow_->CurrentStatus().phase, Phase::Failed);
+  owner_.Advance(1);
+  EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Failed);
+  EXPECT_EQ(workflow_->CurrentStatus().error.rfind("stream interrupted", 0), 0u) << workflow_->CurrentStatus().error;
 }
 
 // A call attaching takes the single relay client session: the viewer stops with a clear reason

@@ -1,5 +1,7 @@
 #include "feature/presenters/CallCardLine.h"
 
+#include <algorithm>
+
 namespace pbr {
 
 CallCardLine DecideCallCardLine(const CallCardLineFacts& facts) {
@@ -33,6 +35,16 @@ CallCardLine DecideCallCardLine(const CallCardLineFacts& facts) {
   }
   line.kind = CallCardLineKind::Reason;
   return line;
+}
+
+CallCardSteps DecideCallCardSteps(const int count, const int shown) {
+  const int total = std::max(count, 1);
+  const int rows = std::min(3, total);
+  const int at = std::clamp(shown, 0, total);
+  CallCardSteps steps;
+  steps.first = std::clamp(at - 2, 0, total - rows);
+  steps.current = std::min(at - steps.first, rows);
+  return steps;
 }
 
 } // namespace pbr

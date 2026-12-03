@@ -44,4 +44,16 @@ struct CallCardLine {
 
 CallCardLine DecideCallCardLine(const CallCardLineFacts& facts);
 
+/**
+ * The taller card before connect (mockup call-desktop-2026-12-02, "接通中") shows three rows of the connection story's
+ * `count` steps (CallStoryLines: 3 for a group, 4 for a device that answered, 5 for the one that called). `shown` is
+ * the story's current step (== count once every step is done). The rows run from `first`; the current step is the last
+ * row once two steps are behind it, so the two above it read as done. `current` is its row (0..2; 3: all done).
+ */
+struct CallCardSteps {
+  int first = 0;
+  int current = 0;
+};
+CallCardSteps DecideCallCardSteps(int count, int shown);
+
 } // namespace pbr

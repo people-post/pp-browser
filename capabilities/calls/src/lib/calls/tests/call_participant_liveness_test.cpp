@@ -14,7 +14,7 @@ using Strings = std::vector<std::string>;
 
 /** One call with Bob and Carol in it; `frames` says when each was last heard (0: never). */
 struct Call {
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   int64_t bob_ms = 0;
   int64_t carol_ms = 0;
   bool live = true;
@@ -162,7 +162,7 @@ TEST(ParticipantLivenessTest, SomeoneWhoLeftIsForgottenAndCountsAfreshOnRejoin) 
 
 TEST(ParticipantLivenessTest, TheLastOtherGoingQuietIsGoneToo) {
   // Two left in the call: the per-participant rule takes the last other as gone; this device then waits alone (V053).
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
   sample.peers.push_back({"account:bob", 10'000});
@@ -177,7 +177,7 @@ TEST(ParticipantLivenessTest, TheLastOtherGoingQuietIsGoneToo) {
 TEST(ParticipantLivenessTest, SomeoneNoLongerJoinedIsReportedLeftOnce) {
   // Out of the call by any way the watch did not see (a roster from the key's coordinator, a removal): their stream
   // must go too.
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   ParticipantLivenessSample sample;
   sample.now_ms = 10'000;
   sample.our_media_live = true;
@@ -191,7 +191,7 @@ TEST(ParticipantLivenessTest, SomeoneNoLongerJoinedIsReportedLeftOnce) {
 }
 
 TEST(ParticipantLivenessTest, AnUnreadableRosterTakesNobodyAsLeftAndPauses) {
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   ParticipantLivenessSample sample;
   sample.now_ms = 10'000;
   sample.our_media_live = true;
@@ -211,7 +211,7 @@ TEST(ParticipantLivenessTest, AnUnreadableRosterTakesNobodyAsLeftAndPauses) {
 
 /** Bob and Carol in the call; when each was last heard, and when a frame last came that no key we hold opened. */
 struct CutCall {
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   int64_t bob_ms = 0;
   int64_t carol_ms = 0;
   int64_t unopened_ms = 0;
@@ -311,7 +311,7 @@ TEST(ParticipantCutOffTest, TheLaterOfTwoGoingQuietApartIsDimmedToo) {
 TEST(ParticipantCutOffTest, OneOtherGoingQuietIsTheirsNotOurs) {
   // With one other, nothing tells our network from theirs: the per-participant rule (and the wait alone) holds; if it
   // was us, their frames that no longer open tell us once we are back (the next test).
-  ParticipantLivenessWatch watch;
+  ParticipantLivenessWatch watch{CallLivenessWindows()};
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
   sample.peers.push_back({"account:bob", 10'000});

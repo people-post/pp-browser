@@ -1,22 +1,29 @@
 #pragma once
 
-// Shared fakes for feature/broadcast gtests: a dial registry that reaches everything and a
-// scripted media_relay client (attach per hop, sessions ending on demand, frames recorded).
+// Shared fakes for feature/broadcast gtests: a dial registry that reaches everything, a
+// scripted media_relay client (attach per hop, sessions ending on demand, frames recorded) and
+// an owner on a manual clock.
 
 #include "mesh/l4/media_relay/MediaRelayVideoLevels.h"
 #include "mesh/l4/media_relay/client/IMediaRelayClient.h"
 #include "mesh/reach/MeshReachPorts.h"
 #include "common/MeshAlias.h"
+#include "common/runtime/OwnerTasks.h"
 
 #include <opus.h>
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <map>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace pbr::test {
@@ -167,5 +174,71 @@ inline std::vector<uint8_t> OpusFrame() {
   opus_encoder_destroy(enc);
   return {out.begin(), out.begin() + std::max(n, 0)};
 }
+
+/**
+ * The workflow fixtures' owner: posts go onto the test's queue (as QueueOwnerExecutor's do), timers wait on a manual
+ * clock. `RunFor` runs the queue, then each timer due within its span in due order (the clock moves to it), so a
+ * fixture's drain fires a back-off of seconds but not a 30 s window (B010) unless the test moves the clock on.
+ */
+class ManualClockOwnerExecutor final : public pp::OwnerExecutor {
+public:
+  explicit ManualClockOwnerExecutor(std::deque<std::function<void()>>& queue) : queue_(queue) {}
+
+  void Post(std::function<void()> task) override { queue_.push_back(std::move(task)); }
+  void PostFront(std::function<void()> task) override { queue_.push_front(std::move(task)); }
+  TimerId After(std::chrono::milliseconds delay, std::function<void()> task) override {
+    const TimerId id = ++next_id_;
+    const int64_t due = now_ms_ + delay.count();
+    timers_.emplace(std::make_pair(due, id), std::move(task));
+    due_.emplace(id, due);
+    return id;
+  }
+  void Cancel(TimerId id) override {
+    if (auto it = due_.find(id); it != due_.end()) {
+      timers_.erase({it->second, id});
+      due_.erase(it);
+    }
+  }
+  bool IsCurrent() const override { return true; }
+  void RunAndWait(const std::function<void()>& task) override { task(); }
+
+  int64_t NowMs() const { return now_ms_; }
+  /** The queue, then the timers due within `ms` (at most `max_steps` tasks); the clock stays at the last one fired. */
+  void RunFor(int64_t ms, int max_steps = 1000) {
+    const int64_t until = now_ms_ + ms;
+    for (int steps = 0; steps < max_steps;) {
+      if (!queue_.empty()) {
+        auto task = std::move(queue_.front());
+        queue_.pop_front();
+        task();
+        ++steps;
+        continue;
+      }
+      if (timers_.empty() || timers_.begin()->first.first > until) {
+        return;
+      }
+      auto it = timers_.begin();
+      now_ms_ = it->first.first;
+      auto task = std::move(it->second);
+      due_.erase(it->first.second);
+      timers_.erase(it);
+      task();
+      ++steps;
+    }
+  }
+  /** `ms` of manual time: what falls due runs; the clock ends at now + `ms`. */
+  void Advance(int64_t ms) {
+    const int64_t until = now_ms_ + ms;
+    RunFor(ms);
+    now_ms_ = std::max(now_ms_, until);
+  }
+
+private:
+  std::deque<std::function<void()>>& queue_;
+  int64_t now_ms_ = 0;
+  TimerId next_id_ = 0;
+  std::map<std::pair<int64_t, TimerId>, std::function<void()>> timers_;
+  std::unordered_map<TimerId, int64_t> due_;
+};
 
 } // namespace pbr::test

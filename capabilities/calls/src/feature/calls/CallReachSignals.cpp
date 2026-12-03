@@ -1,6 +1,6 @@
 #include "feature/calls/CallReachSignals.h"
 
-#include "feature/calls/CallConnectDiag.h"
+#include "feature/live/CallConnectDiag.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/live/CallMobility.h"
 

@@ -68,7 +68,7 @@ void NoteCapsForIdentity(CallDevice& sessions, const IContactBook& contacts, con
 CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcript, IContactBook& contacts,
                        const ILocalAccount& account, ICallSessionStore& sessions, const CallReads& reads,
                        ICallMediaKeyStore& media_keys, CallDeliveryPorts delivery,
-                       ILiveSessionConversation* conversation, MediaEngine& media)
+                       ILiveSessionConversation* conversation, IMediaSessionEngine& media, LiveDevice& device)
     : contacts_(contacts),
       sessions_(sessions),
       reads_(reads),
@@ -76,7 +76,9 @@ CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcr
       delivery_(std::move(delivery)),
       conversation_(conversation),
       media_(media),
-      hop_service_(sessions, contacts),
+      device_(device),
+      seat_(device.Seat()),
+      hop_service_(sessions, contacts, &device),
       control_(transcript, account, sessions, delivery_),
       key_exchange_(
           sessions, media_keys,
@@ -90,22 +92,26 @@ CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcr
       peer_accounts_(contacts) {
   redirectLogger("CallDevice");
   key_exchange_.SetOnKeyReady([this](const std::string& call_id) {
-    if (doorway_) {
-      doorway_->NotifyKeyAvailable(); // wake inbound hellos waiting for a key
+    if (CallMediaDoorway* doorway = device_.Doorway()) {
+      doorway->NotifyKeyAvailable(); // wake inbound hellos waiting for a key
     }
     if (CallMedia* call = call_media_.Find(call_id)) {
       call->OnMediaKeyReady();
     }
   });
   BindSeat();
-  call_media_.BindHopPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                        std::shared_ptr<CallEngine> engine,
+  call_media_.BindHopPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                         std::shared_ptr<std::atomic<bool>> carries) {
-    return MakeHopPath(call_id, serial, std::move(engine), std::move(carries));
+    return MakeHopPath(call_id, serial, session, std::move(carries));
   });
   live_calls_.SetOnChanged([this]() { NotifyCallStateChanged(); });
   BindWorkflowHostPorts();
   BindReachSignalPorts();
+}
+
+CallDevice::~CallDevice() {
+  // The doorway is the device's (LiveDevice) but rides this device's ports: it goes first, as it did as a member here.
+  device_.DropDoorway();
 }
 
 CallHopPath::HostPorts CallDevice::MakeTopologyHostPorts() {
@@ -437,8 +443,8 @@ void CallDevice::Handle(SessionEvent& event) {
         } else if constexpr (std::is_same_v<E, session_event::ForHopService>) {
           hop_service_.Handle(e.event);
         } else if constexpr (std::is_same_v<E, session_event::ForDoorway>) {
-          if (doorway_ && e.generation == doorway_generation_) {
-            doorway_->Handle(e.event);
+          if (CallMediaDoorway* doorway = device_.Doorway(); doorway && e.generation == doorway_generation_) {
+            doorway->Handle(e.event);
           }
         } else if constexpr (std::is_same_v<E, session_event::FromHopPath>) {
           OnHopReport(e.report);
@@ -605,9 +611,9 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
 }
 
 std::unique_ptr<CallHopDriver> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
-                                                       std::shared_ptr<CallEngine> engine,
+                                                       LiveSession& session,
                                                        std::shared_ptr<std::atomic<bool>> hop_carries_media) {
-  auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, std::move(engine), hop_service_,
+  auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, session, hop_service_,
                                             MonotonicNowClock::Process());
   path->SetCarriesMediaFlag(std::move(hop_carries_media));
   path->SetOutbox(outbox_.For<HopPathEvent>([call_id, serial](HopPathEvent event) {
@@ -651,18 +657,18 @@ void CallDevice::DetachDirectPathReach() {
 void CallDevice::PrepareDirectPathForStop(const int wait_ms) {
   call_media_.BindDirectPathFactory({}); // no new path while the mesh stops
   call_media_.ForEachDirectPath([wait_ms](CallDirectDriver& path) { path.PrepareForTeardown(wait_ms); });
-  if (doorway_) {
-    doorway_->Shutdown(); // waiting hellos released, the handler dropped: late streams reach nothing
+  if (CallMediaDoorway* doorway = device_.Doorway()) {
+    doorway->Shutdown(); // waiting hellos released, the handler dropped: late streams reach nothing
   }
 }
 
 void CallDevice::BuildDoorway(ICallMediaTransport& transport) {
-  doorway_ = std::make_unique<CallMediaDoorway>(transport, MonotonicClock::Process());
+  CallMediaDoorway& doorway = device_.BuildDoorway(transport, MonotonicClock::Process());
   const uint64_t generation = ++doorway_generation_;
-  doorway_->SetOutbox(outbox_.For<DoorwayEvent>([generation](DoorwayEvent event) {
+  doorway.SetOutbox(outbox_.For<DoorwayEvent>([generation](DoorwayEvent event) {
     return SessionEvent{session_event::ForDoorway{generation, std::move(event)}};
   }));
-  doorway_->SetPorts(MakeDoorwayPorts());
+  doorway.SetPorts(MakeDoorwayPorts());
 }
 
 CallMediaInboundPorts CallDevice::MakeDoorwayPorts() {
@@ -689,7 +695,7 @@ CallMediaInboundPorts CallDevice::MakeDoorwayPorts() {
 
 void CallDevice::DropDirectPath() {
   call_media_.BindDirectPathFactory({});
-  doorway_.reset();
+  device_.DropDoorway();
   call_media_.DropDirectPaths();
   direct_deps_ = {};
 }

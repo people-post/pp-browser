@@ -3876,34 +3876,6 @@ select selectbox option {
   flex-shrink: 0;
 }
 
-/* The call line (desktop, while an incoming call rings or a call is on): a green dot and one plain sentence, after the
-   cluster; it takes the room the cluster leaves and ends in an ellipsis. Colours: colors.rcss.tmpl. */
-.shell-statusbar-call {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  gap: 8dp;
-}
-
-.shell-statusbar-call-dot {
-  flex-shrink: 0;
-  width: 7dp;
-  height: 7dp;
-  border-radius: 3.5dp;
-}
-
-.shell-statusbar-call-text {
-  flex: 1;
-  min-width: 0;
-  display: block;
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .shell-statusbar-popover-scrim {
   position: absolute;
   top: 0;
@@ -6033,6 +6005,31 @@ call-video-tile {
   pointer-events: auto;
 }
 
+/* Fill window with the call's chat strip (mockup "铺满窗口"; ShellHost::ApplyCallStrip): the icon rail, the list and
+   the side pane fold away, the main pane - the call's own chat - is the strip on the right (kCallChatStripWidthDp) and
+   the picture takes the rest. The pane's rule outranks wide.rcss's min-width for the primary pane. */
+.shell-body--call-strip .shell-nav-rail,
+.shell-body--call-strip .shell-pane-secondary,
+.shell-body--call-strip .shell-splitter,
+.shell-body--call-strip .shell-pane-auxiliary {
+  display: none;
+}
+
+.shell-body--call-strip .shell-pane-row {
+  justify-content: flex-end;
+}
+
+.shell-body--wide.shell-body--call-strip .shell-pane-primary {
+  flex: 0 0 320dp;
+  width: 320dp;
+  min-width: 320dp;
+  max-width: 320dp;
+}
+
+.shell-body--call-strip .shell-layer-call-immersive {
+  right: 320dp;
+}
+
 .shell-call-peer-card {
   width: 46%;
   min-width: 140dp;
@@ -7891,6 +7888,123 @@ call-video-tile {
   text-overflow: ellipsis;
 }
 
+/* Before connect (mockup "接通中"): the taller card, kCallCardConnectingHeightDp. Us and them (a group: its picture),
+   the name, the line and three steps; the keys at the top. At connect it is the fixed-height card again. */
+.call-live-card--connecting {
+  height: 160dp;
+  align-items: flex-start;
+  padding-top: 14dp;
+  padding-bottom: 14dp;
+}
+
+.call-live-card--connecting .call-live-keys {
+  margin-top: 6dp;
+}
+
+.call-live-card--connecting .call-card-name {
+  font-size: 18dp;
+  line-height: 22dp;
+}
+
+.call-live-avatar-wrap--pair {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 0 1 172dp;
+  height: 72dp;
+}
+
+.call-live-avatar-wrap--tall {
+  flex: 0 1 72dp;
+  height: 72dp;
+}
+
+.call-live-avatar--self {
+  flex-shrink: 0;
+  width: 56dp;
+  height: 56dp;
+}
+
+.call-live-avatar--tall {
+  flex-shrink: 0;
+  width: 72dp;
+  height: 72dp;
+  border-radius: 36dp;
+}
+
+.call-live-avatar--tall .avatar-letter {
+  font-size: 30dp;
+}
+
+.call-live-pair-path {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  flex: 0 0 44dp;
+  height: 56dp;
+  padding: 0 6dp;
+  box-sizing: border-box;
+}
+
+.call-live-pair-dot {
+  width: 5dp;
+  height: 5dp;
+  border-radius: 2.5dp;
+}
+
+.call-live-pair-dot--lit {
+  width: 9dp;
+  height: 9dp;
+  border-radius: 4.5dp;
+}
+
+.call-live-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 7dp;
+  margin-top: 6dp;
+}
+
+.call-live-step {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10dp;
+  height: 20dp;
+}
+
+.call-live-step-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18dp;
+  height: 18dp;
+  border-width: 1.5dp;
+  border-radius: 9dp;
+  box-sizing: border-box;
+}
+
+.call-live-step--done .call-live-step-dot {
+  border-width: 0;
+}
+
+.call-live-step--current .call-live-step-dot {
+  animation: 1s linear-in-out infinite call-phone-spin;
+}
+
+.call-live-step-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 14dp;
+  line-height: 20dp;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---- The call's picture (DEV/PLAN-desktop-call-ui.md C-2; mockup "视频通话") -------------------------------------------
    In the call's own chat, in place of the card: the slot takes two thirds of the chat column (header included) and
    gives way so that the transcript keeps kCallPictureReserveDp (a single-line composer bar with its margin, and two
@@ -8133,6 +8247,23 @@ call-video-tile {
 .call-picture-bar .call-live-keys {
   padding: 6dp 14dp;
   border-radius: 20dp;
+}
+
+/* The pointer still for kCallPictureKeysIdle (CallPictureKeys): the keys and the toggles fade, a class and no remount;
+   hang-up (always the last key) stays, the one key a call must never hide. A press on a faded key only brings them
+   back (CallPictureKeys swallows it), so a faded key is never an invisible trap. */
+.call-picture-toggles,
+.call-picture-bar .call-live-key {
+  transition: opacity 0.3s linear-in-out;
+}
+
+.call-picture--idle .call-picture-toggles,
+.call-picture--idle .call-picture-bar .call-live-key {
+  opacity: 0;
+}
+
+.call-picture--idle .call-picture-bar .call-live-key:last-child {
+  opacity: 1;
 }
 
 .shell-dialog-checkbox {

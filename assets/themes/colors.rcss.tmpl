@@ -952,14 +952,6 @@ select selectbox option:hover {
   image-color: {{secure}};
 }
 
-.shell-statusbar-call-dot {
-  background-color: {{success}};
-}
-
-.shell-statusbar-call-text {
-  color: {{label-2}};
-}
-
 .shell-nav-call-dot {
   background-color: {{success}};
   border-color: {{bg-chrome}};
@@ -1668,6 +1660,39 @@ input.checkbox:checked {
   background-color: {{label-3}};
 }
 
+.call-live-step-text {
+  color: {{label-2}};
+}
+
+.call-live-step--current .call-live-step-text {
+  color: {{label}};
+}
+
+.call-live-step-dot,
+.call-live-pair-dot {
+  border-color: {{label-3}};
+}
+
+.call-live-pair-dot {
+  background-color: {{label-3}};
+}
+
+.call-live-pair-dot--lit {
+  background-color: {{secure}};
+}
+
+.call-live-step--done .call-live-step-dot {
+  background-color: {{success}};
+}
+
+.call-live-step--done .call-live-step-dot svg {
+  image-color: {{label-on-accent}};
+}
+
+.call-live-step--current .call-live-step-dot {
+  border-color: transparent {{secure}} {{secure}} {{secure}};
+}
+
 .call-card-pill {
   background-color: {{fill}};
   color: {{label}};
@@ -1761,6 +1786,10 @@ input.checkbox:checked {
 .call-picture-toggle,
 .call-picture-bar .call-live-keys {
   background-color: {{x-call-label-bg}};
+}
+
+.call-picture--idle .call-picture-bar .call-live-keys {
+  background-color: transparent;
 }
 
 .call-picture-chip-name,

@@ -1,4 +1,5 @@
 #include "feature/calls/LiveCallMedia.h"
+#include "lib/media/MediaEngineAdapter.h"
 
 #include <gtest/gtest.h>
 
@@ -9,12 +10,13 @@ namespace {
 TEST(LiveCallMediaTest, OneCoordinatorPerAdmission) {
   MediaEngine engine;
   engine.SetSkipDeviceOpenForTest(true);
+  MediaEngineAdapter port(engine);
   LiveCalls live;
   LiveCallMedia media(live);
 
   live.AdmitPlaced("call:a", {"account:peer"});
   EXPECT_EQ(media.Media("call:a"), nullptr) << "no engine bound yet";
-  media.BindMediaResources(&engine, nullptr);
+  media.BindMediaResources(&port, nullptr);
   CallMedia* first = media.Media("call:a");
   ASSERT_NE(first, nullptr);
   EXPECT_EQ(media.Media("call:a"), first) << "the same admission keeps it";

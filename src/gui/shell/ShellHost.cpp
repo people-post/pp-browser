@@ -37,7 +37,6 @@
 #include "gui/shell/ShellStatusbar.h"
 #include "gui/shell/ShellBaseHide.h"
 #include "gui/UiFrameStats.h"
-#include "gui/shell/CallStatusLine.h"
 #include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellFeedback.h"
 #include "lib/ui/ShellInterruption.h"
@@ -329,6 +328,11 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_card_status", &host.state_.call_in_progress.card_status);
     ctor.Bind("call_in_progress_card_note", &host.state_.call_in_progress.card_note);
     ctor.Bind("call_in_progress_card_dim", &host.state_.call_in_progress.card_dim);
+    // Before connect, the taller card's three steps and which is current.
+    ctor.Bind("call_in_progress_card_step1", &host.state_.call_in_progress.card_step1);
+    ctor.Bind("call_in_progress_card_step2", &host.state_.call_in_progress.card_step2);
+    ctor.Bind("call_in_progress_card_step3", &host.state_.call_in_progress.card_step3);
+    ctor.Bind("call_in_progress_card_step_current", &host.state_.call_in_progress.card_step_current);
     if (auto roster_handle = ctor.RegisterStruct<CallRosterParticipantState>()) {
       roster_handle.RegisterMember("name", &CallRosterParticipantState::name);
       roster_handle.RegisterMember("stream_id", &CallRosterParticipantState::stream_id);
@@ -524,6 +528,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.BindEventCallback("call_picture_fill_window",
                            DataEvent<>([this]() { SetCallPicture(CallPicture::FillWindow); }));
     ctor.BindEventCallback("call_picture_restore", DataEvent<>([this]() { SetCallPicture(CallPicture::TwoThirds); }));
+    ctor.BindEventCallback("call_strip_toggle", DataEvent<>([this]() { ToggleCallStrip(); }));
     ctor.BindEventCallback("call_spotlight", DataEvent<std::string>([this](const std::string& stream_id) {
                              if (call_actions_.spotlight_participant) {
                                call_actions_.spotlight_participant(stream_id);
@@ -1740,7 +1745,11 @@ void ShellHost::DirtyCallChrome() {
                            "call_in_progress_subtitle_warning",
                            "call_in_progress_card_status",
                            "call_in_progress_card_note",
-                           "call_in_progress_card_dim"}) {
+                           "call_in_progress_card_dim",
+                           "call_in_progress_card_step1",
+                           "call_in_progress_card_step2",
+                           "call_in_progress_card_step3",
+                           "call_in_progress_card_step_current"}) {
     DataModelHost::Instance().Dirty("window", name);
   }
 }
@@ -1769,6 +1778,12 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   state_.call_in_progress = snapshot.in_progress;
   RefreshCallIndicators();
   {
+    // What the call picture's keys must stay up for: a ring, the line coming back, our video held back, a hint to act on.
+    const CallInProgressState& call = state_.call_in_progress;
+    picture_keys_.SetAttention(state_.call_ring.active || call.video_paused || call.card_dim ||
+                               (!call.reconnect_text.empty() && !call.reconnect_ok) || !call.status_hint.empty());
+  }
+  {
     // The group's tile grid follows the number of others (the roster has us too).
     const auto& roster = state_.call_in_progress.roster;
     const CallGridShape shape = CallGridShapeFor(static_cast<int>(std::count_if(
@@ -1781,6 +1796,7 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   if (call_id != call_picture_call_id_) {
     call_picture_call_id_ = call_id;
     state_.call_picture = CallPicture::TwoThirds;
+    state_.call_strip_hidden = false; // the call's chat strip shows by default, for each call
   }
   if (state_.layout_mode != LayoutMode::Compact) {
     if (!state_.call_ring.active) {
@@ -2130,28 +2146,10 @@ void ShellHost::RefreshCallIndicators() {
   const bool wide = state_.layout_mode != LayoutMode::Compact;
   const CallRingState& ring = state_.call_ring;
   const CallInProgressState& call = state_.call_in_progress;
-  const bool ringing = ring.active && !ring.awaiting_invite;
   const bool dot = wide && (ring.active || call.active) && state_.nav_tab != NavTab::Sessions;
   if (state_.nav_badges.sessions_call != dot) {
     state_.nav_badges.sessions_call = dot;
     DataModelHost::Instance().Dirty("window", "nav_sessions_call");
-  }
-  // The status bar's sentence is the desktop's; the phone has no status bar to show it.
-  std::string line;
-  if (wide) {
-    line = CallStatusLine({.ringing = ringing,
-                           .ring_video = ring.video_allowed,
-                           .ring_group = ring.group,
-                           .ring_conflict = ring.conflict,
-                           .ring_name = ring.phone_title.c_str(),
-                           .in_call = call.active,
-                           .call_video = call.video,
-                           .call_name = call.phone_title.c_str(),
-                           .call_elapsed = call.elapsed.c_str()});
-  }
-  if (line != state_.statusbar_call.c_str()) {
-    state_.statusbar_call = line.c_str();
-    DataModelHost::Instance().Dirty("window", "statusbar_call");
   }
   const std::string key = std::string(wide ? "w" : "n") + (ring.active ? "r" : "-") + (ring.video_allowed ? "v" : "-") +
                           "|" + (ring.active ? ring.thread_id.c_str() : "") + "|" +
@@ -3598,11 +3596,16 @@ void ShellHost::RemountCallChromeNow() {
   if (!state_.call_in_progress.story_sheet_open) {
     call_story_sheet_detent_ = SheetDetent::Large;
   }
+  ApplyCallStrip(doc); // first: the toggle's words (Hide chat / Show chat) read whether the strip shows
   MountRingCard(doc);
   MountLiveSlot(doc);
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
     RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
   }
+  // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
+  picture_keys_.Attach(doc);
+  picture_keys_.Remounted(state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active &&
+                          CallPictureOnScreen());
   DirtyCallChrome();
   AttachCallChromeGesture();
   ApplySafeAreaLayout(); // the phone call page reaches under the status bar and clears the home indicator
@@ -3621,6 +3624,10 @@ void ShellHost::StartRingTapGuard() {
 
 bool ShellHost::RingTapGuarded() const {
   return ring_guard_on_ && state_.call_ring.active && RingGuardNow() < ring_guard_until_;
+}
+
+void ShellHost::TickPictureKeys() {
+  picture_keys_.Tick();
 }
 
 void ShellHost::TickRingTapGuard() {
@@ -3762,7 +3769,47 @@ void ShellHost::SetCallPicture(const CallPicture picture) {
     return;
   }
   state_.call_picture = picture;
+  // The full window keeps the call's own chat as its strip: from another page, that chat opens first (as the card's
+  // click does); the strip shows once it is the main pane (ApplyCallStrip on the remount that follows).
+  if (picture == CallPicture::FillWindow && !state_.call_in_progress.thread_id.empty() && !InCallChat() &&
+      call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
+  }
   RemountCallChrome();
+}
+
+void ShellHost::ToggleCallStrip() {
+  // Hide chat when the strip shows. Show chat otherwise - also when another chat or page is the main pane: the strip is
+  // the call's chat only, so that chat opens first (the strip shows once it is the main pane: ApplyCallStrip).
+  if (state_.call_strip_shown) {
+    SetCallStripHidden(true);
+    return;
+  }
+  state_.call_strip_hidden = false;
+  if (!InCallChat() && call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
+  }
+  RemountCallChrome();
+}
+
+void ShellHost::SetCallStripHidden(const bool hidden) {
+  if (state_.call_strip_hidden == hidden) {
+    return;
+  }
+  state_.call_strip_hidden = hidden;
+  RemountCallChrome(); // the toggle's words, and the strip (ApplyCallStrip)
+}
+
+void ShellHost::ApplyCallStrip(ui::ElementDocument* doc) {
+  // Fill window with the call's chat beside it (mockup "铺满窗口"): no icon rail, no list, the main pane - the call's
+  // own chat, the one chat view with its transcript and composer - narrowed to kCallChatStripWidthDp on the right and
+  // the picture over the rest (components.rcss, .shell-body--call-strip). A class on the body: no pane is remounted, so
+  // the composer keeps its focus and its text and the transcript its place.
+  const bool shown = CallPictureFillsWindow(state_) && !state_.call_strip_hidden && InCallChat();
+  state_.call_strip_shown = shown;
+  if (doc && doc->IsClassSet("shell-body--call-strip") != shown) {
+    doc->SetClass("shell-body--call-strip", shown);
+  }
 }
 
 void ShellHost::SetOpenChatThread(std::function<std::string()> thread_id) {
@@ -3990,6 +4037,7 @@ void ShellHost::Update(ui::Context* context) {
   }
   TickTapCover(tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now());
   TickRingTapGuard();
+  TickPictureKeys();
 
   const LayoutMode previous = state_.layout_mode;
   ApplyLayoutModeFromContext(context);
@@ -4079,6 +4127,11 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
     const auto tap_now = tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now();
     const double remaining = std::chrono::duration<double>(*until - tap_now).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
+  }
+
+  // The call picture's keys fade when they have been still long enough: one frame then.
+  if (const std::optional<double> keys_sec = picture_keys_.SecondsUntilDue()) {
+    delay_sec = std::min(delay_sec, *keys_sec);
   }
 
   // The incoming-call card's keys come alive when the tap guard ends: one frame then.

@@ -664,17 +664,19 @@ TEST(ShellCallChromeRmlTest, TheWideCardIsBoundAndItsBlankAreaOpensTheChat) {
 }
 
 // Which of card and picture the slot holds: the picture only in the call's own chat, with video, two thirds or filling
-// the column; collapsed, filling the window, voice, another page or the kept failed page: the card.
+// the column; collapsed, voice, another page or the kept failed page: the card; filling the window, the call's chat is
+// its strip and holds nothing (the picture is the call), any other page the card.
 TEST(ShellCallChromeRmlTest, ThePictureIsOnlyInTheCallsChatWithVideo) {
   ShellState video = WideCall(true);
   EXPECT_EQ(CallSlotContentFor(video, true), CallSlotContent::Picture);
   EXPECT_EQ(CallSlotContentFor(video, false), CallSlotContent::Card);
   video.call_picture = CallPicture::FillColumn;
   EXPECT_EQ(CallSlotContentFor(video, true), CallSlotContent::Picture);
-  for (const CallPicture picture : {CallPicture::Collapsed, CallPicture::FillWindow}) {
-    video.call_picture = picture;
-    EXPECT_EQ(CallSlotContentFor(video, true), CallSlotContent::Card);
-  }
+  video.call_picture = CallPicture::Collapsed;
+  EXPECT_EQ(CallSlotContentFor(video, true), CallSlotContent::Card);
+  video.call_picture = CallPicture::FillWindow;
+  EXPECT_EQ(CallSlotContentFor(video, true), CallSlotContent::None);
+  EXPECT_EQ(CallSlotContentFor(video, false), CallSlotContent::Card);
   EXPECT_EQ(CallSlotContentFor(WideCall(false), true), CallSlotContent::Card) << "voice";
   ShellState kept = WideCall(true);
   kept.call_in_progress.failed_kept = true;

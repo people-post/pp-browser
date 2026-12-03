@@ -5,7 +5,8 @@
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "lib/media/VideoLevelProfile.h"
 #include "lib/broadcast/BroadcastMedia.h"
-#include "lib/live/LiveSession.h"
+#include "lib/broadcast/BroadcastRecovery.h"
+#include "lib/live/LiveRole.h"
 #include "domain/call_media/LiveRelayAttach.h"
 
 #include "common/Logger.h"
@@ -25,7 +26,6 @@ logging::Logger& ViewerLog() {
 }
 
 constexpr int64_t kAudioDownBps = 64000;
-constexpr std::chrono::milliseconds kRecoveryBackoff{500};
 
 } // namespace
 
@@ -117,6 +117,8 @@ void BroadcastViewerWorkflow::NewWatch() {
   ++watch_;
   current_watch_->store(watch_, std::memory_order_release);
   outbox_.Cancel(readmit_timer_);
+  outbox_.Cancel(stable_timer_);
+  outbox_.Cancel(give_up_timer_);
 }
 
 void BroadcastViewerWorkflow::Handle(ViewerEvent& event) {
@@ -143,8 +145,21 @@ void BroadcastViewerWorkflow::Handle(ViewerEvent& event) {
         } else if constexpr (std::is_same_v<E, viewer_event::ReadmitDue>) {
           if (readmit_timer_ != 0) {
             readmit_timer_ = 0;
+            readmitting_ = true;
             ladder_ = std::make_unique<BroadcastViewerLadder>(MakeLadder());
             RunLadder(ladder_->Start());
+          }
+        } else if constexpr (std::is_same_v<E, viewer_event::ListeningStable>) {
+          if (stable_timer_ != 0) {
+            stable_timer_ = 0;
+            backoff_step_ = 0;
+          }
+        } else if constexpr (std::is_same_v<E, viewer_event::NoMedia>) {
+          if (give_up_timer_ != 0) {
+            give_up_timer_ = 0;
+            Fail("stream interrupted: no media for " +
+                 std::to_string(std::chrono::duration_cast<std::chrono::seconds>(kBroadcastViewerGiveUp).count()) +
+                 " s");
           }
         } else {
           static_assert(!sizeof(E), "handle every ViewerEvent");
@@ -214,7 +229,8 @@ void BroadcastViewerWorkflow::Teardown() {
     ports_.engine->Stop();
   }
   engine_started_ = false;
-  consecutive_losses_ = 0;
+  backoff_step_ = 0;
+  readmitting_ = false;
   sink_.reset();
   ladder_.reset();
   ticket_json_.clear();
@@ -307,6 +323,11 @@ void BroadcastViewerWorkflow::RunLadder(BroadcastViewerLadder::Step step) {
       Attach(step.hop);
       return;
     case BroadcastViewerLadder::Action::GiveUp:
+      if (readmitting_) {
+        ViewerLog().info << "no relay admitted this viewer (" << step.reason << "); still recovering";
+        BackOffAndReadmit(); // until the give-up window (B010); the first admission fails at once
+        return;
+      }
       Fail("no relay admitted this viewer: " + step.reason);
       return;
   }
@@ -443,7 +464,13 @@ void BroadcastViewerWorkflow::StartListening(const std::string& hop) {
         });
   }
   sink_->live.store(true, std::memory_order_release);
-  consecutive_losses_ = 0;
+  readmitting_ = false;
+  outbox_.Cancel(give_up_timer_);
+  if (backoff_step_ > 0) {
+    // Back after a recovery: the back-off starts over once the watch listens for the window (B010).
+    outbox_.Cancel(stable_timer_);
+    stable_timer_ = outbox_.After(kBroadcastRecoveryStableWindow, viewer_event::ListeningStable{watch_});
+  }
   SetPhase(Phase::Listening, hop);
 }
 
@@ -468,14 +495,19 @@ void BroadcastViewerWorkflow::Recover() {
   if (sink_) {
     sink_->live.store(false, std::memory_order_release);
   }
-  if (consecutive_losses_ >= kMaxConsecutiveLosses) {
-    Fail("relay connection lost (" + std::to_string(consecutive_losses_) + " re-admissions in a row failed)");
-    return;
+  outbox_.Cancel(stable_timer_);
+  if (give_up_timer_ == 0) {
+    give_up_timer_ = outbox_.After(kBroadcastViewerGiveUp, viewer_event::NoMedia{watch_});
   }
-  ++consecutive_losses_;
+  BackOffAndReadmit();
+}
+
+void BroadcastViewerWorkflow::BackOffAndReadmit() {
+  const auto wait = BroadcastRecoveryBackoff(backoff_step_);
+  backoff_step_ = std::min(backoff_step_ + 1, kBroadcastRecoveryBackoffSteps.size());
   ++status_.recoveries;
   SetPhase(Phase::Recovering, status_.hop);
-  readmit_timer_ = outbox_.After(kRecoveryBackoff * consecutive_losses_, viewer_event::ReadmitDue{watch_});
+  readmit_timer_ = outbox_.After(wait, viewer_event::ReadmitDue{watch_});
 }
 
 } // namespace pbr

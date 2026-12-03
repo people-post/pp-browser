@@ -22,6 +22,7 @@ pp_browser_add_feature_library(pp_feature_product
   PUBLIC_LIBS
     pp_feature_conversations
     pp_feature_calls
+    pp_feature_live
     pp_feature_broadcast
     pp_lib_ai
     pp_domain_node

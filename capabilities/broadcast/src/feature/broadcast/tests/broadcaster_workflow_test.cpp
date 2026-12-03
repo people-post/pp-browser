@@ -1,17 +1,18 @@
 #include "feature/broadcast/BroadcasterWorkflow.h"
 #include "feature/broadcast/tests/broadcast_test_fakes.h"
 #include "common/runtime/OwnerOutbox.h"
-#include "common/runtime/QueueOwnerExecutor.h"
 #include "common/PbrCompat.h"
 
 #include "lib/media/MediaDeviceArbiter.h"
 #include "lib/media/VideoCodecUnavailable.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "lib/broadcast/BroadcastMedia.h"
+#include "lib/broadcast/BroadcastRecovery.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <deque>
 #include <string>
@@ -65,13 +66,8 @@ protected:
     return p;
   }
 
-  void Drain() {
-    for (int i = 0; i < 1000 && !ui_.empty(); ++i) {
-      auto task = std::move(ui_.front());
-      ui_.pop_front();
-      task();
-    }
-  }
+  /** What is queued, and the timers due within 10 s (a back-off, not a 30 s window: B010). */
+  void Drain() { owner_.RunFor(10'000); }
 
   bool WaitFrames(size_t n) {
     for (int i = 0; i < 400; ++i) {
@@ -104,7 +100,7 @@ protected:
   std::vector<std::string> cleared_;
   std::vector<BroadcastTipDraft> tips_;
   std::deque<std::function<void()>> ui_;
-  pp::QueueOwnerExecutor owner_{ui_};
+  test::ManualClockOwnerExecutor owner_{ui_};
   OwnerTasks tasks_{owner_};
   /** What this "device" can produce (B009); tests rebuild the workflow to change it. */
   mesh::MediaRelayVideoOffer video_offer_{{mesh::kDefaultVideoLevel}, 1};
@@ -289,6 +285,47 @@ TEST_F(BroadcasterWorkflowTest, RelayLossReattachesTheSameHopWithoutReannouncing
   EXPECT_EQ(workflow_->CurrentStatus().reattaches, 1);
   EXPECT_EQ(LiveTips().size(), 1u) << "same hop: the tip is still right";
   EXPECT_TRUE(engine_.IsActive()) << "capture survives a re-attach";
+}
+
+// Live-sessions S2 (LS004): broadcast's recovery rule, as the traces depend on it (B010, lib/broadcast/BroadcastRecovery.h).
+// Each recovery pass waits 0.5, 1, 2, 4 s, then 5 s; the steps start over only after 30 s Live since the last recovery;
+// relay loss never ends the show (only End does). BroadcastRecoveryTest pins the same on the simulator.
+TEST_F(BroadcasterWorkflowTest, TheLossBudgetIsPinned) {
+  using std::chrono::milliseconds;
+  EXPECT_EQ(kBroadcastRecoveryBackoffSteps, (std::array<milliseconds, 4>{milliseconds(500), milliseconds(1'000),
+                                                                         milliseconds(2'000), milliseconds(4'000)}));
+  EXPECT_EQ(kBroadcastRecoveryBackoffCap, milliseconds(5'000));
+  EXPECT_EQ(kBroadcastRecoveryStableWindow, std::chrono::seconds(30));
+  ASSERT_TRUE(workflow_->GoLive({"topic", kProgram, {"hop1"}}));
+  Drain();
+  ASSERT_EQ(workflow_->CurrentStatus().phase, Phase::Live);
+  // Lost right after each re-attach: the waits grow.
+  std::vector<int64_t> waits;
+  for (int loss = 1; loss <= 6; ++loss) {
+    const int64_t lost_at = owner_.NowMs();
+    relay_.Lose();
+    Drain();
+    waits.push_back(owner_.NowMs() - lost_at);
+    EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Live) << "loss " << loss;
+    EXPECT_EQ(workflow_->CurrentStatus().reattaches, loss);
+  }
+  EXPECT_EQ(waits, (std::vector<int64_t>{500, 1'000, 2'000, 4'000, 5'000, 5'000}));
+  // 30 s Live: the next loss waits the first step again.
+  owner_.Advance(30'000);
+  int64_t lost_at = owner_.NowMs();
+  relay_.Lose();
+  Drain();
+  EXPECT_EQ(owner_.NowMs() - lost_at, 500);
+  // No hop takes it for a minute: still recovering, a pass every 5 s; back when the hop is.
+  relay_.failing_hops["hop1"] = true;
+  const size_t attaches = relay_.attach_hops.size();
+  relay_.Lose();
+  owner_.Advance(60'000);
+  EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Recovering) << workflow_->CurrentStatus().error;
+  EXPECT_EQ(relay_.attach_hops.size() - attaches, 13u) << "1 s, 2 s, 4 s, then every 5 s";
+  relay_.failing_hops.erase("hop1");
+  owner_.Advance(5'000);
+  EXPECT_EQ(workflow_->CurrentStatus().phase, Phase::Live);
 }
 
 TEST_F(BroadcasterWorkflowTest, LossOnADeadHopMovesAndReannouncesTheNewHop) {

@@ -9,11 +9,12 @@
 #include "common/media/MediaSessionsOwner.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
-#include "feature/calls/CallMediaDoorway.h"
+#include "feature/live/CallMediaDoorway.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "lib/calls/CallLifecycleTypes.h"
 
 #include "lib/media/MediaEngine.h"
+#include "lib/media/MediaEngineAdapter.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/calls/CallTypes.h"
@@ -26,7 +27,7 @@
 
 #include <chrono>
 #include <filesystem>
-#include "feature/calls/tests/call_media_inbound_fake.h"
+#include "feature/live/testing/InboundHelloFake.h"
 #include "common/MeshAlias.h"
 
 #include <gtest/gtest.h>
@@ -426,9 +427,10 @@ protected:
     keys_ = std::make_unique<InMemoryCallMediaKeyStore>();
     ASSERT_TRUE(keys_->SetDek(TestDek()));
     media_ = std::make_unique<MediaEngine>();
+    media_port_ = std::make_unique<MediaEngineAdapter>(*media_);
     media_->SetSkipDeviceOpenForTest(true);
     host_ = std::make_unique<FakeMediaHost>();
-    host_->call_media.BindMediaResources(media_.get(), nullptr);
+    host_->call_media.BindMediaResources(media_port_.get(), nullptr);
     dial_ = std::make_unique<FakeDialRegistry>();
     circuit_ = std::make_unique<FakeCircuitHopReach>();
     circuit_->dial = dial_.get();
@@ -480,6 +482,7 @@ protected:
     if (media_) {
       media_->Stop();
     }
+    media_port_.reset();
     media_.reset();
     if (keys_) {
       keys_->ClearDek();
@@ -518,7 +521,7 @@ protected:
   /** The call's 1:1 path (V056: one per call), as its `CallMedia` builds it; the fixture plays the owner. */
   void BuildBridge(const std::string& call_id) {
     bridge_ = std::make_unique<CallDirectPath>(
-        call_id, *host_, *sessions_, *keys_, std::make_shared<CallEngine>(call_id, *media_), *transport_,
+        call_id, *host_, *sessions_, *keys_, std::make_shared<CallEngine>(call_id, *media_port_), *transport_,
         mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()}, *path_clock_,
         *wait_clock_);
     bridge_->SetDirectArmingPorts(TestDirectArmingPorts(&host_->live));
@@ -577,6 +580,7 @@ protected:
   std::unique_ptr<InMemoryCallSessionStore> sessions_;
   std::unique_ptr<InMemoryCallMediaKeyStore> keys_;
   std::unique_ptr<MediaEngine> media_;
+  std::unique_ptr<MediaEngineAdapter> media_port_;
   std::unique_ptr<FakeMediaHost> host_;
   std::unique_ptr<FakeDialRegistry> dial_;
   std::unique_ptr<FakeCircuitHopReach> circuit_;

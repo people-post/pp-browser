@@ -1054,6 +1054,50 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
   out << "</div>";
 }
 
+/** Our own round picture (the photo or the initial), the smaller one of the connecting card's pair. */
+void AppendSelfAvatar(std::ostringstream& out, const CallInProgressState& call) {
+  if (call.self_has_avatar) {
+    out << "<div class=\"call-live-avatar call-live-avatar--photo call-live-avatar--self\"><img "
+           "class=\"call-live-avatar-image\" src=\""
+        << Plain(call.self_avatar_src.c_str()) << "\"/></div>";
+  } else {
+    out << "<div class=\"call-live-avatar call-live-avatar--self avatar-tone-" << (call.self_avatar_tone & 7)
+        << "\"><p class=\"avatar-letter\">" << Plain(call.self_avatar_letter.c_str()) << "</p></div>";
+  }
+}
+
+/**
+ * The connecting card's body (mockup call-desktop-2026-12-02, "接通中"): us and them (a group: the group's picture alone,
+ * mockup "群来电：跳到群聊"), the name, the line ("Calling…", "Connecting…") and three rows of the connection story, the
+ * current one marked (CallCardSteps decides which rows; their words and the current row are bound).
+ */
+void AppendConnectingCardBody(std::ostringstream& out, const CallInProgressState& call) {
+  if (call.show_roster) {
+    out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--tall\">";
+    AppendLiveAvatar(out, call, "call-live-avatar--tall");
+  } else {
+    out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--pair\">";
+    AppendSelfAvatar(out, call);
+    out << "<div class=\"call-live-pair-path\"><div class=\"call-live-pair-dot\"></div><div "
+           "class=\"call-live-pair-dot call-live-pair-dot--lit\"></div><div class=\"call-live-pair-dot\"></div></div>";
+    AppendLiveAvatar(out, call, "call-live-avatar--tall");
+  }
+  out << "</div>";
+  out << "<div class=\"call-card-text\">";
+  out << "<p class=\"call-card-name\">{{call_in_progress_phone_title}}</p>";
+  out << "<p class=\"call-card-line\">{{call_in_progress_subtitle}}</p>";
+  out << "<div class=\"call-live-steps\">";
+  for (int row = 0; row < 3; ++row) {
+    out << "<div class=\"call-live-step\" data-class-call-live-step--done=\"call_in_progress_card_step_current > "
+        << row << "\" data-class-call-live-step--current=\"call_in_progress_card_step_current == " << row
+        << "\"><div class=\"call-live-step-dot\"><svg data-if=\"call_in_progress_card_step_current > " << row
+        << "\" src=\"../icons/v2/check.svg\" width=\"12\" height=\"12\"></svg></div><p "
+           "class=\"call-live-step-text\">{{call_in_progress_card_step"
+        << row + 1 << "}}</p></div>";
+  }
+  out << "</div></div>";
+}
+
 /**
  * The wide layout's in-call card (DEV/PLAN-desktop-call-ui.md C-1; mockup "已连接"): one row the height of the ring's card
  * (kCallCardHeightDp), the round avatar (dimmed while the call waits), the name, one status line and the plain sentence
@@ -1061,8 +1105,18 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
  * to the key). Every line is a bound value, so the clock ticking or the line changing never rebuilds a key.
  */
 void AppendLiveCard(std::ostringstream& out, const CallInProgressState& call, const bool show_video_key) {
-  out << "<div id=\"call-live-card\" class=\"call-card call-live-card\" "
-         "data-class-call-live-card--dim=\"call_in_progress_card_dim\" data-event-click=\"call_card_open()\">";
+  // Before connect: the taller card (kCallCardConnectingHeightDp). The story starting or ending remounts the call chrome
+  // (CallChromeSync), so the form is written into the markup; the steps moving on are bound.
+  const bool connecting = call.story_active && !call.failed_kept && !call.phone_failed;
+  out << "<div id=\"call-live-card\" class=\"call-card call-live-card"
+      << (connecting ? " call-live-card--connecting" : "")
+      << "\" data-class-call-live-card--dim=\"call_in_progress_card_dim\" data-event-click=\"call_card_open()\">";
+  if (connecting) {
+    AppendConnectingCardBody(out, call);
+    AppendLiveKeys(out, call, "call-live-", show_video_key);
+    out << "</div>";
+    return;
+  }
   out << "<div class=\"call-live-avatar-wrap\">";
   AppendLiveAvatar(out, call, "call-live-avatar--card");
   out << "</div>";
@@ -1175,6 +1229,11 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
   if (window) {
     AppendPictureToggle(out, "call-window-restore", "call_picture_restore()", "collapse.svg",
                         Tr("call.picture.restore"));
+    // The call's own chat as a strip beside the picture (mockup "铺满窗口"); a call with no chat here has none.
+    if (!call.thread_id.empty()) {
+      AppendPictureToggle(out, "call-window-strip", "call_strip_toggle()", "chat-strip.svg",
+                          Tr(state.call_strip_shown ? "call.picture.hide_chat" : "call.picture.show_chat"));
+    }
   } else {
     AppendPictureToggle(out, "call-picture-hide", "call_picture_hide()", "chevron-up.svg", Tr("call.picture.hide"));
     if (fill_column) {
@@ -1231,6 +1290,9 @@ CallSlotContent CallSlotContentFor(const ShellState& state, const bool in_call_c
   const bool picture_here =
       in_call_chat && !call.failed_kept && CallHasVideo(call) &&
       (state.call_picture == CallPicture::TwoThirds || state.call_picture == CallPicture::FillColumn);
+  if (in_call_chat && CallPictureFillsWindow(state)) {
+    return CallSlotContent::None; // the picture fills the window and this chat is its strip: no card in the strip
+  }
   return picture_here ? CallSlotContent::Picture : CallSlotContent::Card;
 }
 

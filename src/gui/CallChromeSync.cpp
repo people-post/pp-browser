@@ -219,6 +219,10 @@ std::vector<const char*> CallChromeChangedVariables(const CallInProgressState& b
   add(before.card_status != after.card_status, "call_in_progress_card_status");
   add(before.card_note != after.card_note, "call_in_progress_card_note");
   add(before.card_dim != after.card_dim, "call_in_progress_card_dim");
+  add(before.card_step1 != after.card_step1, "call_in_progress_card_step1");
+  add(before.card_step2 != after.card_step2, "call_in_progress_card_step2");
+  add(before.card_step3 != after.card_step3, "call_in_progress_card_step3");
+  add(before.card_step_current != after.card_step_current, "call_in_progress_card_step_current");
   // The phone page's speaking rings: only the arrays whose rows' ring changed.
   add(SpeakingChanged(before.roster, after.roster), "call_in_progress_roster");
   add(SpeakingChanged(before.spotlight_rows, after.spotlight_rows), "call_in_progress_spotlight_rows");

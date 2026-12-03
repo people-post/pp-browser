@@ -5,6 +5,7 @@
 #include "lib/ui/ShellTypes.h"
 #include "foundation/data/UserPreferences.h"
 #include "common/Module.h"
+#include "gui/shell/CallPictureKeys.h"
 #include "gui/shell/ShellAiDot.h"
 #include "gui/shell/ShellHomeMascot.h"
 #include "gui/shell/NotificationTapCover.h"
@@ -233,7 +234,7 @@ public:
   void DirtyNavChrome();
   /**
    * The wide layout's call marks outside the call cards: the Chats icon's green dot (a ring or a call is up and another
-   * tab shows), the status bar's sentence, and the Chats list's rows through SetOnCallRowsChanged. Reads only the call
+   * tab shows) and the Chats list's rows through SetOnCallRowsChanged. Reads only the call
    * chrome and the nav tab; dirties only what changed.
    */
   void RefreshCallIndicators();
@@ -268,6 +269,10 @@ public:
   std::optional<std::vector<uint32_t>> CallVisiblePeerStreams() const;
   /** Wide layout: sets the call picture's size (CallPicture) and remounts the call chrome. */
   void SetCallPicture(CallPicture picture);
+  /** Fill window: hide or show the call's chat strip beside the picture (per call). */
+  void SetCallStripHidden(bool hidden);
+  /** The strip's toggle: Hide chat while it shows; else Show chat, opening the call's chat first when another page is open. */
+  void ToggleCallStrip();
   /** Copy presenter PIN gate snapshot into State (binding target). */
   void ApplyPinGateState(const PinGateState& state);
   /**
@@ -468,6 +473,8 @@ private:
   void RestoreFocus();
   void FlushPendingSyncLayout();
   void RemountCallChromeNow();
+  /** The call's chat strip beside the picture filling the window: ShellState::call_strip_shown and the body's class. */
+  void ApplyCallStrip(ui::ElementDocument* doc);
   void FlushRemountCallChrome();
   /**
    * The incoming-call card (wide layout): into the current main pane's call slot, or - while that pane's top is covered
@@ -487,6 +494,8 @@ private:
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
   void StartRingTapGuard();
   void TickRingTapGuard();
+  /** The wide call picture's keys fade when they have been still long enough (CallPictureKeys). */
+  void TickPictureKeys();
   bool RingTapGuarded() const;
   std::chrono::steady_clock::time_point RingGuardNow() const {
     return ring_guard_now_ ? ring_guard_now_() : std::chrono::steady_clock::now();
@@ -641,6 +650,8 @@ private:
   bool ring_guard_on_ = false;
   std::chrono::steady_clock::time_point ring_guard_until_{};
   std::function<std::chrono::steady_clock::time_point()> ring_guard_now_;
+  /** The wide call picture's fading keys (on the ring guard's clock, which tests drive). */
+  CallPictureKeys picture_keys_{[this]() { return RingGuardNow(); }, [this]() { return context_; }};
   /** #166: a call chrome remount kept the minimised chip as it was (a drag still owned it): rebuild once it settles. */
   bool call_chip_rebuild_held_ = false;
   /** The chip's mode and place at the last call.chip remount line (its `reason`). */

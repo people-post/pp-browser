@@ -2736,6 +2736,13 @@ void CallController::ApplyCardLine(const CallMediaScreen& frame) {
       if (in_call.card_status.empty()) {
         in_call.card_status = in_call.subtitle;
       }
+      // The taller card's three rows (DEV/PLAN-desktop-call-ui.md, mockup "接通中"): which steps, which is current.
+      const CallCardSteps rows = DecideCallCardSteps(count, in_call.story_stage);
+      ui::String* const card_rows[] = {&in_call.card_step1, &in_call.card_step2, &in_call.card_step3};
+      for (int i = 0; i < 3; ++i) {
+        *card_rows[i] = rows.first + i < count ? *steps[rows.first + i] : ui::String{};
+      }
+      in_call.card_step_current = rows.current;
       break;
     }
     case CallCardLineKind::Live:

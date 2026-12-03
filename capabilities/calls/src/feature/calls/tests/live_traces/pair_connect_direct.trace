@@ -1,0 +1,24 @@
++0 A report changed
++0 A report changed
++0 A report media-attempted
++0 A report media-attempted
++40 A dialed B
++40 A hello call:sim-pair to B direct
++40 A report key-resend-wanted
++60 B connected
++60 B hello-in call:sim-pair from A
++60 B pair live call:sim-pair direct
++80 A pair live call:sim-pair direct
++80 A report changed
++80 A report changed
++80 A report connected
++80 A report connected
++80 A sending
++80 B sending
++1080 A frames B:25
++1080 B frames A:25
++10080 A frames B:225
++10080 A reach peerB circuit failed
++10080 A stopped sending
++10080 B frames A:225
++10080 B stopped sending

@@ -1,0 +1,47 @@
++25 relay quote q1 A
++75 relay seat A call:sim-hop
++100 A attached relay call:sim-hop
++125 relay quote q2 B
++175 relay seat B call:sim-hop
++200 B attached relay call:sim-hop
++225 relay quote q3 C
++275 relay seat C call:sim-hop
++300 C attached relay call:sim-hop
++300 C fan-out call_sfu_attach hop=relay
++300 C report activity
++300 C report media-attempted
++300 C send account:A call_video_refresh
++300 C send account:B call_video_refresh
++400 A sending
++400 B sending
++400 C sending
++1400 A opened B@1:24 C@1:24
++1400 B opened A@1:24 C@1:24
++1400 C frames A:24 B:24
++1400 C report activity
++1400 C report progress Attaching
++1400 C session lost
++1400 net C-relay direct down
++1700 C key epoch 2 taken
++2300 C fan-out call_sfu_attach hop=relay
++2900 A opened B@1:9 B@2:29 C@1:1
++2900 B opened A@1:9 A@2:29 C@1:1
++2900 C frames none
++2900 net C-relay direct up
++6800 C report activity
++6825 relay quote q4 C
++6875 relay seat C call:sim-hop
++6900 C attached relay call:sim-hop
++6900 C fan-out call_sfu_attach hop=relay
++6900 C report activity
++6900 C report progress Live
++7100 A opened B@2:105 C@2:4
++7100 B opened A@2:105 C@2:4
++7100 C frames A:4 B:4
++8900 C fan-out call_sfu_attach hop=relay
++9100 A opened B@2:50 C@2:50
++9100 A stopped sending
++9100 B opened A@2:50 C@2:50
++9100 B stopped sending
++9100 C frames A:50 B:50
++9100 C stopped sending

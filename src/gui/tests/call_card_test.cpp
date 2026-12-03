@@ -51,6 +51,7 @@ struct ShellHostRingCardAccess {
   }
   static void Tick(ShellHost& host) { host.TickRingTapGuard(); }
   static bool Guarded(const ShellHost& host) { return host.RingTapGuarded(); }
+  static void TickKeys(ShellHost& host) { host.TickPictureKeys(); }
 };
 
 namespace {
@@ -540,6 +541,119 @@ TEST_F(CallCardTest, TheCardKeepsItsHeightAndSaysWhereTheCallIsUpTo) {
     EXPECT_EQ(line->GetInnerRML(), st.status);
     EXPECT_EQ(First("call-card-hint")->IsVisible(true), st.note[0] != '\0');
   }
+}
+
+// Before connect (mockup "接通中"): the taller card with our avatar and theirs and three steps, the current one marked;
+// at connect it is the fixed-height card again.
+CallChromeSnapshot Connecting(CallChromeSnapshot snapshot = Call()) {
+  CallInProgressState& call = snapshot.in_progress;
+  call.story_active = true;
+  call.calling = true;
+  call.subtitle = "Connecting\xE2\x80\xA6";
+  call.self_avatar_letter = "Y";
+  call.self_avatar_tone = 1;
+  call.card_step1 = "Calling Bob\xE2\x80\xA6";
+  call.card_step2 = "Bob answered";
+  call.card_step3 = "Finding the most secure line\xE2\x80\xA6";
+  call.card_step_current = 2;
+  return snapshot;
+}
+
+TEST_F(CallCardTest, BeforeConnectTheCardIsTallerWithBothAvatarsAndThreeSteps) {
+  Show("chat", NavTab::Sessions, "t2");
+  Apply(Connecting());
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  EXPECT_GT(kCallCardConnectingHeightDp, kCallCardHeightDp);
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 2u) << "ours and theirs";
+  EXPECT_LT(BoxOf(avatars[0]).right, BoxOf(avatars[1]).left) << "ours on the left";
+  EXPECT_LT(BoxOf(avatars[0]).W(), BoxOf(avatars[1]).W()) << "theirs the bigger";
+  EXPECT_NE(std::string(avatars[0]->GetInnerRML().c_str()).find("Y"), std::string::npos);
+  EXPECT_NE(std::string(avatars[1]->GetInnerRML().c_str()).find("B"), std::string::npos);
+  const std::vector<ui::Element*> steps = ShownIn(Card(), "call-live-step");
+  ASSERT_EQ(steps.size(), 3u);
+  EXPECT_TRUE(steps[0]->IsClassSet("call-live-step--done"));
+  EXPECT_TRUE(steps[1]->IsClassSet("call-live-step--done"));
+  EXPECT_TRUE(steps[2]->IsClassSet("call-live-step--current"));
+  EXPECT_FALSE(steps[2]->IsClassSet("call-live-step--done"));
+  EXPECT_NE(std::string(steps[0]->GetInnerRML().c_str()).find("Calling Bob"), std::string::npos);
+  EXPECT_NE(std::string(steps[2]->GetInnerRML().c_str()).find("most secure line"), std::string::npos);
+  for (size_t i = 1; i < steps.size(); ++i) {
+    EXPECT_LT(BoxOf(steps[i - 1]).bottom, BoxOf(steps[i]).top + 1.f) << "one under the other";
+  }
+  EXPECT_LE(BoxOf(steps.back()).bottom, BoxOf(Card()).bottom) << "all three inside the card";
+  ASSERT_NE(Id("call-live-end"), nullptr);
+  EXPECT_TRUE(Reachable(Id("call-live-end"))) << "Cancel is on the tall card too";
+
+  // A step moving on is a bound value: the card is not rebuilt.
+  ui::Element* card = Card();
+  CallChromeSnapshot next = Connecting();
+  next.in_progress.card_step_current = 3;
+  host_.ApplyCallChromeSnapshot(next, CallChromeUpdate::DirtyOnly);
+  Settle();
+  EXPECT_EQ(Card(), card);
+  EXPECT_TRUE(ShownIn(Card(), "call-live-step")[2]->IsClassSet("call-live-step--done"));
+
+  Apply(Call("t1"));
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardHeightDp)) << "connected: the fixed height again";
+  EXPECT_EQ(ShownIn(Card(), "call-live-avatar").size(), 1u);
+  EXPECT_TRUE(ShownIn(Card(), "call-live-step").empty());
+}
+
+TEST_F(CallCardTest, AGroupConnectingCardShowsTheGroupsAvatarAndItsThreeSteps) {
+  Show("contact_detail", NavTab::Contacts);
+  CallChromeSnapshot group = Connecting(GroupCall());
+  group.in_progress.calling = false;
+  Apply(group);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 1u) << "the group's avatar alone, no pair";
+  EXPECT_TRUE(avatars[0]->IsClassSet("call-live-avatar--group"));
+  EXPECT_EQ(ShownIn(Card(), "call-live-step").size(), 3u);
+  EXPECT_NE(Id("call-live-end")->GetParentNode()->GetInnerRML().find("Leave"), std::string::npos);
+}
+
+// The tall card shrinking at connect keeps the transcript where it was, as the card coming and going does.
+TEST_F(CallCardTest, TheTranscriptKeepsItsPlaceWhenTheConnectingCardShrinks) {
+  MakeTranscript();
+  ui::Element* messages = Id("chat-messages");
+  messages->SetScrollTop(MaxScroll());
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  Apply(Connecting());
+  Frames(6);
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "the tall card came: still at the bottom";
+  Apply(Call());
+  Frames(6);
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "it shrank: still at the bottom";
+
+  Apply(Connecting());
+  Frames(6);
+  Id("chat-messages")->SetScrollTop(900.f);
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  ui::ElementList rows;
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  const float viewport_bottom = BoxOf(Id("chat-messages")).bottom;
+  int watched = -1;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (BoxOf(rows[i]).bottom < viewport_bottom - 200.f) {
+      watched = static_cast<int>(i);
+    }
+  }
+  ASSERT_GE(watched, 0);
+  const float before = BoxOf(rows[watched]).top;
+  Apply(Call());
+  Frames(6);
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  EXPECT_NEAR(BoxOf(rows[watched]).top, before, 1.f) << "it shrank: the message did not move";
 }
 
 // The red key: End once connected, Cancel while it still rings them, Leave in a group; always the right-most key.
@@ -1104,10 +1218,11 @@ TEST_F(CallCardTest, FillingTheWindowIsTheFullWindowLayerWithItsOwnKeys) {
   const Box w = BoxOf(window);
   EXPECT_NEAR(w.left, 0.f, 1.f);
   EXPECT_NEAR(w.top, 0.f, 1.f);
-  EXPECT_NEAR(w.W(), 1280.f, 1.f) << "the whole window, the rail and the list too";
+  EXPECT_NEAR(w.W(), 1280.f - kCallChatStripWidthDp, 1.f) << "over the rail and the list; the call's chat beside it";
   EXPECT_TRUE(Reachable(Id("call-window-end")));
   EXPECT_TRUE(host_.CallPictureOnScreen());
-  EXPECT_EQ(Picture(), nullptr) << "one picture: the chat shows the card under the layer";
+  EXPECT_EQ(Picture(), nullptr) << "one picture";
+  EXPECT_EQ(Card(), nullptr) << "and no card in the chat strip (CallChatStripTest)";
   Click(Id("call-window-restore"));
   EXPECT_EQ(Id("call-window-picture"), nullptr);
   ASSERT_NE(Picture(), nullptr);
@@ -1324,42 +1439,418 @@ TEST_F(CallCardTest, ThePhoneHasNoCallDot) {
   Settle();
   Apply(RingFor("t1"));
   EXPECT_FALSE(host_.State().nav_badges.sessions_call);
-  EXPECT_TRUE(host_.State().statusbar_call.empty());
   End();
 }
 
-TEST_F(CallCardTest, TheStatusBarSaysOnePlainSentenceWhileRingingAndInACallAndNothingAfter) {
+// The owner, 2026-12-02: the card already says what the call is doing; the status bar keeps the network status and
+// nothing about a call goes into it or pushes it aside.
+TEST_F(CallCardTest, TheStatusBarIsTheSameDuringARingAndACall) {
   host_.State().statusbar_visible = true;
+  host_.State().statusbar_label = "Offline";
+  DataModelHost::Instance().Dirty("window", "statusbar_visible");
+  DataModelHost::Instance().Dirty("window", "statusbar_label");
   host_.SyncLayout();
   Settle();
-  EXPECT_TRUE(host_.State().statusbar_call.empty());
-  EXPECT_EQ(Count("shell-statusbar-call-text"), 1);
-  EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true)) << "no line, no room taken";
-  Apply(RingFor("t1"));
-  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()),
-            "Incoming call from Li Xiaoming. They can't hear you until you answer.");
-  ui::Element* line = First("shell-statusbar-call");
-  ASSERT_NE(line, nullptr);
-  EXPECT_TRUE(line->IsVisible(true));
-  EXPECT_EQ(std::string(First("shell-statusbar-call-text")->GetInnerRML()),
-            "Incoming call from Li Xiaoming. They can't hear you until you answer.");
   ui::Element* bar = Id("shell-statusbar");
   ASSERT_NE(bar, nullptr);
-  EXPECT_GE(BoxOf(line).left, BoxOf(bar).left);
-  EXPECT_LE(BoxOf(line).right, BoxOf(bar).right);
-  EXPECT_GT(BoxOf(line).H(), 0.f);
-  Apply(RingFor("t1", /*video=*/true));
-  EXPECT_NE(std::string(host_.State().statusbar_call.c_str()).find("video call from Li Xiaoming"), std::string::npos);
-  Apply(Call("t1"));
-  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()), "In a call with Bob \xC2\xB7 02:14");
-  CallChromeSnapshot tick = Call("t1");
-  tick.in_progress.elapsed = "02:15";
-  host_.ApplyCallChromeSnapshot(tick, CallChromeUpdate::PartsOnly);
-  Settle();
-  EXPECT_EQ(std::string(host_.State().statusbar_call.c_str()), "In a call with Bob \xC2\xB7 02:15");
+  ui::Element* label = First("shell-statusbar-label");
+  ASSERT_NE(label, nullptr);
+  const std::string before = bar->GetInnerRML().c_str();
+  const Box label_before = BoxOf(label);
+  EXPECT_EQ(Count("shell-statusbar-call"), 0) << "no call sentence in the status bar's markup";
+  for (const CallChromeSnapshot& snapshot :
+       {RingFor("t1"), RingFor("t1", /*video=*/true), Call("t1"), Call("t1", true)}) {
+    Apply(snapshot);
+    EXPECT_EQ(std::string(bar->GetInnerRML().c_str()), before);
+    EXPECT_EQ(BoxOf(label).left, label_before.left);
+    EXPECT_EQ(BoxOf(label).W(), label_before.W());
+  }
   End();
-  EXPECT_TRUE(host_.State().statusbar_call.empty());
-  EXPECT_FALSE(First("shell-statusbar-call")->IsVisible(true));
+  EXPECT_EQ(std::string(bar->GetInnerRML().c_str()), before);
+}
+
+// --- The picture's keys fade when the pointer is still (owner 2026-12-02; mockup: "半透明按键条几秒不动会淡出") ---------
+
+/** The picture on screen: the one in the chat, or the full-window one. */
+ui::Element* PictureOnScreen(ui::ElementDocument* doc) {
+  ui::Element* window = doc->GetElementById("call-window-picture");
+  return window ? window : doc->GetElementById("call-picture");
+}
+
+class CallPictureKeysTest : public CallCardTest {
+protected:
+  /** The pointer over the middle of the picture's top half (not a key, not a toggle). */
+  void PointAtPicture(const int dx = 0) {
+    const Box b = BoxOf(PictureOnScreen(document_));
+    context_->ProcessMouseMove(static_cast<int>((b.left + b.right) / 2) + dx, static_cast<int>(b.top + b.H() / 3), 0);
+    Settle();
+  }
+  void Wait(const std::chrono::milliseconds ms) {
+    now_ += ms;
+    ShellHostRingCardAccess::TickKeys(host_);
+    Settle();
+  }
+  bool Idle() { return PictureOnScreen(document_)->IsClassSet("call-picture--idle"); }
+};
+
+TEST_F(CallPictureKeysTest, TheKeysFadeAfterTheDelayWithThePointerStillAndAMoveBringsThemBack) {
+  Show("chat");
+  Apply(Call("t1", true));
+  for (const CallPicture picture : {CallPicture::TwoThirds, CallPicture::FillColumn, CallPicture::FillWindow}) {
+    SCOPED_TRACE(static_cast<int>(picture));
+    host_.SetCallPicture(picture);
+    Settle();
+    ui::Element* shown = PictureOnScreen(document_);
+    ASSERT_NE(shown, nullptr);
+    PointAtPicture();
+    EXPECT_FALSE(Idle());
+    Wait(kCallPictureKeysIdle - std::chrono::milliseconds(100));
+    EXPECT_FALSE(Idle()) << "not yet";
+    Wait(std::chrono::milliseconds(200));
+    EXPECT_TRUE(Idle()) << "a few seconds still: the keys and the toggles fade";
+    EXPECT_EQ(PictureOnScreen(document_), shown) << "fading is a class, not a remount";
+    PointAtPicture(6);
+    EXPECT_FALSE(Idle()) << "a move brings them back";
+    EXPECT_EQ(PictureOnScreen(document_), shown);
+  }
+}
+
+TEST_F(CallPictureKeysTest, TheyDoNotFadeWhileThePointerIsOverAKey) {
+  Show("chat");
+  Apply(Call("t1", true));
+  ui::Element* mute = Id("call-picture-mute");
+  ASSERT_NE(mute, nullptr);
+  const Box b = BoxOf(mute);
+  context_->ProcessMouseMove(static_cast<int>((b.left + b.right) / 2), static_cast<int>((b.top + b.bottom) / 2), 0);
+  Settle();
+  Wait(kCallPictureKeysIdle * 4);
+  EXPECT_FALSE(Idle());
+  ui::Element* toggle = Id("call-picture-window");
+  const Box t = BoxOf(toggle);
+  context_->ProcessMouseMove(static_cast<int>((t.left + t.right) / 2), static_cast<int>((t.top + t.bottom) / 2), 0);
+  Settle();
+  Wait(kCallPictureKeysIdle * 4);
+  EXPECT_FALSE(Idle()) << "nor over a toggle";
+}
+
+TEST_F(CallPictureKeysTest, AClickOnAFadedKeyOnlyBringsTheKeysBack) {
+  Show("chat");
+  Apply(Call("t1", true));
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  // A tap (a touch screen: the move and the press come together) on where the hidden mute key is.
+  Click(Id("call-picture-mute"));
+  EXPECT_EQ(mutes_, 0) << "the faded key did not act";
+  EXPECT_FALSE(Idle()) << "the keys are back";
+  Wait(kCallPictureKeysWakeGuard + std::chrono::milliseconds(50));
+  Click(Id("call-picture-mute"));
+  EXPECT_EQ(mutes_, 1) << "shown, the key works";
+}
+
+// The red line: the hang-up key is never faded and a press on it always hangs up.
+TEST_F(CallPictureKeysTest, HangUpStaysAndWorksWhileTheOtherKeysAreFaded) {
+  Show("chat");
+  Apply(Call("t1", true));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  ui::Element* end = Id("call-window-end");
+  ASSERT_NE(end, nullptr);
+  EXPECT_TRUE(Reachable(end));
+  Click(end);
+  EXPECT_EQ(leaves_, 1) << "not swallowed";
+}
+
+TEST_F(CallPictureKeysTest, AnyKeyPressBringsThemBack) {
+  Show("chat");
+  Apply(Call("t1", true));
+  PointAtPicture();
+  Wait(kCallPictureKeysIdle * 2);
+  ASSERT_TRUE(Idle());
+  context_->ProcessKeyDown(ui::Input::KI_A, 0);
+  context_->ProcessKeyUp(ui::Input::KI_A, 0);
+  Settle();
+  EXPECT_FALSE(Idle());
+}
+
+TEST_F(CallPictureKeysTest, WhatNeedsAttentionKeepsThemShown) {
+  Show("chat");
+  struct Case {
+    const char* what;
+    std::function<void(CallChromeSnapshot&)> set;
+  };
+  const std::vector<Case> cases = {
+      {"our video paused", [](CallChromeSnapshot& s) { s.in_progress.video_paused = true; }},
+      {"reconnecting",
+       [](CallChromeSnapshot& s) {
+         s.in_progress.reconnect_text = "Reconnecting\xE2\x80\xA6";
+         s.in_progress.card_dim = true;
+       }},
+      {"a hint to act on", [](CallChromeSnapshot& s) { s.in_progress.status_hint = "They can't hear you"; }},
+      {"a ring",
+       [](CallChromeSnapshot& s) {
+         s.ring.active = true;
+         s.ring.call_id = "r9";
+         s.ring.thread_id = "t9";
+         s.ring.phone_title = "Li Xiaoming";
+       }},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.what);
+    Apply(Call("t1", true));
+    PointAtPicture();
+    Wait(kCallPictureKeysIdle * 2);
+    ASSERT_TRUE(Idle());
+    CallChromeSnapshot attention = Call("t1", true);
+    c.set(attention);
+    Apply(attention);
+    EXPECT_FALSE(Idle()) << "it comes up: the keys come back";
+    Wait(kCallPictureKeysIdle * 3);
+    EXPECT_FALSE(Idle()) << "and stay while it lasts";
+    End();
+  }
+}
+
+// --- Fill window keeps the call's own chat as a narrow strip on the right (mockup "铺满窗口") -------------------------
+
+class CallChatStripTest : public CallCardTest {
+protected:
+  void FillWindow(const char* thread = "t1") {
+    Show("chat", NavTab::Sessions, thread);
+    Apply(Call(thread, true));
+    host_.SetCallPicture(CallPicture::FillWindow);
+    Settle();
+  }
+  ui::Element* Layer() { return Id("shell-call-chrome-root"); }
+  bool StripShown() {
+    ui::Element* pane = Id("pane-chat");
+    return pane && pane->IsVisible(true) && std::fabs(BoxOf(pane).W() - kCallChatStripWidthDp) < 1.f;
+  }
+};
+
+TEST_F(CallChatStripTest, FillingTheWindowLeavesTheCallsChatAsANarrowStripOnTheRight) {
+  FillWindow();
+  ui::Element* layer = Layer();
+  ASSERT_NE(layer, nullptr);
+  ui::Element* pane = Id("pane-chat");
+  ASSERT_NE(pane, nullptr);
+  const float window_w = static_cast<float>(context_->GetDimensions().x);
+  EXPECT_TRUE(StripShown());
+  EXPECT_NEAR(BoxOf(pane).right, window_w, 1.f) << "on the right edge";
+  EXPECT_NEAR(BoxOf(layer).left, 0.f, 1.f);
+  EXPECT_NEAR(BoxOf(layer).right, BoxOf(pane).left, 1.f) << "the picture takes the rest";
+  EXPECT_FALSE(Id("shell-nav-rail-mount")->IsVisible(true)) << "no icon rail";
+  ui::Element* list = Id("shell-nav-content-mount");
+  EXPECT_TRUE(!list || !list->IsVisible(true)) << "no chat list: only this call's chat";
+  EXPECT_EQ(Card(), nullptr) << "no card in the strip: the picture is the call";
+  EXPECT_NE(ShellInterruption::Top(host_.State()), InterruptionKind::LiveSessionOn) << "the strip's chat is usable";
+  EXPECT_TRUE(Reachable(Id("call-window-end"))) << "the hang-up key is on screen";
+  ui::Element* toggle = Id("call-window-strip");
+  ASSERT_NE(toggle, nullptr);
+  EXPECT_NE(std::string(toggle->GetInnerRML().c_str()).find("Hide chat"), std::string::npos);
+}
+
+TEST_F(CallChatStripTest, HideChatGivesThePictureTheWholeWindowAndShowChatBringsTheStripBack) {
+  FillWindow();
+  Click(Id("call-window-strip"));
+  EXPECT_FALSE(StripShown());
+  const float window_w = static_cast<float>(context_->GetDimensions().x);
+  EXPECT_NEAR(BoxOf(Layer()).W(), window_w, 1.f);
+  EXPECT_EQ(ShellInterruption::Top(host_.State()), InterruptionKind::LiveSessionOn) << "the picture covers it all";
+  EXPECT_TRUE(Reachable(Id("call-window-end")));
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Show chat"), std::string::npos);
+  host_.SetCallPicture(CallPicture::TwoThirds);
+  Settle();
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  EXPECT_FALSE(StripShown()) << "hidden stays hidden for this call";
+  Click(Id("call-window-strip"));
+  EXPECT_TRUE(StripShown());
+  EXPECT_NEAR(BoxOf(Layer()).right, BoxOf(Id("pane-chat")).left, 1.f);
+}
+
+TEST_F(CallChatStripTest, EachNewCallStartsWithTheStripShown) {
+  FillWindow();
+  Click(Id("call-window-strip"));
+  ASSERT_FALSE(StripShown());
+  End();
+  Apply(Call("t1", true, "c2"));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  EXPECT_TRUE(StripShown());
+}
+
+TEST_F(CallChatStripTest, TheComposersFocusAndTextAndTheTranscriptsPlaceSurviveTheStrip) {
+  MakeTranscript();
+  ui::Element* mount = Id("pane-composer-chat");
+  ASSERT_NE(mount, nullptr);
+  mount->SetInnerRML("<textarea id=\"strip-composer\" style=\"width: 100%; height: 40dp;\"></textarea>");
+  Settle();
+  ui::Element* composer = Id("strip-composer");
+  ASSERT_NE(composer, nullptr);
+  composer->Focus();
+  composer->SetAttribute("value", "half a sentence");
+  Id("chat-messages")->SetScrollTop(MaxScroll());
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  Apply(Call("t1", true));
+  Frames(4);
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Frames(6);
+  EXPECT_TRUE(StripShown());
+  EXPECT_EQ(Id("strip-composer"), composer) << "the same composer, not a copy";
+  EXPECT_EQ(context_->GetFocusElement(), composer);
+  EXPECT_EQ(std::string(composer->GetAttribute<ui::String>("value", "").c_str()), "half a sentence");
+  EXPECT_TRUE(Within(composer, Id("pane-chat")));
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f) << "at the bottom it stays at the bottom";
+  Escape();
+  Frames(6);
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds);
+  EXPECT_FALSE(StripShown());
+  EXPECT_EQ(context_->GetFocusElement(), composer);
+  EXPECT_EQ(std::string(composer->GetAttribute<ui::String>("value", "").c_str()), "half a sentence");
+  EXPECT_NEAR(Id("chat-messages")->GetScrollTop(), MaxScroll(), 1.f);
+}
+
+// Scrolled up, the first message in view stays the first in view as the chat narrows to the strip and widens back.
+TEST_F(CallChatStripTest, ScrolledUpTheFirstMessageInViewStaysInViewThroughTheStrip) {
+  MakeTranscript();
+  Apply(Call("t1", true));
+  Frames(4);
+  Id("chat-messages")->SetScrollTop(600.f);
+  context_->Update();
+  scroller_->OnMessagesScroll();
+  Frames(2);
+  ui::ElementList rows;
+  Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+  const auto first_row = [this, &rows]() -> ui::Element* {
+    Id("chat-messages")->GetElementsByClassName(rows, "message-row");
+    const float top = BoxOf(Id("chat-messages")).top;
+    for (ui::Element* row : rows) {
+      if (BoxOf(row).bottom > top + 1.f) {
+        return row;
+      }
+    }
+    return nullptr;
+  };
+  ui::Element* before = first_row();
+  ASSERT_NE(before, nullptr);
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Frames(6);
+  ASSERT_TRUE(StripShown());
+  const float view_top = BoxOf(Id("chat-messages")).top;
+  EXPECT_LE(BoxOf(before).top, view_top + BoxOf(Id("chat-messages")).H()) << "the message read before is still in view";
+  EXPECT_GE(BoxOf(before).bottom, view_top) << "the message read before is still in view";
+  EXPECT_GT(Id("chat-messages")->GetScrollTop(), 1.f) << "not thrown to the top";
+  EXPECT_LT(Id("chat-messages")->GetScrollTop(), MaxScroll() - 1.f) << "not thrown to the bottom";
+  Escape();
+  Frames(6);
+  EXPECT_GE(BoxOf(before).bottom, BoxOf(Id("chat-messages")).top);
+  EXPECT_LE(BoxOf(before).top, BoxOf(Id("chat-messages")).bottom);
+}
+
+TEST_F(CallChatStripTest, ACallWithNoChatHereHasNoStripAndNoToggle) {
+  Show("contact_detail", NavTab::Contacts);
+  Apply(Call("", true));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  ASSERT_NE(Layer(), nullptr);
+  EXPECT_NEAR(BoxOf(Layer()).W(), static_cast<float>(context_->GetDimensions().x), 1.f);
+  EXPECT_EQ(Id("call-window-strip"), nullptr);
+  EXPECT_TRUE(Id("shell-nav-rail-mount")->IsVisible(true)) << "the layout under the picture is not narrowed";
+  EXPECT_EQ(opens_, 0);
+}
+
+TEST_F(CallChatStripTest, EscapeLeavesTheFullWindowAndTheStripWithIt) {
+  FillWindow();
+  ASSERT_TRUE(StripShown());
+  Escape();
+  EXPECT_EQ(host_.State().call_picture, CallPicture::TwoThirds);
+  EXPECT_FALSE(StripShown());
+  EXPECT_TRUE(Id("shell-nav-rail-mount")->IsVisible(true));
+  EXPECT_NE(Picture(), nullptr) << "back to the picture in the chat";
+}
+
+TEST_F(CallChatStripTest, ARingDuringTheStripFloatsOverThePicture) {
+  FillWindow();
+  CallChromeSnapshot both = Call("t1", true);
+  both.ring = RingFor("t2").ring;
+  Apply(both);
+  ui::Element* ring = Id("call-ring-card");
+  ASSERT_NE(ring, nullptr);
+  EXPECT_TRUE(Within(ring, Id("shell-call-ring-mount"))) << "floating, not in a pane";
+  EXPECT_TRUE(Reachable(Id("call-ring-accept")));
+  EXPECT_TRUE(StripShown());
+}
+
+TEST_F(CallChatStripTest, EnteringTheFullWindowFromAnotherPageOpensTheCallsChatFirst) {
+  Show("contact_detail", NavTab::Contacts);
+  Apply(Call("t1", true));
+  host_.SetCallPicture(CallPicture::FillWindow);
+  Settle();
+  EXPECT_EQ(opens_, 1) << "the call's chat is opened, as the card's click does";
+  Show("chat", NavTab::Sessions, "t1"); // what opening it does
+  host_.SyncLayout();
+  Settle();
+  EXPECT_TRUE(StripShown());
+}
+
+// Another chat opening (a notification tap, a contact's Message) while the strip shows: the strip is the call's chat
+// only, so with any other main pane the picture takes the whole window and the toggle says Show chat.
+TEST_F(CallChatStripTest, AnotherChatOpeningLeavesThePictureFillingTheWindowAndTheToggleSaysShowChat) {
+  FillWindow();
+  ASSERT_TRUE(StripShown());
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_FALSE(StripShown());
+  EXPECT_NEAR(BoxOf(Layer()).W(), static_cast<float>(context_->GetDimensions().x), 1.f) << "the whole window";
+  EXPECT_FALSE(host_.State().call_strip_shown);
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Show chat"), std::string::npos);
+  EXPECT_EQ(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Hide chat"), std::string::npos);
+}
+
+TEST_F(CallChatStripTest, AnotherPageOpeningGivesTheSameAndShowChatReturnsToTheCallsChat) {
+  FillWindow();
+  Show("contact_detail", NavTab::Contacts);
+  EXPECT_FALSE(StripShown());
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Show chat"), std::string::npos);
+  const int before = opens_;
+  Click(Id("call-window-strip"));
+  Settle();
+  EXPECT_EQ(opens_, before + 1) << "Show chat opens the call's chat as the main pane";
+  Show("chat", NavTab::Sessions, "t1"); // what opening it does
+  EXPECT_TRUE(StripShown());
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Hide chat"), std::string::npos);
+}
+
+TEST_F(CallChatStripTest, TheToggleLabelAlwaysMatchesWhetherTheStripIsShown) {
+  FillWindow();
+  const auto label_ok = [this]() {
+    const std::string rml = Id("call-window-strip")->GetInnerRML().c_str();
+    const bool says_hide = rml.find("Hide chat") != std::string::npos;
+    const bool says_show = rml.find("Show chat") != std::string::npos;
+    return says_hide != says_show && says_hide == StripShown();
+  };
+  EXPECT_TRUE(label_ok());
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_TRUE(label_ok());
+  Show("chat", NavTab::Sessions, "t1");
+  EXPECT_TRUE(label_ok());
+  Click(Id("call-window-strip")); // hide
+  EXPECT_TRUE(label_ok());
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_TRUE(label_ok());
+  Click(Id("call-window-strip")); // show, from another chat
+  Show("chat", NavTab::Sessions, "t1");
+  EXPECT_TRUE(label_ok());
+  EXPECT_TRUE(StripShown());
 }
 
 // --- The keys under a flapping path (Mac, 2026-12-02 19:01) ----------------------------------------------------------

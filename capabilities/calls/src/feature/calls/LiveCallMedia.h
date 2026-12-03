@@ -21,7 +21,7 @@ public:
   explicit LiveCallMedia(const LiveCalls& live) : live_(live) {}
 
   /** The one media engine and the media seat every call's media drives (seat may be null). */
-  void BindMediaResources(MediaEngine* engine, CallMediaSeat* seat);
+  void BindMediaResources(IMediaSessionEngine* engine, CallMediaSeat* seat);
   /** How a call's 1:1 path is built (empty: none wired — no new paths; built ones stay until dropped). */
   void BindDirectPathFactory(CallDirectPathFactory make) { resources_.make_direct = std::move(make); }
   /** Drop every built 1:1 path (the transport they ride goes). */

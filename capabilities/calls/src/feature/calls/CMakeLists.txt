@@ -2,21 +2,16 @@
 # conversations binds CallControlInboundPorts — no MeshDeliveryOrchestrator include.
 pp_browser_add_feature_library(pp_feature_calls
   SOURCES
-    CallConnectDiag.cpp
     CallDirectPath.cpp
-    CallMediaConnectCoordinator.cpp
-    CallMediaDoorway.cpp
     CallHopService.cpp
     CallMediaPlane.cpp
     CallSessionWorkflow.cpp
     CallDevice.cpp
-    CallEngine.cpp
     CallSessionManager.cpp
     CallReads.cpp
     CallStack.cpp
     LocalNetworkReaction.cpp
     CallsLoop.cpp
-    CallHopMediaChannel.cpp
     CallHopPath.cpp
     CallUiBackend.cpp
     LiveCallMedia.cpp
@@ -35,6 +30,7 @@ pp_browser_add_feature_library(pp_feature_calls
     pp_amp_link
     pp_mesh
     pp_domain_call_media
+    pp_feature_live
     pp_lib_people
     pp_foundation_runtime_core
     pp_foundation_runtime)
