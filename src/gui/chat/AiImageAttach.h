@@ -57,10 +57,11 @@ inline constexpr int kAiPictureFrameDp = 3;
  * fitted inside 200 x 240dp (`width` x `height` are its pixels), in a clip box with rounded corners (the engine does
  * not round an <img>), the question under it; the bubble is exactly as wide as the picture plus its 3dp frame, so the
  * question wraps inside it and nothing sticks out. Empty (no stored image, or the profile is locked): the marker is
- * shown as `marker_label`. Anything else is returned as is.
+ * shown as `marker_label`. `message_id` non-empty: a tap on the picture is open_picture(message_id). Anything else is returned as is.
  */
 inline std::string DecorateAiImageBubble(std::string rml, const std::string& image_src, const int width,
-                                         const int height, const std::string& marker_label) {
+                                         const int height, const std::string& marker_label,
+                                         const std::string& message_id = {}) {
   const std::string anchor = std::string("<p class=\"bubble-text\">") + kAiImageTurnMarker;
   const size_t at = rml.find(anchor);
   if (at == std::string::npos) {
@@ -81,9 +82,11 @@ inline std::string DecorateAiImageBubble(std::string rml, const std::string& ima
                 (fit.image_offset_dp > 0 ? " style=\"margin-top: -" + std::to_string(fit.image_offset_dp) + "dp;\""
                                          : "")
           : std::string();
+  // A tap opens the big view: the chat picture's own event, handled for an AI question by ChatController::OpenPicture.
+  const std::string tap = message_id.empty() ? std::string() : PictureTapAttr(message_id);
   rml.replace(at, anchor.size(),
-              "<div class=\"chat-ai-image-clip\"" + size + "><img class=\"chat-ai-image\" src=\"" + image_src + "\"" +
-                  img_size + "/></div>" + head);
+              "<div class=\"chat-ai-image-clip\"" + size + tap + "><img class=\"chat-ai-image\" src=\"" + image_src +
+                  "\"" + img_size + "/></div>" + head);
   // The user bubble (its class may carry more names, e.g. the tail's host): a picture bubble, as wide as the picture.
   const std::string bubble = "<div class=\"bubble bubble-user";
   const size_t open = rml.rfind(bubble, at);
