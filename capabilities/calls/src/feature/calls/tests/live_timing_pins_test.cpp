@@ -51,7 +51,8 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   EXPECT_EQ(LiveKeyRing::kSealHoldMaxMs, 3'000);
   EXPECT_EQ(LiveKeyRing::kPreviousEpochGraceMs, 3'000);
 
-  // Guest reattach (calls' answer to ILivePolicy::Recovery, read through live's LivePathManager since live-sessions S4):
+  // Guest reattach (calls' answer to ILivePolicy::Recovery, read through live's LiveRelayPath, its path manager since
+  // live-sessions S4):
   // 3 quick attempts, 400 ms × n apart, then every 3 s while the call is on the hop (the schedule itself:
   // HopOnTheSimulatorTest.AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenEvery3S).
   EXPECT_EQ(CallLivePolicy::kGuestReattachQuickAttempts, 3);

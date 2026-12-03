@@ -39,7 +39,7 @@ enum class LiveMigration {
   RelayMove,
 };
 
-/** What a session lost (or lacks) and recovers (DESIGN § Components: `LivePathManager`). */
+/** What a session lost (or lacks) and recovers (DESIGN § Components: Path; `LivePairPath`, `LiveRelayPath`). */
 enum class LiveLoss {
   /** Its seat's transport to the relay: the seat is taken again on the same relay (a reattach). */
   RelaySeat,

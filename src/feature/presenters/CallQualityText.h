@@ -9,7 +9,7 @@ namespace pbr {
  * words them): the locale keys for a path's quality and a one-way audio hint. Moved from live's LiveHealth.
  */
 
-/** The quality line's key (empty when Excellent / Good, and for NoMic: the network is fine — the chrome may omit it). */
+/** The quality line's key (empty when Excellent / Good, and for NoMic: the network is fine; the chrome omits it). */
 const char* CallPathQualityLabelKey(LivePathQuality q);
 /** The call details sheet's key for the quality (always non-empty). */
 const char* CallPathQualityDetailsLabelKey(LivePathQuality q);

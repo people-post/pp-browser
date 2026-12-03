@@ -1,6 +1,7 @@
-// live-sessions S4c: a session's pair path's recovery (LivePairPath, the pair path manager's part before S5b) — the upgrade's and the standby's
-// schedules on the policy's PathPolicy and Recovery, the re-anchor's waits, the TX-only escalation's once. Passive: its
-// timers are delayed events through the outbox a test plays here (each `After` recorded, nothing run by itself).
+// live-sessions S4c: a session's pair path's recovery (LivePairPath, the pair path manager's part before S5b) — the
+// upgrade's and the standby's schedules on the policy's PathPolicy and Recovery, the re-anchor's waits, the TX-only
+// escalation's once. Passive: its timers are delayed events through the outbox a test plays here (each `After`
+// recorded, nothing run by itself).
 #include "feature/live/LivePairPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/PairPathFakes.h"

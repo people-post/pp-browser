@@ -409,12 +409,12 @@ private:
   /** Peer link establishment (reach loop); owns no call state. */
   mesh::PeerReachCoordinator reach_;
   /**
-   * The call's pair path (live's LivePairPath: the pair leg, the pair path manager of live-sessions S4c and the key wait
-   * of S5, folded in S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the call's
-   * key (a look every kMediaKeyPollRound, kMediaKeyInboxPollRounds looks, V015), the upgrade's and the standby's
-   * schedules, the re-anchor's, the TX-only escalation's once — each asking the policy (calls' unless set). It owns no
-   * call state: this path acts on what it reports (the reach, the migration, the standby's add; the key store it reads
-   * and what each key look means).
+   * The call's pair path (live's LivePairPath: the pair leg, the pair path manager of live-sessions S4c and the key
+   * wait of S5, folded in S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the
+   * call's key (a look every kMediaKeyPollRound, kMediaKeyInboxPollRounds looks, V015), the upgrade's and the
+   * standby's schedules, the re-anchor's, the TX-only escalation's once — each asking the policy (calls' unless set).
+   * It owns no call state: this path acts on what it reports (the reach, the migration, the standby's add; the key
+   * store it reads and what each key look means).
    */
   LivePairPath pair_;
   /** Link kind the last successful reach settled on (calls owner). */

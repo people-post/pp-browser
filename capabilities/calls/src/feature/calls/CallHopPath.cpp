@@ -2115,7 +2115,7 @@ Roe<void> CallHopPath::Admits(const LiveSeatAttach& at) {
   return {};
 }
 
-// --- What live's relay leg asks of the call (ILiveRelayPathHost) -------------------------------------------------------
+// --- What live's relay path asks of the call (ILiveRelayPathHost) ----------------------------------------------------
 
 mesh::MediaRelayAttachRequest CallHopPath::SeatRequest(const LiveSeatNotice& target) {
   CallSfuAttachDetail attach;

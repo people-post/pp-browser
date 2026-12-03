@@ -174,7 +174,7 @@ public:
                       const pp::adp::Clock& wait_clock, const std::string& session_id, uint32_t fixed_stream,
                       uint8_t channel, const LiveFrameInfo& info, const std::vector<uint8_t>& payload);
 
-  // --- The key wait ---------------------------------------------------------------------------------------------------
+  // --- The key wait --------------------------------------------------------------------------------------------------
   /** What a look came to. */
   enum class KeyLook {
     /** Not the current wait's (the key came, the session stopped, a newer wait began): nothing to do. */

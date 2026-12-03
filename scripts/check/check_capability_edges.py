@@ -86,7 +86,7 @@ GROUPS: dict[str, list[str]] = {
     "media": ["lib/media", "common/media_engine"],
     # The live plane's media session calls and broadcast share (CR029 move 4): one vocabulary and seat, each
     # product's workflow on top (media-client-layers L001, L002). Step 4a: the leg's health and wire names, the relay
-    # stream, the media sessions' owner (common/media) and the media key wrap (lib/live); step 4b: the media legs
+    # stream, the media sessions' owner (common/live) and the media key wrap (lib/live); step 4b: the media legs
     # (lib/live's direct-leg logic and codec, domain/transport); step 4c: the pure session logic (lib/live: the seat,
     # mobility and path policy, adaptation, the planners' decisions, the leg's errors, the hop's key ring); step 4d: the
     # roles and their relay seat (lib/live's LiveSession, domain/transport's LiveRelayAttach); live-sessions S3: its

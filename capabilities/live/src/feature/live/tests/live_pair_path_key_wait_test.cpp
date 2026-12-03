@@ -1,6 +1,6 @@
-// live-sessions S5: a pair path's wait for the session's key (LivePairPath's key wait, from calls' 1:1 path; V015) — one wait at a
-// time, a look every round for at most `rounds` looks, a stale look dropped. Its looks go through an outbox the test
-// plays (nothing runs by itself).
+// live-sessions S5: a pair path's wait for the session's key (LivePairPath's key wait, from calls' 1:1 path; V015) —
+// one wait at a time, a look every round for at most `rounds` looks, a stale look dropped. Its looks go through an
+// outbox the test plays (nothing runs by itself).
 #include "feature/live/LivePairPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/PairPathFakes.h"

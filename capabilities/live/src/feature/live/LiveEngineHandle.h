@@ -15,9 +15,9 @@
 namespace pbr {
 
 /**
- * One live session's handle on the one media engine (V057, live-sessions S3: calls' LiveEngineHandle, neutral): what the
- * session's legs may know and do with it. Whether the engine runs this session, and for which leg, is one fact: the
- * `LiveSession` (the only object that starts or stops the engine) records the leg it started it for; a stop from
+ * One live session's handle on the one media engine (V057, live-sessions S3: calls' engine handle, made neutral):
+ * what the session's paths may know and do with it. Whether the engine runs this session, and for which leg, is one
+ * fact: the `LiveSession` (the only object that starts or stops the engine) records the leg it started it for; a stop from
  * anywhere ends it. The legs never read the engine's session id. The data plane writes
  * (packets, targets, budgets, drops) reach the engine only while it runs this session. Owned by the session and lent
  * (shared) to its legs; any thread (the pair leg's receive and the relay seat's frames arrive on the transport's I/O).

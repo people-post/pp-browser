@@ -361,7 +361,7 @@ private:
                                                                std::function<void(Roe<void>)> on_done);
   void ReleaseDirectAfterHopAttach(const LiveSeatAttach& at);
 
-  // --- What live's relay leg asks of the call (ILiveRelayPathHost): calls' key, request, checks, engine hold, words ---
+  // --- What live's relay path asks of the call (ILiveRelayPathHost): calls' key, request, checks, engine hold, words
   /** The call's current epoch key from calls' store, taken into the session's ring (fail closed). */
   Roe<void> LoadKey(LiveSeatAttach& at) override;
   mesh::MediaRelayAttachRequest SeatRequest(const LiveSeatNotice& target) override;

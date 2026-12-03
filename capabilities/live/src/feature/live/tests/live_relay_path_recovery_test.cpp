@@ -1,7 +1,7 @@
-// live-sessions S4b: a session's relay path's recovery (LiveRelayPath, the path manager's part before S5b) — the migrate flight and its
-// generation, a move waiting for the flight, the attach wait on the policy's window, the seat's recovery on the
-// policy's attempts, backoff and steady pace. Passive: its timers are delayed events through the outbox a test plays
-// here (each `After` recorded, nothing run by itself).
+// live-sessions S4b: a session's relay path's recovery (LiveRelayPath, the path manager's part before S5b) — the
+// migrate flight and its generation, a move waiting for the flight, the attach wait on the policy's window, the seat's
+// recovery on the policy's attempts, backoff and steady pace. Passive: its timers are delayed events through the outbox
+// a test plays here (each `After` recorded, nothing run by itself).
 #include "feature/live/LiveRelayPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeLiveSignals.h"

@@ -1397,7 +1397,7 @@ TEST_F(CallHopPathTest, GroupAttachAsksForAPublishingAndSubscribingSeat) {
   EXPECT_EQ(relay_->last_attach_auth, call_id);
   EXPECT_EQ(relay_->last_quote.session_id, call_id);
   EXPECT_EQ(relay_->last_quote.participants, 3);
-  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000) << "voice: audio's quote (CallMediaAdaptation::kDefaultAudioBps)";
+  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000) << "voice: audio's quote (LiveAdaptation::kDefaultAudioBps)";
   EXPECT_EQ(relay_->last_quote.want_down_bps, 2 * 32'000) << "each of the other two";
   EXPECT_EQ(relay_->last_quote.video_levels, std::vector<uint8_t>{mesh::kDefaultVideoLevel}) << "the mesh's default";
   EXPECT_EQ(relay_->last_quote.video_parallel, 1);
