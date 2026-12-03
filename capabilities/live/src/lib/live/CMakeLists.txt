@@ -5,7 +5,7 @@
 # session logic — the media seat (CallMediaSeat), mobility and the path policy (CallMobility, CallPathPolicy,
 # CallPathMobility), adaptation (CallMediaAdaptation), the direct and hop planners' decisions (CallDirectPlannerLogic,
 # CallDirectPathLogic, CallHopPlannerLogic, CallMediaPlannerSelectLogic, CallTxOnlyEscalateLogic, SeedParkOutcome),
-# the leg's errors and their words (CallMediaError, CallMediaErrorText) and the hop's epoch key ring (SfuKeyRing). Step
+# and the hop's epoch key ring (SfuKeyRing; the leg's errors and their words went to calls' lib in live-sessions S5). Step
 # 4d: the session's roles and the seat it asks a media relay for (LiveRole; LiveSession.h until live-sessions S3).
 # Live-sessions S3, from calls: the participants' liveness clocks and a frame's freshness (ParticipantLiveness, V067;
 # the windows stay the product's). On the base and media's common only, so headless configures build it too.
@@ -15,13 +15,14 @@ pp_browser_add_lib_library(pp_lib_live
     CallMediaAdaptation.cpp
     CallMediaBundleLogic.cpp
     CallMediaControlCodec.cpp
-    CallMediaErrorText.cpp
     CallMediaSeat.cpp
     CallMediaSessionLogic.cpp
     CallMobility.cpp
     CallPathMobility.cpp
     CallPathPolicy.cpp
+    LiveErrorCode.cpp
     LiveRole.cpp
+    LiveSignal.cpp
     MediaKeyWrap.cpp
     ParticipantLiveness.cpp
     SfuKeyRing.cpp

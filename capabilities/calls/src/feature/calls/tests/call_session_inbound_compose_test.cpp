@@ -1711,6 +1711,10 @@ TEST_F(CallSessionInboundComposeTest, InboundHopRefuseEndsBoundCall) {
   ASSERT_TRUE(err.has_value());
   EXPECT_EQ(err->kind, CallMediaErrorKind::Other);
   EXPECT_EQ(err->message, "No shared hop");
+  // The owner's sentence (V029, localized by the sender) is the user's words: the notice shows it as is. Unmarked, the
+  // notice layer took it for developer text and showed the generic error (#178's rule) — the refused guest read
+  // "Something went wrong".
+  EXPECT_EQ(err->user, "No shared hop");
 }
 
 // A control type this build does not know (removed, or from a newer peer) is ignored cleanly: no error, no call.

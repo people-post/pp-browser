@@ -50,6 +50,7 @@ inline LiveLivenessWindows CallLivenessWindows() {
   windows.rejoin_wait_ms = kRejoinWaitMs;
   windows.rejoin_asks_max = kRejoinAsksMax;
   windows.slept_gap_ms = CallSessionLogic::kAppSleptGapMs;
+  windows.step_ms = kParticipantLivenessStepMs;
   return windows;
 }
 

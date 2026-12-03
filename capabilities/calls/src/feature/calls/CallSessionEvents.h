@@ -1,15 +1,18 @@
 #pragma once
 
+#include "feature/live/LiveKeyWait.h"
 #include "feature/live/LivePairEvents.h"
 #include "feature/live/LivePairPathManager.h"
 #include "feature/live/LivePathManager.h"
+#include "feature/live/LiveRelayLeg.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/call_media/ICallMediaTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/calls/CallTypes.h"
+#include "lib/live/LiveSignal.h"
 #include "lib/live/CallDirectPlannerLogic.h"
 #include "lib/live/CallHopPlannerLogic.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "feature/live/CallMediaDoorway.h"
 #include "feature/live/CallMediaInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
@@ -78,6 +81,8 @@ struct Changed {};
 /** A one-shot notice for the screen ("That call has ended"). */
 struct Notice {
   std::string message;
+  /** The locale key `message` was worded from (the notice layer says Tr(key)). */
+  std::string key;
 };
 /** A group call someone else started rang here and ended unanswered and undeclined: the chat counts it as unread. */
 struct MissedGroupCall {
@@ -98,9 +103,8 @@ namespace hop_migrate_event {
 /** 2 s after a picked hop's fan-out: send it once more if the call is still on that hop. */
 struct RefanOutPickedHop {
   std::string call_id;
-  std::string encoded_attach;
-  std::string local_identity;
-  std::string hop_peer_id;
+  /** The picked hop, as fanned out (calls' `call_sfu_attach`). */
+  LiveSeatNotice notice;
 };
 /** After a hop attach settled: drop the 1:1 path (and, for a self hop, fan out once more). */
 struct ReleaseDirectAfterAttach {
@@ -143,14 +147,6 @@ using PlanningEvent = std::variant<planning_event::ProbeAnswered>;
 /** The topology controller's own events. */
 namespace hop_path_event {
 
-/** 2 s after announcing our publisher: once more, if the call is still on that hop / stream. */
-struct ReannouncePublisher {
-  std::string call_id;
-  std::string encoded_attach;
-  std::string local_identity;
-  std::string hop_peer_id;
-  uint32_t publisher_stream_id = 0;
-};
 /** No hop every participant reaches: refuse the guest (never on the receive path that found it). */
 struct RefuseGuest {
   std::string call_id;
@@ -160,17 +156,12 @@ struct RefuseGuest {
 struct Continue {
   uint64_t id = 0;
 };
-/** V067: the participant watch's next step (armed as `armed`; a stop or a re-arm since makes it stale). */
-struct LivenessTick {
-  uint64_t armed = 0;
-};
 
 } // namespace hop_path_event
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
-using HopPathEvent =
-    std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::ReannouncePublisher, hop_path_event::RefuseGuest,
-                 hop_path_event::Continue, hop_path_event::LivenessTick, HopMigrateEvent>;
+using HopPathEvent = std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::RefuseGuest,
+                                  hop_path_event::Continue, LiveRelayLegEvent, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */
@@ -224,12 +215,6 @@ struct StartOfferer {
 struct MediaKeyReady {
   std::string call_id;
 };
-/** The deferred answerer's key poll: round `round` of key wait `wait` is due. */
-struct KeyPollDue {
-  std::string call_id;
-  uint64_t wait = 0;
-  int round = 0;
-};
 /** 1:1 frames arrive with no stream bound yet (transport I/O): try to bind it from what we know. */
 struct RebindInboundStream {
   std::string call_id;
@@ -249,7 +234,7 @@ using DirectPathEvent = std::variant<
     direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent, direct_event::RecoveryGraceOver,
     direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost, direct_event::PeerEnded,
     direct_event::PathChanged, direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
-    direct_event::KeyPollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
+    live_key_event::PollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
 
 /**
  * What the 1:1 path reports to the calls it serves (V055: events up, in its own terms). The calls'
@@ -321,6 +306,8 @@ struct MediaError {
   std::string call_id;
   std::string message;
   CallMediaErrorKind kind = CallMediaErrorKind::Other;
+  /** Calls' own sentence for it when the path worded it (shown as is); empty: `message` is raw text. */
+  std::string user;
 };
 /** The offerer's connect retries: send the call's current media key to `peer_identity` again. */
 struct MediaKeyResendWanted {
@@ -367,6 +354,8 @@ struct Changed {
 struct MediaError {
   std::string call_id;
   std::string message;
+  /** Calls' own sentence for it when the path worded it (shown as is); empty: `message` is raw text. */
+  std::string user;
 };
 /** The call's media activity line ("Switching media path…"); empty clears it. */
 struct Activity {

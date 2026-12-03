@@ -4,6 +4,7 @@
 #include "domain/call_media/ICallMediaTransport.h"
 #include "feature/live/CallConnectDiag.h"
 #include "feature/live/LiveEngineHandle.h"
+#include "feature/live/LiveEvents.h"
 #include "feature/live/LivePairEvents.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "common/runtime/OwnerOutbox.h"
@@ -33,8 +34,11 @@ struct LivePairConnectRequest {
 };
 
 struct LivePairConnectHooks {
-  /** After the link is ready, before each ConnectAsync (e.g. offerer resends the media key). */
-  std::function<void(const CallMediaDirectConnectParams&)> before_attempt;
+  /**
+   * This device offers and is about to open the bundle (each attempt, once its link is ready): the other end may lack
+   * the session's key (`live_event::KeyNeeded`, its `who` the peer's key); the product sends it again.
+   */
+  std::function<void(const live_event::KeyNeeded&)> key_needed;
   /** Link settled for an attempt. */
   std::function<void(mesh::PeerLinkKind kind)> on_link_ready;
   /**

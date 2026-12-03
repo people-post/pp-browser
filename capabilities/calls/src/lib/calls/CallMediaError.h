@@ -25,6 +25,13 @@ struct CallMediaError {
   CallMediaErrorKind kind = CallMediaErrorKind::Other;
   /** The raw reason (the log); an Other's words for the notice. */
   std::string message;
+  /** The locale key of calls' words for it, when calls worded it (the notice says Tr(key), never compares words). */
+  std::string key;
+  /**
+   * Calls' own sentence for it, already in the user's language (a group path's words, with their names and hints; a
+   * refusing owner's, from the wire): shown as is. Empty: `message` is raw text the notice layer maps (#178, B89).
+   */
+  std::string user;
 
   bool operator==(const CallMediaError&) const = default;
 };

@@ -5,7 +5,7 @@
 #include "core/runtime/AppLifecycle.h"
 #include "lib/calls/CallGuests.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaErrorText.h"
+#include "lib/calls/CallMediaErrorText.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/media/AudioSession.h"
 #include "lib/live/CallMediaAdaptation.h"
@@ -277,7 +277,11 @@ void CallPresenter::Changed() {
 
 bool CallPresenter::TakeStackNotices(CallUiBackend& backend) {
   if (!backend.LastError().empty()) {
-    FailText(backend.LastError());
+    CallNotice notice;
+    notice.kind = CallNotice::Kind::Error;
+    notice.text = backend.LastError();
+    notice.key = backend.LastErrorKey(); // calls' own notices come with their key: said as Tr(key)
+    Notify(notice);
     backend.ClearLastError();
   }
   if (auto media_err = backend.TakeLastMediaError(); media_err && !media_err->message.empty()) {
@@ -290,6 +294,8 @@ bool CallPresenter::TakeStackNotices(CallUiBackend& backend) {
       CallNotice notice;
       notice.kind = CallNotice::Kind::Error;
       notice.text = media_err->message;
+      notice.key = media_err->key;
+      notice.user = media_err->user;
       Notify(notice);
     }
   }

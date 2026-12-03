@@ -80,7 +80,10 @@ protected:
 
   LivePairConnectHooks Hooks() {
     LivePairConnectHooks h;
-    h.before_attempt = [this](const CallMediaDirectConnectParams&) { ++before_attempts_; };
+    h.key_needed = [this](const live_event::KeyNeeded& needed) {
+      ++key_needed_;
+      key_needed_for_ = needed.who;
+    };
     h.on_link_ready = [this](mesh::PeerLinkKind kind) { last_kind_ = kind; };
     h.on_finished = [this](CallMediaRoe r) {
       ++finished_;
@@ -122,7 +125,8 @@ protected:
   std::unique_ptr<LivePairLeg> connect_;
   /** Reset before `connect_`: its queued events point at the coordinator. */
   std::unique_ptr<LoopbackOutbox<ConnectEvent>> events_;
-  int before_attempts_ = 0;
+  int key_needed_ = 0;
+  std::string key_needed_for_;
   int finished_ = 0;
   std::optional<CallMediaRoe> result_;
   mesh::PeerLinkKind last_kind_ = mesh::PeerLinkKind::Unknown;
@@ -135,7 +139,8 @@ TEST_F(LivePairLegTest, ConnectsOnFirstAttempt) {
   ASSERT_TRUE(result_ && *result_);
   EXPECT_EQ(finished_, 1);
   EXPECT_EQ(transport_->connect_calls, 1);
-  EXPECT_EQ(before_attempts_, 1);
+  EXPECT_EQ(key_needed_, 1);
+  EXPECT_EQ(key_needed_for_, kPeer) << "KeyNeeded names the peer the bundle opens to";
   EXPECT_EQ(last_kind_, mesh::PeerLinkKind::Direct);
   EXPECT_FALSE(connect_->InFlight());
 }
@@ -161,7 +166,7 @@ TEST_F(LivePairLegTest, FailureOnReusedLinkRedialsFresh) {
   ASSERT_TRUE(result_ && *result_) << result_->error().message;
   EXPECT_EQ(transport_->connect_calls, 2);
   EXPECT_EQ(dial_->drop_calls, 1) << "second reach must drop the stale link";
-  EXPECT_EQ(before_attempts_, 2) << "offerer hook runs per attempt";
+  EXPECT_EQ(key_needed_, 2) << "an offerer's key is asked again per attempt";
 }
 
 // B42: the watchdog fails only the stuck attempt; the next attempt still runs.

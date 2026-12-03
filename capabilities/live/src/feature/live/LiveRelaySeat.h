@@ -87,11 +87,14 @@ public:
   bool IsWatching() const { return loss_observer_ != 0; }
   /** The loss is the current watch's (not one from before an unwatch or a rewire). */
   bool IsCurrent(const live_seat_event::TransportLost& lost) const { return lost.watch == watch_; }
-
-private:
+  /** The mesh has a relay client now (one to subscribe on). */
+  bool HasRelay() const { return Relay() != nullptr; }
   /** The relay client now (null: the mesh has none). */
   mesh::IMediaRelayClient* Relay() const { return ports_().relay; }
+  /** The mesh has a dial registry now (an attach can reach a relay). */
+  bool HasDial() const { return ports_().dial != nullptr; }
 
+private:
   const PortsFn ports_;
   OwnerOutbox<LiveRelaySeatEvent> outbox_;
   std::unordered_map<uint64_t, AttachDone> attaches_;

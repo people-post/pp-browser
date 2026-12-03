@@ -1,5 +1,7 @@
 #include "feature/calls/CallDevice.h"
 
+#include "lib/calls/CallLiveSignalWire.h"
+
 #include "core/types/Localized.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "feature/calls/CallControlClient.h"
@@ -137,7 +139,7 @@ void CallDevice::OnHopReport(const HopReport& report) {
         } else if constexpr (std::is_same_v<R, hop_report::Changed>) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, hop_report::MediaError>) {
-          SetLastMediaError({CallMediaErrorKind::Other, r.message});
+          SetLastMediaError({CallMediaErrorKind::Other, r.message, {}, r.user});
         } else if constexpr (std::is_same_v<R, hop_report::Activity>) {
           live_calls_.NoteActivity(r.call_id, r.text);
         } else if constexpr (std::is_same_v<R, hop_report::MediaAttempted>) {
@@ -225,6 +227,7 @@ void CallDevice::OnWorkflowReport(const WorkflowReport& report) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, workflow_report::Notice>) {
           last_error_ = r.message;
+          last_error_key_ = r.key;
           NotifyCallStateChanged();
         } else if constexpr (std::is_same_v<R, workflow_report::InboxSyncFromWake>) {
           if (delivery_.sync_inbox_from_wake) {
@@ -487,7 +490,7 @@ void CallDevice::OnDirectReport(const DirectReport& report) {
         } else if constexpr (std::is_same_v<R, direct_report::Changed>) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, direct_report::MediaError>) {
-          SetLastMediaError({r.kind, r.message});
+          SetLastMediaError({r.kind, r.message, {}, r.user});
         } else if constexpr (std::is_same_v<R, direct_report::MediaKeyResendWanted>) {
           ResendMediaKey(r.call_id, r.peer_identity);
         } else if constexpr (std::is_same_v<R, direct_report::InboxSyncWanted>) {
@@ -767,7 +770,8 @@ void CallDevice::ScheduleStartDirectMedia(const std::string& call_id, const std:
           call_media ? call_media->BeginDirect(peer_identity, offerer) : Roe<void>(Error("no live call for media"));
       !begun) {
     log().error << "ScheduleStartDirectMedia: " << begun.error().message << " call_id=" << call_id;
-    last_media_error_ = CallMediaError{CallMediaErrorKind::Other, Localized("call.error.media_unavailable")};
+    last_media_error_ = CallMediaError{CallMediaErrorKind::Other, Localized("call.error.media_unavailable"),
+                                       "call.error.media_unavailable"};
     NotifyRingChanged();
   }
 }
@@ -958,16 +962,13 @@ void CallDevice::DropFollowUps() {
 }
 
 void CallDevice::SendConnectGiveUp(const std::string& call_id, const std::string& peer_identity) {
-  CallConnectGiveUpDetail detail;
-  detail.call_id = call_id;
-  if (auto local = control_.LocalAccountIdentity()) {
-    detail.identity = *local;
-  }
-  auto encoded = CallControlCodec::EncodeConnectGiveUp(detail);
-  if (!encoded) {
+  // Live's "gave up reaching" on calls' wire (H013: call_connect_give_up).
+  auto local = control_.LocalAccountIdentity();
+  auto wire = EncodeCallLiveSignal(call_id, local ? *local : std::string(), peer_identity, LiveGaveUpReaching{});
+  if (!wire) {
     return;
   }
-  if (auto sent = control_.SendDirect(peer_identity, CallControlType::CallConnectGiveUp, *encoded, ""); !sent) {
+  if (auto sent = control_.SendDirect(peer_identity, wire->type, wire->detail_json, wire->display); !sent) {
     log().warning << "CallConnectGiveUp send failed call_id=" << call_id << " err=" << sent.error().message;
     return;
   }

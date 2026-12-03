@@ -224,6 +224,16 @@ the pair's `PathPolicy` (`upgrade_to_direct`), not a `MayMigrate` answer. Calls 
 `CallLivePolicy` (today's decisions, each pinned); a live session takes its product's policy when it is made
 (`LiveSession(id, engine, policy)`, the participants' windows from `Liveness`) and lends it to its legs.
 
+`ILiveSignals` as built in S5 (`feature/live/ILiveSignals.h`; the signals in `lib/live/LiveSignal.h`, so lib/ can name
+them) differs from the sketch where the wire needed it: a refused seat carries a reason code (`LiveSeatRefusal`), not a
+string — calls write the refusal's sentence on their wire themselves; a punch carries its fields (epoch, window,
+addresses, peer), not an opaque body; an empty `to` is everyone else the product counts in the session (every fan-out
+today). The ids are `lib/live/LiveIds.h`'s. The first `live_event` types came with their first reader (S5: calls' group
+path reading `LiveRelayLeg`'s liveness step): `Left {who, Departed | Gone}`, `Quiet`, `CutOff {on, carrying}` and
+`TakenAsGone` (the sketch's `ShutOut` split into what V067 8 reports: cut off, then asked back), `GaveUp
+{LiveErrorCode}`, and `KeyNeeded {who}` (a pair's offerer before each attempt). They come back from the call that ran
+the step (a passive part's answer), not yet through a session outbox: the session routes its legs in a later step.
+
 Commands down are plain methods on the owner: `Start(spec)`, `ConnectPair(participant, offerer)`,
 `TakeSeat(relay, auth)`, `MoveSeat(relay)`, `InstallKey(epoch, key, hold_for)`, `AddParticipant` /
 `DropParticipant`, `OnSignal`, `OnNetworkMoved`, `Retry`, `Close`. A product decides; live does.
@@ -316,7 +326,7 @@ today's `CallHopPath` / `CallDirectPath` so its traces pin today's behaviour.
 |---|---|---|
 | The engine is GUI-only: path code uses `lib/media/MediaEngine.h` (`MediaPacket`, `PacketSendFn`, `StartDuplex`), and `pp_lib_media` exists only when `PP_BROWSER_HEADLESS` is off (calls' and broadcast's features too) | `CallHopMediaChannel`, `CallMedia`, `CallEngine`; `capabilities/media/CMakeLists.txt` | S3: a neutral engine port (packet type in `pp_media_common`), the app adapts `MediaEngine` — done: `IMediaSessionEngine` and `MediaPacket` in `common/media_engine`, `MediaEngineAdapter` in media's lib, built beside the engine (`CallStack`; `ProductStack` with `LiveDevice`) |
 | The pricing hook: the hop quote gate calls `InitiationPricing::CheckRelayQuotePayable`; live may not include pricing | `CallHopPath::RelayQuotePricingGate` | S4: `ILivePolicy::QuoteGate` — done: calls' `CallLivePolicy` holds the pricing call; the hop path asks the port |
-| User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) |
+| User text: 31 `Localized(...)` calls in the two paths; `CallNoticeIsLocalizedCopy` compares against translated copy; the `call.*` keys are pp-browser's catalogs | `CallHopPath`, `CallDirectPath`, `lib/live/CallMediaErrorText` | S5: live reports `LiveErrorCode`s; products own words ([capability-repos § Rules](../capability-repos/DESIGN.md#rules) 1) — done: `CallMediaErrorText` is calls', its copy check gone (calls' notices carry their key), live's give-ups are codes; left: the quality label keys in `common/media/CallMediaHealth` (the app's words) |
 | Contacts and caps in relay ranking (`IContactBook`, `MeshNodeReputation`, V030 caps learned from call control) | `CallHopRanking` | stays calls, behind `ILivePolicy::RelayCandidates` |
 | Call vocabulary in live's names (`Call*` files, `common/media/`, `domain/call_media/`) | live | S5 renames (LS003); wire names unchanged |
 | The gate and the standalone build know no `feature/live` | `check_capability_edges.py`, `cmake/PpBrowserCapabilities.cmake`, `check_owner_runners.sh` | S3; a `capabilities` CI job for `-DPP_CAPABILITIES=live` in S5 |

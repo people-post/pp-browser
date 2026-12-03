@@ -222,8 +222,8 @@ void LivePairLeg::OpenBundle(const uint64_t seq, const int attempt) {
     return;
   }
   reach_.AbandonDial(request_.params.peer_key);
-  if (hooks_.before_attempt) {
-    hooks_.before_attempt(request_.params);
+  if (request_.params.offerer && hooks_.key_needed) {
+    hooks_.key_needed(live_event::KeyNeeded{request_.params.peer_key});
     if (!Current(seq)) {
       return;
     }

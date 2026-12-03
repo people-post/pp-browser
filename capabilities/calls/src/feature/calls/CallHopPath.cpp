@@ -41,11 +41,28 @@
 
 namespace pbr {
 
+namespace {
+
+/** An error in calls' own words (the user's language): its text is what the user reads (Error::user). */
+Error UserError(const std::string& words) {
+  return Error(words).WithUser(words);
+}
+
+/** A media error the group path words itself from `key`: the notice shows the sentence as is. */
+hop_report::MediaError WordedError(const std::string& call_id, const char* key) {
+  const std::string words = Localized(key);
+  return hop_report::MediaError{call_id, words, words};
+}
+
+} // namespace
+
 CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions, ICallSessionNotes& notes,
                          const IContactBook& contacts, LiveSession& session, CallHopService& hops,
                          const pp::adp::Clock& clock)
     : keys_(session.Keys()),
       policy_(session.Policy()),
+      channel_(std::make_shared<CallHopMediaChannel>(call_id, CallMediaSfuContext(call_id), session.Engine(),
+                                                     hops.RelayPort(), clock)),
       call_id_(std::move(call_id)),
       sessions_(sessions),
       notes_(notes),
@@ -58,12 +75,34 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       clock_(clock),
       liveness_(session.Liveness()) {
   redirectLogger("CallHopPath");
-  channel_ =
-      std::make_shared<CallHopMediaChannel>(call_id_, CallMediaSfuContext(call_id_), engine_, hops.RelayPort(), clock_);
+  // The relay leg reads who is in the call from its roster (joined, this device included) when it needs to.
+  LiveRelayLegPorts leg_ports;
+  leg_ports.participants = [this]() -> std::optional<std::vector<LiveParticipant>> {
+    auto rows = sessions_.ListParticipants(call_id_);
+    if (!rows) {
+      return std::nullopt;
+    }
+    std::vector<LiveParticipant> joined;
+    for (const CallParticipant& row : *rows) {
+      if (row.state == CallParticipantState::Joined) {
+        joined.push_back(row.identity);
+      }
+    }
+    return joined;
+  };
+  leg_ports.self = [this]() -> std::optional<LiveParticipant> {
+    auto local = host_.local_account_identity ? host_.local_account_identity() : Roe<std::string>(Error("unbound"));
+    return local ? std::optional<LiveParticipant>(*local) : std::nullopt;
+  };
+  leg_ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel); // calls send one video level, the default
+  leg_.SetPorts(std::move(leg_ports));
+  leg_.SetHost(this);
 }
 
 void CallHopPath::SetHostPorts(HostPorts ports) {
   host_ = std::move(ports);
+  // Live's signals ride the same lane: calls' wire for them (CallLiveSignals), sent through these ports.
+  signals_.SetPorts(CallLiveSignalsPorts{host_.local_account_identity, host_.fan_out_joined, host_.send_direct});
 }
 
 CallHopPath::~CallHopPath() {
@@ -80,7 +119,7 @@ void CallHopPath::OnRelayDepsChanged() {
   // watching, so its loss never reached us. A client with no session now is a lost session: reattach as for one (the
   // same attempts, backoff and give-up). A client still attached (the same client, its session kept) is left alone.
   if (relay_deps_.relay && !relay_deps_.relay->IsAttached()) {
-    OnGuestSfuTransportLost();
+    leg_.OnSeatLost();
   }
 }
 
@@ -105,11 +144,11 @@ bool CallHopPath::IsAwaitingSfuRecovery() const {
 }
 
 bool CallHopPath::IsSfuAttached() const {
-  return sfu_.attached;
+  return leg_.Seated();
 }
 
 bool CallHopPath::IsOnSfuForCall(const std::string& call_id) const {
-  return call_id == call_id_ && IsLiveOnHopFor(call_id);
+  return call_id == call_id_ && leg_.LiveOnSeat();
 }
 
 bool CallHopPath::IsSoftMigrateInFlight() const {
@@ -153,7 +192,7 @@ void CallHopPath::OnAttachWaitTimerFire() {
   if (!paths_.AttachWaiting()) {
     return;
   }
-  if (sfu_.attached) {
+  if (leg_.Seated()) {
     ClearSfuAttachWait();
     return;
   }
@@ -171,7 +210,7 @@ CallHopPlannerApplyContext CallHopPath::BuildHopPlannerContext(const std::string
   ctx.should_arm_hop = ShouldArmHopPlanner(joined_count);
   ctx.has_sfu_hint = has_sfu_hint;
   ctx.soft_migrate_in_flight = paths_.InFlight();
-  ctx.sfu_attached = sfu_.attached && engine_->Runs();
+  ctx.sfu_attached = leg_.Seated() && engine_->Runs();
   return ctx;
 }
 
@@ -243,10 +282,10 @@ void CallHopPath::OnMediaStopped(const std::string& call_id) {
   if (seat_ports->IsBound()) {
     seat_ports->cancel_attach_for_call(call_id);
   }
-  if (sfu_.attached && relay_deps_.relay) {
+  if (leg_.Seated() && relay_deps_.relay) {
     relay_seat_.Detach();
   }
-  sfu_.SetAttached(false);
+  leg_.SetSeated(false);
   paths_.ReleaseFlight();
   paths_.SetAttachingRelay({});
   paths_.SetAttachedRelay({});
@@ -256,9 +295,7 @@ void CallHopPath::OnMediaStopped(const std::string& call_id) {
   inbound_gate_.last_failed = false;
   inbound_gate_.last_fail_hop.clear();
   channel_->ResetStreams();
-  StopLivenessWatch();
-  guest_.active_attach.reset();
-  guest_.active = false;
+  leg_.StopLivenessWatch();
   paths_.ResetRecovery();
   reports_.Emit(hop_report::Activity{call_id_, {}});
   hop_hint_repicked_.clear();
@@ -291,7 +328,7 @@ void CallHopPath::PollPendingSfuAttach() {
       return;
     case SfuAttachWaitPollResult::TimeoutLeave:
       ClearSfuAttachWait();
-      reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.no_media_relay_hop")});
+      reports_.Emit(WordedError(call_id_, "call.error.no_media_relay_hop"));
       log().warning << "SFU attach wait timed out call_id=" << call_id;
       reports_.Emit(hop_report::LeaveWanted{call_id});
       return;
@@ -299,11 +336,11 @@ void CallHopPath::PollPendingSfuAttach() {
 }
 
 void CallHopPath::EjectParticipantAfterMigrateFailure(const std::string& call_id, const std::string& identity,
-                                                      const std::string& reason) {
+                                                      const std::string& reason, const std::string& user) {
   if (identity.empty()) {
     return;
   }
-  reports_.Emit(hop_report::MediaError{call_id_, reason});
+  reports_.Emit(hop_report::MediaError{call_id_, reason, user});
   log().warning << "Ejecting " << identity << " after soft-migrate failure: " << reason;
 
   CallLeaveDetail leave;
@@ -347,32 +384,11 @@ void CallHopPath::RefreshAdaptation(const std::string& call_id, bool camera_user
   if (auto session = sessions_.LoadSession(call_id); session && session->has_value()) {
     video_allowed = (*session)->video_allowed;
   }
-  CallAdaptationInput in;
-  in.camera_user_wants = camera_user_wants && video_allowed;
-  in.muted = engine_->IsMuted();
-  in.per_user_up_bps = sfu_.last_quote_a_up_bps;
-  in.allow_video_hi = false;
-  double pressure = engine_->PathPressure();
-  if (relay_deps_.relay) {
-    pressure = std::max(pressure, relay_deps_.relay->PathPressure());
-  }
-  in.path_pressure = pressure;
-  engine_->NoteUplinkBudget(sfu_.last_quote_a_up_bps);
-  const CallAdaptationDecision decision = adaptation_steadier_.Step(CallMediaAdaptation::Evaluate(in), clock_.NowMs());
-  // Logged when it changes, with what it was judged on: a call whose video stopped says why (#888).
-  const std::string logged =
-      std::string("video=") + (decision.video_fits ? "on" : "off") + " reason=" + decision.reason;
-  if (logged != adaptation_logged_) {
-    adaptation_logged_ = logged;
-    log().info << "adaptation " << logged << " camera=" << camera_user_wants << " video_allowed=" << video_allowed
-               << " muted=" << in.muted << " pressure=" << pressure << " up_bps=" << in.per_user_up_bps
-               << " call_id=" << call_id;
-  }
-  engine_->ApplyTargets(CallMediaAdaptation::ToMediaTargets(decision));
+  leg_.RefreshAdaptation(camera_user_wants, video_allowed); // the call's video leave is calls'; the mechanism live's
 }
 
 CallHopHealth CallHopPath::HopHealth() const {
-  if (!relay_deps_.relay || !sfu_.attached) {
+  if (!relay_deps_.relay || !leg_.Seated()) {
     return {};
   }
   // The relay's session health, in the call's terms (Call details, media health).
@@ -392,126 +408,69 @@ void CallHopPath::OnParticipantGone(const std::string& call_id, const std::strin
   if (!ForThisCall(call_id, "OnParticipantGone")) {
     return;
   }
-  const uint32_t stream = PublisherStreamIdForIdentity(identity);
-  if (stream == channel_->LocalStreamId()) {
+  if (!leg_.DropParticipant(identity)) {
     return; // never our own publisher
   }
-  // The relay keeps forwarding what it has for the stream (a leaver sends nothing more): what comes is dropped here.
-  channel_->DropRemoteStream(stream);
-  engine_->ReleaseRemoteStream(stream);
-  liveness_.Forget(identity);
-  log().info << "SFU stream dropped peer=" << identity << " stream=" << stream << " call_id=" << call_id;
   reports_.Emit(hop_report::Changed{call_id_});
 }
 
-void CallHopPath::StartLivenessWatch() {
-  if (liveness_watching_) {
-    return;
+void CallHopPath::OnLivenessDue(const live_leg_event::LivenessDue& due) {
+  // Our side carries the call: on the hop, nothing being moved or recovered (else every clock pauses).
+  const bool our_media_live = leg_.Seated() && engine_->Runs() && Recovery() == CallRecovery::None;
+  const std::optional<std::vector<LiveEvent>> events = leg_.OnLivenessDue(due, our_media_live);
+  if (!events) {
+    return; // a stale step
   }
-  liveness_watching_ = true;
-  ScheduleLivenessTick();
-}
-
-void CallHopPath::StopLivenessWatch() {
-  liveness_watching_ = false;
-  ++liveness_armed_;
-  outbox_.Cancel(liveness_timer_);
-  liveness_timer_ = 0;
-  liveness_.Reset();
-}
-
-void CallHopPath::ScheduleLivenessTick() {
-  liveness_timer_ = outbox_.After(std::chrono::milliseconds(kParticipantLivenessStepMs),
-                                  hop_path_event::LivenessTick{liveness_armed_});
-}
-
-ParticipantLivenessSample CallHopPath::LivenessSample() const {
-  ParticipantLivenessSample sample;
-  sample.now_ms = clock_.NowMs();
-  auto local = host_.local_account_identity();
-  auto rows = sessions_.ListParticipants(call_id_);
-  sample.peers_known = local && rows; // unreadable: the clocks pause, nobody is taken as left (never watch ourselves)
-  if (!sample.peers_known) {
-    return sample;
-  }
-  sample.our_media_live = sfu_.attached && engine_->Runs() && Recovery() == CallRecovery::None;
-  sample.last_unopened_ms = channel_->LastUnopenedFrameMs();
-  for (const CallParticipant& row : *rows) {
-    if (row.state == CallParticipantState::Joined && row.identity != *local) {
-      sample.peers.push_back({row.identity, channel_->LastFreshFrameMs(PublisherStreamIdForIdentity(row.identity))});
-    }
-  }
-  return sample;
-}
-
-void CallHopPath::OnLivenessTick() {
-  const ParticipantLivenessSample sample = LivenessSample();
-  const ParticipantLivenessStep step = liveness_.Step(sample);
-  ScheduleLivenessTick();
   // Re-judged every tick, not only at an attach, a quote or a camera switch: a pause decided on a passing reading
   // (the path's pressure while the call moved to the hop) would otherwise hold for the rest of the call (#888).
   RefreshAdaptation(call_id_);
-  for (const std::string& identity : step.left) {
-    OnParticipantGone(call_id_, identity); // out of the call some other way (a roster, a removal): their stream goes
-  }
-  if (step.away_too_long) {
-    // Asleep (or frozen) longer than the others wait: they took us as gone and moved the key on without us.
-    log().warning << "this device sent nothing for " << kParticipantGoneMs / 1000
-                  << " s (asleep): the others took it as gone — leaving call_id=" << call_id_;
-    reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.away_too_long")});
-    reports_.Emit(hop_report::LeaveWanted{call_id_});
-    return;
-  }
-  if (StepCutOffReports(step, sample.our_media_live)) {
-    return;
-  }
-  if (step.quiet_changed) {
-    std::string who;
-    for (const std::string& identity : step.quiet) {
-      who += (who.empty() ? "" : ",") + identity;
-    }
-    log().info << "participants reconnecting=[" << who << "] call_id=" << call_id_;
-    reports_.Emit(hop_report::Changed{call_id_});
-  }
-  for (const std::string& identity : step.gone) {
-    log().warning << "nothing from " << identity << " for " << kParticipantGoneMs / 1000
-                  << " s: taking them as gone call_id=" << call_id_;
-    reports_.Emit(hop_report::ParticipantLost{call_id_, identity});
+  for (const LiveEvent& event : *events) {
+    std::visit([this](const auto& e) { OnLiveEvent(e); }, event);
   }
 }
 
-bool CallHopPath::StepCutOffReports(const ParticipantLivenessStep& step, const bool our_media_live) {
-  if (step.cut_off_changed) {
-    if (step.cut_off) {
-      // V067 8: the call went quiet for us, not one of them for everyone — the call reconnects, nobody is dimmed.
-      log().warning << "the call went quiet for this device (everyone at once, or frames no key opens) call_id="
-                    << call_id_;
-      reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.reconnecting")});
-      reports_.Emit(hop_report::Progress{call_id_, CallHopPlannerPhase::Attaching});
-    } else if (our_media_live) {
-      log().info << "the call is heard again call_id=" << call_id_;
-      reports_.Emit(hop_report::Activity{call_id_, {}});
-      reports_.Emit(hop_report::Progress{call_id_, CallHopPlannerPhase::Live});
-    } // else our own recovery owns the line now
-    reports_.Emit(hop_report::Changed{call_id_});
+void CallHopPath::OnLiveEvent(const live_event::Left& left) {
+  if (left.why == LiveLeftWhy::Gone) {
+    reports_.Emit(hop_report::ParticipantLost{call_id_, left.who}); // V067: nothing from them for the gone window
+  } else {
+    OnParticipantGone(call_id_, left.who); // out of the call some other way (a roster, a removal): their stream goes
   }
-  if (step.rejoin) {
-    log().warning << "cut off long enough that the others took this device as gone — asking to join again call_id="
-                  << call_id_;
-    reports_.Emit(hop_report::RejoinWanted{call_id_});
+}
+
+void CallHopPath::OnLiveEvent(const live_event::Quiet& /*quiet*/) {
+  reports_.Emit(hop_report::Changed{call_id_}); // their tiles read "Reconnecting…" (QuietParticipants)
+}
+
+void CallHopPath::OnLiveEvent(const live_event::CutOff& cut_off) {
+  if (cut_off.on) {
+    // V067 8: the call went quiet for us, not one of them for everyone — the call reconnects, nobody is dimmed.
+    reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.reconnecting")});
+    reports_.Emit(hop_report::Progress{call_id_, CallHopPlannerPhase::Attaching});
+  } else if (cut_off.carrying) {
+    reports_.Emit(hop_report::Activity{call_id_, {}});
+    reports_.Emit(hop_report::Progress{call_id_, CallHopPlannerPhase::Live});
+  } // else our own recovery owns the line now
+  reports_.Emit(hop_report::Changed{call_id_});
+}
+
+void CallHopPath::OnLiveEvent(const live_event::TakenAsGone& /*taken*/) {
+  reports_.Emit(hop_report::RejoinWanted{call_id_});
+}
+
+void CallHopPath::OnLiveEvent(const live_event::GaveUp& gave_up) {
+  // Calls' words for live's codes: asleep past the others' wait (V067 6), shut out and not let back in (V067 8).
+  const char* key = gave_up.code == LiveErrorCode::AwayTooLong ? "call.error.away_too_long" : "call.error.cut_off";
+  log().warning << "leaving: " << LiveErrorCodeName(gave_up.code) << " call_id=" << call_id_;
+  {
+    const std::string words = Localized(key);
+    reports_.Emit(hop_report::MediaError{call_id_, words, words});
   }
-  if (step.disconnected) {
-    log().warning << "shut out of the call and not let back in — leaving call_id=" << call_id_;
-    reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.cut_off")});
-    reports_.Emit(hop_report::LeaveWanted{call_id_});
-    return true;
-  }
-  return false;
+  reports_.Emit(hop_report::LeaveWanted{call_id_});
 }
 
 bool CallHopPath::SettleFinishedMigrate(const std::string& call_id) {
   paths_.ReleaseFlight();
-  if (!(sfu_.attached && engine_->Runs())) {
+  if (!(leg_.Seated() && engine_->Runs())) {
     return false;
   }
   ClearSfuAttachWait();
@@ -589,27 +548,19 @@ bool CallHopPath::IsActiveCallForTopology(const std::string& call_id) const {
     in.seat_bound_to_call = seat_ports->is_bound(call_id);
     in.seat_bound_call_id = seat_ports->bound_call_id();
   } else {
-    in.guest_call_id = guest_.active ? call_id_ : std::string{};
-    in.guest_session_active = session_active(guest_.active ? call_id_ : std::string{});
+    in.guest_call_id = leg_.OnRemoteSeat() ? call_id_ : std::string{};
+    in.guest_session_active = session_active(leg_.OnRemoteSeat() ? call_id_ : std::string{});
   }
   in.call_session_active = session_active(call_id);
   return IsHopActiveCall(in);
 }
 
-void CallHopPath::FanOutSfuAttachForHop(const std::string& call_id, const std::string& hop_peer_id,
-                                        const std::string& local_identity) {
+void CallHopPath::FanOutSfuAttachForHop(const std::string& call_id, const std::string& hop_peer_id) {
   if (hop_peer_id.empty()) {
     return;
   }
-  CallSfuAttachDetail attach;
-  attach.call_id = call_id;
-  attach.hop_peer_id = hop_peer_id;
-  attach.hop_multiaddr = ranking_.HopMultiaddr(hop_peer_id);
-  attach.publisher_stream_id = PublisherStreamIdForLocal();
-  CallSfuAttachDetail fanout = BuildSfuAttachFanout(attach);
-  if (auto encoded = CallControlCodec::EncodeSfuAttach(fanout)) {
-    (void)host_.fan_out_joined(call_id, CallControlType::CallSfuAttach, *encoded, "Call SFU attach", local_identity);
-  }
+  signals_.Send(call_id, {},
+                LiveSeatNotice{hop_peer_id, ranking_.HopMultiaddr(hop_peer_id), PublisherStreamIdForLocal()});
 }
 
 void CallHopPath::FlushPendingHopPrefer(const std::string& call_id) {
@@ -618,10 +569,7 @@ void CallHopPath::FlushPendingHopPrefer(const std::string& call_id) {
   }
   const std::string prefer = paths_.TakePendingMove();
   if (!paths_.AttachedRelay().empty() && prefer == paths_.AttachedRelay()) {
-    auto local = host_.local_account_identity();
-    if (local) {
-      FanOutSfuAttachForHop(call_id, prefer, *local);
-    }
+    FanOutSfuAttachForHop(call_id, prefer);
     SyncSfuSubscriptions(call_id);
     return;
   }
@@ -646,126 +594,13 @@ void CallHopPath::FlushPendingHopPrefer(const std::string& call_id) {
                              });
 }
 
-void CallHopPath::SubscribePublisherStream(uint32_t stream_id) {
-  if (!relay_deps_.relay || stream_id == 0) {
-    return;
-  }
-  const uint32_t local_stream = channel_->LocalStreamId();
-  if (local_stream != 0 && stream_id == local_stream) {
-    return;
-  }
-  // Calls send one video level (the default): audio + that video channel.
-  relay_seat_.Subscribe(stream_id, mesh::VideoChannel(mesh::kDefaultVideoLevel));
-  MaybeRequestPublisherKeyframe(stream_id);
-}
-
-void CallHopPath::MaybeRequestPublisherKeyframe(uint32_t stream_id) {
-  if (stream_id == 0) {
-    return;
-  }
-  if (!channel_->FirstVideoRefresh(stream_id)) {
-    return;
-  }
-  if (!engine_->Runs()) {
-    return;
-  }
-  const std::string& call_id = call_id_;
-  auto participants = sessions_.ListParticipants(call_id);
-  if (!participants) {
-    return;
-  }
-  for (const CallParticipant& p : *participants) {
-    if (p.state != CallParticipantState::Joined) {
-      continue;
-    }
-    if (PublisherStreamIdForIdentity(p.identity) != stream_id) {
-      continue;
-    }
-    CallVideoRefreshDetail detail;
-    detail.call_id = call_id;
-    detail.identity = p.identity;
-    auto encoded = CallControlCodec::EncodeVideoRefresh(detail);
-    if (!encoded) {
-      return;
-    }
-    (void)host_.send_direct(p.identity, CallControlType::CallVideoRefresh, *encoded, "");
-    return;
-  }
-}
-
 void CallHopPath::NoteRemotePublisherFromAttach(const CallSfuAttachDetail& attach) {
-  if (attach.publisher_stream_id == 0) {
-    return;
-  }
-  const uint32_t local_stream = channel_->LocalStreamId();
-  if (local_stream != 0 && attach.publisher_stream_id == local_stream) {
-    return;
-  }
-  channel_->AddRemoteStream(attach.publisher_stream_id);
-  if (sfu_.attached && engine_->Runs()) {
-    log().info << "SFU subscribe announced stream=" << attach.publisher_stream_id << " call_id=" << attach.call_id;
-    SubscribePublisherStream(attach.publisher_stream_id);
-  }
+  // A seat notice, decoded: the relay leg notes the publisher's stream (and subscribes it on the hop).
+  leg_.OnSignal(LiveSeatNotice{attach.hop_peer_id, attach.hop_multiaddr, attach.publisher_stream_id}, leg_.Seated());
 }
 
-void CallHopPath::AnnounceLocalPublisher(const std::string& call_id, const CallSfuAttachDetail& hop_attach) {
-  if (!sfu_.attached || channel_->LocalStreamId() == 0) {
-    return;
-  }
-  auto local = host_.local_account_identity();
-  if (!local) {
-    return;
-  }
-  CallSfuAttachDetail announce = hop_attach;
-  announce.call_id = call_id;
-  announce.publisher_stream_id = channel_->LocalStreamId();
-  announce.quote_id.clear();
-  const CallSfuAttachDetail fanout = BuildSfuAttachFanout(announce);
-  auto encoded = CallControlCodec::EncodeSfuAttach(fanout);
-  if (!encoded) {
-    return;
-  }
-  log().info << "AnnounceLocalPublisher stream=" << channel_->LocalStreamId() << " call_id=" << call_id;
-  (void)host_.fan_out_joined(call_id, CallControlType::CallSfuAttach, *encoded, "Call SFU attach", *local);
-  outbox_.After(std::chrono::milliseconds(2000),
-                hop_path_event::ReannouncePublisher{call_id, *encoded, *local, announce.hop_peer_id,
-                                                    announce.publisher_stream_id});
-}
-
-void CallHopPath::SyncSfuSubscriptions(const std::string& call_id) {
-  if (!relay_deps_.relay || !sfu_.attached || !engine_->Runs()) {
-    return;
-  }
-  // Streams announced via CallSfuAttach (covers incomplete Joined roster), then each Joined peer's;
-  // subscribe after (relay I/O takes the relay's own lock).
-  std::vector<uint32_t> to_subscribe = channel_->RemoteStreams();
-  auto participants = sessions_.ListParticipants(call_id);
-  int subscribed = 0;
-  size_t announced = 0;
-  if (participants) {
-    auto local = host_.local_account_identity();
-    for (const CallParticipant& p : *participants) {
-      if (p.state != CallParticipantState::Joined) {
-        continue;
-      }
-      if (local && p.identity == *local) {
-        continue;
-      }
-      const uint32_t stream = PublisherStreamIdForIdentity(p.identity);
-      channel_->AddRemoteStream(stream);
-      to_subscribe.push_back(stream);
-      ++subscribed;
-      log().info << "SFU subscribe peer=" << p.identity << " stream=" << stream << " call_id=" << call_id;
-    }
-  }
-  announced = channel_->RemoteStreamCount();
-  for (const uint32_t stream : to_subscribe) {
-    SubscribePublisherStream(stream);
-  }
-  if (!participants) {
-    return;
-  }
-  log().info << "SyncSfuSubscriptions call_id=" << call_id << " peers=" << subscribed << " announced=" << announced;
+void CallHopPath::SyncSfuSubscriptions(const std::string& /*call_id*/) {
+  leg_.SyncSubscriptions(leg_.Seated());
 }
 
 bool CallHopPath::MigrateFlightBusyFor(const std::string& call_id) const {
@@ -843,13 +678,13 @@ void CallHopPath::FinishInviteHintAttach(const std::string& call_id, uint64_t ge
   }
   paths_.ReleaseFlight();
   if (!ok) {
-    if (sfu_.attached && engine_->Runs()) {
+    if (leg_.Seated() && engine_->Runs()) {
       SyncSfuSubscriptions(call_id);
       reports_.Emit(hop_report::Changed{call_id_});
       return;
     }
     log().warning << "AttachLocalToSfu (invite hint) failed: " << ok.error().message;
-    reports_.Emit(hop_report::MediaError{call_id_, ok.error().message});
+    reports_.Emit(hop_report::MediaError{call_id_, ok.error().message, ok.error().user});
     // V050: a joiner the group's hop cannot serve asks the owner (one hop change per joiner, or a
     // refusal) — ReportSfuAttachFailedToInitiator leaves when we are the owner ourselves.
     std::string hop;
@@ -900,7 +735,7 @@ void CallHopPath::JoinGroupWithoutHint(const std::string& call_id, size_t n_join
   const uint64_t gen = paths_.ClaimFlight();
   MaybeSoftMigrateToSfuAsync(
       call_id, SoftMigrateTrigger::LocalJoinedWithoutHint, {}, gen, [this, call_id, gen](Roe<void> mig) {
-        const bool attached = sfu_.attached;
+        const bool attached = leg_.Seated();
         Defer([this, call_id, mig, attached, gen]() { FinishJoinSoftMigrate(call_id, gen, mig, attached); });
       });
 }
@@ -915,10 +750,10 @@ void CallHopPath::FinishJoinSoftMigrate(const std::string& call_id, uint64_t gen
   }
   if (!mig) {
     log().warning << "MaybeSoftMigrateToSfu failed: " << mig.error().message;
-    reports_.Emit(hop_report::MediaError{call_id_, mig.error().message});
+    reports_.Emit(hop_report::MediaError{call_id_, mig.error().message, mig.error().user});
     ClearSfuAttachWait();
     reports_.Emit(hop_report::LeaveWanted{call_id});
-  } else if (!attached_when_done && !sfu_.attached) {
+  } else if (!attached_when_done && !leg_.Seated()) {
     // Wait for CallSfuAttach (LocalJoinedWithoutHint → WaitForAttach).
     FlushPendingInboundSfuAttach();
   } else {
@@ -1010,12 +845,12 @@ void CallHopPath::RefanOutHopForJoiner(const std::string& call_id, const std::st
     // answered after the SoftMigrate fan-out was told nothing, waited out the attach wait and left with
     // no_media_relay_hop while the others saw one fewer (lab: group_fourth_answers_late). One sender.
     auto local = host_.local_account_identity();
-    if (!local || !sfu_.attached || !guest_.active_attach || !(guest_.active && call_id == call_id_) ||
+    if (!local || !leg_.Seated() || !leg_.RemoteSeat() || !(leg_.OnRemoteSeat() && call_id == call_id_) ||
         !IsStickyInitiator(call_id, *local)) {
       return;
     }
     log().info << "OnRemoteAcceptJoined re-fan-out CallSfuAttach (remote hop) joiner=" << joiner_identity;
-    AnnounceLocalPublisher(call_id, *guest_.active_attach);
+    leg_.AnnounceSeat(*leg_.RemoteSeat());
     return;
   }
   auto hop = relay_deps_.relay->LocalPeerIdBase58();
@@ -1023,15 +858,8 @@ void CallHopPath::RefanOutHopForJoiner(const std::string& call_id, const std::st
   if (!hop || !local) {
     return;
   }
-  CallSfuAttachDetail attach;
-  attach.call_id = call_id;
-  attach.hop_peer_id = *hop;
-  attach.hop_multiaddr = ranking_.HopMultiaddr(*hop);
-  attach.publisher_stream_id = PublisherStreamIdForLocal();
-  if (auto encoded = CallControlCodec::EncodeSfuAttach(BuildSfuAttachFanout(attach))) {
-    log().info << "OnRemoteAcceptJoined re-fan-out CallSfuAttach joiner=" << joiner_identity;
-    (void)host_.fan_out_joined(call_id, CallControlType::CallSfuAttach, *encoded, "Call SFU attach", *local);
-  }
+  log().info << "OnRemoteAcceptJoined re-fan-out CallSfuAttach joiner=" << joiner_identity;
+  signals_.Send(call_id, {}, LiveSeatNotice{*hop, ranking_.HopMultiaddr(*hop), PublisherStreamIdForLocal()});
 }
 
 void CallHopPath::FinishRemoteAcceptMigrate(const std::string& call_id, const std::string& joiner_identity,
@@ -1044,9 +872,12 @@ void CallHopPath::FinishRemoteAcceptMigrate(const std::string& call_id, const st
   }
   if (!mig) {
     log().warning << "MaybeSoftMigrateToSfu failed: " << mig.error().message;
-    EjectParticipantAfterMigrateFailure(
-        call_id, joiner_identity,
-        mig.error().message.empty() ? Localized("call.error.no_media_relay_hop") : mig.error().message);
+    if (mig.error().message.empty()) {
+      const std::string words = Localized("call.error.no_media_relay_hop");
+      EjectParticipantAfterMigrateFailure(call_id, joiner_identity, words, words);
+    } else {
+      EjectParticipantAfterMigrateFailure(call_id, joiner_identity, mig.error().message, mig.error().user);
+    }
   }
   // Non-initiator WaitForAttach: keep wait; apply deferred CallSfuAttach from owner.
   FlushPendingInboundSfuAttach();
@@ -1127,28 +958,28 @@ void CallHopPath::OnJoinedCountObserved(const std::string& call_id, size_t n_joi
   reports_.Emit(hop_report::Changed{call_id_});
   Apply(CallHopPlannerEvent::SoftMigrateRequested, call_id);
   const uint64_t gen = paths_.ClaimFlight();
-  MaybeSoftMigrateToSfuAsync(call_id, SoftMigrateTrigger::JoinedCountObserved, {}, gen,
-                             [this, call_id, gen](Roe<void> mig) {
-                               Defer([this, call_id, mig, gen]() {
-                                 if (!paths_.IsGenerationCurrent(gen)) {
-                                   return;
-                                 }
-                                 if (SettleFinishedMigrate(call_id)) {
-                                   return;
-                                 }
-                                 if (!mig) {
-                                   log().warning << "MaybeSoftMigrateToSfu (roster) failed: " << mig.error().message;
-                                   reports_.Emit(hop_report::MediaError{call_id_, mig.error().message});
-                                   // Do not LeaveCall here — attach-wait / inviter eject paths handle failure.
-                                 } else {
-                                   FlushPendingInboundSfuAttach();
-                                   if (!sfu_.attached) {
-                                     reports_.Emit(hop_report::InboxSyncWanted{call_id_});
-                                   }
-                                 }
-                                 reports_.Emit(hop_report::Changed{call_id_});
-                               });
-                             });
+  MaybeSoftMigrateToSfuAsync(
+      call_id, SoftMigrateTrigger::JoinedCountObserved, {}, gen, [this, call_id, gen](Roe<void> mig) {
+        Defer([this, call_id, mig, gen]() {
+          if (!paths_.IsGenerationCurrent(gen)) {
+            return;
+          }
+          if (SettleFinishedMigrate(call_id)) {
+            return;
+          }
+          if (!mig) {
+            log().warning << "MaybeSoftMigrateToSfu (roster) failed: " << mig.error().message;
+            reports_.Emit(hop_report::MediaError{call_id_, mig.error().message, mig.error().user});
+            // Do not LeaveCall here — attach-wait / inviter eject paths handle failure.
+          } else {
+            FlushPendingInboundSfuAttach();
+            if (!leg_.Seated()) {
+              reports_.Emit(hop_report::InboxSyncWanted{call_id_});
+            }
+          }
+          reports_.Emit(hop_report::Changed{call_id_});
+        });
+      });
 }
 
 Roe<void> CallHopPath::OnInboundSfuAttach(const std::string& call_id, const CallSfuAttachDetail& attach,
@@ -1158,7 +989,7 @@ Roe<void> CallHopPath::OnInboundSfuAttach(const std::string& call_id, const Call
   }
   log().info << "OnInboundSfuAttach call_id=" << call_id << " hop=" << attach.hop_peer_id
              << " ma=" << (attach.hop_multiaddr.empty() ? "(empty)" : attach.hop_multiaddr)
-             << " sfu=" << (sfu_.attached ? 1 : 0) << " inflight=" << (paths_.InFlight() ? 1 : 0);
+             << " sfu=" << (leg_.Seated() ? 1 : 0) << " inflight=" << (paths_.InFlight() ? 1 : 0);
   if (!ExpectsInboundSfuAttach(call_id, attach)) {
     return {};
   }
@@ -1172,7 +1003,7 @@ Roe<void> CallHopPath::OnInboundSfuAttach(const std::string& call_id, const Call
 
 bool CallHopPath::LeaveHopForOwnerMove(const std::string& call_id, const CallSfuAttachDetail& attach,
                                        const std::string& sender) {
-  if (!sfu_.attached || attach.hop_peer_id.empty() || paths_.AttachedRelay().empty() ||
+  if (!leg_.Seated() || attach.hop_peer_id.empty() || paths_.AttachedRelay().empty() ||
       paths_.AttachedRelay() == attach.hop_peer_id || sender.empty() || !IsStickyInitiator(call_id, sender) ||
       !paths_.MayMigrate(LiveMigration::RelayMove)) {
     return false;
@@ -1182,7 +1013,7 @@ bool CallHopPath::LeaveHopForOwnerMove(const std::string& call_id, const CallSfu
   if (relay_deps_.relay) {
     relay_seat_.Detach();
   }
-  sfu_.SetAttached(false);
+  leg_.SetSeated(false);
   paths_.LeaveRelay();
   notes_.NoteCallHop(call_id, {});
   return true;
@@ -1207,7 +1038,7 @@ bool CallHopPath::ExpectsInboundSfuAttach(const std::string& call_id, const Call
   in.direct_failed = arming_ports->IsBound() && arming_ports->direct_failed && arming_ports->direct_failed();
   in.attach_wait_for_call = paths_.AttachWaiting() && call_id == call_id_;
   in.flight_for_call = paths_.InFlight() && paths_.InFlight() && call_id == call_id_;
-  in.on_hop = sfu_.attached;
+  in.on_hop = leg_.Seated();
   const bool expect_group_attach = ExpectsGroupAttach(in);
   if (!expect_group_attach) {
     log().info << "OnInboundSfuAttach ignored (1:1 / hop not armed) call_id=" << call_id << " n_joined=" << in.n_joined
@@ -1225,7 +1056,7 @@ void CallHopPath::DeferInboundSfuAttach(const std::string& call_id, const CallSf
 
 bool CallHopPath::SettleInboundSfuAttachWithoutDial(const std::string& call_id, const CallSfuAttachDetail& attach) {
   const auto seat_ports = seat_.Get();
-  if (sfu_.attached && engine_->Runs()) {
+  if (leg_.Seated() && engine_->Runs()) {
     // Already attached (duplicate fan-out / late roster / peer publisher announce).
     NoteRemotePublisherFromAttach(attach);
     SyncSfuSubscriptions(call_id);
@@ -1297,7 +1128,7 @@ void CallHopPath::StartInboundSfuAttach(const std::string& call_id, const CallSf
     const bool superseded = !paths_.IsGenerationCurrent(gen);
     if (superseded) {
       log().info << "OnInboundSfuAttach worker gen moved want=" << gen << " have=" << paths_.Generation()
-                 << " attached=" << (sfu_.attached ? 1 : 0) << " ok=" << (ok ? 1 : 0);
+                 << " attached=" << (leg_.Seated() ? 1 : 0) << " ok=" << (ok ? 1 : 0);
     }
     Defer([this, call_id, attach, gen, superseded, ok]() {
       if (superseded) {
@@ -1323,12 +1154,12 @@ void CallHopPath::FinishInboundSfuAttach(const std::string& call_id, const CallS
     reports_.Emit(hop_report::Changed{call_id_});
     return;
   }
-  if (sfu_.attached && engine_->Runs()) {
+  if (leg_.Seated() && engine_->Runs()) {
     SyncSfuSubscriptions(call_id);
     reports_.Emit(hop_report::Changed{call_id_});
     return;
   }
-  reports_.Emit(hop_report::MediaError{call_id_, ok.error().message});
+  reports_.Emit(hop_report::MediaError{call_id_, ok.error().message, ok.error().user});
   log().warning << "AttachLocalToSfu (inbound) failed: " << ok.error().message;
   // V029: ask owner to re-pick or refuse — keep attach-wait for a re-fan-out.
   ReportSfuAttachFailedToInitiator(call_id, attach.hop_peer_id, ok.error().message);
@@ -1420,28 +1251,20 @@ void CallHopPath::ReportSfuAttachFailedToInitiator(const std::string& call_id, c
   const std::string initiator = SelectCallInitiator(joined_peers);
   if (initiator.empty() || initiator == *local) {
     // Local is initiator (or unknown): cannot ask self — leave with friendly copy.
-    reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.hop_unreachable_guest")});
+    reports_.Emit(WordedError(call_id_, "call.error.hop_unreachable_guest"));
     ClearSfuAttachWait();
     reports_.Emit(hop_report::LeaveWanted{call_id});
     return;
   }
 
-  CallSfuAttachFailedDetail detail;
-  detail.call_id = call_id;
-  detail.identity = *local;
-  detail.failed_hop_peer_id = failed_hop;
-  detail.error = error;
-  detail.preferred_hop_peer_ids = CapGuestHopPreferences(DialableHopPeerIds(), failed_hop, kMaxGuestHopPreferences);
-  auto encoded = CallControlCodec::EncodeSfuAttachFailed(detail);
-  if (!encoded) {
-    return;
-  }
+  LiveSeatTrouble trouble{failed_hop, error,
+                          CapGuestHopPreferences(DialableHopPeerIds(), failed_hop, kMaxGuestHopPreferences)};
   inbound_gate_.last_failed = true;
   inbound_gate_.last_fail_hop = failed_hop;
-  log().info << "ReportSfuAttachFailed to initiator=" << initiator << " prefs=" << detail.preferred_hop_peer_ids.size();
+  log().info << "ReportSfuAttachFailed to initiator=" << initiator << " prefs=" << trouble.reachable.size();
   reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.looking_for_another_path")});
   reports_.Emit(hop_report::Changed{call_id_});
-  (void)host_.send_direct(initiator, CallControlType::CallSfuAttachFailed, *encoded, "Call hop attach failed");
+  signals_.Send(call_id, {initiator}, std::move(trouble));
 }
 
 void CallHopPath::RefuseGuestNoSharedHop(const std::string& call_id, const std::string& guest_identity) {
@@ -1453,16 +1276,7 @@ void CallHopPath::RefuseGuestNoSharedHop(const std::string& call_id, const std::
 void CallHopPath::RefuseGuest(const hop_path_event::RefuseGuest& refuse_event) {
   const std::string& call_id = refuse_event.call_id;
   const std::string& guest_identity = refuse_event.guest_identity;
-  const std::string message = Localized("call.error.hop_unreachable_guest");
-  CallHopRefuseDetail refuse;
-  refuse.call_id = call_id;
-  refuse.identity = guest_identity;
-  refuse.reason = "no_shared_hop";
-  refuse.message = message;
-  auto encoded = CallControlCodec::EncodeHopRefuse(refuse);
-  if (encoded) {
-    (void)host_.send_direct(guest_identity, CallControlType::CallHopRefuse, *encoded, message);
-  }
+  signals_.Send(call_id, {guest_identity}, LiveSeatRefused{guest_identity, LiveSeatRefusal::NoSharedRelay});
   std::string display = guest_identity;
   if (auto hit = contacts_.FindByIdentity(guest_identity); hit && hit->has_value()) {
     const std::string title = FormatContactTitle(**hit);
@@ -1471,7 +1285,7 @@ void CallHopPath::RefuseGuest(const hop_path_event::RefuseGuest& refuse_event) {
     }
   }
   const std::string owner_toast = Localized("call.error.hop_unreachable_owner", {{"name", display}});
-  EjectParticipantAfterMigrateFailure(call_id, guest_identity, owner_toast);
+  EjectParticipantAfterMigrateFailure(call_id, guest_identity, owner_toast, owner_toast);
 }
 
 bool CallHopPath::ForThisCall(const std::string& call_id, const char* what) const {
@@ -1489,6 +1303,8 @@ void CallHopPath::SetOutbox(OwnerOutbox<HopPathEvent> outbox) {
       outbox_.For<LiveRelaySeatEvent>([](LiveRelaySeatEvent event) { return HopPathEvent{std::move(event)}; }));
   migrate_outbox_ = outbox_.For<HopMigrateEvent>([](HopMigrateEvent event) { return HopPathEvent{std::move(event)}; });
   paths_.SetOutbox(outbox_.For<LivePathEvent>([](LivePathEvent event) { return HopPathEvent{std::move(event)}; }));
+  leg_.SetOutbox(
+      outbox_.For<LiveRelayLegEvent>([](LiveRelayLegEvent event) { return HopPathEvent{std::move(event)}; }));
 }
 
 void CallHopPath::HandlePathEvent(LivePathEvent& event) {
@@ -1500,7 +1316,9 @@ void CallHopPath::HandlePathEvent(LivePathEvent& event) {
             OnAttachWaitTimerFire();
           }
         } else if constexpr (std::is_same_v<E, live_path_event::RetryDue>) {
-          OnGuestReattachRetry(paths_.OnRetryDue(e));
+          leg_.OnReattachRetry(paths_.OnRetryDue(e));
+        } else if constexpr (std::is_same_v<E, live_path_event::AnnounceDue>) {
+          paths_.OnAnnounceDue(e, leg_.Seated() && engine_->Runs(), channel_->LocalStreamId());
         } else {
           static_assert(!sizeof(E), "handle every LivePathEvent");
         }
@@ -1513,19 +1331,18 @@ void CallHopPath::Handle(HopPathEvent& event) {
       [this](auto& e) {
         using E = std::decay_t<decltype(e)>;
         if constexpr (std::is_same_v<E, LiveRelaySeatEvent>) {
-          HandleSeatEvent(e);
+          leg_.OnSeatEvent(e);
         } else if constexpr (std::is_same_v<E, LivePathEvent>) {
           HandlePathEvent(e);
-        } else if constexpr (std::is_same_v<E, hop_path_event::ReannouncePublisher>) {
-          ReannouncePublisher(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::RefuseGuest>) {
           RefuseGuest(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::Continue>) {
           steps_.Run(e.id);
-        } else if constexpr (std::is_same_v<E, hop_path_event::LivenessTick>) {
-          if (liveness_watching_ && e.armed == liveness_armed_) {
-            liveness_timer_ = 0;
-            OnLivenessTick();
+        } else if constexpr (std::is_same_v<E, LiveRelayLegEvent>) {
+          if (const auto* due = std::get_if<live_leg_event::LivenessDue>(&e)) {
+            OnLivenessDue(*due);
+          } else {
+            leg_.OnContinue(std::get<live_leg_event::Continue>(e));
           }
         } else if constexpr (std::is_same_v<E, HopMigrateEvent>) {
           HandleMigrateEvent(e);
@@ -1540,17 +1357,6 @@ void CallHopPath::Defer(std::function<void()> step) {
   // A hop flow's finish step runs as the next event, never inside the flow that reported it.
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   outbox_.Emit(hop_path_event::Continue{steps_.Store(std::move(step))});
-}
-
-void CallHopPath::ReannouncePublisher(const hop_path_event::ReannouncePublisher& again) {
-  // V050: a later joiner's re-pick may have moved the group — never re-announce the old hop.
-  if (!sfu_.attached || !engine_->Runs() || paths_.AttachedRelay() != again.hop_peer_id ||
-      channel_->LocalStreamId() != again.publisher_stream_id) {
-    return;
-  }
-  log().info << "AnnounceLocalPublisher re-fan-out call_id=" << again.call_id;
-  (void)host_.fan_out_joined(again.call_id, CallControlType::CallSfuAttach, again.encoded_attach, "Call SFU attach",
-                             again.local_identity);
 }
 
 void CallHopPath::OnInboundSfuAttachFailed(const CallSfuAttachFailedDetail& detail) {
@@ -1576,7 +1382,7 @@ void CallHopPath::OnInboundSfuAttachFailed(const CallSfuAttachFailedDetail& deta
     in.owner = DecideHopHintOwnerAction(guest_prefs, DialableHopPeerIds(), detail.failed_hop_peer_id);
     if (in.owner.action == HopHintOwnerAction::RePick) {
       in.may_leave_prefer_local = HopHintMayLeavePreferLocal(in.owner.preferred_hop_peer_id);
-      in.on_pick = sfu_.attached && IsOnOrHintedHop(detail.call_id, in.owner.preferred_hop_peer_id);
+      in.on_pick = leg_.Seated() && IsOnOrHintedHop(detail.call_id, in.owner.preferred_hop_peer_id);
     }
   }
   in.migrate_in_flight = paths_.InFlight();
@@ -1594,7 +1400,7 @@ void CallHopPath::OnInboundSfuAttachFailed(const CallSfuAttachFailedDetail& deta
     case HopFailureAction::RefanOut:
       // Already SoftMigrated onto the pick: re-fan-out only (do not Detach again).
       log().info << "Hop hint no-op: already on prefer hop=" << prefer << " guest=" << guest;
-      FanOutSfuAttachForHop(detail.call_id, prefer, *local);
+      FanOutSfuAttachForHop(detail.call_id, prefer);
       SyncSfuSubscriptions(detail.call_id);
       reports_.Emit(hop_report::Activity{call_id_, {}});
       reports_.Emit(hop_report::Changed{call_id_});
@@ -1690,7 +1496,7 @@ void CallHopPath::OnInboundHopRefuse(const CallHopRefuseDetail& detail) {
     return;
   }
   const std::string message = detail.message.empty() ? Localized("call.error.hop_unreachable_guest") : detail.message;
-  reports_.Emit(hop_report::MediaError{call_id_, message});
+  reports_.Emit(hop_report::MediaError{call_id_, message, message}); // the owner's words, or ours
   log().warning << "CallHopRefuse call_id=" << detail.call_id << " reason=" << detail.reason;
   ClearSfuAttachWait();
   reports_.Emit(hop_report::LeaveWanted{detail.call_id});
@@ -1731,10 +1537,6 @@ struct CallHopPath::HopPick {
   std::vector<std::string> failures;
   std::function<void(Roe<void>)> on_done;
 };
-
-bool CallHopPath::IsLiveOnHopFor(const std::string& call_id) const {
-  return sfu_.attached && engine_->Runs();
-}
 
 void CallHopPath::MaybeSoftMigrateToSfuAsync(const std::string& call_id, SoftMigrateTrigger trigger,
                                              const std::string& prefer_hop_peer_id, uint64_t expected_gen,
@@ -1806,7 +1608,7 @@ void CallHopPath::RunSoftMigrate(const std::string& call_id, SoftMigrateTrigger 
     return;
   }
   const bool repick = !prefer_hop_peer_id.empty();
-  if (!repick && IsLiveOnHopFor(call_id)) {
+  if (!repick && leg_.LiveOnSeat()) {
     SyncSfuSubscriptions(call_id);
     on_done(Roe<void>());
     return;
@@ -1855,13 +1657,13 @@ void CallHopPath::RunSoftMigrate(const std::string& call_id, SoftMigrateTrigger 
       pick->on_done(Roe<void>());
       return;
     }
-  } else if (sfu_.attached && SettleRepickOnCurrentHop(*pick, prefer_hop_peer_id)) {
+  } else if (leg_.Seated() && SettleRepickOnCurrentHop(*pick, prefer_hop_peer_id)) {
     return;
   }
 
   pick->ranked = RankHopsForSoftMigrate(*pick, prefer_hop_peer_id);
   if (pick->ranked.empty()) {
-    pick->on_done(Error(Localized("call.error.no_media_relay_hop")));
+    pick->on_done(UserError(Localized("call.error.no_media_relay_hop")));
     return;
   }
   reports_.Emit(hop_report::Activity{
@@ -1889,7 +1691,7 @@ SoftMigrateAction CallHopPath::DecideFirstSoftMigrate(const HopPick& pick, SoftM
   decision_in.initiator_identity = SelectCallInitiator(joined_peers);
   decision_in.sfu_hint_empty = !pick.session || !pick.session->sfu_hint || pick.session->sfu_hint->empty();
   decision_in.trigger = trigger;
-  decision_in.already_on_sfu = IsLiveOnHopFor(pick.call_id);
+  decision_in.already_on_sfu = leg_.LiveOnSeat();
 
   // The owner picks; everyone else waits for its CallSfuAttach (V050). Who hosts is the owner's ranking
   // (durable relays first, its own Node on a confirmed LAN) — never a reason for a second picker or for
@@ -1922,7 +1724,7 @@ bool CallHopPath::SettleRepickOnCurrentHop(HopPick& pick, const std::string& pre
       log().info << "SoftMigrate re-pick no-op: "
                  << (action == RepickOnHopAction::StayOnNamedHop ? "already on prefer" : "keep attached")
                  << " hop=" << in.current_hop << " call_id=" << call_id;
-      FanOutSfuAttachForHop(call_id, in.current_hop, pick.local_identity);
+      FanOutSfuAttachForHop(call_id, in.current_hop);
       SyncSfuSubscriptions(call_id);
       if (action == RepickOnHopAction::StayOnNamedHop) {
         reports_.Emit(hop_report::Activity{call_id_, {}});
@@ -1957,7 +1759,7 @@ bool CallHopPath::SettleRepickOnCurrentHop(HopPick& pick, const std::string& pre
   reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.switching_media_path")});
   reports_.Emit(hop_report::Changed{call_id_});
   relay_seat_.Detach();
-  sfu_.SetAttached(false);
+  leg_.SetSeated(false);
   paths_.LeaveRelay();
   if (pick.session) {
     pick.session->sfu_hint.reset();
@@ -2023,7 +1825,7 @@ void CallHopPath::TryPickHop(std::shared_ptr<HopPick> pick, size_t index) {
 
 void CallHopPath::FailHopPick(HopPick& pick) {
   if (pick.failures.empty()) {
-    pick.on_done(Error(Localized("call.error.no_media_relay_hop")));
+    pick.on_done(UserError(Localized("call.error.no_media_relay_hop")));
     return;
   }
   std::string summary = "media_relay SoftMigrate failed (" + std::to_string(pick.failures.size()) + " hops): ";
@@ -2034,7 +1836,7 @@ void CallHopPath::FailHopPick(HopPick& pick) {
     summary += pick.failures[i];
   }
   log().warning << summary;
-  pick.on_done(Error(SoftMigrateNoHopMessage(pick.failures)));
+  pick.on_done(UserError(SoftMigrateNoHopMessage(pick.failures)));
 }
 
 void CallHopPath::AttachPickedHop(std::shared_ptr<HopPick> pick, size_t index) {
@@ -2075,7 +1877,7 @@ void CallHopPath::AttachPickedHop(std::shared_ptr<HopPick> pick, size_t index) {
 
   if (self_hop) {
     RecordPickedHop(*pick, hop.peer_id);
-    FanOutPickedHop(pick->call_id, attach, pick->local_identity);
+    FanOutPickedHop(pick->call_id, attach);
   }
   const std::string call_id = pick->call_id;
   AttachLocalToSfuAsync(call_id, attach, [this, pick, index, self_hop, attach](Roe<void> attached) {
@@ -2097,7 +1899,7 @@ void CallHopPath::OnPickedHopAttached(const std::shared_ptr<HopPick>& pick, size
   }
   RecordPickedHop(*pick, attach.hop_peer_id);
   if (!self_hop) {
-    FanOutPickedHop(pick->call_id, attach, pick->local_identity);
+    FanOutPickedHop(pick->call_id, attach);
   }
   pick->on_done(Roe<void>());
 }
@@ -2109,17 +1911,12 @@ void CallHopPath::RecordPickedHop(HopPick& pick, const std::string& hop_peer_id)
   notes_.NoteCallHop(pick.call_id, hop_peer_id);
 }
 
-void CallHopPath::FanOutPickedHop(const std::string& call_id, const CallSfuAttachDetail& attach,
-                                  const std::string& local_identity) {
-  auto encoded = CallControlCodec::EncodeSfuAttach(BuildSfuAttachFanout(attach));
-  if (!encoded) {
-    return;
-  }
+void CallHopPath::FanOutPickedHop(const std::string& call_id, const CallSfuAttachDetail& attach) {
+  const LiveSeatNotice notice{attach.hop_peer_id, attach.hop_multiaddr, attach.publisher_stream_id};
   log().info << "SoftMigrate fan-out CallSfuAttach hop=" << attach.hop_peer_id
              << " ma=" << (attach.hop_multiaddr.empty() ? "(empty)" : attach.hop_multiaddr) << " call_id=" << call_id;
-  (void)host_.fan_out_joined(call_id, CallControlType::CallSfuAttach, *encoded, "Call SFU attach", local_identity);
-  migrate_outbox_.After(std::chrono::milliseconds(2000),
-                        hop_migrate_event::RefanOutPickedHop{call_id, *encoded, local_identity, attach.hop_peer_id});
+  signals_.Send(call_id, {}, notice);
+  migrate_outbox_.After(std::chrono::milliseconds(2000), hop_migrate_event::RefanOutPickedHop{call_id, notice});
 }
 
 mesh::MediaRelayAttachRequest CallHopPath::MakeRelayAttachRequest(const std::string& call_id,
@@ -2139,20 +1936,6 @@ mesh::MediaRelayAttachRequest CallHopPath::MakeRelayAttachRequest(const std::str
                                 attach.hop_peer_id, attach.hop_multiaddr);
 }
 
-/** One attach of this call to a media_relay hop (remote or our own): what the completion checks against. */
-struct CallHopPath::HopAttach {
-  std::string call_id;
-  CallSfuAttachDetail attach;
-  bool self_hop = false;
-  /** Migrate generation / media cancel generation when the attach began. */
-  uint64_t gen_at_start = 0;
-  uint64_t cancel_gen_at_start = 0;
-  ByteVector media_key;
-  uint32_t media_epoch = 1;
-  /** Inbound frames are dropped until the attach is committed. */
-  std::shared_ptr<std::atomic<bool>> frames_ready = std::make_shared<std::atomic<bool>>(false);
-};
-
 // --- attach (start) -------------------------------------------------------------------------------
 
 void CallHopPath::AttachLocalToSfuAsync(const std::string& call_id, const CallSfuAttachDetail& attach_in,
@@ -2161,51 +1944,43 @@ void CallHopPath::AttachLocalToSfuAsync(const std::string& call_id, const CallSf
   if (!on_done) {
     return;
   }
-  HopAttach at;
-  at.call_id = call_id;
-  at.attach = attach_in;
+  LiveSeatAttach at;
+  at.target = LiveSeatNotice{attach_in.hop_peer_id, attach_in.hop_multiaddr, attach_in.publisher_stream_id};
   at.gen_at_start = paths_.Generation();
-  at.cancel_gen_at_start =
-      arming_ports->IsBound() && arming_ports->media_cancel_gen ? arming_ports->media_cancel_gen() : 0;
+  at.stamp_at_start = arming_ports->IsBound() && arming_ports->media_cancel_gen ? arming_ports->media_cancel_gen() : 0;
   if (!relay_deps_.relay || !relay_deps_.dial) {
     on_done(Error("media_relay not available"));
     return;
   }
-  if (at.attach.hop_peer_id.empty()) {
+  if (at.target.relay_peer_id.empty()) {
     on_done(Error("missing hop_peer_id"));
     return;
   }
-  log().info << "AttachLocalToSfu begin call_id=" << call_id << " hop=" << at.attach.hop_peer_id
-             << " ma=" << (at.attach.hop_multiaddr.empty() ? "(empty)" : at.attach.hop_multiaddr)
-             << " already_sfu=" << (sfu_.attached ? 1 : 0);
+  log().info << "AttachLocalToSfu begin call_id=" << call_id << " hop=" << attach_in.hop_peer_id
+             << " ma=" << (attach_in.hop_multiaddr.empty() ? "(empty)" : attach_in.hop_multiaddr)
+             << " already_sfu=" << (leg_.Seated() ? 1 : 0);
   // Same call already owns SFU duplex — never open a parallel AcceptAndAttach (Detach kills RX).
-  if (IsLiveOnHopFor(call_id)) {
-    log().info << "AttachLocalToSfu no-op already duplex call_id=" << call_id << " hop=" << at.attach.hop_peer_id
+  if (leg_.LiveOnSeat()) {
+    log().info << "AttachLocalToSfu no-op already duplex call_id=" << call_id << " hop=" << attach_in.hop_peer_id
                << " attached_hop=" << paths_.AttachedRelay();
-    NoteRemotePublisherFromAttach(at.attach);
+    NoteRemotePublisherFromAttach(attach_in);
     SyncSfuSubscriptions(call_id);
-    paths_.SetAttachedRelay(at.attach.hop_peer_id);
+    paths_.SetAttachedRelay(attach_in.hop_peer_id);
     reports_.Emit(hop_report::Activity{call_id_, {}});
     on_done(Roe<void>());
     return;
   }
-  if (auto claimed = ClaimHopAttachFlight(call_id, at.attach); !claimed || !*claimed) {
+  if (auto claimed = ClaimHopAttachFlight(call_id, attach_in); !claimed || !*claimed) {
     on_done(claimed ? Roe<void>() : Roe<void>(claimed.error()));
     return;
   }
-  on_done = ReleaseHopAttachFlightOnError(call_id, at.attach.hop_peer_id, std::move(on_done));
-  if (auto keyed = LoadHopMediaKey(at); !keyed) {
+  on_done = ReleaseHopAttachFlightOnError(call_id, attach_in.hop_peer_id, std::move(on_done));
+  if (auto keyed = LoadKey(at); !keyed) {
     on_done(keyed.error());
     return;
   }
-  if (auto local_pid = relay_deps_.relay->LocalPeerIdBase58()) {
-    at.self_hop = *local_pid == at.attach.hop_peer_id;
-  }
-  if (at.self_hop) {
-    AttachAsLocalHop(std::move(at), std::move(on_done));
-  } else {
-    AttachThroughRelay(std::move(at), std::move(on_done));
-  }
+  // Live takes the seat (our own relay, or the call's hop) and commits it, asking this path at each choice.
+  leg_.TakeSeat(std::move(at), std::move(on_done));
 }
 
 Roe<bool> CallHopPath::ClaimHopAttachFlight(const std::string& call_id, const CallSfuAttachDetail& attach) {
@@ -2267,30 +2042,28 @@ std::function<void(Roe<void>)> CallHopPath::ReleaseHopAttachFlightOnError(const 
   };
 }
 
-Roe<void> CallHopPath::LoadHopMediaKey(HopAttach& at) const {
-  if (auto session = sessions_.LoadSession(at.call_id); session && session->has_value()) {
-    at.media_epoch = session->value().media_epoch;
+Roe<void> CallHopPath::LoadKey(LiveSeatAttach& at) {
+  if (auto session = sessions_.LoadSession(call_id_); session && session->has_value()) {
+    at.epoch = session->value().media_epoch;
   }
   if (!media_keys_) {
     // Fail closed: no key store means no media key — never a plaintext SFU attach.
-    log().warning << "AttachLocalToSfu without media key store call_id=" << at.call_id;
+    log().warning << "AttachLocalToSfu without media key store call_id=" << call_id_;
     return Error("call media key required for SFU");
   }
-  if (auto key = media_keys_->LoadEpochKey(at.call_id, at.media_epoch); key && key->has_value()) {
-    at.media_key = **key;
+  if (auto key = media_keys_->LoadEpochKey(call_id_, at.epoch); key && key->has_value()) {
+    at.key = **key;
   }
-  if (at.media_key.empty()) {
-    log().warning << "AttachLocalToSfu missing media key call_id=" << at.call_id << " epoch=" << at.media_epoch;
+  if (at.key.empty()) {
+    log().warning << "AttachLocalToSfu missing media key call_id=" << call_id_ << " epoch=" << at.epoch;
     return Error("call media key required for SFU");
   }
-  // The call's epoch now: a first attach seals with it at once; a later one finds it held (an older or the same epoch
-  // changes nothing, so a superseded attach cannot move the ring back, nor end a rotation's hold, V068).
-  keys_->Install(at.media_epoch, at.media_key, clock_.NowMs());
+  leg_.TakeKey(at.epoch, at.key); // into the session's ring (live's; the key is calls' to mint and send)
   return {};
 }
 
 void CallHopPath::InstallMediaKey(const std::string& call_id, const CallMediaKeyOrigin origin) {
-  if (call_id != call_id_ || !channel_->HasLiveKeys() || !media_keys_) {
+  if (call_id != call_id_ || !media_keys_) {
     return;
   }
   auto session = sessions_.LoadSession(call_id);
@@ -2299,140 +2072,19 @@ void CallHopPath::InstallMediaKey(const std::string& call_id, const CallMediaKey
   }
   const uint32_t epoch = (*session)->media_epoch;
   if (auto key = media_keys_->LoadEpochKey(call_id, epoch); key && key->has_value()) {
-    // V068: a key minted here seals once each of the others is seen sealing with it (they hold it), or at the bound.
-    std::vector<uint32_t> hold_for;
-    if (origin == CallMediaKeyOrigin::Minted) {
-      if (auto local = host_.local_account_identity()) {
-        for (const std::string& identity : JoinedRemoteIdentities(call_id, *local)) {
-          hold_for.push_back(PublisherStreamIdForIdentity(identity));
-        }
-      }
-    }
-    channel_->InstallKey(epoch, **key, hold_for);
-    log().info << "SFU media key now epoch=" << epoch << " waiting_for=" << hold_for.size() << " call_id=" << call_id;
+    // V068's hold for a key minted here is the session's (the relay leg's): it waits for the others' streams.
+    (void)leg_.InstallKey(epoch, **key, origin == CallMediaKeyOrigin::Minted);
   }
-}
-
-std::function<void(mesh::MediaDataFrame)> CallHopPath::MakeHopFrameSink(const HopAttach& at) {
-  return channel_->MakeFrameSink(keys_, at.frames_ready);
-}
-
-void CallHopPath::AttachAsLocalHop(HopAttach at, std::function<void(Roe<void>)> on_done) {
-  if (!relay_deps_.prefer_local_as_hop || !relay_deps_.relay->IsStarted()) {
-    log().warning << "AttachLocalToSfu refused local hop (prefer_local=" << (relay_deps_.prefer_local_as_hop ? 1 : 0)
-                  << " started=" << (relay_deps_.relay->IsStarted() ? 1 : 0) << ")";
-    on_done(Error(Localized("call.error.local_media_relay_unavailable")));
-    return;
-  }
-  log().info << "AttachLocalToSfu as local media_relay hop call_id=" << at.call_id;
-  auto attached = relay_deps_.relay->AttachAsLocalHop(at.call_id, MakeHopFrameSink(at));
-  if (!attached || !attached->ok) {
-    on_done(Error(attached ? attached->error : attached.error().message));
-    return;
-  }
-  bool video_allowed = false;
-  if (auto session = sessions_.LoadSession(at.call_id); session && session->has_value()) {
-    video_allowed = (*session)->video_allowed;
-  }
-  on_done(CompleteHopAttach(at, CallMediaAdaptation::QuoteWantUpBps(video_allowed)));
-}
-
-void CallHopPath::AttachThroughRelay(HopAttach at, std::function<void(Roe<void>)> on_done) {
-  if (at.attach.hop_multiaddr.empty()) {
-    at.attach.hop_multiaddr = ranking_.HopMultiaddr(at.attach.hop_peer_id);
-  }
-  mesh::MediaRelayAttachHooks hooks;
-  hooks.accept_quote = policy_.QuoteGate(call_id_);
-  hooks.on_frame = MakeHopFrameSink(at);
-  AttachThroughSeat(std::move(at), std::move(hooks), std::move(on_done), /*guest=*/false);
 }
 
 // --- attach (completion, UI) ----------------------------------------------------------------------
 
-Roe<void> CallHopPath::CompleteHopAttach(const HopAttach& at, int64_t a_up_bps) {
-  const std::string& call_id = at.call_id;
-  channel_->MakeLive(keys_); // a rotation from now on reaches the ring this attach's frames use
-  // And one that arrived while attaching (the ring holds the epoch it started with).
-  InstallMediaKey(call_id, CallMediaKeyOrigin::Taken);
-  // Whoever is on the hop can say so: an invite this device sends (a mid-call add, an answer to a
-  // join request — V053) names the hop the call is on, not only the picker's.
-  if (!at.attach.hop_peer_id.empty()) {
-    notes_.NoteCallHop(call_id, at.attach.hop_peer_id);
-  }
-  ApplyQuoteAdaptation(a_up_bps);
-  channel_->SetLocalStreamId(PublisherStreamIdForLocal());
-  reports_.Emit(hop_report::MediaAttempted{call_id});
-  if (CallMedia* call_media = host_.call_media ? host_.call_media(call_id) : nullptr) {
-    call_media->HoldSeatForHop();
-  }
-  if (auto wanted = CheckHopAttachStillWanted(at); !wanted) {
-    return wanted;
-  }
-  const bool gen_current = paths_.IsGenerationCurrent(at.gen_at_start);
-  if (!gen_current) {
-    log().info << "AttachLocalToSfu stale migrate gen want=" << at.gen_at_start << " have=" << paths_.Generation()
-               << " call_id=" << call_id << " sfu=" << (sfu_.attached ? 1 : 0)
-               << " media=" << engine_->RunningSessionForLog();
-  }
-  // Dogfood: parallel CallSfuAttach AcceptAndAttach storms re-enter StartDuplex → send-swap /
-  // Detach clears RX (quality flips, brief audio, reconnecting flash). Once this call already
-  // owns SFU duplex, skip StartDuplex when duplex is live on this hop, or when this worker is stale
-  // (newer SoftMigrate/attach owns the generation). Intentional hop switch (current gen,
-  // different hop) still StartDuplex send-swap so TX follows the new AcceptAndAttach.
-  const bool duplex_live = engine_->Runs();
-  const bool same_hop = !paths_.AttachedRelay().empty() && paths_.AttachedRelay() == at.attach.hop_peer_id;
-  if (duplex_live && (same_hop || !gen_current)) {
-    log().info << "AttachLocalToSfu skip StartDuplex (already live) call_id=" << call_id
-               << " hop=" << at.attach.hop_peer_id << " attached_hop=" << paths_.AttachedRelay()
-               << " same_hop=" << (same_hop ? 1 : 0) << " gen_current=" << (gen_current ? 1 : 0);
-    // Do not ReleaseDirect / DirectConnected again — duplicate completes flash chrome.
-    MarkHopAttachLive(at, /*fresh_start=*/false);
-    reports_.Emit(hop_report::Activity{call_id_, {}});
-    log().info << "AttachLocalToSfu done call_id=" << call_id << " hop=" << at.attach.hop_peer_id;
-    return {};
-  }
-  // Superseded worker: a newer SoftMigrate/attach owns the flight — do not StartDuplex (and do not
-  // Detach; that would kill the newer AcceptAndAttach).
-  if (!gen_current && !paths_.AttachingRelay().empty() && paths_.AttachingRelay() != at.attach.hop_peer_id) {
-    log().info << "AttachLocalToSfu skip StartDuplex (superseded hop) call_id=" << call_id
-               << " want_hop=" << at.attach.hop_peer_id << " in_flight=" << paths_.AttachingRelay();
-    return {};
-  }
-  // Dogfood 1cee3df4: zombie AcceptAndAttach (gen 85→169 across Leave cycles) still StartDuplex'd
-  // onto a fresh 1:1. A stale worker only proceeds while it still owns the flight.
-  if (!gen_current && !duplex_live && !OwnsHopAttachFlight(at)) {
-    log().info << "AttachLocalToSfu abort StartDuplex (stale gen, no flight ownership) call_id=" << call_id
-               << " want=" << at.gen_at_start << " have=" << paths_.Generation()
-               << " flight_gen=" << paths_.FlightGeneration() << " attaching=" << paths_.AttachingRelay();
-    return AbortHopAttach();
-  }
-  if (auto started = StartHopMedia(at); !started) {
-    return started;
-  }
-  MarkHopAttachLive(at, /*fresh_start=*/true);
-  ReleaseDirectAfterHopAttach(at);
-  log().info << "AttachLocalToSfu done call_id=" << call_id << " hop=" << at.attach.hop_peer_id;
-  return {};
-}
-
-void CallHopPath::ApplyQuoteAdaptation(int64_t a_up_bps) {
-  sfu_.last_quote_a_up_bps = a_up_bps;
-  // One input for every adaptation (#474): the call's video permission, the mute and the relay's pressure too.
-  RefreshAdaptation(call_id_);
-}
-
-Roe<void> CallHopPath::AbortHopAttach() {
-  relay_seat_.Detach();
-  return Error("attach aborted");
-}
-
-Roe<void> CallHopPath::CheckHopAttachStillWanted(const HopAttach& at) {
+Roe<void> CallHopPath::Admits(const LiveSeatAttach& at) {
   const auto seat_ports = seat_.Get();
   const auto arming_ports = arming_.Get();
-  const std::string& call_id = at.call_id;
+  const std::string& call_id = call_id_;
   if (seat_ports->IsBound() && !seat_ports->allows_path_op(seat_ports->acquire(call_id))) {
     log().info << "AttachLocalToSfu aborted (seat token rejected) call_id=" << call_id;
-    relay_seat_.Detach();
     return Error("media seat token rejected for hop path");
   }
   // V048: hop arming is authority — never StartDuplex when Direct*; cancel gen must still match
@@ -2440,13 +2092,13 @@ Roe<void> CallHopPath::CheckHopAttachStillWanted(const HopAttach& at) {
   if (arming_ports->IsBound() && arming_ports->hop_ops_allowed && !arming_ports->hop_ops_allowed()) {
     log().info << "AttachLocalToSfu aborted (hop not armed) call_id=" << call_id
                << " arming=" << (arming_ports->arming_debug_name ? arming_ports->arming_debug_name() : "?");
-    return AbortHopAttach();
+    return Error("attach aborted");
   }
   if (arming_ports->IsBound() && arming_ports->media_cancel_gen &&
-      arming_ports->media_cancel_gen() != at.cancel_gen_at_start) {
+      arming_ports->media_cancel_gen() != at.stamp_at_start) {
     log().info << "AttachLocalToSfu aborted (media_cancel_gen moved) call_id=" << call_id
-               << " want=" << at.cancel_gen_at_start << " have=" << arming_ports->media_cancel_gen();
-    return AbortHopAttach();
+               << " want=" << at.stamp_at_start << " have=" << arming_ports->media_cancel_gen();
+    return Error("attach aborted");
   }
   // After AcceptAndAttach succeeded, finish StartDuplex whenever this call is still the active
   // topology call. flight generation stampede (duplicate CallSfuAttach / SoftMigrate) must not
@@ -2454,74 +2106,126 @@ Roe<void> CallHopPath::CheckHopAttachStillWanted(const HopAttach& at) {
   if (!IsActiveCallForTopology(call_id)) {
     log().info << "AttachLocalToSfu aborted before StartDuplex (call inactive) call_id=" << call_id
                << " gen_want=" << at.gen_at_start << " gen_have=" << paths_.Generation();
-    return AbortHopAttach();
-  }
-  return {};
-}
-
-bool CallHopPath::OwnsHopAttachFlight(const HopAttach& at) const {
-  return paths_.OwnsFlight(at.gen_at_start) ||
-         (!paths_.AttachingRelay().empty() && paths_.AttachingRelay() == at.attach.hop_peer_id) ||
-         // Stampede may Leave-bump gen while guest WaitForAttach is still armed for this call.
-         (paths_.AttachWaiting() && at.call_id == call_id_);
-}
-
-Roe<void> CallHopPath::StartHopMedia(const HopAttach& at) {
-  const std::string& call_id = at.call_id;
-  if (!at.self_hop) {
-    relay_seat_.StartReading();
-    log().info << "AttachLocalToSfu StartClientFrameReader call_id=" << call_id;
-  }
-  log().info << "AttachLocalToSfu StartDuplex call_id=" << call_id << " pub_stream=" << channel_->LocalStreamId();
-  CallMedia* call_media = host_.call_media ? host_.call_media(call_id) : nullptr;
-  if (!call_media) {
-    relay_seat_.Detach();
-    return Error("no live call for media " + call_id);
-  }
-  // Takes the seat's hold for this call, starts (or send-swaps) the engine, marks the seat on Hop.
-  if (auto started = call_media->StartEngine(CallMediaPath::Hop, channel_->MakeSendFn()); !started) {
-    log().info << "AttachLocalToSfu aborted at StartDuplex (" << started.error().message << ") call_id=" << call_id;
-    relay_seat_.Detach();
-    sfu_.SetAttached(false);
-    return started.error();
-  }
-  if (!IsActiveCallForTopology(call_id)) {
-    log().info << "AttachLocalToSfu aborted after StartDuplex (call inactive) call_id=" << call_id
-               << " gen_want=" << at.gen_at_start << " gen_have=" << paths_.Generation();
-    relay_seat_.Detach();
-    call_media->StopEngine("hop attach aborted: call inactive");
-    sfu_.SetAttached(false);
     return Error("attach aborted");
   }
   return {};
 }
 
-void CallHopPath::MarkHopAttachLive(const HopAttach& at, bool fresh_start) {
-  const auto seat_ports = seat_.Get();
-  const auto arming_ports = arming_.Get();
-  const std::string& call_id = at.call_id;
-  at.frames_ready->store(true, std::memory_order_release);
-  sfu_.SetAttached(true);
-  paths_.SetAttachedRelay(at.attach.hop_peer_id);
-  paths_.SetAttachingRelay({});
-  if (!at.self_hop) {
-    guest_.active_attach = at.attach;
-    guest_.active = true;
-    paths_.ResetAttempts();
-  } else if (fresh_start) {
-    guest_.active_attach.reset();
-    guest_.active = false;
+// --- What live's relay leg asks of the call (ILiveRelayLegHost) -------------------------------------------------------
+
+mesh::MediaRelayAttachRequest CallHopPath::SeatRequest(const LiveSeatNotice& target) {
+  CallSfuAttachDetail attach;
+  attach.hop_peer_id = target.relay_peer_id;
+  attach.hop_multiaddr = target.relay_addr;
+  return MakeRelayAttachRequest(call_id_, attach);
+}
+
+std::string CallHopPath::RelayAddr(const std::string& relay) {
+  return ranking_.HopMultiaddr(relay);
+}
+
+bool CallHopPath::MayHostSeats() {
+  return relay_deps_.prefer_local_as_hop;
+}
+
+int64_t CallHopPath::OwnRelayUpBps() {
+  bool video_allowed = false;
+  if (auto session = sessions_.LoadSession(call_id_); session && session->has_value()) {
+    video_allowed = (*session)->video_allowed;
   }
-  NoteRemotePublisherFromAttach(at.attach);
-  SyncSfuSubscriptions(call_id);
-  AnnounceLocalPublisher(call_id, at.attach);
-  ClearSfuAttachWait();
-  RefreshAdaptation(call_id);
-  if (seat_ports->IsBound()) {
-    seat_ports->end_attach_if_matching(call_id, at.attach.hop_peer_id);
+  return CallMediaAdaptation::QuoteWantUpBps(video_allowed);
+}
+
+uint32_t CallHopPath::LocalStream() {
+  return PublisherStreamIdForLocal();
+}
+
+void CallHopPath::OnSeatAnswered(const LiveSeatAttach& at, const int64_t up_bps) {
+  // And a rotation that arrived while attaching (the ring holds the epoch it started with).
+  InstallMediaKey(call_id_, CallMediaKeyOrigin::Taken);
+  // Whoever is on the hop can say so: an invite this device sends (a mid-call add, an answer to a
+  // join request — V053) names the hop the call is on, not only the picker's.
+  if (!at.target.relay_peer_id.empty()) {
+    notes_.NoteCallHop(call_id_, at.target.relay_peer_id);
   }
-  StartLivenessWatch();
-  Apply(CallHopPlannerEvent::AttachSucceeded, call_id); // reports Live
+  leg_.SetQuotedUpBps(up_bps);
+  // One input for every adaptation (#474): the call's video permission, the mute and the relay's pressure too.
+  RefreshAdaptation(call_id_);
+  channel_->SetLocalStreamId(PublisherStreamIdForLocal());
+  reports_.Emit(hop_report::MediaAttempted{call_id_});
+  if (CallMedia* call_media = host_.call_media ? host_.call_media(call_id_) : nullptr) {
+    call_media->HoldSeatForHop();
+  }
+}
+
+bool CallHopPath::HoldsMedia() {
+  return host_.call_media && host_.call_media(call_id_) != nullptr;
+}
+
+Roe<void> CallHopPath::StartEngine(MediaPacketSendFn send) {
+  // Takes the seat's hold for this call, starts (or send-swaps) the engine, marks the seat on Hop.
+  CallMedia* call_media = host_.call_media ? host_.call_media(call_id_) : nullptr;
+  return call_media ? call_media->StartEngine(CallMediaPath::Hop, std::move(send))
+                    : Roe<void>(Error("no live call for media " + call_id_));
+}
+
+void CallHopPath::StopEngine(const char* why) {
+  if (CallMedia* call_media = host_.call_media ? host_.call_media(call_id_) : nullptr) {
+    call_media->StopEngine(why);
+  }
+}
+
+bool CallHopPath::SessionActive() {
+  return IsActiveCallForTopology(call_id_);
+}
+
+void CallHopPath::RefreshAdaptation() {
+  RefreshAdaptation(call_id_);
+}
+
+void CallHopPath::ReleaseClaim(const std::string& relay) {
+  if (const auto seat_ports = seat_.Get(); seat_ports->IsBound()) {
+    seat_ports->end_attach_if_matching(call_id_, relay);
+  }
+}
+
+void CallHopPath::OnSeatLive(const LiveSeatAttach& at, const bool fresh) {
+  Apply(CallHopPlannerEvent::AttachSucceeded, call_id_); // reports Live
+  if (fresh) {
+    ReleaseDirectAfterHopAttach(at);
+  } else {
+    // Do not ReleaseDirect / DirectConnected again — duplicate completes flash chrome.
+    reports_.Emit(hop_report::Activity{call_id_, {}});
+  }
+}
+
+void CallHopPath::OnReattaching(const int attempt) {
+  reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.reconnecting")});
+  if (attempt == 1) {
+    // The hop path is down: the call is no longer live (it read Connected while nothing flowed).
+    // Recovery() (Reattaching, then HopLost) keeps the Reconnecting line up until a reattach succeeds.
+    reports_.Emit(hop_report::Progress{call_id_, CallHopPlannerPhase::Attaching});
+  }
+}
+
+void CallHopPath::OnReattached() {
+  reports_.Emit(hop_report::Activity{call_id_, {}});
+  reports_.Emit(hop_report::Progress{call_id_, CallHopPlannerPhase::Live});
+}
+
+void CallHopPath::OnReattachSlow() {
+  // Prefer guest-path copy over "no hop available" (reattach lost duplex, hop may still exist).
+  reports_.Emit(WordedError(call_id_, "call.error.hop_unreachable_guest"));
+}
+
+void CallHopPath::InstallCurrentKey() {
+  InstallMediaKey(call_id_, CallMediaKeyOrigin::Taken);
+}
+
+Error CallHopPath::Failure(const LiveErrorCode code) {
+  // Calls' words for live's codes (the one live reports from a seat).
+  return code == LiveErrorCode::LocalRelayUnavailable ? UserError(Localized("call.error.local_media_relay_unavailable"))
+                                                      : Error(LiveErrorCodeName(code));
 }
 
 void CallHopPath::ReleaseDirectFor(const std::string& call_id) {
@@ -2550,77 +2254,38 @@ void CallHopPath::HandleMigrateEvent(HopMigrateEvent& event) {
       event);
 }
 
-void CallHopPath::AttachThroughSeat(HopAttach at, mesh::MediaRelayAttachHooks hooks,
-                                    std::function<void(Roe<void>)> on_done, const bool guest) {
-  const mesh::MediaRelayAttachRequest request = MakeRelayAttachRequest(at.call_id, at.attach);
-  // The commit (StartDuplex, adaptation, seat, planner) is owner state: the relay's answer — success or failure — comes
-  // back as the seat's event, never run on its I/O thread.
-  relay_seat_.Attach(request, std::move(hooks),
-                     [this, pending = std::make_shared<HopAttach>(std::move(at)), on_done = std::move(on_done),
-                      guest](const live_seat_event::Attached& answer) {
-                       if (!answer.ok) {
-                         on_done(Error(answer.error));
-                         return;
-                       }
-                       // Calls owner: the commit runs StartDuplex / adaptation and moves seat and planner state.
-                       on_done(guest ? CompleteGuestReattach(*pending, answer.a_up_bps)
-                                     : CompleteHopAttach(*pending, answer.a_up_bps));
-                     });
-}
-
-void CallHopPath::HandleSeatEvent(LiveRelaySeatEvent& event) {
-  std::visit(
-      [this](auto& e) {
-        using E = std::decay_t<decltype(e)>;
-        if constexpr (std::is_same_v<E, live_seat_event::Attached>) {
-          relay_seat_.OnAttached(e);
-        } else if constexpr (std::is_same_v<E, live_seat_event::TransportLost>) {
-          if (relay_seat_.IsCurrent(e)) {
-            OnGuestSfuTransportLost();
-          }
-        } else {
-          static_assert(!sizeof(E), "handle every LiveRelaySeatEvent");
-        }
-      },
-      event);
-}
-
 void CallHopPath::RefanOutPickedHop(const hop_migrate_event::RefanOutPickedHop& again) {
   // V050: the group may have moved since (a later joiner's re-pick) — re-announcing this hop would
   // send everyone back to it.
-  if (!sfu_.attached || !engine_->Runs() || paths_.AttachedRelay() != again.hop_peer_id) {
+  if (!leg_.Seated() || !engine_->Runs() || paths_.AttachedRelay() != again.notice.relay_peer_id) {
     return;
   }
   log().info << "SoftMigrate re-fan-out CallSfuAttach call_id=" << again.call_id;
-  (void)host_.fan_out_joined(again.call_id, CallControlType::CallSfuAttach, again.encoded_attach, "Call SFU attach",
-                             again.local_identity);
+  signals_.Send(again.call_id, {}, again.notice);
 }
 
 void CallHopPath::ReleaseDirectSettled(const hop_migrate_event::ReleaseDirectAfterAttach& release) {
-  if (!sfu_.attached || !engine_->Runs()) {
+  if (!leg_.Seated() || !engine_->Runs()) {
     return;
   }
   // The guest's hop transport went down since this attach (a reattach is under way, or gave up):
   // the settle of the attach that was lost must not read the call as connected again. The direct
   // transport was released when the attach completed; a reattach that succeeds reports Live.
-  if ((guest_.active && release.call_id == call_id_) && (paths_.AttemptInFlight() || paths_.Attempts() > 0)) {
+  if ((leg_.OnRemoteSeat() && release.call_id == call_id_) && (paths_.AttemptInFlight() || paths_.Attempts() > 0)) {
     log().info << "ReleaseDirect settle skipped (hop transport lost) call_id=" << release.call_id;
     return;
   }
   if (release.self_hop && paths_.IsGenerationCurrent(release.migrate_generation)) {
-    if (auto local = host_.local_account_identity()) {
-      if (auto encoded = CallControlCodec::EncodeSfuAttach(release.fanout)) {
-        log().info << "AttachLocalToSfu delayed fan-out CallSfuAttach call_id=" << release.call_id;
-        (void)host_.fan_out_joined(release.call_id, CallControlType::CallSfuAttach, *encoded, "Call SFU attach",
-                                   *local);
-      }
-    }
+    log().info << "AttachLocalToSfu delayed fan-out CallSfuAttach call_id=" << release.call_id;
+    signals_.Send(
+        release.call_id, {},
+        LiveSeatNotice{release.fanout.hop_peer_id, release.fanout.hop_multiaddr, release.fanout.publisher_stream_id});
   }
   reports_.Emit(hop_report::Activity{call_id_, {}});
 }
 
 void CallHopPath::ReleaseDirectWhenHopHeard(const hop_migrate_event::ReleaseDirectWhenHopHeard& wait) {
-  const bool still_on_hop = sfu_.attached && engine_->Runs();
+  const bool still_on_hop = leg_.Seated() && engine_->Runs();
   std::vector<int64_t> heard_ms;
   if (still_on_hop) {
     const MediaEngineHealth health = engine_->HealthSnapshot();
@@ -2641,7 +2306,7 @@ void CallHopPath::ReleaseDirectWhenHopHeard(const hop_migrate_event::ReleaseDire
   ReleaseDirectFor(wait.call_id);
 }
 
-void CallHopPath::ReleaseDirectAfterHopAttach(const HopAttach& at) {
+void CallHopPath::ReleaseDirectAfterHopAttach(const LiveSeatAttach& at) {
   // Clear Connecting immediately, and again after a settle delay. Do not gate on migrate gen —
   // stampede leaves gen_at_start permanently stale (dogfood UI). #431 (b): the 1:1 leg goes once the
   // others are heard on the hop (at most kKeepDirectUntilHopHeardMs): until then its live link is how
@@ -2649,186 +2314,16 @@ void CallHopPath::ReleaseDirectAfterHopAttach(const HopAttach& at) {
   reports_.Emit(hop_report::Activity{call_id_, {}});
   const int64_t attached_ms = clock_.NowMs();
   ReleaseDirectWhenHopHeard(hop_migrate_event::ReleaseDirectWhenHopHeard{
-      .call_id = at.call_id, .attached_ms = attached_ms, .deadline_ms = attached_ms + kKeepDirectUntilHopHeardMs});
-  hop_migrate_event::ReleaseDirectAfterAttach release{at.call_id, at.gen_at_start, BuildSfuAttachFanout(at.attach),
-                                                      at.self_hop};
+      .call_id = call_id_, .attached_ms = attached_ms, .deadline_ms = attached_ms + kKeepDirectUntilHopHeardMs});
+  CallSfuAttachDetail fanout; // what the attach was told, as fanned out again for a self hop (BuildSfuAttachFanout)
+  fanout.call_id = call_id_;
+  fanout.hop_peer_id = at.target.relay_peer_id;
+  fanout.hop_multiaddr = at.target.relay_addr;
+  fanout.publisher_stream_id = at.target.stream_id;
+  hop_migrate_event::ReleaseDirectAfterAttach release{call_id_, at.gen_at_start, fanout, at.own_relay};
   if (migrate_outbox_.After(std::chrono::milliseconds(3500), release) == 0) {
     ReleaseDirectSettled(release); // no timer (unbound): settle now
   }
-}
-
-std::optional<std::string> CallHopPath::GuestReattachCallId() const {
-  if (!sfu_.attached || paths_.InFlight() || paths_.AttemptInFlight()) {
-    return std::nullopt;
-  }
-  if (!relay_deps_.relay || relay_deps_.relay->IsLocalHopAttached()) {
-    return std::nullopt;
-  }
-  if (!guest_.active_attach || !guest_.active) {
-    return std::nullopt;
-  }
-  if (!guest_.active || !engine_->Runs()) {
-    return std::nullopt;
-  }
-  return guest_.active ? call_id_ : std::string{};
-}
-
-void CallHopPath::OnGuestSfuTransportLost() {
-  const std::optional<std::string> call_id = GuestReattachCallId();
-  if (!call_id) {
-    return;
-  }
-  if (paths_.QuickAttemptsSpent()) {
-    ScheduleSlowGuestReattach(*call_id);
-    return;
-  }
-  StartGuestReattachAttempt(*call_id);
-}
-
-void CallHopPath::ScheduleSlowGuestReattach(const std::string& call_id) {
-  if (paths_.SteadyRetryPending()) {
-    return;
-  }
-  log().warning << "Guest SFU reattach quick attempts spent=" << paths_.Attempts() << ", again every "
-                << paths_.SteadyRetry().count() << " ms call_id=" << call_id;
-  // Prefer guest-path copy over "no hop available" (reattach lost duplex, hop may still exist).
-  // The call reads Reconnecting (not Connected: nothing flows) while the guest keeps trying at a
-  // steady pace: a phone out of coverage comes back without its network moving, and waiting for
-  // a move (OnLocalNetworkMoved) left it out of the call for good (lab: group_call_on_the_road).
-  reports_.Emit(hop_report::MediaError{call_id_, Localized("call.error.hop_unreachable_guest")});
-  paths_.ScheduleSteadyRetry();
-}
-
-void CallHopPath::OnGuestReattachRetry(const bool steady) {
-  // Another attach brought the transport back meanwhile: nothing to retry.
-  if (relay_deps_.relay && relay_deps_.relay->IsAttached()) {
-    return;
-  }
-  if (!steady) {
-    OnGuestSfuTransportLost();
-    return;
-  }
-  if (const std::optional<std::string> call_id = GuestReattachCallId()) {
-    StartGuestReattachAttempt(*call_id);
-  }
-}
-
-void CallHopPath::StartGuestReattachAttempt(const std::string& call_id) {
-  const int attempt = paths_.BeginAttempt();
-  const CallSfuAttachDetail attach = *guest_.active_attach;
-  const uint64_t gen = paths_.Generation();
-  log().warning << "Guest SFU duplex lost — reattach attempt=" << attempt << " hop=" << attach.hop_peer_id
-                << " call_id=" << call_id;
-  reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.reconnecting")});
-  if (attempt == 1) {
-    // The hop path is down: the call is no longer live (it read Connected while nothing flowed).
-    // Recovery() (Reattaching, then HopLost) keeps the Reconnecting line up until a reattach succeeds.
-    reports_.Emit(hop_report::Progress{call_id, CallHopPlannerPhase::Attaching});
-  }
-
-  // The completion runs on the owner (from the attach's event, or a deferred early failure).
-  ReattachGuestSfuTransportAsync(call_id, attach, [this, call_id, gen, attempt](Roe<void> ok) {
-    paths_.AttemptEnded();
-    if (!paths_.IsGenerationCurrent(gen)) {
-      return;
-    }
-    if (ok) {
-      log().info << "Guest SFU reattach ok call_id=" << call_id;
-      paths_.AttemptSucceeded();
-      reports_.Emit(hop_report::Activity{call_id_, {}});
-      reports_.Emit(hop_report::Progress{call_id, CallHopPlannerPhase::Live});
-      return;
-    }
-    log().warning << "Guest SFU reattach failed attempt=" << attempt << " err=" << ok.error().message
-                  << " call_id=" << call_id;
-    if (paths_.AttemptFailed(attempt) == LiveRetryAfterFailure::SteadyPace) {
-      OnGuestReattachRetry(/*steady=*/false); // spent: the slow retry from this failure on, as a backoff's end would
-    }
-  });
-}
-
-void CallHopPath::OnLocalNetworkMoved() {
-  if (!guest_.active_attach || !guest_.active) {
-    return;
-  }
-  // Attempts spent while the network was down say nothing about the network now: a fresh budget,
-  // and a guest that had given up tries again (a retry still pending picks the budget up).
-  if (paths_.OnNetworkMoved()) {
-    log().info << "Guest SFU reattach again: the local network moved call_id=" << call_id_;
-    OnGuestSfuTransportLost();
-  }
-}
-
-void CallHopPath::ReattachGuestSfuTransportAsync(const std::string& call_id, const CallSfuAttachDetail& attach_in,
-                                                 std::function<void(Roe<void>)> on_done) {
-  if (!on_done) {
-    return;
-  }
-  Defer([this, call_id, attach_in, on_done = std::move(on_done)]() mutable {
-    StartGuestReattach(call_id, attach_in, std::move(on_done));
-  });
-}
-
-void CallHopPath::StartGuestReattach(const std::string& call_id, const CallSfuAttachDetail& attach_in,
-                                     std::function<void(Roe<void>)> on_done) {
-  HopAttach at;
-  at.call_id = call_id;
-  at.attach = attach_in;
-  at.gen_at_start = paths_.Generation();
-  if (!relay_deps_.relay || !relay_deps_.dial) {
-    on_done(Error("media_relay not available"));
-    return;
-  }
-  if (!IsLiveOnHopFor(call_id)) {
-    on_done(Error("sfu not active"));
-    return;
-  }
-  if (at.attach.hop_peer_id.empty()) {
-    on_done(Error("missing hop_peer_id"));
-    return;
-  }
-  if (auto local_pid = relay_deps_.relay->LocalPeerIdBase58(); local_pid && *local_pid == at.attach.hop_peer_id) {
-    on_done(Error("guest reattach is remote-hop only"));
-    return;
-  }
-  if (auto keyed = LoadHopMediaKey(at); !keyed) {
-    on_done(keyed.error());
-    return;
-  }
-  // The engine is already live: frames flow as soon as the relay session is back.
-  at.frames_ready->store(true, std::memory_order_release);
-  channel_->MakeLive(keys_);
-  InstallMediaKey(call_id, CallMediaKeyOrigin::Taken); // a rotation that arrived while the transport was down
-  log().info << "ReattachGuestSfuTransport begin call_id=" << call_id << " hop=" << at.attach.hop_peer_id;
-  if (at.attach.hop_multiaddr.empty()) {
-    at.attach.hop_multiaddr = ranking_.HopMultiaddr(at.attach.hop_peer_id);
-  }
-  mesh::MediaRelayAttachHooks hooks;
-  hooks.accept_quote = policy_.QuoteGate(call_id_);
-  hooks.still_wanted = [this, gen = at.gen_at_start]() { return paths_.IsGenerationCurrent(gen); };
-  hooks.on_frame = MakeHopFrameSink(at);
-  AttachThroughSeat(std::move(at), std::move(hooks), std::move(on_done), /*guest=*/true);
-}
-
-Roe<void> CallHopPath::CompleteGuestReattach(const HopAttach& at, int64_t a_up_bps) {
-  PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
-  if (!paths_.IsGenerationCurrent(at.gen_at_start)) {
-    relay_seat_.Detach();
-    return Error("reattach aborted");
-  }
-  if (channel_->LocalStreamId() == 0) {
-    channel_->SetLocalStreamId(PublisherStreamIdForLocal());
-  }
-  relay_seat_.StartReading();
-  sfu_.last_quote_a_up_bps = a_up_bps;
-  guest_.active_attach = at.attach;
-  guest_.active = true;
-  NoteRemotePublisherFromAttach(at.attach);
-  SyncSfuSubscriptions(at.call_id);
-  AnnounceLocalPublisher(at.call_id, at.attach);
-  RefreshAdaptation(at.call_id);
-  log().info << "ReattachGuestSfuTransport done call_id=" << at.call_id << " hop=" << at.attach.hop_peer_id;
-  return {};
 }
 
 } // namespace pbr

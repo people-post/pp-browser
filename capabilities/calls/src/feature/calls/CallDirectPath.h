@@ -10,7 +10,7 @@
 #include "feature/calls/CallEngine.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallDirectDriver.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "lib/live/CallMediaSeat.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
@@ -263,7 +263,7 @@ private:
   void RunAnswererStart(const std::string& call_id, const std::string& peer_identity);
   void DeferAnswererUntilMediaKey(const std::string& call_id, const std::string& peer_identity,
                                   const std::string& reason);
-  void OnKeyPollDue(const direct_event::KeyPollDue& due);
+  void OnKeyPollDue(const live_key_event::PollDue& due);
   void OnDeferredMediaKeyTimeout(const std::string& call_id);
   void StartDeferredAnswerer(const std::string& call_id);
   // BeginSession steps.
@@ -427,9 +427,6 @@ private:
   std::string media_peer_identity_;
   /** This path's media session runs (BeginSession .. stop). */
   bool media_session_ = false;
-  /** The answerer waits here for the call's key. */
-  bool pending_answerer_ = false;
-  std::string pending_answerer_peer_;
   /** Inbound hello PeerId while stream_id deferred (non-contact / pre-Accept). */
   std::string inbound_deferred_peer_id_;
   /** How the call's media failed while the call stays open (failed ≠ closed); None: it has not. */
@@ -448,8 +445,6 @@ private:
   /** Bumped by AbortConnectSequence; the StartDuplex send fn drops TX from an older generation. */
   std::atomic<uint64_t> connect_generation_{0};
   std::atomic<bool> stopping_{false};
-  /** Names the current key wait; bumped when the pending (key-deferred) answerer changes. */
-  uint64_t key_wait_gen_ = 0;
   OwnerOutbox<DirectPathEvent> outbox_;
   /** Steps waiting for a result from another thread (reach / upgrade / standby / migrate answers). */
   OwnerSteps steps_;
@@ -499,7 +494,11 @@ private:
   };
   std::optional<CallPeerRole> PeerRoleFromLiveCall(const std::string& call_id) const;
   std::optional<FailedOpenCall> failed_open_;
-  int media_key_inbox_poll_rounds_ = 90;
+  /**
+   * The answerer's wait for the call's key (live's LiveKeyWait, live-sessions S5): a look every kMediaKeyPollRound,
+   * kMediaKeyInboxPollRounds looks (V015); the key store it reads and what each outcome means stay calls'.
+   */
+  LiveKeyWait key_wait_{kMediaKeyInboxPollRounds, kMediaKeyPollRound};
   std::atomic<uint32_t> audio_seq_{0};
   /** The sender instance of audio_seq_'s numbering: drawn anew whenever it restarts (A029 H2 media frame nonce). */
   std::atomic<uint64_t> audio_instance_{0};

@@ -164,6 +164,7 @@ public:
   CallMediaStatus MediaStatus() const { return State()->media_status; }
   CallMediaPath MediaPath() const { return State()->media_path; }
   std::string LastError() const { return State()->last_error; }
+  std::string LastErrorKey() const { return State()->last_error_key; }
   bool ShouldSuppressRing(const std::string& call_id) const { return State()->ShouldSuppressRing(call_id); }
   CallPhase Phase() const { return State()->phase; }
   std::string LastRingCallId() const { return State()->last_ring_call_id; }

@@ -112,6 +112,7 @@ public:
   int gave_up_reports = 0;
   std::string last_error;
   CallMediaErrorKind last_error_kind = CallMediaErrorKind::Other;
+  std::string last_error_user;
 };
 
 class FakeDialRegistry final : public mesh::IDialRegistry {
@@ -635,6 +636,7 @@ protected:
           } else if constexpr (std::is_same_v<R, direct_report::MediaError>) {
             host_->last_error = r.message;
             host_->last_error_kind = r.kind;
+            host_->last_error_user = r.user;
           } else if constexpr (std::is_same_v<R, direct_report::MediaKeyResendWanted>) {
             ++host_->media_key_resends;
           } else if constexpr (std::is_same_v<R, direct_report::InboxSyncWanted>) {
@@ -828,6 +830,7 @@ TEST_F(CallDirectPathTest, MissingKeyWaitExhaustionConnectFailed) {
   EXPECT_EQ(host_->live.Phase(), CallPhase::ConnectFailed) << "got phase=" << CallPhaseName(host_->live.Phase());
   EXPECT_TRUE(bridge_->IsMeshConnectFailed());
   EXPECT_FALSE(host_->last_error.empty());
+  EXPECT_EQ(host_->last_error_user, host_->last_error) << "calls' own sentence: the notice shows it as is";
   OnCallsOwner([&] { bridge_->PrepareForTeardown(0); });
 }
 

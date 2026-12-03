@@ -101,7 +101,7 @@ void CallSessionManager::OnAcceptResult(const std::string& call_id, const Roe<vo
   if (!accepted) {
     // The workflow put the call back to ringing (or it ended meanwhile).
     log().warning << "AcceptInvite failed call_id=" << call_id << " err=" << accepted.error().message;
-    device_.LastErrorMutable() = accepted.error().message;
+    device_.SetLastError(accepted.error().message);
     device_.NotifyCallStateChanged();
     return;
   }
