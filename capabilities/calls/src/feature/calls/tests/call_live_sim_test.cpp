@@ -235,5 +235,32 @@ TEST_F(HopOnTheSimulatorTest, ARewireThatKeepsTheClientAndItsSessionDoesNotReatt
   EXPECT_EQ(members_["A"].got->From("C"), a_had + 50) << "C's frames went on reaching A";
 }
 
+TEST_F(HopOnTheSimulatorTest, AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenKeepsASlowPace) {
+  // The guest reattach's schedule, pinned before ILivePolicy::Recovery answers it (live-sessions S4): the lost session
+  // is tried again at once; a failed quick attempt n (1..3) waits 400 ms × n before the next; past the three quick
+  // attempts each next one waits the last backoff (1.2 s), then the slow retry (3 s): every 4.2 s while the call is on
+  // the hop. The drop reaches C 25 ms after the relay's; each attempt's quote is refused one round trip (2 × 25 ms)
+  // after it is asked.
+  ASSERT_TRUE(AttachC());
+  sim_.Advance(100);
+  StartC();
+  sim_.Advance(400);
+  relay_.RefuseQuotes();
+  const int quotes = c_client_->QuoteCalls();
+  relay_.DropSession("12D3KooWSimC");
+  const int64_t lost = sim_.ElapsedMs();
+  std::vector<int64_t> asked;
+  for (int n = 1; n <= 6; ++n) {
+    ASSERT_TRUE(sim_.AdvanceUntil([&] { return c_client_->QuoteCalls() >= quotes + n; }, 10'000, 1))
+        << n << "\n"
+        << sim_.Trace().TextWithout({"frame-in", "got"});
+    asked.push_back(sim_.ElapsedMs() - lost);
+  }
+  EXPECT_EQ(asked, (std::vector<int64_t>{25, 475, 1'325, 5'575, 9'825, 14'075}))
+      << sim_.Trace().TextWithout({"frame-in", "got"});
+  EXPECT_FALSE(c_client_->IsAttached());
+  EXPECT_TRUE(topo_->IsAwaitingSfuRecovery());
+}
+
 } // namespace
 } // namespace pbr
