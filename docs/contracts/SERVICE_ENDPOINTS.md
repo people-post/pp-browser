@@ -392,6 +392,12 @@ A PR that adds a connection adds its row here.
   transport), cached by the authority that signed it — not by the source or backend — and a home-provider address is at
   most one source (a mirror). Planned on these terms: files from custom relays, social-posts' publish targets,
   content-by-id from nodes.
+- **Who signs follows who owns the data** (MR009 6): software data (the app's looks and mascot packs, translations,
+  release policy and update advice) by the software's publisher — the roots compiled into the build, our org for our
+  builds; a provider's data about its own services (relay identity and certificate, prices, its backend table, its
+  policies and Support) by that provider; user content (messages, files, profiles and cards, posts — our org's
+  announcements included, posted through an account) by its users. Each is carried by any category: signed by us, not
+  only downloaded from us.
 - **Every category but Peer is optional:** an empty address is an absent service ([Backend tables](#backend-tables-profile-model-p2)).
 - **Each home-provider call** is also listed in [privacy](../../projects/privacy/DESIGN.md) T2 (what the org's servers see).
 
