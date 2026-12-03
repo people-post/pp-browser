@@ -17,7 +17,7 @@ pp_pin(pp-cpp-crypto  TAG v2.0.0)          # both: sodium, ML-KEM / ML-DSA, Bori
 pp_pin(pp-cpp-amp     TAG v7.0.0)          # both: the Amp links
 pp_pin(pp-cpp-mesh    TAG v11.0.0)         # both: the mesh host and its services
 pp_pin(pp-cpp-core    TAG v1.0.1)          # both: base, product, people, net, node (cmake/PpCore.cmake)
-pp_pin(pp-node        TAG v10.2.0-dev.5)   # pp-node, its relay and ledger (include/node/, namespace pp::node)
+pp_pin(pp-node        TAG lib-v1.0.0)       # pp-node's library (include/node/, pp::node), pp-node RELEASE.md § Library tags
 pp_pin(pp-cpp-ui      TAG v0.6.4)          # pp-browser (GUI configures): the UI engine, SDL3 for media
-pp_pin(pp-ledger      TAG v2.0.0-rc.1)     # pp-node: the ledger role (namespace pp::ledger; v2.0.0 is not tagged yet)
+pp_pin(pp-ledger      TAG lib-v1.0.0)      # pp-node: the ledger role, pp-ledger's library (pp::ledger), RL013
 pp_pin(pp-specs       TAG v1.2.0)          # tests (both): the shared contracts' frozen vectors (cmake/PpSpecs.cmake)
