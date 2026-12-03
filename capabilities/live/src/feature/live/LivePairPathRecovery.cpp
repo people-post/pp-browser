@@ -1,15 +1,11 @@
-#include "feature/live/LivePairPathManager.h"
+#include "feature/live/LivePairPath.h"
 
 #include <utility>
 #include "common/PbrCompat.h"
 
 namespace pbr {
 
-LivePairPathManager::LivePairPathManager(LiveSessionId session, const ILivePolicy& policy)
-    : session_(std::move(session)), policy_(&policy) {}
-
-std::optional<std::chrono::milliseconds> LivePairPathManager::NextWait(const LiveRecovery& recovery,
-                                                                       const int attempt) {
+std::optional<std::chrono::milliseconds> LivePairPath::NextWait(const LiveRecovery& recovery, const int attempt) {
   if (attempt <= 0) {
     return recovery.first_wait;
   }
@@ -22,7 +18,7 @@ std::optional<std::chrono::milliseconds> LivePairPathManager::NextWait(const Liv
   return std::nullopt;
 }
 
-PathKeepingInput LivePairPathManager::Keeping(const Facts& facts, const bool armed) const {
+PathKeepingInput LivePairPath::Keeping(const Facts& facts, const bool armed) const {
   PathKeepingInput in;
   in.offerer = facts.offerer;
   in.has_call = facts.has_session;
@@ -34,19 +30,19 @@ PathKeepingInput LivePairPathManager::Keeping(const Facts& facts, const bool arm
 
 // --- The upgrade ------------------------------------------------------------------------------------------------------
 
-bool LivePairPathManager::MayArmUpgrade(const Facts& facts) const {
+bool LivePairPath::MayArmUpgrade(const Facts& facts) const {
   PathKeepingInput in = Keeping(facts, upgrade_armed_);
   in.policy_upgrade_to_direct = in.has_call && PathPolicy().upgrade_to_direct;
   return ShouldArmDirectUpgrade(in);
 }
 
-void LivePairPathManager::StartUpgrade() {
+void LivePairPath::StartUpgrade() {
   upgrade_armed_ = true;
   upgrade_attempt_ = 0;
   (void)ScheduleUpgrade();
 }
 
-bool LivePairPathManager::ScheduleUpgrade() {
+bool LivePairPath::ScheduleUpgrade() {
   const std::optional<std::chrono::milliseconds> wait =
       NextWait(policy_->Recovery(session_, LiveLoss::PairDirect), upgrade_attempt_);
   if (!wait) {
@@ -57,7 +53,7 @@ bool LivePairPathManager::ScheduleUpgrade() {
   return true;
 }
 
-bool LivePairPathManager::OnUpgradeDue() {
+bool LivePairPath::OnUpgradeDue() {
   if (upgrade_timer_ == 0) {
     return false; // cancelled since
   }
@@ -67,19 +63,19 @@ bool LivePairPathManager::OnUpgradeDue() {
 
 // --- The relayed standby ----------------------------------------------------------------------------------------------
 
-bool LivePairPathManager::MayArmStandby(const Facts& facts) const {
+bool LivePairPath::MayArmStandby(const Facts& facts) const {
   PathKeepingInput in = Keeping(facts, standby_armed_);
   in.policy_relay_standby = in.has_call && PathPolicy().want_relay_standby;
   return ShouldArmRelayStandby(in);
 }
 
-void LivePairPathManager::StartStandby() {
+void LivePairPath::StartStandby() {
   standby_armed_ = true;
   standby_attempt_ = 0;
   (void)ScheduleStandby();
 }
 
-bool LivePairPathManager::ScheduleStandby() {
+bool LivePairPath::ScheduleStandby() {
   const std::optional<std::chrono::milliseconds> wait =
       NextWait(policy_->Recovery(session_, LiveLoss::PairStandby), standby_attempt_);
   if (!wait) {
@@ -90,7 +86,7 @@ bool LivePairPathManager::ScheduleStandby() {
   return true;
 }
 
-bool LivePairPathManager::OnStandbyDue() {
+bool LivePairPath::OnStandbyDue() {
   if (standby_timer_ == 0) {
     return false;
   }
@@ -100,7 +96,7 @@ bool LivePairPathManager::OnStandbyDue() {
 
 // --- The re-anchor ----------------------------------------------------------------------------------------------------
 
-void LivePairPathManager::ScheduleReanchor(const ReanchorWhen when) {
+void LivePairPath::ScheduleReanchor(const ReanchorWhen when) {
   std::chrono::milliseconds wait{0};
   if (when != ReanchorWhen::Now) {
     const LiveRecovery recovery = policy_->Recovery(session_, LiveLoss::PairPath);
@@ -114,7 +110,7 @@ void LivePairPathManager::ScheduleReanchor(const ReanchorWhen when) {
   reanchor_timer_ = outbox_.After(wait, live_pair_path_event::ReanchorDue{});
 }
 
-bool LivePairPathManager::OnReanchorDue() {
+bool LivePairPath::OnReanchorDue() {
   if (reanchor_timer_ == 0 || !reanchor_armed_) {
     return false;
   }

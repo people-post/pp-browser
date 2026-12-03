@@ -1,7 +1,7 @@
 // live-sessions S3: this device's live side (LiveDevice, LS006) — the media seat, the pair doorway, the mesh's relay
 // client as a published view with its send port; reset as new when the product that held it lets go.
 #include "feature/live/LiveDevice.h"
-#include "feature/live/testing/PairLegFakes.h"
+#include "feature/live/testing/PairPathFakes.h"
 #include "feature/live/testing/SimNet.h"
 #include "feature/live/testing/SimRelay.h"
 

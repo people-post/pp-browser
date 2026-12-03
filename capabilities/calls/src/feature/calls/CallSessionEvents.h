@@ -1,8 +1,7 @@
 #pragma once
 
-#include "feature/live/LiveKeyWait.h"
 #include "feature/live/LivePairEvents.h"
-#include "feature/live/LivePairPathManager.h"
+#include "feature/live/LivePairPath.h"
 #include "feature/live/LiveRelayPath.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "domain/transport/ILiveTransport.h"
@@ -163,7 +162,7 @@ using HopPathEvent = std::variant<LiveRelaySeatEvent, LiveRelayPathEvent, hop_pa
                                   hop_path_event::Continue, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
-/** What the 1:1 connect sequence (`LivePairLeg`) reports to itself. */
+/** What the 1:1 connect sequence (`LivePairPath`) reports to itself. */
 
 namespace direct_event {
 
@@ -229,11 +228,12 @@ struct StepReady {
 
 } // namespace direct_event
 
-using DirectPathEvent = std::variant<
-    direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent, direct_event::RecoveryGraceOver,
-    direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost, direct_event::PeerEnded,
-    direct_event::PathChanged, direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
-    live_key_event::PollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
+using DirectPathEvent =
+    std::variant<direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent,
+                 direct_event::RecoveryGraceOver, direct_event::BundleConnected, direct_event::BundleFailed,
+                 direct_event::PathLost, direct_event::PeerEnded, direct_event::PathChanged,
+                 direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
+                 direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
 
 /**
  * What the 1:1 path reports to the calls it serves (V055: events up, in its own terms). The calls'

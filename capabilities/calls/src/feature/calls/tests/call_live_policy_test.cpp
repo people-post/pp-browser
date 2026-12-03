@@ -3,7 +3,7 @@
 // moves, the device's hop ranking (V054), the quote's payment gate (pricing), the guest reattach's pace and V067's
 // liveness windows, and how long a joiner waits for the hop's attach. A change of any is a decision first, then here.
 #include "feature/calls/CallLivePolicy.h"
-#include "feature/live/LivePairPathManager.h"
+#include "feature/live/LivePairPath.h"
 
 #include "feature/calls/CallHopRanking.h"
 #include "feature/calls/CallHopRelayDeps.h"
@@ -128,13 +128,13 @@ TEST(CallLivePolicyTest, AGuestReattachesAtOnceThen400MsTimesNThenEvery3S) {
 }
 
 TEST(CallLivePolicyTest, ThePairsSchedulesAreTodays) {
-  // Read by live's LivePairPathManager since live-sessions S4c (CallDirectPath's literals and lib/live's tables before;
+  // Read by live's LivePairPath since live-sessions S4c (CallDirectPath's literals and lib/live's tables before;
   // pinned by live_timing_pins_test and PairOnTheSimulatorTest.AReconnectingCallsReanchorTriesAgain2sAfterAMiss).
   const CallLivePolicy policy;
   const auto waits = [](const LiveRecovery& recovery) {
     std::vector<int64_t> out;
     for (int attempt = 0;; ++attempt) {
-      const std::optional<milliseconds> wait = LivePairPathManager::NextWait(recovery, attempt);
+      const std::optional<milliseconds> wait = LivePairPath::NextWait(recovery, attempt);
       if (!wait || attempt > 10) {
         return out;
       }
@@ -150,7 +150,7 @@ TEST(CallLivePolicyTest, ThePairsSchedulesAreTodays) {
   EXPECT_EQ(reanchor.first_wait, milliseconds(0));
   EXPECT_EQ(reanchor.steady_retry, milliseconds(2'000));
   EXPECT_EQ(reanchor.after_network_move, milliseconds(2'500));
-  EXPECT_EQ(LivePairPathManager::NextWait(reanchor, 5), milliseconds(2'000)) << "no give-up of its own";
+  EXPECT_EQ(LivePairPath::NextWait(reanchor, 5), milliseconds(2'000)) << "no give-up of its own";
 }
 
 TEST(CallLivePolicyTest, AJoinerWaits45SForTheHopsAttach) {

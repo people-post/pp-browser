@@ -1,4 +1,4 @@
-#include "feature/live/LivePairLeg.h"
+#include "feature/live/LivePairPath.h"
 
 #include "common/runtime/AppRuntime.h"
 #include "common/live/MediaSessionsOwner.h"
@@ -24,27 +24,35 @@ std::atomic<uint32_t> g_inbound_unbound_drops{0};
 
 /** The receive side logs from the transport's I/O thread (no owner there). */
 logging::Logger& ReceiveLog() {
-  static logging::Logger logger = logging::getLogger("LivePairLeg");
+  static logging::Logger logger = logging::getLogger("LivePairPath");
   return logger;
 }
 
 } // namespace
 
-LivePairLeg::LivePairLeg(ILiveTransport& transport, mesh::PeerReachCoordinator& reach)
-    : transport_(transport), reach_(reach), attempt_timeout_ms_(kConnectAttemptTimeoutMs) {
-  redirectLogger("LivePairLeg");
+LivePairPath::LivePairPath(LiveSessionId session, const ILivePolicy& policy, ILiveTransport& transport,
+                           mesh::PeerReachCoordinator& reach, const int key_rounds,
+                           const std::chrono::milliseconds key_round)
+    : transport_(transport),
+      reach_(reach),
+      attempt_timeout_ms_(kConnectAttemptTimeoutMs),
+      session_(std::move(session)),
+      policy_(&policy),
+      key_rounds_(key_rounds),
+      key_round_(key_round) {
+  redirectLogger("LivePairPath");
 }
 
-LivePairLeg::~LivePairLeg() {
+LivePairPath::~LivePairPath() {
   shut_down_.store(true, std::memory_order_release);
   Abort();
 }
 
-void LivePairLeg::SetOutbox(OwnerOutbox<ConnectEvent> outbox) {
-  outbox_ = std::move(outbox);
+void LivePairPath::SetConnectOutbox(OwnerOutbox<ConnectEvent> outbox) {
+  connect_outbox_ = std::move(outbox);
 }
 
-void LivePairLeg::Handle(ConnectEvent& event) {
+void LivePairPath::Handle(ConnectEvent& event) {
   std::visit(
       [this](auto& e) {
         using E = std::decay_t<decltype(e)>;
@@ -76,29 +84,29 @@ void LivePairLeg::Handle(ConnectEvent& event) {
       event);
 }
 
-void LivePairLeg::SetAttemptTimeoutMsForTest(const int timeout_ms) {
+void LivePairPath::SetAttemptTimeoutMsForTest(const int timeout_ms) {
   attempt_timeout_ms_ = timeout_ms > 0 ? timeout_ms : kConnectAttemptTimeoutMs;
 }
 
-bool LivePairLeg::Current(const uint64_t seq) const {
+bool LivePairPath::Current(const uint64_t seq) const {
   return seq_.load(std::memory_order_acquire) == seq && !shut_down_.load(std::memory_order_acquire);
 }
 
-bool LivePairLeg::MediaReady() const {
+bool LivePairPath::MediaReady() const {
   // A bundle merely in hello / AwaitingMedia (glare) is not a connection — only MediaReady is.
   return transport_.Phase() == LivePairSessionPhase::MediaReady;
 }
 
-const char* LivePairLeg::Role() const {
+const char* LivePairPath::Role() const {
   return request_.params.offerer ? "offerer" : "answerer";
 }
 
-void LivePairLeg::CancelTimers() {
-  outbox_.Cancel(retry_timer_id_);
-  outbox_.Cancel(watchdog_timer_id_);
+void LivePairPath::CancelTimers() {
+  connect_outbox_.Cancel(retry_timer_id_);
+  connect_outbox_.Cancel(watchdog_timer_id_);
 }
 
-void LivePairLeg::Abort() {
+void LivePairPath::Abort() {
   // Sequence state is calls-owner only (no lock).
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   seq_.fetch_add(1, std::memory_order_acq_rel);
@@ -111,25 +119,25 @@ void LivePairLeg::Abort() {
   inflight_.store(false, std::memory_order_release);
 }
 
-void LivePairLeg::Shutdown() {
+void LivePairPath::Shutdown() {
   shut_down_.store(true, std::memory_order_release);
   Abort();
 }
 
-void LivePairLeg::SetDiagProbe(LiveConnectEnvProbe probe) {
+void LivePairPath::SetDiagProbe(LiveConnectEnvProbe probe) {
   diag_probe_ = std::move(probe);
 }
 
-LiveConnectEnv LivePairLeg::DiagEnv() const {
+LiveConnectEnv LivePairPath::DiagEnv() const {
   return diag_probe_ ? diag_probe_(request_.params.peer_key) : LiveConnectEnv{};
 }
 
-int64_t LivePairLeg::DiagMs() const {
+int64_t LivePairPath::DiagMs() const {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - diag_started_)
       .count();
 }
 
-void LivePairLeg::Start(LivePairConnectRequest request, LivePairConnectHooks hooks) {
+void LivePairPath::Start(LivePairConnectRequest request, LivePairConnectHooks hooks) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   Abort();
   if (AppRuntime::IsShuttingDown() || shut_down_.load(std::memory_order_acquire)) {
@@ -166,7 +174,7 @@ void LivePairLeg::Start(LivePairConnectRequest request, LivePairConnectHooks hoo
   BeginAttempt(seq_.load(std::memory_order_acquire), 1);
 }
 
-void LivePairLeg::BeginAttempt(const uint64_t seq, const int attempt) {
+void LivePairPath::BeginAttempt(const uint64_t seq, const int attempt) {
   if (!Current(seq)) {
     return;
   }
@@ -180,13 +188,13 @@ void LivePairLeg::BeginAttempt(const uint64_t seq, const int attempt) {
   }
   reach.fresh_link = std::exchange(fresh_link_next_, false);
   attempt_reused_link_ = false;
-  reach_id_ =
-      reach_.Ensure(std::move(reach), [outbox = outbox_, seq, attempt](mesh::PeerReachCoordinator::ReachRoe reached) {
-        outbox.Emit(connect_event::LinkReady{seq, attempt, std::move(reached)});
-      });
+  reach_id_ = reach_.Ensure(std::move(reach),
+                            [outbox = connect_outbox_, seq, attempt](mesh::PeerReachCoordinator::ReachRoe reached) {
+                              outbox.Emit(connect_event::LinkReady{seq, attempt, std::move(reached)});
+                            });
 }
 
-void LivePairLeg::OnLinkReady(const uint64_t seq, const int attempt, mesh::PeerReachCoordinator::ReachRoe reached) {
+void LivePairPath::OnLinkReady(const uint64_t seq, const int attempt, mesh::PeerReachCoordinator::ReachRoe reached) {
   diag_attempts_ = std::max(diag_attempts_, attempt);
   const bool diag_room = LiveDiagBudget::Shared().Allow(request_.params.call_id, LiveDiagEvent::Reach);
   if (!reached) {
@@ -216,7 +224,7 @@ void LivePairLeg::OnLinkReady(const uint64_t seq, const int attempt, mesh::PeerR
   }
 }
 
-void LivePairLeg::OpenBundle(const uint64_t seq, const int attempt) {
+void LivePairPath::OpenBundle(const uint64_t seq, const int attempt) {
   if (MediaReady()) {
     Finish(seq, {});
     return;
@@ -239,22 +247,22 @@ void LivePairLeg::OpenBundle(const uint64_t seq, const int attempt) {
   ArmWatchdog(seq, attempt);
   transport_.ConnectAsync(
       request_.params, request_.callbacks,
-      [outbox = outbox_, seq, attempt](LiveTransportRoe connected) {
+      [outbox = connect_outbox_, seq, attempt](LiveTransportRoe connected) {
         outbox.Emit(connect_event::AttemptDone{seq, attempt, std::move(connected)});
       },
       attempt_timeout_ms_);
 }
 
-void LivePairLeg::ArmWatchdog(const uint64_t seq, const int attempt) {
+void LivePairPath::ArmWatchdog(const uint64_t seq, const int attempt) {
   // CallMediaLeg TickDeadlines may not fire while OpenChannel / dial is stuck on a nested
   // MeshRuntime::Pump (dogfood 19f845 / 612b). B42: the watchdog fails only this attempt — it
   // goes through the normal failure path, so remaining attempts still run.
-  outbox_.Cancel(watchdog_timer_id_);
-  watchdog_timer_id_ =
-      outbox_.After(std::chrono::milliseconds(attempt_timeout_ms_ + 1000), connect_event::WatchdogDue{seq, attempt});
+  connect_outbox_.Cancel(watchdog_timer_id_);
+  watchdog_timer_id_ = connect_outbox_.After(std::chrono::milliseconds(attempt_timeout_ms_ + 1000),
+                                             connect_event::WatchdogDue{seq, attempt});
 }
 
-void LivePairLeg::OnWatchdog(const uint64_t seq, const int attempt) {
+void LivePairPath::OnWatchdog(const uint64_t seq, const int attempt) {
   if (watchdog_timer_id_ == 0 || !Current(seq) || !InFlight() || attempt_current_ != attempt) {
     return;
   }
@@ -267,7 +275,7 @@ void LivePairLeg::OnWatchdog(const uint64_t seq, const int attempt) {
                     LiveTransportFailure::Of(LiveTransportErr::Timeout, "amp call-media connect timed out (watchdog)"));
 }
 
-void LivePairLeg::OnAttemptFinished(const uint64_t seq, const int attempt, LiveTransportRoe connected) {
+void LivePairPath::OnAttemptFinished(const uint64_t seq, const int attempt, LiveTransportRoe connected) {
   if (!Current(seq)) {
     // Superseded sequence: drop its bundle (Abort / restart already settled InFlight) — unless
     // a newer sequence is connecting the same session and may adopt it.
@@ -280,7 +288,7 @@ void LivePairLeg::OnAttemptFinished(const uint64_t seq, const int attempt, LiveT
   if (attempt != attempt_current_) {
     return;
   }
-  outbox_.Cancel(watchdog_timer_id_);
+  connect_outbox_.Cancel(watchdog_timer_id_);
   if (connected || MediaReady()) {
     log().info << "Connect ok call_id=" << request_.params.call_id << " role=" << Role();
     Finish(seq, {});
@@ -298,10 +306,11 @@ void LivePairLeg::OnAttemptFinished(const uint64_t seq, const int attempt, LiveT
     Finish(seq, connected.error());
     return;
   }
-  retry_timer_id_ = outbox_.After(std::chrono::milliseconds(kRetryDelayMs), connect_event::RetryDue{seq, attempt});
+  retry_timer_id_ =
+      connect_outbox_.After(std::chrono::milliseconds(kRetryDelayMs), connect_event::RetryDue{seq, attempt});
 }
 
-LiveTransportFailure LivePairLeg::WrapReachFailure(const mesh::PeerReachCoordinator::Failure& child) {
+LiveTransportFailure LivePairPath::WrapReachFailure(const mesh::PeerReachCoordinator::Failure& child) {
   using ReachErr = mesh::PeerReachCoordinator::Err;
   LiveTransportErr code = LiveTransportErr::Generic;
   switch (child.GetCode()) {
@@ -338,7 +347,7 @@ LiveTransportFailure LivePairLeg::WrapReachFailure(const mesh::PeerReachCoordina
   return LiveTransportFailure::Of(code, detail::AppendFrom("call-media: peer not reached", "reach", child.message));
 }
 
-void LivePairLeg::Finish(const uint64_t seq, LiveTransportRoe result) {
+void LivePairPath::Finish(const uint64_t seq, LiveTransportRoe result) {
   if (!Current(seq) || !InFlight()) {
     return; // superseded, or already finished (duplicate completion)
   }
@@ -365,13 +374,13 @@ void LivePairLeg::Finish(const uint64_t seq, LiveTransportRoe result) {
     LiveResultLine(request_.params.call_id, facts, result ? LiveConnectEnv{} : DiagEnv()).Emit();
   }
   // An event, not inline: the owner's handler may restart or stop the session.
-  outbox_.Emit(connect_event::Finished{seq, std::move(result)});
+  connect_outbox_.Emit(connect_event::Finished{seq, std::move(result)});
 }
 
-void LivePairLeg::Receive(ReceiveGate& gate, LiveEngineHandle& engine,
-                          const OwnerOutbox<LivePairStreamUnbound>& unbound, const pp::adp::Clock& wait_clock,
-                          const std::string& session_id, const uint32_t fixed_stream, const uint8_t channel,
-                          const LiveFrameInfo& info, const std::vector<uint8_t>& payload) {
+void LivePairPath::Receive(ReceiveGate& gate, LiveEngineHandle& engine,
+                           const OwnerOutbox<LivePairStreamUnbound>& unbound, const pp::adp::Clock& wait_clock,
+                           const std::string& session_id, const uint32_t fixed_stream, const uint8_t channel,
+                           const LiveFrameInfo& info, const std::vector<uint8_t>& payload) {
   // The data plane stays on I/O, like the relay seat's frames: only atomics and the engine's thread-safe surface here.
   // Owner state it needs (the bound stream) is published into the gate.
   if (!gate.open.load(std::memory_order_acquire) || !engine.Runs() ||

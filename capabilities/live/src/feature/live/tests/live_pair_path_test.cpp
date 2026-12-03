@@ -1,10 +1,11 @@
 // live-sessions S3: a pair leg's connect sequence (from calls' call_media_connect_coordinator_test): reach, open, retry
 // on a fresh link, the watchdog, give-up, abort, shutdown; and its Diag channel lines.
-#include "feature/live/LivePairLeg.h"
+#include "feature/live/LivePairPath.h"
+#include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 #include "feature/live/testing/LoopbackOutbox.h"
 #include "feature/live/testing/OnOwner.h"
-#include "feature/live/testing/PairLegFakes.h"
+#include "feature/live/testing/PairPathFakes.h"
 
 #include "core/base/Diag.h"
 #include "common/live/MediaSessionsOwner.h"
@@ -39,7 +40,7 @@ using live_testing::FakePairTransport;
 
 constexpr const char* kPeer = "12D3KooWConnectPeer";
 
-class LivePairLegTest : public ::testing::Test {
+class LivePairPathTest : public ::testing::Test {
 protected:
   void SetUp() override {
     AppRuntime::Initialize(MediaSessionsManualRuntimeConfig());
@@ -50,7 +51,8 @@ protected:
         mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()});
     reach_->SetDialBudgetMsForTest(200);
     transport_ = std::make_unique<FakePairTransport>();
-    connect_ = std::make_unique<LivePairLeg>(*transport_, *reach_);
+    connect_ =
+        std::make_unique<LivePairPath>("session:1", policy_, *transport_, *reach_, 1, std::chrono::milliseconds(1'000));
     events_ = Loopback(connect_.get());
     dial_->connected.insert(kPeer);
   }
@@ -93,10 +95,10 @@ protected:
   }
 
   /** The fixture plays the bridge: `coordinator`'s events come back to it on the calls owner. */
-  static std::unique_ptr<LoopbackOutbox<ConnectEvent>> Loopback(LivePairLeg* coordinator) {
+  static std::unique_ptr<LoopbackOutbox<ConnectEvent>> Loopback(LivePairPath* coordinator) {
     auto loop = std::make_unique<LoopbackOutbox<ConnectEvent>>(
         [coordinator](ConnectEvent& event) { coordinator->Handle(event); });
-    coordinator->SetOutbox(loop->Get());
+    coordinator->SetConnectOutbox(loop->Get());
     return loop;
   }
 
@@ -122,7 +124,8 @@ protected:
   std::unique_ptr<FakePairCircuitReach> circuit_;
   std::unique_ptr<mesh::PeerReachCoordinator> reach_;
   std::unique_ptr<FakePairTransport> transport_;
-  std::unique_ptr<LivePairLeg> connect_;
+  live_testing::FakeLivePolicy policy_;
+  std::unique_ptr<LivePairPath> connect_;
   /** Reset before `connect_`: its queued events point at the coordinator. */
   std::unique_ptr<LoopbackOutbox<ConnectEvent>> events_;
   int key_needed_ = 0;
@@ -132,7 +135,7 @@ protected:
   mesh::PeerLinkKind last_kind_ = mesh::PeerLinkKind::Unknown;
 };
 
-TEST_F(LivePairLegTest, ConnectsOnFirstAttempt) {
+TEST_F(LivePairPathTest, ConnectsOnFirstAttempt) {
   OnMediaSessionsOwner([&] { connect_->Start(Request(), Hooks()); });
   EXPECT_TRUE(connect_->InFlight());
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(5)));
@@ -149,7 +152,7 @@ TEST_F(LivePairLegTest, ConnectsOnFirstAttempt) {
 // reaches its link. The attempt's clean start leaves that decision to the transport, so the admitted leg stays — it
 // used to read IsActive() first and then Detach, dropping a hello admitted in between (both sides then failed with
 // "call-media stream closed (peer_close)").
-TEST_F(LivePairLegTest, AttemptKeepsAHelloAdmittedWhileItReached) {
+TEST_F(LivePairPathTest, AttemptKeepsAHelloAdmittedWhileItReached) {
   transport_->hello_admitted_before_detach = true;
   OnMediaSessionsOwner([&] { connect_->Start(Request(), Hooks()); });
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(5)));
@@ -159,7 +162,7 @@ TEST_F(LivePairLegTest, AttemptKeepsAHelloAdmittedWhileItReached) {
 }
 
 // B39: an attempt that failed on a reused "connected" link makes the next reach drop it and redial.
-TEST_F(LivePairLegTest, FailureOnReusedLinkRedialsFresh) {
+TEST_F(LivePairPathTest, FailureOnReusedLinkRedialsFresh) {
   transport_->fail_first_n = 1;
   OnMediaSessionsOwner([&] { connect_->Start(Request(), Hooks()); });
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(10)));
@@ -170,7 +173,7 @@ TEST_F(LivePairLegTest, FailureOnReusedLinkRedialsFresh) {
 }
 
 // B42: the watchdog fails only the stuck attempt; the next attempt still runs.
-TEST_F(LivePairLegTest, WatchdogFailsOnlyTheAttempt) {
+TEST_F(LivePairPathTest, WatchdogFailsOnlyTheAttempt) {
   connect_->SetAttemptTimeoutMsForTest(100);
   transport_->hang_first_n = 1;
   OnMediaSessionsOwner([&] { connect_->Start(Request(), Hooks()); });
@@ -186,7 +189,7 @@ TEST_F(LivePairLegTest, WatchdogFailsOnlyTheAttempt) {
   EXPECT_EQ(finished_, 1);
 }
 
-TEST_F(LivePairLegTest, GivesUpAfterAllAttempts) {
+TEST_F(LivePairPathTest, GivesUpAfterAllAttempts) {
   transport_->fail_first_n = 100;
   OnMediaSessionsOwner([&] { connect_->Start(Request(), Hooks()); });
   ASSERT_TRUE(PumpUntil([&] { return finished_ > 0; }, std::chrono::seconds(20)));
@@ -211,10 +214,10 @@ public:
   }
 };
 
-class LiveConnectDiagSequenceTest : public LivePairLegTest {
+class LiveConnectDiagSequenceTest : public LivePairPathTest {
 protected:
   void SetUp() override {
-    LivePairLegTest::SetUp();
+    LivePairPathTest::SetUp();
     dir_ = std::filesystem::temp_directory_path() /
            (std::string("pp-browser-call-diag-") + ::testing::UnitTest::GetInstance()->current_test_info()->name());
     std::error_code ec;
@@ -237,7 +240,7 @@ protected:
     connect_->SetDiagProbe([env](const std::string&) { return env; });
   }
   void TearDown() override {
-    LivePairLegTest::TearDown();
+    LivePairPathTest::TearDown();
     std::error_code ec;
     std::filesystem::remove_all(dir_, ec);
   }
@@ -350,10 +353,10 @@ TEST_F(LiveConnectDiagSequenceTest, ARestartLoopIsBoundedPerCall) {
 }
 
 // A peer reach that found no link ends the sequence with this layer's code (the reach's chain kept).
-TEST(LivePairLegWrapTest, AReachFailureIsWrappedAsCallMediaCodes) {
+TEST(LivePairPathWrapTest, AReachFailureIsWrappedAsCallMediaCodes) {
   using ReachErr = mesh::PeerReachCoordinator::Err;
   const auto wrap = [](ReachErr code) {
-    return LivePairLeg::WrapReachFailure(mesh::PeerReachCoordinator::Failure::Of(code, "why"));
+    return LivePairPath::WrapReachFailure(mesh::PeerReachCoordinator::Failure::Of(code, "why"));
   };
   EXPECT_EQ(wrap(ReachErr::NoEndpoint).GetCode(), LiveTransportErr::Unreachable);
   EXPECT_EQ(wrap(ReachErr::NotConnected).GetCode(), LiveTransportErr::Unreachable);
@@ -366,7 +369,7 @@ TEST(LivePairLegWrapTest, AReachFailureIsWrappedAsCallMediaCodes) {
 }
 
 // THREADING.md Cancel / Abort: abort clears InFlight itself and completes nothing.
-TEST_F(LivePairLegTest, AbortClearsInFlightWithoutFinishing) {
+TEST_F(LivePairPathTest, AbortClearsInFlightWithoutFinishing) {
   connect_->SetAttemptTimeoutMsForTest(100);
   transport_->hang_first_n = 1;
   OnMediaSessionsOwner([&] { connect_->Start(Request(), Hooks()); });
@@ -382,7 +385,7 @@ TEST_F(LivePairLegTest, AbortClearsInFlightWithoutFinishing) {
 }
 
 // A give-up posted before a restart must not reach the handler (it would fail the new session).
-TEST_F(LivePairLegTest, StaleGiveUpIsNotDelivered) {
+TEST_F(LivePairPathTest, StaleGiveUpIsNotDelivered) {
   transport_->fail_first_n = 100;
   // The last attempt's failure reports the give-up as an event; a restart / stop lands before it
   // is handled. Queued behind the attempt's result, so it runs between the give-up and its delivery.
@@ -400,7 +403,7 @@ TEST_F(LivePairLegTest, StaleGiveUpIsNotDelivered) {
   EXPECT_EQ(finished_, 0);
 }
 
-TEST_F(LivePairLegTest, ShutdownRejectsStart) {
+TEST_F(LivePairPathTest, ShutdownRejectsStart) {
   OnMediaSessionsOwner([&] { connect_->Shutdown(); });
   std::string failure;
   auto req = Request();
@@ -425,12 +428,12 @@ protected:
   void Receive(uint32_t fixed_stream, uint32_t seq) {
     LiveFrameInfo info;
     info.seq = seq;
-    LivePairLeg::Receive(gate_, handle_, unbound_, clock_, "session:pair", fixed_stream, 0, info, {1, 2, 3});
+    LivePairPath::Receive(gate_, handle_, unbound_, clock_, "session:pair", fixed_stream, 0, info, {1, 2, 3});
   }
 
   live_testing::FakeSessionEngine engine_;
   LiveEngineHandle handle_{"session:pair", engine_};
-  LivePairLeg::ReceiveGate gate_;
+  LivePairPath::ReceiveGate gate_;
   std::shared_ptr<std::atomic<int>> asks_ = std::make_shared<std::atomic<int>>(0);
   OwnerOutbox<LivePairStreamUnbound> unbound_ = CountingOutbox(asks_);
   pp::adp::VirtualClock clock_{10'000};

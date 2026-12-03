@@ -1,8 +1,9 @@
-// live-sessions S4c: a session's path manager, pair side (LivePairPathManager) — the upgrade's and the standby's
+// live-sessions S4c: a session's pair path's recovery (LivePairPath, the pair path manager's part before S5b) — the upgrade's and the standby's
 // schedules on the policy's PathPolicy and Recovery, the re-anchor's waits, the TX-only escalation's once. Passive: its
 // timers are delayed events through the outbox a test plays here (each `After` recorded, nothing run by itself).
-#include "feature/live/LivePairPathManager.h"
+#include "feature/live/LivePairPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
+#include "feature/live/testing/PairPathFakes.h"
 
 #include <gtest/gtest.h>
 
@@ -35,6 +36,15 @@ struct Timers {
   }
 };
 
+/** A pair path with idle lent parts (a reach with no ports, a fake transport): these tests drive its recovery alone. */
+struct PairRig {
+  PairRig(const ILivePolicy& policy, int key_rounds = 1, milliseconds key_round = milliseconds(1'000))
+      : path("session:1", policy, transport, reach, key_rounds, key_round) {}
+  mesh::PeerReachCoordinator reach{mesh::PeerReachPorts{}};
+  live_testing::FakePairTransport transport;
+  LivePairPath path;
+};
+
 LiveRecovery GivingUp(const milliseconds first, std::vector<milliseconds> then) {
   LiveRecovery recovery;
   recovery.first_wait = first;
@@ -65,8 +75,8 @@ FakeLivePolicy Policy() {
   return policy;
 }
 
-LivePairPathManager::Facts Offerer(const bool on_relay) {
-  LivePairPathManager::Facts facts;
+LivePairPath::Facts Offerer(const bool on_relay) {
+  LivePairPath::Facts facts;
   facts.offerer = true;
   facts.has_session = true;
   facts.same_session = true;
@@ -75,26 +85,27 @@ LivePairPathManager::Facts Offerer(const bool on_relay) {
   return facts;
 }
 
-TEST(LivePairPathManagerTest, NextWaitIsTheFirstWaitThenTheBackoffThenTheSteadyPaceOrNothing) {
+TEST(LivePairPathRecoveryTest, NextWaitIsTheFirstWaitThenTheBackoffThenTheSteadyPaceOrNothing) {
   const LiveRecovery giving_up = GivingUp(milliseconds(3'000), {milliseconds(20'000), milliseconds(60'000)});
-  EXPECT_EQ(LivePairPathManager::NextWait(giving_up, 0), milliseconds(3'000));
-  EXPECT_EQ(LivePairPathManager::NextWait(giving_up, 1), milliseconds(20'000));
-  EXPECT_EQ(LivePairPathManager::NextWait(giving_up, 2), milliseconds(60'000));
-  EXPECT_EQ(LivePairPathManager::NextWait(giving_up, 3), std::nullopt) << "no steady pace: it gives up";
+  EXPECT_EQ(LivePairPath::NextWait(giving_up, 0), milliseconds(3'000));
+  EXPECT_EQ(LivePairPath::NextWait(giving_up, 1), milliseconds(20'000));
+  EXPECT_EQ(LivePairPath::NextWait(giving_up, 2), milliseconds(60'000));
+  EXPECT_EQ(LivePairPath::NextWait(giving_up, 3), std::nullopt) << "no steady pace: it gives up";
   LiveRecovery steady;
   steady.steady_retry = milliseconds(2'000);
-  EXPECT_EQ(LivePairPathManager::NextWait(steady, 0), milliseconds(0)) << "at once";
-  EXPECT_EQ(LivePairPathManager::NextWait(steady, 7), milliseconds(2'000));
+  EXPECT_EQ(LivePairPath::NextWait(steady, 0), milliseconds(0)) << "at once";
+  EXPECT_EQ(LivePairPath::NextWait(steady, 7), milliseconds(2'000));
 }
 
-TEST(LivePairPathManagerTest, TheUpgradeIsThePolicysAndRunsOnItsSchedule) {
+TEST(LivePairPathRecoveryTest, TheUpgradeIsThePolicysAndRunsOnItsSchedule) {
   FakeLivePolicy policy = Policy();
   Timers timers;
-  LivePairPathManager paths("session:1", policy);
+  PairRig rig(policy);
+  LivePairPath& paths = rig.path;
   paths.SetOutbox(timers.Outbox());
 
   EXPECT_FALSE(paths.MayArmUpgrade(Offerer(/*on_relay=*/false))) << "a direct pair does not punch";
-  LivePairPathManager::Facts answerer = Offerer(true);
+  LivePairPath::Facts answerer = Offerer(true);
   answerer.offerer = false;
   EXPECT_FALSE(paths.MayArmUpgrade(answerer)) << "the offerer drives";
   policy.path_policy = [](const LiveSessionId&) {
@@ -130,13 +141,14 @@ TEST(LivePairPathManagerTest, TheUpgradeIsThePolicysAndRunsOnItsSchedule) {
   EXPECT_FALSE(paths.OnUpgradeDue());
 }
 
-TEST(LivePairPathManagerTest, TheStandbyIsThePolicysAndRunsOnItsSchedule) {
+TEST(LivePairPathRecoveryTest, TheStandbyIsThePolicysAndRunsOnItsSchedule) {
   FakeLivePolicy policy = Policy();
   Timers timers;
-  LivePairPathManager paths("session:1", policy);
+  PairRig rig(policy);
+  LivePairPath& paths = rig.path;
   paths.SetOutbox(timers.Outbox());
   EXPECT_FALSE(paths.MayArmStandby(Offerer(/*on_relay=*/true))) << "a relayed pair needs no relayed standby";
-  LivePairPathManager::Facts no_circuit = Offerer(false);
+  LivePairPath::Facts no_circuit = Offerer(false);
   no_circuit.has_circuit_reach = false;
   EXPECT_FALSE(paths.MayArmStandby(no_circuit));
   policy.path_policy = [](const LiveSessionId&) {
@@ -157,33 +169,35 @@ TEST(LivePairPathManagerTest, TheStandbyIsThePolicysAndRunsOnItsSchedule) {
   EXPECT_FALSE(paths.StandbyArmed());
 }
 
-TEST(LivePairPathManagerTest, AReanchorWaitsNothingTheSettleOrTheRetry) {
+TEST(LivePairPathRecoveryTest, AReanchorWaitsNothingTheSettleOrTheRetry) {
   const FakeLivePolicy policy = Policy();
   Timers timers;
-  LivePairPathManager paths("session:1", policy);
+  PairRig rig(policy);
+  LivePairPath& paths = rig.path;
   paths.SetOutbox(timers.Outbox());
-  paths.ScheduleReanchor(LivePairPathManager::ReanchorWhen::Now);
-  paths.ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterNetworkMove);
-  paths.ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterMiss);
+  paths.ScheduleReanchor(LivePairPath::ReanchorWhen::Now);
+  paths.ScheduleReanchor(LivePairPath::ReanchorWhen::AfterNetworkMove);
+  paths.ScheduleReanchor(LivePairPath::ReanchorWhen::AfterMiss);
   EXPECT_EQ(timers.after, (std::vector<milliseconds>{milliseconds(0), milliseconds(2'500), milliseconds(2'000)}));
   EXPECT_TRUE(paths.ReanchorArmed());
   ASSERT_TRUE(paths.OnReanchorDue());
   EXPECT_FALSE(paths.OnReanchorDue());
-  paths.ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterMiss);
+  paths.ScheduleReanchor(LivePairPath::ReanchorWhen::AfterMiss);
   paths.DisarmReanchor();
   EXPECT_FALSE(paths.OnReanchorDue()) << "disarmed: a due re-anchor is dropped";
 
   paths.SetReanchorRetryForTest(milliseconds(20));
   paths.SetNetworkSettleForTest(milliseconds(30));
-  paths.ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterMiss);
-  paths.ScheduleReanchor(LivePairPathManager::ReanchorWhen::AfterNetworkMove);
+  paths.ScheduleReanchor(LivePairPath::ReanchorWhen::AfterMiss);
+  paths.ScheduleReanchor(LivePairPath::ReanchorWhen::AfterNetworkMove);
   EXPECT_EQ(timers.after.back(), milliseconds(30));
   EXPECT_EQ(timers.after[timers.after.size() - 2], milliseconds(20));
 }
 
-TEST(LivePairPathManagerTest, ATxOnlyEscalationHappensOncePerSession) {
+TEST(LivePairPathRecoveryTest, ATxOnlyEscalationHappensOncePerSession) {
   const FakeLivePolicy policy = Policy();
-  LivePairPathManager paths("session:1", policy);
+  PairRig rig(policy);
+  LivePairPath& paths = rig.path;
   EXPECT_FALSE(paths.TxOnlyEscalated());
   paths.NoteTxOnlyEscalated();
   EXPECT_TRUE(paths.TxOnlyEscalated());
@@ -191,7 +205,7 @@ TEST(LivePairPathManagerTest, ATxOnlyEscalationHappensOncePerSession) {
   EXPECT_FALSE(paths.TxOnlyEscalated());
 }
 
-TEST(LivePairPathManagerTest, AnotherPolicyTakesOver) {
+TEST(LivePairPathRecoveryTest, AnotherPolicyTakesOver) {
   const FakeLivePolicy first = Policy();
   FakeLivePolicy second = Policy();
   second.path_policy = [](const LiveSessionId&) {
@@ -199,7 +213,8 @@ TEST(LivePairPathManagerTest, AnotherPolicyTakesOver) {
     relay_only.relay_only = true;
     return relay_only;
   };
-  LivePairPathManager paths("session:1", first);
+  PairRig rig(first);
+  LivePairPath& paths = rig.path;
   EXPECT_FALSE(paths.PathPolicy().relay_only);
   paths.SetPolicy(second);
   EXPECT_TRUE(paths.PathPolicy().relay_only);

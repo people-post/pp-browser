@@ -4,7 +4,7 @@
 #include "feature/live/testing/LoopbackOutbox.h"
 #include "feature/live/testing/OnOwner.h"
 #include "feature/live/testing/InboundHelloFake.h"
-#include "feature/live/testing/PairLegFakes.h"
+#include "feature/live/testing/PairPathFakes.h"
 
 #include "amp/L1/Clock.h"
 #include "common/live/MediaSessionsOwner.h"

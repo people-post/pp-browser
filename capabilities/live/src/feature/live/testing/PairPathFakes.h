@@ -15,7 +15,7 @@
 
 namespace pbr::live_testing {
 
-// Fakes for a pair leg's tests (live's LivePairLeg, calls' doorway): a dial registry whose links the test says, a circuit
+// Fakes for a pair path's tests (live's LivePairPath, calls' doorway): a dial registry whose links the test says, a circuit
 // reach that brings the link back, and a pair transport whose bundles open (or fail, or hang) as the test says.
 
 class FakePairDial final : public mesh::IDialRegistry {

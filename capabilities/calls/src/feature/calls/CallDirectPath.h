@@ -2,7 +2,6 @@
 
 #include "feature/calls/CallLivePolicy.h"
 #include "feature/live/ILivePolicy.h"
-#include "feature/live/LivePairPathManager.h"
 #include "lib/live/LivePathPolicy.h"
 #include "common/media_engine/MediaPacket.h"
 #include "lib/calls/ICallSessionReader.h"
@@ -16,7 +15,7 @@
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/live/LivePairPlanner.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "feature/live/LivePairLeg.h"
+#include "feature/live/LivePairPath.h"
 #include "feature/live/LiveDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "domain/transport/ILiveTransport.h"
@@ -141,10 +140,10 @@ public:
   void SetAnswererAwaitHoldMsForTest(int64_t hold_ms) { answerer_await_hold_ms_ = hold_ms; }
   void SetReserveRenewIntervalMsForTest(int interval_ms) { reserve_renew_interval_ms_ = interval_ms; }
   /** Retry delay between re-anchor attempts while reconnecting (production 2 s). */
-  void SetReanchorRetryMsForTest(int delay_ms) { paths_.SetReanchorRetryForTest(std::chrono::milliseconds(delay_ms)); }
+  void SetReanchorRetryMsForTest(int delay_ms) { pair_.SetReanchorRetryForTest(std::chrono::milliseconds(delay_ms)); }
   /** Test: the TX-only grace expired now (skips the 15 s / 80-frame gate). */
   void EscalateTxOnlyForTest(const std::string& call_id) {
-    paths_.NoteTxOnlyEscalated();
+    pair_.NoteTxOnlyEscalated();
     Apply(LivePairPlannerEvent::TxOnlyGraceExpired, call_id, media_peer_identity_);
   }
   /**
@@ -176,14 +175,12 @@ public:
   /** k6: a mobility class of the call flipped (calls owner): upgrade punches follow the new policy. */
   void OnPathPolicyChanged(const std::string& call_id) override;
   /** Wait after a network change before re-anchoring (production 2.5 s). */
-  void SetNetworkSettleMsForTest(int delay_ms) { paths_.SetNetworkSettleForTest(std::chrono::milliseconds(delay_ms)); }
+  void SetNetworkSettleMsForTest(int delay_ms) { pair_.SetNetworkSettleForTest(std::chrono::milliseconds(delay_ms)); }
   /** Every relay-standby attempt after this delay (0 = production 5 s / 20 s / 60 s). */
-  void SetRelayStandbyDelayMsForTest(int delay_ms) {
-    paths_.SetStandbyWaitForTest(std::chrono::milliseconds(delay_ms));
-  }
+  void SetRelayStandbyDelayMsForTest(int delay_ms) { pair_.SetStandbyWaitForTest(std::chrono::milliseconds(delay_ms)); }
   /** Every direct-upgrade attempt after this delay (0 = production 3 s / 20 s / 60 s). */
   void SetDirectUpgradeDelayMsForTest(int delay_ms) {
-    paths_.SetUpgradeWaitForTest(std::chrono::milliseconds(delay_ms));
+    pair_.SetUpgradeWaitForTest(std::chrono::milliseconds(delay_ms));
   }
   /** Test-only (calls owner): what the reach loop last settled on — may differ from the bound link. */
   void SetReachKindForTest(mesh::PeerLinkKind kind) { reach_kind_ = kind; }
@@ -224,7 +221,7 @@ public:
   CallDirectPathStatus Status() const override;
 
   /** True while an async Connect sequence is in flight (shutdown measurement). */
-  bool IsConnectWorkerInflight() const { return connect_.InFlight(); }
+  bool IsConnectWorkerInflight() const { return pair_.InFlight(); }
 
   /** True after PrepareForTeardown. */
   bool IsStopping() const { return stopping_.load(std::memory_order_acquire); }
@@ -263,7 +260,7 @@ private:
   void RunAnswererStart(const std::string& call_id, const std::string& peer_identity);
   void DeferAnswererUntilMediaKey(const std::string& call_id, const std::string& peer_identity,
                                   const std::string& reason);
-  void OnKeyPollDue(const live_key_event::PollDue& due);
+  void OnKeyPollDue(const live_pair_path_event::KeyPollDue& due);
   void OnDeferredMediaKeyTimeout(const std::string& call_id);
   void StartDeferredAnswerer(const std::string& call_id);
   // BeginSession steps.
@@ -327,7 +324,7 @@ private:
   bool YieldsToHop(const std::string& call_id, const std::string& reason, bool soft_close, bool direct_ready);
   /** The call this path serves is closed (or gone) on this device: its media stops for good. */
   bool CallOverHere() const;
-  using ReceiveGate = LivePairLeg::ReceiveGate;
+  using ReceiveGate = LivePairPath::ReceiveGate;
   void RebindInboundStream(const std::string& call_id);
   void ReleaseDirectTransportBody();
   /** NAT dogfood: dialable "direct" with TX-only → force circuit ensure + re-dial. */
@@ -346,7 +343,7 @@ private:
   void OnReserveRenewFire();
   /** k3: while Live on a relayed path, punch for a direct link a few times (offerer drives). */
   /** The pair's facts its path manager arms an upgrade or a standby on (the leg's path, the offerer, the reach). */
-  LivePairPathManager::Facts PathFacts(const std::string& call_id);
+  LivePairPath::Facts PathFacts(const std::string& call_id);
   /** The path manager's timers, back from the queue. */
   void HandlePathEvent(const LivePairPathEvent& event);
   void ArmDirectUpgrade(const std::string& call_id);
@@ -367,7 +364,7 @@ private:
   void RestartAfterEscalate(const std::string& call_id, const std::string& peer);
   void CancelEscalateReach();
   /** k4: the offerer reaches the peer again and migrates the call onto that link (retries). */
-  void ScheduleReanchor(LivePairPathManager::ReanchorWhen when);
+  void ScheduleReanchor(LivePairPath::ReanchorWhen when);
   void Reanchor(const std::string& call_id);
   void CancelReanchor();
   /** k6: the transport's own relayed → direct move follows the pair policy (anchor = stay). */
@@ -411,8 +408,15 @@ private:
   std::function<void()> seed_reserve_;
   /** Peer link establishment (reach loop); owns no call state. */
   mesh::PeerReachCoordinator reach_;
-  /** Connect attempts (reach + bundle open, watchdog, retry); owns no call product state. */
-  LivePairLeg connect_;
+  /**
+   * The call's pair path (live's LivePairPath: the pair leg, the pair path manager of live-sessions S4c and the key wait
+   * of S5, folded in S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the call's
+   * key (a look every kMediaKeyPollRound, kMediaKeyInboxPollRounds looks, V015), the upgrade's and the standby's
+   * schedules, the re-anchor's, the TX-only escalation's once — each asking the policy (calls' unless set). It owns no
+   * call state: this path acts on what it reports (the reach, the migration, the standby's add; the key store it reads
+   * and what each key look means).
+   */
+  LivePairPath pair_;
   /** Link kind the last successful reach settled on (calls owner). */
   mesh::PeerLinkKind reach_kind_ = mesh::PeerLinkKind::Unknown;
   /** Next connect sequence must insist on a relayed link (TX-only escalate). */
@@ -467,12 +471,6 @@ private:
   mesh::PeerReachId escalate_reach_id_ = 0;
   mesh::PeerReachId reanchor_reach_id_ = 0;
   const ILivePolicy* live_policy_ = nullptr;
-  /**
-   * The call's path manager, pair side (live-sessions S4c, live's LivePairPathManager): the upgrade's and the standby's
-   * schedules, the re-anchor's, the TX-only escalation's once — each asking the policy (calls' unless set). This path
-   * acts on them (the reach, the migration, the standby's add).
-   */
-  LivePairPathManager paths_{call_id_, CallLivePolicy::Unbound()};
   AdvertisedRelaysProvider advertised_relays_;
   int64_t answerer_await_hold_ms_ = kCallAnswererAwaitHoldMs;
   /** Inside the 15 s StartReserve lease so consecutive leases overlap. */
@@ -494,11 +492,6 @@ private:
   };
   std::optional<CallPeerRole> PeerRoleFromLiveCall(const std::string& call_id) const;
   std::optional<FailedOpenCall> failed_open_;
-  /**
-   * The answerer's wait for the call's key (live's LiveKeyWait, live-sessions S5): a look every kMediaKeyPollRound,
-   * kMediaKeyInboxPollRounds looks (V015); the key store it reads and what each outcome means stay calls'.
-   */
-  LiveKeyWait key_wait_{kMediaKeyInboxPollRounds, kMediaKeyPollRound};
   std::atomic<uint32_t> audio_seq_{0};
   /** The sender instance of audio_seq_'s numbering: drawn anew whenever it restarts (A029 H2 media frame nonce). */
   std::atomic<uint64_t> audio_instance_{0};

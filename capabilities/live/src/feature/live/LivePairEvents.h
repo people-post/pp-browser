@@ -11,8 +11,8 @@
 
 namespace pbr {
 
-// What a pair leg reports to its owner (live-sessions S3: LivePairLeg), through the outbox the owner gave it; the owner
-// hands each back to it (`LivePairLeg::Handle`), or acts on it (an unbound stream).
+// What a pair path's connect sequence reports to its owner (live-sessions S3: LivePairPath), through the outbox the owner gave it; the owner
+// hands each back to it (`LivePairPath::Handle`), or acts on it (an unbound stream).
 
 namespace connect_event {
 
