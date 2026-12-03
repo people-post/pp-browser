@@ -299,7 +299,8 @@ void LiveRelayLeg::StartReattachAttempt() {
         host_->OnReattached();
         return;
       }
-      log().warning << "reattach failed attempt=" << attempt << " err=" << ok.error().message << " session=" << session_;
+      log().warning << "reattach failed attempt=" << attempt << " err=" << ok.error().message
+                    << " session=" << session_;
       if (paths_.AttemptFailed(attempt) == LiveRetryAfterFailure::SteadyPace) {
         OnReattachRetry(/*steady=*/false); // spent: the steady pace from this failure on, as a backoff's end would
       }

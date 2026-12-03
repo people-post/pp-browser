@@ -1,5 +1,6 @@
 #pragma once
 
+#include "feature/live/LiveKeyWait.h"
 #include "feature/live/LivePairEvents.h"
 #include "feature/live/LivePairPathManager.h"
 #include "feature/live/LivePathManager.h"
@@ -214,12 +215,6 @@ struct StartOfferer {
 struct MediaKeyReady {
   std::string call_id;
 };
-/** The deferred answerer's key poll: round `round` of key wait `wait` is due. */
-struct KeyPollDue {
-  std::string call_id;
-  uint64_t wait = 0;
-  int round = 0;
-};
 /** 1:1 frames arrive with no stream bound yet (transport I/O): try to bind it from what we know. */
 struct RebindInboundStream {
   std::string call_id;
@@ -239,7 +234,7 @@ using DirectPathEvent = std::variant<
     direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent, direct_event::RecoveryGraceOver,
     direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost, direct_event::PeerEnded,
     direct_event::PathChanged, direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
-    direct_event::KeyPollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
+    live_key_event::PollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
 
 /**
  * What the 1:1 path reports to the calls it serves (V055: events up, in its own terms). The calls'

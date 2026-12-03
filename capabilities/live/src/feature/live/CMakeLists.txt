@@ -16,6 +16,7 @@ pp_browser_add_feature_library(pp_feature_live
     LiveDevice.cpp
     LiveEngineHandle.cpp
     LiveFrameChannel.cpp
+    LiveKeyWait.cpp
     LivePairLeg.cpp
     LivePairPathManager.cpp
     LivePathManager.cpp

@@ -40,8 +40,7 @@ CallDirectPath::CallDirectPath(std::string call_id, CallDirectPathQueries& host,
       clock_(clock),
       wait_clock_(wait_clock),
       reach_(std::move(reach)),
-      connect_(direct, reach_),
-      media_key_inbox_poll_rounds_(kMediaKeyInboxPollRounds) {
+      connect_(direct, reach_) {
   redirectLogger("CallDirectPath");
 }
 
@@ -83,8 +82,8 @@ void CallDirectPath::BindInboundPeer(const std::string& call_id, const std::stri
           sole && sole->has_value() && sole->value() == media_peer_identity_) {
         identity = media_peer_identity_;
       }
-    } else if (!pending_answerer_peer_.empty() && pending_answerer_peer_.rfind("account:", 0) == 0) {
-      identity = pending_answerer_peer_;
+    } else if (!key_wait_.Who().empty() && key_wait_.Who().rfind("account:", 0) == 0) {
+      identity = key_wait_.Who();
     }
   }
   if (!identity.empty() && identity.rfind("account:", 0) == 0) {
@@ -304,7 +303,7 @@ void CallDirectPath::SetDirectArmingPorts(CallDirectArmingPorts ports) {
 }
 
 void CallDirectPath::SetMediaKeyInboxPollRoundsForTest(const int rounds) {
-  media_key_inbox_poll_rounds_ = rounds < 0 ? 0 : rounds;
+  key_wait_.SetRounds(rounds);
 }
 
 void CallDirectPath::SetDialWaitBudgetMsForTest(const int budget_ms) {
@@ -424,6 +423,8 @@ void CallDirectPath::SetOutbox(OwnerOutbox<DirectPathEvent> outbox) {
   connect_.SetOutbox(outbox_.For<ConnectEvent>(
       [](ConnectEvent event) { return DirectPathEvent{direct_event::ForConnect{std::move(event)}}; }));
   paths_.SetOutbox(outbox_.For<LivePairPathEvent>([](LivePairPathEvent event) { return DirectPathEvent{event}; }));
+  key_wait_.SetOutbox(
+      outbox_.For<live_key_event::PollDue>([](live_key_event::PollDue due) { return DirectPathEvent{due}; }));
 }
 
 void CallDirectPath::SetLivePolicy(const ILivePolicy* policy) {
@@ -492,7 +493,7 @@ void CallDirectPath::Handle(DirectPathEvent& event) {
           RunOffererStart(e.call_id, e.peer);
         } else if constexpr (std::is_same_v<E, direct_event::MediaKeyReady>) {
           StartDeferredAnswerer(e.call_id);
-        } else if constexpr (std::is_same_v<E, direct_event::KeyPollDue>) {
+        } else if constexpr (std::is_same_v<E, live_key_event::PollDue>) {
           OnKeyPollDue(e);
         } else if constexpr (std::is_same_v<E, direct_event::RebindInboundStream>) {
           RebindInboundStream(e.call_id);
@@ -1344,9 +1345,7 @@ void CallDirectPath::ResetDirectSessionState(const std::string& call_id, const s
   audio_instance_.store(mesh::NewMediaSenderInstance()); // a restarted numbering is a new sender instance
   ClearMediaFailure();
   if (!offerer) {
-    pending_answerer_ = false;
-    ++key_wait_gen_;
-    pending_answerer_peer_.clear();
+    key_wait_.End();
   }
 }
 
@@ -1546,47 +1545,42 @@ void CallDirectPath::DeferAnswererUntilMediaKey(const std::string& call_id, cons
   // V015: epoch-1 key is sent by offerer on CallAccept — defer until it lands.
   SetDirectPlannerPhase(CallDirectPlannerPhase::KeyWait, CallDirectPlannerEvent::ScheduleAnswerer, call_id);
   log().info << "Defer answerer media until CallMediaKey call_id=" << call_id << " reason=" << reason;
-  pending_answerer_ = true;
-  pending_answerer_peer_ = peer_identity;
   reports_.Emit(direct_report::MediaAttempted{call_id});
   reports_.Emit(direct_report::MediaDeferred{call_id});
-  // Each poll round is a delayed event naming this wait; a newer wait (or none) makes it stale.
-  const uint64_t wait = ++key_wait_gen_;
-  if (media_key_inbox_poll_rounds_ <= 0) {
-    outbox_.Emit(direct_event::KeyPollDue{call_id, wait, 0});
-    return;
+  // Live's key wait: a look every round (a delayed event naming the wait; a newer wait, or none, makes it stale).
+  if (key_wait_.Begin(peer_identity)) {
+    reports_.Emit(direct_report::InboxSyncWanted{call_id_}); // ask the inbox for the key meanwhile
   }
-  reports_.Emit(direct_report::InboxSyncWanted{call_id_});
-  (void)outbox_.After(kMediaKeyPollRound, direct_event::KeyPollDue{call_id, wait, 0});
 }
 
-void CallDirectPath::OnKeyPollDue(const direct_event::KeyPollDue& due) {
+void CallDirectPath::OnKeyPollDue(const live_key_event::PollDue& due) {
   // Accept-time SyncInbox often races the offerer's MediaKey send — keep polling (one request a
   // round; SyncInbox coalesces, so a request need not start HTTP).
-  if (stopping_.load(std::memory_order_acquire) || key_wait_gen_ != due.wait) {
-    return; // key arrived, Leave, or a newer wait
+  if (stopping_.load(std::memory_order_acquire)) {
+    return; // Leave
   }
-  if (due.round < media_key_inbox_poll_rounds_ && LoadActiveMediaKey(due.call_id)) {
-    log().info << "Deferred MediaKey found in store — kick start call_id=" << due.call_id;
-    OnMediaKeyReady(due.call_id);
-    return;
+  switch (key_wait_.OnPollDue(due, [this]() { return static_cast<bool>(LoadActiveMediaKey(call_id_)); })) {
+    case LiveKeyWait::Look::Stale:
+      return; // key arrived, Leave, or a newer wait
+    case LiveKeyWait::Look::Ready:
+      log().info << "Deferred MediaKey found in store — kick start call_id=" << call_id_;
+      OnMediaKeyReady(call_id_);
+      return;
+    case LiveKeyWait::Look::Again:
+      reports_.Emit(direct_report::InboxSyncWanted{call_id_});
+      return;
+    case LiveKeyWait::Look::GaveUp:
+      // Surface failure — do not leave chrome stuck in MediaPending forever.
+      OnDeferredMediaKeyTimeout(call_id_);
+      return;
   }
-  if (due.round + 1 < media_key_inbox_poll_rounds_) {
-    reports_.Emit(direct_report::InboxSyncWanted{call_id_});
-    (void)outbox_.After(kMediaKeyPollRound, direct_event::KeyPollDue{due.call_id, due.wait, due.round + 1});
-    return;
-  }
-  // Surface failure — do not leave chrome stuck in MediaPending forever.
-  OnDeferredMediaKeyTimeout(due.call_id);
 }
 
 void CallDirectPath::OnDeferredMediaKeyTimeout(const std::string& call_id) {
-  if (!(pending_answerer_ && call_id == call_id_)) {
+  if (!(key_wait_.Waiting() && call_id == call_id_)) {
     return; // key arrived, Leave, or superseding Accept
   }
-  pending_answerer_ = false;
-  ++key_wait_gen_;
-  pending_answerer_peer_.clear();
+  key_wait_.End();
   log().warning << "Deferred MediaKey wait exhausted call_id=" << call_id << " — ConnectFailed";
   media_failure_ = MediaFailure::ConnectFailed;
   const std::string words = Localized("call.error.media_key_timeout");
@@ -1605,8 +1599,8 @@ void CallDirectPath::OnMediaKeyReady(const std::string& call_id) {
 }
 
 void CallDirectPath::StartDeferredAnswerer(const std::string& call_id) {
-  std::string peer = pending_answerer_peer_;
-  const bool pending = pending_answerer_ && call_id == call_id_;
+  std::string peer = key_wait_.Who();
+  const bool pending = key_wait_.Waiting() && call_id == call_id_;
   if (!pending) {
     // Key stored for later Accept LoadActiveMediaKey — do NOT auto-start. Late keys from a
     // prior call were starting answerer media on the wrong call_id (Samsung dogfood).
@@ -1619,9 +1613,7 @@ void CallDirectPath::StartDeferredAnswerer(const std::string& call_id) {
     }
   }
   log().info << "CallMediaKey ready — starting deferred answerer media call_id=" << call_id;
-  pending_answerer_ = false;
-  ++key_wait_gen_;
-  pending_answerer_peer_.clear();
+  key_wait_.End();
   Apply(CallDirectPlannerEvent::KeyReady, call_id, peer);
   // The owner arms the call and starts the answerer through the call's media (calls down).
   reports_.Emit(direct_report::MediaKeyReady{call_id, peer});
@@ -1646,10 +1638,8 @@ void CallDirectPath::StopMeshMedia(const std::string& call_id) {
   CancelEscalateReach();
   CancelReanchor();
   const std::string peer = media_peer_identity_;
-  if (pending_answerer_ && call_id == call_id_) {
-    pending_answerer_ = false;
-    ++key_wait_gen_;
-    pending_answerer_peer_.clear();
+  if (key_wait_.Waiting() && call_id == call_id_) {
+    key_wait_.End();
   }
   reach_.ReleasePeer(peer);
   if (CallOverHere()) {
@@ -1806,9 +1796,7 @@ void CallDirectPath::PrepareForTeardown(int /*timeout_ms*/) {
   CancelReanchor();
   const std::string peer = media_peer_identity_;
   const std::string call_id = media_session_ ? call_id_ : std::string{};
-  pending_answerer_ = false;
-  ++key_wait_gen_;
-  pending_answerer_peer_.clear();
+  key_wait_.End();
   reach_.ReleasePeer(peer);
   direct_.Detach(call_id_);
   media_peer_identity_.clear();
