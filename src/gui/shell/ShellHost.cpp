@@ -371,6 +371,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.BindEventCallback("toggle_sidebar", DataEvent<>([this]() { ToggleSidebarCollapsed(); }));
     ctor.BindEventCallback("toggle_auxiliary", DataEvent<>([this]() { ToggleAuxiliary(); }));
     ctor.BindEventCallback("open_auxiliary", DataEvent<>([this]() { OpenAuxiliary(); }));
+    ctor.BindEventCallback("close_ask_side", DataEvent<>([this]() { CloseAskSide(); }));
     ctor.BindEventCallback("select_nav_tab",
                            DataEvent<std::string>([this](const std::string& tab) { OnNavTabClicked(tab); }));
     ctor.BindEventCallback("compact_chat_back", DataEvent<>([this]() {
@@ -631,6 +632,132 @@ void ShellHost::OpenAuxiliary() {
 void ShellHost::CloseAuxiliary() {
   state_.auxiliary_open = false;
   RequestSyncLayout();
+}
+
+bool ShellHost::AskSideSlotShown() const {
+  return state_.layout_mode == LayoutMode::Expanded && state_.primary_pane_key == "chat";
+}
+
+bool ShellHost::OpenAskSide() {
+  if (state_.layout_mode != LayoutMode::Expanded || !AskSideSlotShown()) {
+    return false;
+  }
+  if (state_.ask_side_open) {
+    return true;
+  }
+  state_.ask_side_open = true;
+  RefreshAskSide(/*opening=*/true);
+  if (on_ask_side_changed_) {
+    on_ask_side_changed_(true);
+  }
+  return true;
+}
+
+void ShellHost::CloseAskSide() {
+  if (!state_.ask_side_open) {
+    return;
+  }
+  state_.ask_side_open = false;
+  state_.ask_side_drawer = false;
+  RefreshAskSide(/*opening=*/false);
+  if (on_ask_side_changed_) {
+    on_ask_side_changed_(false);
+  }
+}
+
+void ShellHost::RefreshAskSide(const bool opening) {
+  if (!context_ || context_->GetNumDocuments() == 0) {
+    return;
+  }
+  ui::ElementDocument* doc = context_->GetDocument(0);
+  ui::Element* slot = doc->GetElementById("shell-ask-side");
+  if (!slot) {
+    return; // no chat shown: the slot is drawn (open) by the next layout that has one
+  }
+  if (state_.ask_side_open) {
+    if (opening) {
+      (void)ApplyAskSideFit(doc, /*opening=*/true);
+    }
+    slot->SetClass("shell-ask-side--open", true);
+    slot->SetClass("shell-ask-side--drawer", state_.ask_side_drawer);
+    if (ui::Element* mount = doc->GetElementById("shell-ask-side-mount"); mount && mount->GetNumChildren() == 0) {
+      const std::string body = ViewCatalog::LoadBody("ask_ai");
+      if (!body.empty()) {
+        RmlMount::MountInner(mount, body);
+      }
+    }
+    if (opening) {
+      // The field takes the typing at once; the view is in the DOM after the mount above.
+      AppRuntime::PostUI([this]() {
+        if (!state_.ask_side_open || !context_ || context_->GetNumDocuments() == 0) {
+          return;
+        }
+        if (ui::Element* input = context_->GetDocument(0)->GetElementById("ask-ai-input")) {
+          input->Focus();
+        }
+      });
+    }
+    return;
+  }
+  slot->SetClass("shell-ask-side--open", false);
+  slot->SetClass("shell-ask-side--drawer", false);
+  // Never clear the view from inside its own click (its "Open in AI chat" closes the panel): the next UI turn.
+  AppRuntime::PostUI([this]() {
+    if (state_.ask_side_open || !context_ || context_->GetNumDocuments() == 0) {
+      return;
+    }
+    ui::ElementDocument* later = context_->GetDocument(0);
+    if (ui::Element* mount = later->GetElementById("shell-ask-side-mount"); mount && mount->GetNumChildren() > 0) {
+      RmlMount::MountInner(mount, {});
+    }
+    // Back to typing in the chat.
+    if (ui::Element* draft = later->GetElementById("draft-input")) {
+      draft->Focus();
+    }
+  });
+}
+
+bool ShellHost::ApplyAskSideFit(ui::ElementDocument* doc, const bool opening) {
+  if (!doc || !context_ || !state_.ask_side_open || state_.layout_mode != LayoutMode::Expanded) {
+    return false;
+  }
+  ui::Element* slot = doc->GetElementById("shell-ask-side");
+  ui::Element* row = slot ? slot->GetParentNode() : nullptr;
+  if (!row) {
+    return false;
+  }
+  const float ratio =
+      context_->GetDensityIndependentPixelRatio() > 0.f ? context_->GetDensityIndependentPixelRatio() : 1.f;
+  const auto width_dp = [ratio](ui::Element* element) {
+    return element->GetBox().GetSize(ui::BoxArea::Border).x / ratio;
+  };
+  const float row_dp = width_dp(row);
+  if (row_dp <= 0.f) {
+    return false; // not laid out yet
+  }
+  // What the conversation column would be with the panel beside it and the list at its narrowest: the row, less every
+  // other column (the nav rail, the splitters, an auxiliary pane), less the list's floor and the panel. Read from the
+  // row, not from the conversation pane, so the answer does not move with the mode it picks.
+  ui::Element* primary = doc->GetElementById("pane-chat");
+  ui::Element* list = doc->GetElementById("shell-nav-content-mount");
+  float others_dp = 0.f;
+  for (int i = 0; i < row->GetNumChildren(); ++i) {
+    ui::Element* child = row->GetChild(i);
+    // The splitters straddle the neighbouring panes' borders (negative margins): they take no room of their own.
+    if (child != slot && child != primary && child != list && !child->IsClassSet("shell-splitter")) {
+      others_dp += width_dp(child);
+    }
+  }
+  const float list_floor_dp = list && width_dp(list) > 0.f ? static_cast<float>(ShellLayout::kSidebarMinWidthDp) : 0.f;
+  const float conversation_dp = row_dp - others_dp - list_floor_dp - static_cast<float>(ShellLayout::kAskSideWidthDp);
+  const bool drawer = ShellLayout::AskSideIsDrawer(
+      conversation_dp, opening ? std::nullopt : std::optional<bool>(state_.ask_side_drawer));
+  if (drawer == state_.ask_side_drawer) {
+    return false;
+  }
+  state_.ask_side_drawer = drawer;
+  slot->SetClass("shell-ask-side--drawer", drawer);
+  return true;
 }
 
 void ShellHost::ClearTabContext(const bool keep_compact_chat) {
@@ -1373,6 +1500,11 @@ bool ShellHost::HandleDismiss() {
   }
   if (flow_coordinator_.handle_dismiss && flow_coordinator_.handle_dismiss()) {
     RequestSyncLayout();
+    return true;
+  }
+  // The wide chat's ask-AI panel: after every layer, dialog and pushed page, before the rest.
+  if (state_.ask_side_open && AskSideSlotShown() && state_.overlay_stack.empty() && state_.transient_stack.empty()) {
+    CloseAskSide();
     return true;
   }
   // Then RequestDismiss: (2) a settings page (local back), a layer, a pushed page, the auxiliary sheet or the chat
@@ -3058,6 +3190,14 @@ void ShellHost::MountPaneBodies() {
     }
     if (!primary_key.empty()) {
       mount_key(primary_key.c_str());
+      if (primary_key == "chat" && state_.ask_side_open && context_ && context_->GetNumDocuments() > 0) {
+        if (ui::Element* mount = context_->GetDocument(0)->GetElementById("shell-ask-side-mount")) {
+          const std::string body = ViewCatalog::LoadBody("ask_ai");
+          if (!body.empty()) {
+            RmlMount::MountInner(mount, body);
+          }
+        }
+      }
       if (primary_key == "home") {
         MountComposer();
       } else if (const PaneState* pane = FindPane(primary_key.c_str())) {
@@ -3707,6 +3847,9 @@ void ShellHost::Update(ui::Context* context) {
     ResizeComputerLinkPage(context);
   }
   if (previous != state_.layout_mode) {
+    if (state_.layout_mode == LayoutMode::Compact && state_.ask_side_open) {
+      CloseAskSide(); // the phone has its own sheet; the side panel does not follow into the narrow layout
+    }
     OnLayoutModeChanged();
     SaveFocus();
     SyncLayout();
@@ -3764,6 +3907,11 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
     return;
   }
   ++layout_passes_; // after Context::Update: the bar measured from here on is this pass's (SettleBarLift)
+
+  // The ask-AI side panel: beside or drawer from the row as laid out; a change is laid out on the next frame.
+  if (state_.ask_side_open && context->GetNumDocuments() > 0 && ApplyAskSideFit(context->GetDocument(0), false)) {
+    context->RequestNextUpdate(0.0);
+  }
 
   using clock = std::chrono::steady_clock;
   const auto now = clock::now();

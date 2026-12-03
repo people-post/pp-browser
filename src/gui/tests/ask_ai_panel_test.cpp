@@ -107,6 +107,11 @@ public:
   std::vector<std::string> toasts;
 
   bool AskAiCompact() const override { return compact; }
+  /** The wide layout's side slot exists (compact false). */
+  bool side_available = false;
+  bool AskAiSideAvailable() const override { return side_available; }
+  /** Everything the panel asked the chat screen about, by thread (a side panel asks only about its own). */
+  std::vector<std::string> threads_asked;
   std::string AskAiSharedThread(bool create) override {
     if (shared_thread.empty() && create) {
       shared_thread = "ai-created";
@@ -119,6 +124,7 @@ public:
     return shared_thread;
   }
   std::vector<AskAiRow> AskAiRecentRows(const std::string& thread_id, size_t limit) override {
+    threads_asked.push_back(thread_id);
     std::vector<AskAiRow> rows;
     for (const auto& [user, text] : messages[thread_id]) {
       rows.push_back({text.c_str(), user, text.c_str()});
@@ -907,6 +913,92 @@ TEST(AskAiPanelSourceTest, APanelCardIsAnsweredInItsOwnChat) {
   ASSERT_FALSE(handle.empty());
   EXPECT_NE(handle.find("CloseApprovalCard(thread_id,"), std::string::npos);
   EXPECT_EQ(handle.find("CloseApprovalCard(ActiveThreadId()"), std::string::npos);
+}
+
+// --- the wide layout's side panel (AskAiEntry::Side, DEV/DESIGN-desktop-ui.md step 3) ------------------------------
+
+class AskAiSidePanelTest : public AskAiPanelTest {
+protected:
+  AskAiSidePanelTest() {
+    panel_host_.compact = false;
+    panel_host_.side_available = true;
+  }
+};
+
+TEST_F(AskAiSidePanelTest, TheSideEntryOpensTheSameViewInTheSideSlotAndNothingElseDoesOnTheWideLayout) {
+  EXPECT_FALSE(panel_.Open(AskAiEntry::ChatMenu)) << "the sheet is the phone's";
+  EXPECT_FALSE(panel_.OpenSupport("how?")) << "PP 客服 is a phone sheet too";
+  EXPECT_TRUE(panel_host_.sheets.empty());
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  ASSERT_EQ(panel_host_.sheets.size(), 1u);
+  EXPECT_EQ(panel_host_.sheets[0].key, "ask_ai_side") << "the host puts the one ask_ai view in its side slot";
+  EXPECT_TRUE(panel_.IsOpen());
+  EXPECT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_EQ(panel_host_.sheets.size(), 1u) << "opening again pushes nothing";
+  panel_.Close();
+  EXPECT_FALSE(panel_.IsOpen());
+}
+
+TEST_F(AskAiSidePanelTest, ThePhoneKeepsItsSheetAndHasNoSideEntry) {
+  panel_host_.compact = true;
+  panel_host_.side_available = false;
+  EXPECT_FALSE(panel_.Open(AskAiEntry::Side));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  EXPECT_EQ(panel_host_.sheets.back().key, "ask_ai");
+  EXPECT_TRUE(panel_host_.sheets.back().page_sheet);
+}
+
+// Privacy red line: asking from the side panel sends the question the user typed and nothing of the chat beside it: no
+// message, no chat title, no participant name. The panel never learns the open chat (it has no way to ask the screen for
+// it), and its question goes to the shared AI conversation, never to the open chat's thread.
+TEST_F(AskAiSidePanelTest, ARequestFromTheSidePanelContainsOnlyTheQuestionAndNothingFromTheOpenChat) {
+  const std::string marker = "MARKER-7f3a-open-chat";
+  panel_host_.messages["chat-with-ann"] = {{false, "message " + marker}, {true, "my reply " + marker}};
+  const std::string open_chat_title =
+      "Ann " + marker; // the chat's title and its peer: held by the screen, not the panel
+  const std::string question = "How do I say hello in French?";
+
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  panel_.SetDraftForTest(question);
+  panel_.Send();
+
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  const QueuedAgentSend& sent = panel_host_.sent[0];
+  EXPECT_EQ(sent.text, question) << "exactly what was typed";
+  EXPECT_FALSE(sent.payload.has_value()) << "no quoted message, no structured context";
+  EXPECT_FALSE(sent.shared_confirmed) << "not an @ai+ share";
+  EXPECT_EQ(sent.thread_id, "ai-used-last") << "the shared AI conversation, not the open chat";
+  EXPECT_NE(sent.thread_id, "chat-with-ann");
+  for (const std::string& thread : panel_host_.threads_asked) {
+    EXPECT_EQ(thread, "ai-used-last") << "the panel read only its own conversation";
+  }
+  for (const std::string& field : {sent.thread_id, sent.text}) {
+    EXPECT_EQ(field.find(marker), std::string::npos);
+  }
+  EXPECT_EQ(sent.text.find(open_chat_title), std::string::npos);
+  for (const AskAiRow& row : panel_.View().rows) {
+    EXPECT_EQ(std::string(row.content_rml.c_str()).find(marker), std::string::npos) << "none of the chat on the panel";
+  }
+}
+
+TEST(AskAiSidePanelSourceTest, TheMessageMenusAskAiNeverUsesTheSidePanel) {
+  // "Ask AI" on a message quotes it into the composer (StartQuoteReply, the phone's path); the side panel promises not to
+  // carry chat content, so the menu must not open it. And the one place that opens it is the top bar's button.
+  std::ifstream menus_in(std::string(PP_SOURCE_DIR) + "/src/gui/chat/ChatMenus.cpp");
+  std::stringstream menus;
+  menus << menus_in.rdbuf();
+  EXPECT_EQ(menus.str().find("AskAiEntry::Side"), std::string::npos);
+  EXPECT_EQ(menus.str().find("toggle_ask_ai_side"), std::string::npos);
+  EXPECT_EQ(menus.str().find("OpenAskSide"), std::string::npos);
+  std::ifstream chat_in(std::string(PP_SOURCE_DIR) + "/src/gui/chat/ChatController.cpp");
+  std::stringstream chat;
+  chat << chat_in.rdbuf();
+  size_t uses = 0;
+  for (size_t at = chat.str().find("AskAiEntry::Side"); at != std::string::npos;
+       at = chat.str().find("AskAiEntry::Side", at + 1)) {
+    ++uses;
+  }
+  EXPECT_EQ(uses, 1u) << "only ToggleAskAiSide opens the side panel";
 }
 
 // --- copying one answer (a long press / right click on a bubble) -------------------------------------------------

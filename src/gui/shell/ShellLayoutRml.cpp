@@ -142,6 +142,22 @@ std::string ShellLayoutRml::PaneSlot(const std::string& key, const char* extra_c
   return out.str();
 }
 
+std::string ShellLayoutRml::AskSideSlot() const {
+  // Always there beside an open chat, hidden until opened: opening, closing and the beside / drawer choice only change
+  // classes (ShellHost::RefreshAskSide / ApplyAskSideFit), never remount the conversation. The panel's own view is
+  // mounted into #shell-ask-side-mount while it is open. The close button sits outside that mount, so it survives the
+  // panel being cleared from inside its own click.
+  std::ostringstream out;
+  out << "<div class=\"shell-ask-side" << (state_.ask_side_open ? " shell-ask-side--open" : "")
+      << (state_.ask_side_drawer ? " shell-ask-side--drawer" : "") << "\" id=\"shell-ask-side\">";
+  out << "<button class=\"shell-ask-side-close\" type=\"button\" title=\"" << Tr("common.close")
+      << "\" data-event-click=\"close_ask_side()\">";
+  out << "<svg src=\"../icons/close.svg\" width=\"14\" height=\"14\" crop-to-content=\"true\"></svg></button>";
+  out << "<div class=\"shell-ask-side-body\" id=\"shell-ask-side-mount\"></div>";
+  out << "</div>";
+  return out.str();
+}
+
 std::string ShellLayoutRml::ExpandedBase() const {
   std::ostringstream out;
   out << "<div class=\"shell-layer shell-layer-base\" data-model=\"window\">";
@@ -175,6 +191,9 @@ std::string ShellLayoutRml::ExpandedBase() const {
   if (!primary_key.empty()) {
     if (const PaneState* pane = FindPane(primary_key.c_str())) {
       out << PaneSlot(pane->spec.key, "shell-pane-primary", pane->spec.provides_composer);
+      if (pane->spec.key == "chat") {
+        out << AskSideSlot();
+      }
     }
   } else if (state_.nav_tab == NavTab::Sessions || state_.nav_tab == NavTab::Contacts || state_.nav_tab == NavTab::Me) {
     // Nothing picked in the list: say what to do, where the page will be.

@@ -49,6 +49,8 @@ public:
 private:
   std::string PaneSlot(const std::string& key, const char* extra_class, bool with_composer_slot = false,
                        int flex_width_dp = 0) const;
+  /** The wide chat's ask-AI side slot (hidden unless `ask_side_open`); see ShellHost::OpenAskSide. */
+  std::string AskSideSlot() const;
   std::string ExpandedBase() const;
   std::string CompactBase() const;
   std::string TransientLayer() const;

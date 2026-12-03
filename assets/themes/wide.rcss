@@ -530,6 +530,128 @@
   height: 20dp;
 }
 
+/* ---- The ask-AI side panel (DEV/DESIGN-desktop-ui.md step 3): the phone's ask-AI sheet, in a slot at the right of the
+   open chat. 340dp wide. Beside the conversation (a flex column of the row) while the conversation keeps 420dp; else a
+   drawer over its right edge, below the header strip so the header's Ask AI button stays reachable. ShellHost picks the
+   mode (ApplyAskSideFit) and only toggles these classes. ---- */
+.shell-body--wide .shell-ask-side {
+  display: none;
+  position: relative;
+  flex: 0 0 340dp;
+  width: 340dp;
+  min-width: 340dp;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-left-width: 0.5dp;
+}
+
+.shell-body--wide .shell-ask-side--open {
+  display: flex;
+}
+
+.shell-body--wide .shell-ask-side--open.shell-ask-side--drawer {
+  position: absolute;
+  top: 64dp;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+}
+
+.shell-body--wide .shell-ask-side-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-body--wide .shell-ask-side-close {
+  position: absolute;
+  top: 14dp;
+  right: 10dp;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36dp;
+  height: 36dp;
+  min-width: 36dp;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18dp;
+  cursor: pointer;
+}
+
+.shell-body--wide .shell-ask-side-close svg {
+  width: 14dp;
+  height: 14dp;
+}
+
+/* The panel's own title row, as the conversation's header strip: the title at the left, "Open in AI chat" and the X at
+   the right (the sheet's centred 44dp row and its X belong to the phone). */
+.shell-body--wide .shell-ask-side .sheet-header {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  height: 64dp;
+  margin: 0;
+  padding: 0 96dp 0 16dp;
+  box-sizing: border-box;
+  border-bottom-width: 0.5dp;
+}
+
+.shell-body--wide .shell-ask-side .sheet-header .sheet-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 17dp;
+  line-height: 64dp;
+  font-weight: bold;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.shell-body--wide .shell-ask-side .ask-ai-open-chat {
+  top: 10dp;
+  right: 50dp;
+}
+
+.shell-body--wide .shell-ask-side .sheet-icon-disc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30dp;
+  height: 30dp;
+  border-radius: 15dp;
+}
+
+/* The top bar's "Ask AI": a pill with the sparkle and the words, between search and More. */
+.shell-body--wide .chat-header-ask-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6dp;
+  height: 36dp;
+  margin: 0;
+  padding: 0 14dp;
+  border: 0;
+  border-radius: 18dp;
+  font-size: 14dp;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.shell-body--wide .chat-header-ask-btn svg {
+  flex-shrink: 0;
+  width: 18dp;
+  height: 18dp;
+}
+
 /* ---- Conversation: messages ---- */
 .shell-body--wide .messages {
   margin-bottom: 0;

@@ -196,6 +196,50 @@ TEST_F(ChatWideLayoutTest, TheHeaderHasCallSearchAndMoreInsideItAtEveryWidth) {
   }
 }
 
+// The top bar's "Ask AI" (DEV/DESIGN-desktop-ui.md step 3): a pill between search and More that toggles the ask-AI side
+// panel; wide layout only (the phone's chat.rml has none: its ask-AI stays in "More"); shown for chats with people.
+TEST_F(ChatWideLayoutTest, TheHeaderHasAskAiBetweenSearchAndMoreAndItShowsTheOpenState) {
+  for (const int window : {768, 900, 1280}) {
+    const int column = ConversationWidth(window);
+    ShowChat();
+    state.show_ask_ai_side = true;
+    Load(column);
+    ui::Element* search = First("chat-header-search-btn");
+    ui::Element* ask = First("chat-header-ask-btn");
+    ui::Element* more = First("chat-header-more-btn");
+    ui::Element* header = First("chat-header");
+    ASSERT_NE(ask, nullptr) << "the Ask AI button is in the wide header (" << window << ")";
+    ASSERT_NE(search, nullptr);
+    ASSERT_NE(more, nullptr);
+    EXPECT_FLOAT_EQ(BoxOf(ask).H(), 36.f) << window;
+    EXPECT_GT(BoxOf(ask).W(), 36.f) << "a pill with the words";
+    EXPECT_LT(BoxOf(search).right, BoxOf(ask).left + 0.5f) << "after search";
+    EXPECT_LT(BoxOf(ask).right, BoxOf(more).left + 0.5f) << "before More";
+    EXPECT_LE(BoxOf(ask).right, BoxOf(header).right + 0.5f);
+    EXPECT_FALSE(ask->IsClassSet("chat-header-ask-btn--on"));
+    state.ask_ai_side_open = true;
+    DataModelHost::Instance().Dirty("chat", "ask_ai_side_open");
+    context->Update();
+    EXPECT_TRUE(First("chat-header-ask-btn")->IsClassSet("chat-header-ask-btn--on")) << "open: the pill is filled";
+    document->Close();
+    state.ask_ai_side_open = false;
+    context->Update();
+  }
+}
+
+TEST_F(ChatWideLayoutTest, TheAskAiButtonIsHiddenWhereTheRulesSayAndTheSideStateIsTheOnlyBinding) {
+  ShowChat();
+  state.show_ask_ai_side = false; // an AI chat, or messaging not ready
+  Load(ConversationWidth(1280));
+  ASSERT_NE(First("chat-header-ask-btn"), nullptr);
+  EXPECT_FALSE(First("chat-header-ask-btn")->IsVisible(true)) << "hidden, not drawn";
+  document->Close();
+  context->Update();
+  // The phone's page has none: its ask-AI stays in the "More" menu.
+  EXPECT_EQ(Asset("views/chat.rml").find("chat-header-ask-btn"), std::string::npos);
+  EXPECT_EQ(Asset("views/chat.rml").find("toggle_ask_ai_side"), std::string::npos);
+}
+
 TEST_F(ChatWideLayoutTest, SearchOpensInPlaceInTheHeader) {
   ShowChat();
   state.search_open = true;
