@@ -993,7 +993,8 @@ TEST(AiDotWindowMarkupTest, EveryActionHasItsClassAndEveryLookItsLayers) {
   }
   files.push_back("heart-1.svg");
   files.push_back("heart-2.svg");
-  files.push_back("h-hat.svg");
+  files.push_back("h-hat-tail.svg");
+  files.push_back("h-hat-body.svg");
   for (const std::string& layer : files) {
     EXPECT_NE(rml.find("../icons/mascot/" + layer), std::string::npos) << layer;
     EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + layer).good()) << layer;

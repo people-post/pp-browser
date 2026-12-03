@@ -3683,7 +3683,8 @@ select selectbox option {
 }
 
 /* The Christmas look `h` (DEV/PLAN-mascot-look-packs.md P0, the mockup pp-marketing app-animation/2026-12-christmas
-   mockup-v14.html): look B's artwork with a Santa hat (h-hat.svg, on the front bubble), chosen only by the date table
+   mockup-v14.html): look B's artwork with a Santa hat (h-hat-tail.svg under h-hat-body.svg in one
+   ai-dot-hat box, on the front bubble; gen_xmas_act.py cuts them from scripts/ui/xmas_hat.svg), chosen only by the date table
    (MascotLook.h HolidayLooks). Its only motions are the mockup's still-scene ones: a double blink and a little wiggle
    with a hop (its `wait` keyframes); the floating dot plays them as its Blink and Sway (AiDotModel, the same lengths),
    the AI Home's mascot loops them while the Home is on screen (ShellHomeMascot, home-mascot--live below). */
@@ -16178,8 +16179,9 @@ textarea:composing ~ .prompt-composer-label,
   animation: 4.8s linear infinite home-xmas-blink;
 }
 
-/* The hat sways gently, back and forth every 3.4 s, about the bottom middle of its brim (456, 402 of h-hat.svg's
-   16 -24 1028 1028 viewBox). Only the still scene's mascot (home-mascot--live); the selector is one class weaker than
+/* The hat sways gently, back and forth every 3.4 s, about the bottom middle of its brim (456, 402 of the hat's
+   16 -24 1028 1028 viewBox; the ai-dot-hat box holds the tail and the body, the tail's own swing rides on it, see the
+   generated block below). Only the still scene's mascot (home-mascot--live); the selector is one class weaker than
    the act's hat rule, so during the act its own hat motion runs instead. */
 @keyframes home-xmas-hat-sway {
   0% { transform: rotate(-2.5deg); }
@@ -17104,6 +17106,23 @@ textarea:composing ~ .prompt-composer-label,
   width: 25.34dp;
   height: 25.34dp;
   animation: 18.5s sine-in-out xmas-act-gift-7;
+}
+
+@keyframes home-xmas-hat-tail {
+  0.00% { transform: rotate(10deg); }
+  50.00% { transform: rotate(-10deg); }
+  100.00% { transform: rotate(10deg); }
+}
+
+/* The hat's tail swings on its own in the still scene (riding on the whole hat's sway); not during the act (the act's
+   own hat motion only) and never on the floating dot (no home-mascot--live). */
+.home-mascot--live .ai-dot-hat-tail {
+  transform-origin: 12.06% 30.74%;
+  animation: 1.7s sine-in-out infinite home-xmas-hat-tail;
+}
+
+.home-logo--act .ai-dot--look-h .ai-dot-hat-tail {
+  animation: none;
 }
 
 /* END xmas act */

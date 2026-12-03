@@ -156,7 +156,10 @@
           <svg class="ai-dot-layer ai-dot-cap" data-if="ai_dot_look == 'f'" src="../icons/mascot/f-cap.svg"></svg>
           <svg class="ai-dot-layer ai-dot-nightcap" data-if="ai_dot_look == 'g'" src="../icons/mascot/g-nightcap.svg"></svg>
           <svg class="ai-dot-layer ai-dot-pom" data-if="ai_dot_look == 'g'" src="../icons/mascot/g-pom.svg"></svg>
-          <svg class="ai-dot-layer ai-dot-hat" data-if="ai_dot_look == 'h'" src="../icons/mascot/h-hat.svg"></svg>
+          <div class="ai-dot-layer ai-dot-hat" data-if="ai_dot_look == 'h'">
+            <svg class="ai-dot-layer ai-dot-hat-tail" data-if="ai_dot_look == 'h'" src="../icons/mascot/h-hat-tail.svg"></svg>
+            <svg class="ai-dot-layer ai-dot-hat-body" data-if="ai_dot_look == 'h'" src="../icons/mascot/h-hat-body.svg"></svg>
+          </div>
           <svg class="ai-dot-layer ai-dot-eq ai-dot-eq-1" data-if="ai_dot_look == 'c'" src="../icons/mascot/c-eq-1.svg"></svg>
           <svg class="ai-dot-layer ai-dot-eq ai-dot-eq-2" data-if="ai_dot_look == 'c'" src="../icons/mascot/c-eq-2.svg"></svg>
           <svg class="ai-dot-layer ai-dot-eq ai-dot-eq-3" data-if="ai_dot_look == 'c'" src="../icons/mascot/c-eq-3.svg"></svg>

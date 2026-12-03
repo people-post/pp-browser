@@ -322,6 +322,13 @@ TEST(MascotFigureTest, EveryLookHasTheLayersTheShellDotDraws) {
     EXPECT_NE(rml.find("ai-dot-back"), std::string::npos);
     EXPECT_EQ(std::count(from_table.begin(), from_table.end(), std::string()), 0);
   }
+  // Grouped layers (the hat's tail and body) sit in one ai-dot-hat box in both, the tail first.
+  const std::regex hat_group(
+      R"re(<div class="ai-dot-layer ai-dot-hat" data-if="ai_dot_look == 'h'">\s*<svg class="ai-dot-layer ai-dot-hat-tail"[^>]*></svg>\s*<svg class="ai-dot-layer ai-dot-hat-body"[^>]*></svg>\s*</div>)re");
+  EXPECT_TRUE(std::regex_search(shell, hat_group)) << "window_shell.rml's hat";
+  EXPECT_NE(
+      MascotFigureRml('h').find("<div class=\"ai-dot-layer ai-dot-hat\"><svg class=\"ai-dot-layer ai-dot-hat-tail\""),
+      std::string::npos);
 }
 
 TEST(HomeMarkupTest, TheLogoStartsAsTheStaticIconAndTheMascotIsTheDotsFigure) {
@@ -349,7 +356,13 @@ TEST(HomeMarkupTest, TheLogoStartsAsTheStaticIconAndTheMascotIsTheDotsFigure) {
 TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyWhenAsked) {
   const std::string still = ShellHomeMascot::MascotRml('h');
   EXPECT_NE(still.find("b-eyes-front.svg"), std::string::npos) << "look B's artwork";
-  EXPECT_NE(still.find("h-hat.svg"), std::string::npos);
+  // The hat is two images in one box: its tail behind its body (the tail swings on its own in the still scene).
+  EXPECT_NE(still.find("<div class=\"ai-dot-layer ai-dot-hat\"><svg class=\"ai-dot-layer ai-dot-hat-tail\" "
+                       "src=\"../icons/mascot/h-hat-tail.svg\"></svg><svg class=\"ai-dot-layer ai-dot-hat-body\" "
+                       "src=\"../icons/mascot/h-hat-body.svg\"></svg></div>"),
+            std::string::npos)
+      << still;
+  EXPECT_EQ(still.find("h-hat.svg"), std::string::npos) << "the whole-hat picture is only the parts' source";
   EXPECT_NE(still.find("ai-dot--look-h"), std::string::npos);
   for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-snowcap"}) {
     EXPECT_EQ(still.find(scene_part), std::string::npos) << scene_part;
@@ -575,7 +588,7 @@ TEST_F(ShellHomeMascotTest, ChristmasOnTheHomeOnScreenSnowsAndBlinksAndLeavingTa
   ui::Element* logo = document->GetElementById("home-logo");
   ui::Element* figure = document->GetElementById("home-mascot");
   ASSERT_NE(figure, nullptr);
-  EXPECT_NE(logo->GetInnerRML().find("h-hat.svg"), std::string::npos) << "the hat";
+  EXPECT_NE(logo->GetInnerRML().find("h-hat-body.svg"), std::string::npos) << "the hat";
   EXPECT_TRUE(logo->IsClassSet("home-logo--xmas"));
   EXPECT_TRUE(figure->IsClassSet("home-mascot--live"));
   ui::ElementList flakes;
@@ -610,7 +623,7 @@ TEST_F(ShellHomeMascotTest, ChristmasOnTheHomeOnScreenSnowsAndBlinksAndLeavingTa
   EXPECT_FALSE(logo->IsClassSet("home-logo--xmas"));
   ASSERT_NE(document->GetElementById("home-mascot"), nullptr);
   EXPECT_FALSE(document->GetElementById("home-mascot")->IsClassSet("home-mascot--live")) << "no animation class";
-  EXPECT_NE(logo->GetInnerRML().find("h-hat.svg"), std::string::npos);
+  EXPECT_NE(logo->GetInnerRML().find("h-hat-body.svg"), std::string::npos);
   context->Update();
   context->Update();
   EXPECT_TRUE(std::isinf(context->GetNextUpdateDelay())) << "nothing animates: no frames are asked for";
@@ -933,7 +946,7 @@ TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
   const std::string back = ShellHomeMascot::ActBackRml();
   const std::string front = ShellHomeMascot::ActFrontRml();
   EXPECT_EQ(back.find("id=\""), std::string::npos) << "the rider is a copy: no second #home-mascot";
-  EXPECT_NE(back.find("h-hat.svg"), std::string::npos) << "the rider wears the hat";
+  EXPECT_NE(back.find("h-hat-body.svg"), std::string::npos) << "the rider wears the hat";
   EXPECT_LT(back.find("xmas-sleigh-back"), back.find("xmas-rider")) << "the rider sits behind the front panel";
   EXPECT_LT(back.find("xmas-rider"), back.find("xmas-sleigh-front"));
   const std::regex src("src=\"\\.\\./(icons/mascot/[a-z0-9-]+\\.svg)\"");
@@ -1226,6 +1239,11 @@ protected:
     ui::Element* hat = figure->QuerySelector(".ai-dot-hat");
     ASSERT_NE(hat, nullptr) << where;
     EXPECT_EQ(AnimationsOf(hat), "home-xmas-hat-sway") << where;
+    ui::Element* tail = figure->QuerySelector(".ai-dot-hat .ai-dot-hat-tail");
+    ASSERT_NE(tail, nullptr) << where;
+    EXPECT_EQ(AnimationsOf(tail), "home-xmas-hat-tail") << where << ": the tail swings on its own, riding on the sway";
+    ASSERT_NE(figure->QuerySelector(".ai-dot-hat .ai-dot-hat-body"), nullptr) << where;
+    EXPECT_EQ(AnimationsOf(figure->QuerySelector(".ai-dot-hat .ai-dot-hat-body")), "") << where;
     ui::ElementPtr dot = document->CreateElement("div");
     dot->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--blink floating-dot-stand-in");
     dot->SetInnerRML(MascotFigureRml('h'));
@@ -1234,6 +1252,9 @@ protected:
     ui::Element* dot_hat = First(".floating-dot-stand-in .ai-dot-hat");
     ASSERT_NE(dot_hat, nullptr) << where;
     EXPECT_EQ(AnimationsOf(dot_hat), "") << where << ": the floating dot only blinks and wiggles";
+    ui::Element* dot_tail = First(".floating-dot-stand-in .ai-dot-hat-tail");
+    ASSERT_NE(dot_tail, nullptr) << where;
+    EXPECT_EQ(AnimationsOf(dot_tail), "") << where << ": nor does its hat's tail swing";
 
     // The act: its stages span the composer column, their centre on the mascot's middle.
     document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
@@ -1256,6 +1277,7 @@ protected:
       EXPECT_NEAR(BoxOf(centre).left, BoxOf(figure).CentreX(), 2.f) << where << ": the act's centre is the mascot";
     }
     EXPECT_EQ(AnimationsOf(hat), "xmas-act-hat") << where << ": during the act its own hat motion, no sway";
+    EXPECT_EQ(AnimationsOf(tail), "") << where << ": and no tail swing";
   }
 
   NullRender render;
@@ -1316,6 +1338,9 @@ TEST_F(XmasCapLayoutTest, OffTheHomePageTheHatSwayStopsWithTheScene) {
   hat = First("#home-mascot .ai-dot-hat");
   ASSERT_NE(hat, nullptr) << "the hat stays on";
   EXPECT_EQ(AnimationsOf(hat), "") << "the still scene's class is gone, and the sway with it";
+  ui::Element* tail = First("#home-mascot .ai-dot-hat-tail");
+  ASSERT_NE(tail, nullptr);
+  EXPECT_EQ(AnimationsOf(tail), "") << "and the tail's swing";
 }
 
 TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {
@@ -1339,7 +1364,7 @@ TEST_F(ShellHomeMascotTest, ChristmasNeedsTheMascotAutoAndTheHomeVisible) {
   document->GetElementById("outer")->SetClass("shell-layer-compact", false); // .home-logo is display: none then
   context->Update();
   mascot.Update(context);
-  EXPECT_NE(logo->GetInnerRML().find("h-hat.svg"), std::string::npos);
+  EXPECT_NE(logo->GetInnerRML().find("h-hat-body.svg"), std::string::npos);
   EXPECT_FALSE(logo->IsClassSet("home-logo--xmas"));
   ui::ElementList flakes;
   document->GetElementsByClassName(flakes, "home-xmas-flake");

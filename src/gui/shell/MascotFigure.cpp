@@ -80,7 +80,8 @@ constexpr MascotLayer kLayers[] = {
     {1, "ai-dot-cap", "f-cap.svg", "f"},
     {1, "ai-dot-nightcap", "g-nightcap.svg", "g"},
     {1, "ai-dot-pom", "g-pom.svg", "g"},
-    {1, "ai-dot-hat", "h-hat.svg", "h"},
+    {1, "ai-dot-hat-tail", "h-hat-tail.svg", "h", "ai-dot-hat"}, // behind the body, its root under the crown
+    {1, "ai-dot-hat-body", "h-hat-body.svg", "h", "ai-dot-hat"},
     {1, "ai-dot-eq ai-dot-eq-1", "c-eq-1.svg", "c"},
     {1, "ai-dot-eq ai-dot-eq-2", "c-eq-2.svg", "c"},
     {1, "ai-dot-eq ai-dot-eq-3", "c-eq-3.svg", "c"},
@@ -128,6 +129,7 @@ std::span<const MascotLayer> MascotLayers() {
 
 std::string MascotFigureRml(const char parts) {
   std::string part_rml[3];
+  std::string open_group[3]; // the group whose div is open in each part ("" none)
   for (const MascotLayer& layer : kLayers) {
     bool used = false;
     for (const char* look = layer.looks; *look != '\0'; ++look) {
@@ -137,6 +139,16 @@ std::string MascotFigureRml(const char parts) {
       continue;
     }
     std::string& out = part_rml[layer.part];
+    const std::string group = layer.group ? layer.group : "";
+    if (group != open_group[layer.part]) {
+      if (!open_group[layer.part].empty()) {
+        out += "</div>";
+      }
+      if (!group.empty()) {
+        out += "<div class=\"ai-dot-layer " + group + "\">";
+      }
+      open_group[layer.part] = group;
+    }
     out += "<svg class=\"ai-dot-layer";
     if (layer.classes[0] != '\0') {
       out += ' ';
@@ -145,6 +157,11 @@ std::string MascotFigureRml(const char parts) {
     out += "\" src=\"../icons/mascot/";
     out += layer.src;
     out += "\"></svg>";
+  }
+  for (int part = 0; part < 3; ++part) {
+    if (!open_group[part].empty()) {
+      part_rml[part] += "</div>";
+    }
   }
   return "<div class=\"ai-dot-figure\"><div class=\"ai-dot-part ai-dot-back\">" + part_rml[0] +
          "</div><div class=\"ai-dot-part ai-dot-front\">" + part_rml[1] + "</div>" + part_rml[2] + "</div>";

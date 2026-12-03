@@ -9,7 +9,9 @@ hatwag, spray, trail, g1..g5, flash, spk) and the sleigh / gift artwork over to 
   * the artwork, one SVG per independently moving piece, into assets/icons/mascot/h-act-*.svg (RmlUi draws an
     SVG as one image, so every reindeer part, puff, gift and sparkle is its own file; both reindeer use the same
     files);
-  * the keyframes and the act's piece styles into components.rcss between the BEGIN / END lines below.
+  * the keyframes and the act's piece styles into components.rcss between the BEGIN / END lines below;
+  * the Christmas hat's two images (h-hat-tail.svg, h-hat-body.svg, cut from xmas_hat.svg) and its tail's swing in the
+    still scene.
 
 Conversions (the mockup is laid out in cqw of a phone screen; the app in dp):
   * 1cqw = 3.84dp (the mascot is 25cqw there and 96dp here).
@@ -556,13 +558,57 @@ def piece_rules():
     return R
 
 
+# The Christmas hat (look h's ai-dot-hat layer) in two images so its tail can swing on its own (the owner's pick from
+# hats/hat-tail-swing.html, "中：帽尾 ±10°"): the source picture xmas_hat.svg is the whole hat (its art inside a
+# translate(912 0) scale(-1 1) mirror); the TAIL is it clipped to the droop and the pom (reaching up inside the crown,
+# clear of the crown's outline), the BODY is it with the tail's hole cut out (even-odd; the strip next to the brim's end
+# stays on the body). The tail is drawn behind the body and turns about (772, 292) of the art, where the droop starts.
+HAT_SOURCE = Path(__file__).resolve().parent / "xmas_hat.svg"
+HAT_MIRROR = '<g transform="translate(912 0) scale(-1 1)">'
+HAT_PARTS = {
+    "h-hat-tail.svg": '<clipPath id="hatPart"><path d="M610 210 L690 210 L735 250 L757 292 L900 292 L900 540 L700 540 '
+                      'L700 300 L610 300 Z"/></clipPath>',
+    "h-hat-body.svg": '<clipPath id="hatPart"><path clip-rule="evenodd" d="M0 0 H1100 V1100 H0 Z M730 292 L900 292 '
+                      'L900 540 L730 540 Z"/></clipPath>',
+}
+HAT_PIVOT = (772, 292)  # in the art's (unmirrored) units
+HAT_VIEW = (16, -24, 1028)  # the layer's viewBox: x, y, size
+HAT_TAIL = (10, 1.7)  # degrees each way, seconds per back-and-forth
+
+
+def hat_part_svg(name):
+    """The source hat with one part's clip round everything inside the mirror."""
+    src = HAT_SOURCE.read_text()
+    start = src.index(HAT_MIRROR) + len(HAT_MIRROR)
+    end = src.rindex("</g>")
+    defs_end = src.index("</defs>")
+    return (src[:defs_end] + HAT_PARTS[name] + src[defs_end:start] + '\n<g clip-path="url(#hatPart)">' +
+            src[start:end] + "</g>\n" + src[end:])
+
+
+def hat_rules():
+    x0, y0, size = HAT_VIEW
+    px, py = 912 - HAT_PIVOT[0], HAT_PIVOT[1]  # mirrored into the layer
+    a, period = HAT_TAIL
+    r = lambda d: {"transform": f"rotate({f(d)}deg)"}
+    # the mockup's tail starts at -a in the art's units, +a on screen (the art is mirrored); the whole hat's sway starts
+    # with it, so the two run in step as there
+    return [keyframes("home-xmas-hat-tail", [(0, r(a)), (period / 2, r(-a)), (period, r(a))], total=period),
+            "/* The hat's tail swings on its own in the still scene (riding on the whole hat's sway); not during the act "
+            "(the act's\n   own hat motion only) and never on the floating dot (no home-mascot--live). */\n" +
+            rule(".home-mascot--live .ai-dot-hat-tail",
+                 transform_origin=f"{(px - x0) / size * 100:.2f}% {(py - y0) / size * 100:.2f}%",
+                 animation=f"{f(period)}s sine-in-out infinite home-xmas-hat-tail"),
+            rule(".home-logo--act .ai-dot--look-h .ai-dot-hat-tail", animation="none")]
+
+
 PUFFS = [(582, 227, 7, 0), (572, 230, 5, -.27), (398, 221, 6, -.14), (388, 224, 4, -.4), (20, 240, 7, -.2)]
 
 
 def block():
     parts = [BEGIN]
     parts += team_rules() + mascot_rules() + sleigh_fx_rules() + gift_rules() + magic_rules() + reindeer_rules() + [PUFF]
-    parts += piece_rules()
+    parts += piece_rules() + hat_rules()
     parts.append(END)
     return "\n\n".join(parts) + "\n"
 
@@ -576,10 +622,11 @@ def main():
     if start < 0 or end < 0:
         sys.exit(f"{RCSS}: the BEGIN / END lines are missing")
     new_text = text[:start] + block() + text[end + len(END) + 1:]
+    art = {**ART, **{name: hat_part_svg(name) for name in HAT_PARTS}}
     changed = []
     if new_text != text:
         changed.append(RCSS)
-    for name, content in ART.items():
+    for name, content in art.items():
         path = ICONS / name
         if not path.exists() or path.read_text() != content:
             changed.append(path)
@@ -592,7 +639,7 @@ def main():
             print(f"out of date: {p.relative_to(ROOT)}")
         sys.exit(1 if changed or stale else 0)
     RCSS.write_text(new_text)
-    for name, content in ART.items():
+    for name, content in art.items():
         (ICONS / name).write_text(content)
     print(f"wrote {len(changed)} file(s)")
 
