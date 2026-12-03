@@ -109,7 +109,8 @@ protected:
     document_ = DocumentLoader::LoadFile(context_, locator_.Resolve("samples/window_shell.rml"));
     ASSERT_NE(document_, nullptr);
     document_->Show();
-    host_->RegisterPane({.key = "chat", .rml_path = "views/chat.rml", .role = PaneRole::Primary, .provides_composer = true});
+    host_->RegisterPane(
+        {.key = "chat", .rml_path = "views/chat.rml", .role = PaneRole::Primary, .provides_composer = true});
     host_->State().nav_tab = NavTab::Sessions;
     SetWindow(1280);
     host_->SetPrimaryPane("chat");
