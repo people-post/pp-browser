@@ -1664,7 +1664,7 @@ input.checkbox:checked {
   background-color: #3c3c434c;
 }
 
-.call-live-pair-dot--lit {
+.call-live-pair-spark {
   background-color: #30b0c7;
 }
 

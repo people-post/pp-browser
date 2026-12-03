@@ -1067,6 +1067,21 @@ void AppendSelfAvatar(std::ostringstream& out, const CallInProgressState& call) 
 }
 
 /**
+ * The line between the connecting card's pair: nine small dots on a fixed 148dp track and the phone's travelling spark
+ * (RCSS: the phone's own call-phone-spark keyframes, 126dp across this same track), from the caller to the callee: from
+ * us to them, or the mirrored keyframes when we are being called (`inbound`). Style only; nothing here is re-laid-out
+ * while it runs.
+ */
+void AppendLivePairPath(std::ostringstream& out, const bool inbound) {
+  out << "<div class=\"call-live-pair-path" << (inbound ? " call-live-pair-path--inbound" : "")
+      << "\"><div class=\"call-live-pair-dots\">";
+  for (int i = 0; i < 9; ++i) {
+    out << "<div class=\"call-live-pair-dot\"></div>";
+  }
+  out << "</div><div class=\"call-live-pair-spark\"></div></div>";
+}
+
+/**
  * The connecting card's body (mockup call-desktop-2026-12-02, "接通中"): us and them (a group: the group's picture alone,
  * mockup "群来电：跳到群聊"), the name, the line ("Calling…", "Connecting…") and three rows of the connection story, the
  * current one marked (CallCardSteps decides which rows; their words and the current row are bound).
@@ -1078,8 +1093,7 @@ void AppendConnectingCardBody(std::ostringstream& out, const CallInProgressState
   } else {
     out << "<div class=\"call-live-avatar-wrap call-live-avatar-wrap--pair\">";
     AppendSelfAvatar(out, call);
-    out << "<div class=\"call-live-pair-path\"><div class=\"call-live-pair-dot\"></div><div "
-           "class=\"call-live-pair-dot call-live-pair-dot--lit\"></div><div class=\"call-live-pair-dot\"></div></div>";
+    AppendLivePairPath(out, call.story_inbound);
     AppendLiveAvatar(out, call, "call-live-avatar--tall");
   }
   out << "</div>";

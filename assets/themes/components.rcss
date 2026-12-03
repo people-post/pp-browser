@@ -7905,27 +7905,75 @@ call-video-tile {
   font-size: 30dp;
 }
 
+/* The path between the pair, a fixed-size track (the spark moves by transform only, nothing is re-laid-out). A narrow
+   window has no room beside the keys: the short 44dp path (the spark's keyframes below, the phone's timing and fade over
+   28dp). From 1100dp wide the path is the phone's 148dp (call-phone-pair-path) and the phone's own keyframes run on it
+   unchanged: the spark (10dp, left 6dp) travels 126dp and ends 6dp short of the far avatar. */
 .call-live-pair-path {
+  position: relative;
+  flex: 0 0 44dp;
+  height: 12dp;
+}
+
+.call-live-pair-dots {
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: space-around;
-  flex: 0 0 44dp;
-  height: 56dp;
+  justify-content: space-between;
+  height: 12dp;
   padding: 0 6dp;
-  box-sizing: border-box;
 }
 
 .call-live-pair-dot {
-  width: 5dp;
-  height: 5dp;
-  border-radius: 2.5dp;
+  width: 3dp;
+  height: 3dp;
+  border-radius: 1.5dp;
 }
 
-.call-live-pair-dot--lit {
-  width: 9dp;
-  height: 9dp;
-  border-radius: 4.5dp;
+@keyframes call-live-spark-short {
+  from { transform: translateX(0dp); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  to { transform: translateX(28dp); opacity: 0; }
+}
+
+@keyframes call-live-spark-short-in {
+  from { transform: translateX(28dp); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  to { transform: translateX(0dp); opacity: 0; }
+}
+
+.call-live-pair-spark {
+  position: absolute;
+  top: 1dp;
+  left: 6dp;
+  width: 10dp;
+  height: 10dp;
+  border-radius: 5dp;
+  animation: 1.4s linear-in-out infinite call-live-spark-short;
+}
+
+.call-live-pair-path--inbound .call-live-pair-spark {
+  animation: 1.4s linear-in-out infinite call-live-spark-short-in;
+}
+
+@media (min-width: 1100dp) {
+  .call-live-avatar-wrap--pair {
+    flex: 0 0 276dp;
+  }
+  .call-live-pair-path {
+    flex: 0 0 148dp;
+  }
+  .call-live-pair-dots {
+    padding: 0 10dp;
+  }
+  .call-live-pair-spark {
+    animation: 1.4s linear-in-out infinite call-phone-spark;
+  }
+  .call-live-pair-path--inbound .call-live-pair-spark {
+    animation: 1.4s linear-in-out infinite call-phone-spark-in;
+  }
 }
 
 .call-live-steps {

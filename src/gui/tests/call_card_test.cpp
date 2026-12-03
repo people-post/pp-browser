@@ -602,6 +602,94 @@ TEST_F(CallCardTest, BeforeConnectTheCardIsTallerWithBothAvatarsAndThreeSteps) {
   EXPECT_TRUE(ShownIn(Card(), "call-live-step").empty());
 }
 
+// The pair's path: as long as the phone's connecting page has between its two avatars (148dp; the phone's spark keyframes
+// travel exactly this track), the pair centred as a group, and the phone's travelling spark on it, running from the caller.
+constexpr float kPairGapMinDp = 140.f;
+
+TEST_F(CallCardTest, TheConnectingCardsPairIsSpreadAndCentredWithTheTravellingSpark) {
+  Show("chat", NavTab::Sessions, "t2");
+  Apply(Connecting());
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 2u);
+  EXPECT_GE(BoxOf(avatars[1]).left - BoxOf(avatars[0]).right, kPairGapMinDp) << "a visibly long path between the two";
+  ui::Element* wrap = First("call-live-avatar-wrap--pair");
+  ASSERT_NE(wrap, nullptr);
+  const float pair_mid = (BoxOf(avatars[0]).left + BoxOf(avatars[1]).right) / 2.f;
+  EXPECT_NEAR(pair_mid, (BoxOf(wrap).left + BoxOf(wrap).right) / 2.f, 1.f) << "the pair centred as a group";
+  EXPECT_LE(BoxOf(avatars[1]).right, BoxOf(Card()).right);
+
+  const std::vector<ui::Element*> sparks = ShownIn(Card(), "call-live-pair-spark");
+  ASSERT_EQ(sparks.size(), 1u);
+  ui::Element* path = First("call-live-pair-path");
+  ASSERT_NE(path, nullptr);
+  EXPECT_TRUE(Within(sparks[0], path)) << "the spark travels inside the path's fixed track";
+  const ui::Property* animation = sparks[0]->GetProperty("animation");
+  ASSERT_NE(animation, nullptr);
+  const std::string rule = animation->ToString().c_str();
+  EXPECT_NE(rule.find("call-phone-spark"), std::string::npos) << "the phone's keyframes: " << rule;
+  EXPECT_EQ(rule.find("call-phone-spark-in"), std::string::npos) << "we call: from us to them";
+  EXPECT_NE(rule.find("infinite"), std::string::npos);
+
+  // The track does not change size while the spark runs.
+  const Box before = BoxOf(path);
+  for (int i = 0; i < 6; ++i) {
+    Settle();
+  }
+  EXPECT_FLOAT_EQ(BoxOf(path).W(), before.W());
+  EXPECT_FLOAT_EQ(BoxOf(Card()).H(), static_cast<float>(kCallCardConnectingHeightDp));
+
+  Apply(Call("t1"));
+  EXPECT_EQ(Count("call-live-pair-spark"), 0) << "no spark on the connected card";
+  EXPECT_EQ(Count("call-live-pair-path"), 0);
+}
+
+TEST_F(CallCardTest, WhenWeAreCalledTheSparkRunsTowardsUs) {
+  Show("chat", NavTab::Sessions, "t2");
+  CallChromeSnapshot incoming = Connecting();
+  incoming.in_progress.story_inbound = true;
+  Apply(incoming);
+  const std::vector<ui::Element*> sparks = ShownIn(Card(), "call-live-pair-spark");
+  ASSERT_EQ(sparks.size(), 1u);
+  const ui::Property* animation = sparks[0]->GetProperty("animation");
+  ASSERT_NE(animation, nullptr);
+  EXPECT_NE(std::string(animation->ToString().c_str()).find("call-phone-spark-in"), std::string::npos);
+}
+
+// Below 1100dp there is no room for the long path beside the keys: the short path (the spark still travels it), the pair
+// and the keys inside the card; at 1100dp and up the full phone-length path fits with the card's words still readable.
+TEST_F(CallCardTest, InANarrowWindowTheShortPairAndTheKeysStayInsideTheConnectingCard) {
+  context_->SetDimensions({780, 800});
+  Show("chat", NavTab::Sessions, "t2");
+  Apply(Connecting());
+  ASSERT_NE(Card(), nullptr);
+  const Box card = BoxOf(Card());
+  const std::vector<ui::Element*> avatars = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(avatars.size(), 2u);
+  EXPECT_GE(BoxOf(avatars[0]).left, card.left);
+  EXPECT_LE(BoxOf(avatars[1]).right, card.right);
+  ASSERT_NE(Id("call-live-end"), nullptr);
+  EXPECT_LE(BoxOf(Id("call-live-end")).right, card.right);
+  EXPECT_EQ(ShownIn(Card(), "call-live-pair-spark").size(), 1u);
+  EXPECT_NE(std::string(ShownIn(Card(), "call-live-pair-spark")[0]->GetProperty("animation")->ToString().c_str())
+                .find("call-live-spark-short"),
+            std::string::npos);
+
+  context_->SetDimensions({1100, 800}); // the narrowest window with the long path
+  host_.SyncLayout();
+  Settle();
+  const std::vector<ui::Element*> wide = ShownIn(Card(), "call-live-avatar");
+  ASSERT_EQ(wide.size(), 2u);
+  EXPECT_GE(BoxOf(wide[1]).left - BoxOf(wide[0]).right, kPairGapMinDp);
+  EXPECT_GE(BoxOf(wide[0]).left, BoxOf(Card()).left);
+  EXPECT_LE(BoxOf(wide[1]).right, BoxOf(Card()).right);
+  EXPECT_GE(BoxOf(wide[1]).W(), 72.f - 0.5f) << "their avatar is not squeezed";
+  EXPECT_LE(BoxOf(Id("call-live-end")).right, BoxOf(Card()).right);
+  EXPECT_GE(BoxOf(Id("call-live-end")).left, BoxOf(wide[1]).right) << "the keys stay clear of the pair";
+  EXPECT_GE(BoxOf(First("call-card-text")).W(), 120.f) << "the name and the steps keep room";
+}
+
 TEST_F(CallCardTest, AGroupConnectingCardShowsTheGroupsAvatarAndItsThreeSteps) {
   Show("contact_detail", NavTab::Contacts);
   CallChromeSnapshot group = Connecting(GroupCall());
