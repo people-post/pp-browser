@@ -26,6 +26,14 @@ struct RetryDue {
 } // namespace live_path_event
 using LivePathEvent = std::variant<live_path_event::AttachWaitDue, live_path_event::RetryDue>;
 
+/** What a failed recovery attempt leads to. */
+enum class LiveRetryAfterFailure {
+  /** A quick attempt failed: the backoff it earned runs, then `RetryDue{steady = false}`. */
+  Backoff,
+  /** The quick attempts are spent: the owner goes on at the steady pace (`ScheduleSteadyRetry`) from now. */
+  SteadyPace,
+};
+
 /**
  * A session's path manager, relay-seat side (live-sessions S4b, DESIGN § Components: `LivePathManager`): the mechanism
  * of moving a session onto a relay and keeping it there, asking the product's `ILivePolicy` at each choice —
@@ -111,8 +119,11 @@ public:
   void AttemptEnded() { attempt_in_flight_ = false; }
   /** The seat is back: the attempts start over. */
   void AttemptSucceeded() { attempts_ = 0; }
-  /** Attempt `attempt` failed: the backoff it earned runs (`RetryDue{false}` after it). */
-  void AttemptFailed(int attempt);
+  /**
+   * Attempt `attempt` failed: a quick one's backoff runs (`RetryDue{false}` after it); past the quick attempts there
+   * is none — the steady pace takes over from the failure.
+   */
+  LiveRetryAfterFailure AttemptFailed(int attempt);
   /** A steady-pace attempt is scheduled. */
   bool SteadyRetryPending() const { return steady_pending_; }
   std::chrono::milliseconds SteadyRetry() const;

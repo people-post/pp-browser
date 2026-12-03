@@ -153,17 +153,22 @@ TEST(LivePathManagerTest, TheSeatsRecoveryFollowsThePolicyAndStartsOverOnSuccess
   LivePathManager paths("session:1", policy, clock);
   paths.SetOutbox(timers.Outbox());
 
-  for (int n = 1; n <= 3; ++n) {
+  for (int n = 1; n <= 2; ++n) {
     EXPECT_FALSE(paths.QuickAttemptsSpent()) << n;
     EXPECT_EQ(paths.BeginAttempt(), n);
     EXPECT_TRUE(paths.AttemptInFlight());
     paths.AttemptEnded();
-    paths.AttemptFailed(n);
+    EXPECT_EQ(paths.AttemptFailed(n), LiveRetryAfterFailure::Backoff) << n;
     ASSERT_EQ(timers.after.size(), static_cast<size_t>(n));
     EXPECT_EQ(timers.after.back().delay, milliseconds(400 * n)) << n;
     EXPECT_FALSE(std::get<live_path_event::RetryDue>(timers.after.back().event).steady);
   }
+  // The last quick attempt's failure earns no backoff: the steady pace takes over from it.
+  EXPECT_EQ(paths.BeginAttempt(), 3);
+  paths.AttemptEnded();
   EXPECT_TRUE(paths.QuickAttemptsSpent());
+  EXPECT_EQ(paths.AttemptFailed(3), LiveRetryAfterFailure::SteadyPace);
+  EXPECT_EQ(timers.after.size(), 2u);
 
   // Past the quick attempts: the steady pace, one at a time.
   EXPECT_FALSE(paths.SteadyRetryPending());

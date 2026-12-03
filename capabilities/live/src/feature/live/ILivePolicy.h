@@ -49,15 +49,15 @@ enum class LiveLoss {
 };
 
 /**
- * How a session recovers a loss: a few quick attempts, each after the backoff its failure earned, then a steady pace
- * for as long as the loss lasts. The attempt the loss starts runs at once.
+ * How a session recovers a loss: a few quick attempts, each after the backoff the one before earned, then a steady pace
+ * from the last quick attempt's failure on, for as long as the loss lasts. The attempt the loss starts runs at once.
  */
 struct LiveRecovery {
   /** Attempts at the quick pace before the steady one. */
   int quick_attempts = 0;
-  /** The wait after the n-th failed attempt (n from 1), in order; past the list's end, its last entry. */
+  /** The wait after the n-th failed quick attempt (n from 1), in order; past the list's end, its last entry. */
   std::vector<std::chrono::milliseconds> backoff;
-  /** Past the quick attempts: the next attempt this long after the last backoff ran out. */
+  /** Past the quick attempts: the next attempt this long after the last one failed. */
   std::chrono::milliseconds steady_retry{0};
 
   /** The wait after failed attempt `attempt` (from 1; 0 or less reads as the first); zero when `backoff` is empty. */

@@ -22,10 +22,10 @@ class CallHopRanking;
 class CallLivePolicy final : public ILivePolicy {
 public:
   /**
-   * A guest whose relay transport was lost reattaches at once, then after each failed attempt n waits
-   * `kGuestReattachBackoffStep` × n, for `kGuestReattachQuickAttempts` quick attempts; past them it keeps trying while
-   * the call is on the hop, each next attempt `kGuestReattachSlowRetry` after the last backoff (lab
-   * group_call_on_the_road: a phone out of coverage comes back without its network moving).
+   * A guest whose relay transport was lost reattaches at once, then after failed attempt n waits
+   * `kGuestReattachBackoffStep` × n, for `kGuestReattachQuickAttempts` quick attempts; once they are spent it keeps
+   * trying while the call is on the hop, every `kGuestReattachSlowRetry` (lab group_call_on_the_road: a phone out of
+   * coverage comes back without its network moving).
    */
   static constexpr int kGuestReattachQuickAttempts = 3;
   static constexpr std::chrono::milliseconds kGuestReattachBackoffStep{400};

@@ -81,8 +81,13 @@ int LivePathManager::BeginAttempt() {
   return attempts_;
 }
 
-void LivePathManager::AttemptFailed(const int attempt) {
-  (void)outbox_.After(SeatRecovery().BackoffAfter(attempt), live_path_event::RetryDue{.steady = false});
+LiveRetryAfterFailure LivePathManager::AttemptFailed(const int attempt) {
+  const LiveRecovery recovery = SeatRecovery();
+  if (attempts_ >= recovery.quick_attempts) {
+    return LiveRetryAfterFailure::SteadyPace;
+  }
+  (void)outbox_.After(recovery.BackoffAfter(attempt), live_path_event::RetryDue{.steady = false});
+  return LiveRetryAfterFailure::Backoff;
 }
 
 std::chrono::milliseconds LivePathManager::SteadyRetry() const {

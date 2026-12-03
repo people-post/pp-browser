@@ -110,9 +110,12 @@ TEST(CallLivePolicyTest, TheQuoteGateIsInitiationPricings) {
   }
 }
 
-TEST(CallLivePolicyTest, AGuestReattachesAtOnceThen400MsTimesNThenEvery3SAfterTheLastBackoff) {
+TEST(CallLivePolicyTest, AGuestReattachesAtOnceThen400MsTimesNThenEvery3S) {
   // The guest reattach CallHopPath ran with literals before S4 (pinned by live_timing_pins_test and
-  // HopOnTheSimulatorTest.AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenKeepsASlowPace).
+  // HopOnTheSimulatorTest.AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenEvery3S): three quick attempts 400 and
+  // 800 ms apart, then every 3 s once they are spent (since S4b's fix: no backoff before the slow pace). The third
+  // entry (1.2 s) still serves an attempt that fails after a network move started the count over (its number 3 or
+  // more, the count below the quick attempts): a quick backoff, as before.
   const LiveRecovery recovery = CallLivePolicy().Recovery("call:1", LiveLoss::RelaySeat);
   EXPECT_EQ(recovery.quick_attempts, 3);
   EXPECT_EQ(recovery.backoff, (std::vector<milliseconds>{milliseconds(400), milliseconds(800), milliseconds(1'200)}));

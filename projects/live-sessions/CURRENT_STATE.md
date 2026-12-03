@@ -70,7 +70,10 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    - `refactor(calls): calls answer ILivePolicy with today's decisions (S4)` (`CallLivePolicy`; `LiveSession` takes
      the policy; calls' hop path, 1:1 path and media read through it);
    - `refactor(live): LivePathManager — a session's moves onto relays, its attach wait and seat recovery (S4b)` (from
-     `CallHopPath`; `ILivePolicy::AttachWait`).
+     `CallHopPath`; `ILivePolicy::AttachWait`);
+   - `fix(calls): the guest reattach retries every 3 s once its quick attempts are spent` — the one behaviour change
+     so far: the steady pace is the named 3 s (`kGuestReattachSlowRetry`, CALLS.md), not 4.2 s; the pin moved with it
+     (failing first), no golden trace changed.
    Next: S4c (standby, upgrade, re-anchor, TX-only escalation and rebind from `CallDirectPath` into the path manager).
    Open from S3 for later steps: the announce (`call_sfu_attach` and its 2 s repeat) waits for the products' signals
    port; one shared media engine (calls' stack still builds it) for S6.

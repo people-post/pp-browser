@@ -47,9 +47,9 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
   EXPECT_EQ(SfuKeyRing::kSealHoldMaxMs, 3'000);
   EXPECT_EQ(SfuKeyRing::kPreviousEpochGraceMs, 3'000);
 
-  // Guest reattach (calls' answer to ILivePolicy::Recovery, read by CallHopPath since live-sessions S4): 3 quick
-  // attempts, 400 ms × n apart, then the slow retry 3 s after the last backoff while the call is on the hop (the
-  // schedule itself: HopOnTheSimulatorTest.AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenKeepsASlowPace).
+  // Guest reattach (calls' answer to ILivePolicy::Recovery, read through live's LivePathManager since live-sessions S4):
+  // 3 quick attempts, 400 ms × n apart, then every 3 s while the call is on the hop (the schedule itself:
+  // HopOnTheSimulatorTest.AGuestReattachRunsAtOnceThenBacksOff400MsTimesNThenEvery3S).
   EXPECT_EQ(CallLivePolicy::kGuestReattachQuickAttempts, 3);
   EXPECT_EQ(CallLivePolicy::kGuestReattachBackoffStep.count(), 400);
   EXPECT_EQ(CallLivePolicy::kGuestReattachSlowRetry.count(), 3'000);

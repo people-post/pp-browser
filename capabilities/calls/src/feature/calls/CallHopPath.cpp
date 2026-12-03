@@ -2741,7 +2741,9 @@ void CallHopPath::StartGuestReattachAttempt(const std::string& call_id) {
     }
     log().warning << "Guest SFU reattach failed attempt=" << attempt << " err=" << ok.error().message
                   << " call_id=" << call_id;
-    paths_.AttemptFailed(attempt); // the backoff it earned, then OnGuestReattachRetry(false)
+    if (paths_.AttemptFailed(attempt) == LiveRetryAfterFailure::SteadyPace) {
+      OnGuestReattachRetry(/*steady=*/false); // spent: the slow retry from this failure on, as a backoff's end would
+    }
   });
 }
 
