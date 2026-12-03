@@ -76,6 +76,9 @@ protected:
     };
     sink.cancel = [this](pp::OwnerExecutor::TimerId id) { cancelled_.push_back(id); };
     path_.SetOutbox(OwnerOutbox<LiveRelayPathEvent>(std::move(sink)));
+    OwnerOutbox<LiveEvent>::Sink events;
+    events.emit = [this](LiveEvent event) { events_.push_back(std::move(event)); };
+    path_.SetEvents(OwnerOutbox<LiveEvent>(std::move(events)));
   }
   void TearDown() override { relays_.Remove(relay_); }
 
@@ -130,6 +133,8 @@ protected:
   };
   std::vector<Due> due_;
   std::vector<pp::OwnerExecutor::TimerId> cancelled_;
+  /** The session's events, as its outbox hands them up. */
+  std::vector<LiveEvent> events_;
 };
 
 TEST_F(LiveRelayPathTest, StreamsAreSubscribedOnlyWhileSeatedAndEachPublisherIsAskedForAKeyframeOnce) {
@@ -177,17 +182,15 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_EQ(due_[0].delay, milliseconds(1'000)) << "the windows' step";
 
   sim_.Advance(1'000);
-  const auto first = path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
-  ASSERT_TRUE(first.has_value());
-  EXPECT_TRUE(first->empty()) << "everyone just started: nothing to say";
+  ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  EXPECT_TRUE(events_.empty()) << "everyone just started: nothing to say";
   ASSERT_EQ(due_.size(), 2u) << "the next step is armed";
 
   participants_ = std::vector<LiveParticipantId>{"A", "C"}; // B left the session (the product's roster)
   sim_.Advance(1'000);
-  const auto second = path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true);
-  ASSERT_TRUE(second.has_value());
-  ASSERT_EQ(second->size(), 1u);
-  const auto* left = std::get_if<live_event::Left>(&second->front());
+  ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  ASSERT_EQ(events_.size(), 1u) << "what the step found goes up through the session's outbox";
+  const auto* left = std::get_if<live_event::Left>(&events_.front());
   ASSERT_NE(left, nullptr);
   EXPECT_EQ(left->who, "B");
   EXPECT_EQ(left->why, LiveLeftWhy::Departed);
@@ -195,7 +198,8 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   const live_relay_path_event::LivenessDue armed = due_.back().due;
   path_.StopLivenessWatch();
   EXPECT_FALSE(cancelled_.empty()) << "the armed step is cancelled";
-  EXPECT_FALSE(path_.OnLivenessDue(armed, true).has_value()) << "a step armed before the stop is stale";
+  EXPECT_FALSE(path_.OnLivenessDue(armed, true)) << "a step armed before the stop is stale";
+  EXPECT_EQ(events_.size(), 1u);
 }
 
 } // namespace

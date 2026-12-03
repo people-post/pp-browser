@@ -67,6 +67,7 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       sessions_(sessions),
       notes_(notes),
       contacts_(contacts),
+      session_(session),
       engine_(session.Engine()),
       hops_(hops),
       relay_deps_(hops.RelayDeps()),
@@ -414,19 +415,20 @@ void CallHopPath::OnParticipantGone(const std::string& call_id, const std::strin
   reports_.Emit(hop_report::Changed{call_id_});
 }
 
+void CallHopPath::HandleLiveEvent(const LiveEvent& event) {
+  std::visit([this](const auto& e) { OnLiveEvent(e); }, event);
+}
+
 void CallHopPath::OnLivenessDue(const live_relay_path_event::LivenessDue& due) {
   // Our side carries the call: on the hop, nothing being moved or recovered (else every clock pauses).
   const bool our_media_live = path_.Seated() && engine_->Runs() && Recovery() == CallRecovery::None;
-  const std::optional<std::vector<LiveEvent>> events = path_.OnLivenessDue(due, our_media_live);
-  if (!events) {
+  if (!path_.OnLivenessDue(due, our_media_live)) {
     return; // a stale step
   }
   // Re-judged every tick, not only at an attach, a quote or a camera switch: a pause decided on a passing reading
-  // (the path's pressure while the call moved to the hop) would otherwise hold for the rest of the call (#888).
+  // (the path's pressure while the call moved to the hop) would otherwise hold for the rest of the call (#888). What
+  // the step found comes after, as the session's events (OnLiveEvent).
   RefreshAdaptation(call_id_);
-  for (const LiveEvent& event : *events) {
-    std::visit([this](const auto& e) { OnLiveEvent(e); }, event);
-  }
 }
 
 void CallHopPath::OnLiveEvent(const live_event::Left& left) {
@@ -1304,6 +1306,9 @@ void CallHopPath::SetOutbox(OwnerOutbox<HopPathEvent> outbox) {
   migrate_outbox_ = outbox_.For<HopMigrateEvent>([](HopMigrateEvent event) { return HopPathEvent{std::move(event)}; });
   path_.SetOutbox(
       outbox_.For<LiveRelayPathEvent>([](LiveRelayPathEvent event) { return HopPathEvent{std::move(event)}; }));
+  // The session's events (what its relay path finds) come back here, through the session's outbox.
+  session_.SetOutbox(outbox_.For<LiveEvent>([](LiveEvent event) { return HopPathEvent{std::move(event)}; }));
+  path_.SetEvents(session_.Outbox());
 }
 
 void CallHopPath::HandlePathEvent(LiveRelayPathEvent& event) {
@@ -1341,6 +1346,8 @@ void CallHopPath::Handle(HopPathEvent& event) {
           RefuseGuest(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::Continue>) {
           steps_.Run(e.id);
+        } else if constexpr (std::is_same_v<E, LiveEvent>) {
+          HandleLiveEvent(e);
         } else if constexpr (std::is_same_v<E, HopMigrateEvent>) {
           HandleMigrateEvent(e);
         } else {

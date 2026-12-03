@@ -159,7 +159,7 @@ struct Continue {
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
 using HopPathEvent = std::variant<LiveRelaySeatEvent, LiveRelayPathEvent, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, HopMigrateEvent>;
+                                  hop_path_event::Continue, HopMigrateEvent, LiveEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`LivePairPath`) reports to itself. */

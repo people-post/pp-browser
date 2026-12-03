@@ -410,6 +410,8 @@ private:
   ICallSessionNotes& notes_;
   const IContactBook& contacts_;
   /** This call's handle on the engine (V057). */
+  /** The call's live session (CallMedia's): its events come back through the outbox this path gives it. */
+  LiveSession& session_;
   std::shared_ptr<LiveEngineHandle> engine_;
   ICallMediaKeyStore* media_keys_ = nullptr;
   SharedPorts<CallHopPathSeatPorts> seat_;
@@ -446,9 +448,12 @@ private:
   bool AwaitsOwnInviteeAccept(const std::string& call_id, const std::string& local_identity) const;
 
   // --- V067: each participant's liveness (the windows: lib/calls CallParticipantLiveness; the clocks and their tick:
-  // live's relay leg, which reports what each step finds; the words and what the call does about it: here) ---
-  /** The leg's step came due: step it, re-judge the adaptation, act on what it found. */
+  // live's relay path, which reports what each step finds as the session's events; the words and what the call does
+  // about it: here) ---
+  /** The path's step came due: step it and re-judge the adaptation; what it found comes back as LiveEvents. */
   void OnLivenessDue(const live_relay_path_event::LivenessDue& due);
+  /** One of the session's events (through its outbox): each kind to its handler below. */
+  void HandleLiveEvent(const LiveEvent& event);
   void OnLiveEvent(const live_event::Left& left);
   void OnLiveEvent(const live_event::Quiet& quiet);
   void OnLiveEvent(const live_event::CutOff& cut_off);

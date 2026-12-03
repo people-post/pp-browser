@@ -361,12 +361,13 @@ public:
   void StopLivenessWatch();
   /**
    * The step came due: when it is the current watch's, the clocks step (`our_media_live`: the owner's side carries the
-   * session — on the seat, nothing being moved or recovered) and the next is armed, and what the step found comes
-   * back, in order (none: a stale step, nothing ran). The product drops each departed participant
-   * (`DropParticipant`); a `GaveUp` is the last.
+   * session — on the seat, nothing being moved or recovered) and the next is armed, and what the step found goes up
+   * as `LiveEvent`s through the session's outbox (`SetEvents`), in order. False: a stale step, nothing ran. The
+   * product drops each departed participant (`DropParticipant`); a `GaveUp` is the last.
    */
-  std::optional<std::vector<LiveEvent>> OnLivenessDue(const live_relay_path_event::LivenessDue& due,
-                                                      bool our_media_live);
+  bool OnLivenessDue(const live_relay_path_event::LivenessDue& due, bool our_media_live);
+  /** Where what the path finds goes, as `LiveEvent`s (the session's outbox, lent: `LiveSession::Outbox`). */
+  void SetEvents(OwnerOutbox<LiveEvent> events) { events_ = std::move(events); }
   /** Who reads "Reconnecting…" now. */
   const std::vector<std::string>& Quiet() const { return liveness_.Quiet(); }
 
@@ -410,6 +411,7 @@ private:
   std::optional<LiveSeatNotice> remote_seat_;
   bool remote_seat_active_ = false;
   OwnerOutbox<LiveRelayPathEvent> outbox_;
+  OwnerOutbox<LiveEvent> events_;
 
   int64_t quoted_up_bps_ = 0;
   LiveAdaptationSteadier adaptation_steadier_;
