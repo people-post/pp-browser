@@ -99,7 +99,15 @@ protected:
     return static_cast<ui::ElementFormControlTextArea*>(element);
   }
 
-  /** What the app does with a key: its bindings first, then (when they let it go) the text field. */
+  /**
+   * What the app does with a key: its bindings first, then (when they let it go) the text field.
+   *
+   * The composing guard below is a HAND-WRITTEN COPY of the pinned UI library's SDL backend (Platform_SDL.cpp,
+   * event_key_down: a key during an IME composition is dropped, and Return then types '\n' itself). That function
+   * handles raw SDL events from a real SDL window and the library's global IME object; this repo's tests cannot feed it
+   * a key (and `_deps` is not ours to edit), so what the IME test checks here is our binding (ImeIsComposing, which is
+   * the real function) plus this copy, not the backend. If the library changes that code, this copy must be updated.
+   */
   void Press(int key, int modifiers = 0) {
     const auto id = static_cast<ui::Input::KeyIdentifier>(key);
     if (!input_.ProcessKeyDown(context_, id, modifiers, /*priority_phase=*/true)) {
