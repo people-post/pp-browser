@@ -36,7 +36,7 @@ Every build names itself ([BUILD.md § Build identity](../BUILD.md#build-identit
 ```bash
 git fetch --tags origin
 git tag --points-at 'v1.1.0-rc.3^{commit}'          # the release it became (v1.1.0), and rc-build/<n>
-git show --no-patch rc-build/152                    # a TestFlight build number: rc-build/<n> or internal/<n>
+git show --no-patch rc-build/152                    # a TestFlight build number: rc-build/<n> (PP) or internal/<n> (PP Dev)
 git tag --contains <commit that brought the bug> --list 'v*'
 git log --oneline --grep 'cherry picked from commit <sha>' origin/release/app-1.1
 ```
