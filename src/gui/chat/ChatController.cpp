@@ -9115,7 +9115,8 @@ void ChatController::ToggleAskAiSide() {
 
 void ChatController::SyncAskAiSide() {
   // The top bar's button: a chat with people on the wide layout (an AI chat is the AI already).
-  const bool show = AskAiSideAvailable() && messaging_ready_ && !ActiveThreadId().empty() && !chat_.thread_is_ai;
+  const bool show =
+      TopBarOffersAskAi(AskAiSideAvailable(), messaging_ready_, !ActiveThreadId().empty(), chat_.thread_is_ai);
   if (show != chat_.show_ask_ai_side) {
     chat_.show_ask_ai_side = show;
     DataModelHost::Instance().Dirty("chat", "show_ask_ai_side");

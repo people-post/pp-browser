@@ -105,6 +105,11 @@ bool ThreadMenuOffersAskAi(const bool panel_available, const bool thread_is_ai, 
   return panel_available && !thread_is_ai && !thread_is_group;
 }
 
+bool TopBarOffersAskAi(const bool side_available, const bool messaging_ready, const bool has_thread,
+                       const bool thread_is_ai) {
+  return side_available && messaging_ready && has_thread && !thread_is_ai;
+}
+
 void InsertEditAction(std::vector<ContextMenuAction>& actions, std::function<void()> start_edit) {
   ContextMenuAction edit{"edit_message", Tr("chat.menu.edit"), nullptr, std::move(start_edit),
                          "../icons/v2/pencil.svg"};
