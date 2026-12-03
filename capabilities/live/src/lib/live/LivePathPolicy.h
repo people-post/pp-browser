@@ -48,8 +48,6 @@ struct LivePathPolicy {
   bool relay_only = false;
 };
 
-LivePathPolicy DecideCallPathPolicy(MobilityClass local, MobilityClass remote);
-
 /** `policy` for a peer that may not learn our address: relay only, the relay anchors the call. */
 LivePathPolicy RelayOnlyPolicy(LivePathPolicy policy);
 

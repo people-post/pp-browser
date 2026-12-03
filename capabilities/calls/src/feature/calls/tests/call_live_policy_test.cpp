@@ -186,5 +186,65 @@ TEST(CallLivePolicyTest, UnboundAnswersAsADeviceWithNothingBehindIt) {
   EXPECT_EQ(unbound.Liveness("call:1").gone_ms, kParticipantGoneMs);
 }
 
+// --- The pair path policy (K013; calls' decision, LS003 5) ---------------------------------------------------------
+
+// Both ends compute the same policy: it is symmetric in the pair.
+TEST(CallPathPolicyTest, BothEndsAgree) {
+  const MobilityClass all[] = {MobilityClass::Unknown, MobilityClass::Stationary, MobilityClass::Mobile};
+  for (auto a : all) {
+    for (auto b : all) {
+      const auto ab = DecideCallPathPolicy(a, b);
+      const auto ba = DecideCallPathPolicy(b, a);
+      EXPECT_EQ(ab.punch_at_start, ba.punch_at_start);
+      EXPECT_EQ(ab.race_circuit_at_start, ba.race_circuit_at_start);
+      EXPECT_EQ(ab.upgrade_to_direct, ba.upgrade_to_direct);
+      EXPECT_EQ(ab.relay_role, ba.relay_role);
+      EXPECT_EQ(ab.standby_priority, ba.standby_priority);
+      EXPECT_EQ(ab.want_relay_standby, ba.want_relay_standby);
+    }
+  }
+}
+
+TEST(CallPathPolicyTest, PairTable) {
+  const auto ss = DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Stationary);
+  EXPECT_TRUE(ss.punch_at_start);
+  EXPECT_TRUE(ss.upgrade_to_direct);
+  EXPECT_EQ(ss.relay_role, LiveRelayRole::Standby);
+  EXPECT_EQ(StandbyPriorityFor(ss, false), LiveStandbyPriority::Low);
+  EXPECT_EQ(StandbyPriorityFor(ss, true), LiveStandbyPriority::Medium) << "a punched primary is fragile";
+
+  const auto ms = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+  EXPECT_FALSE(ms.punch_at_start);
+  EXPECT_FALSE(ms.upgrade_to_direct);
+  EXPECT_EQ(ms.relay_role, LiveRelayRole::Anchor);
+  EXPECT_EQ(StandbyPriorityFor(ms, false), LiveStandbyPriority::High);
+
+  // Unknown: Stationary for punching, Mobile for relay priority (K004).
+  const auto us = DecideCallPathPolicy(MobilityClass::Unknown, MobilityClass::Stationary);
+  EXPECT_TRUE(us.punch_at_start);
+  EXPECT_TRUE(us.upgrade_to_direct);
+  EXPECT_EQ(us.relay_role, LiveRelayRole::Standby);
+  EXPECT_EQ(StandbyPriorityFor(us, false), LiveStandbyPriority::High);
+  EXPECT_TRUE(us.want_relay_standby);
+}
+
+// #577 (K015): a pair whose relay is the anchor builds the circuit beside the direct dial; a pair
+// that keeps a direct path dials first and builds the circuit only after the dial's budget.
+TEST(CallPathPolicyTest, OnlyAnAnchorPairRacesTheCircuitAtStart) {
+  const MobilityClass all[] = {MobilityClass::Unknown, MobilityClass::Stationary, MobilityClass::Mobile};
+  for (auto a : all) {
+    for (auto b : all) {
+      const auto policy = DecideCallPathPolicy(a, b);
+      EXPECT_EQ(policy.race_circuit_at_start, policy.relay_role == LiveRelayRole::Anchor)
+          << MobilityClassWire(a) << "/" << MobilityClassWire(b);
+    }
+  }
+  const auto ms = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+  EXPECT_TRUE(ms.race_circuit_at_start);
+  EXPECT_FALSE(ms.relay_only) << "the direct dial still runs beside the circuit";
+  EXPECT_FALSE(DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Stationary).race_circuit_at_start);
+  EXPECT_FALSE(DecideCallPathPolicy(MobilityClass::Unknown, MobilityClass::Stationary).race_circuit_at_start);
+}
+
 } // namespace
 } // namespace pbr

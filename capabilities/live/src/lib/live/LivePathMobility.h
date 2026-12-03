@@ -39,7 +39,10 @@ public:
   /** The peer's class for `call_id` (invite / accept / caps update); true when it changed. */
   bool NoteRemote(const std::string& call_id, MobilityClass mobility);
 
-  LivePathPolicy PolicyFor(const std::string& call_id) const;
+  /** This device's class now (owner; the product's path policy reads it with the remote's). */
+  MobilityClass OwnClass() const { return local_.Class(); }
+  /** The remote's class for `session_id` (Unknown until its caps say). */
+  MobilityClass RemoteClass(const std::string& session_id) const;
   /** This device's class as advertised in caps (any thread). */
   MobilityClass LocalClass() const { return published_.load(std::memory_order_acquire); }
 

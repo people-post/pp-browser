@@ -12,6 +12,26 @@
 
 namespace pbr {
 
+LivePathPolicy DecideCallPathPolicy(const MobilityClass local, const MobilityClass remote) {
+  LivePathPolicy policy;
+  const bool any_mobile = local == MobilityClass::Mobile || remote == MobilityClass::Mobile;
+  const bool any_unknown = local == MobilityClass::Unknown || remote == MobilityClass::Unknown;
+  if (any_mobile) {
+    // A mobile end rebinds: a punched path dies with the next NAT mapping. The relay carries the
+    // call; direct dialing still runs (a reachable peer needs no punch), but the circuit the call
+    // anchors on is built beside it, not after the dial's budget (#577).
+    policy.punch_at_start = false;
+    policy.race_circuit_at_start = true;
+    policy.upgrade_to_direct = false;
+    policy.relay_role = LiveRelayRole::Anchor;
+    policy.standby_priority = LiveStandbyPriority::High;
+    return policy;
+  }
+  // Stationary / Unknown pairs punch (Unknown as Stationary); Unknown keeps a high standby priority.
+  policy.standby_priority = any_unknown ? LiveStandbyPriority::High : LiveStandbyPriority::Low;
+  return policy;
+}
+
 const CallLivePolicy& CallLivePolicy::Unbound() {
   static const CallLivePolicy unbound;
   return unbound;

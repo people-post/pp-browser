@@ -1,6 +1,8 @@
 #pragma once
 
 #include "feature/live/ILivePolicy.h"
+#include "lib/live/LiveMobility.h"
+#include "lib/live/LivePathPolicy.h"
 
 #include <chrono>
 #include <functional>
@@ -19,6 +21,13 @@ class CallHopRanking;
  * hop's attach (V021 / V025), the guest reattach's pace and the participants' liveness windows (V067). One per device (`CallDevice` holds it), answering per call id; it outlives
  * every call's live session. Owner only (`kMediaSessionsOwner`); the quote gate it hands out holds nothing.
  */
+/**
+ * A call's pair path policy (call-path-resilience M6 / K013, K015): a function of the two mobility classes only — both
+ * ends know both from `caps.mobility`, so both compute the same one. Unknown counts as Mobile for relay decisions and
+ * as Stationary for punching (K004). Calls' decision (LS003 5); live holds the neutral LivePathPolicy it fills.
+ */
+LivePathPolicy DecideCallPathPolicy(MobilityClass local, MobilityClass remote);
+
 class CallLivePolicy final : public ILivePolicy {
 public:
   /**

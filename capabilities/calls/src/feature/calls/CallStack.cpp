@@ -183,7 +183,7 @@ void CallStack::SetOnInviteBlocked(std::function<void(const BlockedCallInvite&)>
 }
 
 LivePathPolicy CallStack::PathPolicyFor(const std::string& call_id) const {
-  const LivePathPolicy policy = mobility_.PolicyFor(call_id);
+  const LivePathPolicy policy = DecideCallPathPolicy(mobility_.OwnClass(), mobility_.RemoteClass(call_id));
   if (!deps_.address_disclosure) {
     return policy;
   }

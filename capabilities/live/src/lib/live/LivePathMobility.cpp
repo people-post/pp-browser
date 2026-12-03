@@ -62,9 +62,9 @@ bool LivePathMobility::NoteRemote(const std::string& call_id, const MobilityClas
   return true;
 }
 
-LivePathPolicy LivePathMobility::PolicyFor(const std::string& call_id) const {
-  const auto it = remote_.find(call_id);
-  return DecideCallPathPolicy(local_.Class(), it == remote_.end() ? MobilityClass::Unknown : it->second);
+MobilityClass LivePathMobility::RemoteClass(const std::string& session_id) const {
+  const auto it = remote_.find(session_id);
+  return it == remote_.end() ? MobilityClass::Unknown : it->second;
 }
 
 } // namespace pbr
