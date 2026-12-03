@@ -1,5 +1,6 @@
 #include "gui/chat/AgentTurnController.h"
 #include "gui/chat/StartupNoticePolicy.h"
+#include "gui/chat/ThreadDrafts.h"
 #include "foundation/data/SessionStore.h"
 #include "lib/ai/WorkingSetPolicy.h"
 #include "lib/ai/LocalizedLabels.h"
@@ -377,14 +378,15 @@ void AgentTurnController::OnAttachAiImage() {
 }
 
 void AgentTurnController::OnAiImagePicked(std::string path) {
-  const std::string thread_id = host_.ActiveThreadId();
-  if (!thread_id.empty() && host_.OpenAiPicturePreview(thread_id, path)) {
+  if (host_.OpenAiPicturePreview(path)) {
     return; // the preview page has it (its queue releases the file)
   }
   StartAiImagePrepare(std::move(path));
 }
 
-bool AgentTurnController::MayStartAiPicture(const std::string& thread_id) {
+bool AgentTurnController::MayStartAiPicture(const std::string& queue_thread) {
+  // The AI home has no thread yet: the question is whether a new turn may start from it (the open thread, if any).
+  const std::string thread_id = queue_thread == ThreadDrafts::kHome ? host_.ActiveThreadId() : queue_thread;
   if (!AgentCloudReady()) {
     UserFeedback::Fail(Tr("ai.image.not_ready"));
     return false;
@@ -396,9 +398,9 @@ bool AgentTurnController::MayStartAiPicture(const std::string& thread_id) {
   return true;
 }
 
-void AgentTurnController::SendAiPicture(const std::string& thread_id, std::string path, std::string caption,
+void AgentTurnController::SendAiPicture(const std::string& queue_thread, std::string path, std::string caption,
                                         std::function<void(bool started)> done) {
-  PrepareAiImage(std::move(path), [this, thread_id, caption = std::move(caption),
+  PrepareAiImage(std::move(path), [this, queue_thread, caption = std::move(caption),
                                    done = std::move(done)](Roe<PendingAiImage> prepared) mutable {
     if (!prepared) {
       UserFeedback::Fail(Tr(AiImagePrepErrorKey(AiImagePrepErrorOf(prepared.error()))));
@@ -406,6 +408,15 @@ void AgentTurnController::SendAiPicture(const std::string& thread_id, std::strin
       return;
     }
     const std::string thumb = prepared->file_path;
+    // The AI home: the conversation is made now, as the first text send from the home composer does (the page it
+    // came from is closed; the new thread is the open one).
+    if (queue_thread == ThreadDrafts::kHome && !host_.EnsureHomeOutboundSession()) {
+      RemoveSessionFile(thumb);
+      UserFeedback::Fail(Tr("ai.image.not_ready"));
+      done(false);
+      return;
+    }
+    const std::string thread_id = queue_thread == ThreadDrafts::kHome ? host_.ActiveThreadId() : queue_thread;
     const ImageSend sent = SendAiImageTo(thread_id, caption, std::move(*prepared));
     if (sent != ImageSend::Started) {
       RemoveSessionFile(thumb);
@@ -417,24 +428,40 @@ void AgentTurnController::SendAiPicture(const std::string& thread_id, std::strin
   });
 }
 
-bool AgentTurnController::OpenAiPicture(const std::string& message_id) {
-  ConversationsFacade* facade = host_.Facade();
-  if (!facade || message_id.empty() || !host_.MessagingIsReady()) {
-    return false;
+std::optional<AiImageRef> AgentTurnHost::StoredAiPictureOf(const std::string& message_id) {
+  ConversationsFacade* facade = Facade();
+  if (!facade || message_id.empty() || !MessagingIsReady()) {
+    return std::nullopt;
   }
-  const std::string thread_id = host_.ActiveThreadId();
-  auto message = facade->GetMessage(thread_id, message_id);
+  auto message = facade->GetMessage(ActiveThreadId(), message_id);
   if (!message || !*message || !(*message)->ai_image_json) {
-    return false;
+    return std::nullopt;
   }
-  const auto ref = AiImageRefFromJson(*(*message)->ai_image_json);
+  return AiImageRefFromJson(*(*message)->ai_image_json);
+}
+
+std::optional<std::string> AgentTurnHost::StoredAiPictureFile(const std::string& thread_id, const AiImageRef& ref) {
+  ConversationsFacade* facade = Facade();
+  return facade ? facade->AiImageViewPath(thread_id, ref.content_hash, ref.mime) : std::nullopt;
+}
+
+bool AgentTurnController::OpenAiPicture(const std::string& message_id,
+                                        std::function<void(std::function<void()>)> post_worker,
+                                        std::function<void(std::function<void()>)> post_ui) {
+  const auto ref = host_.StoredAiPictureOf(message_id);
   if (!ref) {
     return false;
   }
+  if (!post_worker) {
+    post_worker = [](std::function<void()> work) { AppRuntime::PostWorkerNormal(std::move(work)); };
+  }
+  if (!post_ui) {
+    post_ui = [](std::function<void()> work) { AppRuntime::PostUI(std::move(work)); };
+  }
   // The stored copy is the prepared one (<= 1.5 MB): the original is not kept. Materializing its view file is disk work.
-  AppRuntime::PostWorkerNormal([this, facade, thread_id, ref = *ref]() {
-    auto view = facade->AiImageViewPath(thread_id, ref.content_hash, ref.mime);
-    AppRuntime::PostUI([this, view = std::move(view)]() {
+  post_worker([this, post_ui = std::move(post_ui), thread_id = host_.ActiveThreadId(), ref = *ref]() {
+    auto view = host_.StoredAiPictureFile(thread_id, ref);
+    post_ui([this, view = std::move(view)]() {
       if (!view) {
         UserFeedback::Fail(Tr("chat.attachment.not_ready"));
         return;

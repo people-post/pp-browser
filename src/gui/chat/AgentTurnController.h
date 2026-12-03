@@ -3,6 +3,7 @@
 #include "feature/ai/AgentSession.h"
 #include "feature/ai/AgentUiPorts.h"
 #include "feature/conversations/ConversationsFacade.h"
+#include "lib/messaging/AiImageRef.h"
 #include "foundation/data/Config.h"
 #include "gui/chat/AgentBusyRules.h"
 #include "gui/chat/ChatScreenState.h"
@@ -88,17 +89,20 @@ public:
    */
   virtual void MintBriefGuestKey(const std::string& llm_base_url) { (void)llm_base_url; }
   /**
-   * A picture was chosen for the assistant (picker, camera, drop) in the open AI conversation `thread_id`: the chat's
-   * picture preview page opens on it (picture + caption + Send). False: it cannot (no conversation yet, the
+   * A picture was chosen for the assistant (picker, camera, drop) in the open AI conversation or on the AI home:
+   * the chat's picture preview page opens on it (picture + caption + Send). False: it cannot (no conversation yet, the
    * home composer): the picture waits in the composer as a chip instead. The default: false.
    */
-  virtual bool OpenAiPicturePreview(const std::string& thread_id, std::string path) {
-    (void)thread_id;
+  virtual bool OpenAiPicturePreview(std::string path) {
     (void)path;
     return false;
   }
   /** Opens the picture `path` (a stored AI question's view file) in the system viewer, like a chat picture. */
   virtual void OpenPictureFile(const std::string& path) { (void)path; }
+  /** The stored picture of the open conversation's AI question `message_id` (UI thread; none: not such a question). */
+  virtual std::optional<AiImageRef> StoredAiPictureOf(const std::string& message_id);
+  /** That picture's view file, made on demand (disk work: a worker thread). */
+  virtual std::optional<std::string> StoredAiPictureFile(const std::string& thread_id, const AiImageRef& ref);
 };
 
 /**
@@ -276,7 +280,8 @@ public:
    * A tap on a picture of an AI question (`message_id`, in the open conversation): its stored copy opens large in
    * the system viewer. False: it is not an AI question with a stored picture (the chat's own open path goes on).
    */
-  bool OpenAiPicture(const std::string& message_id);
+  bool OpenAiPicture(const std::string& message_id, std::function<void(std::function<void()>)> post_worker = {},
+                     std::function<void(std::function<void()>)> post_ui = {});
   /** The Home composer's plus (and a phone AI conversation's): a floating menu with Camera, Photos and File; each hands
    *  its image to StartAiImagePrepare like a picked photo. `above`: the card opens above `anchor` (a composer at the
    *  bottom of the screen). */

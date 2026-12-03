@@ -4025,16 +4025,28 @@ PictureSendQueue* ChatController::BeginPictureQueue(const std::string& thread_id
   return picture_queue_.get();
 }
 
+std::string ChatController::AttachChatId() const {
+  // The AI page's own composer starts a conversation when something is sent: its files and pictures are for the
+  // home composer's key until then.
+  if (InAiComposerContext() && SendStartsHomeConversation(ChromeSnapshot())) {
+    return ThreadDrafts::kHome;
+  }
+  return ActiveThreadId();
+}
+
 bool ChatController::IsAiThread(const std::string& thread_id) const {
   if (!facade_ || thread_id.empty()) {
     return false;
+  }
+  if (thread_id == ThreadDrafts::kHome) {
+    return true;
   }
   const auto thread = facade_->GetThread(thread_id);
   return thread && *thread && (*thread)->kind == ThreadKind::Ai;
 }
 
-bool ChatController::OpenAiPicturePreview(const std::string& thread_id, std::string path) {
-  if (!messaging_ready_ || !facade_ || thread_id != ActiveThreadId() || !IsAiThread(thread_id)) {
+bool ChatController::OpenAiPicturePreview(std::string path) {
+  if (!messaging_ready_ || !facade_ || !IsAiThread(AttachChatId())) {
     return false;
   }
   std::vector<AttachCandidate> candidates;
@@ -4330,12 +4342,13 @@ AttachState ChatController::CurrentAttachState() const {
   if (!state.ready) {
     return state;
   }
-  const std::string& thread_id = ActiveThreadId();
+  const std::string thread_id = AttachChatId();
   state.chat_open = !thread_id.empty();
   // The "+" button's own gate (a dissolved group, G016; the mesh not ready).
   state.attach_unavailable = state.chat_open && !chat_.show_attach_button;
   state.ai_composer = InAiComposerContext();
-  // An open AI conversation takes a picture (one, to the assistant) when its "+" is there; the home composer has no thread yet.
+  // An open AI conversation, or the AI home (ThreadDrafts::kHome: the thread is made when the picture is sent), takes a
+  // picture (one, to the assistant) when its "+" is there.
   state.ai_pictures = state.ai_composer && state.chat_open && !state.attach_unavailable && IsAiThread(thread_id);
   state.editing_message = chat_.editing_message;
   state.input_disabled = chat_.composer_input_disabled;
@@ -4350,7 +4363,7 @@ AttachState ChatController::CurrentAttachState() const {
 AttachIntakePorts ChatController::MakeAttachIntakePorts() {
   AttachIntakePorts ports;
   ports.state = [this]() { return CurrentAttachState(); };
-  ports.chat_id = [this]() { return ActiveThreadId(); };
+  ports.chat_id = [this]() { return AttachChatId(); };
   ports.session = [this]() { return messaging_session_; };
   ports.post_worker = [](std::function<void()> work) { AppRuntime::PostWorkerNormal(std::move(work)); };
   ports.post_ui = [](std::function<void()> work) { AppRuntime::PostUI(std::move(work)); };
@@ -4499,6 +4512,9 @@ void ChatController::InstallPasteTriggers() {
 }
 
 std::string ChatController::ThreadTitleFor(const std::string& thread_id) {
+  if (thread_id == ThreadDrafts::kHome) {
+    return Tr("chat.new_chat"); // the AI home: the conversation this picture starts
+  }
   if (facade_ && !thread_id.empty()) {
     const auto thread = facade_->GetThread(thread_id);
     if (thread && *thread) {

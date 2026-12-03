@@ -6,6 +6,7 @@
 #include "foundation/data/SessionStore.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/UserFeedback.h"
+#include "gui/chat/ThreadDrafts.h"
 
 #include <gtest/gtest.h>
 
@@ -43,8 +44,8 @@ public:
 
   std::vector<std::pair<std::string, std::string>> previews; // OpenAiPicturePreview(thread, path)
   bool preview_ok = true;
-  bool OpenAiPicturePreview(const std::string& thread_id, std::string path) override {
-    previews.emplace_back(thread_id, std::move(path));
+  bool OpenAiPicturePreview(std::string path) override {
+    previews.emplace_back(active_thread, std::move(path));
     return preview_ok;
   }
 
@@ -421,6 +422,11 @@ TEST_F(AgentTurnBusyTest, ThePreviewPagesSendWaitsWhileTheAssistantAnswersThatCo
   EXPECT_TRUE(controller_.MayStartAiPicture("A"));
   controller_.MarkAgentBusy("A");
   EXPECT_FALSE(controller_.MayStartAiPicture("A")) << "the picture is not queued: the page stays and says why";
+  EXPECT_FALSE(controller_.MayStartAiPicture(ThreadDrafts::kHome))
+      << "from the AI home too: the open turn is the one that runs";
+  controller_.MarkAgentIdle("A");
+  Open("");
+  EXPECT_TRUE(controller_.MayStartAiPicture(ThreadDrafts::kHome)) << "the AI home, nothing running";
 }
 
 // The wide layout's AI tab shows an open conversation as the right column (primary pane "chat"), never as the phone's
