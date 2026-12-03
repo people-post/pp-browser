@@ -1,5 +1,6 @@
 # The view tests: they link pp_gui_view alone (no feature layer, no capabilities beyond what pp_lib_ui carries).
 # A test that needs the feature layer belongs in ../ (pp_browser_gui_test); see scripts/check/check_gui_view_includes.py.
+include(PpBrowserTesting)
 file(GLOB _view_test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp")
 
 add_executable(pp_browser_gui_view_test ${_view_test_sources})

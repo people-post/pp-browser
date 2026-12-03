@@ -36,6 +36,8 @@ include(PpPins)
 include(PpCore) # pp-cpp-core: base, product, people, net, node and cmake/PpCapabilitiesRoot.cmake
 include(PpBrowserCapabilities)
 include(PpCapabilitiesRoot)
+# The namespace pbr bridge (compat/common/PbrCompat.h), as src/CMakeLists.txt gives it to the full build.
+target_include_directories(pp_core_base PUBLIC "${PP_APP_ROOT}/compat")
 include(PpBrowserBase)
 include(PpBrowserDomain)
 foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
@@ -43,3 +45,13 @@ foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
     add_subdirectory(${PP_CAPABILITIES_DIR}/${_pp_cap} ${CMAKE_BINARY_DIR}/capabilities/${_pp_cap})
   endif()
 endforeach()
+# pp-cpp-core made pp_capability_<name>_tests for every capability before these folders were added, so dude's tests
+# join their capability's target here (the capabilities CI job builds and runs one: calls).
+if(PP_BROWSER_BUILD_TESTS)
+  foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
+    get_property(_pp_tests GLOBAL PROPERTY PP_BROWSER_CAPABILITY_TESTS_${_pp_cap})
+    if(_pp_tests AND TARGET pp_capability_${_pp_cap}_tests)
+      add_dependencies(pp_capability_${_pp_cap}_tests ${_pp_tests})
+    endif()
+  endforeach()
+endif()

@@ -1,5 +1,6 @@
 include(PpBrowserCapability)
 include(PpBrowserWarnings)
+include(PpBrowserTesting)
 
 # Dude's own static libraries. The include root is this tree's, and the public base is pp-cpp-core's
 # pp_core_base (its headers are "core/…"). Core's pp_core_add_* helpers must not be used here: they

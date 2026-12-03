@@ -1,5 +1,6 @@
 include(PpBrowserCapability)
 include(PpBrowserWarnings)
+include(PpBrowserTesting)
 
 function(pp_browser_add_feature_library target)
   cmake_parse_arguments(ARG "" "" "SOURCES;PUBLIC_LIBS;PRIVATE_LIBS" ${ARGN})
