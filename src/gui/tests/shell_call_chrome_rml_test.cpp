@@ -9,8 +9,10 @@
 
 #include <cstdint>
 #include <fstream>
+#include <regex>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace pbr {
 namespace {
@@ -547,6 +549,72 @@ TEST(ShellCallChromeRmlTest, TheWideCardsKeysAreLabelledInTheUsersLanguage) {
   EXPECT_TRUE(Has(rml, ">" + Tr("call.control.end") + "<"));
   EXPECT_FALSE(Has(rml, ">Mute<"));
   LocalizationService::Instance().SetPreferredLanguage("en");
+}
+
+/** The icon files (in order) of the first <svg> after the first `data-event-click="event"` in `rml`; empty if none. */
+std::vector<std::string> IconsOfKey(const std::string& rml, const std::string& event) {
+  std::vector<std::string> icons;
+  const size_t at = rml.find("data-event-click=\"" + event + "\"");
+  if (at == std::string::npos) {
+    return icons;
+  }
+  const size_t svg = rml.find("<svg", at);
+  const size_t end = rml.find('>', svg);
+  const std::string tag = rml.substr(svg, end - svg);
+  static const std::regex file("\\.\\./icons/[a-z0-9/_-]+\\.svg");
+  for (std::sregex_iterator it(tag.begin(), tag.end(), file), done; it != done; ++it) {
+    icons.push_back(it->str());
+  }
+  return icons;
+}
+
+// Owner 2026-12-03: the desktop reuses what the phone has. Every call key that exists on both layouts draws the same icon
+// file(s), in the same states, as the phone's key for the same action.
+TEST(ShellCallChromeRmlTest, EveryCallKeyTheDesktopSharesWithThePhoneUsesThePhonesIcons) {
+  ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
+  LocalizationService::Instance().SetPreferredLanguage("en");
+  ShellState phone = WideCall(true);
+  phone.layout_mode = LayoutMode::Compact;
+  phone.call_in_progress.show_speaker = true;
+  phone.call_in_progress.show_invite = true;
+  phone.call_in_progress.mode = CallChromeMode::Expanded;
+  ShellState wide = WideCall(true);
+  wide.call_in_progress.show_speaker = true;
+  wide.call_in_progress.show_invite = true;
+  const std::string phone_page = CallInProgressRml(phone);
+  ShellState calling = wide;
+  calling.call_in_progress.calling = true;
+  ShellState window = wide;
+  window.call_picture = CallPicture::FillWindow;
+  const std::string desktops[] = {CallLiveSlotRml(wide, false), CallLiveSlotRml(wide, true),
+                                  CallLiveSlotRml(calling, false), CallInProgressRml(window)};
+  for (const char* event : {"call_leave()", "call_mute()", "call_speaker()", "call_camera()", "call_invite()"}) {
+    const std::vector<std::string> expected = IconsOfKey(phone_page, event);
+    ASSERT_FALSE(expected.empty()) << event << ": the phone has this key";
+    for (const std::string& rml : desktops) {
+      if (rml.find(std::string("data-event-click=\"") + event + "\"") == std::string::npos) {
+        continue; // the key strip of the fill-window page has no mute / speaker / camera
+      }
+      EXPECT_EQ(IconsOfKey(rml, event), expected) << event;
+    }
+  }
+  // Ring: Decline, answer with voice, answer (video or voice).
+  ShellState phone_ring;
+  phone_ring.layout_mode = LayoutMode::Compact;
+  phone_ring.call_ring.active = true;
+  ShellState wide_ring = phone_ring;
+  wide_ring.layout_mode = LayoutMode::Expanded;
+  wide_ring.nav_tab = NavTab::Sessions;
+  for (const char* event : {"call_decline()", "call_accept_voice()", "call_accept()"}) {
+    const std::vector<std::string> expected = IconsOfKey(CallRingRml(phone_ring), event);
+    ASSERT_FALSE(expected.empty()) << event;
+    EXPECT_EQ(IconsOfKey(CallRingRml(wide_ring), event), expected) << event << ": ring card";
+    EXPECT_EQ(IconsOfKey(CallRingFloatRml(wide_ring), event), expected) << event << ": floating ring card";
+  }
+  // The hang-up key's glyph is drawn in its own square box (a cropped one is stretched by its content).
+  const size_t key = desktops[0].find("id=\"call-live-end\"");
+  ASSERT_NE(key, std::string::npos);
+  EXPECT_FALSE(Has(desktops[0].substr(key, desktops[0].find("</button>", key) - key), "crop-to-content"));
 }
 
 // The phone keeps its page and its chip; the wide layout's in-progress mount holds only the picture filling the window,
