@@ -1232,7 +1232,7 @@ void AppendPicture(std::ostringstream& out, const ShellState& state, const bool 
     // The call's own chat as a strip beside the picture (mockup "铺满窗口"); a call with no chat here has none.
     if (!call.thread_id.empty()) {
       AppendPictureToggle(out, "call-window-strip", "call_strip_toggle()", "chat-strip.svg",
-                          Tr(state.call_strip_hidden ? "call.picture.show_chat" : "call.picture.hide_chat"));
+                          Tr(state.call_strip_shown ? "call.picture.hide_chat" : "call.picture.show_chat"));
     }
   } else {
     AppendPictureToggle(out, "call-picture-hide", "call_picture_hide()", "chevron-up.svg", Tr("call.picture.hide"));

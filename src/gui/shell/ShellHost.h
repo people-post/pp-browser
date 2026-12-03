@@ -271,6 +271,8 @@ public:
   void SetCallPicture(CallPicture picture);
   /** Fill window: hide or show the call's chat strip beside the picture (per call). */
   void SetCallStripHidden(bool hidden);
+  /** The strip's toggle: Hide chat while it shows; else Show chat, opening the call's chat first when another page is open. */
+  void ToggleCallStrip();
   /** Copy presenter PIN gate snapshot into State (binding target). */
   void ApplyPinGateState(const PinGateState& state);
   /**

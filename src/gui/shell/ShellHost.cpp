@@ -528,8 +528,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.BindEventCallback("call_picture_fill_window",
                            DataEvent<>([this]() { SetCallPicture(CallPicture::FillWindow); }));
     ctor.BindEventCallback("call_picture_restore", DataEvent<>([this]() { SetCallPicture(CallPicture::TwoThirds); }));
-    ctor.BindEventCallback("call_strip_toggle",
-                           DataEvent<>([this]() { SetCallStripHidden(!state_.call_strip_hidden); }));
+    ctor.BindEventCallback("call_strip_toggle", DataEvent<>([this]() { ToggleCallStrip(); }));
     ctor.BindEventCallback("call_spotlight", DataEvent<std::string>([this](const std::string& stream_id) {
                              if (call_actions_.spotlight_participant) {
                                call_actions_.spotlight_participant(stream_id);
@@ -3597,12 +3596,12 @@ void ShellHost::RemountCallChromeNow() {
   if (!state_.call_in_progress.story_sheet_open) {
     call_story_sheet_detent_ = SheetDetent::Large;
   }
+  ApplyCallStrip(doc); // first: the toggle's words (Hide chat / Show chat) read whether the strip shows
   MountRingCard(doc);
   MountLiveSlot(doc);
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
     RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
   }
-  ApplyCallStrip(doc);
   // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
   picture_keys_.Attach(doc);
   picture_keys_.Remounted(state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active &&
@@ -3774,6 +3773,20 @@ void ShellHost::SetCallPicture(const CallPicture picture) {
   // click does); the strip shows once it is the main pane (ApplyCallStrip on the remount that follows).
   if (picture == CallPicture::FillWindow && !state_.call_in_progress.thread_id.empty() && !InCallChat() &&
       call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
+  }
+  RemountCallChrome();
+}
+
+void ShellHost::ToggleCallStrip() {
+  // Hide chat when the strip shows. Show chat otherwise - also when another chat or page is the main pane: the strip is
+  // the call's chat only, so that chat opens first (the strip shows once it is the main pane: ApplyCallStrip).
+  if (state_.call_strip_shown) {
+    SetCallStripHidden(true);
+    return;
+  }
+  state_.call_strip_hidden = false;
+  if (!InCallChat() && call_actions_.open_call_chat) {
     call_actions_.open_call_chat();
   }
   RemountCallChrome();

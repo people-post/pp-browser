@@ -1800,6 +1800,59 @@ TEST_F(CallChatStripTest, EnteringTheFullWindowFromAnotherPageOpensTheCallsChatF
   EXPECT_TRUE(StripShown());
 }
 
+// Another chat opening (a notification tap, a contact's Message) while the strip shows: the strip is the call's chat
+// only, so with any other main pane the picture takes the whole window and the toggle says Show chat.
+TEST_F(CallChatStripTest, AnotherChatOpeningLeavesThePictureFillingTheWindowAndTheToggleSaysShowChat) {
+  FillWindow();
+  ASSERT_TRUE(StripShown());
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_FALSE(StripShown());
+  EXPECT_NEAR(BoxOf(Layer()).W(), static_cast<float>(context_->GetDimensions().x), 1.f) << "the whole window";
+  EXPECT_FALSE(host_.State().call_strip_shown);
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Show chat"), std::string::npos);
+  EXPECT_EQ(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Hide chat"), std::string::npos);
+}
+
+TEST_F(CallChatStripTest, AnotherPageOpeningGivesTheSameAndShowChatReturnsToTheCallsChat) {
+  FillWindow();
+  Show("contact_detail", NavTab::Contacts);
+  EXPECT_FALSE(StripShown());
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Show chat"), std::string::npos);
+  const int before = opens_;
+  Click(Id("call-window-strip"));
+  Settle();
+  EXPECT_EQ(opens_, before + 1) << "Show chat opens the call's chat as the main pane";
+  Show("chat", NavTab::Sessions, "t1"); // what opening it does
+  EXPECT_TRUE(StripShown());
+  ASSERT_NE(Id("call-window-strip"), nullptr);
+  EXPECT_NE(std::string(Id("call-window-strip")->GetInnerRML().c_str()).find("Hide chat"), std::string::npos);
+}
+
+TEST_F(CallChatStripTest, TheToggleLabelAlwaysMatchesWhetherTheStripIsShown) {
+  FillWindow();
+  const auto label_ok = [this]() {
+    const std::string rml = Id("call-window-strip")->GetInnerRML().c_str();
+    const bool says_hide = rml.find("Hide chat") != std::string::npos;
+    const bool says_show = rml.find("Show chat") != std::string::npos;
+    return says_hide != says_show && says_hide == StripShown();
+  };
+  EXPECT_TRUE(label_ok());
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_TRUE(label_ok());
+  Show("chat", NavTab::Sessions, "t1");
+  EXPECT_TRUE(label_ok());
+  Click(Id("call-window-strip")); // hide
+  EXPECT_TRUE(label_ok());
+  Show("chat", NavTab::Sessions, "t2");
+  EXPECT_TRUE(label_ok());
+  Click(Id("call-window-strip")); // show, from another chat
+  Show("chat", NavTab::Sessions, "t1");
+  EXPECT_TRUE(label_ok());
+  EXPECT_TRUE(StripShown());
+}
+
 // --- The keys under a flapping path (Mac, 2026-12-02 19:01) ----------------------------------------------------------
 
 /** The layer fields the replay below changes or depends on (CallController's CaptureCallChrome takes them all). */
