@@ -2,17 +2,19 @@
 # Generate AppIcon.appiconset + compile Assets.car for the iOS bundle.
 # Merges actool partial Info.plist (CFBundleIcons*) and copies loose PNGs.
 # Usage: ios_prepare_app_icons.sh <output_app_bundle_dir>
-# Source master: assets/branding/app-icon.png (1024²)
+# Source master: assets/branding/app-icon.png (1024²), or IOS_APP_ICON_PNG (path, relative to the repo root
+# or absolute; CI sets assets/branding/app-icon-dev.png for PP Dev).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-MASTER="${ROOT}/assets/branding/app-icon.png"
+MASTER="${IOS_APP_ICON_PNG:-${ROOT}/assets/branding/app-icon.png}"
+[[ "$MASTER" = /* ]] || MASTER="${ROOT}/${MASTER}"
 APP_DIR="${1:?app bundle directory required}"
 DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-15.0}"
 PLIST="${APP_DIR}/Info.plist"
 
 if [[ ! -f "$MASTER" ]]; then
-  echo "error: missing ${MASTER}" >&2
+  echo "error: app icon master not found: ${MASTER} (IOS_APP_ICON_PNG=${IOS_APP_ICON_PNG:-unset})" >&2
   exit 1
 fi
 if [[ ! -d "$APP_DIR" || ! -f "$PLIST" ]]; then
