@@ -25,11 +25,10 @@
 #include "MobileGlLifecycle.h"
 #include <ui/render/Renderer_GL3.h>
 
-#include <sys/resource.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <thread>
 #include <vector>
@@ -222,11 +221,10 @@ double Ms(const Clock::time_point a, const Clock::time_point b) {
   return std::chrono::duration<double, std::milli>(b - a).count();
 }
 
+// std::clock so the file builds everywhere. It is process CPU time on POSIX; on MSVC it is wall time, so the
+// "cpu" column means nothing there.
 double ProcessCpuSeconds() {
-  rusage usage{};
-  getrusage(RUSAGE_SELF, &usage);
-  return static_cast<double>(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) +
-         static_cast<double>(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6;
+  return static_cast<double>(std::clock()) / static_cast<double>(CLOCKS_PER_SEC);
 }
 
 class CallVideoTilesGlBenchTest : public testing::Test {
