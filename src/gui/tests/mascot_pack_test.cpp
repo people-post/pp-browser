@@ -1225,7 +1225,30 @@ TEST(MascotPackShellTest, EveryPictureOfAPackIsDrawnOnceInTheProbeIconsIncluded)
 
 int RunCommand(const std::string& command) {
   const int status = std::system(command.c_str());
-  return status == -1 ? -1 : (status >> 8) & 0xff; // the exit code (POSIX wait status; Windows: the code itself)
+#ifdef _WIN32
+  return status; // the exit code itself
+#else
+  return status == -1 ? -1 : (status >> 8) & 0xff; // the exit code out of the POSIX wait status
+#endif
+}
+
+#ifdef _WIN32
+constexpr const char* kNullDevice = "NUL"; // cmd.exe has no /dev/null
+#else
+constexpr const char* kNullDevice = "/dev/null";
+#endif
+
+/** The python that runs here ("python3", or "python" where Windows has only that), empty when there is none. */
+const std::string& PythonCommand() {
+  static const std::string found = [] {
+    for (const char* name : {"python3", "python"}) {
+      if (RunCommand(std::string(name) + " --version > " + kNullDevice + " 2>&1") == 0) {
+        return std::string(name);
+      }
+    }
+    return std::string();
+  }();
+  return found;
 }
 
 #ifndef PP_MASCOT_PACK_CHECK
@@ -1234,12 +1257,12 @@ int RunCommand(const std::string& command) {
 
 /** The tool with the app's checker (built beside this test). */
 std::string Tool(const std::string& arguments) {
-  return "python3 \"" + std::string(PP_SOURCE_DIR) + "/scripts/mascot/pack_mascot.py\" " + arguments + " --checker \"" +
-         PP_MASCOT_PACK_CHECK + "\"";
+  return PythonCommand() + " \"" + std::string(PP_SOURCE_DIR) + "/scripts/mascot/pack_mascot.py\" " + arguments +
+         " --checker \"" + PP_MASCOT_PACK_CHECK + "\"";
 }
 
 std::string ToolNoChecker(const std::string& arguments) {
-  return "python3 \"" + std::string(PP_SOURCE_DIR) + "/scripts/mascot/pack_mascot.py\" " + arguments;
+  return PythonCommand() + " \"" + std::string(PP_SOURCE_DIR) + "/scripts/mascot/pack_mascot.py\" " + arguments;
 }
 
 std::string Line(const fs::path& path) {
@@ -1252,7 +1275,7 @@ std::string Line(const fs::path& path) {
 
 TEST_F(MascotPackDiskTest, ThePackingToolsKeyListsAndPacksVerifyWithTheAppsOwnChecks) {
   // Keys made for this test only (in this test's folder, removed with it): a root, a backup root, two signing keys.
-  if (std::string(PP_MASCOT_PACK_CHECK).empty() || RunCommand("python3 --version > /dev/null 2>&1") != 0) {
+  if (std::string(PP_MASCOT_PACK_CHECK).empty() || PythonCommand().empty()) {
     GTEST_SKIP() << "no python3 or no pp_mascot_pack_check on this platform";
   }
   const std::string sample = std::string(PP_SOURCE_DIR) + "/src/gui/tests/data/mascot_pack_sample";
@@ -1280,16 +1303,16 @@ TEST_F(MascotPackDiskTest, ThePackingToolsKeyListsAndPacksVerifyWithTheAppsOwnCh
   // Key list 1 by the root; packs 1 and 2 by sign-a.
   ASSERT_EQ(RunCommand(Tool("keylist --root-key \"" + key("root.pem") + "\" --keys \"" + key("keys-a.json") +
                             "\" --first --out \"" + key("keys1.json") + "\"") +
-                       " > /dev/null"),
+                       " > " + std::string(kNullDevice)),
             0);
   ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key("sign-a.pem") +
                             "\" --key-id sign-a --first --out \"" + key("pack1.json") + "\"") +
-                       " > /dev/null"),
+                       " > " + std::string(kNullDevice)),
             0);
   ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key("sign-a.pem") +
                             "\" --key-id sign-a --previous \"" + key("pack1.json") + "\" --out \"" + key("pack2.json") +
                             "\"") +
-                       " > /dev/null"),
+                       " > " + std::string(kNullDevice)),
             0);
   const MascotKeyListRead list1 = ReadMascotKeyList(ReadWhole(dir_ / "keys1.json"), roots, 0);
   ASSERT_TRUE(list1.list) << list1.detail;
@@ -1310,12 +1333,12 @@ TEST_F(MascotPackDiskTest, ThePackingToolsKeyListsAndPacksVerifyWithTheAppsOwnCh
   ASSERT_EQ(RunCommand(Tool("keylist --root-key \"" + key("backup.pem") + "\" --keys \"" + key("keys-b.json") +
                             "\" --previous \"" + key("keys1.json") + "\" --previous-root-public \"" + key("root.pub") +
                             "\" --out \"" + key("keys2.json") + "\"") +
-                       " > /dev/null"),
+                       " > " + std::string(kNullDevice)),
             0);
   ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key("sign-b.pem") +
                             "\" --key-id sign-b --previous \"" + key("pack2.json") + "\" --previous-public-key \"" +
                             key("sign-a.pub") + "\" --out \"" + key("pack3.json") + "\"") +
-                       " > /dev/null"),
+                       " > " + std::string(kNullDevice)),
             0);
   const MascotKeyListRead list2 = ReadMascotKeyList(ReadWhole(dir_ / "keys2.json"), roots, 1);
   ASSERT_TRUE(list2.list) << list2.detail;
@@ -1360,12 +1383,13 @@ TEST_F(MascotPackDiskTest, ThePackingToolsKeyListsAndPacksVerifyWithTheAppsOwnCh
 }
 
 TEST_F(MascotPackDiskTest, ThePackingToolsPreviewFileNeedsNoKeyAndIsWhatThePreviewReads) {
-  if (std::string(PP_MASCOT_PACK_CHECK).empty() || RunCommand("python3 --version > /dev/null 2>&1") != 0) {
+  if (std::string(PP_MASCOT_PACK_CHECK).empty() || PythonCommand().empty()) {
     GTEST_SKIP() << "no python3 or no pp_mascot_pack_check on this platform";
   }
   const std::string sample = std::string(PP_SOURCE_DIR) + "/src/gui/tests/data/mascot_pack_sample";
   const std::string out = (dir_ / "preview.json").string();
-  ASSERT_EQ(RunCommand(Tool("preview --src \"" + sample + "\" --out \"" + out + "\"") + " > /dev/null"), 0);
+  ASSERT_EQ(
+      RunCommand(Tool("preview --src \"" + sample + "\" --out \"" + out + "\"") + " > " + std::string(kNullDevice)), 0);
   EXPECT_EQ(ReadMascotPackFile(ReadWhole(out), CheckWith()).refusal, MascotPackRefusal::Malformed)
       << "never a pack the app would take from the network: no key id, no signature";
   MascotPackCheck check;
