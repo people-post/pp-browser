@@ -122,7 +122,8 @@ void CallPictureKeys::Wake(const bool from_event) {
     return;
   }
   if (from_event) {
-    woke_at_ = now;
+    // emplace, not assignment: gcc 13 reports -Wdangling-pointer on optional's converting assignment from a local.
+    woke_at_.emplace(now);
   }
   SetIdle(false);
 }
