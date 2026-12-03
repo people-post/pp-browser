@@ -1258,6 +1258,17 @@ protected:
     ui::Element* dot_tail = First(".floating-dot-stand-in .ai-dot-hat-tail");
     ASSERT_NE(dot_tail, nullptr) << where;
     EXPECT_EQ(AnimationsOf(dot_tail), "") << where << ": nor does its hat's tail swing";
+    // Only while its own Sway action runs do the dot's hat and tail move.
+    First(".floating-dot-stand-in")
+        ->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--sway floating-dot-stand-in");
+    context->Update();
+    EXPECT_EQ(AnimationsOf(dot_hat), "ai-dot-hat-sway-h") << where << ": the hat rocks during the dot's Sway";
+    EXPECT_EQ(AnimationsOf(dot_tail), "ai-dot-hat-tail-h") << where << ": and its tail swings";
+    First(".floating-dot-stand-in")
+        ->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--blink floating-dot-stand-in");
+    context->Update();
+    EXPECT_EQ(AnimationsOf(dot_hat), "") << where << ": and stops when the action is over";
+    EXPECT_EQ(AnimationsOf(dot_tail), "") << where;
 
     // The act: its stages span the composer column, their centre on the mascot's middle.
     document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
