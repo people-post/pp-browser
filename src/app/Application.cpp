@@ -122,6 +122,7 @@
 #include "gui/BadgeAggregator.h"
 #include "gui/ClientCompatController.h"
 #include "gui/MascotPackController.h"
+#include "core/product/BackendTable.h"
 #include "gui/SupportDiscoveryPorts.h"
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/DeferredStartup.h"
@@ -2167,6 +2168,9 @@ void Application::WireUnlockPinAndFlow() {
     }
   });
   grace_background_listener_ = AppLifecycle::AddBackgroundListener([this]() {
+    if (mascot_packs_) {
+      mascot_packs_->OnBackground(); // a clean move away: the look pack's crash guard is cleared
+    }
     TouchGrace(); // best effort: a phone already locked keeps the entry unreadable and the touch is skipped
     StopGraceTimer();
     if (badges_) {
@@ -3051,12 +3055,15 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
   // look seen before its day); the others ignore it. A test build may bake a date in (CMake PP_DEV_MASCOT_DATE, never
   // set for release builds); the config key still wins.
   SetMascotDateOverride(MascotDateOverride(bootstrap.config.dev_mascot_date, kDevToolsBuild, kDevMascotDate));
-  // Downloaded looks (MascotPackController): the cached pack before the first frame; the fetch a while after it. Only
-  // `Accept` is sent, over public HTTPS (HttpClient sets no User-Agent); never in the UI demo (no backend) and never
-  // while the build has no signing key (nothing fetched could be taken).
+  // Downloaded looks (MascotPackController): the cached pack before the first frame; the fetch a while after it, from
+  // the selected backend's API (its client-compat base; the cache is per backend). Only `Accept` is sent, over public
+  // HTTPS (HttpClient sets no User-Agent); never in the UI demo (no backend) and never while the build has no root key
+  // (nothing fetched could be taken).
   {
     MascotPackController::Ports ports;
     ports.data_dir = bootstrap.data_dir;
+    ports.backend = bootstrap.backend_key;
+    ports.api_base = pp::core::ActiveBackendTable().client_compat_url;
     if constexpr (!kUiDemoBuild) {
       ports.fetch = [](const MascotPackRequest& request) {
         MascotPackFetch fetched;
@@ -3072,6 +3079,7 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
       };
     }
     ports.act_playing = [this]() { return shell_ && shell_->MascotActPlaying(); };
+    shell_->SetOnMascotPackRefused([this]() { mascot_packs_->OnEngineRefused(); });
     // Test builds only: a local pack previewed instead (config.json `dev_mascot_pack`, CMake PP_DEV_MASCOT_PACK).
     if (const std::string preview =
             MascotPackPreviewPath(bootstrap.config.dev_mascot_pack, kDevToolsBuild, kDevMascotDate, kDevMascotPack);
@@ -3342,6 +3350,9 @@ void Application::Shutdown() {
     return; // main's call, then the destructor's: once (a leaked stack stays untouched, shutdown_run_)
   }
   shutdown_run_ = true;
+  if (mascot_packs_) {
+    mascot_packs_->OnBackground(); // a normal quit: the look pack's crash guard is cleared
+  }
   StartupMark("shutdown_begin");
   StartupPhase shutdown_total("Application::Shutdown");
   StopGraceTimer();

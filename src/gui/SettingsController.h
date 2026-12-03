@@ -162,6 +162,11 @@ public:
   bool ShowsRecoveryPhrase() const { return ShowsSecuritySection() && security_actions_.RecoveryPhraseShown(); }
   void OnShellLayoutSynced();
   void Tick();
+  /** The looks in use changed since the look buttons were made (a pack applied or dropped): made again, true. */
+  bool RefreshAiLooksIfChanged();
+  /** The look buttons and the lit one now (tests). */
+  const std::vector<AiLookOption>& AiLookOptionsShown() const { return ai_look_options_; }
+  std::string AiLookLit() const { return ai_dot_look_.c_str(); }
   /** Rebuild localized section titles / bindings after UI language changes. */
   void RefreshLocalizedChrome();
   /** The vault has opened: the profile (name, picture) is readable now. The Chats bar and the AI drawer read it from
@@ -527,6 +532,7 @@ private:
   ui::String ai_dot_look_ = "auto";       ///< The lit button (AiLookShown).
   std::string ai_dot_look_pref_ = "auto"; ///< The stored pref, saved back as it is with the switch and the size.
   std::vector<AiLookOption> ai_look_options_;
+  uint64_t ai_look_generation_ = UINT64_MAX; ///< ActiveMascotPackGeneration when ai_look_options_ was made (none yet)
   ui::String ai_dot_size_ = "m";
   ui::String ai_dot_size_label_;
   bool compact_layout_ = false;

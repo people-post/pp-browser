@@ -152,12 +152,11 @@ std::string LookFileSrc(const MascotPackLook& look, const std::string& file);
 std::string LookName(const MascotPackLook& look, const std::string& language);
 
 /**
- * Something that draws looks reports what it puts on screen (the crash guard of a downloaded pack, MascotPackController:
- * a pack look drawn or its act started arms it, the act's end and the next frame disarm it). UI thread.
+ * Something that draws a look reports it is putting it on screen (the crash guard of a downloaded pack,
+ * MascotPackController: a pack look's first drawing in a run arms it; the next frame drawn clears it). UI thread.
  */
-enum class MascotDrawEvent { LookDrawn, ActStarted, ActEnded };
-void SetMascotDrawObserver(std::function<void(MascotDrawEvent, const MascotPackLook&)> observer);
-void NoteMascotDraw(MascotDrawEvent event, const MascotPackLook& look);
+void SetMascotDrawObserver(std::function<void(const MascotPackLook&)> observer);
+void NoteMascotLookDrawn(const MascotPackLook& look);
 
 /** A look the user may pick in Settings: any but a holiday look. */
 inline bool IsPickable(const MascotPackLook& look) {

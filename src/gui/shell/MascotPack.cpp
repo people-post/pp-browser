@@ -198,7 +198,7 @@ std::shared_ptr<const MascotPack>& ActiveSlot() {
   return active;
 }
 uint64_t g_active_generation = 0;
-std::function<void(MascotDrawEvent, const MascotPackLook&)> g_draw_observer;
+std::function<void(const MascotPackLook&)> g_draw_observer;
 
 /** `look`'s drawing, motion and act under `id` (a built-in look the pack replaces keeps its id and Settings place). */
 void TakeDrawing(MascotPackLook& into, const MascotPackLook& from) {
@@ -309,13 +309,13 @@ std::string LookName(const MascotPackLook& look, const std::string& language) {
   return look.names.begin()->second;
 }
 
-void SetMascotDrawObserver(std::function<void(MascotDrawEvent, const MascotPackLook&)> observer) {
+void SetMascotDrawObserver(std::function<void(const MascotPackLook&)> observer) {
   g_draw_observer = std::move(observer);
 }
 
-void NoteMascotDraw(const MascotDrawEvent event, const MascotPackLook& look) {
+void NoteMascotLookDrawn(const MascotPackLook& look) {
   if (g_draw_observer) {
-    g_draw_observer(event, look);
+    g_draw_observer(look);
   }
 }
 

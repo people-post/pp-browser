@@ -186,7 +186,7 @@ void ShellAiDot::MountLook() {
   mounted_look_ = state_.ai_dot_look;
   mounted_classes_ = look.classes;
   mounted_generation_ = ActiveMascotPackGeneration();
-  NoteMascotDraw(MascotDrawEvent::LookDrawn, look);
+  NoteMascotLookDrawn(look);
 }
 
 void ShellAiDot::Update(ui::Context* context, const AiDotScene& scene) {

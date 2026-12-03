@@ -63,6 +63,7 @@
 #include <limits>
 #include <optional>
 #include <sstream>
+#include <set>
 #include <string>
 
 #if UI_SDL_VERSION_MAJOR >= 3
@@ -1550,13 +1551,72 @@ void ShellHost::SyncMascotPackStyles(ui::Context* context) {
   const bool ok =
       rcss.empty() ? RmlMount::RemoveInjectedRcss(document, kTag) : RmlMount::InjectRcss(document, rcss, kTag);
   if (!ok) {
-    // The engine refused the rules the checks let through: the whole pack goes, the built-in looks stay.
+    // The engine refused the rules the checks let through: the whole pack goes, the built-in looks stay, and the
+    // version is not used again (MascotPackController::OnEngineRefused).
     log().warning << "mascot pack style rules not taken by the engine; built-in looks used";
     (void)RmlMount::RemoveInjectedRcss(document, kTag);
     SetActiveMascotPack(nullptr);
     mascot_pack_generation_ = ActiveMascotPackGeneration();
+    if (on_mascot_pack_refused_) {
+      on_mascot_pack_refused_();
+    }
   }
+  MountMascotPackProbe(document);
   Backend::RequestForceFrame();
+}
+
+std::string ShellHost::MascotPackProbeRml(const MascotPack& pack) {
+  // Every picture of the pack's looks, its Settings icons included, laid out and drawn once off screen in the frame
+  // after the pack is applied, while the crash guard is armed (MascotPackController): a picture that brings the app
+  // down does it then, not later in Settings or on a page drawn without the guard.
+  std::string rml;
+  std::set<std::string> seen;
+  const auto add = [&](const MascotPackLook& look, const std::string& file) {
+    const std::string src = LookFileSrc(look, file);
+    if (!file.empty() && seen.insert(src).second) {
+      rml +=
+          "<svg style=\"display: block; width: 64dp; height: 64dp;\" src=\"" + MascotAttributeText(src) + "\"></svg>";
+    }
+  };
+  for (const MascotPackLook& look : pack.looks) {
+    if (!IsPackLook(look)) {
+      continue;
+    }
+    for (const MascotPackLayer& layer : look.layers) {
+      add(look, layer.src);
+    }
+    add(look, look.icon);
+  }
+  return rml;
+}
+
+void ShellHost::MountMascotPackProbe(ui::ElementDocument* document) {
+  if (ui::Element* old = document->GetElementById(kMascotPackProbeId)) {
+    old->GetParentNode()->RemoveChild(old);
+  }
+  mascot_probe_frames_ = -1;
+  const std::string rml = MascotPackProbeRml(ActiveMascotPack());
+  if (rml.empty()) {
+    return;
+  }
+  ui::ElementPtr probe = document->CreateElement("div");
+  probe->SetId(kMascotPackProbeId);
+  probe->SetAttribute("style", "position: absolute; left: -4000dp; top: 0dp; width: 64dp; height: 64dp;");
+  probe->SetInnerRML(rml);
+  document->AppendChild(std::move(probe));
+  mascot_probe_frames_ = 0;
+}
+
+void ShellHost::RemoveMascotPackProbeWhenDrawn(ui::Context* context) {
+  // Two updates after it went in: the frame between them drew it.
+  if (mascot_probe_frames_ < 0 || ++mascot_probe_frames_ < 2) {
+    return;
+  }
+  mascot_probe_frames_ = -1;
+  ui::ElementDocument* document = context && context->GetNumDocuments() > 0 ? context->GetDocument(0) : nullptr;
+  if (ui::Element* probe = document ? document->GetElementById(kMascotPackProbeId) : nullptr) {
+    probe->GetParentNode()->RemoveChild(probe);
+  }
 }
 
 void ShellHost::SetAiDot(const bool enabled, const std::string& look, const std::string& size) {
@@ -3743,6 +3803,8 @@ void ShellHost::Update(ui::Context* context) {
   if (ActiveMascotPackGeneration() != mascot_pack_generation_) {
     SyncMascotPackStyles(context);
     ai_dot_look_checked_ms_ = 0; // the looks changed: resolve the dot's again now
+  } else {
+    RemoveMascotPackProbeWhenDrawn(context);
   }
   if (const int64_t look_now_ms =
           std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())

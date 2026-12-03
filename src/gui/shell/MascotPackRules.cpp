@@ -4,6 +4,8 @@
 #include "gui/shell/MascotPack.h"
 
 #include <cctype>
+#include <map>
+#include <optional>
 #include <cstdlib>
 #include <sstream>
 #include <vector>
@@ -100,6 +102,22 @@ bool IsTime(const std::string& token) {
   return ParseNumber(token, value, unit) && value >= 0 && (unit == "s" || unit == "ms");
 }
 
+/** A time in milliseconds (IsTime first). */
+double TimeMs(const std::string& token) {
+  double value = 0;
+  std::string unit;
+  ParseNumber(token, value, unit);
+  return unit == "s" ? value * 1000 : value;
+}
+
+/** The shortest animation or transition a pack may run (shorter ones would ask for frames for nothing). */
+constexpr double kMinDurationMs = 100;
+/** Per look: style rules, @keyframes, stops in one @keyframes, animation and transition declarations. */
+constexpr int kMaxRules = 64;
+constexpr int kMaxKeyframes = 16;
+constexpr int kMaxStops = 32;
+constexpr int kMaxAnimations = 32;
+
 bool IsTweening(const std::string& word) {
   static const std::set<std::string> kCss = {"linear", "ease", "ease-in", "ease-out", "ease-in-out"};
   if (kCss.count(word) != 0) {
@@ -137,10 +155,31 @@ bool IsPackName(const std::string& word, const std::string& prefix) {
   return true;
 }
 
-std::string CheckAnimation(const std::string& value, const std::string& name_prefix) {
+/** `durations_only`: animation-duration / transition-duration (every time is a duration); else the shorthand, whose
+ * first time is the duration (the second, a delay, may be 0). */
+std::string CheckDurations(const std::string& item, const bool durations_only) {
+  bool first = true;
+  for (const std::string& word : Words(item)) {
+    if (!IsTime(word)) {
+      continue;
+    }
+    if ((durations_only || first) && TimeMs(word) < kMinDurationMs) {
+      return "an animation or transition shorter than 100 ms";
+    }
+    first = false;
+  }
+  return {};
+}
+
+std::string CheckAnimation(const std::string& value, const std::string& name_prefix, const std::string& property) {
   for (const std::string& item : Split(value, ',')) {
     if (item.empty()) {
       return "an empty animation";
+    }
+    if (property == "animation" || property == "animation-duration") {
+      if (std::string problem = CheckDurations(item, property == "animation-duration"); !problem.empty()) {
+        return problem;
+      }
     }
     for (const std::string& word : Words(item)) {
       double number = 0;
@@ -155,12 +194,17 @@ std::string CheckAnimation(const std::string& value, const std::string& name_pre
   return {};
 }
 
-std::string CheckTransition(const std::string& value) {
+std::string CheckTransition(const std::string& value, const std::string& property) {
   static const std::set<std::string> kProperties = {"transform", "transform-origin", "opacity", "visibility", "all",
                                                     "none"};
   for (const std::string& item : Split(value, ',')) {
     if (item.empty()) {
       return "an empty transition";
+    }
+    if (property == "transition" || property == "transition-duration") {
+      if (std::string problem = CheckDurations(item, property == "transition-duration"); !problem.empty()) {
+        return problem;
+      }
     }
     for (const std::string& word : Words(item)) {
       if (IsTime(word) || IsTweening(word) || kProperties.count(word) != 0) {
@@ -259,7 +303,7 @@ std::string CheckTransformOrigin(const std::string& value) {
   return {};
 }
 
-std::string CheckDeclarations(const std::string& block, const std::string& name_prefix) {
+std::string CheckDeclarations(const std::string& block, const std::string& name_prefix, int& animations) {
   for (const std::string& declaration : Split(block, ';')) {
     if (declaration.empty()) {
       continue;
@@ -292,10 +336,16 @@ std::string CheckDeclarations(const std::string& block, const std::string& name_
                property == "animation-delay" || property == "animation-iteration-count" ||
                property == "animation-direction" || property == "animation-fill-mode" ||
                property == "animation-timing-function" || property == "animation-play-state") {
-      problem = CheckAnimation(value, name_prefix);
+      problem = CheckAnimation(value, name_prefix, property);
+      if (++animations > kMaxAnimations) {
+        problem = "more than 32 animation and transition declarations in one look";
+      }
     } else if (property == "transition" || property == "transition-property" || property == "transition-duration" ||
                property == "transition-delay" || property == "transition-timing-function") {
-      problem = CheckTransition(value);
+      problem = CheckTransition(value, property);
+      if (++animations > kMaxAnimations) {
+        problem = "more than 32 animation and transition declarations in one look";
+      }
     } else {
       problem = "the property " + property + " (not on the list)";
     }
@@ -372,6 +422,51 @@ std::string CheckKeyframeSelectors(const std::string& selectors) {
   return {};
 }
 
+/** A tag's attributes (name -> value; names lower case), after its name. Malformed text gives what it could read. */
+std::map<std::string, std::string> Attributes(std::string_view text) {
+  std::map<std::string, std::string> out;
+  size_t i = 0;
+  while (i < text.size()) {
+    while (i < text.size() && (std::isspace(static_cast<unsigned char>(text[i])) || text[i] == '/')) {
+      ++i;
+    }
+    const size_t name_start = i;
+    while (i < text.size() && text[i] != '=' && !std::isspace(static_cast<unsigned char>(text[i])) && text[i] != '/') {
+      ++i;
+    }
+    const std::string name = Lower(text.substr(name_start, i - name_start));
+    while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) {
+      ++i;
+    }
+    if (i >= text.size() || text[i] != '=') {
+      if (!name.empty()) {
+        out[name] = "";
+      }
+      continue;
+    }
+    ++i;
+    while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) {
+      ++i;
+    }
+    if (i >= text.size() || (text[i] != '"' && text[i] != '\'')) {
+      break;
+    }
+    const char quote = text[i++];
+    const size_t end = text.find(quote, i);
+    if (end == std::string_view::npos) {
+      break;
+    }
+    out[name] = std::string(text.substr(i, end - i));
+    i = end + 1;
+  }
+  return out;
+}
+
+/** Limits on one picture: elements, nesting, and `<use>` (each only to an element with no `<use>` in it). */
+constexpr int kMaxSvgElements = 2000;
+constexpr size_t kMaxSvgDepth = 32;
+constexpr int kMaxSvgUses = 16;
+
 /** The text from `i` up to the next `stop`, which must come before any of `bad`; npos when none. */
 size_t Until(const std::string& text, const size_t i, const char stop, const char* bad) {
   for (size_t k = i; k < text.size(); ++k) {
@@ -416,14 +511,13 @@ std::string CheckLayerClasses(const std::string_view classes) {
   return {};
 }
 
-std::string CheckLookRcss(const std::string_view rcss, const std::string_view look_id) {
-  // Comments out first (an unclosed one refuses the whole text).
+std::optional<std::string> StripRcssComments(const std::string_view rcss) {
   std::string text;
   for (size_t i = 0; i < rcss.size(); ++i) {
     if (rcss.compare(i, 2, "/*") == 0) {
       const size_t end = rcss.find("*/", i + 2);
       if (end == std::string_view::npos) {
-        return "an unclosed comment";
+        return std::nullopt;
       }
       text += ' ';
       i = end + 1;
@@ -431,8 +525,21 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
     }
     text += rcss[i];
   }
+  return text;
+}
+
+std::string CheckLookRcss(const std::string_view rcss, const std::string_view look_id) {
+  // Comments out first (an unclosed one refuses the whole text). ReadMascotPackFile keeps this stripped text, so the
+  // text checked is the text put into the document.
+  const std::optional<std::string> stripped = StripRcssComments(rcss);
+  if (!stripped) {
+    return "an unclosed comment";
+  }
+  const std::string& text = *stripped;
   for (const char c : text) {
-    if (c == '"' || c == '\'' || c == '\\' || c == '!' || c == '<' || static_cast<unsigned char>(c) < 0x09) {
+    const auto u = static_cast<unsigned char>(c);
+    if (c == '"' || c == '\'' || c == '\\' || c == '!' || c == '<' || u == 0x7f ||
+        (u < 0x20 && c != '\t' && c != '\n' && c != '\r')) {
       return "a string, escape, !important or control character";
     }
   }
@@ -441,6 +548,9 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
   }
   const std::string root_class = "ai-dot--pack-" + std::string(look_id);
   const std::string name_prefix = "pack-" + std::string(look_id) + "-";
+  int rules = 0;
+  int keyframes = 0;
+  int animations = 0;
   size_t i = 0;
   while (true) {
     while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) {
@@ -461,6 +571,10 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
       if (!IsPackName(head[1], name_prefix)) {
         return "a @keyframes name that does not start " + name_prefix;
       }
+      if (++keyframes > kMaxKeyframes) {
+        return "more than 16 @keyframes in one look";
+      }
+      int stops = 0;
       i = brace + 1;
       while (true) {
         while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) {
@@ -477,6 +591,9 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
         if (open == std::string::npos) {
           return "a keyframe without a block";
         }
+        if (++stops > kMaxStops) {
+          return "more than 32 stops in one @keyframes";
+        }
         if (std::string problem = CheckKeyframeSelectors(Trim(std::string_view(text).substr(i, open - i)));
             !problem.empty()) {
           return problem;
@@ -485,7 +602,7 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
         if (close == std::string::npos) {
           return "an unclosed keyframe";
         }
-        if (std::string problem = CheckDeclarations(text.substr(open + 1, close - open - 1), name_prefix);
+        if (std::string problem = CheckDeclarations(text.substr(open + 1, close - open - 1), name_prefix, animations);
             !problem.empty()) {
           return problem;
         }
@@ -497,6 +614,9 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
     if (open == std::string::npos) {
       return "a rule without a block";
     }
+    if (++rules > kMaxRules) {
+      return "more than 64 style rules in one look";
+    }
     for (const std::string& selector : Split(std::string_view(text).substr(i, open - i), ',')) {
       if (std::string problem = CheckSelector(selector, root_class); !problem.empty()) {
         return problem;
@@ -506,7 +626,7 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
     if (close == std::string::npos) {
       return "an unclosed rule";
     }
-    if (std::string problem = CheckDeclarations(text.substr(open + 1, close - open - 1), name_prefix);
+    if (std::string problem = CheckDeclarations(text.substr(open + 1, close - open - 1), name_prefix, animations);
         !problem.empty()) {
       return problem;
     }
@@ -516,8 +636,9 @@ std::string CheckLookRcss(const std::string_view rcss, const std::string_view lo
 
 std::string CheckMascotSvg(const std::string_view svg) {
   const std::string lower = Lower(svg);
-  for (const char* banned : {"<!doctype", "<!entity", "<![cdata[", "<script", "<style", "<image", "<foreignobject",
-                             "<iframe", "<a ", "<a>", "<feimage", "@import", "javascript:", "data:"}) {
+  for (const char* banned :
+       {"<!doctype", "<!entity", "<![cdata[", "<script", "<style", "<image", "<foreignobject", "<iframe", "<a ", "<a>",
+        "<feimage", "<filter", "<mask", "<pattern", "<fe", "@import", "javascript:", "data:"}) {
     if (lower.find(banned) != std::string::npos) {
       return std::string("a picture with ") + banned;
     }
@@ -550,6 +671,11 @@ std::string CheckMascotSvg(const std::string_view svg) {
   }
   // Well formed: tags balance, one root <svg>, nothing after it.
   std::vector<std::string> open_tags;
+  std::vector<std::string> open_ids;      // beside open_tags: each open element's id ("" none)
+  std::vector<bool> open_has_use;         // beside open_tags: a <use> inside it so far
+  std::map<std::string, bool> id_has_use; // every id seen: whether its element is or holds a <use>
+  std::vector<std::string> use_targets;
+  int elements = 0;
   bool root_seen = false;
   size_t i = 0;
   while (i < svg.size()) {
@@ -633,7 +759,16 @@ std::string CheckMascotSvg(const std::string_view svg) {
       if (open_tags.empty() || open_tags.back() != name) {
         return "tags that do not balance";
       }
+      if (!open_ids.back().empty()) {
+        id_has_use[open_ids.back()] = open_has_use.back();
+      }
+      const bool had_use = open_has_use.back();
       open_tags.pop_back();
+      open_ids.pop_back();
+      open_has_use.pop_back();
+      if (had_use && !open_has_use.empty()) {
+        open_has_use.back() = true;
+      }
     } else {
       if (open_tags.empty()) {
         if (root_seen || name != "svg") {
@@ -641,10 +776,40 @@ std::string CheckMascotSvg(const std::string_view svg) {
         }
         root_seen = true;
       }
+      if (++elements > kMaxSvgElements) {
+        return "a picture with more than 2000 elements";
+      }
+      const std::map<std::string, std::string> attributes = Attributes(rest.substr(name_end));
+      const auto id = attributes.find("id");
+      const std::string element_id = id != attributes.end() ? id->second : std::string();
+      const bool is_use = name == "use";
+      if (is_use) {
+        if (static_cast<int>(use_targets.size()) >= kMaxSvgUses) {
+          return "a picture with more than 16 <use>";
+        }
+        auto href = attributes.find("href");
+        if (href == attributes.end()) {
+          href = attributes.find("xlink:href");
+        }
+        if (href == attributes.end() || href->second.size() < 2 || href->second[0] != '#') {
+          return "a <use> without an href to an element of the picture";
+        }
+        use_targets.push_back(href->second.substr(1));
+        if (!open_has_use.empty()) {
+          open_has_use.back() = true;
+        }
+      }
       if (!self_closing) {
+        if (open_tags.size() >= kMaxSvgDepth) {
+          return "a picture nested deeper than 32";
+        }
         open_tags.push_back(name);
+        open_ids.push_back(element_id);
+        open_has_use.push_back(is_use);
       } else if (open_tags.empty()) {
         return "an empty <svg/>";
+      } else if (!element_id.empty()) {
+        id_has_use[element_id] = is_use;
       }
     }
     i = k + 1;
@@ -654,6 +819,13 @@ std::string CheckMascotSvg(const std::string_view svg) {
   }
   if (!open_tags.empty()) {
     return "an unclosed element";
+  }
+  // A <use> repeats one element that holds no <use> itself (no chains, so no exponential drawing).
+  for (const std::string& target : use_targets) {
+    const auto found = id_has_use.find(target);
+    if (found == id_has_use.end() || found->second) {
+      return "a <use> of an element that is missing or holds a <use>";
+    }
   }
   return {};
 }

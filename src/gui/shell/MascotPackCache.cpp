@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <vector>
 
 namespace pbr {
 
@@ -81,8 +82,43 @@ void RemoveChild(const fs::path& root, const fs::path& child) {
 
 } // namespace
 
-MascotPackCache::MascotPackCache(const std::string& data_dir)
-    : root_(data_dir.empty() ? std::string() : (fs::path(data_dir) / "mascot").generic_string()) {}
+namespace {
+bool IsBackendKey(const std::string& backend) {
+  if (backend.empty() || backend.size() > 64) {
+    return false;
+  }
+  for (const char c : backend) {
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
+      return false;
+    }
+  }
+  return true;
+}
+} // namespace
+
+MascotPackCache::MascotPackCache(const std::string& data_dir, const std::string& backend)
+    : root_(data_dir.empty() || !IsBackendKey(backend) ? std::string()
+                                                       : (fs::path(data_dir) / "mascot" / backend).generic_string()) {}
+
+std::optional<MascotKeyList> MascotPackCache::LoadKeys(const std::vector<std::string>& root_keys_b64) const {
+  if (root_.empty()) {
+    return std::nullopt;
+  }
+  const std::optional<std::string> file = ReadSmallFile(fs::path(root_) / "keys.json", kMascotKeysMaxBytes);
+  if (!file) {
+    return std::nullopt;
+  }
+  return ReadMascotKeyList(*file, root_keys_b64, 0).list;
+}
+
+Roe<void> MascotPackCache::StoreKeys(const std::string_view file) const {
+  if (root_.empty()) {
+    return Error("no cache folder");
+  }
+  std::error_code ec;
+  fs::create_directories(fs::path(root_), ec);
+  return pp::AtomicFileWrite::Write((fs::path(root_) / "keys.json").string(), file, pp::AtomicFileWrite::Sync::None);
+}
 
 int64_t MascotPackCache::CurrentVersion() const {
   if (root_.empty()) {
@@ -92,13 +128,13 @@ int64_t MascotPackCache::CurrentVersion() const {
   return current ? IntField(*current, "version").value_or(0) : 0;
 }
 
-Roe<void> MascotPackCache::Store(const std::string_view file, const MascotPackContent& content) const {
+Roe<void> MascotPackCache::Store(const std::string_view file, const MascotPackContent& content,
+                                 const int64_t keep) const {
   if (root_.empty()) {
-    return Error("no data folder");
+    return Error("no cache folder");
   }
   const fs::path root(root_);
   const int64_t version = content.pack.version;
-  const int64_t previous = CurrentVersion();
   std::error_code ec;
   fs::create_directories(root, ec);
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -123,24 +159,28 @@ Roe<void> MascotPackCache::Store(const std::string_view file, const MascotPackCo
   }
   Object current;
   current.set("version", version);
-  current.set("previous", previous != version ? previous : int64_t{0});
   if (auto saved = WriteJson(root / "current.json", current); !saved) {
     return saved;
   }
-  // Only the current and the previous version stay; staging folders left by a killed run go.
+  // The new version and the one in use stay (its pictures are on screen); staging folders left by a killed run go.
+  std::vector<fs::path> gone;
   for (const fs::directory_entry& entry : fs::directory_iterator(root, ec)) {
     const std::string name = entry.path().filename().string();
-    const bool keep = name == std::to_string(version) || (previous != 0 && name == std::to_string(previous));
-    if (entry.is_directory(ec) && ((IsVersionName(name) && !keep) || name.rfind("tmp-", 0) == 0)) {
-      RemoveChild(root, entry.path());
+    const bool kept = name == std::to_string(version) || (keep > 0 && name == std::to_string(keep));
+    if (entry.is_directory(ec) && ((IsVersionName(name) && !kept) || name.rfind("tmp-", 0) == 0)) {
+      gone.push_back(entry.path());
     }
+  }
+  for (const fs::path& path : gone) {
+    RemoveChild(root, path);
   }
   return {};
 }
 
-MascotPackRead MascotPackCache::Load(const MascotPackCheck& check) const {
+MascotPackRead MascotPackCache::Load(MascotPackCheck check, const std::vector<std::string>& root_keys_b64) const {
   MascotPackRead none;
   none.refusal = MascotPackRefusal::Malformed;
+  check.keys = LoadKeys(root_keys_b64);
   const int64_t version = CurrentVersion();
   if (version <= 0) {
     none.detail = "nothing cached";
@@ -191,26 +231,28 @@ Roe<void> MascotPackCache::SetLastAttemptUnix(const int64_t unix_seconds) const 
   return WriteJson(fs::path(root_) / "attempt.json", attempt);
 }
 
-std::optional<int64_t> MascotPackCache::ApplyingVersion() const {
-  const std::optional<Object> applying = root_.empty() ? std::nullopt : ReadJson(fs::path(root_) / "applying.json");
-  return applying ? IntField(*applying, "version") : std::nullopt;
+MascotPackCache::Guard MascotPackCache::ReadGuard() const {
+  Guard guard;
+  const std::optional<Object> json = root_.empty() ? std::nullopt : ReadJson(fs::path(root_) / "guard.json");
+  if (json) {
+    guard.armed = IntField(*json, "armed");
+    guard.unclean_version = IntField(*json, "unclean_version").value_or(0);
+    guard.unclean_runs = static_cast<int>(IntField(*json, "unclean_runs").value_or(0));
+  }
+  return guard;
 }
 
-void MascotPackCache::SetApplying(const int64_t version) const {
+void MascotPackCache::WriteGuard(const Guard& guard) const {
   if (root_.empty()) {
     return;
   }
-  Object applying;
-  applying.set("version", version);
-  (void)WriteJson(fs::path(root_) / "applying.json", applying);
-}
-
-void MascotPackCache::ClearApplying() const {
-  if (root_.empty()) {
-    return;
+  Object json;
+  if (guard.armed) {
+    json.set("armed", *guard.armed);
   }
-  std::error_code ec;
-  fs::remove(fs::path(root_) / "applying.json", ec);
+  json.set("unclean_version", guard.unclean_version);
+  json.set("unclean_runs", static_cast<int64_t>(guard.unclean_runs));
+  (void)WriteJson(fs::path(root_) / "guard.json", json);
 }
 
 std::set<int64_t> MascotPackCache::Blacklist() const {

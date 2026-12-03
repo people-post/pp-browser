@@ -179,9 +179,6 @@ void ShellHomeMascot::OnDetach(ui::Element* element) {
     mounted_squeezed_ = false;
     applied_class_.clear();
     model_ = HomeMascotModel{};
-    if (act_playing_) {
-      NoteMascotDraw(MascotDrawEvent::ActEnded, LookOrDefault(mounted_look_));
-    }
     act_playing_ = false; // its elements went with the view
     act_back_ = nullptr;
     act_front_ = nullptr;
@@ -287,7 +284,6 @@ void ShellHomeMascot::StartAct(const int64_t now) {
   act_front_ = logo_->AppendChild(std::move(front));        // in front of the snow and the cap
   logo_->SetClass(kActClass, true);
   act_playing_ = true;
-  NoteMascotDraw(MascotDrawEvent::ActStarted, LookOrDefault(mounted_look_));
   PlaceScene();
   act_start_ms_ = now;
   act_seen_ms_ = now;
@@ -295,9 +291,6 @@ void ShellHomeMascot::StartAct(const int64_t now) {
 }
 
 void ShellHomeMascot::StopAct() {
-  if (act_playing_) {
-    NoteMascotDraw(MascotDrawEvent::ActEnded, LookOrDefault(mounted_look_));
-  }
   if (logo_) {
     if (act_back_) {
       logo_->RemoveChild(act_back_);
@@ -432,7 +425,7 @@ void ShellHomeMascot::Sync(const bool force_classes) {
     applied_class_.clear();
     model_ = HomeMascotModel{};
     if (!want.empty()) {
-      NoteMascotDraw(MascotDrawEvent::LookDrawn, LookOrDefault(want));
+      NoteMascotLookDrawn(LookOrDefault(want));
     }
   }
   SyncCap();

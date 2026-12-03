@@ -6,9 +6,7 @@
 
 namespace pbr {
 
-namespace {
-/** `text` for a double-quoted RML attribute (a pack's folder is a path on the device: it may hold `&`). */
-std::string AttributeText(const std::string& text) {
+std::string MascotAttributeText(const std::string& text) {
   std::string out;
   for (const char c : text) {
     switch (c) {
@@ -30,7 +28,6 @@ std::string AttributeText(const std::string& text) {
   }
   return out;
 }
-} // namespace
 
 std::string MascotFigureRml(const std::string_view look) {
   std::string part_rml[3];
@@ -54,7 +51,7 @@ std::string MascotFigureRml(const std::string_view look) {
       out += layer.classes;
     }
     out += "\" src=\"";
-    out += AttributeText(LookFileSrc(drawn, layer.src));
+    out += MascotAttributeText(LookFileSrc(drawn, layer.src));
     out += "\"></svg>";
   }
   for (int part = 0; part < 3; ++part) {

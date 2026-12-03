@@ -16,6 +16,9 @@ namespace pbr {
  */
 std::string MascotFigureRml(std::string_view look);
 
+/** `text` for a double-quoted RML attribute (`&`, `"`, `<`, `>` escaped): a pack's folder is a path on the device. */
+std::string MascotAttributeText(const std::string& text);
+
 /** `YYYY-MM-DD` (a real Gregorian date), else nullopt. */
 std::optional<MascotDate> ParseMascotDate(std::string_view iso);
 

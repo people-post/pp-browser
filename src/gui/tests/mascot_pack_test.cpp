@@ -9,11 +9,12 @@
 #include "gui/shell/MascotPackFile.h"
 #include "gui/shell/MascotPackRules.h"
 #include "gui/shell/ShellHomeMascot.h"
+#include "gui/shell/ShellHost.h"
 
 #include "common/runtime/AppRuntime.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/TypedBlob.h"
 #include "foundation/data/ConfigJson.h"
 #include "foundation/i18n/LocalizationService.h"
 
@@ -34,6 +35,8 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -45,45 +48,94 @@ namespace {
 
 namespace fs = std::filesystem;
 
-/** A signing key made for the tests (never the app's: that one is not in this repository). */
+/** A key made for the tests (never the app's: those are not in this repository). */
 struct TestKey {
   ByteVector secret;
   std::string public_b64;
 };
 
-const TestKey& Key() {
-  static const TestKey key = [] {
-    TestKey made;
-    auto pair = MlDsa::GenerateKeyPair();
-    EXPECT_TRUE(pair);
-    made.secret = pair->secret_key;
-    made.public_b64 = *WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, pair->public_key);
-    return made;
-  }();
+TestKey MakeKey() {
+  TestKey made;
+  auto pair = MlDsa::GenerateKeyPair();
+  EXPECT_TRUE(pair);
+  made.secret = pair->secret_key;
+  made.public_b64 = *WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, pair->public_key);
+  return made;
+}
+
+/** The two roots of the tests, a stranger (no root), and two signing keys. */
+const TestKey& Root() {
+  static const TestKey key = MakeKey();
+  return key;
+}
+const TestKey& BackupRoot() {
+  static const TestKey key = MakeKey();
+  return key;
+}
+const TestKey& Stranger() {
+  static const TestKey key = MakeKey();
+  return key;
+}
+const TestKey& Signer() {
+  static const TestKey key = MakeKey();
+  return key;
+}
+const TestKey& OtherSigner() {
+  static const TestKey key = MakeKey();
   return key;
 }
 
-const TestKey& OtherKey() {
-  static const TestKey key = [] {
-    TestKey made;
-    auto pair = MlDsa::GenerateKeyPair();
-    made.secret = pair->secret_key;
-    made.public_b64 = *WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, pair->public_key);
-    return made;
-  }();
-  return key;
+std::vector<std::string> Roots() {
+  return {Root().public_b64, BackupRoot().public_b64};
 }
+
+constexpr int64_t kNow = 1'800'000'000;
+constexpr int64_t kForever = 4'000'000'000;
 
 std::string Quote(const std::string& text) {
   return pp::common::DumpJson(pp::common::Value(text));
 }
 
-/** The signed file for `payload` (its exact bytes), signed with `key`. */
-std::string SignedFile(const std::string& payload, const TestKey& key = Key()) {
+/** One key of a key list. */
+struct ListedKey {
+  std::string id = "sign-a";
+  const TestKey* key = &Signer();
+  int64_t not_before = 0;
+  int64_t not_after = kForever;
+};
+
+/** A key list file of `version` naming `keys`, signed by `root`. */
+std::string KeyListFile(const int64_t version, const std::vector<ListedKey>& keys = {{}},
+                        const TestKey& root = Root()) {
+  std::string payload = "{\"list_version\":" + std::to_string(version) + ",\"keys\":[";
+  for (size_t i = 0; i < keys.size(); ++i) {
+    payload += (i ? "," : "") + std::string("{\"key_id\":") + Quote(keys[i].id) +
+               ",\"public_key_b64\":" + Quote(keys[i].key->public_b64) +
+               ",\"not_before\":" + std::to_string(keys[i].not_before) +
+               ",\"not_after\":" + std::to_string(keys[i].not_after) + "}";
+  }
+  payload += "]}";
   const ByteVector bytes(payload.begin(), payload.end());
-  const auto signature = SignTyped(key.secret, MascotPackSignedBytes(bytes));
+  const auto signature = SignTyped(root.secret, MascotKeysSignedBytes(bytes));
   EXPECT_TRUE(signature);
   return "{\"format_version\":1,\"payload_b64\":" + Quote(Base64Encode(bytes)) +
+         ",\"sig_b64\":" + Quote(Base64Encode(*signature)) + "}";
+}
+
+/** The key list the checks use by default: `sign-a` (Signer) valid always. */
+MascotKeyList DefaultKeys() {
+  const MascotKeyListRead read = ReadMascotKeyList(KeyListFile(1), Roots(), 0);
+  EXPECT_TRUE(read.list) << read.detail;
+  return read.list.value_or(MascotKeyList{});
+}
+
+/** The signed pack file for `payload` (its exact bytes), signed with `key` under `key_id`. */
+std::string SignedFile(const std::string& payload, const TestKey& key = Signer(),
+                       const std::string& key_id = "sign-a") {
+  const ByteVector bytes(payload.begin(), payload.end());
+  const auto signature = SignTyped(key.secret, MascotPackSignedBytes(key_id, bytes));
+  EXPECT_TRUE(signature);
+  return "{\"format_version\":1,\"key_id\":" + Quote(key_id) + ",\"payload_b64\":" + Quote(Base64Encode(bytes)) +
          ",\"sig_b64\":" + Quote(Base64Encode(*signature)) + "}";
 }
 
@@ -99,14 +151,16 @@ struct LookSpec {
   std::string svg = kSvg;
   std::string classes = "ai-dot-eyes-front ai-dot-open";
   std::string extra; ///< More JSON members (",\"act\":\"…\"").
+  std::string idle = "[\"blink\",\"sway\",\"dance\"]";
+  std::string names = "{\"en\":\"Snowy\",\"zh-Hans\":\"雪\"}";
 };
 
 std::string LookJson(const LookSpec& look) {
-  return "{\"id\":" + Quote(look.id) + ",\"names\":{\"en\":\"Snowy\",\"zh-Hans\":\"雪\"},\"layers\":[" +
+  return "{\"id\":" + Quote(look.id) + ",\"names\":" + look.names + ",\"layers\":[" +
          "{\"part\":0,\"classes\":\"\",\"svg\":" + Quote(look.svg) + "}," +
          "{\"part\":1,\"classes\":" + Quote(look.classes) + ",\"svg\":" + Quote(kSvg) +
-         "}],\"rcss\":" + Quote(look.rcss) +
-         ",\"motion\":{\"tempo\":\"calm\",\"idle\":[\"blink\",\"sway\",\"dance\"]}" + look.extra + "}";
+         "}],\"rcss\":" + Quote(look.rcss) + ",\"motion\":{\"tempo\":\"calm\",\"idle\":" + look.idle + "}" +
+         look.extra + "}";
 }
 
 std::string Payload(const int64_t version, const std::vector<LookSpec>& looks, const std::string& tables = {}) {
@@ -117,9 +171,10 @@ std::string Payload(const int64_t version, const std::vector<LookSpec>& looks, c
   return json + "]" + tables + "}";
 }
 
-MascotPackCheck CheckWith(const TestKey& key = Key()) {
+MascotPackCheck CheckWith(const std::optional<MascotKeyList>& keys = DefaultKeys()) {
   MascotPackCheck check;
-  check.public_key_b64 = key.public_b64;
+  check.keys = keys;
+  check.now_unix = kNow;
   return check;
 }
 
@@ -137,21 +192,26 @@ struct ActivePackReset {
   ~ActivePackReset() { SetActiveMascotPack(nullptr); }
 };
 
-// --- The file and its signature ----------------------------------------------------------------------------------
+// --- The files and their signatures -------------------------------------------------------------------------------
 
 TEST(MascotPackFileTest, TheSignedBytesAreFrozen) {
-  // domain ‖ 0x00 ‖ format 1 ‖ u64 length ‖ payload ‖ u64 0 (no extension entries): changing them is a new format.
+  // domain ‖ 0x00 ‖ format 1 ‖ LenUtf8(key id) ‖ LenBytes(payload) ‖ u64 0 (no extension entries): a change is a new
+  // format.
   const std::string payload = "{}";
-  const ByteVector bytes = MascotPackSignedBytes(ByteVector(payload.begin(), payload.end()));
-  EXPECT_EQ(BytesToHex(bytes),
-            "70702d62726f777365723a6d6173636f742d7061636b00010000000000000002"
+  const ByteVector bytes(payload.begin(), payload.end());
+  EXPECT_EQ(BytesToHex(MascotPackSignedBytes("k", bytes)),
+            "70702d62726f777365723a6d6173636f742d7061636b000100000000000000016b0000000000000002"
             "7b7d0000000000000000");
+  EXPECT_EQ(BytesToHex(MascotKeysSignedBytes(bytes)),
+            "70702d62726f777365723a6d6173636f742d6b657973000100000000000000027b7d0000000000000000");
 }
 
 TEST(MascotPackFileTest, AGoodPackIsReadWithItsLooksFilesAndTables) {
-  const MascotPackRead read = Read(Payload(
-      3, {{.rcss = ".ai-dot--pack-snow .ai-dot-eyes-front { opacity: 0.5; }", .extra = ",\"act\":\"xmas-sleigh\""}},
-      R"~(,"schedule":[{"look":"snow","from":"2026-12-27","to":"2026-12-31"}],"replace":{"c":"snow"})~"));
+  const MascotPackRead read =
+      Read(Payload(3,
+                   {{.rcss = "/* bob */ .ai-dot--pack-snow .ai-dot-eyes-front { opacity: 0.5; }",
+                     .extra = ",\"act\":\"xmas-sleigh\""}},
+                   R"~(,"schedule":[{"look":"snow","from":"2026-12-27","to":"2026-12-31"}],"replace":{"c":"snow"})~"));
   ASSERT_TRUE(read.content) << read.detail;
   EXPECT_EQ(read.refusal, MascotPackRefusal::None);
   EXPECT_EQ(read.version, 3);
@@ -167,6 +227,7 @@ TEST(MascotPackFileTest, AGoodPackIsReadWithItsLooksFilesAndTables) {
   EXPECT_EQ(look.act, "xmas-sleigh");
   EXPECT_EQ(look.motion.tempo, AiDotTempo::Calm);
   EXPECT_EQ(look.motion.idle, (std::vector<AiDotIdle>{AiDotIdle::Blink, AiDotIdle::Sway})) << "unknown names left out";
+  EXPECT_EQ(look.rcss.find("/*"), std::string::npos) << "the text kept (and injected) is the text checked";
   ASSERT_EQ(read.content->files.size(), 2u);
   EXPECT_EQ(read.content->files[0].first, "0-0.svg");
   ASSERT_EQ(pack.schedule.size(), 1u);
@@ -176,8 +237,8 @@ TEST(MascotPackFileTest, AGoodPackIsReadWithItsLooksFilesAndTables) {
 
 TEST(MascotPackFileTest, ASignatureThatDoesNotVerifyRefusesTheWholeFile) {
   const std::string payload = Payload(3, {{}});
-  // Signed with another key.
-  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload, OtherKey()), CheckWith()).refusal, MascotPackRefusal::Unsigned);
+  // Signed by another key under the listed id.
+  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload, OtherSigner()), CheckWith()).refusal, MascotPackRefusal::Unsigned);
   // The payload changed after signing.
   std::string file = SignedFile(payload);
   const std::string tampered_payload = Payload(4, {{}});
@@ -186,20 +247,29 @@ TEST(MascotPackFileTest, ASignatureThatDoesNotVerifyRefusesTheWholeFile) {
   file.replace(at, end - at + 1,
                "\"payload_b64\":" + Quote(Base64Encode(ByteVector(tampered_payload.begin(), tampered_payload.end()))));
   EXPECT_EQ(ReadMascotPackFile(file, CheckWith()).refusal, MascotPackRefusal::Unsigned);
-  // No signature at all, or not one.
+  // The key id changed after signing (it is in the signed bytes).
+  std::string renamed = SignedFile(payload);
+  renamed.replace(renamed.find("\"sign-a\""), 8, "\"sign-b\"");
+  MascotPackCheck both = CheckWith(ReadMascotKeyList(KeyListFile(1, {{}, {.id = "sign-b"}}), Roots(), 0).list);
+  EXPECT_EQ(ReadMascotPackFile(renamed, both).refusal, MascotPackRefusal::Unsigned);
+  // No signature at all, or not one; no key id.
   const ByteVector bytes(payload.begin(), payload.end());
-  EXPECT_EQ(ReadMascotPackFile("{\"format_version\":1,\"payload_b64\":" + Quote(Base64Encode(bytes)) + "}", CheckWith())
+  EXPECT_EQ(ReadMascotPackFile(
+                "{\"format_version\":1,\"key_id\":\"sign-a\",\"payload_b64\":" + Quote(Base64Encode(bytes)) + "}",
+                CheckWith())
                 .refusal,
             MascotPackRefusal::Malformed);
-  EXPECT_EQ(
-      ReadMascotPackFile(
-          "{\"format_version\":1,\"payload_b64\":" + Quote(Base64Encode(bytes)) + ",\"sig_b64\":\"AQID\"}", CheckWith())
-          .refusal,
-      MascotPackRefusal::Unsigned);
-  // The build's own key while it is the placeholder: nothing is ever taken.
-  MascotPackCheck placeholder;
-  placeholder.public_key_b64 = std::string(kMascotPackPublicKeyB64);
-  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload), placeholder).refusal, MascotPackRefusal::Unsigned);
+  EXPECT_EQ(ReadMascotPackFile("{\"format_version\":1,\"key_id\":\"sign-a\",\"payload_b64\":" +
+                                   Quote(Base64Encode(bytes)) + ",\"sig_b64\":\"AQID\"}",
+                               CheckWith())
+                .refusal,
+            MascotPackRefusal::Unsigned);
+  std::string no_id = SignedFile(payload);
+  no_id.replace(no_id.find("\"key_id\":\"sign-a\","), 18, "");
+  EXPECT_EQ(ReadMascotPackFile(no_id, CheckWith()).refusal, MascotPackRefusal::Malformed);
+  // No verified key list (the build's roots are placeholders): nothing is ever taken.
+  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload), CheckWith(std::nullopt)).refusal, MascotPackRefusal::Unsigned);
+  EXPECT_TRUE(MascotRootKeys().empty()) << "no real root in this build yet (MASCOT_PACKS.md § Open items)";
   // Another format.
   std::string format2 = SignedFile(payload);
   format2.replace(format2.find("\"format_version\":1"), 18, "\"format_version\":2");
@@ -207,26 +277,103 @@ TEST(MascotPackFileTest, ASignatureThatDoesNotVerifyRefusesTheWholeFile) {
   EXPECT_EQ(ReadMascotPackFile("not json", CheckWith()).refusal, MascotPackRefusal::Malformed);
 }
 
-TEST(MascotPackFileTest, BelowTheMinimumOrOlderThanTheCacheOrBlacklistedIsRefused) {
+TEST(MascotPackKeysTest, AKeyListSignedByEitherRootIsTakenAndByAnyOtherKeyIsNot) {
+  const MascotKeyListRead primary = ReadMascotKeyList(KeyListFile(4), Roots(), 0);
+  ASSERT_TRUE(primary.list) << primary.detail;
+  EXPECT_EQ(primary.list->list_version, 4);
+  ASSERT_EQ(primary.list->keys.size(), 1u);
+  EXPECT_EQ(primary.list->keys[0].key_id, "sign-a");
+  EXPECT_TRUE(ReadMascotKeyList(KeyListFile(4, {{}}, BackupRoot()), Roots(), 0).list) << "the backup root";
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(4, {{}}, Stranger()), Roots(), 0).refusal, MascotPackRefusal::Unsigned);
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(4, {{}}, Signer()), Roots(), 0).refusal, MascotPackRefusal::Unsigned)
+      << "a signing key cannot sign a key list";
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(4), {}, 0).refusal, MascotPackRefusal::Unsigned) << "no roots";
+  // Its version only rises.
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(3), Roots(), 4).refusal, MascotPackRefusal::Older);
+  EXPECT_TRUE(ReadMascotKeyList(KeyListFile(4), Roots(), 4).list);
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(kMascotPackMaxVersion + 1), Roots(), 0).refusal, MascotPackRefusal::Invalid);
+  // Malformed keys.
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(4, {{.id = "Bad Id"}}), Roots(), 0).refusal, MascotPackRefusal::Invalid);
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(4, {{}, {}}), Roots(), 0).refusal, MascotPackRefusal::Invalid)
+      << "one id twice";
+  EXPECT_EQ(ReadMascotKeyList(KeyListFile(4, {{.not_before = 10, .not_after = 5}}), Roots(), 0).refusal,
+            MascotPackRefusal::Invalid);
+}
+
+TEST(MascotPackKeysTest, APackNeedsItsKeyInTheListAndValidNow) {
+  const std::string payload = Payload(3, {{}});
+  // A key id the list does not name (unknown, or revoked: taken out of a newer list).
+  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload, OtherSigner(), "sign-b"), CheckWith()).refusal,
+            MascotPackRefusal::Unsigned);
+  const auto list_with = [](const ListedKey& key) { return ReadMascotKeyList(KeyListFile(2, {key}), Roots(), 0).list; };
+  // Expired, or not valid yet.
+  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload), CheckWith(list_with({.not_after = kNow - 1}))).refusal,
+            MascotPackRefusal::Unsigned);
+  EXPECT_EQ(ReadMascotPackFile(SignedFile(payload), CheckWith(list_with({.not_before = kNow + 1}))).refusal,
+            MascotPackRefusal::Unsigned);
+  EXPECT_TRUE(
+      ReadMascotPackFile(SignedFile(payload), CheckWith(list_with({.not_before = kNow, .not_after = kNow}))).content)
+      << "both ends included";
+  // A rotated signing key: the new one listed under its own id.
+  EXPECT_TRUE(ReadMascotPackFile(SignedFile(payload, OtherSigner(), "sign-b"),
+                                 CheckWith(list_with({.id = "sign-b", .key = &OtherSigner()})))
+                  .content);
+}
+
+TEST(MascotPackFileTest, BelowTheMinimumAboveTheCeilingOrBlacklistedIsRefused) {
   MascotPackCheck check = CheckWith();
   check.min_version = 5;
   EXPECT_EQ(Read(Payload(4, {{}}), check).refusal, MascotPackRefusal::Older);
   EXPECT_TRUE(Read(Payload(5, {{}}), check).content);
   check.blacklist = {6};
   EXPECT_EQ(Read(Payload(6, {{}}), check).refusal, MascotPackRefusal::Blacklisted);
+  EXPECT_EQ(Read(Payload(kMascotPackMaxVersion + 1, {{}})).refusal, MascotPackRefusal::Invalid)
+      << "a huge version cannot lock out every pack after it";
+  EXPECT_TRUE(Read(Payload(kMascotPackMaxVersion, {{}})).content);
   EXPECT_EQ(kMascotPackMinVersion, 1) << "raise it to the published version at each release (MASCOT_PACKS.md)";
 }
 
-TEST(MascotPackFileTest, IdsThatAreNotPlainAreRefused) {
+TEST(MascotPackFileTest, IdsThatAreNotPlainOrAreReservedAreRefused) {
   for (const char* id : {"..", "../a", "a/b", "a\\\\b", "Snow", "", "snow.svg", "x y",
-                         "abcdefghijklmnopqrstuvwxyz0123456", "c" /* a built-in id */}) {
+                         "abcdefghijklmnopqrstuvwxyz0123456", "c" /* a built-in id */, "auto", "none", "default"}) {
     const MascotPackRead read = Read(Payload(2, {{.id = id}}));
     EXPECT_EQ(read.refusal, MascotPackRefusal::Invalid) << "'" << id << "'";
   }
-  EXPECT_EQ(Read(Payload(2, {{.id = "a"}, {.id = "a"}})).refusal, MascotPackRefusal::Invalid);
   EXPECT_EQ(Read(Payload(2, {{.id = "snow"}, {.id = "snow"}})).refusal, MascotPackRefusal::Invalid)
       << "two looks with one id";
   EXPECT_TRUE(Read(Payload(2, {{.id = "xmas-2026"}})).content);
+}
+
+TEST(MascotPackFileTest, NamesMustBeWellFormedUtf8WithoutBidiControls) {
+  EXPECT_TRUE(Read(Payload(2, {{.names = "{\"en\":\"Snowy\",\"zh-Hans\":\"\xe9\x9b\xaa\xe4\xba\xba\"}"}})).content);
+  for (const std::string& bad : std::vector<std::string>{
+           "\xc3\x28",     // a broken sequence
+           "\xc0\xaf",     // overlong '/'
+           "\xed\xa0\x80", // a surrogate
+           "abc\xe2\x80\xae"
+           "def", // U+202E right-to-left override
+           "abc\xe2\x81\xa6"
+           "def", // U+2066 left-to-right isolate
+           "a<b",
+           "a&b",
+           "a{b",
+           std::string(65, 'x'),
+           "",
+       }) {
+    // Raw bytes, not through Quote (DumpJson would escape them): the payload text carries them as they are.
+    const MascotPackRead read = Read(Payload(2, {{.names = "{\"en\":\"" + bad + "\"}"}}));
+    EXPECT_EQ(read.refusal, MascotPackRefusal::Invalid) << bad;
+  }
+}
+
+TEST(MascotPackFileTest, AnIdleListWithNothingKnownKeepsTheDefaultRotation) {
+  const std::vector<AiDotIdle>& fallback = LookOrDefault(kDefaultLook, BuiltInMascotPack()).motion.idle;
+  ASSERT_FALSE(fallback.empty());
+  for (const char* idle : {"[]", "[\"dance\",\"fly\"]", "[1,2]"}) {
+    const MascotPackRead read = Read(Payload(2, {{.idle = idle}}));
+    ASSERT_TRUE(read.content) << idle << ": " << read.detail;
+    EXPECT_EQ(read.content->pack.looks[0].motion.idle, fallback) << idle;
+  }
 }
 
 TEST(MascotPackFileTest, TablesNamingWhatIsNotThereAreRefused) {
@@ -358,6 +505,92 @@ TEST(MascotPackRulesTest, PicturesThatReferenceAnythingOutsideThemselvesOrAreBro
   }
 }
 
+TEST(MascotPackRulesTest, AnimationsAreAtLeastATenthOfASecondAndTheirNumberIsBounded) {
+  const auto refused = [](const std::string& rcss) { return !CheckLookRcss(rcss, "snow").empty(); };
+  EXPECT_TRUE(refused(".ai-dot--pack-snow .ai-dot-mouth { animation: 0s pack-snow-bob; }"));
+  EXPECT_TRUE(refused(".ai-dot--pack-snow .ai-dot-mouth { animation: 1ms infinite pack-snow-bob; }"));
+  EXPECT_TRUE(refused(".ai-dot--pack-snow .ai-dot-mouth { animation-duration: 0.05s; }"));
+  EXPECT_TRUE(refused(".ai-dot--pack-snow .ai-dot-mouth { transition: opacity 10ms; }"));
+  EXPECT_TRUE(refused(".ai-dot--pack-snow .ai-dot-mouth { transition-duration: 0s; }"));
+  EXPECT_FALSE(refused(".ai-dot--pack-snow .ai-dot-mouth { animation: 100ms 0s infinite pack-snow-bob; }"))
+      << "100 ms, a zero delay";
+  EXPECT_FALSE(refused(".ai-dot--pack-snow .ai-dot-mouth { transition: opacity 0.2s 0s linear; }"));
+  // Bounded counts.
+  std::string rules;
+  for (int i = 0; i < 65; ++i) {
+    rules += ".ai-dot--pack-snow .ai-dot-mouth { opacity: 0.5; }\n";
+  }
+  EXPECT_TRUE(refused(rules)) << "65 rules";
+  std::string keyframes;
+  for (int i = 0; i < 17; ++i) {
+    keyframes += "@keyframes pack-snow-k" + std::to_string(i) + " { from { opacity: 0; } }\n";
+  }
+  EXPECT_TRUE(refused(keyframes)) << "17 @keyframes";
+  std::string stops = "@keyframes pack-snow-many {";
+  for (int i = 0; i <= 32; ++i) {
+    stops += " " + std::to_string(i * 3) + "% { opacity: 1; }";
+  }
+  EXPECT_TRUE(refused(stops + " }")) << "33 stops";
+  std::string animations;
+  for (int i = 0; i < 33; ++i) {
+    animations += ".ai-dot--pack-snow .ai-dot-mouth { animation: 1s pack-snow-bob; }\n";
+  }
+  EXPECT_TRUE(refused(animations)) << "33 animation declarations";
+}
+
+TEST(MascotPackRulesTest, StyleRulesRefuseControlCharactersButTabAndNewline) {
+  EXPECT_EQ(CheckLookRcss(".ai-dot--pack-snow\t.ai-dot-mouth {\r\n opacity: 0.5;\n}", "snow"), "");
+  for (const char c : {'\x01', '\x0b', '\x0c', '\x1b', '\x7f'}) {
+    EXPECT_NE(CheckLookRcss(std::string(".ai-dot--pack-snow .ai-dot-mouth { opacity: 0.5; }") + c, "snow"), "")
+        << static_cast<int>(c);
+  }
+  // What is kept for the document is the text checked: comments become spaces, nothing else changes.
+  const std::optional<std::string> stripped = StripRcssComments("a/* x */b");
+  ASSERT_TRUE(stripped);
+  EXPECT_EQ(*stripped, "a b");
+  EXPECT_FALSE(StripRcssComments("a /* open"));
+}
+
+TEST(MascotPackRulesTest, PicturesAreBoundedInSizeDepthAndUse) {
+  // Every built-in picture passes: the rules allow what our own art uses (the reindeer's <use> and <clipPath>).
+  for (const fs::directory_entry& entry :
+       fs::directory_iterator(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot")) {
+    if (entry.path().extension() == ".svg") {
+      EXPECT_EQ(CheckMascotSvg(ReadWhole(entry.path())), "") << entry.path().filename();
+    }
+  }
+  std::string many = "<svg>";
+  for (int i = 0; i < 2000; ++i) {
+    many += "<rect/>";
+  }
+  EXPECT_NE(CheckMascotSvg(many + "</svg>"), "") << "over 2000 elements";
+  std::string deep = "<svg>";
+  for (int i = 0; i < 32; ++i) {
+    deep += "<g>";
+  }
+  for (int i = 0; i < 32; ++i) {
+    deep += "</g>";
+  }
+  EXPECT_NE(CheckMascotSvg(deep + "</svg>"), "") << "nested 33 deep";
+  for (const char* bad : {
+           R"~(<svg><filter id="f"><feGaussianBlur stdDeviation="9"/></filter><rect filter="url(#f)"/></svg>)~",
+           R"~(<svg><mask id="m"><rect/></mask><rect mask="url(#m)"/></svg>)~",
+           R"~(<svg><pattern id="p"><rect/></pattern><rect fill="url(#p)"/></svg>)~",
+           // A chain of <use> (each repeating one that repeats): exponential drawing.
+           R"~(<svg><g id="a"><rect/></g><g id="b"><use href="#a"/><use href="#a"/></g><use href="#b"/></svg>)~",
+           R"~(<svg><use href="#nothing"/></svg>)~",
+           R"~(<svg><use/></svg>)~",
+       }) {
+    EXPECT_NE(CheckMascotSvg(bad), "") << bad;
+  }
+  std::string uses = "<svg><g id=\"a\"><rect/></g>";
+  for (int i = 0; i < 17; ++i) {
+    uses += "<use href=\"#a\"/>";
+  }
+  EXPECT_NE(CheckMascotSvg(uses + "</svg>"), "") << "17 <use>";
+  EXPECT_EQ(CheckMascotSvg(R"~(<svg><g id="a"><rect/></g><use href="#a"/><use xlink:href="#a"/></svg>)~"), "");
+}
+
 // --- Joining the built-in looks -----------------------------------------------------------------------------------
 
 DownloadedMascotPack Downloaded(const std::string& payload, const std::string& dir = "/data/mascot/7") {
@@ -486,52 +719,71 @@ protected:
     std::error_code ec;
     fs::remove_all(dir_, ec); // the folder this test made
   }
-  /** Stores `payload` signed, as a fetch would. */
-  void StoreSigned(const std::string& payload) {
+  MascotPackCache Cache() const { return MascotPackCache(dir_.string(), "prod"); }
+  fs::path CacheDir() const { return dir_ / "mascot" / "prod"; }
+  /** Stores a key list naming `sign-a`, and `payload` signed by it, as a fetch would. */
+  void StoreSigned(const std::string& payload, const int64_t keep = 0) {
+    ASSERT_TRUE(Cache().StoreKeys(KeyListFile(1)));
     const std::string file = SignedFile(payload);
     MascotPackRead read = ReadMascotPackFile(file, CheckWith());
     ASSERT_TRUE(read.content) << read.detail;
-    ASSERT_TRUE(MascotPackCache(dir_.string()).Store(file, *read.content));
+    ASSERT_TRUE(Cache().Store(file, *read.content, keep));
   }
+  MascotPackRead Load() const { return Cache().Load(CheckWith(std::nullopt), Roots()); }
   fs::path dir_;
 };
 
-TEST_F(MascotPackDiskTest, APackIsStoredWholeAndLoadedWithItsFilesJoinedToItsFolder) {
-  const MascotPackCache cache(dir_.string());
-  EXPECT_EQ(cache.CurrentVersion(), 0);
+TEST_F(MascotPackDiskTest, EachBackendHasItsOwnCacheAndAnOddBackendKeyHasNone) {
   StoreSigned(Payload(3, {{}}));
-  StoreSigned(Payload(4, {{}}));
-  StoreSigned(Payload(5, {{}}));
-  EXPECT_EQ(cache.CurrentVersion(), 5);
-  EXPECT_FALSE(fs::exists(dir_ / "mascot" / "3")) << "only the current and the previous version stay";
-  EXPECT_TRUE(fs::exists(dir_ / "mascot" / "4"));
-  EXPECT_TRUE(fs::exists(dir_ / "mascot" / "5" / "0-1.svg"));
-  for (const fs::directory_entry& entry : fs::directory_iterator(dir_ / "mascot")) {
-    EXPECT_NE(entry.path().filename().string().rfind("tmp-", 0), 0u) << "no staging folder left";
-  }
-  const MascotPackRead loaded = cache.Load(CheckWith());
-  ASSERT_TRUE(loaded.content) << loaded.detail;
-  EXPECT_EQ(loaded.version, 5);
-  EXPECT_EQ(loaded.content->pack.looks[0].files_dir, (dir_ / "mascot" / "5").generic_string());
-  EXPECT_EQ(ReadWhole(fs::path(loaded.content->pack.looks[0].files_dir) / "0-0.svg"), kSvg);
+  EXPECT_TRUE(fs::exists(CacheDir() / "3" / "pack.json"));
+  EXPECT_EQ(MascotPackCache(dir_.string(), "staging").CurrentVersion(), 0) << "packs differ by environment";
+  EXPECT_FALSE(MascotPackCache(dir_.string(), "staging").Load(CheckWith(std::nullopt), Roots()).content);
+  EXPECT_TRUE(MascotPackCache(dir_.string(), "../prod").Root().empty());
+  EXPECT_TRUE(MascotPackCache(dir_.string(), "").Root().empty());
+  EXPECT_TRUE(MascotPackCache("", "prod").Root().empty());
 }
 
-TEST_F(MascotPackDiskTest, AMissingOrChangedLayerFileRefusesTheWholePack) {
+TEST_F(MascotPackDiskTest, APackIsStoredWholeAndLoadedThroughTheStoredKeyList) {
   StoreSigned(Payload(3, {{}}));
-  const MascotPackCache cache(dir_.string());
+  StoreSigned(Payload(4, {{}}), /*keep=*/3);
+  StoreSigned(Payload(5, {{}}), /*keep=*/3);
+  EXPECT_EQ(Cache().CurrentVersion(), 5);
+  EXPECT_TRUE(fs::exists(CacheDir() / "3")) << "the version in use is never removed (its pictures are on screen)";
+  EXPECT_FALSE(fs::exists(CacheDir() / "4"));
+  EXPECT_TRUE(fs::exists(CacheDir() / "5" / "0-1.svg"));
+  for (const fs::directory_entry& entry : fs::directory_iterator(CacheDir())) {
+    EXPECT_NE(entry.path().filename().string().rfind("tmp-", 0), 0u) << "no staging folder left";
+  }
+  const MascotPackRead loaded = Load();
+  ASSERT_TRUE(loaded.content) << loaded.detail;
+  EXPECT_EQ(loaded.version, 5);
+  EXPECT_EQ(loaded.content->pack.looks[0].files_dir, (CacheDir() / "5").generic_string());
+  EXPECT_EQ(ReadWhole(fs::path(loaded.content->pack.looks[0].files_dir) / "0-0.svg"), kSvg);
+  StoreSigned(Payload(6, {{}}), /*keep=*/5);
+  EXPECT_FALSE(fs::exists(CacheDir() / "3"));
+  EXPECT_TRUE(fs::exists(CacheDir() / "5"));
+}
+
+TEST_F(MascotPackDiskTest, AMissingOrChangedFileOrAKeyListThatNoLongerVerifiesRefusesTheWholePack) {
+  StoreSigned(Payload(3, {{}}));
   {
-    std::ofstream damaged(dir_ / "mascot" / "3" / "0-1.svg", std::ios::trunc);
+    std::ofstream damaged(CacheDir() / "3" / "0-1.svg", std::ios::trunc);
     damaged << "<svg><g></svg>";
   }
-  const MascotPackRead changed = cache.Load(CheckWith());
+  const MascotPackRead changed = Load();
   EXPECT_FALSE(changed.content);
   EXPECT_EQ(changed.refusal, MascotPackRefusal::Invalid);
-  fs::remove(dir_ / "mascot" / "3" / "0-1.svg");
-  EXPECT_FALSE(cache.Load(CheckWith()).content) << "missing";
-  // A key the build no longer has (an app update changed it): the cache is not used either.
+  fs::remove(CacheDir() / "3" / "0-1.svg");
+  EXPECT_FALSE(Load().content) << "missing";
   StoreSigned(Payload(4, {{}}));
-  EXPECT_TRUE(cache.Load(CheckWith()).content);
-  EXPECT_EQ(cache.Load(CheckWith(OtherKey())).refusal, MascotPackRefusal::Unsigned);
+  EXPECT_TRUE(Load().content);
+  // Roots that changed with an app update (the stored list is checked against the roots again).
+  EXPECT_EQ(Cache().Load(CheckWith(std::nullopt), {Stranger().public_b64}).refusal, MascotPackRefusal::Unsigned);
+  // A key list that no longer names the pack's key (revoked) refuses the pack that loaded before.
+  ASSERT_TRUE(Cache().StoreKeys(KeyListFile(2, {{.id = "sign-b", .key = &OtherSigner()}})));
+  EXPECT_EQ(Load().refusal, MascotPackRefusal::Unsigned);
+  fs::remove(CacheDir() / "keys.json");
+  EXPECT_EQ(Load().refusal, MascotPackRefusal::Unsigned) << "no key list: nothing verifies";
 }
 
 // --- The controller -----------------------------------------------------------------------------------------------
@@ -541,6 +793,8 @@ protected:
   void SetUp() override {
     MascotPackDiskTest::SetUp();
     AppRuntime::Initialize(AppRuntimeConfig{});
+    keys_.status = 200;
+    keys_.body = KeyListFile(1);
   }
   void TearDown() override {
     controller_.reset();
@@ -548,18 +802,21 @@ protected:
     AppRuntime::Shutdown();
     MascotPackDiskTest::TearDown();
   }
-  /** A controller over the test folder, its fetches answered by `served` (no network). */
+  /** A controller over the test folder, its fetches answered from keys_ and served_ by path (no network). */
   void StartController() {
     controller_ = std::make_unique<MascotPackController>();
     controller_->SetClock([this]() { return now_; });
+    controller_->SetJitterForTest(0);
     MascotPackController::Ports ports;
     ports.data_dir = dir_.string();
-    ports.public_key_b64 = Key().public_b64;
+    ports.backend = "prod";
+    ports.api_base = "https://api.example.test/api/relay/";
+    ports.root_keys = Roots();
     ports.act_playing = [this]() { return act_playing_; };
     ports.fetch = [this](const MascotPackRequest& request) {
       std::lock_guard lock(mutex_);
       requests_.push_back(request);
-      return served_;
+      return request.url.ends_with(kMascotKeysPath) ? keys_ : served_;
     };
     controller_->Start(std::move(ports));
     Settle();
@@ -571,16 +828,33 @@ protected:
     }
     ASSERT_FALSE(controller_->Busy());
   }
-  void Serve(const std::string& payload) {
+  void Serve(const std::string& payload, const TestKey& key = Signer(), const std::string& key_id = "sign-a") {
     served_.status = 200;
-    served_.body = SignedFile(payload);
+    served_.body = SignedFile(payload, key, key_id);
+  }
+  /** Fetches now and waits for it. */
+  void Fetch() {
+    ASSERT_TRUE(controller_->FetchAsync());
+    Settle();
+  }
+  /** Back in front and the load that follows. */
+  void Foreground() {
+    controller_->OnForeground();
+    Settle();
+  }
+  /** The app ends with the guard as it is (a crash or a kill in front), and starts again. */
+  void Restart() {
+    controller_.reset();
+    SetActiveMascotPack(nullptr);
+    StartController();
   }
 
   std::unique_ptr<MascotPackController> controller_;
+  MascotPackFetch keys_;
   MascotPackFetch served_;
   std::vector<MascotPackRequest> requests_;
   std::mutex mutex_;
-  int64_t now_ = 1'800'000'000;
+  int64_t now_ = kNow;
   bool act_playing_ = false;
 };
 
@@ -591,176 +865,252 @@ TEST_F(MascotPackControllerTest, WithNoPackTheBuiltInLooksStay) {
   EXPECT_FALSE(controller_->GuardArmed());
 }
 
-TEST_F(MascotPackControllerTest, TheRequestCarriesOnlyTheUrlAndAnAcceptHeader) {
-  const MascotPackRequest request = MascotPackController::Request();
-  EXPECT_EQ(request.url, kMascotPackUrl);
-  EXPECT_EQ(request.url.rfind("https://", 0), 0u);
-  EXPECT_EQ(request.headers, (std::map<std::string, std::string>{{"Accept", "application/json"}}))
-      << "no account, device, token, X-PP-Client or User-Agent";
-  EXPECT_EQ(request.max_bytes, 512u * 1024u);
-  // And what the controller really hands the HTTP port.
+TEST_F(MascotPackControllerTest, TheRequestsGoToTheSelectedBackendAndCarryOnlyAnAcceptHeader) {
+  const MascotPackRequest keys = MascotPackController::KeysRequest("https://api.example.test/api/relay/");
+  const MascotPackRequest pack = MascotPackController::PackRequest("https://api.example.test/api/relay");
+  EXPECT_EQ(keys.url, "https://api.example.test/api/relay/v1/mascot/keys");
+  EXPECT_EQ(pack.url, "https://api.example.test/api/relay/v1/mascot/packs");
+  const std::map<std::string, std::string> only_accept{{"Accept", "application/json"}};
+  EXPECT_EQ(keys.headers, only_accept) << "no token, cookie, account or device id, X-PP-Client or User-Agent";
+  EXPECT_EQ(pack.headers, only_accept);
+  EXPECT_EQ(pack.max_bytes, 512u * 1024u);
+  // What the controller really hands the HTTP port: the key list first, then the pack.
   served_.status = 404;
   StartController();
-  ASSERT_TRUE(controller_->FetchAsync());
+  Fetch();
+  ASSERT_EQ(requests_.size(), 2u);
+  EXPECT_EQ(requests_[0].url, keys.url);
+  EXPECT_EQ(requests_[1].url, pack.url);
+  for (const MascotPackRequest& request : requests_) {
+    EXPECT_EQ(request.headers, only_accept);
+  }
+  EXPECT_TRUE(fs::exists(CacheDir() / "keys.json")) << "the verified key list is stored";
+}
+
+TEST_F(MascotPackControllerTest, NoRootsOrNoBackendMeansNoFetchAtAll) {
+  controller_ = std::make_unique<MascotPackController>();
+  MascotPackController::Ports ports;
+  ports.data_dir = dir_.string();
+  ports.backend = "prod";
+  ports.api_base = "https://api.example.test";
+  ports.root_keys = {}; // the build's placeholders
+  ports.fetch = [](const MascotPackRequest&) {
+    ADD_FAILURE() << "nothing is fetched without a root";
+    return MascotPackFetch{};
+  };
+  controller_->Start(ports);
   Settle();
-  ASSERT_EQ(requests_.size(), 1u);
-  EXPECT_EQ(requests_[0].url, request.url);
-  EXPECT_EQ(requests_[0].headers, request.headers);
+  EXPECT_FALSE(controller_->FetchAsync());
+  controller_.reset();
+  controller_ = std::make_unique<MascotPackController>();
+  ports.root_keys = Roots();
+  ports.api_base.clear(); // a backend without the service (the UI demo has no backend at all)
+  controller_->Start(ports);
+  Settle();
+  EXPECT_FALSE(controller_->FetchAsync());
 }
 
 TEST_F(MascotPackControllerTest, AFetchedPackIsStoredNotAppliedUntilTheAppComesBackWithNoActPlaying) {
   StartController();
   Serve(Payload(2, {{.id = "blue"}}));
-  ASSERT_TRUE(controller_->FetchAsync());
-  Settle();
-  EXPECT_EQ(controller_->StoredVersion(), 2);
+  Fetch();
+  EXPECT_TRUE(controller_->PendingLoad());
   EXPECT_EQ(controller_->AppliedVersion(), 0) << "stored only";
   EXPECT_EQ(&ActiveMascotPack(), &BuiltInMascotPack());
-  // Back in front while the act plays: it waits.
   act_playing_ = true;
   now_ += 60;
-  controller_->OnForeground();
-  Settle();
-  EXPECT_EQ(controller_->AppliedVersion(), 0);
-  // Next time, no act: applied, with the guard armed until a frame is drawn.
+  Foreground();
+  EXPECT_EQ(controller_->AppliedVersion(), 0) << "an act plays: it waits";
   act_playing_ = false;
-  controller_->OnForeground();
-  Settle();
+  Foreground();
   EXPECT_EQ(controller_->AppliedVersion(), 2);
   EXPECT_NE(FindLook("blue"), nullptr);
   EXPECT_TRUE(controller_->GuardArmed());
-  EXPECT_TRUE(MascotPackCache(dir_.string()).ApplyingVersion().has_value());
+  EXPECT_EQ(Cache().ReadGuard().armed, std::optional<int64_t>(2));
   controller_->OnFramePresented();
   EXPECT_FALSE(controller_->GuardArmed());
-  EXPECT_FALSE(MascotPackCache(dir_.string()).ApplyingVersion().has_value());
-  EXPECT_EQ(requests_.size(), 1u) << "no second fetch within the day";
+  EXPECT_FALSE(Cache().ReadGuard().armed.has_value());
+  EXPECT_EQ(requests_.size(), 2u) << "no second fetch within the day";
 }
 
-TEST_F(MascotPackControllerTest, AFailedFetchCountsAsTheDaysTry) {
+TEST_F(MascotPackControllerTest, TheDailyFetchHasARandomDelayAndAFailedFetchCountsAsTheDaysTry) {
   served_.status = 0; // blocked network
+  keys_.status = 0;
   StartController();
+  controller_->SetJitterForTest(2 * 3600);
   EXPECT_TRUE(controller_->FetchDue());
-  ASSERT_TRUE(controller_->FetchAsync());
-  Settle();
+  Fetch();
   EXPECT_FALSE(controller_->FetchDue());
-  now_ += 23 * 3600;
-  controller_->OnForeground();
-  Settle();
-  EXPECT_EQ(requests_.size(), 1u) << "not again at every return to the front";
-  now_ += 3600;
-  controller_->OnForeground();
-  Settle();
+  now_ += 24 * 3600;
+  Foreground();
+  EXPECT_EQ(requests_.size(), 1u) << "a day passed, the jitter not yet: not again";
+  now_ += 2 * 3600;
+  Foreground();
   EXPECT_EQ(requests_.size(), 2u);
   // The try is on disk: a new start the same day does not fetch either.
   controller_.reset();
   StartController();
   EXPECT_FALSE(controller_->FetchDue());
+  EXPECT_LE(MascotPackController::kFetchJitterSeconds, 3 * 3600) << "a real run picks its own 0..3 h";
 }
 
-TEST_F(MascotPackControllerTest, AnOlderOrSameOrBadPackIsNotStored) {
+TEST_F(MascotPackControllerTest, AnOlderOrBadOrWronglySignedPackIsNotStored) {
   StoreSigned(Payload(5, {{.id = "blue"}}));
   StartController();
   EXPECT_EQ(controller_->AppliedVersion(), 5) << "the cached pack is applied at start";
-  for (const std::string& payload : {Payload(4, {{.id = "blue"}}), Payload(5, {{.id = "blue"}}),
-                                     Payload(6, {{.id = "blue", .svg = "<svg><g></svg>"}}),
-                                     Payload(6, {{.id = "blue", .rcss = ".ai-dot--pack-blue ~ .x { opacity: 0; }"}})}) {
+  for (const std::string& payload :
+       {Payload(4, {{.id = "blue"}}), Payload(6, {{.id = "blue", .svg = "<svg><g></svg>"}}),
+        Payload(6, {{.id = "blue", .rcss = ".ai-dot--pack-blue ~ .x { opacity: 0; }"}})}) {
     Serve(payload);
-    ASSERT_TRUE(controller_->FetchAsync());
-    Settle();
-    EXPECT_EQ(MascotPackCache(dir_.string()).CurrentVersion(), 5);
+    Fetch();
+    EXPECT_EQ(Cache().CurrentVersion(), 5);
   }
-  served_.body = SignedFile(Payload(6, {{.id = "blue"}}), OtherKey());
-  ASSERT_TRUE(controller_->FetchAsync());
-  Settle();
-  EXPECT_EQ(MascotPackCache(dir_.string()).CurrentVersion(), 5) << "another key";
+  Serve(Payload(6, {{.id = "blue"}}), OtherSigner());
+  Fetch();
+  EXPECT_EQ(Cache().CurrentVersion(), 5) << "another key under the listed id";
+  Serve(Payload(6, {{.id = "blue"}}), OtherSigner(), "sign-b");
+  Fetch();
+  EXPECT_EQ(Cache().CurrentVersion(), 5) << "a key id the list does not name";
   EXPECT_EQ(controller_->AppliedVersion(), 5);
 }
 
-TEST_F(MascotPackControllerTest, ABrokenPictureNeverCrashesAndTheBuiltInLooksStay) {
-  // A signed pack whose picture is not an SVG at all: refused when fetched...
-  StartController();
-  Serve(Payload(2, {{.id = "blue", .svg = "\x89PNG\r\n\x1a\n not a picture"}}));
-  ASSERT_TRUE(controller_->FetchAsync());
-  Settle();
-  EXPECT_EQ(MascotPackCache(dir_.string()).CurrentVersion(), 0);
-  // ...and a stored one damaged on disk is refused when loaded: the whole pack goes.
-  controller_.reset();
+TEST_F(MascotPackControllerTest, ASameVersionDownloadRepairsADamagedCacheAndIsSkippedOtherwise) {
   StoreSigned(Payload(3, {{.id = "blue"}}));
-  {
-    std::ofstream damaged(dir_ / "mascot" / "3" / "0-0.svg", std::ios::trunc);
-    damaged << "\x89PNG";
-  }
   StartController();
-  EXPECT_EQ(controller_->AppliedVersion(), 0);
+  Serve(Payload(3, {{.id = "blue"}}));
+  const auto stamp = fs::last_write_time(CacheDir() / "3" / "pack.json");
+  Fetch();
+  EXPECT_EQ(fs::last_write_time(CacheDir() / "3" / "pack.json"), stamp) << "a whole copy: not written again";
+  EXPECT_FALSE(controller_->PendingLoad());
+  {
+    std::ofstream damaged(CacheDir() / "3" / "0-0.svg", std::ios::trunc);
+    damaged << "x";
+  }
+  ASSERT_FALSE(Load().content);
+  Fetch();
+  EXPECT_TRUE(Load().content) << "the damaged copy was replaced by the same version";
+  EXPECT_TRUE(controller_->PendingLoad());
+}
+
+TEST_F(MascotPackControllerTest, AKeyListOnlyRisesAndANewerOneRevokesThePackInUse) {
+  StoreSigned(Payload(3, {{.id = "blue"}}));
+  StartController();
+  ASSERT_EQ(controller_->AppliedVersion(), 3);
+  controller_->OnFramePresented();
+  // An older list is refused (the stored one stays).
+  ASSERT_TRUE(Cache().StoreKeys(KeyListFile(5)));
+  keys_.body = KeyListFile(4, {{.id = "sign-b", .key = &OtherSigner()}});
+  served_.status = 404;
+  Fetch();
+  EXPECT_EQ(Cache().LoadKeys(Roots())->list_version, 5);
+  // A list signed by no root is refused.
+  keys_.body = KeyListFile(9, {{.id = "sign-b", .key = &OtherSigner()}}, Stranger());
+  Fetch();
+  EXPECT_EQ(Cache().LoadKeys(Roots())->list_version, 5);
+  // A newer list (by the backup root) without sign-a: the pack that loaded before is refused at the next chance.
+  keys_.body = KeyListFile(6, {{.id = "sign-b", .key = &OtherSigner()}}, BackupRoot());
+  Fetch();
+  EXPECT_EQ(Cache().LoadKeys(Roots())->list_version, 6);
+  EXPECT_TRUE(controller_->PendingLoad());
+  EXPECT_EQ(controller_->AppliedVersion(), 3) << "nothing changes on screen mid-use";
+  Foreground();
+  EXPECT_EQ(controller_->AppliedVersion(), 0) << "revoked: the built-in looks";
   EXPECT_EQ(&ActiveMascotPack(), &BuiltInMascotPack());
 }
 
-TEST_F(MascotPackControllerTest, APackThatCrashedIsBlacklistedAndTheThirdStartNoLongerAppliesIt) {
-  StoreSigned(Payload(3, {{.id = "blue"}}));
-  // Start 1: applied; the app dies before a frame is drawn (no OnFramePresented).
+TEST_F(MascotPackControllerTest, AnExpiredSigningKeyStopsThePackAtTheNextLoad) {
+  ASSERT_TRUE(Cache().StoreKeys(KeyListFile(1, {{.not_after = kNow + 60}})));
+  const std::string file = SignedFile(Payload(3, {{.id = "blue"}}));
+  MascotPackRead read = ReadMascotPackFile(file, CheckWith());
+  ASSERT_TRUE(read.content);
+  ASSERT_TRUE(Cache().Store(file, *read.content, 0));
   StartController();
   EXPECT_EQ(controller_->AppliedVersion(), 3);
-  EXPECT_EQ(MascotPackCache(dir_.string()).ApplyingVersion(), std::optional<int64_t>(3));
-  controller_.reset();
-  SetActiveMascotPack(nullptr);
-  // Start 2: the guard is still armed: version 3 is blacklisted, the built-in looks are used.
-  StartController();
-  EXPECT_EQ(controller_->AppliedVersion(), 0);
-  EXPECT_EQ(MascotPackCache(dir_.string()).Blacklist(), (std::set<int64_t>{3}));
-  EXPECT_FALSE(MascotPackCache(dir_.string()).ApplyingVersion().has_value());
   controller_->OnFramePresented();
-  controller_.reset();
-  // Start 3: not applied, and not taken again from the network either.
+  now_ += 120;
+  Restart();
+  EXPECT_EQ(controller_->AppliedVersion(), 0) << "the key expired";
+}
+
+TEST_F(MascotPackControllerTest, TwoUncleanRunsInARowBlacklistAVersionAndOneDoesNot) {
+  StoreSigned(Payload(3, {{.id = "blue"}}));
+  // Run 1: applied; the app dies before a frame is drawn.
   StartController();
+  EXPECT_EQ(controller_->AppliedVersion(), 3);
+  EXPECT_EQ(Cache().ReadGuard().armed, std::optional<int64_t>(3));
+  // Run 2: one unclean run: still applied (an unrelated crash or a kill must not cost a good pack)... and dies again.
+  Restart();
+  EXPECT_EQ(controller_->AppliedVersion(), 3);
+  EXPECT_EQ(Cache().ReadGuard().unclean_runs, 1);
+  EXPECT_TRUE(Cache().Blacklist().empty());
+  // Run 3: the second unclean run in a row: blacklisted, the built-in looks.
+  Restart();
+  EXPECT_EQ(controller_->AppliedVersion(), 0);
+  EXPECT_EQ(Cache().Blacklist(), (std::set<int64_t>{3}));
+  controller_->OnFramePresented();
+  // Run 4: not applied, and not taken again from the network either.
+  Restart();
   EXPECT_EQ(controller_->AppliedVersion(), 0);
   Serve(Payload(3, {{.id = "blue"}}));
-  now_ += 2 * MascotPackController::kFetchIntervalSeconds;
-  ASSERT_TRUE(controller_->FetchAsync());
-  Settle();
-  controller_->OnForeground();
-  Settle();
+  Fetch();
+  Foreground();
   EXPECT_EQ(controller_->AppliedVersion(), 0);
   // A newer pack is fine again.
   Serve(Payload(4, {{.id = "blue"}}));
-  now_ += 2 * MascotPackController::kFetchIntervalSeconds;
-  ASSERT_TRUE(controller_->FetchAsync());
-  Settle();
-  controller_->OnForeground();
-  Settle();
+  Fetch();
+  Foreground();
   EXPECT_EQ(controller_->AppliedVersion(), 4);
 }
 
-TEST_F(MascotPackControllerTest, AStartKilledOnTheLockScreenAfterAFrameKeepsAGoodPack) {
+TEST_F(MascotPackControllerTest, ACleanRunBetweenTwoUncleanOnesStartsTheCountAgain) {
   StoreSigned(Payload(3, {{.id = "blue"}}));
-  StartController();
-  controller_->OnFramePresented(); // the lock screen's first frame: the pack got through being applied
-  controller_.reset();             // killed there
-  SetActiveMascotPack(nullptr);
-  StartController();
+  StartController(); // run 1 dies armed
+  Restart();         // run 2: one unclean run, applied, and this time a frame is drawn
+  controller_->OnFramePresented();
+  EXPECT_EQ(Cache().ReadGuard().unclean_runs, 0);
+  Restart(); // run 3 dies armed again
+  Restart(); // run 4: one unclean run only
   EXPECT_EQ(controller_->AppliedVersion(), 3);
-  EXPECT_TRUE(MascotPackCache(dir_.string()).Blacklist().empty());
+  EXPECT_TRUE(Cache().Blacklist().empty());
 }
 
-TEST_F(MascotPackControllerTest, ALookFirstDrawnAndAnActFirstPlayedArmTheGuard) {
+TEST_F(MascotPackControllerTest, AMoveToTheBackgroundOrAQuitIsACleanEnd) {
+  StoreSigned(Payload(3, {{.id = "blue"}}));
+  StartController();
+  ASSERT_TRUE(controller_->GuardArmed());
+  controller_->OnBackground(); // swiped away while the pack was being applied: the OS sent it to the background first
+  EXPECT_FALSE(Cache().ReadGuard().armed.has_value());
+  Restart();
+  Restart();
+  EXPECT_TRUE(Cache().Blacklist().empty());
+}
+
+TEST_F(MascotPackControllerTest, AFirstDrawingArmsTheGuardUntilTheNextFrameAndActsDoNotHoldIt) {
   StoreSigned(Payload(3, {{.id = "blue", .extra = ",\"act\":\"xmas-sleigh\""}}));
   StartController();
   controller_->OnFramePresented();
   ASSERT_FALSE(controller_->GuardArmed());
-  NoteMascotDraw(MascotDrawEvent::LookDrawn, LookOrDefault("blue"));
+  NoteMascotLookDrawn(LookOrDefault("blue"));
   EXPECT_TRUE(controller_->GuardArmed());
   controller_->OnFramePresented();
   EXPECT_FALSE(controller_->GuardArmed());
-  NoteMascotDraw(MascotDrawEvent::LookDrawn, LookOrDefault("blue"));
+  NoteMascotLookDrawn(LookOrDefault("blue"));
   EXPECT_FALSE(controller_->GuardArmed()) << "once a run";
-  NoteMascotDraw(MascotDrawEvent::LookDrawn, LookOrDefault("b"));
+  NoteMascotLookDrawn(LookOrDefault("b"));
   EXPECT_FALSE(controller_->GuardArmed()) << "a built-in look never arms it";
-  NoteMascotDraw(MascotDrawEvent::ActStarted, LookOrDefault("blue"));
-  EXPECT_TRUE(controller_->GuardArmed());
-  controller_->OnFramePresented();
-  EXPECT_TRUE(controller_->GuardArmed()) << "held for the whole act";
-  NoteMascotDraw(MascotDrawEvent::ActEnded, LookOrDefault("blue"));
-  EXPECT_FALSE(controller_->GuardArmed());
-  EXPECT_FALSE(MascotPackCache(dir_.string()).ApplyingVersion().has_value());
+}
+
+TEST_F(MascotPackControllerTest, StyleRulesTheEngineRefusesBlacklistTheVersionAtOnce) {
+  StoreSigned(Payload(3, {{.id = "blue"}}));
+  StartController();
+  ASSERT_EQ(controller_->AppliedVersion(), 3);
+  SetActiveMascotPack(nullptr); // what ShellHost does
+  controller_->OnEngineRefused();
+  EXPECT_EQ(controller_->AppliedVersion(), 0);
+  EXPECT_EQ(Cache().Blacklist(), (std::set<int64_t>{3}));
+  EXPECT_FALSE(Cache().ReadGuard().armed.has_value());
+  Restart();
+  EXPECT_EQ(controller_->AppliedVersion(), 0) << "not dropped silently at every launch: not applied again";
 }
 
 // --- On screen ----------------------------------------------------------------------------------------------------
@@ -813,9 +1163,7 @@ TEST(MascotPackScreenTest, APackLookWithAnActIsStillUntilTappedAndNeverPlaysByIt
             Payload(7, {{.id = "party", .extra = ",\"act\":\"xmas-sleigh\",\"autoplay\":true"}},
                     R"~(,"schedule":[{"look":"party","from":"2026-12-01","to":"2026-12-31"}],"autoplay":true)~")))));
     std::vector<std::string> drawn;
-    SetMascotDrawObserver([&drawn](const MascotDrawEvent event, const MascotPackLook& look) {
-      drawn.push_back(std::to_string(static_cast<int>(event)) + ":" + look.id);
-    });
+    SetMascotDrawObserver([&drawn](const MascotPackLook& look) { drawn.push_back(look.id); });
     ShellHomeMascot mascot;
     mascot.SetDateForTest(2026, 12, 10); // the day's first visit to the AI Home
     mascot.SetActive(true);
@@ -833,13 +1181,44 @@ TEST(MascotPackScreenTest, APackLookWithAnActIsStillUntilTappedAndNeverPlaysByIt
     EXPECT_FALSE(mascot.ActPlaying()) << "never by itself";
     EXPECT_FALSE(document->GetElementById("home-logo")->IsClassSet("home-logo--act"));
     ASSERT_FALSE(drawn.empty());
-    EXPECT_EQ(drawn.front(), "0:party") << "drawing a pack look is reported (the crash guard)";
+    EXPECT_EQ(drawn.front(), "party") << "drawing a pack look is reported (the crash guard)";
     SetMascotDrawObserver({});
   }
   ui::RemoveContext("mascot-pack-test");
   ui::Shutdown();
   ui::SetSystemInterface(nullptr);
   ui::SetRenderInterface(nullptr);
+}
+
+// --- Settings and the shell follow the looks in use ---------------------------------------------------------------
+
+TEST(MascotPackSettingsTest, TheLookButtonsAndTheLitOneFollowAPackAppliedWhileSettingsIsOpen) {
+  ActivePackReset reset;
+  SettingsController settings;
+  settings.RefreshAiLooksIfChanged();
+  const size_t built_in = settings.AiLookOptionsShown().size();
+  SetActiveMascotPack(
+      std::make_shared<MascotPack>(MergeMascotPack(BuiltInMascotPack(), Downloaded(Payload(7, {{.id = "blue"}})))));
+  EXPECT_TRUE(settings.RefreshAiLooksIfChanged());
+  ASSERT_EQ(settings.AiLookOptionsShown().size(), built_in + 1);
+  EXPECT_EQ(std::string(settings.AiLookOptionsShown().back().id.c_str()), "blue");
+  EXPECT_FALSE(settings.RefreshAiLooksIfChanged()) << "only when the looks changed";
+  SetActiveMascotPack(nullptr);
+  EXPECT_TRUE(settings.RefreshAiLooksIfChanged());
+  EXPECT_EQ(settings.AiLookOptionsShown().size(), built_in);
+}
+
+TEST(MascotPackShellTest, EveryPictureOfAPackIsDrawnOnceInTheProbeIconsIncluded) {
+  const std::string icon = R"~(<svg viewBox="0 0 8 8"><rect width="8" height="8"/></svg>)~";
+  const MascotPack merged = MergeMascotPack(
+      BuiltInMascotPack(),
+      Downloaded(Payload(7, {{.id = "blue", .extra = ",\"icon\":" + Quote(icon)}}), "/data dir & co/mascot/prod/7"));
+  const std::string probe = ShellHost::MascotPackProbeRml(merged);
+  EXPECT_NE(probe.find("/data dir &amp; co/mascot/prod/7/0-0.svg"), std::string::npos) << probe;
+  EXPECT_NE(probe.find("/7/0-1.svg"), std::string::npos);
+  EXPECT_NE(probe.find("/7/0-icon.svg"), std::string::npos) << "the Settings icon too, under the guard";
+  EXPECT_EQ(probe.find("../icons/mascot/"), std::string::npos) << "no built-in picture";
+  EXPECT_EQ(ShellHost::MascotPackProbeRml(BuiltInMascotPack()), "");
 }
 
 // --- The packing tool (scripts/mascot/pack_mascot.py) -------------------------------------------------------------
@@ -863,49 +1242,94 @@ std::string ToolNoChecker(const std::string& arguments) {
   return "python3 \"" + std::string(PP_SOURCE_DIR) + "/scripts/mascot/pack_mascot.py\" " + arguments;
 }
 
-TEST_F(MascotPackDiskTest, ThePackingToolsPackIsCheckedSignedAndVerifiedWithTheAppsOwnRules) {
-  // A key made for this test only (in this test's folder, removed with it), the sample folder, two packs in a row.
-  const std::string sample = std::string(PP_SOURCE_DIR) + "/src/gui/tests/data/mascot_pack_sample";
-  const std::string key = (dir_ / "test-key.pem").string();
-  const std::string pub = (dir_ / "test-key.pub").string();
-  const std::string out1 = (dir_ / "packs-v1.json").string();
-  const std::string out2 = (dir_ / "packs-v2.json").string();
+std::string Line(const fs::path& path) {
+  std::string text = ReadWhole(path);
+  while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
+    text.pop_back();
+  }
+  return text;
+}
+
+TEST_F(MascotPackDiskTest, ThePackingToolsKeyListsAndPacksVerifyWithTheAppsOwnChecks) {
+  // Keys made for this test only (in this test's folder, removed with it): a root, a backup root, two signing keys.
   if (std::string(PP_MASCOT_PACK_CHECK).empty() || RunCommand("python3 --version > /dev/null 2>&1") != 0) {
     GTEST_SKIP() << "no python3 or no pp_mascot_pack_check on this platform";
   }
-  const int keygen = RunCommand(ToolNoChecker("keygen --private-out \"" + key + "\" --public-out \"" + pub + "\""));
+  const std::string sample = std::string(PP_SOURCE_DIR) + "/src/gui/tests/data/mascot_pack_sample";
+  const auto key = [this](const std::string& name) { return (dir_ / name).string(); };
+  const int keygen = RunCommand(
+      ToolNoChecker("keygen --private-out \"" + key("root.pem") + "\" --public-out \"" + key("root.pub") + "\""));
   if (keygen == 3) {
     GTEST_SKIP() << "no OpenSSL with ML-DSA-65 here (set PP_OPENSSL to an OpenSSL 3.5+)";
   }
   ASSERT_EQ(keygen, 0);
-  ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key + "\" --first --out \"" + out1 + "\"") +
-                       " > /dev/null"),
-            0);
-  ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key + "\" --previous \"" + out1 +
-                            "\" --out \"" + out2 + "\"") +
-                       " > /dev/null"),
-            0);
-  std::string public_b64 = ReadWhole(pub);
-  while (!public_b64.empty() && (public_b64.back() == '\n' || public_b64.back() == '\r')) {
-    public_b64.pop_back();
+  for (const char* name : {"backup", "sign-a", "sign-b"}) {
+    ASSERT_EQ(RunCommand(ToolNoChecker("keygen --private-out \"" + key(std::string(name) + ".pem") +
+                                       "\" --public-out \"" + key(std::string(name) + ".pub") + "\"")),
+              0);
   }
-  MascotPackCheck check;
-  check.public_key_b64 = public_b64;
-  const MascotPackRead first = ReadMascotPackFile(ReadWhole(out1), check);
+  const std::vector<std::string> roots = {Line(dir_ / "root.pub"), Line(dir_ / "backup.pub")};
+  {
+    std::ofstream keys(dir_ / "keys-a.json");
+    keys
+        << R"~({"keys":[{"key_id":"sign-a","public_key_file":"sign-a.pub","not_before":"2026-01-01","not_after":"2030-12-31"}]})~";
+    std::ofstream rotated(dir_ / "keys-b.json");
+    rotated
+        << R"~({"keys":[{"key_id":"sign-b","public_key_file":"sign-b.pub","not_before":"2026-01-01","not_after":"2030-12-31"}]})~";
+  }
+  // Key list 1 by the root; packs 1 and 2 by sign-a.
+  ASSERT_EQ(RunCommand(Tool("keylist --root-key \"" + key("root.pem") + "\" --keys \"" + key("keys-a.json") +
+                            "\" --first --out \"" + key("keys1.json") + "\"") +
+                       " > /dev/null"),
+            0);
+  ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key("sign-a.pem") +
+                            "\" --key-id sign-a --first --out \"" + key("pack1.json") + "\"") +
+                       " > /dev/null"),
+            0);
+  ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key("sign-a.pem") +
+                            "\" --key-id sign-a --previous \"" + key("pack1.json") + "\" --out \"" + key("pack2.json") +
+                            "\"") +
+                       " > /dev/null"),
+            0);
+  const MascotKeyListRead list1 = ReadMascotKeyList(ReadWhole(dir_ / "keys1.json"), roots, 0);
+  ASSERT_TRUE(list1.list) << list1.detail;
+  EXPECT_EQ(list1.list->list_version, 1);
+  MascotPackCheck check = CheckWith(list1.list);
+  const MascotPackRead first = ReadMascotPackFile(ReadWhole(dir_ / "pack1.json"), check);
   ASSERT_TRUE(first.content) << MascotPackRefusalName(first.refusal) << ": " << first.detail;
   EXPECT_EQ(first.version, 1);
-  const MascotPackRead second = ReadMascotPackFile(ReadWhole(out2), check);
+  const MascotPackRead second = ReadMascotPackFile(ReadWhole(dir_ / "pack2.json"), check);
   ASSERT_TRUE(second.content) << second.detail;
   EXPECT_EQ(second.version, 2) << "the published version + 1";
   const DownloadedMascotPack& pack = second.content->pack;
   ASSERT_EQ(pack.looks.size(), 2u);
   EXPECT_EQ(pack.looks[0].id, "snow-2026");
-  EXPECT_EQ(pack.looks[0].names.at("zh-Hans"), "雪人");
   EXPECT_FALSE(pack.looks[0].icon.empty());
   EXPECT_EQ(pack.replace.at("d"), "plain-blue");
-  ASSERT_EQ(pack.schedule.size(), 1u);
-  EXPECT_EQ(ReadMascotPackFile(ReadWhole(out2), CheckWith()).refusal, MascotPackRefusal::Unsigned)
-      << "another key refuses it";
+  // Rotation: key list 2 (by the backup root) names sign-b only; pack 3 is signed by sign-b. Pack 2 is revoked.
+  ASSERT_EQ(RunCommand(Tool("keylist --root-key \"" + key("backup.pem") + "\" --keys \"" + key("keys-b.json") +
+                            "\" --previous \"" + key("keys1.json") + "\" --previous-root-public \"" + key("root.pub") +
+                            "\" --out \"" + key("keys2.json") + "\"") +
+                       " > /dev/null"),
+            0);
+  ASSERT_EQ(RunCommand(Tool("build --src \"" + sample + "\" --key \"" + key("sign-b.pem") +
+                            "\" --key-id sign-b --previous \"" + key("pack2.json") + "\" --previous-public-key \"" +
+                            key("sign-a.pub") + "\" --out \"" + key("pack3.json") + "\"") +
+                       " > /dev/null"),
+            0);
+  const MascotKeyListRead list2 = ReadMascotKeyList(ReadWhole(dir_ / "keys2.json"), roots, 1);
+  ASSERT_TRUE(list2.list) << list2.detail;
+  EXPECT_EQ(list2.list->list_version, 2);
+  EXPECT_EQ(ReadMascotKeyList(ReadWhole(dir_ / "keys1.json"), roots, 2).refusal, MascotPackRefusal::Older);
+  check = CheckWith(list2.list);
+  const MascotPackRead third = ReadMascotPackFile(ReadWhole(dir_ / "pack3.json"), check);
+  ASSERT_TRUE(third.content) << third.detail;
+  EXPECT_EQ(third.version, 3);
+  EXPECT_EQ(ReadMascotPackFile(ReadWhole(dir_ / "pack2.json"), check).refusal, MascotPackRefusal::Unsigned)
+      << "sign-a is out of the newer list: revoked";
+  EXPECT_EQ(ReadMascotKeyList(ReadWhole(dir_ / "keys2.json"), {Root().public_b64}, 0).refusal,
+            MascotPackRefusal::Unsigned)
+      << "roots this test did not make refuse it";
   // A manifest breaking a rule is never signed, and the message names the look and the file to fix.
   fs::create_directories(dir_ / "bad");
   for (const char* name : {"body.svg", "eyes.svg", "icon.svg", "manifest.json"}) {
@@ -915,9 +1339,9 @@ TEST_F(MascotPackDiskTest, ThePackingToolsPackIsCheckedSignedAndVerifiedWithTheA
     std::ofstream rcss(dir_ / "bad" / "look.rcss");
     rcss << ".ai-dot--pack-snow-2026 .ai-dot-eyes-front { transform: scale(40); }";
   }
-  const std::string errors = (dir_ / "errors.txt").string();
-  EXPECT_EQ(RunCommand(Tool("build --src \"" + (dir_ / "bad").string() + "\" --key \"" + key + "\" --first --out \"" +
-                            (dir_ / "bad.json").string() + "\"") +
+  const std::string errors = key("errors.txt");
+  EXPECT_EQ(RunCommand(Tool("build --src \"" + (dir_ / "bad").string() + "\" --key \"" + key("sign-a.pem") +
+                            "\" --key-id sign-a --first --out \"" + key("bad.json") + "\"") +
                        " 2> \"" + errors + "\""),
             1);
   EXPECT_FALSE(fs::exists(dir_ / "bad.json"));
@@ -928,9 +1352,8 @@ TEST_F(MascotPackDiskTest, ThePackingToolsPackIsCheckedSignedAndVerifiedWithTheA
     eyes << R"~(<svg><image href="https://example.com/x.png"/></svg>)~";
     std::ofstream rcss(dir_ / "bad" / "look.rcss", std::ios::trunc);
   }
-  EXPECT_EQ(RunCommand(
-                Tool("preview --src \"" + (dir_ / "bad").string() + "\" --out \"" + (dir_ / "p.json").string() + "\"") +
-                " 2> \"" + errors + "\""),
+  EXPECT_EQ(RunCommand(Tool("preview --src \"" + (dir_ / "bad").string() + "\" --out \"" + key("p.json") + "\"") +
+                       " 2> \"" + errors + "\""),
             1);
   EXPECT_NE(ReadWhole(errors).find("look 'snow-2026', layer 1 (eyes.svg): a picture with <image"), std::string::npos)
       << ReadWhole(errors);
@@ -944,7 +1367,7 @@ TEST_F(MascotPackDiskTest, ThePackingToolsPreviewFileNeedsNoKeyAndIsWhatThePrevi
   const std::string out = (dir_ / "preview.json").string();
   ASSERT_EQ(RunCommand(Tool("preview --src \"" + sample + "\" --out \"" + out + "\"") + " > /dev/null"), 0);
   EXPECT_EQ(ReadMascotPackFile(ReadWhole(out), CheckWith()).refusal, MascotPackRefusal::Malformed)
-      << "never a pack the app would take from the network: it has no signature";
+      << "never a pack the app would take from the network: no key id, no signature";
   MascotPackCheck check;
   const MascotPackRead read = ReadMascotPackPayload(MascotPackPreviewPayload(ReadWhole(out)), check);
   ASSERT_TRUE(read.content) << read.detail;
@@ -1001,6 +1424,14 @@ TEST_F(MascotPackPreviewDiskTest, APreviewFileIsAppliedAtOnceWithoutAKeyAndWithE
   MascotPackController refusing;
   EXPECT_FALSE(refusing.StartPreview(ports, (dir_ / "bad.json").string()));
   EXPECT_EQ(&ActiveMascotPack(), &BuiltInMascotPack());
+  // No data folder: refused (nothing is written to a relative path).
+  ports.data_dir.clear();
+  MascotPackController no_folder;
+  EXPECT_FALSE(no_folder.StartPreview(ports, (dir_ / "preview.json").string()));
+  ports.data_dir = "relative/dir";
+  MascotPackController relative;
+  EXPECT_FALSE(relative.StartPreview(ports, (dir_ / "preview.json").string()));
+  EXPECT_FALSE(fs::exists("relative"));
 }
 
 } // namespace

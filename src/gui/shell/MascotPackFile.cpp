@@ -3,9 +3,9 @@
 #include "gui/shell/MascotFigure.h"
 #include "gui/shell/MascotPackRules.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "common/ExtArea.h"
 #include "common/ValueJson.h"
@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 
 namespace pbr {
 
@@ -47,18 +48,61 @@ std::optional<int64_t> Integer(const Object& object, const char* key) {
   return std::nullopt;
 }
 
-/** A name a pack gives a look: short, printable, nothing the markup could read as markup. */
+/**
+ * A name a pack gives a look: short, well-formed UTF-8, printable, nothing the markup could read as markup, and no
+ * bidirectional controls (U+200E/200F, U+202A-202E, U+2066-2069: they could reorder the text around it).
+ */
 bool IsPlainName(const std::string& name) {
   if (name.empty() || name.size() > kMascotPackMaxNameBytes) {
     return false;
   }
-  for (const char c : name) {
-    const auto u = static_cast<unsigned char>(c);
-    if (u < 0x20 || u == 0x7f || c == '<' || c == '>' || c == '&' || c == '{' || c == '}' || c == '"') {
+  size_t i = 0;
+  while (i < name.size()) {
+    const auto u = static_cast<unsigned char>(name[i]);
+    uint32_t code = 0;
+    size_t length = 0;
+    if (u < 0x80) {
+      code = u;
+      length = 1;
+    } else if ((u & 0xe0) == 0xc0) {
+      code = u & 0x1f;
+      length = 2;
+    } else if ((u & 0xf0) == 0xe0) {
+      code = u & 0x0f;
+      length = 3;
+    } else if ((u & 0xf8) == 0xf0) {
+      code = u & 0x07;
+      length = 4;
+    } else {
       return false;
     }
+    if (i + length > name.size()) {
+      return false;
+    }
+    for (size_t k = 1; k < length; ++k) {
+      const auto next = static_cast<unsigned char>(name[i + k]);
+      if ((next & 0xc0) != 0x80) {
+        return false;
+      }
+      code = (code << 6) | (next & 0x3f);
+    }
+    static constexpr uint32_t kMin[5] = {0, 0, 0x80, 0x800, 0x10000};
+    if (code < kMin[length] || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+      return false; // overlong, out of range or a surrogate
+    }
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0) || code == '<' || code == '>' || code == '&' || code == '{' ||
+        code == '}' || code == '"' || code == 0x200e || code == 0x200f || (code >= 0x202a && code <= 0x202e) ||
+        (code >= 0x2066 && code <= 0x2069)) {
+      return false;
+    }
+    i += length;
   }
   return true;
+}
+
+/** Words the look pref uses for itself, never a pack look's id. */
+bool IsReservedId(const std::string& id) {
+  return id == "auto" || id == "none" || id == "default";
 }
 
 bool ParseIdle(const std::string& name, AiDotIdle& idle) {
@@ -90,6 +134,9 @@ std::string ReadLook(const Object& json, const size_t index, MascotPackLook& loo
   }
   if (FindLook(*id, BuiltInMascotPack()) != nullptr) {
     return where + "an id of a built-in look";
+  }
+  if (IsReservedId(*id)) {
+    return where + "a reserved id (auto, none, default)";
   }
   look.id = *id;
   look.classes = "ai-dot--pack ai-dot--pack-" + *id;
@@ -150,25 +197,29 @@ std::string ReadLook(const Object& json, const size_t index, MascotPackLook& loo
     files.emplace_back(out.src, *svg);
     look.layers.push_back(std::move(out));
   }
-  look.rcss = String(json, "rcss").value_or("");
-  if (look.rcss.size() > kMascotPackMaxRcssBytes) {
+  const std::string rcss = String(json, "rcss").value_or("");
+  if (rcss.size() > kMascotPackMaxRcssBytes) {
     return where + "style rules over the size limit";
   }
-  if (std::string problem = CheckLookRcss(look.rcss, look.id); !problem.empty()) {
+  if (std::string problem = CheckLookRcss(rcss, look.id); !problem.empty()) {
     return where + "rcss: " + problem;
   }
+  look.rcss = *StripRcssComments(rcss); // the text checked is the text injected
   // Motion: a tempo and the idle actions of its rotation; names this build does not know are left out.
   look.motion = LookOrDefault(kDefaultLook, BuiltInMascotPack()).motion;
   if (const Object* motion = json.getObject("motion")) {
     const std::string tempo = String(*motion, "tempo").value_or("normal");
     look.motion.tempo = tempo == "calm" ? AiDotTempo::Calm : tempo == "slow" ? AiDotTempo::Slow : AiDotTempo::Normal;
     if (const Array* idle = motion->getArray("idle")) {
-      look.motion.idle.clear();
+      std::vector<AiDotIdle> known;
       for (const Value& value : idle->elements) {
         AiDotIdle parsed = AiDotIdle::None;
         if (const std::optional<std::string> name = pp::common::asString(value); name && ParseIdle(*name, parsed)) {
-          look.motion.idle.push_back(parsed);
+          known.push_back(parsed);
         }
+      }
+      if (!known.empty()) {
+        look.motion.idle = std::move(known); // none known (or none given): the default look's rotation stays
       }
     }
   }
@@ -185,6 +236,7 @@ std::string ReadPayload(const Object& json, MascotPackContent& content) {
   if (!looks || looks->elements.empty() || looks->elements.size() > kMascotPackMaxLooks) {
     return "no looks or too many";
   }
+  std::set<std::string> ids;
   for (size_t index = 0; index < looks->elements.size(); ++index) {
     const Object* look_json = pp::common::asObject(looks->elements[index]);
     if (!look_json) {
@@ -194,12 +246,11 @@ std::string ReadPayload(const Object& json, MascotPackContent& content) {
     if (std::string problem = ReadLook(*look_json, index, look, content.files); !problem.empty()) {
       return problem;
     }
-    if (FindLook(look.id, MascotPack{pack.looks}) != nullptr) {
+    if (!ids.insert(look.id).second) {
       return "two looks with the id " + look.id;
     }
     pack.looks.push_back(std::move(look));
   }
-  const MascotPack in_pack{pack.looks};
   if (const Array* schedule = json.getArray("schedule")) {
     if (schedule->elements.size() > kMascotPackMaxSchedule) {
       return "a date table too long";
@@ -212,7 +263,7 @@ std::string ReadPayload(const Object& json, MascotPackContent& content) {
       const std::string look = String(*entry, "look").value_or("");
       const std::optional<MascotDate> from = ParseMascotDate(String(*entry, "from").value_or(""));
       const std::optional<MascotDate> to = ParseMascotDate(String(*entry, "to").value_or(""));
-      if (FindLook(look, in_pack) == nullptr) {
+      if (ids.count(look) == 0) {
         return "a date entry for a look not in the pack";
       }
       const auto key = [](const MascotDate& d) { return (d.year * 100 + d.month) * 100 + d.day; };
@@ -231,7 +282,7 @@ std::string ReadPayload(const Object& json, MascotPackContent& content) {
       if (!original || !IsPickable(*original)) {
         return "a replacement of a look that is not a built-in everyday look";
       }
-      if (!by || FindLook(*by, in_pack) == nullptr) {
+      if (!by || ids.count(*by) == 0) {
         return "a replacement by a look not in the pack";
       }
       pack.replace[built_in] = *by;
@@ -244,48 +295,188 @@ std::string ReadPayload(const Object& json, MascotPackContent& content) {
 
 } // namespace
 
-std::vector<uint8_t> MascotPackSignedBytes(const std::span<const uint8_t> payload, const uint8_t format) {
-  return SignedBytesWriter(kMascotPackDomain, format).Bytes(payload).Finish(pp::ExtArea{});
+std::vector<std::string> MascotRootKeys() {
+  std::vector<std::string> roots;
+  for (const std::string_view root : kMascotRootKeysB64) {
+    if (!root.empty()) {
+      roots.emplace_back(root);
+    }
+  }
+  return roots;
 }
 
-MascotPackRead ReadMascotPackFile(const std::string_view file, const MascotPackCheck& check) {
-  if (file.size() > kMascotPackMaxBytes) {
-    return Refuse(MascotPackRefusal::Malformed, "over the size limit");
+std::vector<uint8_t> MascotPackSignedBytes(const std::string_view key_id, const std::span<const uint8_t> payload,
+                                           const uint8_t format) {
+  return SignedBytesWriter(kMascotPackDomain, format).Utf8(key_id).Bytes(payload).Finish(pp::ExtArea{});
+}
+
+std::vector<uint8_t> MascotKeysSignedBytes(const std::span<const uint8_t> payload, const uint8_t format) {
+  return SignedBytesWriter(kMascotKeysDomain, format).Bytes(payload).Finish(pp::ExtArea{});
+}
+
+namespace {
+
+/** Steps 1-2 of both files: size, outer JSON, format 1, the base64 payload and the typed signature. */
+struct Outer {
+  Object json;
+  ByteVector payload;
+  TypedRead signature;
+};
+
+std::optional<Outer> ReadOuter(const std::string_view file, const size_t max_bytes, std::string& problem,
+                               MascotPackRefusal& refusal) {
+  refusal = MascotPackRefusal::Malformed;
+  if (file.size() > max_bytes) {
+    problem = "over the size limit";
+    return std::nullopt;
   }
-  const std::optional<Object> outer = pp::common::TryParseObject(std::string(file));
-  if (!outer) {
-    return Refuse(MascotPackRefusal::Malformed, "not a JSON object");
+  std::optional<Object> json = pp::common::TryParseObject(std::string(file));
+  if (!json) {
+    problem = "not a JSON object";
+    return std::nullopt;
   }
-  // 1. The outside version: this build reads format 1 only.
-  const std::optional<int64_t> format = Integer(*outer, "format_version");
+  const std::optional<int64_t> format = Integer(*json, "format_version");
   if (!format || *format != kMascotPackFormatVersion) {
-    return Refuse(MascotPackRefusal::Malformed, "format_version missing or not 1");
+    problem = "format_version missing or not 1";
+    return std::nullopt;
   }
-  // 2. The fields.
-  const std::optional<std::string> payload_b64 = String(*outer, "payload_b64");
-  const std::optional<std::string> sig_b64 = String(*outer, "sig_b64");
+  const std::optional<std::string> payload_b64 = String(*json, "payload_b64");
+  const std::optional<std::string> sig_b64 = String(*json, "sig_b64");
   if (!payload_b64 || !sig_b64) {
-    return Refuse(MascotPackRefusal::Malformed, "payload_b64 or sig_b64 missing");
+    problem = "payload_b64 or sig_b64 missing";
+    return std::nullopt;
   }
   Roe<ByteVector> payload = Base64Decode(*payload_b64);
   if (!payload || payload->empty()) {
-    return Refuse(MascotPackRefusal::Malformed, "payload_b64 is not base64");
+    problem = "payload_b64 is not base64";
+    return std::nullopt;
   }
-  // 3. Algorithms; 4. the signature, over the rebuilt bytes with the version read outside.
-  const TypedRead key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, check.public_key_b64, "mascot pack key");
-  if (!key.ok()) {
-    return Refuse(MascotPackRefusal::Unsigned, "no usable signing key in this build");
+  Outer outer{std::move(*json), std::move(*payload), {}};
+  outer.signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, *sig_b64, "mascot signature");
+  if (!outer.signature.ok()) {
+    refusal = MascotPackRefusal::Unsigned;
+    problem = "sig_b64 is not a known signature";
+    return std::nullopt;
   }
-  const TypedRead signature = ReadTypedBlobB64(pp::BlobKind::kSignature, *sig_b64, "mascot pack signature");
-  if (!signature.ok()) {
-    return Refuse(MascotPackRefusal::Unsigned, "sig_b64 is not a known signature");
+  return outer;
+}
+
+} // namespace
+
+MascotKeyListRead ReadMascotKeyList(const std::string_view file, const std::vector<std::string>& root_keys_b64,
+                                    const int64_t min_list_version) {
+  MascotKeyListRead read;
+  std::optional<Outer> outer = ReadOuter(file, kMascotKeysMaxBytes, read.detail, read.refusal);
+  if (!outer) {
+    return read;
   }
-  if (!VerifyTyped(key, MascotPackSignedBytes(*payload, static_cast<uint8_t>(*format)), signature)) {
+  // A signature by either root.
+  bool verified = false;
+  const ByteVector bytes = MascotKeysSignedBytes(outer->payload);
+  for (const std::string& root_b64 : root_keys_b64) {
+    const TypedRead root = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, root_b64, "mascot root key");
+    if (root.ok() && VerifyTyped(root, bytes, outer->signature)) {
+      verified = true;
+      break;
+    }
+  }
+  if (!verified) {
+    read.refusal = MascotPackRefusal::Unsigned;
+    read.detail = root_keys_b64.empty() ? "no root key in this build" : "not signed by a root key of this build";
+    return read;
+  }
+  const std::optional<Object> inner = pp::common::TryParseObject(
+      std::string(reinterpret_cast<const char*>(outer->payload.data()), outer->payload.size()));
+  read.refusal = MascotPackRefusal::Invalid;
+  if (!inner) {
+    read.detail = "the key list payload is not a JSON object";
+    return read;
+  }
+  const std::optional<int64_t> version = Integer(*inner, "list_version");
+  if (!version || *version < 1 || *version > kMascotPackMaxVersion) {
+    read.detail = "no list_version, or one above the ceiling";
+    return read;
+  }
+  if (*version < min_list_version) {
+    read.refusal = MascotPackRefusal::Older;
+    read.detail = "list_version below the one stored";
+    return read;
+  }
+  const Array* keys = inner->getArray("keys");
+  if (!keys || keys->elements.size() > kMascotKeysMaxKeys) {
+    read.detail = "no keys list, or too many keys";
+    return read;
+  }
+  MascotKeyList list;
+  list.list_version = *version;
+  std::set<std::string> ids;
+  for (const Value& value : keys->elements) {
+    const Object* key = pp::common::asObject(value);
+    MascotSigningKey out;
+    if (!key) {
+      read.detail = "a key that is not an object";
+      return read;
+    }
+    out.key_id = String(*key, "key_id").value_or("");
+    out.public_key_b64 = String(*key, "public_key_b64").value_or("");
+    const std::optional<int64_t> not_before = Integer(*key, "not_before");
+    const std::optional<int64_t> not_after = Integer(*key, "not_after");
+    if (!IsPackLookId(out.key_id) || !ids.insert(out.key_id).second) {
+      read.detail = "a key_id that is not [a-z0-9-]{1,32} or is listed twice";
+      return read;
+    }
+    if (!ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, out.public_key_b64, "mascot signing key").ok()) {
+      read.detail = "a public_key_b64 that is not a known typed key";
+      return read;
+    }
+    if (!not_before || !not_after || *not_before > *not_after) {
+      read.detail = "a key whose not_before / not_after are missing or out of order";
+      return read;
+    }
+    out.not_before = *not_before;
+    out.not_after = *not_after;
+    list.keys.push_back(std::move(out));
+  }
+  read.refusal = MascotPackRefusal::None;
+  read.list = std::move(list);
+  return read;
+}
+
+MascotPackRead ReadMascotPackFile(const std::string_view file, const MascotPackCheck& check) {
+  std::string problem;
+  MascotPackRefusal refusal = MascotPackRefusal::Malformed;
+  std::optional<Outer> outer = ReadOuter(file, kMascotPackMaxBytes, problem, refusal);
+  if (!outer) {
+    return Refuse(refusal, problem);
+  }
+  const std::optional<std::string> key_id = String(outer->json, "key_id");
+  if (!key_id || !IsPackLookId(*key_id)) {
+    return Refuse(MascotPackRefusal::Malformed, "key_id missing or not [a-z0-9-]{1,32}");
+  }
+  // The signing key: in the verified key list and valid now (a key taken out of the list is revoked).
+  if (!check.keys) {
+    return Refuse(MascotPackRefusal::Unsigned, "no verified key list");
+  }
+  const MascotSigningKey* signer = nullptr;
+  for (const MascotSigningKey& key : check.keys->keys) {
+    if (key.key_id == *key_id) {
+      signer = &key;
+    }
+  }
+  if (!signer) {
+    return Refuse(MascotPackRefusal::Unsigned, "a key_id not in the key list (unknown or revoked)");
+  }
+  if (check.now_unix < signer->not_before || check.now_unix > signer->not_after) {
+    return Refuse(MascotPackRefusal::Unsigned, "a signing key outside its validity");
+  }
+  const TypedRead key =
+      ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, signer->public_key_b64, "mascot key");
+  if (!key.ok() || !VerifyTyped(key, MascotPackSignedBytes(*key_id, outer->payload), outer->signature)) {
     return Refuse(MascotPackRefusal::Unsigned, "the signature does not verify");
   }
   // 6. Semantics: the payload.
-  return ReadMascotPackPayload(std::string_view(reinterpret_cast<const char*>(payload->data()), payload->size()),
-                               check);
+  return ReadMascotPackPayload(
+      std::string_view(reinterpret_cast<const char*>(outer->payload.data()), outer->payload.size()), check);
 }
 
 MascotPackRead ReadMascotPackPayload(const std::string_view payload_json, const MascotPackCheck& check) {
@@ -297,8 +488,8 @@ MascotPackRead ReadMascotPackPayload(const std::string_view payload_json, const 
     return Refuse(MascotPackRefusal::Invalid, "the payload is not a JSON object");
   }
   const std::optional<int64_t> version = Integer(*inner, "version");
-  if (!version || *version < 1) {
-    return Refuse(MascotPackRefusal::Invalid, "no version");
+  if (!version || *version < 1 || *version > kMascotPackMaxVersion) {
+    return Refuse(MascotPackRefusal::Invalid, "no version, or one above the ceiling");
   }
   if (*version < check.min_version) {
     return Refuse(MascotPackRefusal::Older, "version below the minimum", *version);

@@ -612,6 +612,7 @@ void SettingsController::SyncBindingsFromSession() {
   ai_dot_shown_ = bootstrap.profile_prefs.ai_dot_shown;
   ai_dot_look_pref_ = bootstrap.profile_prefs.ai_dot_look;
   ai_look_options_ = AiLookOptions(); // its names follow the language, its looks the pack in use
+  ai_look_generation_ = ActiveMascotPackGeneration();
   ai_dot_look_ = AiLookShown(ai_dot_look_pref_, ai_look_options_).c_str();
   ai_dot_size_ = bootstrap.profile_prefs.ai_dot_size.c_str();
   ai_dot_size_label_ = Tr("settings.ai_dot.size_" + bootstrap.profile_prefs.ai_dot_size).c_str();
@@ -1355,7 +1356,21 @@ void SettingsController::FlushAllDirty() {
   }
 }
 
+bool SettingsController::RefreshAiLooksIfChanged() {
+  if (ai_look_generation_ == ActiveMascotPackGeneration()) {
+    return false;
+  }
+  // A pack applied (or dropped) while Settings is open: the buttons and the lit one follow.
+  ai_look_generation_ = ActiveMascotPackGeneration();
+  ai_look_options_ = AiLookOptions();
+  ai_dot_look_ = AiLookShown(ai_dot_look_pref_, ai_look_options_).c_str();
+  DataModelHost::Instance().Dirty("settings", "ai_look_options");
+  DataModelHost::Instance().Dirty("settings", "ai_dot_look");
+  return true;
+}
+
 void SettingsController::Tick() {
+  RefreshAiLooksIfChanged();
   if (debounce_deadline_ms_ == 0 || dirty_sections_.empty()) {
     return;
   }
