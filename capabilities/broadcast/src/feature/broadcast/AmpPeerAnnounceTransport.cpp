@@ -1,5 +1,5 @@
 #include "feature/broadcast/AmpPeerAnnounceTransport.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 
 #include "mesh/l4/shared/InboundReply.h"
 

@@ -1,11 +1,11 @@
 #include "feature/account/ContactRefreshWorkflow.h"
 
-#include "common/directory/DirectoryJson.h"
+#include "core/people/types/DirectoryJson.h"
 
-#include "lib/people/tests/TestAccount.h"
-#include "lib/people/AccountCard.h"
-#include "lib/people/ContactIdentity.h"
-#include "lib/people/testing/InMemoryPeerCards.h"
+#include "core/people/tests/TestAccount.h"
+#include "core/people/AccountCard.h"
+#include "core/people/ContactIdentity.h"
+#include "core/people/testing/InMemoryPeerCards.h"
 
 #include <gtest/gtest.h>
 

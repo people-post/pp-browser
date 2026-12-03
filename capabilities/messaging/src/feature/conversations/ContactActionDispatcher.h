@@ -3,11 +3,11 @@
 #include "common/Module.h"
 #include "feature/conversations/ActionNotice.h"
 #include "common/thread/IThreadStore.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 #include "feature/conversations/InboxController.h"
 #include "feature/conversations/MeshDeliveryOrchestrator.h"
-#include "lib/net/OrgBackendClients.h"
+#include "core/net/OrgBackendClients.h"
 #include "mesh/types/IDirectoryClient.h"
 
 #include <functional>

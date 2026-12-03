@@ -8,8 +8,8 @@
 
 #include "common/runtime/AppRuntime.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/PinDefaults.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/PinDefaults.h"
 #include "foundation/i18n/LocalizationService.h"
 
 #include "foundation/data/Config.h"

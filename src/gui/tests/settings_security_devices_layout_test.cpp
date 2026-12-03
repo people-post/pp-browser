@@ -6,14 +6,14 @@
 #include "gui/UserFeedback.h"
 
 #include "common/Logger.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/tests/TeardownLikeTheApp.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
+#include "core/crypto/CryptoConstants.h"
 #include "foundation/data/SessionStore.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "feature/settings/OwnDevices.h"
-#include "lib/people/AccountCard.h"
+#include "core/people/AccountCard.h"
 
 #include <gtest/gtest.h>
 

@@ -1,6 +1,6 @@
 #include "foundation/platform/ProfileIconImagePrep.h"
 
-#include "common/ImageMetadata.h"
+#include "core/base/ImageMetadata.h"
 #include "common/Logger.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/ImageEncode.h"

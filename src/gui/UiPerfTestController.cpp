@@ -6,7 +6,7 @@
 #include "foundation/platform/AssetIO.h"
 #include "foundation/platform/IAssetLocator.h"
 #include "foundation/platform/MobileWindowSizing.h"
-#include "foundation/product/DevTools.h"
+#include "core/product/DevTools.h"
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/RmlMount.h"
 #include "lib/ui/DataEvent.h"

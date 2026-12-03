@@ -1,9 +1,9 @@
 #include "lib/pricing/PaymentPromiseAvoid.h"
 #include "lib/pricing/PaymentPromiseCodec.h"
 #include "lib/pricing/PaymentPromiseStore.h"
-#include "foundation/crypto/MlDsa.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/ContactTypes.h"
+#include "core/crypto/MlDsa.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/ContactTypes.h"
 
 #include <filesystem>
 #include <fstream>

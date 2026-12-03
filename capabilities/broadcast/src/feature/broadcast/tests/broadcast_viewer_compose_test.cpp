@@ -18,7 +18,7 @@
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/testing/mesh_triple_harness.h"
 #include "lib/broadcast/BroadcastMedia.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/MlDsa.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/QueueOwnerExecutor.h"
 #include "common/PbrCompat.h"

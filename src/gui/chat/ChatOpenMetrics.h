@@ -1,7 +1,7 @@
 #pragma once
 
-#include "common/Metrics.h"
-#include "foundation/diagnostics/OsCurrentMemory.h"
+#include "core/base/Metrics.h"
+#include "core/diagnostics/OsCurrentMemory.h"
 #include "lib/ui/ChatWidgetTypes.h"
 
 #include <algorithm>

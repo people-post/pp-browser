@@ -3,7 +3,7 @@
 #include "foundation/data/BootstrapTypes.h"
 #include "foundation/data/ConfigSecrets.h"
 #include "common/Error.h"
-#include "foundation/product/DevTools.h"
+#include "core/product/DevTools.h"
 
 #include <functional>
 #include <string>

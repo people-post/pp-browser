@@ -1,7 +1,7 @@
 // Which services the "Service" row offers: in a store build staging / dev need both an address in the build and the
 // tester options; a tester build never offers Production (release-compatibility RC022).
 #include "feature/settings/BackendChoices.h"
-#include "foundation/platform/DeploymentProfile.h"
+#include "core/product/DeploymentProfile.h"
 
 #include <gtest/gtest.h>
 

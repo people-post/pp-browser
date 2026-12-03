@@ -1,9 +1,9 @@
 // How a feature's control messages draw in a transcript: lines from the family, lane signaling never.
 #include "common/chat/SystemControl.h"
 #include "lib/storage/SqliteThreadStore.h"
-#include "lib/net/testing/MockOrgBackendClients.h"
-#include "lib/people/ContactsStore.h"
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/net/testing/MockOrgBackendClients.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/DirectoryShadowCache.h"
 #include "feature/conversations/InboxController.h"
 #include "gui/chat/TranscriptRml.h"
 #include "feature/conversations/PeerDisplaySources.h"

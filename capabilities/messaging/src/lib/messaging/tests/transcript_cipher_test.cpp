@@ -1,4 +1,4 @@
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "lib/messaging/TranscriptBodyCodec.h"
 #include "lib/messaging/TranscriptCipher.h"
 #include "lib/conversation/GroupMembershipCodec.h"

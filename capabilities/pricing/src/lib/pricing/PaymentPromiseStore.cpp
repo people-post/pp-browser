@@ -1,6 +1,6 @@
 #include "lib/pricing/PaymentPromiseStore.h"
-#include "common/PlatformLimits.h"
-#include "common/BoundedRead.h"
+#include "core/types/PlatformLimits.h"
+#include "core/base/BoundedRead.h"
 
 #include "common/AtomicFileWrite.h"
 #include "lib/pricing/PaymentPromiseCodec.h"

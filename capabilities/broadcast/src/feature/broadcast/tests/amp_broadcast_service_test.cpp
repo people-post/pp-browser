@@ -4,8 +4,8 @@
 #include "lib/broadcast/BroadcastJoinTicket.h"
 #include "mesh/testing/mesh_test_harness.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
 
 #include <gtest/gtest.h>
 

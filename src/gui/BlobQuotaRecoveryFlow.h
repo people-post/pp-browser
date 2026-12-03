@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/net/BlobQuota.h"
+#include "core/net/BlobQuota.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Error.h"
 #include "gui/UserFeedback.h"

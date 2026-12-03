@@ -1,11 +1,11 @@
 #include "lib/messaging/AttachmentCache.h"
 #include "lib/messaging/AttachmentLimits.h"
 #include "lib/messaging/ChatAttachmentPrepare.h"
-#include "foundation/crypto/AttachmentContentHash.h"
+#include "core/crypto/AttachmentContentHash.h"
 
 #include <gtest/gtest.h>
 
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 
 #include <chrono>
 #include <filesystem>

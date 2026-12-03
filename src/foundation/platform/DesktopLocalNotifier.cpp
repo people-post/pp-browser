@@ -1,7 +1,7 @@
 #include "foundation/platform/DesktopLocalNotifier.h"
 
 #include "foundation/i18n/LocalizationService.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "common/runtime/AppRuntime.h"
 #include "foundation/platform/desktop/LocalNotifierImpl.h"
 #include "common/Logger.h"

@@ -1,12 +1,12 @@
 #include "lib/conversation/GroupRosterStatement.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/SignedBytes.h"
-#include "foundation/crypto/SignedReceive.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/error/AppError.h"
-#include "lib/people/CardKeys.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/SignedBytes.h"
+#include "core/crypto/SignedReceive.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/error/AppError.h"
+#include "core/people/CardKeys.h"
 #include "common/ValueJson.h"
 
 #include <algorithm>
@@ -135,9 +135,10 @@ struct SignedBy {
 
 /** Step 3: `key_b64` and `signature_b64` as typed blobs (an unknown id is NewerFormat). */
 Roe<SignedBy> ReadSignedBy(const std::string& identity, const std::string& key_b64, const std::string& signature_b64) {
-  SignedBy by{.identity = identity,
-              .key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey, key_b64, "roster statement key"),
-              .signature = ReadTypedBlobB64(pp::BlobKind::kSignature, signature_b64, "roster statement signature")};
+  SignedBy by{
+      .identity = identity,
+      .key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, key_b64, "roster statement key"),
+      .signature = ReadTypedBlobB64(pp::crypto::BlobKind::kSignature, signature_b64, "roster statement signature")};
   if (!by.key.ok()) {
     return by.key.ToError();
   }
@@ -331,7 +332,7 @@ Roe<GroupRosterStatement> SignStatement(IAccountSigningAccess& signer, const std
   if (!account) {
     return account.error();
   }
-  auto typed_key = TypedKeyB64(pp::BlobKind::kSignaturePublicKey, public_key_b64);
+  auto typed_key = TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, public_key_b64);
   if (!typed_key) {
     return typed_key.error();
   }
@@ -372,7 +373,7 @@ Roe<GroupOwnerTransfer> SignTransfer(IAccountSigningAccess& signer, const std::s
   if (!account) {
     return account.error();
   }
-  auto typed_key = TypedKeyB64(pp::BlobKind::kSignaturePublicKey, public_key_b64);
+  auto typed_key = TypedKeyB64(pp::crypto::BlobKind::kSignaturePublicKey, public_key_b64);
   if (!typed_key) {
     return typed_key.error();
   }

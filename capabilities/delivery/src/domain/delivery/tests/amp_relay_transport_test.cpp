@@ -3,15 +3,15 @@
 #include "lib/delivery/AmpRelayIdentity.h"
 #include "lib/delivery/RelayMailboxClient.h"
 
-#include "lib/net/RelayIdentity.h"
-#include "lib/net/certificate/RelayCertificate.h"
+#include "core/net/RelayIdentity.h"
+#include "core/net/certificate/RelayCertificate.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/TypedBlob.h"
-#include "foundation/error/AppError.h"
-#include "lib/net/testing/FakeRelaySigner.h"
-#include "lib/people/CardKeys.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/TypedBlob.h"
+#include "core/error/AppError.h"
+#include "core/net/testing/FakeRelaySigner.h"
+#include "core/people/CardKeys.h"
 #include "mesh/l4/shared/InboundReply.h"
 #include "mesh/testing/mesh_test_harness.h"
 #include "amp/L3/ChannelPolicy.h"
@@ -197,11 +197,11 @@ TEST_F(AmpRelayTransportTest, ARequestOver256KiBNeverGoes) {
 // --- A node relay's identity. ---
 
 MlDsaKeyPair KeysOf(const uint8_t seed) {
-  return MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::kMlDsa65SeedBytes, seed)).value();
+  return MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::crypto::kMlDsa65SeedBytes, seed)).value();
 }
 
 std::string PeerIdOf(const uint8_t seed) {
-  return pp::PeerIdFromMlDsaPublicKey(KeysOf(seed).public_key).value();
+  return pp::crypto::PeerIdFromMlDsaPublicKey(KeysOf(seed).public_key).value();
 }
 
 /** A 1-of-1 relay whose certificates are version 2 (CERTIFICATE_V2.md). */

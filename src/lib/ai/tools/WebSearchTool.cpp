@@ -3,10 +3,10 @@
 #include "common/Logger.h"
 #include "common/Utilities.h"
 #include "common/ValueJson.h"
-#include "foundation/error/AppError.h"
-#include "foundation/error/CurlNetworkError.h"
-#include "foundation/tls/CurlSsl.h"
-#include "foundation/product/AppVersion.h"
+#include "core/error/AppError.h"
+#include "core/error/CurlNetworkError.h"
+#include "core/tls/CurlSsl.h"
+#include "core/product/AppVersion.h"
 #include "foundation/product/ProductBranding.h"
 
 #include <curl/curl.h>

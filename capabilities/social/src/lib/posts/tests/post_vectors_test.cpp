@@ -5,11 +5,11 @@
 #include "lib/posts/PostBodies.h"
 #include "lib/posts/PostEntry.h"
 
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/HybridKem.h"
-#include "foundation/crypto/KemKeyBinding.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/HybridKem.h"
+#include "core/crypto/KemKeyBinding.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/TypedBlob.h"
 
 #include "common/ValueJson.h"
 
@@ -42,8 +42,8 @@ Object BuildVectors() {
   const auto kem = HybridKem::GenerateKeyPairFromSeed(ByteVector(64, 0x02)).value();
   const std::string account = AccountIdFromMlDsaPublicKey(keys.public_key).value();
   // The key card's keys are typed (ACCOUNT_CARD § Key card), its binding v2.
-  const std::string signing_b64 = WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, keys.public_key).value();
-  const std::string kem_b64 = WriteTypedBlobB64(pp::BlobKind::kKemPublicKey, kem.public_key).value();
+  const std::string signing_b64 = WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, keys.public_key).value();
+  const std::string kem_b64 = WriteTypedBlobB64(pp::crypto::BlobKind::kKemPublicKey, kem.public_key).value();
   const PostSigner signer = [&](const ByteVector& message) { return MlDsa::Sign(keys.secret_key, message); };
 
   Object key_card;
@@ -193,7 +193,7 @@ TEST(PostVectorsTest, TheCommittedVectorsVerify) {
   ASSERT_TRUE(root);
   const Object* key_card = root->getObject("key_card");
   ASSERT_NE(key_card, nullptr);
-  const TypedRead typed_key = ReadTypedBlobB64(pp::BlobKind::kSignaturePublicKey,
+  const TypedRead typed_key = ReadTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey,
                                                key_card->getString("signing_public_key_b64").value_or(""), "key");
   ASSERT_TRUE(typed_key.ok()) << typed_key.detail;
   const ByteVector& key = typed_key.raw;

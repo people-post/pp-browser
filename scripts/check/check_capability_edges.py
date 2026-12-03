@@ -55,14 +55,14 @@ ALLOWLIST = Path(__file__).with_name("capability_edges_allowlist.txt")
 # Capability → its paths under src/ (the longest matching prefix wins). DESIGN § Capabilities in the tree.
 GROUPS: dict[str, list[str]] = {
     # Mechanisms every capability uses (runtime core and crypto leave for pp-cpp-common / pp-cpp-crypto, P2).
-    "base": ["common", "foundation"],
+    "base": ["common", "foundation", "core/base", "core/types", "core/error", "core/runtime", "core/diagnostics", "core/sockets", "core/tls", "core/crypto"],
     # The product's own base (rule 1, CR015): config and its file format, data paths, platform hooks, user-facing
     # text. The apps read it and pass capabilities values and ports.
-    "product": ["foundation/data", "foundation/platform", "foundation/i18n", "foundation/product"],
+    "product": ["foundation/data", "foundation/platform", "foundation/i18n", "foundation/product", "core/product"],
     # Identity (CR008): keys, cards, contacts, devices, the locker format.
-    "people": ["lib/people", "domain/peers", "common/directory"],
+    "people": ["lib/people", "domain/peers", "common/directory", "core/people"],
     # The Brief backend client (CR008): registration, directory, blobs, push. Deployment-specific.
-    "net": ["lib/net", "domain/registration"],
+    "net": ["lib/net", "domain/registration", "core/net"],
     # The records plane's content (CR029): the file reference messages and posts carry, the content store, the
     # attachment cipher and the relay-file transfer. Below delivery, messaging and posts alike.
     "content": ["lib/content", "common/content", "domain/content"],
@@ -97,13 +97,13 @@ GROUPS: dict[str, list[str]] = {
     "messaging": ["lib/messaging", "lib/voice", "domain/attachments", "feature/conversations"],
     "calls": ["lib/calls", "lib/call_audio", "feature/calls"],
     "broadcast": ["lib/broadcast", "feature/broadcast"],
-    "node": ["domain/node"],
+    "node": ["domain/node", "core/node"],
     # The message relay, an add-on only pp-node-plus links (node-relay NR001).
-    "relay": ["domain/relay"],
+    "relay": ["domain/relay", "node/relay"],
     # The mailbox, a service the relay role serves (pp-node node-services SV007).
-    "mailbox": ["domain/mailbox"],
+    "mailbox": ["domain/mailbox", "node/mailbox"],
     # pp-node's ledger role, a node service only pp-node links (CR027).
-    "ledger": ["domain/ledger"],
+    "ledger": ["domain/ledger", "node/ledger"],
     # pp-node, the headless app (CR017): an app, so it reads the product's base; it picks people, net and node, and
     # pp-node-plus the add-ons (relay) too.
     "node_app": ["app/node"],

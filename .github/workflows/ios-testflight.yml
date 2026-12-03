@@ -73,6 +73,8 @@ jobs:
       # Public App IDs; ios_sign.sh sets CFBundleIdentifier from this and refuses a profile for another App ID.
       IOS_BUNDLE_IDENTIFIER: ${{ inputs.channel == 'store' && 'org.ppdude.app' || 'org.ppdude.app.dev' }}
       IOS_DISPLAY_NAME: ${{ inputs.channel == 'store' && 'PP' || 'PP Dev' }}
+      # PP Dev gets the DEV-banner icon; empty (store) keeps assets/branding/app-icon.png (ios_prepare_app_icons.sh).
+      IOS_APP_ICON_PNG: ${{ inputs.channel != 'store' && 'assets/branding/app-icon-dev.png' || '' }}
       IOS_DEVELOPMENT_TEAM: ${{ secrets.IOS_DEVELOPMENT_TEAM }}
       IOS_DISTRIBUTION_SIGNING_IDENTITY: ${{ secrets.IOS_DISTRIBUTION_SIGNING_IDENTITY }}
       IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}

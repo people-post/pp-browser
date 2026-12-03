@@ -5,7 +5,8 @@
 #include <memory>
 #include <string>
 
-namespace pbr::test {
+namespace pp::core::test {
+using namespace ::pbr;
 
 /** A data key for a test profile. */
 inline ByteVector TestStoreDek() {
@@ -23,4 +24,4 @@ inline std::unique_ptr<SqliteThreadStore> MakeUnlockedThreadStore(const std::str
   return store;
 }
 
-} // namespace pbr::test
+} // namespace pp::core::test

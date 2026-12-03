@@ -4,7 +4,7 @@
 #include "lib/media/MediaThreadName.h"
 #include "lib/media/MicEndpoints.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 #include "common/Logger.h"
 
 #include <algorithm>

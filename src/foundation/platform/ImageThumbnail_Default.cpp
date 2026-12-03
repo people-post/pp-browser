@@ -1,6 +1,6 @@
 #include "foundation/platform/ImageThumbnail.h"
 
-#include "common/ImageMetadata.h"
+#include "core/base/ImageMetadata.h"
 #include "foundation/platform/ImageEncode.h"
 
 #include <SDL3/SDL.h>

@@ -13,8 +13,6 @@ class DataModelConstructor;
 
 namespace pbr {
 
-struct RunLogArchive;
-
 /**
  * Settings → Advanced: "Collect run logs" (a device-wide switch, default off) and "Send run logs"
  * (DEV/PLAN-send-run-logs.md, a test-phase feature behind RunLogsAllowed). Sending: the row goes grey at once, the

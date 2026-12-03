@@ -6,7 +6,7 @@
 
 #include "common/chat/MessageRecordTypes.h"
 #include "common/chat/RelayEnvelope.h"
-#include "lib/people/AccountCard.h"
+#include "core/people/AccountCard.h"
 #include "common/Error.h"
 
 #include <cstdint>

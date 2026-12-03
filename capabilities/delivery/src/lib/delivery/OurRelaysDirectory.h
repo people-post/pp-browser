@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/delivery/RelayHealth.h"
-#include "lib/people/DirectoryAnswers.h"
+#include "core/people/DirectoryAnswers.h"
 #include "common/Module.h"
 #include "mesh/types/IDirectoryClient.h"
 

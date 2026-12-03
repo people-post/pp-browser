@@ -2,9 +2,9 @@
 // after a send failed), once per launch, with "Link again" (the reset flow) and "OK"; a send in that state says why.
 #include "feature/presenters/DeviceRemovedNotice.h"
 
-#include "common/Localized.h"
-#include "domain/peers/OwnCards.h"
-#include "foundation/error/AppError.h"
+#include "core/types/Localized.h"
+#include "core/people/OwnCards.h"
+#include "core/error/AppError.h"
 #include "foundation/i18n/LocalizationService.h"
 
 #include <gtest/gtest.h>

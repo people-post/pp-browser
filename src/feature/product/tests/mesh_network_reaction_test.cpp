@@ -1,6 +1,6 @@
 #include "feature/product/MeshNetworkReaction.h"
 
-#include "common/Diag.h"
+#include "core/base/Diag.h"
 
 #include <gtest/gtest.h>
 #include <memory>

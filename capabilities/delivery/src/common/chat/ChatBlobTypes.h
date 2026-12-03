@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/ExtArea.h"
-#include "common/ProtocolIds.h"
+#include "core/types/ProtocolIds.h"
 #include "common/chat/ThreadChannel.h"
 
 #include <cstdint>

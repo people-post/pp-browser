@@ -25,8 +25,6 @@ pp_browser_add_feature_library(pp_feature_settings
     pp_domain_attachments
     pp_lib_messaging
     pp_lib_content
-    pp_lib_net)
+    pp_core_net)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

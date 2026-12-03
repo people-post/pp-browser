@@ -1,6 +1,6 @@
 #include "foundation/platform/os/OsFolderName.h"
 
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 
 namespace pbr::os {
 

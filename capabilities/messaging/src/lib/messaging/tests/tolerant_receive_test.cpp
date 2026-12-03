@@ -1,10 +1,10 @@
 // Readers that tolerate what they do not know (release-compatibility INVENTORY T1, T3, T5, U1, U2): a newer app's
 // message is kept as "update to view" with its seq consumed, a refusal after a good verify consumes its seq, and a
 // newer account card marks its sender instead of being asked for again and again.
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/EncryptedPayload.h"
-#include "foundation/error/AppError.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/EncryptedPayload.h"
+#include "core/error/AppError.h"
 #include "lib/delivery/ChatPayloadCodec.h"
 #include "lib/delivery/E2eRelayPayloadCodec.h"
 #include "lib/delivery/PskRotateCodec.h"

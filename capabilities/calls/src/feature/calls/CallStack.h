@@ -1,8 +1,8 @@
 #pragma once
 
-#include "lib/people/MeshNodeReputation.h"
+#include "core/people/MeshNodeReputation.h"
 #include "mesh/types/AddressDisclosure.h"
-#include "common/MeshConfig.h"
+#include "core/types/MeshConfig.h"
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaEngineAdapter.h"
 #include "feature/live/LiveDevice.h"
@@ -13,8 +13,8 @@
 #include "common/thread/ILiveSessionConversation.h"
 #include "common/thread/IThreadCatalog.h"
 #include "common/thread/IThreadTranscript.h"
-#include "lib/people/IContactBook.h"
-#include "common/directory/ILocalAccount.h"
+#include "core/people/IContactBook.h"
+#include "core/people/types/ILocalAccount.h"
 #include "feature/calls/CallDeliveryPorts.h"
 #include "lib/live/CallPathPolicy.h"
 #include "feature/calls/CallDirectPath.h"

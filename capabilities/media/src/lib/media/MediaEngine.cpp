@@ -14,7 +14,7 @@
 #include "lib/media/DecodeStallPolicy.h"
 #include "lib/media/GuardedVideoCodec.h"
 #include "lib/media/VideoArrivalStats.h"
-#include "common/Metrics.h"
+#include "core/base/Metrics.h"
 #include "lib/media/IVideoCodec.h"
 #include "lib/media/MicPermission.h"
 #include "lib/media/MediaDeviceArbiter.h"

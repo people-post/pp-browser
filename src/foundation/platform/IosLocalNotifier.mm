@@ -2,7 +2,7 @@
 
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/PendingNotificationTap.h"
-#include "foundation/runtime/AppLifecycle.h"
+#include "core/runtime/AppLifecycle.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 #include "common/Logger.h"

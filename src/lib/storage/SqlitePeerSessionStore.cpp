@@ -2,12 +2,12 @@
 #include "lib/storage/SqliteChatStoreGate.h"
 #include "lib/storage/SqliteMigrations.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/CryptoUtil.h"
-#include "foundation/crypto/FileCipher.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/crypto/FileCipher.h"
 #include "lib/delivery/PskBundleCodec.h"
 #include "lib/delivery/PskFingerprint.h"
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <sodium.h>
 #include <sqlite3.h>

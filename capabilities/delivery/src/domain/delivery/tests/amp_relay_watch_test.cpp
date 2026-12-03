@@ -1,7 +1,7 @@
 #include "domain/delivery/AmpRelayWatch.h"
 
 #include "domain/delivery/AmpRelayTransport.h"
-#include "lib/net/RelayAudience.h"
+#include "core/net/RelayAudience.h"
 
 #include "mesh/l4/shared/InboundReply.h"
 #include "mesh/testing/mesh_test_harness.h"

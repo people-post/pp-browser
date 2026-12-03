@@ -5,7 +5,7 @@
 #include "common/thread/ThreadRecordTypes.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "lib/messaging/IThreadMentionsStore.h"
-#include "lib/people/PeerDisplayLabel.h"
+#include "core/people/PeerDisplayLabel.h"
 
 #include <cstdint>
 #include <ctime>

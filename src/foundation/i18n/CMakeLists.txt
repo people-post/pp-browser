@@ -7,6 +7,4 @@ pp_browser_add_foundation_library(pp_foundation_i18n
   PUBLIC_LIBS
     pp_foundation_platform_core)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

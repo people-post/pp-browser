@@ -1,6 +1,6 @@
 #pragma once
 
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 #include "lib/delivery/IPeerSessionStore.h"
 #include "lib/delivery/E2ePublicSessionLogic.h"
 #include "common/chat/MessageRecordTypes.h"

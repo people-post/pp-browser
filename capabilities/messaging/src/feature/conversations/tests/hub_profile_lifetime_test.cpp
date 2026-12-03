@@ -3,12 +3,12 @@
 #include "feature/conversations/SessionRuntimes.h"
 #include "feature/conversations/tests/InMemoryProfileStorage.h"
 
-#include "common/directory/DirectoryJson.h"
-#include "common/tests/TeardownLikeTheApp.h"
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/MlDsa.h"
-#include "foundation/crypto/ProfileSecretsEngine.h"
-#include "foundation/crypto/TypedBlob.h"
+#include "core/people/types/DirectoryJson.h"
+#include "core/base/testing/TeardownLikeTheApp.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/MlDsa.h"
+#include "core/crypto/ProfileSecretsEngine.h"
+#include "core/crypto/TypedBlob.h"
 #include "lib/pricing/PaymentPromiseCodec.h"
 #include "lib/pricing/PaymentPromiseWireCodec.h"
 #include "lib/pricing/PricingControlFamilies.h"
@@ -378,7 +378,7 @@ TEST_F(HubProfileLifetimeTest, ThePaymentPromiseFamilyChecksSignaturesWithTheSes
   ASSERT_TRUE(us);
   const MlDsaKeyPair bob = *MlDsa::GenerateKeyPair();
   const std::string bob_id = "account:bob";
-  auto bob_key = WriteTypedBlobB64(pp::BlobKind::kSignaturePublicKey, bob.public_key);
+  auto bob_key = WriteTypedBlobB64(pp::crypto::BlobKind::kSignaturePublicKey, bob.public_key);
   ASSERT_TRUE(bob_key);
   runtimes_.signing_keys.PutUncheckedForTest(ContactIdKindToString(mesh::ContactIdKind::Account), bob_id,
                                              {.signing_public_key_b64 = *bob_key, .source = "test"});

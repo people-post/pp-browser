@@ -1,9 +1,9 @@
 #include "feature/account/AccountLockerWorkflow.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/RecoverySeed.h"
-#include "lib/people/ContactsStore.h"
-#include "lib/people/IdentityStore.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/RecoverySeed.h"
+#include "core/people/ContactsStore.h"
+#include "core/people/IdentityStore.h"
 #include "common/Logger.h"
 #include "common/Utilities.h"
 

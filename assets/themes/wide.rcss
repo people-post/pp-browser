@@ -2975,6 +2975,31 @@
   max-width: 560dp;
 }
 
+/* The Christmas scene (components.rcss, home-logo--xmas): the mascot, the glow and the snow stand as on phones; the
+   composer here is the column's full width, and the snow cap (in the composer's mount) spans it here too, in its own
+   picture. */
+.shell-body--wide .home-composer-mount--xmas .home-xmas-cap {
+  left: 0dp;
+  right: 0dp;
+}
+
+/* The desktop's snow cap picture (drawn for this 560dp composer) instead of the phone's. */
+.shell-body--wide .home-xmas-cap .home-xmas-cap-phone {
+  display: none;
+}
+
+.shell-body--wide .home-xmas-cap .home-xmas-cap-wide {
+  display: block;
+}
+
+/* The sleigh act's stages (components.rcss .home-xmas-act): the column's full width, 230dp over the mascot's top down
+   to the cap's bottom (the composer sits 4dp lower here). */
+.shell-body--wide .home-logo--xmas .home-xmas-act {
+  left: 0dp;
+  right: 0dp;
+  bottom: -30dp;
+}
+
 .shell-body--wide .home-composer-mount {
   padding: 0;
 }

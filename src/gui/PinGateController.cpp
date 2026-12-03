@@ -1,9 +1,9 @@
 #include "gui/PinGateController.h"
 
-#include "foundation/crypto/LinkHandshake.h"
-#include "foundation/crypto/PinDefaults.h"
-#include "foundation/crypto/PinRules.h"
-#include "foundation/crypto/ProfileUnlockGate.h"
+#include "core/crypto/LinkHandshake.h"
+#include "core/crypto/PinDefaults.h"
+#include "core/crypto/PinRules.h"
+#include "core/crypto/ProfileUnlockGate.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "foundation/platform/CallSystemUi.h"
 #include "foundation/platform/PendingNotificationTap.h"

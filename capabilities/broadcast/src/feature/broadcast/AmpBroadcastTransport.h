@@ -5,7 +5,7 @@
 #include "lib/broadcast/BroadcastLadderLogic.h"
 #include "lib/broadcast/BroadcastRpcCodec.h"
 
-#include "foundation/crypto/CryptoTypes.h"
+#include "core/crypto/CryptoTypes.h"
 
 #include "common/Error.h"
 

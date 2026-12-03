@@ -6,7 +6,7 @@
 #include "lib/live/CallTxOnlyEscalateLogic.h"
 #include "lib/live/SeedParkOutcome.h"
 
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "domain/call_media/CallMediaFrameCrypto.h"
 #include "common/runtime/AppRuntime.h"

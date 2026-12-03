@@ -7,9 +7,9 @@
 #include "lib/live/CallMediaPlannerSelectLogic.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/PeerCapsLogic.h"
-#include "foundation/crypto/CryptoUtil.h"
+#include "core/crypto/CryptoUtil.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/Localized.h"
+#include "core/types/Localized.h"
 #include "common/Utilities.h"
 #include "common/PbrCompat.h"
 

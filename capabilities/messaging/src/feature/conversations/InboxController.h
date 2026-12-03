@@ -5,11 +5,11 @@
 #include "common/Module.h"
 #include "common/chat/ChatPayloadTypes.h"
 #include "lib/messaging/IThreadMentionsStore.h"
-#include "lib/people/ContactsStore.h"
+#include "core/people/ContactsStore.h"
 #include "lib/messaging/TranscriptAssembly.h"
 #include "common/thread/IThreadStore.h"
 #include "common/thread/ThreadTypes.h"
-#include "domain/peers/DirectoryShadowCache.h"
+#include "core/people/DirectoryShadowCache.h"
 #include "domain/attachments/AttachmentFetchWorkflow.h"
 #include "feature/conversations/PeerDisplaySources.h"
 

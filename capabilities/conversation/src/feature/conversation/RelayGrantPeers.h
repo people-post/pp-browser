@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/conversation/IGroupRosterStore.h"
-#include "lib/people/ContactsStore.h"
+#include "core/people/ContactsStore.h"
 
 #include <functional>
 #include <string>

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "lib/delivery/RelayClients.h"
-#include "lib/net/RelayInboxCursor.h"
+#include "core/net/RelayInboxCursor.h"
 #include "common/Module.h"
 #include "common/chat/RelayEnvelope.h"
 

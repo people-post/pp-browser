@@ -2,7 +2,7 @@
 #include "lib/delivery/DeliveryNotice.h"
 #include "lib/delivery/HttpRelayClient.h"
 
-#include "foundation/error/AppError.h"
+#include "core/error/AppError.h"
 
 #include <gtest/gtest.h>
 

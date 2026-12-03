@@ -7,9 +7,9 @@
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
 #include "common/Logger.h"
-#include "foundation/error/AppError.h"
-#include "foundation/runtime/BackgroundActivity.h"
-#include "lib/net/BlobQuota.h"
+#include "core/error/AppError.h"
+#include "core/runtime/BackgroundActivity.h"
+#include "core/net/BlobQuota.h"
 
 #include <algorithm>
 #include <cctype>

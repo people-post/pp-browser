@@ -1,7 +1,7 @@
 #include "lib/messaging/TranscriptCipher.h"
 
-#include "foundation/crypto/CryptoConstants.h"
-#include "foundation/crypto/FileCipher.h"
+#include "core/crypto/CryptoConstants.h"
+#include "core/crypto/FileCipher.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {

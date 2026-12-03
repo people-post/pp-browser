@@ -11,6 +11,4 @@ pp_browser_add_feature_library(pp_feature_ai
     pp_lib_ai_tools
     CURL::libcurl)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

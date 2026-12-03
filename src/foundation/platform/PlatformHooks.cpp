@@ -8,13 +8,13 @@
 #include "foundation/platform/DesktopLocalNotifier.h"
 #include "foundation/platform/IAssetLocator.h"
 #include "foundation/platform/ILocalNotifier.h"
-#include "foundation/platform/IPathProvider.h"
-#include "common/IPushDeviceRegistrar.h"
+#include "core/product/IPathProvider.h"
+#include "core/types/IPushDeviceRegistrar.h"
 #include "foundation/platform/IosAssetLocator.h"
 #include "foundation/platform/IosLocalNotifier.h"
 #include "foundation/platform/IosPathProvider.h"
 #include "foundation/platform/IosPushDeviceRegistrar.h"
-#include "foundation/platform/Platform.h"
+#include "core/product/Platform.h"
 #include "foundation/platform/SdlAssetFileInterface.h"
 
 #if defined(__APPLE__)

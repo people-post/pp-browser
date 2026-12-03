@@ -1,11 +1,11 @@
 // The UI demo app's fixed fake data (DEV/PLAN-ui-demo-data.md), run on the real SQLite thread store, the roster
 // store, the contacts file and a content store, in the normal build.
-#include "lib/people/ContactIdentity.h"
+#include "core/people/ContactIdentity.h"
 #include "feature/product/DemoDataSeeder.h"
 
 #include "common/Utilities.h"
 #include "domain/attachments/AttachmentContent.h"
-#include "foundation/crypto/CryptoConstants.h"
+#include "core/crypto/CryptoConstants.h"
 #include "foundation/platform/IAssetLocator.h"
 #include "lib/content/testing/InMemoryObjectIndex.h"
 #include "lib/delivery/ChatPayloadCodec.h"

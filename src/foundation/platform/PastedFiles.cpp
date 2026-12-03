@@ -1,5 +1,5 @@
 #include "foundation/platform/PastedFiles.h"
-#include "common/PathUtf8.h"
+#include "core/base/PathUtf8.h"
 
 #include <atomic>
 #include <chrono>

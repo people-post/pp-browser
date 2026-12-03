@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/SecureBlobStore.h"
+#include "core/types/SecureBlobStore.h"
 
 namespace pbr {
 

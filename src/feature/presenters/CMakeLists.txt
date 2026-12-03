@@ -51,6 +51,4 @@ pp_browser_add_feature_library(pp_feature_presenters
     pp_feature_conversations
     pp_feature_calls)
 
-if(PP_BROWSER_BUILD_TESTS)
-  add_subdirectory(tests)
-endif()
+pp_add_test_subdirectory(tests)

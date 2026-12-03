@@ -2,7 +2,7 @@
 
 #include "common/Error.h"
 #include "common/thread/ThreadRecordTypes.h"
-#include "lib/net/ClientCompat.h"
+#include "core/net/ClientCompat.h"
 
 #include <optional>
 #include <string>
