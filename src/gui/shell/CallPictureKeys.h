@@ -51,7 +51,8 @@ public:
 
 private:
   void Wake(bool from_event);
-  void ApplyClass();
+  /** The one writer of `idle_`: the state and the pictures' `call-picture--idle` class change together. */
+  void SetIdle(bool idle);
   bool PointerOverKeys() const;
 
   std::function<Clock::time_point()> now_;

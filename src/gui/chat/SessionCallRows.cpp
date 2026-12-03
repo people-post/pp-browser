@@ -57,6 +57,19 @@ SessionCallChange UpdateSessionCalls(std::vector<SessionDisplayRow>& rows, const
   return change;
 }
 
+bool ApplySessionCallClock(ui::String& call_row_text, const SessionCallInputs& inputs) {
+  if (!inputs.wide || inputs.call_thread.empty() || call_row_text.empty()) {
+    return false; // no call row on screen: nothing shows the clock (the next walk writes it)
+  }
+  const Mark mark = MarkFor(inputs.call_thread, inputs);
+  if (mark.state != kSessionCallInCall || mark.text == call_row_text.c_str()) {
+    return false;
+  }
+  call_row_text = mark.text.c_str();
+  DataModelHost::Instance().Dirty("shell", "call_row_text");
+  return true;
+}
+
 SessionCallChange ApplySessionCalls(std::vector<SessionDisplayRow>& rows, ui::String& call_row_text,
                                     const SessionCallInputs& inputs, const bool dirty_list) {
   SessionCallChange change = UpdateSessionCalls(rows, inputs);

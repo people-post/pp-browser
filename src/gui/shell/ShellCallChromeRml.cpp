@@ -951,7 +951,12 @@ bool CallRingCardCovered(const ShellState& state, const bool photo_viewer_open) 
   if (state.layout_mode == LayoutMode::Compact) {
     return false;
   }
-  return !state.overlay_stack.empty() || state.dialog.active || CallPictureFillsWindow(state) || photo_viewer_open;
+  return CallPaneCoveredByPage(state) || !state.overlay_stack.empty() || state.dialog.active ||
+         CallPictureFillsWindow(state) || photo_viewer_open;
+}
+
+bool CallPaneCoveredByPage(const ShellState& state) {
+  return state.layout_mode != LayoutMode::Compact && !state.transient_stack.empty();
 }
 
 float MinimizedChipTopDp(const ShellState& state) {
@@ -999,9 +1004,10 @@ void AppendLiveAvatar(std::ostringstream& out, const CallInProgressState& call, 
 /** One labelled round key of the wide card / picture bar. `id` is written with the bar's prefix. */
 void AppendLiveKey(std::ostringstream& out, const std::string& id, const char* event, const char* on_var,
                    const std::string& icon_attr, const std::string& label, const char* extra_class = "",
-                   const bool crop_icon = true) {
-  out << "<div class=\"call-live-key\"><button id=\"" << id << "\" class=\"call-live-btn " << extra_class
-      << "\" type=\"button\" data-event-click=\"" << event << "\"";
+                   const bool crop_icon = true, const char* key_class = "", const char* key_attrs = "") {
+  out << "<div class=\"call-live-key" << (key_class[0] != '\0' ? " " : "") << key_class << "\""
+      << (key_attrs[0] != '\0' ? " " : "") << key_attrs << "><button id=\"" << id << "\" class=\"call-live-btn "
+      << extra_class << "\" type=\"button\" data-event-click=\"" << event << "\"";
   if (on_var) {
     out << " data-class-call-live-btn--on=\"" << on_var << "\"";
   }
@@ -1022,13 +1028,22 @@ bool CallHasMore(const CallInProgressState& call) {
  * connect), and End, the one red key, always the right-most (Cancel while it still rings the others, Leave in a group).
  * The kept failed page has nothing to mute: Call again and Close only.
  */
+/** The keys that fold into More when the pane is too narrow for them (review F2, CallCardFit::Folded). */
+constexpr const char* kFoldKey = "call-live-key--fold";
+
+/** A key AppendLiveKeys writes that a fit can fold into More. */
+bool HasFoldingKeys(const CallInProgressState& call, const bool show_video_key) {
+  return show_video_key ||
+         (!call.failed_kept && (call.show_speaker || call.show_camera || call.show_invite || CallHasMore(call)));
+}
+
 void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, const std::string& prefix,
                     const bool show_video_key) {
   out << "<div class=\"call-live-keys\">";
   if (show_video_key) {
     // The opposite of the picture's Hide video (chevron-up), never the camera key's glyph next to it.
     AppendLiveKey(out, prefix + "show-video", "call_picture_show()", nullptr, "src=\"../icons/chevron-down.svg\"",
-                  Tr("call.card.show_video"), "", false);
+                  Tr("call.card.show_video"), "", false, kFoldKey, "data-if=\"call_in_progress_has_video\"");
   }
   if (!call.failed_kept) {
     AppendLiveKey(out, prefix + "mute", "call_mute()", "call_in_progress_muted",
@@ -1036,25 +1051,32 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
                   Tr("call.control.mute"));
     if (call.show_speaker) {
       AppendLiveKey(out, prefix + "speaker", "call_speaker()", "call_in_progress_speaker_on",
-                    "src=\"../icons/speaker.svg\"", Tr("call.control.speaker"));
+                    "src=\"../icons/speaker.svg\"", Tr("call.control.speaker"), "", true, kFoldKey);
     }
     if (call.show_camera) {
       AppendLiveKey(out, prefix + "camera", "call_camera()", "call_in_progress_camera_on",
                     "data-attr-src=\"call_in_progress_camera_on ? '../icons/video.svg' : '../icons/video-off.svg'\"",
                     "<span data-if=\"!call_in_progress_camera_on\">" + Tr("call.control.camera_on") +
                         "</span><span data-if=\"call_in_progress_camera_on\">" + Tr("call.control.camera_off") +
-                        "</span>");
+                        "</span>",
+                    "", true, kFoldKey);
     }
     if (call.show_invite) {
       // The phone's add-people icon (a square drawing: its own box, not cropped).
       AppendLiveKey(out, prefix + "invite", "call_invite()", nullptr, "src=\"../icons/v2/user-plus.svg\"",
-                    Tr("call.card.add_people"), "", false);
+                    Tr("call.card.add_people"), "", false, kFoldKey);
     }
     if (CallHasMore(call)) {
       // Three dots: cropped to their content they are stretched into three tall bars, so keep the square box.
       AppendLiveKey(out, prefix + "more", "call_more()", nullptr, "src=\"../icons/more.svg\"", Tr("call.card.more"), "",
-                    false);
+                    false, kFoldKey);
     }
+  }
+  if (HasFoldingKeys(call, show_video_key)) {
+    // Shown only while the keys above are folded (RCSS .call-fit--folded): More with what folded into it
+    // (ShellHost::CallMore reads the fit).
+    AppendLiveKey(out, prefix + "overflow", "call_more()", nullptr, "src=\"../icons/more.svg\"", Tr("call.card.more"),
+                  "", false, "call-live-key--overflow");
   }
   if (call.show_retry) {
     AppendLiveKey(out, prefix + "retry", call.offer_redial ? "call_redial()" : "call_retry()", nullptr,
@@ -1151,10 +1173,9 @@ void AppendLiveCard(std::ostringstream& out, const CallInProgressState& call, co
   out << "<div class=\"call-card-text\">";
   out << "<p class=\"call-card-name\">{{call_in_progress_phone_title}}</p>";
   out << "<div class=\"call-live-status\">";
-  if (CallHasVideo(call)) {
-    out << "<svg class=\"call-live-status-video\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
-           "crop-to-content=\"true\"></svg>";
-  }
+  // Bound (review F4): a camera coming on or going off needs no remount.
+  out << "<svg class=\"call-live-status-video\" src=\"../icons/video.svg\" width=\"14\" height=\"14\" "
+         "crop-to-content=\"true\" data-if=\"call_in_progress_has_video\"></svg>";
   out << "<p class=\"call-card-line\">{{call_in_progress_card_status}}</p></div>";
   out << "<p class=\"call-card-hint\" data-if=\"call_in_progress_card_note != ''\">{{call_in_progress_card_note}}</p>";
   out << "</div>";
@@ -1335,17 +1356,118 @@ std::string CallLiveSlotRml(const ShellState& state, const bool in_call_chat) {
     return out.str();
   }
   const CallInProgressState& call = state.call_in_progress;
-  // Show video: the call's own chat with its picture collapsed; or a call with no chat on this device (a guest in a
-  // group), whose picture has nowhere else to go: straight to the full window.
-  const bool video = !call.failed_kept && CallHasVideo(call) && !CallPictureFillsWindow(state);
-  const bool show_video_key =
-      video && ((in_call_chat && state.call_picture == CallPicture::Collapsed) || call.thread_id.empty());
   out << "<div class=\"call-live\" data-model=\"window\">";
-  AppendLiveCard(out, call, show_video_key);
+  AppendLiveCard(out, call, CallVideoKeyPlace(state, in_call_chat)); // shown while there is video (bound)
   AppendGroupOffer(out, call, false);
   AppendGuestActions(out, call, false);
   out << "</div>";
   return out.str();
+}
+
+bool CallVideoKeyPlace(const ShellState& state, const bool in_call_chat) {
+  // Show video: the call's own chat with its picture collapsed; or a call with no chat on this device (a guest in a
+  // group), whose picture has nowhere else to go: straight to the full window.
+  const CallInProgressState& call = state.call_in_progress;
+  return !call.failed_kept && !CallPictureFillsWindow(state) &&
+         ((in_call_chat && state.call_picture == CallPicture::Collapsed) || call.thread_id.empty());
+}
+
+bool CallShowsVideoKey(const ShellState& state, const bool in_call_chat) {
+  return CallVideoKeyPlace(state, in_call_chat) && CallHasVideo(state.call_in_progress);
+}
+
+namespace {
+
+// Review F2: the widths the RCSS gives the slot's cards (components.rcss, "The wide layout's call cards" and the fit
+// rules after "The call's picture"). Tests measure the cards at and around every edge these give.
+constexpr int kCardChromeDp = 32 + 36 + 2; // .call-card margins (16 + 16), padding (18 + 18), border (1 + 1)
+constexpr int kCardGapDp = 12;             // between the avatars, the words and the keys
+constexpr int kCardWordsDp = 120;          // the name and the line keep this much, with words on the keys
+constexpr int kCardWordsIconsDp = 80;      // and this much beside icon-only keys
+constexpr int kLiveKeyDp = 60;             // .call-live-key
+constexpr int kLiveKeyIconDp = 48;         // .call-fit--icons .call-live-key
+constexpr int kLiveKeyGapDp = 2;           // .call-live-keys
+constexpr int kAvatarDp = 56;              // the connected card's avatar
+constexpr int kTallAvatarDp = 72;          // a group's picture on the tall cards
+constexpr int kPairDp = 172;               // ours, the short path, theirs
+constexpr int kPairLongDp = 276;           // ... with the phone's long path, from a 1100dp window
+constexpr float kPairLongWindowDp = 1100.f;
+constexpr int kPictureBarDp = 16 + 28; // the strip's room in the picture and its own padding
+constexpr int kRingKeyDp = 68;         // .call-card-key
+constexpr int kRingApartDp = 28;       // Decline to the answers
+constexpr int kRingAnswersGapDp = 12;
+
+int LiveKeysDp(const int count, const int key_dp) {
+  return count * key_dp + std::max(0, count - 1) * kLiveKeyGapDp;
+}
+
+/** The keys AppendLiveKeys shows before any fold (the overflow key is hidden then). */
+int LiveKeyCount(const CallInProgressState& call, const bool show_video_key) {
+  int count = (show_video_key ? 1 : 0) + (call.show_retry ? 1 : 0) + 1; // End
+  if (!call.failed_kept) {
+    count += 1 + (call.show_speaker ? 1 : 0) + (call.show_camera ? 1 : 0) + (call.show_invite ? 1 : 0) +
+             (CallHasMore(call) ? 1 : 0);
+  }
+  return count;
+}
+
+int PairDp(const float window_dp) {
+  return window_dp >= kPairLongWindowDp ? kPairLongDp : kPairDp;
+}
+
+} // namespace
+
+CallCardWidths CallRingCardWidths(const ShellState& state, const float window_dp) {
+  const CallRingState& ring = state.call_ring;
+  const int keys = kRingKeyDp + kRingApartDp + kRingKeyDp + (ring.video_allowed ? kRingAnswersGapDp + kRingKeyDp : 0);
+  // Icon-only: the circles' own widths (Decline 56, the voice answer 52, the answer 60), the same gaps.
+  const int icon_keys = 56 + kRingApartDp + 60 + (ring.video_allowed ? kRingAnswersGapDp + 52 : 0);
+  const int avatars = ring.group ? kTallAvatarDp : PairDp(window_dp);
+  CallCardWidths widths;
+  widths.no_avatars = kCardChromeDp + kCardGapDp + kCardWordsDp + keys;
+  widths.full = widths.no_avatars + avatars + kCardGapDp;
+  widths.icon_keys = kCardChromeDp + kCardGapDp + kCardWordsIconsDp + icon_keys;
+  return widths;
+}
+
+CallCardWidths CallLiveSlotWidths(const ShellState& state, const bool in_call_chat, const float window_dp) {
+  const CallInProgressState& call = state.call_in_progress;
+  CallCardWidths widths;
+  if (CallSlotContentFor(state, in_call_chat) == CallSlotContent::Picture) {
+    const int count = LiveKeyCount(call, false);
+    widths.full = widths.no_avatars = kPictureBarDp + LiveKeysDp(count, kLiveKeyDp);
+    widths.icon_keys = kPictureBarDp + LiveKeysDp(count, kLiveKeyIconDp);
+    return widths;
+  }
+  const int count = LiveKeyCount(call, CallShowsVideoKey(state, in_call_chat));
+  const bool connecting = call.story_active && !call.failed_kept && !call.phone_failed;
+  const int avatars = !connecting ? kAvatarDp : call.show_roster ? kTallAvatarDp : PairDp(window_dp);
+  widths.no_avatars = kCardChromeDp + kCardGapDp + kCardWordsDp + LiveKeysDp(count, kLiveKeyDp);
+  widths.full = widths.no_avatars + avatars + kCardGapDp;
+  widths.icon_keys = kCardChromeDp + kCardGapDp + kCardWordsIconsDp + LiveKeysDp(count, kLiveKeyIconDp);
+  return widths;
+}
+
+CallCardFit CallCardFitFor(const float pane_dp, const CallCardWidths& widths, const CallCardFit previous) {
+  const auto fitting = [&](const int margin) {
+    if (pane_dp >= static_cast<float>(widths.full + margin)) {
+      return CallCardFit::Full;
+    }
+    if (pane_dp >= static_cast<float>(widths.no_avatars + margin)) {
+      return CallCardFit::NoAvatars;
+    }
+    if (pane_dp >= static_cast<float>(widths.icon_keys + margin)) {
+      return CallCardFit::IconKeys;
+    }
+    return CallCardFit::Folded;
+  };
+  const CallCardFit widest = fitting(0);
+  if (static_cast<int>(widest) >= static_cast<int>(previous)) {
+    return widest; // narrower (or the same): at once
+  }
+  // Wider: only as far as the pane clears that form's edge by the margin; the form it has still fits meanwhile.
+  return static_cast<CallCardFit>(
+      std::min(static_cast<int>(previous), static_cast<int>(fitting(kCallCardFitHysteresisDp))));
 }
 
 std::string CallInProgressRml(const ShellState& state) {
@@ -1358,9 +1480,10 @@ std::string CallInProgressRml(const ShellState& state) {
     // The wide layout's card and picture are in the main pane's call slot (CallLiveSlotRml); here only the picture
     // filling the window, the former full-window call layer, with its own keys (End among them).
     if (!CallPictureFillsWindow(state)) {
-      // No call slot for the current pane (an unregistered pane, a tab with no empty state): the card must still be
-      // there, floating at the window's top like the ring's card, with its hang-up key.
-      if (ShellLayoutRml::CallSlotKey(state).empty()) {
+      // No call slot for the current pane (an unregistered pane, a tab with no empty state), or a pushed page over the
+      // pane and its slot (CallPaneCoveredByPage): the card must still be there, floating at the window's top like the
+      // ring's card, with its hang-up key.
+      if (ShellLayoutRml::CallSlotKey(state).empty() || CallPaneCoveredByPage(state)) {
         return "<div class=\"call-ring-float\">" + CallLiveSlotRml(state, false) + "</div>";
       }
       return {};

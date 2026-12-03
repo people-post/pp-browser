@@ -146,6 +146,22 @@ TEST_F(SessionCallRowsTest, TheTimerChangeTouchesOnlyTheCallsRowAndNoStateRow) {
   EXPECT_TRUE(same.state_rows.empty());
 }
 
+// Review F6(e): the clock's own path rewrites the call row's one text and walks no row; the phone, a call with no chat
+// and a list with no call row on screen get nothing.
+TEST_F(SessionCallRowsTest, TheClocksOwnPathRewritesTheOneTextAndWalksNoRow) {
+  ui::String text = "In call 02:14";
+  EXPECT_TRUE(ApplySessionCallClock(text, Call("t1", "02:15")));
+  EXPECT_EQ(std::string(text.c_str()), "In call 02:15");
+  EXPECT_FALSE(ApplySessionCallClock(text, Call("t1", "02:15"))) << "the same time: nothing";
+  SessionCallInputs phone = Call("t1", "02:16");
+  phone.wide = false;
+  EXPECT_FALSE(ApplySessionCallClock(text, phone));
+  EXPECT_FALSE(ApplySessionCallClock(text, Call("", "02:16"))) << "no chat for the call";
+  ui::String none;
+  EXPECT_FALSE(ApplySessionCallClock(none, Call("t1", "02:16"))) << "no call row on screen";
+  EXPECT_TRUE(none.empty());
+}
+
 TEST_F(SessionCallRowsTest, AMovedCallTouchesTheOldAndTheNewRowOnly) {
   auto rows = Rows();
   UpdateSessionCalls(rows, Call("t1"));

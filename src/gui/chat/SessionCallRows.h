@@ -56,4 +56,10 @@ SessionCallChange UpdateSessionCalls(std::vector<SessionDisplayRow>& rows, const
 SessionCallChange ApplySessionCalls(std::vector<SessionDisplayRow>& rows, ui::String& call_row_text,
                                     const SessionCallInputs& inputs, bool dirty_list);
 
+/**
+ * The call's clock ticked (review F6(e)): `call_row_text` rewritten from `inputs` and dirtied alone when it changed; no
+ * row is walked (which rows are marked has not changed: ShellHost tells that apart). True when it changed.
+ */
+bool ApplySessionCallClock(ui::String& call_row_text, const SessionCallInputs& inputs);
+
 } // namespace pbr

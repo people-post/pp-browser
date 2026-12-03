@@ -42,10 +42,18 @@ std::string CallRingRml(const ShellState& state);
 std::string CallRingFloatRml(const ShellState& state);
 /**
  * Wide layout: the main pane's top is covered, so the incoming-call card cannot sit in the pane's call slot and floats
- * at the top of the window instead: an overlay layer or a dialog is open, the call picture fills the window, or the
- * photo viewer is up (`photo_viewer_open`, which ShellHost knows). False on the phone layout.
+ * at the top of the window instead: a pushed page is up (CallPaneCoveredByPage), an overlay layer or a dialog is open,
+ * the call picture fills the window, or the photo viewer is up (`photo_viewer_open`, which ShellHost knows). False on
+ * the phone layout.
  */
 bool CallRingCardCovered(const ShellState& state, bool photo_viewer_open);
+/**
+ * Wide layout: a pushed page (the transient stack: Blocked people, Groups, a contact...) fills the window at z 30, over
+ * the main pane and its call slot. While one is up the in-call card floats at the window's top in
+ * #shell-call-in-progress-mount (z 45, above the page) and the ring's card in #shell-call-ring-mount; the pane's slot
+ * holds nothing (no picture under the page either). False on the phone layout.
+ */
+bool CallPaneCoveredByPage(const ShellState& state);
 /**
  * Wide layout, the call's picture in its chat (DEV/PLAN-desktop-call-ui.md C-2): two thirds of the chat column (header
  * included), never so tall that less than kCallPictureReserveDp is left under it for the transcript and the composer
@@ -95,6 +103,38 @@ bool CallPictureFillsWindow(const ShellState& state);
 /** The wide layout's markup for the current main pane's call slot under the ring card: CallSlotContentFor's card or
  *  picture, with a group's offers and the guest rows under the card. "" for None. */
 std::string CallLiveSlotRml(const ShellState& state, bool in_call_chat);
+/** Where the in-call card has a Show video key (written into the markup): the call's own chat with its picture
+ *  collapsed, or a call with no chat here (its picture's only place is the full window). The key shows while the call
+ *  has video (bound: `call_in_progress_has_video`, review F4). */
+bool CallVideoKeyPlace(const ShellState& state, bool in_call_chat);
+/** The Show video key is on the card and shown now: CallVideoKeyPlace and CallHasVideo. */
+bool CallShowsVideoKey(const ShellState& state, bool in_call_chat);
+
+/**
+ * Review F2: the wide call cards in a main pane's slot follow the PANE's width, not the window's (the main pane can be
+ * 420dp, or 240dp with the side panel open: wide.rcss). As it narrows they give way in this order - the avatars (the
+ * pair, the caller's, ours), then the keys' words (icon-only keys, still 44dp targets), then the secondary keys fold
+ * into More (Show video, Speaker, Camera, Add people, More's own items; a video ring's voice answer becomes a small
+ * key) with the tall cards' words above their keys - and never Mute and End (a call) or Decline and the answer (a
+ * ring). ShellHost measures the pane after each layout and sets the fit's classes on the slot's mount (a class, never
+ * a remount): `call-fit--no-avatars`, `call-fit--icons`, `call-fit--folded`, cumulative.
+ */
+enum class CallCardFit { Full = 0, NoAvatars = 1, IconKeys = 2, Folded = 3 };
+/** The narrowest pane (dp) each form fits in; a narrower pane than `icon_keys` gets Folded. */
+struct CallCardWidths {
+  int full = 0;
+  int no_avatars = 0;
+  int icon_keys = 0;
+};
+/** How much wider than its edge the pane must be before a card takes a wider form again: a width sitting on an edge
+ *  and jittering by a dp or two never flips the card back and forth. */
+inline constexpr int kCallCardFitHysteresisDp = 8;
+/** The incoming-call card's widths (the window's width decides the pair's path, components.rcss). */
+CallCardWidths CallRingCardWidths(const ShellState& state, float window_dp);
+/** The slot's call going on: the in-call card's widths, or the picture's key strip's (CallSlotContentFor). */
+CallCardWidths CallLiveSlotWidths(const ShellState& state, bool in_call_chat, float window_dp);
+/** The form for a pane `pane_dp` wide: narrower at once, wider only past the edge by kCallCardFitHysteresisDp. */
+CallCardFit CallCardFitFor(float pane_dp, const CallCardWidths& widths, CallCardFit previous);
 /**
  * The in-call chrome for #shell-call-in-progress-mount: the phone's call page, or the phone's minimised chip (top right
  * until it is dragged, then docked on a side at its height — #166 — or tucked on the edge as a small handle, #189); on
