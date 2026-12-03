@@ -163,7 +163,7 @@ protected:
     nav.snapshot = [this]() {
       ShellChromeSnapshot chrome;
       chrome.layout_mode = layout_mode;
-      chrome.nav_tab = NavTab::Me;
+      chrome.nav_tab = nav_tab;
       chrome.settings_detail_primary = settings_pane_primary;
       return chrome;
     };
@@ -251,6 +251,64 @@ protected:
     }
   }
 
+  /** Pages pushed over a section that are on the local back stack (the phone's open section is an entry of its own). */
+  size_t PagesOnTheBackStack() const {
+    size_t pages = 0;
+    for (const auto& entry : back_stack) {
+      pages += entry.first == "settings_subpage" ? 1 : 0;
+    }
+    return pages;
+  }
+  /** The PIN gate holds the check until the test lets the PIN pass (`PassHeldPin`). */
+  void HoldThePin() {
+    PinPromptPorts pin;
+    pin.show_verify = [this](const PinVerifyPurpose, PinGateCheck check, std::function<void()> on_ok) {
+      held_check = std::move(check);
+      held_ok = std::move(on_ok);
+    };
+    settings.BindPinPrompt(pin);
+  }
+  void PassHeldPin() {
+    ASSERT_TRUE(held_check);
+    PinGateCheck check = std::move(held_check);
+    held_check = {};
+    check(SecretText("1234"), [this](Roe<void>) { held_ok(); });
+    Settle();
+  }
+  /**
+   * A reveal waits on the PIN gate, `leave` takes the page that would show the words off screen, then the PIN passes:
+   * nothing comes of it (no word decoded into the controller, no page, no back entry). After `come_back` the same row
+   * with the page on screen opens it covered, and the tap shows the words.
+   */
+  void ExpectALateRevealVoid(const std::function<void()>& leave, const std::function<void()>& come_back) {
+    HoldThePin();
+    Click("show");
+    ASSERT_TRUE(held_check) << "the PIN gate holds the reveal";
+    ASSERT_FALSE(Actions().RecoveryPhraseShown());
+    leave();
+    Settle();
+    PassHeldPin();
+    EXPECT_FALSE(Actions().RecoveryPhraseShown()) << "the late PIN shows nothing";
+    EXPECT_EQ(Actions().RecoverySecretCountForTest(), 0u) << "no decoded word waits in the controller";
+    EXPECT_TRUE(Actions().RecoveryWordsForTest().empty());
+    EXPECT_NE(Text("sp"), "recovery") << "no page opens";
+    EXPECT_EQ(PagesOnTheBackStack(), 0u) << "no back entry: the next Escape reaches what is on screen";
+    EXPECT_FALSE(secret_page_open);
+
+    come_back();
+    Settle();
+    ASSERT_TRUE(settings.ShowsSecuritySection());
+    Click("show");
+    PassHeldPin();
+    EXPECT_EQ(Text("sp"), "recovery") << "with the page on screen the PIN opens it";
+    EXPECT_TRUE(secret_page_open);
+    EXPECT_EQ(Actions().RecoverySecretCountForTest(), 24u) << "covered";
+    Click("reveal");
+    EXPECT_EQ(Actions().RecoveryWordsForTest(), kWords) << "shown on the tap";
+    Click("done");
+    ExpectGone();
+  }
+
   NullRender render;
   QuietSystem system;
   ShellFeedbackPorts ports;
@@ -263,6 +321,9 @@ protected:
   bool secret_page_open = false;
   LayoutMode layout_mode = LayoutMode::Compact;
   bool settings_pane_primary = false;
+  NavTab nav_tab = NavTab::Me;
+  PinGateCheck held_check;
+  std::function<void()> held_ok;
   std::filesystem::path root;
   std::vector<std::pair<std::string, std::function<void()>>> back_stack;
 };
@@ -412,6 +473,58 @@ TEST_P(RecoveryPhraseExitsTest, ARevealStillBeingCheckedIsVoidWhenACallScreenApp
   Settle();
   ExpectGone();
   EXPECT_EQ(Actions().RecoverySecretCountForTest(), 0u);
+}
+
+// The page that would show the words goes off screen while the PIN gate still holds a reveal: the reveal is void, as
+// when a call screen comes (OnCallUiShown). A PIN that passes afterwards decodes nothing into Settings, opens no page
+// and leaves no back entry behind (the next Escape belongs to what is on screen).
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenTheMeTabIsLeft) {
+  ExpectALateRevealVoid(
+      [this]() {
+        nav_tab = NavTab::Sessions; // ShellHost::SelectNavTab -> Application -> OnMeSurfaceClosed
+        settings.OnMeSurfaceClosed();
+      },
+      [this]() {
+        nav_tab = NavTab::Me;
+        settings.OnNavTabActivated();
+        Click("sel_sec");
+      });
+}
+
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenAChatReplacesTheWidePane) {
+  if (GetParam() == LayoutMode::Compact) {
+    GTEST_SKIP() << "the wide right pane";
+  }
+  // A desktop notification click opens its chat in the right pane on the Me tab (no tab change; the gate stays up).
+  ExpectALateRevealVoid(
+      [this]() {
+        settings_pane_primary = false;
+        settings.OnShellLayoutSynced();
+      },
+      [this]() {
+        settings_pane_primary = true;
+        settings.OnShellLayoutSynced();
+      });
+}
+
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenAnotherSectionIsPicked) {
+  ExpectALateRevealVoid([this]() { Click("sel_dev"); }, [this]() { Click("sel_sec"); });
+}
+
+TEST_P(RecoveryPhraseExitsTest, ARevealOnThePinGateIsVoidWhenTheLayoutTurns) {
+  const auto set_layout = [this](const LayoutMode mode) {
+    layout_mode = mode;
+    settings_pane_primary = mode != LayoutMode::Compact;
+    settings.SyncLayoutMode();
+  };
+  ExpectALateRevealVoid(
+      [&]() { set_layout(GetParam() == LayoutMode::Compact ? LayoutMode::Expanded : LayoutMode::Compact); },
+      [&]() {
+        set_layout(GetParam());
+        if (!settings.ShowsSecuritySection()) {
+          Click("sel_sec");
+        }
+      });
 }
 
 TEST_P(RecoveryPhraseExitsTest, OnTheWideLayoutThePhrasePageGoesWhenACallScreenAppears) {

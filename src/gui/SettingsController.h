@@ -433,6 +433,11 @@ private:
    * gate's steps, B2; "transfer" on Devices; the Advanced pages).
    */
   void OpenSecurityPage(const std::string& page);
+  /**
+   * The page that shows (or would show) the recovery phrase is going off screen: the words go with their page, or a
+   * reveal still on the PIN gate is void. A call screen, a tab switch, the wide pane replaced.
+   */
+  void CloseRecoveryPhraseOrVoidReveal();
   void OnCloseSecurityPage();
   /** Drops the open security page (state only; the local-back entry is the caller's). */
   void ApplyCloseSecurityPage();

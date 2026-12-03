@@ -1179,10 +1179,11 @@ void SettingsController::MountSelectedSettingsSection() {
 void SettingsController::OnShellLayoutSynced() {
   const ShellChromeSnapshot chrome = ChromeSnapshot();
   // Wide layout shows the phrase on its page in the settings detail pane. A chat selected from a notification replaces
-  // that pane without changing the tab (no OnMeSurfaceClosed), so the words are cleared as soon as the pane is gone.
+  // that pane without changing the tab (no OnMeSurfaceClosed), even under the PIN gate: as soon as the pane is gone the
+  // words are cleared, or a reveal still on the gate is void.
   if (chrome.layout_mode != LayoutMode::Compact && chrome.nav_tab == NavTab::Me && !chrome.settings_detail_primary &&
-      !chrome.settings_detail_transient && security_actions_.RecoveryPhraseShown()) {
-    ResetSecurityPage();
+      !chrome.settings_detail_transient) {
+    CloseRecoveryPhraseOrVoidReveal();
   }
   if (!suppress_auto_save_) {
     // A remount this controller did not start (e.g. the list pane was collapsed) still empties the
@@ -1229,18 +1230,22 @@ void SettingsController::OnNavTabActivated() {
 }
 
 void SettingsController::OnMeSurfaceClosed() {
-  if (security_actions_.RecoveryPhraseShown()) {
-    ResetSecurityPage(); // a tab switch: the phrase does not stay bound behind another tab (a pane replaced on wide: OnShellLayoutSynced)
-  }
+  // A tab switch: the phrase does not stay bound behind another tab, nor does a reveal on the PIN gate complete there
+  // (a pane replaced on wide: OnShellLayoutSynced).
+  CloseRecoveryPhraseOrVoidReveal();
   CommitProfileNickname(/*show_toast=*/false);
   FlushPending();
 }
 
 void SettingsController::OnCallUiShown() {
+  CloseRecoveryPhraseOrVoidReveal();
+}
+
+void SettingsController::CloseRecoveryPhraseOrVoidReveal() {
   if (security_actions_.RecoveryPhraseShown()) {
     ResetSecurityPage(); // clears the words, closes the page and its back entry
   } else {
-    security_actions_.VoidPendingReveal();
+    security_actions_.VoidPendingReveal(); // a PIN that passes later decodes into nothing and opens nothing
   }
 }
 
