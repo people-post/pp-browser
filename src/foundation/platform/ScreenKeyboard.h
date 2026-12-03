@@ -16,10 +16,12 @@ bool WatchScreenKeyboard(std::function<void()> on_change);
 int ScreenKeyboardHeight();
 
 /**
- * True while the system's on-screen (software) keyboard is up, so a Return arriving now came from its key: iOS from the
- * keyboard frame (a hardware keyboard's shortcut bar is too short to count), Android from the height it publishes;
- * false elsewhere, where Enter comes from a hardware keyboard. Not the same as ScreenKeyboardHeight(): a floating iPad
- * keyboard covers nothing of the window and still counts.
+ * True while the system's on-screen (software) keyboard is up, so a Return arriving now came from its key: iOS from how
+ * much of the keyboard frame lies on the screen (a hardware keyboard's shortcut bar is too short to count), Android
+ * from the height it publishes; false elsewhere, where Enter comes from a hardware keyboard. Not the same as
+ * ScreenKeyboardHeight(). A floating or split iPad keyboard is NOT verified: it counts only when iPadOS reports a
+ * non-empty frame on the screen (will-change-frame, or did-change-frame after a will-hide); the "soft keyboard" log
+ * line (ScreenKeyboard_Ios.mm) records what is really reported.
  */
 bool SoftKeyboardShowing();
 
