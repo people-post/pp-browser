@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <random>
 #include <fstream>
 #include <string>
 
@@ -80,7 +81,7 @@ TEST(OurNodeRelaysTest, TheFileReadsBackAndANewerAppsFileIsLeftAlone) {
                                                         .at_ms = 5};
   EXPECT_EQ(OurNodeRelaysFromJson(OurNodeRelaysToJson(list)), list);
 
-  const fs::path dir = fs::temp_directory_path() / ("node_relays_" + std::to_string(::getpid()));
+  const fs::path dir = fs::temp_directory_path() / ("node_relays_" + std::to_string(std::random_device{}()));
   fs::remove_all(dir);
   {
     OurNodeRelaysStore store(dir.string());

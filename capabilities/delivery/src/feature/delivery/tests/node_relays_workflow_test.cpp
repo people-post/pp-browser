@@ -14,6 +14,7 @@
 #include <sodium.h>
 
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -98,7 +99,7 @@ protected:
     return ports;
   }
 
-  fs::path dir_ = fs::temp_directory_path() / ("node_relays_wf_" + std::to_string(::getpid()));
+  fs::path dir_ = fs::temp_directory_path() / ("node_relays_wf_" + std::to_string(std::random_device{}()));
   OurNodeRelaysStore store_{dir_.string()};
   HomeRelay relay_;
   bool main_ = true;
