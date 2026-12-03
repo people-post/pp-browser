@@ -2,6 +2,8 @@
 // the real stylesheets, on the wide and on the phone layout: the bubble hugs the picture, a tall one is cropped to the
 // same box a chat crops it to, the caption sits directly under it; a click on the picture asks for the big view with
 // the same event a chat picture uses, a right click does not.
+#include "foundation/data/SessionStore.h"
+#include "gui/chat/AgentTurnController.h"
 #include "gui/chat/AiImageAttach.h"
 #include "gui/shell/DataModelHost.h"
 
@@ -13,6 +15,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -52,6 +55,48 @@ struct Box {
   float H() const { return bottom - top; }
 };
 
+/** The chat screen as far as the open action goes: the stored picture of "ai1" and the viewer that gets its file. */
+class ViewerHost : public AgentTurnHost {
+public:
+  std::string active_thread = "ai-thread";
+  std::vector<std::string> viewed;    // files handed to the system viewer
+  std::vector<std::string> looked_up; // message ids asked for
+  ConversationsFacade* Facade() const override { return nullptr; }
+  bool MessagingIsReady() const override { return true; }
+  bool MessagingInitialized() const override { return true; }
+  bool MessagingReady() const override { return true; }
+  const std::string& ActiveThreadId() const override { return active_thread; }
+  ShellChromeSnapshot ChromeSnapshot() const override { return {}; }
+  bool InAiComposerContext() const override { return true; }
+  void SyncDisplayFromThread() override {}
+  void SyncShellSessions() override {}
+  void SyncComposerInputState() override {}
+  void UpdateSidebarPreview(const std::string&) override {}
+  bool EnsureHomeOutboundSession(const std::string&) override { return true; }
+  void SendUserText(const std::string&, std::optional<std::string>, bool) override {}
+  void ShellSetActivity(bool, const ui::String&) override {}
+  void ShowAttachChoice(std::function<void()>, std::function<void()>) override {}
+  void RegisterMessagingTools(ToolRegistry&) override {}
+  SessionStore& Store() override { return store; }
+  void HandleLocalAction(const std::string&, const std::optional<std::string>&, const std::string&) override {}
+  QueuedSendOutcome RunQueuedAgentSend(const QueuedAgentSend&) override { return QueuedSendOutcome::NotStarted; }
+  void PutBackDraft(const std::string&, const std::string&) override {}
+  std::optional<AiImageRef> StoredAiPictureOf(const std::string& message_id) override {
+    looked_up.push_back(message_id);
+    if (message_id != "ai1") {
+      return std::nullopt; // a text message, or a chat's own picture
+    }
+    return AiImageRef{.content_hash = {1, 2, 3}, .mime = "image/jpeg", .width = 600, .height = 2400};
+  }
+  std::optional<std::string> StoredAiPictureFile(const std::string& thread_id, const AiImageRef& ref) override {
+    EXPECT_EQ(thread_id, "ai-thread");
+    EXPECT_EQ(ref.content_hash, (std::vector<uint8_t>{1, 2, 3}));
+    return "/stored/ai-thread/ai1.jpg";
+  }
+  void OpenPictureFile(const std::string& path) override { viewed.push_back(path); }
+  SessionStore store;
+};
+
 class AiPictureBubbleTest : public testing::TestWithParam<bool> { // true: the wide layout
 protected:
   void SetUp() override {
@@ -64,7 +109,11 @@ protected:
     ASSERT_NE(context, nullptr);
     ASSERT_TRUE(DataModelHost::Instance().Register(context, "chat", [this](ui::DataModelConstructor& ctor) {
       ctor.BindEventCallback("open_picture", [this](ui::DataModelHandle, ui::Event&, const ui::VariantList& args) {
-        opened.push_back(args.empty() ? std::string() : std::string(args[0].Get<ui::String>().c_str()));
+        const std::string id = args.empty() ? std::string() : std::string(args[0].Get<ui::String>().c_str());
+        opened.push_back(id);
+        // What ChatController::OpenPicture does first in an AI conversation.
+        const auto inline_run = [](std::function<void()> work) { work(); };
+        (void)agent.OpenAiPicture(id, inline_run, inline_run);
       });
     }));
   }
@@ -170,6 +219,16 @@ protected:
   ui::Context* context = nullptr;
   ui::ElementDocument* document = nullptr;
   std::vector<std::string> opened;
+  ViewerHost host;
+  ChatScreenState chat_state;
+  std::map<std::string, std::vector<MarkdownLink>> chat_links;
+  ChatWidgetHost widgets;
+  bool ws_active = false;
+  ui::String ws_title, ws_subtitle, ws_rml;
+  TurnWidgetState ws_widget;
+  WorkingSetController working_set{{ws_active, ws_title, ws_subtitle, ws_rml, ws_widget}};
+  ShellFeedbackPorts feedback;
+  AgentTurnController agent{host, chat_state, chat_links, widgets, working_set, feedback};
 };
 
 TEST_P(AiPictureBubbleTest, ATallPictureIsCroppedToTheChatsBoxAndTheBubbleHugsIt) {
@@ -197,6 +256,18 @@ TEST_P(AiPictureBubbleTest, AClickOnTheAiPictureAsksForTheBigViewLikeAChatPictur
   EXPECT_EQ(opened.size(), 2u);
   ClickAt(In("ai", "bubble-text"), 0); // the caption stays for selecting
   EXPECT_EQ(opened.size(), 2u);
+}
+
+TEST_P(AiPictureBubbleTest, AClickOnTheAiPictureOpensItsStoredFileInTheViewerAndAChatPictureIsNotItsBusiness) {
+  Load(600, 2400, true);
+  ClickAt(In("ai", "chat-ai-image-clip"), 0);
+  ASSERT_EQ(host.viewed.size(), 1u);
+  EXPECT_EQ(host.viewed[0], "/stored/ai-thread/ai1.jpg") << "the AI question's stored picture, from its message";
+  ClickAt(In("chat", "chat-attachment-clip"), 0);
+  EXPECT_EQ(host.viewed.size(), 1u) << "a chat picture's id is no AI question: the chat's own path opens it";
+  ClickAt(In("ai", "chat-ai-image-clip"), 1);
+  ClickAt(In("ai", "bubble-text"), 0);
+  EXPECT_EQ(host.viewed.size(), 1u) << "the menu gesture and the caption open nothing";
 }
 
 INSTANTIATE_TEST_SUITE_P(Layouts, AiPictureBubbleTest, testing::Values(true, false),
