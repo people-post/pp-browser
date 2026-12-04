@@ -51,11 +51,11 @@ protected:
     harness_.reset();
   }
 
-  /** Connect `call_id` from A and wait until both ends carry its media. */
-  void Connect(const std::string& call_id, const int b_connects) {
+  /** Connect `session_id` from A and wait until both ends carry its media. */
+  void Connect(const std::string& session_id, const int b_connects) {
     LivePairConnectParams params;
     params.peer_key = "b";
-    params.call_id = call_id;
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.media_key = key_;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -63,9 +63,9 @@ protected:
     std::optional<bool> ok;
     a_->ConnectAsync(params, {}, [&ok](LiveTransportRoe r) { ok = static_cast<bool>(r); }, 5000);
     harness_->PumpUntil([&] { return ok.has_value() && b_connected_.load(std::memory_order_acquire) >= b_connects; });
-    ASSERT_TRUE(ok.value_or(false)) << call_id;
-    ASSERT_EQ(a_->Phase(), LivePairSessionPhase::MediaReady) << call_id;
-    ASSERT_EQ(b_->Phase(), LivePairSessionPhase::MediaReady) << call_id;
+    ASSERT_TRUE(ok.value_or(false)) << session_id;
+    ASSERT_EQ(a_->Phase(), LivePairSessionPhase::MediaReady) << session_id;
+    ASSERT_EQ(b_->Phase(), LivePairSessionPhase::MediaReady) << session_id;
   }
 
   const ByteVector key_ = ByteVector(32, 0x5a);
@@ -94,7 +94,7 @@ TEST_F(LiveAmpTransportTest, LateHangUpOfAnEndedSessionLeavesTheNextSessionsLink
   EXPECT_EQ(b_remote_ended_.load(), 1) << "no bye reached the second call";
   EXPECT_EQ(a_->Phase(), LivePairSessionPhase::MediaReady);
   EXPECT_EQ(b_->Phase(), LivePairSessionPhase::MediaReady);
-  EXPECT_EQ(a_->ActiveParams().call_id, "call-second");
+  EXPECT_EQ(a_->ActiveParams().session_id, "call-second");
   EXPECT_TRUE(a_->SendAudio({0x01, 0x02}, 1));
 
   // The second call's own hang-up still ends it for the peer.

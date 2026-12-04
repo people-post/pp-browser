@@ -70,7 +70,7 @@ public:
   static constexpr size_t kSessions = 8;
 
   /** True while `event` has room for this call; counts the line. */
-  bool Allow(std::string_view call_id, LiveDiagEvent event);
+  bool Allow(std::string_view session_id, LiveDiagEvent event);
 
   /** The process-wide budget the product emits through. */
   static LiveDiagBudget& Shared();
@@ -94,15 +94,15 @@ ShareWord MediaErrWord(LiveTransportErr code);
 int AddrFamily(const std::string& multiaddr);
 
 // Line builders; the caller checks the budget, then Emit()s.
-DiagLine LiveNetLine(std::string_view call_id, bool offerer, const LiveConnectEnv& env);
-DiagLine LiveSignalLine(ShareWord phase, std::string_view call_id, const std::vector<std::string>& addrs,
+DiagLine LiveNetLine(std::string_view session_id, bool offerer, const LiveConnectEnv& env);
+DiagLine LiveSignalLine(ShareWord phase, std::string_view session_id, const std::vector<std::string>& addrs,
                         int64_t age_ms, bool implicit);
-DiagLine LiveReachOkLine(std::string_view call_id, bool offerer, int attempt, mesh::PeerLinkKind kind, bool reused,
+DiagLine LiveReachOkLine(std::string_view session_id, bool offerer, int attempt, mesh::PeerLinkKind kind, bool reused,
                          int family, int64_t ms);
-DiagLine LiveReachFailLine(std::string_view call_id, bool offerer, int attempt,
+DiagLine LiveReachFailLine(std::string_view session_id, bool offerer, int attempt,
                            const mesh::PeerReachCoordinator::Failure& failure, int64_t ms);
-DiagLine LiveRelayLine(ShareWord dir, std::string_view call_id, std::string_view relay_peer);
-DiagLine LivePunchLine(ShareWord phase, std::string_view call_id, int window_ms, size_t addrs, int64_t ms);
+DiagLine LiveRelayLine(ShareWord dir, std::string_view session_id, std::string_view relay_peer);
+DiagLine LivePunchLine(ShareWord phase, std::string_view session_id, int window_ms, size_t addrs, int64_t ms);
 
 /** One connect sequence's end. `kind` / `family` are from the last link that settled (unknown/0 if none). */
 struct LiveResultFacts {
@@ -117,6 +117,6 @@ struct LiveResultFacts {
   mesh::PeerReachCoordinator::Err reach_err = mesh::PeerReachCoordinator::Err::Ok;
   ShareWord why = "none";
 };
-DiagLine LiveResultLine(std::string_view call_id, const LiveResultFacts& facts, const LiveConnectEnv& env);
+DiagLine LiveResultLine(std::string_view session_id, const LiveResultFacts& facts, const LiveConnectEnv& env);
 
 } // namespace pbr

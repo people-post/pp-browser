@@ -247,7 +247,7 @@ TEST_F(AmpCircuitPairComposeTest, CircuitNestedHelloAndEncryptedAudioRoundTrip) 
   ASSERT_TRUE(harness_->mgr_a().IsConnected(harness_->peer_id_b));
   ASSERT_TRUE(harness_->mgr_b().FindLinkByPeerId(harness_->peer_id_a) != nullptr);
 
-  const std::string call_id = "call-amp-circuit-nested";
+  const std::string session_id = "call-amp-circuit-nested";
   ByteVector media_key(32, 0x42);
 
   std::mutex mu;
@@ -259,7 +259,7 @@ TEST_F(AmpCircuitPairComposeTest, CircuitNestedHelloAndEncryptedAudioRoundTrip) 
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-    params.call_id = call_id;
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] {
@@ -277,7 +277,7 @@ TEST_F(AmpCircuitPairComposeTest, CircuitNestedHelloAndEncryptedAudioRoundTrip) 
 
   LivePairConnectParams params;
   params.peer_key = harness_->peer_id_b;
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
   params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -342,12 +342,12 @@ TEST_F(AmpCircuitPairComposeTest, LinkOpensOnTheCarrierWhileADeadDialHoldsTheKey
   a_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks&) {
     params.media_key = media_key;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-    params.call_id = "call-235";
+    params.session_id = "call-235";
     params.offerer = true;
   }));
   LivePairConnectParams params;
   params.peer_key = harness_->peer_id_a;
-  params.call_id = "call-235";
+  params.session_id = "call-235";
   params.media_key = media_key;
   params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = false;
@@ -376,7 +376,7 @@ protected:
     b_call_->SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = ByteVector(32, 0x42);
       params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-      params.call_id = "call-renew-probe";
+      params.session_id = "call-renew-probe";
       params.media_epoch = 1;
       params.offerer = false;
       cbs.on_connected = [this] { answerer_connected_ = true; };
@@ -384,7 +384,7 @@ protected:
     }));
     LivePairConnectParams params;
     params.peer_key = harness_->peer_id_b;
-    params.call_id = "call-renew-probe";
+    params.session_id = "call-renew-probe";
     params.media_epoch = 1;
     params.media_key = ByteVector(32, 0x42);
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -543,7 +543,7 @@ TEST_F(AmpCircuitPairComposeTest, SessionSurvivesRelaySilenceWithDirectPath) {
   auto nested = EstablishNestedPairPath();
   ASSERT_TRUE(nested) << nested.error().message;
 
-  const std::string call_id = "call-relay-then-direct";
+  const std::string session_id = "call-relay-then-direct";
   ByteVector media_key(32, 0x42);
   std::atomic<bool> answerer_connected{false};
   std::mutex mu;
@@ -551,7 +551,7 @@ TEST_F(AmpCircuitPairComposeTest, SessionSurvivesRelaySilenceWithDirectPath) {
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-    params.call_id = call_id;
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { answerer_connected = true; };
@@ -563,7 +563,7 @@ TEST_F(AmpCircuitPairComposeTest, SessionSurvivesRelaySilenceWithDirectPath) {
 
   LivePairConnectParams params;
   params.peer_key = harness_->peer_id_b;
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
   params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -639,7 +639,7 @@ protected:
     b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = key_;
       params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-      params.call_id = call_id_;
+      params.session_id = call_id_;
       params.media_epoch = 1;
       params.offerer = false;
       cbs.on_connected = [&] { b_connected_ = true; };
@@ -659,7 +659,7 @@ protected:
     }));
     LivePairConnectParams params;
     params.peer_key = harness_->peer_id_b;
-    params.call_id = call_id_;
+    params.session_id = call_id_;
     params.media_epoch = 1;
     params.media_key = key_;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -1072,7 +1072,7 @@ TEST_F(LivePathMigrationTest, FreshHelloFromARedialingPeerReplacesAReconnectingS
   b_connected_ = false;
   LivePairConnectParams params;
   params.peer_key = "b-direct";
-  params.call_id = call_id_;
+  params.session_id = call_id_;
   params.media_epoch = 1;
   params.media_key = key_;
   params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -1619,13 +1619,13 @@ TEST_F(LivePathMigrationTest, OffererThatJoinedTheAnswerersHelloStillWinsGlare) 
   offerer.SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks&) {
     params.media_key = key_;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-    params.call_id = call_id_;
+    params.session_id = call_id_;
     params.media_epoch = 1;
     hello_in = true;
   }));
   LivePairConnectParams ans;
   ans.peer_key = b_offers ? harness_->peer_id_b : harness_->peer_id_a;
-  ans.call_id = call_id_;
+  ans.session_id = call_id_;
   ans.media_epoch = 1;
   ans.media_key = key_;
   ans.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -1721,7 +1721,7 @@ TEST_F(AmpCircuitPairComposeTest, CircuitNestedEncryptedVideoOver16KiB) {
   auto nested = EstablishNestedPairPath();
   ASSERT_TRUE(nested) << nested.error().message;
 
-  const std::string call_id = "call-amp-circuit-video";
+  const std::string session_id = "call-amp-circuit-video";
   ByteVector media_key(32, 0x42);
 
   std::mutex mu;
@@ -1733,7 +1733,7 @@ TEST_F(AmpCircuitPairComposeTest, CircuitNestedEncryptedVideoOver16KiB) {
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
-    params.call_id = call_id;
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] {
@@ -1750,7 +1750,7 @@ TEST_F(AmpCircuitPairComposeTest, CircuitNestedEncryptedVideoOver16KiB) {
 
   LivePairConnectParams params;
   params.peer_key = harness_->peer_id_b;
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
   params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)

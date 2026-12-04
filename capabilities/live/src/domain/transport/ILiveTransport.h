@@ -169,30 +169,30 @@ public:
     }
   }
   /**
-   * Drop `call_id`'s media on this device; another call's is untouched (one transport serves the
+   * Drop `session_id`'s media on this device; another call's is untouched (one transport serves the
    * device's calls in turn, so a late stop of an ended call must not reach the next). Empty: nothing.
    * The peer takes a close without `bye` as a lost path (K014), not as the call ending.
    */
-  virtual void Detach(const std::string& call_id) = 0;
+  virtual void Detach(const std::string& session_id) = 0;
   /**
-   * Detach `call_id` unless its media is live (a hello admitted, a leg connecting or connected) when the
+   * Detach `session_id` unless its media is live (a hello admitted, a leg connecting or connected) when the
    * detach runs: a connect attempt's clean start. Decided where the transport keeps its legs, never by the
    * caller's earlier IsActive(): a peer's hello can be admitted between the two and would be dropped. The
    * default is for transports whose state is the caller's own.
    */
-  virtual void DetachUnlessActive(const std::string& call_id) {
+  virtual void DetachUnlessActive(const std::string& session_id) {
     if (!IsActive()) {
-      Detach(call_id);
+      Detach(session_id);
     }
   }
   /** Device level (shutdown): drop every call's media. */
   virtual void DetachAll() = 0;
   /**
-   * K014: this end ended `call_id` — tell the peer (call-media `bye` on the call's active path,
+   * K014: this end ended `session_id` — tell the peer (call-media `bye` on the call's active path,
    * best-effort, no ack), then Detach it. `bye` is what ends the call for the peer; the close that
    * follows is not. Transports without it just detach.
    */
-  virtual void HangUp(const std::string& call_id) { Detach(call_id); }
+  virtual void HangUp(const std::string& session_id) { Detach(session_id); }
 
   /**
    * Non-blocking connect: arms the outbound leg and invokes `on_done` when MediaReady,

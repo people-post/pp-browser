@@ -78,7 +78,7 @@ bool LiveAmpTransport::IsActive() const {
 LivePairConnectParams LiveAmpTransport::ActiveParams() const {
   {
     std::lock_guard lock(mu_);
-    if (!active_params_.call_id.empty()) {
+    if (!active_params_.session_id.empty()) {
       return active_params_;
     }
   }
@@ -132,14 +132,14 @@ LiveLinkKind LiveAmpTransport::ActiveLinkKind() const {
   return coordinator_.ActiveLinkKind();
 }
 
-void LiveAmpTransport::Detach(const std::string& call_id) {
-  coordinator_.DetachSession(call_id);
-  ForgetSession(call_id);
+void LiveAmpTransport::Detach(const std::string& session_id) {
+  coordinator_.DetachSession(session_id);
+  ForgetSession(session_id);
 }
 
-void LiveAmpTransport::DetachUnlessActive(const std::string& call_id) {
+void LiveAmpTransport::DetachUnlessActive(const std::string& session_id) {
   // The bundle's phase is read on the IO strand, where a peer's hello is admitted (LiveLinkCoordinator).
-  coordinator_.DetachSessionUnlessActive(call_id);
+  coordinator_.DetachSessionUnlessActive(session_id);
 }
 
 void LiveAmpTransport::DetachAll() {
@@ -148,17 +148,17 @@ void LiveAmpTransport::DetachAll() {
   active_leg_ = {};
 }
 
-void LiveAmpTransport::HangUp(const std::string& call_id) {
-  coordinator_.HangUpSession(call_id);
-  ForgetSession(call_id);
+void LiveAmpTransport::HangUp(const std::string& session_id) {
+  coordinator_.HangUpSession(session_id);
+  ForgetSession(session_id);
 }
 
-void LiveAmpTransport::ForgetSession(const std::string& call_id) {
-  if (call_id.empty()) {
+void LiveAmpTransport::ForgetSession(const std::string& session_id) {
+  if (session_id.empty()) {
     return;
   }
   std::lock_guard lock(mu_);
-  if (active_params_.call_id == call_id) { // else the transport has moved on: that call's leg stays
+  if (active_params_.session_id == session_id) { // else the transport has moved on: that call's leg stays
     active_leg_ = {};
   }
 }
@@ -243,7 +243,7 @@ LiveTransportRoe LiveAmpTransport::Connect(const LivePairConnectParams& params, 
 
   if (result_future.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
     if (!IsActive()) {
-      Detach(params.call_id);
+      Detach(params.session_id);
     }
     finish(LiveTransportFailure::Of(LiveTransportErr::Timeout, "amp call-media connect timed out"));
   }

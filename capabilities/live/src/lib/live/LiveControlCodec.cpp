@@ -47,7 +47,7 @@ std::optional<LiveControl> DecodeLiveControl(const std::string& json) {
   }
   LiveControl control;
   control.type = TypeFromWire(root->getString("type").value_or(""));
-  control.call_id = root->getString("call_id").value_or("");
+  control.session_id = root->getString("call_id").value_or("");
   const uint32_t epoch_default = control.type == LiveControlType::Hello ? 1 : 0;
   control.media_epoch = static_cast<uint32_t>(root->getNonNegInt("media_epoch").value_or(epoch_default));
   control.path_gen = static_cast<uint32_t>(root->getNonNegInt("path_gen").value_or(0));
@@ -58,11 +58,11 @@ std::optional<LiveControl> DecodeLiveControl(const std::string& json) {
   return control;
 }
 
-std::string EncodeLiveHello(const std::string& call_id, const uint32_t media_epoch, const bool offerer) {
+std::string EncodeLiveHello(const std::string& session_id, const uint32_t media_epoch, const bool offerer) {
   Object hello;
   hello.set("v", int64_t{1});
   hello.set("type", "hello");
-  hello.set("call_id", call_id);
+  hello.set("call_id", session_id);
   hello.setJsonUInt("media_epoch", media_epoch);
   hello.set("role", offerer ? "offerer" : "answerer");
   return DumpJson(hello);
@@ -85,12 +85,12 @@ const std::string& EncodeLiveHeartbeat(const bool active) {
   return active ? on_active : on_standby;
 }
 
-std::string EncodeLiveMigrate(const std::string& call_id, const uint32_t media_epoch, const uint32_t path_gen,
+std::string EncodeLiveMigrate(const std::string& session_id, const uint32_t media_epoch, const uint32_t path_gen,
                               const bool standby_only) {
   Object o;
   o.set("v", static_cast<int64_t>(1));
   o.set("type", standby_only ? "path_add" : "migrate");
-  o.set("call_id", call_id);
+  o.set("call_id", session_id);
   o.set("media_epoch", static_cast<int64_t>(media_epoch));
   o.set("path_gen", static_cast<int64_t>(path_gen));
   return DumpJson(o);

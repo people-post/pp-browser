@@ -160,9 +160,9 @@ public:
   void SetAutoMigrateToDirect(bool allow) override { auto_migrate_to_direct_ = allow; }
   LiveLinkKind StandbyLinkKind() const override;
   void AddStandby(LiveLinkKind kind, std::function<void(Roe<void>)> done) override;
-  void Detach(const std::string& call_id) override;
+  void Detach(const std::string& session_id) override;
   void DetachAll() override;
-  void HangUp(const std::string& call_id) override;
+  void HangUp(const std::string& session_id) override;
   void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
                     std::function<void(LiveTransportRoe)> on_done, int timeout_ms) override;
   /** Not on manual time (it would wait): refused. */
@@ -199,23 +199,23 @@ private:
     return kind == SimPathKind::Relayed ? LiveLinkKind::Relayed : LiveLinkKind::Direct;
   }
   SimPairTransport* PeerTransport(const std::string& peer) const;
-  Bundle* Find(const std::string& call_id);
+  Bundle* Find(const std::string& session_id);
   const Bundle* Active() const;
-  void Watch(const std::string& call_id, Bundle& bundle);
-  void Forget(const std::string& call_id);
+  void Watch(const std::string& session_id, Bundle& bundle);
+  void Forget(const std::string& session_id);
   // At this end, on arrival.
   void OnHello(const std::string& from, SimPathKind kind, LivePairConnectParams params, uint64_t offer_generation);
-  void OnAnswer(const std::string& call_id, uint64_t generation, bool accepted);
-  void OnMedia(const std::string& from, const std::string& call_id, uint8_t channel, const LiveFrameInfo& info,
+  void OnAnswer(const std::string& session_id, uint64_t generation, bool accepted);
+  void OnMedia(const std::string& from, const std::string& session_id, uint8_t channel, const LiveFrameInfo& info,
                const std::vector<uint8_t>& payload);
-  void OnPathChange(const std::string& call_id, SimPathKind kind, SimPathChange change);
-  void OnMigrated(const std::string& call_id, SimPathKind kind);
-  void OnPeerClosed(const std::string& call_id, bool bye);
-  void LoseBundle(const std::string& call_id);
+  void OnPathChange(const std::string& session_id, SimPathKind kind, SimPathChange change);
+  void OnMigrated(const std::string& session_id, SimPathKind kind);
+  void OnPeerClosed(const std::string& session_id, bool bye);
+  void LoseBundle(const std::string& session_id);
   /** K011: the path went, another link to the peer is up: the offerer moves onto it; the loss waits a second. */
-  void RebindQuietly(const std::string& call_id, SimPathKind other);
+  void RebindQuietly(const std::string& session_id, SimPathKind other);
   /** A reach landed on the `kind` path to the call's peer: the auto-migration onto a direct link. */
-  void OnAssociated(const std::string& call_id, SimPathKind kind);
+  void OnAssociated(const std::string& session_id, SimPathKind kind);
   void Note(const std::string& what);
 
   SimNet& net_;

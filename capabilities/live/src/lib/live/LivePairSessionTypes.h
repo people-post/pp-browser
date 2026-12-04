@@ -45,7 +45,7 @@ enum class LivePairSessionEvent {
 
 struct LivePairConnectParams {
   std::string peer_key;
-  std::string call_id;
+  std::string session_id;
   uint32_t media_epoch = 1;
   ByteVector media_key;
   /**

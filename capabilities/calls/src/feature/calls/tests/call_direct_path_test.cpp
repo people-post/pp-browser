@@ -684,7 +684,7 @@ TEST_F(CallDirectPathTest, InboundHelloBindsPeerIdentityOnCallsOwner) {
   EXPECT_NE(bridge_->MediaPathKind(), "circuit");
 
   LivePairConnectParams params;
-  params.call_id = call_id;
+  params.session_id = call_id;
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   auto answer = transport_->inbound.Deliver(params);
@@ -712,7 +712,7 @@ TEST_F(CallDirectPathTest, InboundHelloIsBoundWhenAnswered) {
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   dial_->circuit_hops["account:peer"] = true; // "circuit" once the hello's peer is bound
   LivePairConnectParams params;
-  params.call_id = call_id;
+  params.session_id = call_id;
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   std::string kind_at_answer;
@@ -724,7 +724,7 @@ TEST_F(CallDirectPathTest, InboundHelloIsBoundWhenAnswered) {
 
 TEST_F(CallDirectPathTest, InboundHelloWithoutSessionIsRejected) {
   LivePairConnectParams params;
-  params.call_id = "call:no-such-session";
+  params.session_id = "call:no-such-session";
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   LivePairCallbacks cbs;

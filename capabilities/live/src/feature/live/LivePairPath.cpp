@@ -141,7 +141,7 @@ void LivePairPath::Start(LivePairConnectRequest request, LivePairConnectHooks ho
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   Abort();
   if (AppRuntime::IsShuttingDown() || shut_down_.load(std::memory_order_acquire)) {
-    log().debug << "Start rejected: shutting down call_id=" << request.params.call_id;
+    log().debug << "Start rejected: shutting down call_id=" << request.params.session_id;
     if (request.callbacks.on_failed) {
       request.callbacks.on_failed(LiveTransportFailure::Of(LiveTransportErr::Aborted, "shutdown in progress"));
     }
@@ -157,7 +157,7 @@ void LivePairPath::Start(LivePairConnectRequest request, LivePairConnectHooks ho
   // flows the inside host started. Amp A026 elects one PeerLink; the transport claims one stream.
   reach_.AbandonDial(request_.params.peer_key);
   // The reach the owner's path policy asked for (calls: CallDirectPath::ApplyReachPolicy).
-  log().info << "Connect start call_id=" << request_.params.call_id << " peer=" << request_.params.peer_key
+  log().info << "Connect start call_id=" << request_.params.session_id << " peer=" << request_.params.peer_key
              << " role=" << Role() << " exclude_direct=" << (request_.reach.exclude_direct ? 1 : 0)
              << " allow_punch=" << (request_.reach.allow_punch ? 1 : 0)
              << " race_circuit=" << (request_.reach.race_circuit ? 1 : 0);
@@ -168,8 +168,8 @@ void LivePairPath::Start(LivePairConnectRequest request, LivePairConnectHooks ho
   diag_reach_failed_ = false;
   diag_reach_err_ = mesh::PeerReachCoordinator::Err::Ok;
   diag_why_ = "none";
-  if (LiveDiagBudget::Shared().Allow(request_.params.call_id, LiveDiagEvent::Net)) {
-    LiveNetLine(request_.params.call_id, request_.params.offerer, DiagEnv()).Emit();
+  if (LiveDiagBudget::Shared().Allow(request_.params.session_id, LiveDiagEvent::Net)) {
+    LiveNetLine(request_.params.session_id, request_.params.offerer, DiagEnv()).Emit();
   }
   BeginAttempt(seq_.load(std::memory_order_acquire), 1);
 }
@@ -196,13 +196,13 @@ void LivePairPath::BeginAttempt(const uint64_t seq, const int attempt) {
 
 void LivePairPath::OnLinkReady(const uint64_t seq, const int attempt, mesh::PeerReachCoordinator::ReachRoe reached) {
   diag_attempts_ = std::max(diag_attempts_, attempt);
-  const bool diag_room = LiveDiagBudget::Shared().Allow(request_.params.call_id, LiveDiagEvent::Reach);
+  const bool diag_room = LiveDiagBudget::Shared().Allow(request_.params.session_id, LiveDiagEvent::Reach);
   if (!reached) {
     diag_reach_failed_ = true;
     diag_reach_err_ = reached.error().GetCode();
     diag_why_ = ReachWhyWord(reached.error().message);
     if (diag_room) {
-      LiveReachFailLine(request_.params.call_id, request_.params.offerer, attempt, reached.error(), DiagMs()).Emit();
+      LiveReachFailLine(request_.params.session_id, request_.params.offerer, attempt, reached.error(), DiagMs()).Emit();
     }
     Finish(seq, WrapReachFailure(reached.error()));
     return;
@@ -211,7 +211,7 @@ void LivePairPath::OnLinkReady(const uint64_t seq, const int attempt, mesh::Peer
   diag_kind_ = reached->kind;
   diag_family_ = reached->kind == mesh::PeerLinkKind::Relayed ? 0 : DiagEnv().peer_pref_family;
   if (diag_room) {
-    LiveReachOkLine(request_.params.call_id, request_.params.offerer, attempt, reached->kind, reached->reused_link,
+    LiveReachOkLine(request_.params.session_id, request_.params.offerer, attempt, reached->kind, reached->reused_link,
                     diag_family_, DiagMs())
         .Emit();
   }
@@ -238,11 +238,11 @@ void LivePairPath::OpenBundle(const uint64_t seq, const int attempt) {
   }
   // A prior attempt's dead leg goes; a live one stays — the peer's hello may have been admitted on the
   // transport's strand while this attempt reached its link (both roles dial at once, V049).
-  transport_.DetachUnlessActive(request_.params.call_id);
+  transport_.DetachUnlessActive(request_.params.session_id);
   attempt_current_ = attempt;
-  log().info << "ConnectAsync attempt=" << attempt << "/" << kConnectAttempts << " call_id=" << request_.params.call_id
-             << " peer=" << request_.params.peer_key << " role=" << Role() << " timeout_ms=" << attempt_timeout_ms_
-             << " media_key_len=" << request_.params.media_key.size();
+  log().info << "ConnectAsync attempt=" << attempt << "/" << kConnectAttempts
+             << " call_id=" << request_.params.session_id << " peer=" << request_.params.peer_key << " role=" << Role()
+             << " timeout_ms=" << attempt_timeout_ms_ << " media_key_len=" << request_.params.media_key.size();
   // Armed before ConnectAsync: a synchronous completion must find (and cancel) it.
   ArmWatchdog(seq, attempt);
   transport_.ConnectAsync(
@@ -266,11 +266,11 @@ void LivePairPath::OnWatchdog(const uint64_t seq, const int attempt) {
   if (watchdog_timer_id_ == 0 || !Current(seq) || !InFlight() || attempt_current_ != attempt) {
     return;
   }
-  log().warning << "ConnectAsync watchdog call_id=" << request_.params.call_id << " peer=" << request_.params.peer_key
-                << " attempt=" << attempt;
+  log().warning << "ConnectAsync watchdog call_id=" << request_.params.session_id
+                << " peer=" << request_.params.peer_key << " attempt=" << attempt;
   watchdog_timer_id_ = 0;
   // Detach may not deliver on_finished if Mesh IO is wedged — force attempt progress.
-  transport_.Detach(request_.params.call_id);
+  transport_.Detach(request_.params.session_id);
   OnAttemptFinished(seq, attempt,
                     LiveTransportFailure::Of(LiveTransportErr::Timeout, "amp call-media connect timed out (watchdog)"));
 }
@@ -279,8 +279,8 @@ void LivePairPath::OnAttemptFinished(const uint64_t seq, const int attempt, Live
   if (!Current(seq)) {
     // Superseded sequence: drop its bundle (Abort / restart already settled InFlight) — unless
     // a newer sequence is connecting the same session and may adopt it.
-    if (!InFlight() || transport_.ActiveParams().call_id != request_.params.call_id) {
-      transport_.Detach(request_.params.call_id);
+    if (!InFlight() || transport_.ActiveParams().session_id != request_.params.session_id) {
+      transport_.Detach(request_.params.session_id);
     }
     return;
   }
@@ -290,7 +290,7 @@ void LivePairPath::OnAttemptFinished(const uint64_t seq, const int attempt, Live
   }
   connect_outbox_.Cancel(watchdog_timer_id_);
   if (connected || MediaReady()) {
-    log().info << "Connect ok call_id=" << request_.params.call_id << " role=" << Role();
+    log().info << "Connect ok call_id=" << request_.params.session_id << " role=" << Role();
     Finish(seq, {});
     return;
   }
@@ -354,10 +354,10 @@ void LivePairPath::Finish(const uint64_t seq, LiveTransportRoe result) {
   inflight_.store(false, std::memory_order_release);
   CancelTimers();
   if (!result) {
-    log().info << "Connect give up call_id=" << request_.params.call_id << " role=" << Role()
+    log().info << "Connect give up call_id=" << request_.params.session_id << " role=" << Role()
                << " err=" << result.error().message;
   }
-  if (LiveDiagBudget::Shared().Allow(request_.params.call_id, LiveDiagEvent::Result)) {
+  if (LiveDiagBudget::Shared().Allow(request_.params.session_id, LiveDiagEvent::Result)) {
     LiveResultFacts facts;
     facts.offerer = request_.params.offerer;
     facts.ok = static_cast<bool>(result);
@@ -371,7 +371,7 @@ void LivePairPath::Finish(const uint64_t seq, LiveTransportRoe result) {
       facts.reach_err = diag_reach_err_;
       facts.why = diag_why_;
     }
-    LiveResultLine(request_.params.call_id, facts, result ? LiveConnectEnv{} : DiagEnv()).Emit();
+    LiveResultLine(request_.params.session_id, facts, result ? LiveConnectEnv{} : DiagEnv()).Emit();
   }
   // An event, not inline: the owner's handler may restart or stop the session.
   connect_outbox_.Emit(connect_event::Finished{seq, std::move(result)});

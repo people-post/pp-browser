@@ -696,7 +696,7 @@ LiveInboundPorts CallDevice::MakeDoorwayPorts() {
   ports.request_key = [this](const std::string& /*call_id*/) { RequestInboxSync(); };
   ports.on_accepted = [this](const LiveInboundHello& hello) {
     // The call's own media takes it (its 1:1 path built now when it has none yet).
-    CallMedia* call = call_media_.Media(hello.call_id);
+    CallMedia* call = call_media_.Media(hello.session_id);
     return call ? call->AcceptInbound(hello) : LivePairCallbacks{};
   };
   return ports;

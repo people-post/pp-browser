@@ -109,7 +109,7 @@ TEST_F(CallMediaTest, ReleaseDirectOnlyWhileTheCallHoldsTheSeat) {
   call.HoldSeatForHop();
   call.ReleaseDirect();
   ASSERT_EQ(direct_.released.size(), 1u);
-  EXPECT_EQ(direct_.released.front().call_id, "call:1");
+  EXPECT_EQ(direct_.released.front().session_id, "call:1");
 
   CallMedia other("call:2", with_seat_);
   other.HoldSeatForHop(); // another call took the seat

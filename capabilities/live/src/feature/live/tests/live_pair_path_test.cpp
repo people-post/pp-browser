@@ -72,7 +72,7 @@ protected:
 
   LivePairConnectRequest Request() const {
     LivePairConnectRequest r;
-    r.params.call_id = "call:connect";
+    r.params.session_id = "call:connect";
     r.params.peer_key = kPeer;
     r.params.media_key = ByteVector(32, 0x11);
     r.params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
@@ -246,9 +246,9 @@ protected:
     std::filesystem::remove_all(dir_, ec);
   }
 
-  LivePairConnectRequest RequestFor(const std::string& call_id) const {
+  LivePairConnectRequest RequestFor(const std::string& session_id) const {
     LivePairConnectRequest r = Request();
-    r.params.call_id = call_id;
+    r.params.session_id = session_id;
     return r;
   }
 

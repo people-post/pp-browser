@@ -144,15 +144,30 @@ TEST(LiveHealthTest, DiagnosticsGate) {
   SetLiveDiagnosticsCliOverride(false);
 }
 
+/** The product's words for the details' headings (calls': the app's `call.details.*` in English). */
+LiveDetailsCopy EnglishHeadings() {
+  LiveDetailsCopy copy;
+  copy.duration_heading = "Duration";
+  copy.path_heading = "Path";
+  copy.quality_heading = "Quality";
+  copy.mic_heading = "Your mic";
+  copy.incoming_heading = "Incoming audio";
+  copy.note_heading = "Note";
+  copy.network_heading = "Network";
+  copy.diagnostics_heading = "Diagnostics";
+  copy.session_heading = "call_id";
+  return copy;
+}
+
 TEST(LiveHealthTest, FormatDetailsIncludesDebugSection) {
   const auto v = EvaluateLiveHealth(BaseHealthyInput());
-  LiveDetailsCopy copy;
+  LiveDetailsCopy copy = EnglishHeadings();
   copy.elapsed = "1:05";
   copy.path_label = "Direct";
   copy.quality_label = "Good";
   copy.mic_label = "Speaking";
   copy.incoming_label = "Quiet";
-  copy.call_id = "c1";
+  copy.session_id = "c1";
   const std::string thin = FormatLiveDetailsText(v, 10'000, false, copy);
   EXPECT_NE(thin.find("Duration: 1:05"), std::string::npos);
   EXPECT_EQ(thin.find("Diagnostics"), std::string::npos);
@@ -267,7 +282,7 @@ TEST(LiveHealthTest, LinkHealthInformsButDoesNotGrade) {
 
 TEST(LiveHealthTest, DetailsShowTheNetworkLineOnlyWhenGiven) {
   LiveHealthView view;
-  LiveDetailsCopy copy;
+  LiveDetailsCopy copy = EnglishHeadings();
   EXPECT_EQ(FormatLiveDetailsText(view, 0, false, copy).find("Network:"), std::string::npos);
   copy.network_label = "Round trip 42 ms";
   EXPECT_NE(FormatLiveDetailsText(view, 0, false, copy).find("Network: Round trip 42 ms"), std::string::npos);

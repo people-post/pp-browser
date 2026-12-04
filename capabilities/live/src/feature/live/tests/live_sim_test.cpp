@@ -366,7 +366,7 @@ protected:
     }
     LivePairConnectParams params;
     params.peer_key = "peerB";
-    params.call_id = "call:pair";
+    params.session_id = "call:pair";
     params.media_key = ByteVector(32, 0x42);
     params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.offerer = offerer;

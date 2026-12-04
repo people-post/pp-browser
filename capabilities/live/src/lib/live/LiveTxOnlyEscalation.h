@@ -29,8 +29,8 @@ struct LiveTxOnlyEscalationInput {
   std::string media_path_kind;
   bool has_circuit_reach = false;
   bool direct_active = false;
-  std::string active_call_id;
-  std::string media_call_id;
+  std::string active_session_id;
+  std::string media_session_id;
   uint64_t rx_audio_frames = 0;
   uint64_t tx_audio_frames = 0;
   int64_t direct_connected_at_ms = 0;
@@ -48,7 +48,7 @@ inline bool ShouldEscalateTxOnlyPair(const LiveTxOnlyEscalationInput& in) {
   if (!in.has_circuit_reach || !in.direct_active) {
     return false;
   }
-  if (in.active_call_id.empty() || in.media_call_id != in.active_call_id) {
+  if (in.active_session_id.empty() || in.media_session_id != in.active_session_id) {
     return false;
   }
   if (in.rx_audio_frames > 0) {

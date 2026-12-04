@@ -212,7 +212,7 @@ TEST(LiveSessionTest, TheEngineStartsForAPathUnderTheDevicesClaim) {
   EXPECT_TRUE(mine.Engine()->RunsOn(LivePathKind::RelaySeat));
   LiveMediaClaim::Token token;
   ASSERT_TRUE(mine.MayHandOffPair(&token)) << "Pair → Relay: the session holds the claim";
-  EXPECT_EQ(token.call_id, "session:1");
+  EXPECT_EQ(token.session_id, "session:1");
 
   other.HoldMediaClaim(); // another session takes the device's media
   EXPECT_FALSE(mine.MayHandOffPair(&token)) << "the pair link is not this session's to drop now";

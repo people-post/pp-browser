@@ -48,7 +48,7 @@ bool LiveSession::MayHandOffPair(LiveMediaClaim::Token* token) const {
   }
   const LiveMediaClaim::Token held = claim_->CurrentToken();
   // Another session took the claim (or none holds it): this session's pair link is not ours to drop now.
-  if (held.call_id != session_id_ || !claim_->AllowsPathOp(held)) {
+  if (held.session_id != session_id_ || !claim_->AllowsPathOp(held)) {
     return false;
   }
   if (token) {

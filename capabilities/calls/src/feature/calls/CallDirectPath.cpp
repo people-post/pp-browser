@@ -55,13 +55,13 @@ bool CallDirectPath::ForThisCall(const std::string& call_id, const char* what) c
 }
 
 LivePairCallbacks CallDirectPath::AcceptInbound(const LiveInboundHello& hello) {
-  if (!ForThisCall(hello.call_id, "AcceptInbound")) {
+  if (!ForThisCall(hello.session_id, "AcceptInbound")) {
     return {}; // the transport NACKs it
   }
   // On the owner, before the bundle's callbacks exist: bind the stream now. Media is read on the
   // transport's I/O, so the first frame must already see this call's stream (never the last one's).
-  BindInboundPeer(hello.call_id, hello.peer_id);
-  return MakeBundleCallbacks(hello.call_id, /*fixed_stream=*/0, "Inbound call-media");
+  BindInboundPeer(hello.session_id, hello.peer_id);
+  return MakeBundleCallbacks(hello.session_id, /*fixed_stream=*/0, "Inbound call-media");
 }
 
 void CallDirectPath::BindInboundPeer(const std::string& call_id, const std::string& inbound_peer_id) {
@@ -998,8 +998,8 @@ void CallDirectPath::MaybeEscalateTxOnlyDirect() {
   in.media_path_kind = MediaPathKind();
   in.has_circuit_reach = reach_.HasCircuitReach();
   in.direct_active = direct_.IsActive();
-  in.active_call_id = call_id;
-  in.media_call_id = media_session_ ? call_id_ : std::string{};
+  in.active_session_id = call_id;
+  in.media_session_id = media_session_ ? call_id_ : std::string{};
   in.rx_audio_frames = snap.rx_audio_frames;
   in.tx_audio_frames = snap.tx_audio_frames;
   in.direct_connected_at_ms = direct_connected_at_ms_;
@@ -1216,7 +1216,7 @@ mesh::PeerReachRequest CallDirectPath::BuildReachRequest(const LivePairConnectPa
   }
   // The offerer reaches; the answerer awaits the offerer's link (invite/accept is the agreement).
   request.mode = params.offerer ? mesh::PeerReachMode::Reach : mesh::PeerReachMode::Await;
-  ApplyReachPolicy(request, params.call_id, params.offerer);
+  ApplyReachPolicy(request, params.session_id, params.offerer);
   // TX-only escalation: this connect insists on a relayed link (once).
   request.exclude_direct = std::exchange(force_circuit_ensure_, false) || request.exclude_direct;
   if (!params.offerer) {
@@ -1415,7 +1415,7 @@ void CallDirectPath::StartDirectConnect(const std::string& call_id, const std::s
                                         uint32_t media_epoch, const ByteVector& media_key) {
   LivePairConnectParams params;
   params.peer_key = peer_identity;
-  params.call_id = call_id;
+  params.session_id = call_id;
   params.media_epoch = media_epoch;
   params.media_key = media_key;
   params.frame_context = CallMediaPairContext(call_id); // calls' wire: live's bundle seals under it
@@ -1708,7 +1708,7 @@ void CallDirectPath::ReleaseDirectTransport() {
 void CallDirectPath::ReleaseDirectTransport(const LiveMediaClaim::Token& token) {
   if (seat_.IsBound()) {
     if (!seat_.allows_path_op(token)) {
-      log().info << "ReleaseDirectTransport skip (token not bound) call_id=" << token.call_id
+      log().info << "ReleaseDirectTransport skip (token not bound) call_id=" << token.session_id
                  << " bound=" << (seat_.bound_call_id ? seat_.bound_call_id() : "");
       return;
     }
