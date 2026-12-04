@@ -876,6 +876,127 @@ is live until the hop attaches (`LiveCalls::NoteDirectHandedToHop`).
 
 ---
 
+## State machines a call runs (as built)
+
+Measured on `main` on 2026-12-04, after live-sessions S5c (#948). S5d's branch is shelved and not counted. A
+**machine** is stored state that changes on events: an enum field, or a set of flags that together stand for one
+state. A value computed when asked is a **projection**, listed apart. For each machine the table asks which real fact
+it stands for, and which other machine stands for the same fact. The target, one machine per fact, is
+[live-sessions DESIGN § One machine per fact (target)](../../projects/live-sessions/DESIGN.md#one-machine-per-fact-target)
+([LS009](../../projects/live-sessions/DECISIONS.md#ls009--one-state-machine-per-real-fact-planners-are-pure-functions-completions-carry-the-owners-epoch),
+proposed).
+
+### The machines
+
+The owner is the calls owner (`kMediaSessionsOwner`) unless the row says otherwise.
+
+| # | Machine (class) | States (exact) | The real fact | Owner | Driven by | Overlaps (same fact) |
+|---|---|---|---|---|---|---|
+| 1 | `LiveCall`, in `LiveCalls` | `LiveCallState`: Calling, Ringing, Accepting, Joined, Ended; the end reason is set once (`LiveCallEndReason`, data) | This device's part in the call (social) | owner | `CallSessionWorkflow` only (V055): the UI's intents through `CallSessionManager::Apply`, inbound control | #2 (Ringing, Ended); `peers_`, a copy of #3 that serves as the rows' backup when they cannot be read |
+| 2 | The stored session row (`CallSession::state`) | `CallSessionState`: Ringing, Active, Ended | The same, persisted (restart cleanup reads it) | owner writes; `ICallSessionReader` anywhere | the workflow, in the same step as #1 | #1. This is persistence, not a second decision: one writer, one step |
+| 3 | The stored participant rows (`CallParticipant::state`) | `CallParticipantState`: Invited, Ringing, Joined, Left, Declined, Missed (per person) | Each invitee's social state, and whether they are in | owner writes | the workflow: inbound control, the roster fan-out (`ApplyCallRosterToStore`) | #12 (Joined / Left against admitted / removed) |
+| 4 | The media Status (`LiveCalls`' `LiveCallMediaProgress`) | `CallMediaStatus`: None, Deciding, DirectConnecting, HopWaiting, HopAttaching, DirectLive, HopLive, Migrating, DegradedTxOnly, Failed, Reconnecting; `CallMediaPath`: Undecided, Direct, Hop; `reached_live`, `key_pending` | How the call's bytes flow, as calls shows it | owner | 18 writes into `LiveCalls` from `CallDevice` and the workflow, fed by 26 status reports from the two paths (the planners' `Progress`, `Connected`, `HandedToHop`, `ConnectFailed`, `Dropped`, routed by `CallDevice::OnDirectReport` / `OnHopReport`), the `Note*`, `RequestDirectArming` | #5, #6, #7, #8, #9: its values are their phases renamed (`MediaStatusForDirectProgress`, `MediaStatusForHopProgress`). It also feeds them back: the arming ports (`direct_ops_allowed`, `hop_ops_allowed`, `direct_failed`, `soft_migrate_may_arm`, `media_cancel_gen`) gate the planners on it. That is a cycle |
+| 5 | The pair planner (`CallDirectPath::direct_planner_phase_`; table `DecideLivePairPlannerPhase`) | `LivePairPlannerPhase`: Idle, Arming, KeyWait, Connecting, Live, DegradedTxOnly, Stopping, Reconnecting (13 events) | How the 1:1 media flows | owner | `CallDirectPath::Apply` at 19 sites: the bundle's callbacks, the key wait, the health tick, the TX-only grace, a path migrated or lost | #4 (its output); #8 (KeyWait is the key wait, Connecting is `InFlight`); #9; #15 (Live is MediaReady, Reconnecting is the bundle's reconnect window). Its phase is compared at 21 places in `CallDirectPath` |
+| 6 | The relay planner (`CallHopPath::sfu_.hop_planner_phase`; table `DecideLiveRelayPlannerPhase`) | `LiveRelayPlannerPhase`: Idle, WaitingAttach, Migrating, Attaching, Live, Stopping (9 events) | How the group's media flows | owner | `CallHopPath::Apply` at 10 sites, on calls' facts: the arming (V048, #380), N ≥ 3 (V050), the invite's hint (V025) | #4 (its output); #7 (WaitingAttach is `AttachWaiting`, Migrating and Attaching are `InFlight`, Live is `Seated`) |
+| 7 | The relay path (`LiveRelayPath`; no enum) | 12 fields: `in_flight_`, `flight_gen_`, `attaching_relay_`, `attached_relay_`, `pending_move_`, `attach_waiting_`, `seated_`, `remote_seat_`, `remote_seat_active_`, `attempts_`, `attempt_in_flight_`, `steady_pending_` (LS008 named the states Idle, Waiting, Taking, Seated, Recovering, Stopped) | The seat on a relay and the flight that takes it | owner; `seated_` and `generation_` are atomics read on relay I/O | `CallHopPath`, step by step: 137 `path_.` uses, 85 of them reads of its state; its own timers | #6, #4; #10 (`pending_move_` is the same holding); #11's attach ticket. `CallRecovery` is a projection of it |
+| 8 | The pair path (`LivePairPath`; no enum) | `inflight_`, `seq_`, `key_waiting_`, `upgrade_armed_`, `standby_armed_`, `reanchor_armed_`, their attempt counts, `tx_only_escalated_` | The pair link's connect and its recovery | owner (`inflight_` read anywhere) | `CallDirectPath` (58 `pair_.` uses) and its own timers | #5, #9 |
+| 9 | The 1:1 media session (`CallDirectPath`) | `MediaFailure`: None, ConnectFailed, Dropped; `media_session_`, `failed_open_`, `stopping_`, `reach_kind_` | Whether the 1:1 media runs, or failed and stays open | owner (`stopping_` atomic) | itself: `BeginSession`, `StopMeshMedia`, `Surface*` | #4 (Failed); #5 |
+| 10 | The inbound attach gate (`CallHopPath::InboundAttachGate`) | `pending` with `pending_attach`; `last_failed`, `last_fail_hop` | A relay notice held while a flight runs | owner | `ClaimHopAttachFlight`, `FlushPendingInboundSfuAttach` | #7 (`pending_move_`); #11's ticket |
+| 11 | The media claim (`LiveMediaClaim`, device level) | bound session and `epoch_`; the attach ticket: none or in flight (`attach_gen_`, its session and relay), answered `AttachBeginResult`: Started, CoalescedSameRelay, DeferredOtherRelay, Rejected | Which session holds the device's media (V036), and one relay attach in flight | its own mutex; used on the owner | `CallMedia` and `LiveSession` (Acquire, NoteStart, Release); `CallHopPath` (BeginAttach, EndAttach, through ports) | The ticket is #7's flight a second time. `ClaimHopAttachFlight` runs the same coalescing on `path_.AttachingRelay()` when no seat is bound, and `SettleInboundSfuAttachWithoutDial` reads "the seat's flight, or the path's attaching relay" |
+| 12 | The participant (`LiveParticipant`) | `in_session_`; `LiveParticipantClock`: `watched`, `quiet`, `gone` (not watched yet, heard, quiet, gone; departed until its leave is reported) | One person, present and heard | owner (the session writes) | `Admit` / `Remove` from the workflow after each row; the liveness step's clocks | #3 (presence) |
+| 13 | The session's liveness (`ParticipantLivenessWatch`) | `cut_off_`, `shut_out_since_ms_`, `rejoin_asked_ms_`, `together_given_up_`, `disconnected_said_`, `live_since_ms_` | Whether this device is heard (cut off, asked back in: V067 8) | owner | the relay path's liveness step | — |
+| 14 | The relay seat (`LiveRelaySeat`) | the attaches by id; the loss watch (`watch_`) | One relay client attach and its loss | owner | #7 | part of #7's mechanism |
+| 15 | The pair bundle (`LiveLinkCoordinator::Bundle`) | `LiveBundlePhase`: Idle, OutboundHello, InboundHello, AwaitingMedia, MediaReady, Closing; its paths by `LivePathSlot`: Active, Candidate, Retiring, Standby; a migration; the reconnect window | The pair's wire protocol (V033, k3, k4) | the io lane, own lock | the wire, `ConnectAsync` | #5 and #9 read it through projections |
+| 16 | The doorway (`LiveDoorway`, device) | parked hellos, each until its key, then handed on or refused | An inbound pair hello before its session takes it | owner | hellos, key arrivals | — |
+| 17 | The key ring's hold (`LiveKeyRing`) | `hold_`: none or holding (V068); `sealing_epoch_` | Which key seals | own lock, any thread | key installs, frames opened | — |
+| 18 | Mobility (`LiveMobility`, `LivePathMobility`) | `MobilityClass`: Unknown, Stationary, Mobile; this device's and each participant's | How stable a network attachment is (K004) | owner | attachment changes, caps | — |
+| 19 | `BroadcasterWorkflow` | `Phase`: Idle, Attaching, Live, Recovering, Failed | A show's publishing | owner (`BroadcastHub`) | its outbox's events, each carrying `show` | #7, a second copy of attach and recover (S6) |
+| 20 | `BroadcastViewerWorkflow` | `Phase`: Idle, Ticket, Admission, Attaching, Listening, Recovering, Failed | A watch | owner (`BroadcastHub`) | its events, each carrying `watch` | #7 (S6) |
+
+**Projections** (pure, computed when asked, not machines): `CallPhase` (9 values, `LiveCall::Phase`), `CallRecovery`
+(5, `CallHopPath::Recovery` over #7), `CallArmedPlanner` (4, from #4), `CallScreen::Status` (11, `DecideInCallStatus`),
+`LivePairSessionPhase` (7) and `LiveLinkPhase` (4), both over #15.
+
+### Generation counters, fences and claims
+
+A **generation** is a number compared so that stale work drops. A **claim** says who owns the one thing in flight.
+An **alive flag** is a lifetime token or a flag that stops work after teardown.
+
+| # | Mechanism | Where | Kind | The race it guards |
+|---|---|---|---|---|
+| G1 | `media_cancel_gen_`, stamped into `LiveSeatAttach::stamp_at_start` | `LiveCalls`; checked in `CallHopPath::Admits` | generation | A relay attach that began before the call re-decided its path (Deciding), or before it closed, must not start the engine |
+| G2 | `LiveCall::instance_`, and the instance in each `LiveCallMedia` entry | `LiveCalls`, `LiveCallMedia` | generation | A call id admitted again: the older admission's media is stopped and pruned |
+| G3 | `direct_serial_` (and `next_path_serial`) | `CallMedia`; `ForDirectPath`, `FromDirectPath` | generation | The events of a 1:1 path built since then (a new transport) drop |
+| G4 | `hop_serial_` | `CallMedia`; `ForHopPath` | generation | The same, for the group path |
+| G5 | `doorway_generation_` | `CallDevice`; `ForDoorway` | generation | A replaced doorway's events |
+| G6 | `sessions_generation_` | `CallStack`; `ForSessions` | generation | Events queued for a device that was torn down or rebuilt |
+| G7 | `followup_epoch_` | `CallSessionWorkflow` | generation | Its follow-ups (`RosterAfterAccept`, `RosterAfterRemoteAccept`, `PeerByeGraceOver`) after `DropFollowUps` |
+| G8 | The peer bye's number (`last_peer_bye_`, `PeerByeGraceOver::bye`) | `CallSessionWorkflow` | generation | K014: when the peer has left or rejoined since a bye, that bye's grace must not end the peer's next join |
+| G9 | `connect_generation_` (atomic) | `CallDirectPath` | generation (data thread) | An older `StartDuplex`'s send function drops TX after a release or an abort |
+| G10 | `SeedParkState::epoch` (atomic) | `CallDirectPath` | generation (another thread) | A seed park that finishes after `ClearMediaFailure` must not mark the new connect unreachable |
+| G11 | `generation_` (atomic), with `gen_at_start`, `expected_gen`, `migrate_generation` | `LiveRelayPath`; 37 uses in `CallHopPath` (`ClaimFlight` 5, `ClaimFlightAt` 2, `OwnsFlight` 3, `IsGenerationCurrent` 10, `Generation` 8, `ReleaseFlight` 7, `CancelFlights` 2), 16 in the path | generation | Every continuation of an older flight: a late attach answer, a pick's next step, a release after a self hop's settle, the attach's still-wanted check on relay I/O. `LiveRelayPath::OwnsAttachFlight` accepts it three ways (owns the flight, the same relay attaching, or an attach wait) |
+| G12 | `attach_armed_` | `LiveRelayPath` | generation | The attach wait's deadline after a clear or a re-arm |
+| G13 | `liveness_armed_` | `LiveRelayPath` | generation | A liveness step after a stop |
+| G14 | `watch_` | `LiveRelaySeat` | generation | A loss reported by the previous relay's watch |
+| G15 | Attach ids (`next_attach_`) | `LiveRelaySeat` | generation | An attach answer finds its own continuation |
+| G16 | `epoch_` (`Token`; `MatchesToken`, `AllowsPathOp`) | `LiveMediaClaim` | generation | A release or a stop posted before a newer start cannot stop the newer session (V036) |
+| G17 | `seq_` (atomic) | `LivePairPath` (`Current(seq)` at 6 places) | generation | Reach, bundle and watchdog results of an aborted or restarted connect sequence |
+| G18 | `key_wait_` (`KeyPollDue{wait, round}`) | `LivePairPath` | generation | A look of a key wait that has ended or been replaced |
+| G19 | Timer currency: upgrade, standby, re-anchor (`On*Due` is true only for the current timer); `direct_health_timer_id_`, `reserve_renew_timer_id_` | `LivePairPath`, `CallDirectPath` | generation | A tick after its cancel |
+| G20 | The path generation (`Path::gen`, the wire's `path_gen`) | `LiveLinkCoordinator` (io lane; on the wire) | generation | A migrate or release for an older path of the call |
+| C1 | The relay flight (`in_flight_`, `flight_gen_`) | `LiveRelayPath`, claimed in `CallHopPath` | claim | One move at a time. Each trigger claims its own way: a fresh generation (an inbound notice, an accept, N ≥ 3), the current one (`ClaimFlightAt`: a hint's re-pick and a held move, V035 "never bump"), or none (the relay-cap nudge). Each finish reacts in calls' words: an inbound notice's failure asks the owner (V029), an accept's failure ejects the joiner (V062), and a superseded one never reports (dogfood) |
+| C2 | The attach ticket (`BeginAttach`, `EndAttach*`, `CancelAttachForSession`) | `LiveMediaClaim`, through `CallHopPathSeatPorts` | claim | One relay attach per device: the same relay coalesces, another one defers. A copy of C1 |
+| C3 | `InboundAttachGate::pending` | `CallHopPath` | claim | A notice that arrives during a flight is deferred, then run again after it |
+| C4 | `pending_move_` | `LiveRelayPath` | claim | A move asked during a flight waits for it (the same holding as C3) |
+| C5 | `attempt_in_flight_`, `steady_pending_` | `LiveRelayPath` | claim | One reattach at a time; a retry after a success is skipped |
+| C6 | `inflight_` | `LivePairPath` | claim | One connect sequence |
+| C7 | `failed_open_.resume_requested` | `CallDirectPath` | claim | One resume per failed call when a second inbound bundle arrives |
+| A1 | `chrome_self_` (`pp::Lifetime`) | `CallStack` | alive | Chrome callbacks after the stack goes |
+| A2 | `objects_alive` (`Lifetime::Token`) | `CallHopMediaRelayDeps` | alive | The relay deps' objects that a mesh stop replaces |
+| A3 | `stopping_` (atomic), read with `media_session_`, the call id and the phase | `CallDirectPath`, at 13 step entries | alive | A step that runs after teardown began |
+| A4 | `frames_ready` (atomic, per attach) | `LiveSeatAttach` | alive (data thread) | Relay frames before the commit |
+| A5 | `ReceiveGate::open`, `rebind_not_before_ms` (atomics) | `LivePairPath` | alive (data thread) | Pair frames on I/O after the path goes |
+| A6 | `shut_down_` | `LivePairPath` | alive | A start after shutdown |
+| A7 | `shut_down_` | `LiveDoorway` | alive | A hello after shutdown |
+| A8 | `alive_` | `LiveAmpTransport` | alive | The inbound handler after the transport is gone |
+| A9 | `io_deferred` (`pp::Lifetime`), a leg's `finished`, `weak_ptr` ticks | `LiveLinkCoordinator` (io lane) | alive | Posts to the io lane after a stop; a finished leg's callbacks |
+
+Broadcast has one generation per workflow (`show_`, `watch_`, each with an atomic copy for the I/O-side "still
+wanted" check), which `Handle` checks once before any step runs, and a `Lifetime` in each of its two transports.
+
+### Counts
+
+- **Machines:** 18 in calls and live, and 2 in broadcast. Of the 18, 16 run on the calls owner, the claim runs under
+  its own mutex and the pair bundle on the io lane.
+- **States:** 58 enumerated values in calls and live (`LiveCallState` 5, `CallSessionState` 3, `CallParticipantState`
+  6, `CallMediaStatus` 11, `CallMediaPath` 3, `LivePairPlannerPhase` 8, `LiveRelayPlannerPhase` 6, `MediaFailure` 3,
+  `LiveBundlePhase` 6, `LivePathSlot` 4, `MobilityClass` 3), plus about 30 flags that stand for the implicit states of
+  #7–#10, #12 and #13. Broadcast has 12. The projections add 40 more values.
+- **One fact, many machines:** the way the call's bytes flow is held by eight machines on the owner: #4, #5, #6, #7,
+  #8, #9, #10 and #11's ticket, with #15 below them on the io lane. Who is in the call is held by #3 and #12, plus
+  #1's backup copy. The social lifecycle is #1, with #2 as its persisted image.
+- **Fences:** 36 in calls and live: 20 generations (G1–G20), 7 claims (C1–C7) and 9 alive flags (A1–A9). Broadcast
+  has 2 generations and 2 lifetimes.
+- **Reads across machines:** `CallHopPath` uses the relay path 137 times, and 85 of those uses are reads of its state.
+  The shelved S5d measured about 58 left after its moves, about 46 of which feed calls' decisions. `CallDirectPath`
+  uses the pair path 58 times and compares its own planner phase 21 times.
+
+### What the overlaps cost
+
+- **A cycle between the Status and the planners.** A planner's phase becomes the Status (`Report*Progress`), and the
+  Status gates the planner (`allows_pair_path`, `allows_relay_path`, `RequestDirectArming`). The same fact goes round
+  through `CallDevice`'s report routing, `LiveCalls` and four arming ports.
+- **The same rule written twice.** C1 and C2 each coalesce "the same relay, or wait", and
+  `SettleInboundSfuAttachWithoutDial` reconciles them. C3 and C4 each hold one move. G1, G11 and the claim's token all
+  fence the same relay commit (`LiveRelayPath::CommitSeat`, then `CallHopPath::Admits`).
+- **Fences spread over the steps, not checked at the entry.** Each step of `CallDirectPath` re-checks `stopping_`,
+  `media_session_`, the call id and the planner's phase. Each finish of `CallHopPath` re-checks the generation and
+  releases the flight in its own way.
+- **Broadcast shows the other shape.** Each workflow has one phase, and one epoch checked once in `Handle`. They are
+  450 and 513 lines (`.cpp`), each with attach, recovery and announce.
+
+---
+
 ## File map
 
 | Path | Role |

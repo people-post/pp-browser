@@ -4,7 +4,10 @@
 defaults). § Target's session and participants: [LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
 accepted by Hongwei 2026-12-03; built in S5c (§ Components, "As built in S5c"). § Paths run their own sequence:
 [LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer), accepted by Hongwei 2026-12-04
-with one amendment (the relay path is the sequencer only; its seated work in three components), steps in S5d. Decisions: [DECISIONS.md](DECISIONS.md) (LS001–LS008); steps: [PHASES.md](PHASES.md). Measured on `docs/live-sessions-design` (stacked on #889, CR029 move 4d).
+with one amendment (the relay path is the sequencer only; its seated work in three components), steps in S5d (built,
+then shelved: it added lines). § One machine per fact (target):
+[LS009](DECISIONS.md#ls009--one-state-machine-per-real-fact-planners-are-pure-functions-completions-carry-the-owners-epoch),
+proposed 2026-12-04, awaiting Hongwei; steps in S5e. Decisions: [DECISIONS.md](DECISIONS.md) (LS001–LS009); steps: [PHASES.md](PHASES.md). Measured on `docs/live-sessions-design` (stacked on #889, CR029 move 4d).
 
 ## Goal
 
@@ -388,6 +391,192 @@ Both open questions of LS008 took their defaults (Hongwei, 2026-12-04):
 - **`CallDirectPath`:** the connect request (who dials, the peer's key, H013's relays, the seed park); the
   failure's words and reports around `DecideConnectFailure`; Retry; the key store and the inbox. It holds no
   `LivePairPath&`.
+
+### One machine per fact (target)
+
+[LS009](DECISIONS.md#ls009--one-state-machine-per-real-fact-planners-are-pure-functions-completions-carry-the-owners-epoch),
+proposed 2026-12-04 and waiting for Hongwei. Agreed with him that day: a call is complicated because too many
+state machines describe the same few facts and keep each other in step through callbacks and events. The generation
+counters, fences and flight claims, calls' reads of the path's state, and planners whose stored phase copies the
+path's state all follow from that. S5d moved code between layers and calls plus live grew by 666 lines
+(PHASES § S5d, "Shelved"), because moving code does not remove a second machine. The inventory, measured on `main`, is
+[CALLS § State machines a call runs](../../docs/architecture/CALLS.md#state-machines-a-call-runs-as-built): 18
+machines in calls and live and 36 fences. Eight of the machines hold one fact: the way the call's bytes flow.
+
+The target is **one machine per real fact**. Everything else becomes a pure decision function
+(`state, event, policy → next state and actions`, called by the machine's owner), an answer from a port or the
+policy, or plain data. Async completions carry their owner's epoch, which is checked once, at the owner's one entry
+point.
+
+#### The three machines
+
+| Machine | Owner (thread: `kMediaSessionsOwner`) | States | Events in | Data it holds | Epoch |
+|---|---|---|---|---|---|
+| **1. The call** (social lifecycle; calls' `LiveCall`) | `CallSessionWorkflow`, its one writer (V055). The stored rows are its persisted image, written in the same step from the same transition | Calling, Ringing, Accepting, Joined, Ended (as today). Each invitee's social state is the row's: Invited, Ringing, Joined, Left, Declined, Missed | Placed, invite arrived, accept clicked / landed / failed, a peer accepted / declined / left, leave clicked, declined, ended (with a reason), answered elsewhere, expired, superseded, rejoining | The end reason; origin; `live_since_ms` (set on the path's first Live); the activity line; the peers backup for unreadable rows | `LiveCall::Instance()` (exists) |
+| **2. The path** (how the bytes flow; live's, one per `LiveSession`) | The session; `LivePairPath` and `LiveRelayPath` become its **executors**: they hold the link or the seat, the streams and the frames, run the actions they are given and report completions. They keep no state of their own about the sequence | **Idle**; **Pair**: KeyWait, Connecting, Live, TxOnly, Reconnecting; **HandingOff** (the pair carries while the relay is taken: #431); **Relay**: Waiting, Taking, Seated, Recovering; **Failed** (open: V056 3); **Stopped**. 13 in all | Commands: `ConnectPair`, `AwaitPairKey` / `PairKeyArrived`, `ExpectSeat`, `TakeSeat(choice, why)`, `MoveSeat`, `LeaveSeat`, `Retry`, `Stop`, `OnNetworkMoved`, `PairPolicyChanged`. Completions: link ready, bundle ready or failed, path lost or migrated, TX-only seen, seat answered / taken / lost, take failed, relay heard. Timers: wait expired, retry, upgrade, standby, re-anchor, key look | Pair: link kind, offerer, the peer, the upgrade's, standby's and re-anchor's attempts, TX-only once. Relay: the choice being walked and **why** (the product's tag), the one held choice, the relay, the attempts, the wait's deadline. Failed: the code and `MediaFailure`'s kind | `path_epoch_`, bumped by a command that supersedes: `Stop`, `Retry`, `LeaveSeat`, `ConnectPair`, a `TakeSeat` that replaces the choice. A hint's re-pick or a held move is an input inside Taking and does not bump it (V035 4: "bumps on Leave / teardown, not on every hop hint") |
+| **3. The participant** (each person present and heard; live's `LiveParticipant`) | The session (its one writer, as built in S5c) | Admitted (not heard yet), Heard, Quiet, Gone, Left: one enum in place of `in_session_` and the clock's three bools | `Admit`, `Remove(why)` (from calls' rows, in the same step), the liveness step's sample | Id, role, stream id, sender state, the V067 clock's times | Its admission number: a rejoin is a new admission |
+
+The path's transitions, top level (each box's sub-states run their own table):
+
+```
+ Idle ─ConnectPair─▶ Pair{KeyWait → Connecting → Live ⇄ TxOnly, Live ⇄ Reconnecting}
+ Idle ─ExpectSeat─▶ Relay.Waiting ─TakeSeat─▶ Relay.Taking ─taken─▶ Relay.Seated ─lost─▶ Relay.Recovering ─taken─▶ Seated
+ Pair.* ─TakeSeat─▶ HandingOff ─relay heard─▶ Relay.Seated   (the pair goes; never back: V050)
+ any ─gave up─▶ Failed ─Retry─▶ Idle            any ─Stop─▶ Stopped
+```
+
+There is one top-level state because the fact is one: a session's bytes go one way at a time, and the hand-off
+between them is the session's (`MayHandOffPair`). Today the Status, both planners and `MayHandOffPair` each hold that
+fact. The two sub-tables stay apart because a link and a seat recover differently (LS008's reason). This is the narrow
+form of LS008's rejected "one machine for both paths": one state, two transition functions.
+
+#### What each machine becomes
+
+Numbers are the rows of [CALLS § The machines](../../docs/architecture/CALLS.md#the-machines).
+
+| # | Today | Becomes | Step |
+|---|---|---|---|
+| 1 | `LiveCall` | **Machine 1**. It loses the media Status and the path, which become projections | S5e 7 |
+| 2 | The stored session row | **Data**: machine 1's persisted image. Unchanged | — |
+| 3 | The stored participant rows | **Data**: each invitee's social state (machine 1's, persisted). Presence is machine 3's, admitted in the same step as today | — |
+| 4 | The media Status (`CallMediaStatus`, `CallMediaPath`) | **A pure projection**, `CallMediaStatusOf(const LiveCall&, const LivePathState&)`. "Hop for good" holds because the path never goes back. The arming ports go, and their gates become pure functions of the projection | S5e 7 |
+| 5 | The pair planner's phase | **Machine 2's Pair sub-states**. The table becomes the pure `DecidePairStep`. Arming and Stopping go: Arming was a request the Status refused, and Stopping lasts one step | S5e 5 |
+| 6 | The relay planner's phase | **Machine 2's Relay sub-states**. Calls' gate at its 10 sites becomes the pure `DecideRelayIntent` over calls' facts and the path's state | S5e 4 |
+| 7 | The relay path's 12 flags | **Machine 2's Relay sub-states and their data**. `LiveRelayPath` keeps the mechanism (the seat, streams, adaptation, key install) as an executor | S5e 4, S5e 9 |
+| 8 | The pair path's flags | **Machine 2's Pair data**. `LivePairPath` keeps the connect sequence's mechanism | S5e 5, S5e 8 |
+| 9 | `CallDirectPath`'s media session | Failed is **machine 2's**, and `MediaFailure` becomes Failed's data. `stopping_` goes (Stopped) | S5e 5, S5e 6 |
+| 10 | The inbound attach gate | **Data**: machine 2's one held choice | S5e 9 |
+| 11 | `LiveMediaClaim` | Keeps the bound session and its token: a real device fact (V036). Its **attach ticket is removed**: only the bound session takes a seat, and its path's Taking state is the one attach | S5e 2 |
+| 12 | `LiveParticipant` | **Machine 3**, with an explicit enum | S5e 3 |
+| 13 | The session's liveness | **Data** of the session ("me"), stepped by the watch's pure step. No change | — |
+| 14 | `LiveRelaySeat` | **Mechanism** inside the relay executor. No change | — |
+| 15 | The pair bundle | **Stays**: the wire protocol, on the io lane under its own lock (V033). This is another fact on another thread. The path reads its completions, never its phase | — |
+| 16–18 | Doorway, key hold, mobility | **Stay**: other facts | — |
+| 19, 20 | Broadcast's two workflows | In S6, broadcast's Tree runs on machine 2. Their phases become projections of it, and their tickets and ladder stay broadcast's data. `show_` and `watch_` already follow the epoch rule | S6 |
+
+**Counts, today → target:** machines in calls and live 18 → 8 (the three, plus the claim's binding, the doorway, the
+key hold, mobility and the bundle). Enumerated states for facts 1–3 on the owner go from 45 to 23: machine 1's 5,
+the path's 13 and the participant's 5. Today there are 45 (`LiveCallState` 5, `CallSessionState` 3,
+`CallParticipantState` 6, `CallMediaStatus` 11, `CallMediaPath` 3, the pair planner's 8, the relay planner's 6,
+`MediaFailure` 3) and about 30 flags. The rows' 9 values stay as stored data. Fences go from 36 to 19 (§ The epoch
+rule). `CallMediaStatus` has 18 writes today, fed by 26 status reports from the paths; after, it has none.
+
+#### Planners as pure functions (sketch)
+
+```cpp
+// lib/live: pure. No phase is stored outside the session's one LivePathState.
+struct LivePathState {
+  enum class Kind : uint8_t { Idle, PairKeyWait, PairConnecting, PairLive, PairTxOnly, PairReconnecting,
+                              HandingOff, RelayWaiting, RelayTaking, RelaySeated, RelayRecovering, Failed, Stopped };
+  Kind kind = Kind::Idle;
+  uint64_t epoch = 0;
+  LivePairData pair;    // link kind, offerer, peer, upgrade / standby / re-anchor attempts, TX-only once
+  LiveRelayData relay;  // choice and why, the held choice, relay, attempts, wait deadline
+};
+struct LivePathStep { LivePathState next; std::vector<LivePathAction> actions; };  // actions: reach, open, punch,
+                                                                                  // take, leave, arm a timer, report
+LivePathStep DecidePairStep(const LivePathState&, const LivePairInput&, const LivePathPolicy&, const LiveRecovery&);
+LivePathStep DecideRelayStep(const LivePathState&, const LiveRelayInput&, const LiveRelayAnswers&);  // MayStart, Admits
+
+// calls: pure. They read the path's state and never store a phase.
+CallMediaStatus CallMediaStatusOf(const LiveCall& call, const LivePathState& path);       // the screen's Status
+CallRelayIntent DecideRelayIntent(const CallHopFacts& facts, const LivePathState& path);  // V050, V025, V048: the 10 sites
+CallTakeReaction DecideTakeEnded(LiveTakeWhy why, const LiveTakeOutcome& outcome,         // V029: ask the owner;
+                                 const CallHopFacts& facts);                              // V062: eject; superseded: none
+```
+
+The session runs the step: `Handle(event)` checks the epoch, calls the step function for the current top-level
+state, stores `next`, runs the actions through its executors, and reports a state change once, after the step.
+Products read `LivePathState` (or its view) for their own decisions and their screen. They never drive a step.
+
+#### The epoch rule
+
+1. **Each machine has one epoch, kept by its owner.** It is bumped only by a command that supersedes earlier work
+   (above, per machine).
+2. **Everything async carries the epoch it was issued under**: a completion, a timer, a deferred step, an answer from
+   another thread. The session wraps its events in one envelope (`LiveSessionEvent{epoch, event}`), so no event type
+   grows a field, and pp-cpp-common's `OwnerOutbox` does not change.
+3. **The owner checks it once, at its one entry point**, before any step runs. `LiveSession::Handle` checks the
+   path's epoch, the workflow's entry checks the call's instance, and the participant table checks the admission. A
+   step never checks it again. A timer whose state has moved on is dropped by the same check: its event names the
+   state it was armed in.
+4. **Data threads keep reading published views** (LS002). The view carries the epoch, so a data-thread gate compares
+   it if it needs to, and keeps no counter of its own.
+
+This is THREADING § Owner runners rule 5 ("async work carries its identity"), made one number per machine and one
+check per entry. Broadcast's workflows already work this way.
+
+| Fences today ([CALLS](../../docs/architecture/CALLS.md#generation-counters-fences-and-claims)) | Target |
+|---|---|
+| G1 `media_cancel_gen_`, G3 / G4 the path serials, G11 the flight generation, G12 / G13 the attach wait's and the liveness step's arms, G17 the connect sequence, G18 the key wait, G19 the timers' currency, G10 the seed park's epoch | **The path's epoch** (one) |
+| C1 the flight claim, C3 the inbound gate, C4 the held move, C5 one reattach, C6 one connect | **The path's state**: Taking, Recovering and Connecting, with one held choice as data. Not claims |
+| C2 the attach ticket | **Removed** (row 11 above) |
+| C7 one resume, A3 `stopping_` (13 step entries) | **The path's state** (Failed → Idle once; Stopped), checked at the entry |
+| G8 the peer bye's number | **The participant's admission** |
+| G2 the call instance | **Machine 1's epoch** (kept) |
+| G5 the doorway's, G6 the runner's, G7 the workflow's follow-ups, G16 the claim's token | **Kept**. Each is already one check at its owner's entry |
+| G9 the send function's generation, G14 / G15 the seat's watch and attach ids, G20 the wire's path generation, A1 / A2 / A4–A9 lifetimes and data-thread gates | **Kept**: a data thread, a mechanism's correlation, the wire, or teardown (OWNERSHIP § Lifetime) |
+
+**36 → 19**: 20 generations become 11 (9 kept, plus the path's epoch and the participant's admission). The 7 claims
+become states or data. The 9 alive flags become 8.
+
+#### What it would save (estimates)
+
+These are conservative and are measured on `main`. For each step, the method is:
+1. Take the lines of the functions, fields and declarations that become dead, from a scan of `.cpp` function bodies
+   plus their header lines.
+2. Subtract the new code, sized like its nearest existing equivalent.
+3. Where a step moves code as well as deleting it, cut the net by about a third (S5d's lesson: a move grows glue).
+
+Tests are not counted. The baseline is calls plus live, non-test `.h` and `.cpp`: 37,253 lines (calls 24,431, live
+12,822).
+
+| Step (PHASES § S5e) | Dead (measured) | New (estimated) | Net, conservative |
+|---|---|---|---|
+| 2. The claim's attach ticket goes | `LiveMediaClaim`'s attach part 73 + its header about 30; the seat ports' five fields and `CallDevice`'s five lambdas about 17; the bound branch of `ClaimHopAttachFlight` and three ticket reads about 35 | 0–10 | **−110** |
+| 3. The participant's enum and the bye by admission | the bye's number and its settling, about 25; the clock's bools | about 10 | **−15** |
+| 4. The relay state is the path's | `SetHopPlannerPhase` 9, the stored phase, `Apply` 38 → about 15, its context 12 → 8, the planner's phase enum and names about 35 → 20, about 10 one-line flag accessors, `Recovery` 17 → 10 | the path's state with its log and its change report, about 25 | **−40** |
+| 5. The pair state is the pair path's | `SetDirectPlannerPhase` 16 → 12 in live, `Apply` 65 → 40, its context 16 → 10, the `inflight_` and `key_waiting_` flags, part of the media session's flags | about 20 | **−40** |
+| 6. The epoch at the entries | the path serials and their routing about 45, the `seq` parameters through six functions about 20, the timer and key wait currency about 18, `stopping_` and its companion checks at 13 entries about 30, the two arms about 10, C5 / C6 about 10 | the envelope and two entry checks, about 30 | **−70** |
+| 7. The Status becomes a projection | in `LiveCalls`: `SetStatus` 30 → 12 and the `Note*` / `Report*` / `RequestDirectArming` writes about 110 with their declarations about 40. `CallMediaStatusLogic` 93 → about 50; `CallDevice`'s routing and arming wiring about 32; the paths' progress reports and their types about 30; the arming ports about 27; G1 about 12 | the projection with "Hop for good" and Deciding, about 60; its change report about 15 | **−150** |
+| 8. The pair's recovery acts in the pair path | glue only: `HandlePathEvent` 24, building `Facts` about 20, the `Arm*` about 20, `OnKeyPollDue` 22 → 8, about 20 of the 58 round trips. The acts (about 300 lines) move as they are | events and the pair host's two answers, about 40 | **−40** (it may be 0) |
+| 9. The flight is the Taking state | the seven `Finish*` / `Settle*` steps 152 → one reaction of about 60; `ReleaseHopAttachFlightOnError` 17; `FlushPendingInboundSfuAttach` 16 and `FlushPendingHopPrefer` 30; the inbound gate and its deferral about 20; `SettleInboundSfuAttachWithoutDial` 44 → 20; what is left of `ClaimHopAttachFlight` about 15; the path's flight API about 35 → 20 | the take's why, the outcome event and the held choice's `MayStart`, about 60 | **−120** |
+| **Total** | | | **about −600** (range −400 to −850) |
+
+That is about 1.6% of calls and live. The other measures move more: machines 18 → 8, fences 36 → 19, the Status's
+writes and reports 18 + 26 → 0, and the relay path's public surface (about 40 primitives) shrinks to commands,
+`State()` and `Handle`.
+`CallHopPath` and `CallDirectPath` shrink by about 300 and 150 lines. Most of their size is calls' own decisions and
+words (V050, V054, V029, V062, Retry, the connect request), which stay.
+
+#### What this does not do
+
+- **It does not make calls' path classes small.** What they decide stays calls'. They lose the machinery that kept
+  the other machines in step.
+- **It does not finish LS008's moves.** The three seated parts (`LiveRelayStreams`, `LiveKeyInstall`,
+  `LiveSendAdaptation`) and the liveness step's move to the session are not built in S5e (S5d measured them adding
+  lines). They come back only if a part gains a reason to change of its own.
+- **It changes no wire, no stored data and no timing.** Where a step changes the order in which reports go up, the
+  pins come first (PHASES § S5e).
+
+#### LS009's open questions (Hongwei), with the default taken if none
+
+1. **One top-level path machine, or two plus a hand-off flag?** Default: one, with two sub-tables. The fact is one,
+   and four places hold it today. Alternative: keep `LivePairPath` and `LiveRelayPath` as two machines, and give the
+   session a hand-off flag. That leaves the Status as a projection over two states, plus a flag.
+2. **The claim's attach ticket: remove it, or keep it as a debug check?** Default: remove it. Only the bound session
+   takes a seat (`Admits` checks the token), and L013 / LS006 keep a call and a show from running at once.
+   Alternative: keep `BeginAttach` as an assertion in Debug builds.
+3. **LS008 5's three seated parts and the liveness step to the session?** Default: not in S5e. Alternative: bring
+   them from the shelved branch, as they were.
+4. **The traces' `report progress` lines.** Default: S5e 1 adds a `status` line (the device's Status and phase on
+   each change) to every trace, and S5e 7 drops the internal `report progress` lines in a named commit while the
+   `status` lines stay equal. Alternative: keep emitting a progress report from each path state change, so the
+   traces stay byte-equal. That costs about 30 lines.
+5. **S5e 8, the pair's acts.** Default: only if its measure shows a reduction. Alternative: do it anyway, for LS008's
+   "calls holds no `LivePairPath&`".
+6. **Where the epoch rides.** Default: in live's envelope (`LiveSessionEvent`). Alternative: an epoch in
+   pp-cpp-common's `OwnerOutbox`, which needs a release of that repo and a pin bump.
 
 ### The surface (sketch)
 
