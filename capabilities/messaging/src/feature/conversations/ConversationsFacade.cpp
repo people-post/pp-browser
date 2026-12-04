@@ -203,6 +203,50 @@ Roe<void> ConversationsFacade::MakeOurRelayPreferred(const std::string& origin) 
   return hub_.MakeOurRelayPreferred(origin);
 }
 
+std::vector<NodeRelayStatus> ConversationsFacade::NodeRelays() {
+  return hub_.NodeRelays();
+}
+
+Roe<void> ConversationsFacade::AddNodeRelay(const std::string& text) {
+  return hub_.AddNodeRelay(text);
+}
+
+Roe<void> ConversationsFacade::RemoveNodeRelay(const RelayId& relay_id) {
+  return hub_.RemoveNodeRelay(relay_id);
+}
+
+DeliveryMode ConversationsFacade::Delivery() {
+  return hub_.Delivery();
+}
+
+Roe<void> ConversationsFacade::SetDelivery(const DeliveryMode mode) {
+  return hub_.SetDelivery(mode);
+}
+
+Roe<void> ConversationsFacade::InviteToMyRelay(const std::string& account_id, const RelayId& relay_id) {
+  return hub_.InviteToMyRelay(account_id, relay_id);
+}
+
+Roe<void> ConversationsFacade::RevokeRelayInvites(const std::string& account_id, const bool delete_mail) {
+  return hub_.RevokeRelayInvites(account_id, delete_mail);
+}
+
+std::vector<IssuedInvite> ConversationsFacade::RelayInvitesIssued(const RelayId& relay_id) {
+  return hub_.RelayInvitesIssued(relay_id);
+}
+
+std::vector<ReceivedInvite> ConversationsFacade::PendingRelayInvites() {
+  return hub_.PendingRelayInvites();
+}
+
+Roe<void> ConversationsFacade::AcceptRelayInvite(const RelayId& relay_id) {
+  return hub_.AcceptRelayInvite(relay_id);
+}
+
+Roe<void> ConversationsFacade::DeclineRelayInvite(const RelayId& relay_id) {
+  return hub_.DeclineRelayInvite(relay_id);
+}
+
 void ConversationsFacade::SetOnOurRelaysChanged(std::function<void()> callback) {
   hub_.SetOnOurRelaysChanged(std::move(callback));
 }

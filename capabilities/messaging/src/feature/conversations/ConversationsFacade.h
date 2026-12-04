@@ -12,7 +12,9 @@
 #include "lib/messaging/OutgoingAttachment.h"
 #include "lib/conversation/GroupTypes.h"
 #include "feature/conversation/GroupInviteLinkWorkflow.h"
+#include "feature/delivery/NodeRelaysWorkflow.h"
 #include "feature/delivery/RelayRegistrationSignal.h"
+#include "lib/delivery/OurNodeRelays.h"
 #include "common/thread/IThreadStore.h"
 #include "lib/delivery/SendRelayOptions.h"
 #include "lib/messaging/IThreadLocalPrefsStore.h"
@@ -137,6 +139,24 @@ public:
   Roe<void> AddOurRelay(const std::string& typed);
   Roe<void> RemoveOurRelay(const std::string& origin);
   Roe<void> MakeOurRelayPreferred(const std::string& origin);
+  /**
+   * Me → My relays, its node relays (node-relay NR4; ConversationsHub's, which says more): ours and friends' we were
+   * invited to, the delivery choice, our invites and others' to us. A change to any of them is an our-relays change
+   * (SetOnOurRelaysChanged). The calls block: a worker.
+   */
+  std::vector<NodeRelayStatus> NodeRelays();
+  /** Adds the node relay a `pp-relay-v1:` link in `text` names (ours, or one we hold its owner's invite to). */
+  Roe<void> AddNodeRelay(const std::string& text);
+  Roe<void> RemoveNodeRelay(const RelayId& relay_id);
+  DeliveryMode Delivery();
+  Roe<void> SetDelivery(DeliveryMode mode);
+  Roe<void> InviteToMyRelay(const std::string& account_id, const RelayId& relay_id);
+  /** Ends every invite of ours to `account_id` (`delete_mail`: their waiting mail goes too). */
+  Roe<void> RevokeRelayInvites(const std::string& account_id, bool delete_mail);
+  std::vector<IssuedInvite> RelayInvitesIssued(const RelayId& relay_id);
+  std::vector<ReceivedInvite> PendingRelayInvites();
+  Roe<void> AcceptRelayInvite(const RelayId& relay_id);
+  Roe<void> DeclineRelayInvite(const RelayId& relay_id);
   /** My relays changed (read them again); runs on any thread. */
   void SetOnOurRelaysChanged(std::function<void()> callback);
   void SuspendMeshColdPeers();
