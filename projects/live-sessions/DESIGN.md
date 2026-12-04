@@ -2,7 +2,9 @@
 
 **Status:** proposed 2026-11-30; accepted by Hongwei 2026-12-01 (LS001–LS006 as written, the open questions on their
 defaults). § Target's session and participants: [LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
-accepted by Hongwei 2026-12-03; built in S5c (§ Components, "As built in S5c"). Decisions: [DECISIONS.md](DECISIONS.md) (LS001–LS007); steps: [PHASES.md](PHASES.md). Measured on `docs/live-sessions-design` (stacked on #889, CR029 move 4d).
+accepted by Hongwei 2026-12-03; built in S5c (§ Components, "As built in S5c"). § Paths run their own sequence:
+[LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer), proposed 2026-12-04 (awaiting
+Hongwei), steps in S5d. Decisions: [DECISIONS.md](DECISIONS.md) (LS001–LS008); steps: [PHASES.md](PHASES.md). Measured on `docs/live-sessions-design` (stacked on #889, CR029 move 4d).
 
 ## Goal
 
@@ -101,7 +103,7 @@ session. **Signals** and **Policy** are ports the product fills, and **Device** 
 |---|---|---|---|---|---|---|---|---|
 | **Session** (`LiveSession`) | The session: its participants, its paths (the relay path with its seat and frame channel; the pair path), the engine's start under the device's claim, "me" (muted, camera), its view (`LiveSessionView`) | owner (`kMediaSessionsOwner`), sole writer (its participants included: its paths report through `ILiveParticipantsOwner`); builds the view whole for the product's snapshot | as built: `Admit`, `Remove`, `SetSenderState`, `SetSelf`, `OpenRelayPath` / `CloseRelayPath`, `OpenPairPath` / `ClosePairPath`, `TakeSeat`, `MoveSeat`, `LeaveSeat`, `StopRelayPath`, `ConnectPair`, `StartEngineFor`, `HoldMediaClaim`, `MayHandOffPair`, `SetMuted`, `SetCamera`, `StreamIdOf`, `View`; target adds `InstallKey`, `OnSignal`, `OnNetworkMoved`, `Retry`, `Close` | `Left`, `Quiet`, `CutOff`, `TakenAsGone`, `GaveUp {LiveErrorCode}` through its outbox (the product's); target adds `Joined`, `Heard`, `PathChanged` | `MayMigrate`, `Liveness` | `GaveUp` with a code; a failed, open session stays for `Retry` (V056 3) | `live_session_test` on `FakeLivePolicy` (participants, claim, paths); the simulator; S2's 25 traces | 126 → 395 (S5c), target ~600 (the paths' sequencing from calls) |
 | **Participant ×N** (`LiveParticipant`, its table `LiveParticipants`) | One remote participant: id, role, stream id (computed once), sender state (`LiveSenderState`, the product's), V067 clock and quiet (`LiveParticipantClock`); a departed one stays until its leave is reported | owner; written only by the session, read const by its paths and through the view (`LiveParticipantView`) | `Admit` / `Remove` / `SetSenderState` (through the session), the watch's stepped clocks (applied by the session); target adds `SetWantVideo`, `RequestKeyframe` | through the session, carrying its id | `Liveness` windows, through the session | taken as gone → `Left {Gone}`, its stream released | `live_session_test`; the liveness tests with participant-held clocks; S5c's per-participant trace lines and screen pin | 218 + 62 (the view) as built in S5c |
-| **Path** (one at a time: pair link \| relay seat) | Its link or seat, its streams and its recovery (LS003 3). Pair: `LivePairPath` (connect, upgrade, standby, re-anchor, TX-only, the key wait). Relay: `LiveRelayPath` on its `LiveRelaySeat` (attach, subscriptions, reattach, move, announce) | owner (control); the pair bundle on the io lane under the leg coordinator's lock; relay frames on relay I/O | connect, take / move the seat, `OnSignal`, `OnNetworkMoved`, close | `PathChanged`, `Degraded` / `Restored`, `SeatTrouble`, `GaveUp` | `PathPolicy`, `Recovery(loss)`, `RelayCandidates`, `QuoteGate`, `AttachWait`, `MayMigrate` | each loss runs `Recovery`'s schedule, then `GaveUp` | the path managers' tests; 9 pair and 14 hop traces | pair 580 + 284; relay 201 + part of 936 + 335 |
+| **Path** (one at a time: pair link \| relay seat) | Its link or seat, its streams, its recovery (LS003 3) and its **sequence** ([LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer), proposed): a state machine that runs its own steps and timers. Relay (`LiveRelayPath` on `LiveRelaySeat`): Idle, Waiting, Taking, Seated, Recovering, Stopped — the relay planner's phases made the path's. Pair (`LivePairPath`): Idle, KeyWait, Connecting, Live (its upgrade and standby inside), DegradedTxOnly, Reconnecting, Stopping — the pair planner's. § Paths run their own sequence | owner: every step, fence and timer; the pair bundle on the io lane under the link coordinator's lock; relay frames on relay I/O | through the session. Relay: `ExpectSeat`, `TakeSeat`, `MoveSeat`, `LeaveSeat`, `StopRelayPath`. Pair: `ConnectPair`, `AwaitPairKey`, `PairKeyArrived`, `RetryPair`, `PairPolicyChanged`, `ReleasePair`, `StopPair`. Both: `OnSignal`, `OnNetworkMoved`, `InstallKey`, and its own timers handed back by the runner | `RelayStateChanged`, `SeatTaken`, `SeatLeft`, `TakeFailed`, `PickFailed`, `SeatWaitExpired`; `PairStateChanged`, `KeyNeeded`, `Degraded` / `Restored`; `GaveUp {code}` | `ILivePolicy`: `MayMigrate`, `PathPolicy`, `Recovery(loss)`, `AttachWait`, `QuoteGate`. The host's answers: `LoadKey`, `SeatRequest`, `MayStart`, `Admits` (relay); `KeyStored`, `ExpectsRelay` (pair) | a loss runs `Recovery`'s schedule, then `GaveUp`; a refused gate leaves the state as it was; a late answer from an older flight is fenced off | the paths' tests on fakes; 9 pair and 14 hop traces, plus S5d's pins first | relay 1269, pair 935 (S5c); after S5d about 1900 and 1400 |
 | **Sender** | My outgoing media after the engine encodes: seal with the current key under the product's frame context, send through the send port; the bitrate asked of the engine (adaptation) | the engine's capture and keeper threads read the leg's view; adaptation on the owner | the owner publishes the view; adaptation targets | drop counters (the owner reads them) | none (adaptation's tables are `lib/live`'s) | no key or a closed port → a counted drop (§ Threads rules 4, 5) | `live_frame_channel_test` (the sealed-frame pin), adaptation tests | the send half of `LiveFrameChannel`, `LiveSendPort` (77), adaptation in `LiveRelayPath` |
 | **Receiver ×stream** | One remote stream's intake: wanted or not, opened under the ring, freshness (seq per channel and instance), handed to the engine's decoder for that stream. Decode and playout stay the engine's | relay I/O (the io lane in a pair) reads the view and writes freshness and counters; the engine's threads decode | want or drop the stream (the owner, through the view) | last-fresh times, unopened counts (read on the owner's tick) | none | no key → counted, `KeyNeeded`; frames that never open → cut off (V067 8) | `live_frame_channel_test`; the engine's stream tests | the sink half of `LiveFrameChannel`; the engine's per-stream maps |
 | **Keys** | The session's epochs: which seals, which open, V068's hold, a pair's key wait | its own lock, any thread | `Install(epoch, key, hold)`, `NoteOpened` | `KeyNeeded` | none (the product mints, LS001) | no key → seal and open fail closed | the key ring's tests; the rotation-in-reattach trace | `LiveKeyRing` 166 + `LivePairPath` 110 |
@@ -115,8 +117,9 @@ session. **Signals** and **Policy** are ports the product fills, and **Device** 
   take in separate steps because calls' gates and the flight's claim sit between them). The path drivers are gone:
   `CallMedia` holds calls' two paths, and their tests fake the transport and ports instead. What is not done: calls'
   `CallHopPath` and `CallDirectPath` still sequence the paths' own steps — the relay path's flight, attach wait and
-  recovery (about 150 calls), the pair path's upgrade, standby, re-anchor and key wait (about 60). Moving that into
-  the paths behind policy ports is the next design step; it is where calls' paths shrink to policy.
+  recovery (164 uses), the pair path's upgrade, standby, re-anchor and key wait (67). Moving that into the paths is
+  [LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer) (proposed; § Paths run their
+  own sequence below) and S5d; it is where calls' paths shrink to policy.
 - The participant (Q9's alternative, as settled): it holds the peer's state only; the pair's link is the session's
   `LivePairPath`. Each participant's V067 clock and quiet are its own; the watch keeps the session-wide checks and
   returns stepped clocks, which the session — the participants' one writer — applies. The view carries `quiet`, not a
@@ -128,6 +131,236 @@ session. **Signals** and **Policy** are ports the product fills, and **Device** 
 
 `LiveSession` is the call level of V056 made neutral: it lives from the product's admission to its close (a failed,
 open call keeps its session for Retry, V056 3). Only the session touches the engine (V057 1).
+
+### Paths run their own sequence (LS008, proposed)
+
+[LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer), proposed 2026-12-04, awaiting
+Hongwei. It applies [COMPONENTS.md](../../docs/architecture/COMPONENTS.md) rules 3 and 4 to the two paths. Each path is
+a state machine on the owner that runs its own steps, fences and timers. The product does three things only:
+(a) it **commands what** (start, leave, move, stop; admit, remove), (b) it **answers** what the path asks
+(`ILivePolicy` for the session's choices; the path's host port for what only the product holds — its key, its seat
+request, its gates), and (c) it **reacts** to the events the path reports up. It never calls a path's step, fence,
+claim or timer, and it never reads a path's state to decide that path's next step.
+
+#### Where calls sequence the paths today
+
+Measured on `main` after S5c (#948): `CallHopPath` touches the relay path 164 times (156 `path_.` in the `.cpp`, 2 in
+the header, 6 session seat commands), `CallDirectPath` the pair path 67 times (59 `pair_.` in the `.cpp`, 6 in the
+header, 2 session commands). Beside them `CallHopPath` reaches the device's attach ticket 17 times (`seat_ports->`),
+and `CallDirectPath` the reach and the link coordinator 50 times (`reach_.`, `direct_.`) for the acts of the path's own
+recovery. By group:
+
+| Group | Uses | Sequencing → into the path | Stays calls' (a decision, a read for one, a command) | Calls' functions today |
+|---|---|---|---|---|
+| **Relay: flight and migrate** — the claim, the generation fences, the relay attaching / attached, a move held during a flight, an inbound notice coalesced or deferred, the pick's walk, the settle after a flight, the leave before a take | 95 | ~70: `ClaimFlight` / `ClaimFlightAt` / `ReleaseFlight` / `OwnsFlight` / `IsGenerationCurrent`, `SetAttachingRelay`, `Set` / `TakePendingMove`, the seven `Finish*` / `Settle*` steps, the attach ticket beside them, the walk (`TryPickHop`, `AttachPickedHop`), the three `MayMigrate` asks (the path asks them itself) | ~25 reads of `Seated`, `InFlight`, `AttachWaiting`, `AttachedRelay` as inputs to calls' own tables (`DecideRemoteAcceptHop`, `DecideJoinedCountHop`, `ExpectsGroupAttach`, `DecideHopFailure`, `DecideSoftMigrate`, `DecideRepickOnHop`): they read the path's state (`RelayState`) instead | `RunSoftMigrate`, `OnRemoteAcceptJoined`, `OnJoinedCountObserved`, `OnInboundSfuAttach*`, `FlushPending*`, `AttachLocalToSfuAsync`, `ClaimHopAttachFlight` |
+| **Relay: attach wait** | 11 | 8: begin, clear on a seat, the deadline's dispatch, its cancel on stop | 3: the expiry's verdict (`PollSfuAttachWait`: N ≥ 3, the pair still carries), now calls' reaction to `SeatWaitExpired` | `BeginSfuAttachWait` (14 callers), `OnAttachWaitTimerFire`, `PollPendingSfuAttach` |
+| **Relay: recovery** (a guest's reattach; its loop is the path's since S4b) | 11 | 4: the retry's dispatch, a client lost across a rewire, the network move | 7 reads for the screen's reason (`Recovery()`, `IsAwaitingSfuRecovery`): the path's state in the view | `HandlePathEvent`, `OnRelayDepsChanged` |
+| **Relay: the hand-off and the seat's settle** (#431: the pair stays until the relay is heard; the 3.5 s settle; a self hop's late announce) | 6 | 6: the session's (it holds both paths and `MayHandOffPair`) | — | `ReleaseDirect*` |
+| **Relay: announce and streams** | 14 | 9: the picked relay's 2 s re-announce (a second copy of the path's own `AnnounceDue`), subscriptions after a settle, a notice's publisher | 5: who re-announces to a late joiner (the owner, V050) | `RefanOut*`, `SyncSfuSubscriptions`, `NoteRemotePublisherFromAttach` |
+| **Relay: adaptation** | 2 | 2: the quote's budget, re-judged on the path's own events | the video leave (`video_allowed`), the product's | `OnSeatAnswered`, `RefreshAdaptation` |
+| **Relay: keys** | 2 | — | 2: the key loaded at a take (`LoadKey`) and a rotation's install (`InstallKey`): an answer and a command already | `LoadKey`, `InstallMediaKey` |
+| **Relay: liveness, planner, wiring** | 23 | 9: the liveness step's "our media is live" (the path's own state), the relay planner's phase (`BuildHopPlannerContext`, `SetHopPlannerPhase`; the table is `lib/live`'s), the routing of the path's events | 14: open, close, stop, ports, `IsActiveCallForTopology`'s reads, the screen's reads | `OnLivenessDue`, `Apply`, `Handle*` |
+| **Pair: upgrade (k3, K013)** | 11 | 11: arm, schedule, cancel, the punch (`reach_.UpgradeToDirect`), its still-wanted checks (phase Live, on a relayed link) | — (whether: `PathPolicy`, asked already) | `ArmDirectUpgrade`, `OnDirectUpgradeFire` |
+| **Pair: standby (K003, K013)** | 13 | 13: arm, schedule, cancel, the ask (`reach_.Ensure`, then `AddStandby`), its checks | — (whether, and its priority: `PathPolicy`) | `ArmRelayStandby`, `OnRelayStandbyFire` |
+| **Pair: re-anchor (k4, K012, K014)** | 9 | 9: schedule, cancel, the reach (with the first connect's reach policy, H013's relays included), the migrate, "already on that link" | — (`DecideOnNetworkChange` is `lib/live`'s) | `Reanchor`, `OnLocalNetworkChanged` |
+| **Pair: TX-only (k3-4, B44)** | 5 | 5: once per session, the circuit under the live call, the break-before-make restart | — (`ShouldEscalateTxOnlyPair` is `lib/live`'s) | `MaybeEscalateTxOnlyDirect`, `EscalateTxOnlyViaCircuit` |
+| **Pair: key wait (V015)** | 15 | 12: begin, the look each round, the end on arrival, stop or teardown | 3: whether the key is stored (calls' store), the inbox nudge, the give-up's words | `DeferAnswererUntilMediaKey`, `OnKeyPollDue`, `StartDeferredAnswerer` |
+| **Pair: connect and lifecycle** | 14 | 3: `InFlight` read by the health tick | 11: `ConnectPair` (who dials, V038; the peer's key; H013's relays; the seed park), abort, stop, close, ports, test knobs | `StartDirectConnect`, `StopMeshMedia` |
+| **Total** | relay 164, pair 67 | relay ~108, pair ~53 | relay ~56, pair ~14 | |
+
+So "about 150 and 60" overstates what can leave calls: about a third of the relay path's uses are reads that feed
+calls' own V050 / V054 tables, and those stay (as reads of the path's state, not of its flight). What leaves is every
+step, fence, claim and timer.
+
+#### The relay path
+
+`LiveRelayPath`'s state is the relay planner's phase made its own: `Waiting` is `WaitingAttach`, `Taking` is
+`Migrating` while it walks a ranked choice and `Attaching` while one attach runs, `Seated` is `Live`, `Stopped` is
+`Stopping`. `DecideLiveRelayPlannerPhase` (`lib/live`) stays the guard on each transition; the path runs it, not calls.
+
+- **Idle**: no seat, nothing in flight.
+- **Waiting**: the product expects to be told the relay (`ExpectSeat`); the deadline is `AttachWait`.
+- **Taking {choice, index}**: one **flight**: one generation, the device's attach ticket (`LiveMediaClaim::BeginAttach`,
+  one relay attach per device, L013), the key loaded, the attach, the commit. It walks the choice one candidate at a
+  time: register the address, the circuit reach, dialable or skip, take, next on a failure.
+- **Seated {relay, own}**: the seat carries the session: the announce and its repeat, the streams, the liveness step,
+  adaptation.
+- **Recovering {attempt}**: a guest's seat lost its transport: `Recovery(RelaySeat)`'s schedule; Seated again on success.
+- **Stopped**: every continuation of an older flight is fenced off.
+- Beside the state, **at most one held choice**: a take asked during a flight coalesces when it names the relay being
+  taken, and otherwise waits (the latest wins). It runs when the flight ends, if the product's start gate still admits
+  it. This is today's inbound gate and `PendingMove` in one place.
+
+```
+             ExpectSeat                       AttachWaitDue ─▶ SeatWaitExpired
+   Idle ────────────────▶ Waiting ────────────────────────────┘ (the product: LeaveSeat, StopRelayPath, or ExpectSeat again)
+    │ TakeSeat(choice)       │ TakeSeat(choice)
+    ▼                        ▼
+   gates: MayMigrate(PairToRelay) while the pair carries · host.MayStart(target)   (refused: the state stays)
+    ▼
+   Taking{choice, i} ── flight: generation + attach ticket ── host.LoadKey ── attach ── commit: host.Admits, flight current
+    │  candidate i fails ─▶ Taking{i+1};  none left ─▶ PickFailed{failures} ─▶ back to Waiting or Idle
+    │  TakeSeat during the flight: the same relay ─▶ coalesced;  another ─▶ held, run at the flight's end
+    ▼ committed: SeatTaken{relay, fresh}
+   Seated{relay} ── announce + 2 s repeat · streams · liveness step · adaptation
+    │  MoveSeat(choice) ── MayMigrate(RelayMove) ─▶ SeatLeft ─▶ Taking   (one flight from the leave to the commit)
+    │  LeaveSeat ─▶ SeatLeft ─▶ Idle
+    │  transport lost (a guest) ─▶ Recovering{1} ── quick attempts, backoff, steady pace ─▶ Seated
+    │                               OnNetworkMoved: the attempts start over
+   any ── StopRelayPath ─▶ Stopped   (the generation moves: an attach answering late is dropped)
+```
+
+```cpp
+/** The product's choice of relay (V054, B007): one someone announced, or a ranked list to walk. */
+struct LiveSeatChoice {
+  std::vector<LiveRelayCandidate> ranked;  // best first; one entry for an announced seat
+  LiveParticipantId told_by;               // who announced it (empty: the product's own pick)
+};
+enum class LiveRelayState { Idle, Waiting, Taking, Seated, Recovering, Stopped };
+
+class LiveSession {                        // the relay path's commands; the path stays hidden (LS007)
+public:
+  void ExpectSeat();                       // wait to be told the relay (ILivePolicy::AttachWait)
+  void TakeSeat(LiveSeatChoice);           // Idle / Waiting → Taking; during a flight: coalesced or held
+  void MoveSeat(LiveSeatChoice);           // Seated → MayMigrate(RelayMove) → SeatLeft → Taking
+  void LeaveSeat();                        // → SeatLeft → Idle (the product stays on the pair)
+  void StopRelayPath();                    // → Stopped
+  LiveRelayState RelayState() const;       // also in LiveSessionView: the screen's reason
+};
+
+class ILiveRelayPathHost {                 // the product's per-seat answers; none of them drives a step
+public:
+  virtual Roe<void> LoadKey(LiveSeatAttach& at) = 0;                       // the product's key (LS001)
+  virtual mesh::MediaRelayAttachRequest SeatRequest(const LiveSeatNotice& target) = 0;
+  virtual std::string RelayAddr(const std::string& relay) = 0;
+  virtual bool MayHostSeats() = 0;
+  virtual int64_t OwnRelayUpBps() = 0;
+  virtual uint32_t LocalStream() = 0;
+  virtual bool MayStart(const LiveSeatNotice& target, const LiveParticipantId& told_by) = 0; // new: the start gate
+  virtual Roe<void> Admits(const LiveSeatAttach& at) = 0;                  // the commit gate
+};                                         // today's tell-the-host calls (OnSeatLive, OnReattaching, …) become events
+
+namespace live_event {                     // up through the session's outbox, beside Left, Quiet, CutOff, GaveUp
+struct RelayStateChanged { LiveRelayState now; std::string relay; int attempt = 0; };
+struct SeatTaken { std::string relay; bool own_relay = false; bool fresh = false; };
+struct SeatLeft { std::string relay; };
+struct TakeFailed { LiveSeatNotice target; std::string detail; };
+struct PickFailed { std::vector<std::string> failures; };
+struct SeatWaitExpired { bool in_flight = false; };
+struct SeatWanted { int attempt = 0; };    // recovery's AskProduct target (a Tree viewer): the product admits, then TakeSeat
+}
+```
+
+**Timers** are `LiveRelayPathEvent`s armed on the session's injected clock through the path's outbox and handed back by
+the product's runner (LS006; THREADING § Owner runners rule 2). Today's (`AttachWaitDue`, `RetryDue`, `AnnounceDue`,
+`LivenessDue`, `Continue`) gain the walk's reach result, the 3.5 s settle and the #431 keep-the-pair recheck (both the
+session's), and B010's two for S6 (`StableDue`, `GiveUpDue`). The runner's handler is one line,
+`session.Handle(event)`; today `CallHopPath::HandlePathEvent` decides what each one means.
+
+#### Moves: where the gates between leave and take go
+
+`MoveSeat` is built (S5c) but unused: today calls leaves, runs its gates, claims the flight and takes. Each gate, and
+where it goes:
+
+| Gate today (in calls, between `LeaveSeat` and `TakeSeat`) | Kind | Goes to |
+|---|---|---|
+| Whether to move at all: `DecideRepickOnHop`; a notice moves a guest only when the owner sent it (`IsStickyInitiator`, V050); a joiner's one re-pick (`hop_hint_repicked_`) | product decision | stays calls': it decides, then commands `MoveSeat` |
+| `MayMigrate(RelayMove)`, asked by calls through the path | policy | asked by the path inside `MoveSeat`, before it leaves; refused: the seat stays |
+| Which relays and in what order (`RankHopsForSoftMigrate`: scope, its own Node on a LAN, the planned or named hop first) | product decision | the command's argument, `LiveSeatChoice::ranked` |
+| The row's hop (`NoteCallHop({})`, then the picked one) | product's record | calls reacts to `SeatLeft` and `SeatTaken` |
+| The flight: its generation, the relay attaching, a move asked during it | mechanism | the path: one flight from the leave to the commit |
+| The device's attach ticket (`BeginAttach`: coalesced, deferred for another relay, rejected; `EndAttachIfMatching`), reached today through calls' `CallHopPathSeatPorts` | mechanism, device level (L013) | the path takes it from the session's claim (`LiveSession::MediaClaim`); calls' attach ports go |
+| Each candidate's reach (register the address, the circuit reach, dialable or skip) | mechanism | the path's walk |
+| The key (`LoadKey`) | product's answer | the host, asked at each take (as today) |
+| The commit: the media claim's token (`AllowsPathOp`), the relay path's arming, the media cancel stamp, the call still active | the token is mechanism; the rest a product decision | the token check is the session's (it holds the claim); the rest is the host's `Admits`, asked at the commit (as today) |
+
+So decisions come before the command or as answers the path asks, and mechanism runs inside one flight. The move stays
+break before make, as today: one relay client session per host (L013) gives the seat no second relay to make first.
+
+#### The pair path
+
+`LivePairPath`'s state is the pair planner's phase made its own (`LivePairPlannerPhase`: Idle, Arming, KeyWait,
+Connecting, Live, DegradedTxOnly, Reconnecting, Stopping). Live holds two sub-machines, the upgrade and the standby;
+the TX-only escalation happens once per session. The connect sequence (reach, bundle, watchdog, B39's fresh link) is
+the path's already. The path keeps the connect request it was given, so a re-anchor and an escalation's restart reach
+the peer with the same policy and H013's relays, without asking calls again.
+
+```
+  Idle ─ConnectPair(request, offerer)────────────▶ Connecting ── attempts: reach → bundle ──▶ Live
+   └─AwaitPairKey(who)─▶ KeyWait ─PairKeyArrived──┘   │ all failed: GaveUp{code} (B44: a recovered direct path commits)
+        │ a look every key_round, KeyNeeded{who} each round; rounds spent ─▶ GaveUp{KeyTimeout}
+  Live ── sub-machines, each "whether" from PathPolicy and paced by Recovery:
+   │  upgrade (on a relayed link, upgrade_to_direct): Off ─▶ Armed{n} ─UpgradeDue─▶ Punching ─miss─▶ Armed{n+1} │ spent ─▶ Off
+   │  standby (on a direct link, want_relay_standby): Off ─▶ Armed{n} ─StandbyDue─▶ Asking ─▶ Up │ Armed{n+1} │ spent ─▶ Off
+   │  PairPolicyChanged, or a move onto a relayed link: both re-arm;  OnNetworkMoved: DecideOnNetworkChange
+   ├─ TX-only (once): DegradedTxOnly ── a circuit under the call ─▶ Live │ fails ─▶ restart: Connecting, circuit forced
+   └─ last path lost (K014) ─▶ Reconnecting ── re-anchor Now │ AfterNetworkMove │ AfterMiss ── reach → migrate ─▶ Live
+  any ── StopPair ─▶ Stopping ─▶ Idle;   ReleasePair (the relay seat carries the session) ─▶ Idle, no report
+```
+
+```cpp
+class LiveSession {                        // the pair path's commands
+public:
+  void ConnectPair(LivePairConnectRequest, bool offerer);  // who dials is the product's (V038); its request (H013)
+  void AwaitPairKey(const LiveParticipantId& who);          // the answerer before its key (V015): KeyWait
+  void PairKeyArrived();                                     // the product stored the key: KeyWait → Connecting
+  void RetryPair();                                          // a failed, open session (V056 3)
+  void PairPolicyChanged();                                  // a mobility class flipped (K013): PathPolicy asked again
+  void ReleasePair();                                        // the relay seat carries the session (Pair → Relay)
+  void StopPair();
+};
+class ILivePairPathHost {                  // the product's answers to the key wait's look and the health tick
+public:
+  virtual bool KeyStored(const LiveParticipantId& who) = 0;  // S5d: calls' store; later the session's ring (InstallKey)
+  virtual bool ExpectsRelay() = 0;                           // the health tick: the product expects a relay (V050)
+};
+namespace live_event {
+struct PairStateChanged { LivePairPlannerPhase now; LiveLinkKind link; };
+// KeyNeeded {who} each round (calls asks its inbox), Degraded {TxOnly} / Restored, GaveUp {KeyTimeout, …}
+}
+```
+
+**Timers:** `UpgradeDue`, `StandbyDue`, `ReanchorDue`, `KeyPollDue` (today), plus the reach and migrate results as the
+path's own events (today they are `OnOwner` lambdas in calls) and the escalation's restart. Calls' connect-failure
+decision (`DecideConnectFailure`, B44) stays where it is in S5d: its acts are calls' words and reports. The 1 s health
+tick that calls the TX-only check moves with the escalation: its inputs are the pair's own, two session facts (a relay
+attach in flight, the seat live) and one product fact, whether the product expects a relay (V050; calls'
+`ExpectsGroupMedia`), which the pair's host answers (`ExpectsRelay`).
+
+#### Broadcast's Tree on the same relay path (S6)
+
+Broadcast uses the relay path as it stands after S5d, with [B010](../peer-scoped-broadcast/DECISIONS.md#b010--relay-loss-recovery-only-end-ends-a-show-a-viewer-stops-after-30-s-without-media)'s
+recovery as its policy answers. `LiveRecovery` gains three fields, which calls leaves at their defaults:
+
+```cpp
+struct LiveRecovery {                      // + for B010 (S6)
+  // … first_wait, after_network_move, quick_attempts, backoff, steady_retry (as built)
+  std::chrono::milliseconds stable_window{0};  // the steps start over only after this long seated (0: at once, calls)
+  std::chrono::milliseconds give_up_after{0};  // seatless this long since the loss: GaveUp (0: never)
+  LiveRecoveryTarget target = LiveRecoveryTarget::SameRelay; // SameRelay (calls' guest), Candidates, AskProduct
+};
+```
+
+- **The broadcaster:** a Tree session with no participants. It commands `TakeSeat` with its hops in order and never
+  `ExpectSeat`. `MayMigrate` is false (B001). `Recovery(RelaySeat)` is B010: a first wait of 0.5 s, then 1, 2 and 4 s,
+  four quick passes, then 5 s each; `stable_window` 30 s; `give_up_after` 0, so only End ends a show; `target`
+  Candidates, its hops with the same one first. It reacts to `RelayStateChanged` (Recovering, Live).
+- **The viewer:** one participant, the publisher. It commands `TakeSeat` with the relay its admission chose. Recovery
+  uses the same steps, with `stable_window` 30 s, `give_up_after` 30 s and `target` AskProduct. Each pass is a
+  `SeatWanted`; broadcast re-admits through its ladder (B007) and commands `TakeSeat`. `GaveUp` is its "stream
+  interrupted", with Retry (B010 4).
+- B010 counts "without media" from the loss and the path counts "no seat". These are the same today, because frames
+  flow once the seat is live. A publisher who is silent on a healthy relay stays unnoticed (settled question 10).
+
+#### What calls keeps
+
+- **`CallHopPath`:** who picks (V054) and the rank (V035, V050's planned hop); when a group forms (N ≥ 3, the owner,
+  the invitee's accept); guests and refusals (V029, V062); the inbound notice's acceptance (the host's `MayStart`) and
+  the commit gate (`Admits`); the key and the seat request; its rows and words; and its reactions to the path's events.
+  It holds no `LiveRelayPath&`.
+- **`CallDirectPath`:** the connect request (who dials, the peer's key, H013's relays, the seed park); the
+  failure's words and reports around `DecideConnectFailure`; Retry; the key store and the inbox. It holds no
+  `LivePairPath&`.
 
 ### The surface (sketch)
 
