@@ -404,18 +404,30 @@ rule).
 | Layer | Classes | Per-peer state in |
 |-------|--------:|-------------------|
 | UI and presenter (`src/gui`, `src/feature/presenters`, the renderer, `src/feature/product`) | 24 | 7 (tile state; none hashes a stream id) |
-| Calls' product workflow (`feature/calls`, the stores) | 13 | 6 |
-| Calls' paths and policy (`feature/calls`) | 16 | 3 |
-| Live: session, participants, paths (`capabilities/live`) | 23 | 11 |
+| Calls' product workflow (`feature/calls`, the stores) | 13 | 5 (calls' own records) |
+| Calls' paths and policy (`feature/calls`) | 14 | 3 (calls' decisions) |
+| Live: session, participants, paths (`capabilities/live`) | 23 | 7 |
 | Media engine (`capabilities/media`) | 4 | 1 (the engine, keyed by stream) |
 | Transport, mesh and relay | 4 | 1 (the pair bundle) |
-| **Total** | **84** (81 before S5c) | **29** (as before); one object now stands for each remote person: `LiveParticipant` |
+| **Total** | **82** (81 before S5c) | **24** (29 before S5c); one object stands for each remote person: `LiveParticipant` |
 
-S5c moved state rather than removing classes: three were added (`LiveParticipant`, its table `LiveParticipants`,
-`LiveSessionView`), none went (the path drivers stay, below). What changed is where a person's state is and who
-reads it: their stream id is computed once (nobody in calls or the UI hashes an identity), their V067 clock and
-sender state are the participant's, the screen reads them from one view in its snapshot, and calls' paths reach
-live's seat, frame channel and pair path through the session that holds them.
+S5c added three classes (`LiveParticipant`, its table `LiveParticipants`, `LiveSessionView`) and removed two (the
+path drivers `CallDirectDriver`, `CallHopDriver`): 82, one more than before, not fewer. Five places stopped holding
+per-peer state: the liveness watch (who is quiet: now each participant's clock), `CallReachSignals` and
+`LivePathMobility`'s one-per-call class (now addressed by participant), `LiveRelayPath` (it reads the session's
+participants instead of re-reading and hashing the roster), and `CallUiState` (it carries a published copy of the
+session's view, not a list of its own). The 24 left are, by kind (§ Where each peer's state lives):
+- **The participant** (`LiveSession`'s `LiveParticipant`): id, role, stream id, sender state, V067 clock and quiet.
+- **Data-thread state keyed by stream** (rule 2: data threads write only their own counters and read published
+  views, never a participant): `LiveFrameChannel`'s wanted streams and freshness, `LiveKeyRing`'s hold, the engine's
+  per-stream decode (PHASES S5 "Later"), the pair bundle's receive sequence.
+- **Calls' own records** (its decisions, LS007: the product keeps its roster): the rows, `LiveCall`'s peers, the
+  workflow's pending byes, `CallDevice`'s caps and PeerId → account, `CallStack`'s parked relays (H013),
+  `CallHopPlanning`'s accept reports, `CallHopPath`'s re-picked hop per guest, `CallDirectPath`'s pair peer.
+- **Before a person is in a session:** `LiveDoorway`'s parked hellos, and `LivePathMobility`'s class per participant
+  (caps arrive with the invite, before the call's session admits anyone: moving it into the participant lost the
+  inviter's class, so it stays).
+- **The UI's tile state** (DESIGN: the UI keeps its own): names, speaking, spotlight, textures, the roster rows.
 
 About 30 pure units in `lib/calls` and `lib/live` (planners, codecs, logic) hold no state and are not counted.
 
@@ -444,7 +456,7 @@ hold nothing about a peer.
 | Class | Lines | Job | Per peer |
 |-------|------:|-----|----------|
 | `CallUiBackend` | 553 | The UI's façade (UI thread): intents posted to the owner; `Media()` is the engine as `IMediaView` | none |
-| `CallUiState` | 78 | The snapshot the stack publishes after each step | the shown call's `LiveSessionView` (each participant's stream, sender state, quiet) |
+| `CallUiState` | 78 | The snapshot the stack publishes after each step | none of its own: a published copy of the shown call's `LiveSessionView` |
 | `CallReads` | 232 | Read-only store queries for the screen (any thread) | reads the rows |
 | `CallStack` | 1189 | The runner: the loop, the stores, the engine and its adapter, the device, the session manager, the media plane, mobility; publishes `CallUiState` | the relays a peer parked (H013) |
 | `CallsLoop` | 193 | The owner's queue and wakes | none |
@@ -460,9 +472,9 @@ hold nothing about a peer.
 | Class | Lines | Job | Per peer |
 |-------|------:|-----|----------|
 | `LiveCallMedia` | 195 | Call id → its `CallMedia` | none |
-| `CallMedia` | 584 | One per admission: holds the `LiveSession` (lends it the device's claim, gives it its outbox and routes its events to the group path), both path drivers; decides the path (V050) and calls the session's hand-off; tells the session who is in; mute, camera and keyframes go through it | none (the session holds the people) |
-| `CallDirectPath`, `CallDirectDriver` | 2404, 74 | The 1:1 path: the planner's bookkeeping, the connect request (through the session: `ConnectPair`), the failure decision, the S4c acts, Retry, the key resend; opens the session's `LivePairPath` on its transport and reach | the one peer: identity, the receive gate's stream (the session's id for it), reach kind, a deferred inbound peer |
-| `CallHopPath`, `CallHopDriver` | 2806, 77 | The group path: who picks (V054), the planned hop (V050), guests and refusal (V029 / V062), ejection, N ≥ 3, the inbound attach gate; opens the session's relay path (with its seat and frame channel) on calls' seal context, relay and signals, and takes the seat through the session (`TakeSeat`) | guest → re-picked hop |
+| `CallMedia` | 605 | One per admission: holds the `LiveSession` (lends it the device's claim, gives it its outbox and routes its events to the group path) and calls' two paths; decides the path (V050) and calls the session's hand-off; tells the session who is in; mute, camera and keyframes go through it | none (the session holds the people) |
+| `CallDirectPath` | 2406 | The 1:1 path: the planner's bookkeeping, the connect request (through the session: `ConnectPair`), the failure decision, the S4c acts, Retry, the key resend; opens the session's `LivePairPath` on its transport and reach | the pair's peer, its reach kind, a deferred inbound peer (calls' record) |
+| `CallHopPath` | 2791 | The group path: who picks (V054), the planned hop (V050), guests and refusal (V029 / V062), ejection, N ≥ 3, the inbound attach gate; opens the session's relay path (with its seat and frame channel) on calls' seal context, relay and signals, and commands the seat through the session (`TakeSeat`, `LeaveSeat`, `StopRelayPath`) | guest → re-picked hop (calls' decision) |
 | `CallHopService`, `CallHopRelayDeps`, `CallHopRanking`, `CallHopPlanning` | 77, 105, 269, 327 | The device's relay deps, hop ranking and V050 planning | each joiner's accept report, per call |
 | `CallLivePolicy`, `CallLiveSignals` | 166, 82 | Calls' answers to `ILivePolicy`; live's signals on the `call_*` wire | none (fans out to the joined roster) |
 | `CallReachSignals` | 345 | Punches, R1 and caps updates to the active call's pair participant (the one other participant of its session) | none (it asks who the pair is with) |
@@ -473,14 +485,14 @@ hold nothing about a peer.
 | Class | Lines | Job | Per peer |
 |-------|------:|-----|----------|
 | `LiveDevice`, `LiveDoorway`, `LiveMediaClaim` | 118, 316, 348 | One per device: the doorway parks inbound pair hellos until their key; the seat lets one session have media | parked hellos by session |
-| `LiveSession` | 362 | The engine handle and its start under the device's claim, the key ring, its participants and their liveness watch, its relay path (seat, frame channel) and pair path, the Pair → Relay hand-off's check, its outbox and its view; mute and camera | its participants |
-| `LiveParticipant`, `LiveParticipants`, `LiveSessionView` | 197, 62 | One remote participant (id, role, stream id computed once, sender state, V067 clock) and the session's table of them; the view the UI reads in its product's snapshot | each participant |
+| `LiveSession` | 395 | The engine handle and its start under the device's claim, the key ring, its participants (their one writer) and their liveness watch, its relay path (seat, frame channel) and pair path and their commands (`TakeSeat`, `MoveSeat`, `LeaveSeat`, `StopRelayPath`, `ConnectPair`), the Pair → Relay hand-off's check, its outbox and its view; mute and camera | its participants |
+| `LiveParticipant`, `LiveParticipants`, `LiveSessionView` | 218, 62 | One remote participant (id, role, stream id computed once, sender state, V067 clock and quiet) and the session's table of them; the view the UI reads in its product's snapshot | each participant |
 | `LiveEngineHandle` | 126 | The session's gate onto the engine | none (passes on a stream's release) |
 | `LiveKeyRing` | 166 | Epoch keys and V068's hold (own lock, any thread) | the streams that have not yet shown the new key |
-| `ParticipantLivenessWatch` | 421 | V067's checks of the session as a whole (live since, cut off, rejoin asks); steps each participant's own clock | who is quiet |
+| `ParticipantLivenessWatch` | 448 | V067's checks of the session as a whole (live since, cut off, rejoin asks); returns each participant's clock stepped (the session writes it back) | none |
 | `LiveFrameChannel`, `LivePathView` | 354, 32 | Seal, open and filter relay frames; the frame sink runs on relay I/O, the send function on the engine's capture threads, both reading the view | by stream: wanted, freshness (stream, channel, instance → seq), last fresh, keyframe asked |
 | `LiveSendPort`, `LiveRelaySeat` | 77, 201 | A closable send; the seat's attach, subscriptions and loss watch (the session's since S5c) | none |
-| `LiveRelayPath` | 1221 | The relay path (S5b folded the relay leg and its path manager): the seat's streams, keyframe asks, dropping a participant, adaptation, the liveness step, the key install, taking and keeping the seat; relay moves, attach wait, reattach and announce | the other's seat notice; reads the session's participants |
+| `LiveRelayPath` | 1269 | The relay path (S5b folded the relay leg and its path manager): the seat's streams, keyframe asks, dropping a participant, adaptation, the liveness step, the key install, taking, moving, leaving and keeping the seat; relay moves, attach wait, reattach and announce | none (reads the session's participants, reports to the session) |
 | `LivePairPath`, `LiveConnectDiag`, `LiveInboundReply` | 935, 429, 47 | The pair path (S5b folded the pair leg, its path manager and the key wait): one Amp bundle to one participant (its receive on the io lane), its upgrade, standby and re-anchor, the wait for the session's key; diagnostics; a hello's answer | the one peer; whom the key wait is for |
 | `LivePathMobility`, `LiveHealth` | 132, 535 | Each participant's mobility class; quality grading | mobility by session and participant; relay health by relay PeerId |
 
@@ -508,7 +520,7 @@ hold nothing about a peer.
 | Their stream id | their `LiveParticipant`, computed once when admitted; calls ask the session (`StreamIdOf`), the screen reads the view | identity | the session (owner) |
 | Which streams we take | `LiveFrameChannel`'s wanted set and its published view | stream id | the owner; read on relay I/O |
 | Fresh frames (V067 2) | `LiveFrameChannel`'s freshness and last-fresh times | stream id | relay I/O |
-| Quiet and gone (V067) | each `LiveParticipant`'s clock (watched since, gone); who is quiet in the session's `ParticipantLivenessWatch`; the view in `CallUiState` | identity | the owner, stepped by `LiveRelayPath` |
+| Quiet and gone (V067) | each `LiveParticipant`'s clock (watched since, gone, quiet); the view in `CallUiState` | identity | the session (owner), from the steps `LiveRelayPath` runs through the watch |
 | Holds the new key (V068) | `LiveKeyRing`'s hold | stream id | data threads, under its lock |
 | Decode, jitter, last frame, level | `MediaEngine` | stream id | the engine's threads |
 | Speaking, spotlight, tile, name, avatar | `CallActiveSpeaker`, `CallController`, `CallVideoTileRenderer`, `CallRosterCache` | stream id or identity | UI |
@@ -532,13 +544,13 @@ Today's classes measured against [COMPONENTS.md](COMPONENTS.md) (rules 1–5). T
 | Where | Breaks | How |
 |---|---|---|
 | `CallHopPath` (2806), `CallDirectPath` (2404) | 3, 4 | Still each changes for several reasons: what is left of path mechanics (the attach's commit checks, the connect request), driving recovery through the session's paths (`path_.` / `pair_.` calls: the session holds the paths since S5c, but these classes still sequence them), signalling (the inbound attach's coalescing, the key resend) and calls' decisions (V054, V050, V062, Retry) |
-| `CallDirectDriver`, `CallHopDriver` | — | Kept in S5c: `CallMedia` still routes calls' decisions (accept, inbound control, Retry) to calls' two path classes, and the drivers are the seam calls' unit tests fake them through. They go once those classes are calls' policy alone |
+| Calls sequencing live's paths | 3, 4 | The drivers went, and the seat's leave, move and stop are session commands; but `CallHopPath` still drives the relay path's flight, attach wait and recovery step by step (about 150 calls into `path_`), and `CallDirectPath` the pair path's upgrade, standby, re-anchor and key wait (about 60 into `pair_`). Moving that sequencing into the paths, behind policy ports, is the work left |
 | A remote participant's state | 1 (mostly mended) | One `LiveParticipant` per person: stream id, sender state, V067 clock. Left split: their rows (the product's, by design), the frame channel's freshness by stream (data threads), the engine's per-stream decode (PHASES S5 "Later") and the UI's tile state |
 | `CallMedia` with `LiveSession` | 1 (mended) | The engine's start under the claim, the hand-off's check, the outbox and the people are the session's; `CallMedia` keeps the call's decisions (V050) and the call → session map |
-| `LiveRelayPath` (1221) | 3 | Still five reasons to change: keeping the seat, the streams, the liveness step, the key install, adaptation. It now reads the session's participants (rule 4 mended) |
+| `LiveRelayPath` (1269) | 3 | Still five reasons to change: keeping the seat, the streams, the liveness step, the key install, adaptation. Not split: the liveness step and the key install would go to the session (whose state they write) once it has a timer outbox of its own and knows this device without the path's port; adaptation alone would add a class for 40 lines |
 | `CallReachSignals`, `LivePathMobility` | — (mended) | Addressed by participant: the pair's participant for signals, a class per participant per session |
 | The call screen (`CallPresenter`, `CallController`) | — (mended) | Each person from the rows and the session's view in one snapshot; stream ids from the view |
-| `ParticipantLivenessWatch` with `LiveParticipant` | 1 (by design) | The clocks are the participants', the session-wide checks the watch's: the watch writes each clock during a step it is handed. One state per component, stepped on one thread |
+| The participants | — (mended) | One writer, the session: the relay path and the watch read them and report (`ILiveParticipantsOwner`); the watch returns stepped clocks |
 | Passes | — | `LiveSession`, `LiveParticipant`, `LiveFrameChannel`, `LiveKeyRing`, `LivePairPath`, `CallSessionWorkflow` (the rows' one writer), `MediaEngine` (large, but one state on its own threads) |
 
 ### Concerns and their rules

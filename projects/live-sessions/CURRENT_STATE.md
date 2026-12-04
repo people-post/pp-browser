@@ -86,9 +86,12 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    engine's start under the claim and the hand-off's check, and its outbox is `CallMedia`'s; the screen reads people
    from the session's view in `CallUiState` and hashes no stream id; mobility and the reach signals are addressed by
    participant; the pair's seal context is calls'; live says `session_id`. Left, on purpose (DESIGN § Components, "As
-   built in S5c"): the path drivers and calls' two path classes still sequence the session's paths (`MoveSeat` not
-   built), the view has no level or stats, the engine's per-stream decode is the S5 "Later" step. Classes a call
-   touches: 84 (81 before), per-peer state in 29 as before, one object per person
+   built in S5c"): calls' two path classes still sequence the session's paths' own steps (the drivers are gone; the
+   seat's leave, move and stop are session commands), the view has no level or stats, a participant's mobility class
+   stays in `LivePathMobility` (caps arrive before the session admits anyone), the engine's per-stream decode is the
+   S5 "Later" step. One fix rides along: the pair's policy and signals follow the participant the pair is with (it
+   read whoever's caps came last). Classes a call touches: 82 (81 before), per-peer state in 24 places (29 before),
+   one object per person
    ([CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built)).
 
 ## Waiting on

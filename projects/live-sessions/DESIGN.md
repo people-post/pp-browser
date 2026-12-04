@@ -99,8 +99,8 @@ session. **Signals** and **Policy** are ports the product fills, and **Device** 
 
 | Card | Owns | Thread | Commands in | Events out | Policy asked | Fails how | Tested by | Size (today → target) |
 |---|---|---|---|---|---|---|---|---|
-| **Session** (`LiveSession`) | The session: its participants, its paths (the relay path with its seat and frame channel; the pair path), the engine's start under the device's claim, "me" (muted, camera), its view (`LiveSessionView`) | owner (`kMediaSessionsOwner`), sole writer; builds the view whole for the product's snapshot | as built: `Admit`, `Remove`, `SetSelf`, `OpenRelayPath` / `CloseRelayPath`, `OpenPairPath` / `ClosePairPath`, `TakeSeat`, `ConnectPair`, `StartEngineFor`, `HoldMediaClaim`, `MayHandOffPair`, `SetMuted`, `SetCamera`, `StreamIdOf`, `View`; target adds `MoveSeat`, `InstallKey`, `OnSignal`, `OnNetworkMoved`, `Retry`, `Close` | `Left`, `Quiet`, `CutOff`, `TakenAsGone`, `GaveUp {LiveErrorCode}` through its outbox (the product's); target adds `Joined`, `Heard`, `PathChanged` | `MayMigrate`, `Liveness` | `GaveUp` with a code; a failed, open session stays for `Retry` (V056 3) | `live_session_test` on `FakeLivePolicy` (participants, claim, paths); the simulator; S2's 25 traces | 126 → 362 (S5c), target ~600 (the paths' sequencing from calls) |
-| **Participant ×N** (`LiveParticipant`, its table `LiveParticipants`) | One remote participant: id, role, stream id (computed once), sender state (`LiveSenderState`, the product's), V067 clock (`LiveParticipantClock`); a departed one stays until its leave is reported | owner; read through the view (`LiveParticipantView`) | `Admit` / `Remove` (through the session), `SetSenderState`; target adds `SetWantVideo`, `RequestKeyframe` | through the session, carrying its id | `Liveness` windows, through the session | taken as gone → `Left {Gone}`, its stream released | `live_session_test`; the liveness tests with participant-held clocks; S5c's per-participant trace lines and screen pin | 197 + 62 (the view) as built in S5c |
+| **Session** (`LiveSession`) | The session: its participants, its paths (the relay path with its seat and frame channel; the pair path), the engine's start under the device's claim, "me" (muted, camera), its view (`LiveSessionView`) | owner (`kMediaSessionsOwner`), sole writer (its participants included: its paths report through `ILiveParticipantsOwner`); builds the view whole for the product's snapshot | as built: `Admit`, `Remove`, `SetSenderState`, `SetSelf`, `OpenRelayPath` / `CloseRelayPath`, `OpenPairPath` / `ClosePairPath`, `TakeSeat`, `MoveSeat`, `LeaveSeat`, `StopRelayPath`, `ConnectPair`, `StartEngineFor`, `HoldMediaClaim`, `MayHandOffPair`, `SetMuted`, `SetCamera`, `StreamIdOf`, `View`; target adds `InstallKey`, `OnSignal`, `OnNetworkMoved`, `Retry`, `Close` | `Left`, `Quiet`, `CutOff`, `TakenAsGone`, `GaveUp {LiveErrorCode}` through its outbox (the product's); target adds `Joined`, `Heard`, `PathChanged` | `MayMigrate`, `Liveness` | `GaveUp` with a code; a failed, open session stays for `Retry` (V056 3) | `live_session_test` on `FakeLivePolicy` (participants, claim, paths); the simulator; S2's 25 traces | 126 → 395 (S5c), target ~600 (the paths' sequencing from calls) |
+| **Participant ×N** (`LiveParticipant`, its table `LiveParticipants`) | One remote participant: id, role, stream id (computed once), sender state (`LiveSenderState`, the product's), V067 clock and quiet (`LiveParticipantClock`); a departed one stays until its leave is reported | owner; written only by the session, read const by its paths and through the view (`LiveParticipantView`) | `Admit` / `Remove` / `SetSenderState` (through the session), the watch's stepped clocks (applied by the session); target adds `SetWantVideo`, `RequestKeyframe` | through the session, carrying its id | `Liveness` windows, through the session | taken as gone → `Left {Gone}`, its stream released | `live_session_test`; the liveness tests with participant-held clocks; S5c's per-participant trace lines and screen pin | 218 + 62 (the view) as built in S5c |
 | **Path** (one at a time: pair link \| relay seat) | Its link or seat, its streams and its recovery (LS003 3). Pair: `LivePairPath` (connect, upgrade, standby, re-anchor, TX-only, the key wait). Relay: `LiveRelayPath` on its `LiveRelaySeat` (attach, subscriptions, reattach, move, announce) | owner (control); the pair bundle on the io lane under the leg coordinator's lock; relay frames on relay I/O | connect, take / move the seat, `OnSignal`, `OnNetworkMoved`, close | `PathChanged`, `Degraded` / `Restored`, `SeatTrouble`, `GaveUp` | `PathPolicy`, `Recovery(loss)`, `RelayCandidates`, `QuoteGate`, `AttachWait`, `MayMigrate` | each loss runs `Recovery`'s schedule, then `GaveUp` | the path managers' tests; 9 pair and 14 hop traces | pair 580 + 284; relay 201 + part of 936 + 335 |
 | **Sender** | My outgoing media after the engine encodes: seal with the current key under the product's frame context, send through the send port; the bitrate asked of the engine (adaptation) | the engine's capture and keeper threads read the leg's view; adaptation on the owner | the owner publishes the view; adaptation targets | drop counters (the owner reads them) | none (adaptation's tables are `lib/live`'s) | no key or a closed port → a counted drop (§ Threads rules 4, 5) | `live_frame_channel_test` (the sealed-frame pin), adaptation tests | the send half of `LiveFrameChannel`, `LiveSendPort` (77), adaptation in `LiveRelayPath` |
 | **Receiver ×stream** | One remote stream's intake: wanted or not, opened under the ring, freshness (seq per channel and instance), handed to the engine's decoder for that stream. Decode and playout stay the engine's | relay I/O (the io lane in a pair) reads the view and writes freshness and counters; the engine's threads decode | want or drop the stream (the owner, through the view) | last-fresh times, unopened counts (read on the owner's tick) | none | no key → counted, `KeyNeeded`; frames that never open → cut off (V067 8) | `live_frame_channel_test`; the engine's stream tests | the sink half of `LiveFrameChannel`; the engine's per-stream maps |
@@ -110,17 +110,19 @@ session. **Signals** and **Policy** are ports the product fills, and **Device** 
 | **Device** (`LiveDevice`) | Device level: the pair doorway, the media seat, the relay view | owner | lend, reset | to the session named by the hello or attach | — | a hello for no open session is refused | the doorway's and the seat's tests | 118 + 316 + 348 |
 
 **As built in S5c** (LS007; COMPONENTS.md's checklist run on each card):
-- The session holds its paths, but the product still sequences them: calls' `CallHopPath` and `CallDirectPath` open
-  the session's relay and pair paths on what only calls can lend (seal contexts, the relay client's ports, the
-  transport and reach, calls' signals and clock), command them through the session where a path starts (`TakeSeat`,
-  `ConnectPair`) and still call the paths' own steps (the flight, the waits, the recovery) through it. `MoveSeat` is
-  not built: a move is still calls' pick walk ending in `TakeSeat`. The path drivers (`CallDirectDriver`,
-  `CallHopDriver`) stay, because `CallMedia` still routes calls' decisions to calls' paths and their tests fake them
-  there.
+- The session holds its paths, and calls command it where a path starts, moves, leaves or stops (`ConnectPair`,
+  `TakeSeat`, `LeaveSeat`, `StopRelayPath`; `MoveSeat` is built and tested, while calls' two moves still leave and
+  take in separate steps because calls' gates and the flight's claim sit between them). The path drivers are gone:
+  `CallMedia` holds calls' two paths, and their tests fake the transport and ports instead. What is not done: calls'
+  `CallHopPath` and `CallDirectPath` still sequence the paths' own steps — the relay path's flight, attach wait and
+  recovery (about 150 calls), the pair path's upgrade, standby, re-anchor and key wait (about 60). Moving that into
+  the paths behind policy ports is the next design step; it is where calls' paths shrink to policy.
 - The participant (Q9's alternative, as settled): it holds the peer's state only; the pair's link is the session's
-  `LivePairPath`. Each participant's V067 clock is its own; the watch keeps the session-wide checks and writes a clock
-  only while it steps it (one thread, one state each). The view carries `quiet`, not a liveness enum; level and stats
-  are not in it yet (the engine keeps them by stream; PHASES S5 "Later").
+  `LivePairPath`. Each participant's V067 clock and quiet are its own; the watch keeps the session-wide checks and
+  returns stepped clocks, which the session — the participants' one writer — applies. The view carries `quiet`, not a
+  liveness enum; level and stats are not in it yet (the engine keeps them by stream; PHASES S5 "Later"). A
+  participant's mobility class stays in `LivePathMobility` (by session and participant): caps come with the invite,
+  before the call's session admits anyone.
 - One writer: the session and its parts, on the owner. The product's workflow tells the session who is in during the
   same owner step that writes its rows, so every read the paths make sees the rows' word.
 
@@ -382,9 +384,10 @@ becomes under LS007. **Hidden** means it is kept but held by the session, so no 
 
 **The count as built (S5c,
 [CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built)).** Classes
-in all went from 81 to 84 (`LiveParticipant`, `LiveParticipants`, `LiveSessionView` added; the drivers kept); per-peer
-state is still in 29, but one object stands for each person, and calls and the UI hash no stream id. Calls still
-include 49 of live's headers (48 before): its paths still reach live's paths' steps through the session.
+in all went from 81 to 82 (`LiveParticipant`, `LiveParticipants`, `LiveSessionView` added; the two path drivers
+removed); per-peer state from 29 places to 24 — the participant, data-thread state by stream, calls' own records, the
+doorway and mobility before admission, and the UI's tile state — and calls and the UI hash no stream id. Calls still
+include about as many of live's headers: its paths still reach live's paths' steps through the session.
 
 **The count (target).**
 - **Calls, the product, touches 2 objects and 2 ports.** It holds `LiveSession` and `LiveParticipant` and fills `ILivePolicy` and `ILiveSignals`, plus the events and the lent `LiveDevice`. Today calls reaches 20 of live's stateful types through 42 headers.
