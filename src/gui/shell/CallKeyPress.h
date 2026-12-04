@@ -26,8 +26,10 @@ namespace pbr {
  * release elsewhere is no click, as without a rebuild. The engine cannot click a destroyed press, so there is no
  * second click; one that came anyway for the same key right after, in the same release, is dropped (EndRelease).
  *
- * Review item 3: it also remembers when the press began, and the tap guards compare the press's start (PressedAt),
- * not the click's time, whichever way the click comes.
+ * Review items 3 and 4: it also remembers when the press began and on which card (`card_of`: the ring or the call the
+ * key belongs to, ShellHost::CallKeyCard). A release - re-delivered or the engine's own click - on a key whose card is
+ * no longer the one pressed (ring A pressed, ring B in its place) clicks nothing, and the tap guards compare the press's
+ * start (PressedAt), not the click's time, whichever way the click comes.
  */
 class CallKeyPress : public ui::EventListener {
 public:
@@ -36,7 +38,8 @@ public:
   static constexpr float kSlopDp = 8.f;
   static constexpr std::chrono::milliseconds kMaxPress{2000};
 
-  explicit CallKeyPress(std::function<Clock::time_point()> now);
+  /** `card_of(key id)`: which card that key is on now ("" none); a release on another card than the press's is no click. */
+  CallKeyPress(std::function<Clock::time_point()> now, std::function<std::string(const std::string&)> card_of);
   ~CallKeyPress() override;
 
   /** Listens on `document` (once; a new document moves the listeners). */
@@ -56,8 +59,11 @@ public:
 
 private:
   void Forget();
+  /** The press of `key_id` was on another card than the one that key is on now. */
+  bool CardChanged(const std::string& key_id) const;
 
   std::function<Clock::time_point()> now_;
+  std::function<std::string(const std::string&)> card_of_;
   ui::ElementDocument* document_ = nullptr;
   /** The pressed key while it is alive (this listener rides on it to hear it destroyed). */
   ui::Element* pressed_ = nullptr;
@@ -71,9 +77,10 @@ private:
   /** The key just clicked for a rebuilt press: an engine click for it right after is a duplicate. */
   std::string clicked_id_;
   /** The last press of a call key, kept through its release's click (until EndRelease after the release): its key, its
-   *  start. Empty key: none. */
+   *  start and its card. Empty key: none. */
   std::string press_key_;
   Clock::time_point press_began_{};
+  std::string press_card_;
   bool press_released_ = false;
 };
 

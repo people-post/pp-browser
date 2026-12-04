@@ -3676,6 +3676,14 @@ bool ShellHost::RingPressGuarded() const {
   return state_.call_ring.active && CallPressTime() < ring_guard_until_;
 }
 
+std::string ShellHost::CallKeyCard(const std::string& key_id) const {
+  if (key_id.rfind("call-ring-", 0) == 0) {
+    return state_.call_ring.active ? std::string("ring:") + state_.call_ring.call_id.c_str() : std::string();
+  }
+  return state_.call_in_progress.active ? std::string("call:") + state_.call_in_progress.call_id.c_str()
+                                        : std::string();
+}
+
 void ShellHost::TickPictureKeys() {
   picture_keys_.Tick();
 }

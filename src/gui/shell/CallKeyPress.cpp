@@ -23,7 +23,9 @@ ui::Element* CallKeyOf(ui::Element* element) {
 
 } // namespace
 
-CallKeyPress::CallKeyPress(std::function<Clock::time_point()> now) : now_(std::move(now)) {}
+CallKeyPress::CallKeyPress(std::function<Clock::time_point()> now,
+                           std::function<std::string(const std::string&)> card_of)
+    : now_(std::move(now)), card_of_(std::move(card_of)) {}
 
 CallKeyPress::~CallKeyPress() {
   Detach();
@@ -73,6 +75,7 @@ void CallKeyPress::EndRelease() {
   clicked_id_.clear();
   if (press_released_) {
     press_key_.clear();
+    press_card_.clear();
     press_released_ = false;
   }
 }
@@ -82,6 +85,10 @@ std::optional<CallKeyPress::Clock::time_point> CallKeyPress::PressedAt() const {
     return std::nullopt;
   }
   return press_began_;
+}
+
+bool CallKeyPress::CardChanged(const std::string& key_id) const {
+  return !press_key_.empty() && press_key_ == key_id && card_of_ && card_of_(key_id) != press_card_;
 }
 
 void CallKeyPress::OnDetach(ui::Element* element) {
@@ -107,6 +114,7 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
       Forget();
       clicked_id_.clear();
       press_key_.clear();
+      press_card_.clear();
       press_released_ = false;
       ui::Element* key = CallKeyOf(event.GetTargetElement());
       if (!key || event.GetParameter<int>("button", 0) != 0) {
@@ -119,6 +127,7 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
       pressed_at_ = now_();
       press_key_ = pressed_id_;
       press_began_ = pressed_at_;
+      press_card_ = card_of_ ? card_of_(press_key_) : std::string();
       key->AddEventListener(ui::EventId::Mouseover, this); // OnDetach tells when it is destroyed
       break;
     }
@@ -150,6 +159,9 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
       if (!key || id != key->GetId().c_str() || !near || !soon) {
         break; // released elsewhere: no click, as without a rebuild
       }
+      if (CardChanged(id)) {
+        break; // the key is on another ring or call now (review item 4)
+      }
       clicked_id_ = id;
       clicking_ = true;
       key->Click();
@@ -157,14 +169,22 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
       break;
     }
     case ui::EventId::Click: {
-      if (clicking_ || clicked_id_.empty()) {
+      if (clicking_) {
         break;
       }
       ui::Element* key = CallKeyOf(event.GetTargetElement());
-      if (key && clicked_id_ == key->GetId().c_str()) {
-        event.StopImmediatePropagation(); // the engine's own click for the press already clicked
+      const std::string key_id = key ? key->GetId().c_str() : "";
+      if (!clicked_id_.empty()) {
+        const bool duplicate = key && clicked_id_ == key_id;
+        clicked_id_.clear();
+        if (duplicate) {
+          event.StopImmediatePropagation(); // the engine's own click for the press already clicked
+          break;
+        }
       }
-      clicked_id_.clear();
+      if (key && CardChanged(key_id)) {
+        event.StopImmediatePropagation(); // pressed on one ring or call, released on the next in its place
+      }
       break;
     }
     default:

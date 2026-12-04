@@ -665,6 +665,79 @@ TEST_P(CallRingPressTimeTest, ARebuiltPressKeepsItsOwnStartAgainstTheGuard) {
 
 INSTANTIATE_TEST_SUITE_P(MouseOrTouch, CallRingPressTimeTest, testing::Bool());
 
+// Review item 4: a press re-delivered across a rebuild belongs to the ring it was pressed on. Ring A pressed, A gone and
+// ring B in the same place, released after B's guard but within 2 s of the press: B is not answered. Nor when B takes A's
+// card in place (the card's markup is constant, so the same Accept element now answers B).
+TEST_F(CallRingCardTest, APressOnOneRingIsNotAReleaseOnTheNextRing) {
+  Show("chat");
+  StartRing(Ring("cA"));
+  PastTheGuard();
+  const ui::Vector2i at = Middle(Id("call-ring-accept"));
+  Press(at, false);
+  host_.ApplyCallChromeSnapshot(CallChromeSnapshot{}, CallChromeUpdate::Remount); // A is cancelled
+  Settle();
+  StartRing(Ring("cB"));
+  PastTheGuard();
+  ASSERT_NE(Id("call-ring-accept"), nullptr);
+  Release(at, false);
+  EXPECT_EQ(accepts_, 0) << "a release on B of a press on A";
+
+  Press(at, false);
+  StartRing(Ring("cC")); // C replaces B with no gap: the card stays, the same Accept element
+  PastTheGuard();
+  Release(at, false);
+  EXPECT_EQ(accepts_, 0) << "the press was on B";
+
+  Press(at, false);
+  Release(at, false);
+  EXPECT_EQ(accepts_, 1) << "a press on C answers C";
+}
+
+// Review item 4: the re-delivery's limits. A release within 8dp of the press and 2 s of it clicks the rebuilt key; one
+// past either does not.
+TEST_F(CallRingCardTest, ARebuiltPressClicksOnlyWithinEightDpAndTwoSeconds) {
+  Show("chat");
+  StartRing();
+  PastTheGuard();
+  const ui::Vector2i at = Middle(Id("call-ring-accept"));
+  const auto press_rebuild_release = [&](const int dx, const int held_ms) {
+    Press(at, false);
+    host_.RequestSyncLayout(false, "test");
+    Settle();
+    Later(held_ms);
+    Release({at.x + dx, at.y}, false);
+  };
+  press_rebuild_release(9, 100);
+  EXPECT_EQ(accepts_, 0) << "9dp from the press";
+  press_rebuild_release(7, 100);
+  EXPECT_EQ(accepts_, 1) << "7dp from the press";
+  press_rebuild_release(0, 2001);
+  EXPECT_EQ(accepts_, 1) << "held past 2 s";
+  press_rebuild_release(0, 1999);
+  EXPECT_EQ(accepts_, 2) << "held just under 2 s";
+}
+
+// Review item 4, the touch path: a finger held across a rebuild is not re-delivered. The engine drops a touch whose
+// target is destroyed (pp-cpp-ui Context::OnElementDetach erases its touch state), so its lift sends no mouseup and
+// CallKeyPress never sees a release: the tap is lost (the person taps again), never answered late or twice. A tap with
+// no rebuild answers as usual. Re-delivering a touch needs the engine to keep the touch (a pp-cpp-ui change).
+TEST_F(CallRingCardTest, ATouchHeldAcrossAFullSyncLayoutIsLostNeverAnsweredLate) {
+  Show("chat");
+  StartRing();
+  PastTheGuard();
+  const ui::Vector2i at = Middle(Id("call-ring-accept"));
+  Press(at, true);
+  host_.RequestSyncLayout(false, "test");
+  Settle();
+  Release(at, true);
+  host_.Update(context_); // the next frame
+  Settle();
+  EXPECT_EQ(accepts_, 0) << "dropped by the engine";
+  Press(at, true);
+  Release(at, true);
+  EXPECT_EQ(accepts_, 1) << "a tap with no rebuild answers once";
+}
+
 // --- Covered pane tops ---------------------------------------------------------------------------------------------
 
 TEST_F(CallRingCardTest, WhileALayerIsOpenTheCardFloatsAtTheWindowsTopAndComesBackWhenItCloses) {

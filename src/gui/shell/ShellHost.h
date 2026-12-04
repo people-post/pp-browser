@@ -520,6 +520,8 @@ private:
   std::chrono::steady_clock::time_point CallPressTime() const;
   /** The ring's answer / decline click comes from a press that began inside the ring's guard (review item 3). */
   bool RingPressGuarded() const;
+  /** Which card a call key is on now (CallKeyPress): the ring's ("ring:<id>") or the call's ("call:<id>"). */
+  std::string CallKeyCard(const std::string& key_id) const;
   std::chrono::steady_clock::time_point RingGuardNow() const {
     return ring_guard_now_ ? ring_guard_now_() : std::chrono::steady_clock::now();
   }
@@ -683,7 +685,8 @@ private:
   /** The wide call picture's fading keys (on the ring guard's clock, which tests drive). */
   CallPictureKeys picture_keys_{[this]() { return RingGuardNow(); }, [this]() { return context_; }};
   /** Review F5: a press on a call key held across a rebuild of the key still clicks it on release. */
-  CallKeyPress call_key_press_{[this]() { return RingGuardNow(); }};
+  CallKeyPress call_key_press_{[this]() { return RingGuardNow(); },
+                               [this](const std::string& key_id) { return CallKeyCard(key_id); }};
   /** #166: a call chrome remount kept the minimised chip as it was (a drag still owned it): rebuild once it settles. */
   bool call_chip_rebuild_held_ = false;
   /** The chip's mode and place at the last call.chip remount line (its `reason`). */
