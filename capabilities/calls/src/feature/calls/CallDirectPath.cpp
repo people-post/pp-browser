@@ -65,7 +65,7 @@ LivePairCallbacks CallDirectPath::AcceptInbound(const LiveInboundHello& hello) {
 }
 
 void CallDirectPath::BindInboundPeer(const std::string& call_id, const std::string& inbound_peer_id) {
-  // Prefer call-roster Account ID for PublisherStreamIdForIdentity. The hello's peer is the mesh
+  // Prefer call-roster Account ID for the stream id (the session's, StreamIdOf). The hello's peer is the mesh
   // PeerId; hashing that yields a different stream_id than SoftMigrate (account:…). Never use
   // P2pPeerIdentityForCall as the mapping — with N≥2 remotes it returns an arbitrary peer
   // (dogfood: Moto PeerId → wrong person stream).
@@ -90,7 +90,7 @@ void CallDirectPath::BindInboundPeer(const std::string& call_id, const std::stri
   }
   if (!identity.empty() && identity.rfind("account:", 0) == 0) {
     media_peer_identity_ = identity;
-    receive_->remote_stream.store(PublisherStreamIdForIdentity(identity), std::memory_order_release);
+    receive_->remote_stream.store(session_.StreamIdOf(identity), std::memory_order_release);
     if (!inbound_peer_id.empty() && inbound_peer_id != identity) {
       log().info << "Inbound call-media mapped PeerId→account stream identity peer_id=" << inbound_peer_id
                  << " account=" << identity;
@@ -899,7 +899,7 @@ void CallDirectPath::RebindInboundStream(const std::string& call_id) {
                 << " call_id=" << call_id;
     return; // I/O asks again after its backoff
   }
-  const uint32_t stream = PublisherStreamIdForIdentity(account);
+  const uint32_t stream = session_.StreamIdOf(account);
   receive_->remote_stream.store(stream, std::memory_order_release);
   log().info << "Inbound call-media rebound stream_id=" << stream << " account=" << account << " call_id=" << call_id;
 }
@@ -1338,7 +1338,7 @@ void CallDirectPath::ResetDirectSessionState(const std::string& call_id, const s
   peer_ended_ = false;
   // Otherwise keep what an inbound hello of this session bound; stop / teardown clear it between calls.
   if (peer_identity.rfind("account:", 0) == 0) {
-    receive_->remote_stream.store(PublisherStreamIdForIdentity(peer_identity), std::memory_order_release);
+    receive_->remote_stream.store(session_.StreamIdOf(peer_identity), std::memory_order_release);
   }
   audio_seq_.store(0);
   audio_instance_.store(mesh::NewMediaSenderInstance()); // a restarted numbering is a new sender instance
@@ -1437,7 +1437,7 @@ void CallDirectPath::StartDirectConnect(const std::string& call_id, const std::s
   LivePairConnectRequest request;
   request.reach = BuildReachRequest(params);
   request.params = std::move(params);
-  request.callbacks = MakeBundleCallbacks(call_id, PublisherStreamIdForIdentity(peer_identity), "Call-media");
+  request.callbacks = MakeBundleCallbacks(call_id, session_.StreamIdOf(peer_identity), "Call-media");
   session_.ConnectPair(std::move(request), MakeConnectHooks(call_id)); // the session's pair, as calls asked
 }
 
@@ -1747,7 +1747,7 @@ void CallDirectPath::NotePeerIdRelayMapping(const std::string& peer_id, const st
     return;
   }
   media_peer_identity_ = relay_identity;
-  const uint32_t stream = PublisherStreamIdForIdentity(relay_identity);
+  const uint32_t stream = session_.StreamIdOf(relay_identity);
   receive_->remote_stream.store(stream, std::memory_order_release);
   log().info << "Inbound call-media mapping from CallAccept/Invite stream_id=" << stream << " peer_id=" << peer_id
              << " account=" << relay_identity;

@@ -370,7 +370,7 @@ uint32_t CallHopPath::PublisherStreamIdForLocal() const {
   if (!local) {
     return 1;
   }
-  return PublisherStreamIdForIdentity(*local);
+  return session_.StreamIdOf(*local); // the call's session's (LS007: calls never hash an identity)
 }
 
 void CallHopPath::RefreshAdaptation(const std::string& call_id) {

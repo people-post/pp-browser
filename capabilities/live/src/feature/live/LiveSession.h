@@ -146,6 +146,11 @@ public:
   LiveParticipant* Find(const LiveParticipantId& who) { return participants_.Find(who); }
   /** This device, as the product names it: its own stream is computed once from it (the view's `local_stream_id`). */
   void SetSelf(const LiveParticipantId& self);
+  /**
+   * The stream `who` publishes on: the participant's (computed once when admitted), else computed here — the one place
+   * the product asks for a stream id (it never hashes an identity itself, LS007).
+   */
+  uint32_t StreamIdOf(const LiveParticipantId& who) const;
   /** The session and its participants now, whole (owner): the product publishes it in its snapshot. */
   LiveSessionView View() const;
   /** The table, lent to the session's paths. */

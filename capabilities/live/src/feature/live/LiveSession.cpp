@@ -109,6 +109,16 @@ void LiveSession::SetSelf(const LiveParticipantId& self) {
   local_stream_id_ = self_.empty() ? 0 : PublisherStreamIdForIdentity(self_);
 }
 
+uint32_t LiveSession::StreamIdOf(const LiveParticipantId& who) const {
+  if (who == self_ && local_stream_id_ != 0) {
+    return local_stream_id_;
+  }
+  if (const LiveParticipant* participant = participants_.Find(who)) {
+    return participant->StreamId();
+  }
+  return PublisherStreamIdForIdentity(who);
+}
+
 LiveSessionView LiveSession::View() const {
   LiveSessionView view;
   view.id = session_id_;
