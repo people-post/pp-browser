@@ -1,7 +1,7 @@
 # Live sessions — decisions
 
 Prefix **LS**. LS001–LS006 proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01 (LS007 accepted
-2026-12-03; LS008 proposed 2026-12-04, awaiting Hongwei), with DESIGN's five open
+2026-12-03; LS008 accepted 2026-12-04, with one amendment), with DESIGN's five open
 questions on their defaults (each under the decision it belongs to, "Settled with it"). The Status lines of the
 decisions they supersede or amend changed in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
 Context for all of them: Hongwei's direction of 2026-11-30 — think beyond earlier decisions that were shaped by caution
@@ -265,7 +265,9 @@ and the broadcast viewer's publisher liveness. Steps: [PHASES § S5](PHASES.md#s
 ## LS008 — A path runs its own sequence; products command and answer
 
 **Date:** 2026-12-04  
-**Status:** Proposed (awaiting Hongwei). Applies [COMPONENTS.md](../../docs/architecture/COMPONENTS.md) rules 3 and 4
+**Status:** Accepted (Hongwei, 2026-12-04), amended: the relay path is the sequencer only, and its seated work goes to
+three small components it owns (decision 5). Both open questions settled on their defaults (Settled with it). Applies
+[COMPONENTS.md](../../docs/architecture/COMPONENTS.md) rules 3 and 4
 to the session's paths. Builds on [LS001](#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)
 (live owns the mechanism, products the policy), [LS002](#ls002--the-single-writer-moves-with-the-state) (the single
 writer moves with the state), [LS006](#ls006--lives-parts-are-passive-the-products-runners-run-them) (passive parts;
@@ -329,7 +331,21 @@ every use by group.
    (SameRelay, Candidates, AskProduct), so B010's recovery is broadcast's answer to the same path: the broadcaster
    walks its hops, never gives up and starts over after 30 s stable; the viewer asks its ladder for each pass
    (`SeatWanted`, then `TakeSeat`) and gives up after 30 s. Calls answers with today's values (the defaults).
-5. **Behaviour, wire and stored data unchanged** (LS004). The sequences not traced yet are pinned before they move
+5. **The relay path is the sequencer only** (Hongwei's amendment, 2026-12-04). `LiveRelayPath` holds one state
+   machine — Idle → Waiting → Taking → Seated → Recovering → Stopped — and the flight: one state, one owner, not
+   split (COMPONENTS rule 1), about 800–1000 lines. What runs while seated is not the sequence, and each part changes
+   for its own reason (rule 3), so each is a small component the path owns, with its own card (DESIGN § Components):
+   - **`LiveRelayStreams`**: the seat's streams: this device's announce and its repeat, the publishers announced,
+     the subscriptions, a first subscribe's keyframe ask, a leaver's stream dropped;
+   - **`LiveKeyInstall`**: the product's keys into the session's ring for the seat: the take at an attach (never
+     backwards), a rotation's install while seated, and V068's hold for a key minted here;
+   - **`LiveSendAdaptation`**: this device's send targets on the seat: the quote's budget, the pressures and the
+     steadier (V024; its tables stay `lib/live`'s `LiveAdaptation`).
+   The participants' liveness step leaves the path for the session, which owns the participants and their watch
+   (LS007); the path only says whether the seat carries the media. The pair path has no seated work to take out: its
+   Live state's upgrade and standby are its recovery (the sequence itself), its receive side is already a data-plane
+   function on its gate, and its connect diagnostics are already `LiveConnectDiag`.
+6. **Behaviour, wire and stored data unchanged** (LS004). The sequences not traced yet are pinned before they move
    (PHASES § S5d, its step 0); every step keeps S2's traces, the byte pins and the screen pin equal.
 
 **Rationale:** A sequence's steps, fences and timers change together and for one reason, so they are one state with
@@ -351,19 +367,19 @@ inside, broadcast's B010 is a set of answers, not a third driver.
   relay's seat recover differently, and Pair → Relay is a hand-off the session already owns (`MayHandOffPair`). One
   machine would split nothing and merge two reasons to change.
 - **Only make `MoveSeat` usable** (move calls' gates into it, leave the rest). This fixes one symptom. The flight and
-  the attach wait it needs are the same state as the take, so this is S5d's step 4 without steps 1–3.
+  the attach wait it needs are the same state as the take, so this is S5d's move step without the flight, the held choice and the walk.
 
-**Open questions (Hongwei), with the default taken if none:**
-1. **A take held during a flight: does the path ask the product again before it runs it?** Default: yes. The path
+**Settled with it** (Hongwei, 2026-12-04: both on their defaults):
+1. **A take held during a flight: does the path ask the product again before it runs it?** Yes (the default). The path
    holds one choice and asks the host's `MayStart(target, told_by)` when it runs it. `MayStart` is calls'
    inbound-notice decision (`ExpectsGroupAttach`, the owner's move), so a notice that has gone stale (the group moved,
    the call left) is dropped as it is today, when `FlushPendingInboundSfuAttach` re-enters `OnInboundSfuAttach`.
    Alternative: the path reports `FlightEnded` and calls keeps its inbound gate and sends the take again. That keeps
    27 uses of the gate in calls and the race fixes beside them.
-2. **The attach wait's expiry: an event, or a policy question?** Default: an event (`SeatWaitExpired`), and calls
+2. **The attach wait's expiry: an event, or a policy question?** An event, `SeatWaitExpired` (the default), and calls
    reacts with `LeaveSeat` and its leave, or with `ExpectSeat` again (its `PollSfuAttachWait` decides, as today).
    Only calls waits to be told a relay, and COMPONENTS § Stop short of rules out a policy port that only one product
    answers. Alternative: an `ILivePolicy::AfterSeatWait` verdict, with the same behaviour and one more question
    broadcast answers "never".
 
-**Settled with it:** nothing yet. Steps: [PHASES § S5d](PHASES.md#s5d--the-paths-run-their-own-sequence-ls008-proposed).
+Steps: [PHASES § S5d](PHASES.md#s5d--the-paths-run-their-own-sequence-ls008).
