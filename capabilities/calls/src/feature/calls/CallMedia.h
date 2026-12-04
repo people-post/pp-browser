@@ -1,8 +1,10 @@
 #pragma once
 
 #include "common/media_engine/IMediaSessionEngine.h"
-#include "feature/calls/CallDirectDriver.h"
-#include "feature/calls/CallHopDriver.h"
+#include "common/live/LiveHealth.h"
+#include "domain/transport/ILiveTransport.h"
+#include "feature/calls/CallSessionEvents.h"
+#include "lib/calls/CallTypes.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveSession.h"
@@ -21,18 +23,45 @@
 
 namespace pbr {
 
+class CallDirectPath;
+class CallHopPath;
+
+/** What the screen reads of a call's 1:1 path. */
+struct CallDirectPathStatus {
+  /** How the link runs (direct | punched | circuit …); empty before it does. */
+  std::string media_path_kind;
+  LiveLinkCounters link;
+  /** No 1:1 path could be kept for the call (it stays open, failed). */
+  bool connect_failed = false;
+  bool missing_mic = false;
+  bool seed_unreachable = false;
+  /** A connect attempt is dialing. */
+  bool connect_inflight = false;
+};
+
 /**
- * Builds one call's 1:1 / group path (V056); `serial` names that path in its events, `engine` is the
- * call's handle on the media engine (V057: the path's only way to it), `session` the call's live session (the group
- * path's engine handle, key ring and participant clocks), `hop_carries_media` is the call's flag the hop path writes
- * and the 1:1 path reads on I/O.
+ * Builds one call's 1:1 / group path (V056); `serial` names that path in its events, `session` the call's live
+ * session (its handle on the media engine — V057: the paths' only way to it —, key ring and participants; it holds the
+ * live path each opens), `hop_carries_media` is the call's flag the hop path writes and the 1:1 path reads on I/O.
  */
-using CallDirectPathFactory = std::function<std::unique_ptr<CallDirectDriver>(
-    const std::string& call_id, uint64_t serial, std::shared_ptr<LiveEngineHandle> engine,
-    std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
+using CallDirectPathFactory =
+    std::function<std::unique_ptr<CallDirectPath>(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                                  std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 using CallHopPathFactory =
-    std::function<std::unique_ptr<CallHopDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,
-                                                 std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
+    std::function<std::unique_ptr<CallHopPath>(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                               std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
+
+/** Who is in a call as calls' roster says (V060: each other participant's sender state with them). */
+struct CallMediaPeople {
+  /** This device's account. */
+  std::string self;
+  struct Other {
+    std::string identity;
+    LiveSenderState sender;
+  };
+  /** Everyone else joined, by identity. */
+  std::vector<Other> others;
+};
 
 /** What every call's media drives: the one engine (through its session port), the seat, and how its paths are made. */
 struct CallMediaResources {
@@ -50,6 +79,8 @@ struct CallMediaResources {
    * with no device behind them (`CallLivePolicy::Unbound`, a harness). Outlives every call's media.
    */
   const ILivePolicy* policy = nullptr;
+  /** Where each call's live session sends its events (the device's queue, back to the call's media); empty: nowhere. */
+  std::function<OwnerOutbox<LiveEvent>(const std::string& call_id)> live_events;
 };
 
 /**
@@ -103,17 +134,17 @@ public:
   // --- The call's 1:1 path (V056: built for this call, lives with it) --------------------------------
 
   /** The call's 1:1 path, built on first use; null when none can be made (not wired). */
-  CallDirectDriver* Direct();
+  CallDirectPath* Direct();
   /** The path if built (never builds one). */
-  CallDirectDriver* DirectIfBuilt() const { return direct_.get(); }
+  CallDirectPath* DirectIfBuilt() const { return direct_.get(); }
   /** The built path's serial (0: none) — its events carry it; a path built since drops the old ones. */
   uint64_t DirectSerial() const { return direct_serial_; }
   /** Drop the built path (the mesh's transport goes; a later use builds a new one). */
   void DropDirect();
 
   /** The call's group path, built on first use; null when none can be made (harness). */
-  CallHopDriver* Hop();
-  CallHopDriver* HopIfBuilt() const { return hop_.get(); }
+  CallHopPath* Hop();
+  CallHopPath* HopIfBuilt() const { return hop_.get(); }
   uint64_t HopSerial() const { return hop_serial_; }
 
   // --- What the call's paths are told (the session routes; the device never reaches a path) ---------
@@ -138,12 +169,24 @@ public:
   void OnPeerMediaRelayCapLearned(const std::string& peer_id);
   /** `identity` is no longer in the call (any way): the group path lets go of their stream (V067). */
   void OnParticipantGone(const std::string& identity);
+  /**
+   * Who is in the call now, as calls' roster says (the workflow, on each change; LS007): this device named, each other
+   * participant admitted to the call's live session with their sender state (V060), and anyone it holds who is not
+   * among them removed.
+   */
+  void SetParticipants(const CallMediaPeople& people);
+  /** The call's live session's participants (read-only: tests). */
+  const LiveParticipants& Participants() const { return session_.Participants(); }
+  /** The call's live session as the screen reads it (its snapshot carries it, CallUiState::session). */
+  LiveSessionView SessionView() const { return session_.View(); }
   /** The engine runs the call on the hop. */
   bool IsOnHop() const;
   /** The seat released the call's media: the hop lets go of the call (Detach, attach state). */
   void OnMediaStopped();
   /** The seat stops the call's media: the 1:1 path tears down (engine included), else the engine stops. */
   void StopMedia();
+  /** One of the call's live session's events (through its outbox, this object's): the group path acts on it. */
+  void HandleLiveEvent(const LiveEvent& event);
   /** A path's own event: run if `serial` is still that path. */
   void HandleDirectEvent(uint64_t serial, DirectPathEvent& event);
   void HandleHopEvent(uint64_t serial, HopPathEvent& event);
@@ -158,8 +201,6 @@ public:
     bool hop_in_flight = false;
     CallRecovery recovery = CallRecovery::None;
     LiveRelayHealth hop_health;
-    /** V067: the participants nothing has come from for a few seconds (their tiles read "Reconnecting…"). */
-    std::vector<std::string> quiet_participants;
   };
   View PathsView() const;
 
@@ -197,9 +238,9 @@ private:
   /** The hop carries this call's media: the hop path writes it, the 1:1 path reads it on I/O. */
   std::shared_ptr<std::atomic<bool>> hop_carries_media_ = std::make_shared<std::atomic<bool>>(false);
   /** Destroyed hop first (it releases the call's media hop), then the 1:1 path. */
-  std::unique_ptr<CallDirectDriver> direct_;
+  std::unique_ptr<CallDirectPath> direct_;
   uint64_t direct_serial_ = 0;
-  std::unique_ptr<CallHopDriver> hop_;
+  std::unique_ptr<CallHopPath> hop_;
   uint64_t hop_serial_ = 0;
 };
 

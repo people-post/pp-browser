@@ -1,9 +1,12 @@
 #include "feature/calls/CallMedia.h"
 
+#include "feature/calls/CallDirectPath.h"
+#include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallLivePolicy.h"
 
 #include "common/Logger.h"
 
+#include <algorithm>
 #include <utility>
 #include "common/PbrCompat.h"
 
@@ -45,11 +48,16 @@ LivePathKind LegOf(const CallMediaPath path) {
 CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
     : call_id_(std::move(call_id)),
       resources_(resources),
-      session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {}
+      session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {
+  session_.SetMediaClaim(resources.seat); // the device's: what the engine's start for a path holds
+  if (resources.live_events) {
+    session_.SetOutbox(resources.live_events(call_id_)); // the session's events come back here (HandleLiveEvent)
+  }
+}
 
 CallMedia::~CallMedia() = default;
 
-CallHopDriver* CallMedia::Hop() {
+CallHopPath* CallMedia::Hop() {
   if (!hop_ && resources_.make_hop) {
     hop_serial_ = ++resources_.next_path_serial;
     hop_ = resources_.make_hop(call_id_, hop_serial_, session_, hop_carries_media_);
@@ -60,10 +68,10 @@ CallHopDriver* CallMedia::Hop() {
   return hop_.get();
 }
 
-CallDirectDriver* CallMedia::Direct() {
+CallDirectPath* CallMedia::Direct() {
   if (!direct_ && resources_.make_direct) {
     direct_serial_ = ++resources_.next_path_serial;
-    direct_ = resources_.make_direct(call_id_, direct_serial_, session_.Engine(), hop_carries_media_);
+    direct_ = resources_.make_direct(call_id_, direct_serial_, session_, hop_carries_media_);
     if (direct_) {
       CallMediaLog().info << "1:1 path built call_id=" << call_id_ << " serial=" << direct_serial_;
     }
@@ -77,22 +85,9 @@ void CallMedia::DropDirect() {
 }
 
 Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaPacketSendFn send) {
-  LiveMediaClaim* const seat = resources_.seat;
-  if (seat && !seat->AllowsPathOp(seat->Acquire(call_id_))) {
-    return Error("media seat will not hold call " + call_id_);
-  }
-  if (auto started = session_.StartEngine(std::move(send)); !started) {
+  if (auto started = session_.StartEngineFor(LegOf(path), std::move(send)); !started) {
     return started;
   }
-  if (seat) {
-    seat->NoteStart(call_id_);
-    // NoteStart bumps the epoch; the call must still hold the seat (a concurrent release lost it).
-    if (!seat->IsBound(call_id_)) {
-      session_.StopEngine();
-      return Error("media seat lost call " + call_id_ + " during start");
-    }
-  }
-  session_.NoteEngineStarted(LegOf(path));
   CallMediaLog().info << "engine started call_id=" << call_id_ << " path=" << PathName(path);
   return {};
 }
@@ -108,44 +103,38 @@ void CallMedia::StopEngine(const char* why) {
 }
 
 Roe<void> CallMedia::BeginDirect(const std::string& peer_identity, const bool offerer) {
-  CallDirectDriver* direct = Direct();
+  CallDirectPath* direct = Direct();
   if (!direct) {
     return Error("direct media path unavailable");
   }
-  if (resources_.seat) {
-    (void)resources_.seat->Acquire(call_id_);
-  }
+  session_.HoldMediaClaim();
   CallMediaLog().info << "begin direct call_id=" << call_id_ << " role=" << (offerer ? "offerer" : "answerer");
   direct->ScheduleDirectStart(call_id_, peer_identity, offerer);
   return {};
 }
 
 void CallMedia::HoldSeatForHop() {
-  if (resources_.seat) {
-    (void)resources_.seat->Acquire(call_id_);
-  }
+  session_.HoldMediaClaim();
 }
 
 void CallMedia::ReleaseDirect() {
-  CallDirectDriver* direct = DirectIfBuilt();
+  CallDirectPath* direct = DirectIfBuilt();
   if (!direct) {
     return;
   }
-  LiveMediaClaim* const seat = resources_.seat;
-  if (!seat) {
+  if (!session_.MediaClaim()) {
     direct->ReleaseDirectTransport();
     return;
   }
-  const LiveMediaClaim::Token token = seat->CurrentToken();
-  // Another call took the seat (or none holds it): this call's 1:1 transport is not ours to drop now.
-  if (token.call_id != call_id_ || !seat->AllowsPathOp(token)) {
-    return;
+  // The session's hand-off: the pair link may go only while this call holds the device's media claim.
+  LiveMediaClaim::Token token;
+  if (session_.MayHandOffPair(&token)) {
+    direct->ReleaseDirectTransport(token);
   }
-  direct->ReleaseDirectTransport(token);
 }
 
 CallMediaPath CallMedia::DecideOnLocalAccept(const size_t n_joined, const std::optional<std::string>& sfu_hint) {
-  CallHopDriver* hop = Hop();
+  CallHopPath* hop = Hop();
   const CallMediaPath path =
       hop && hop->OnLocalAcceptJoined(call_id_, n_joined, sfu_hint) ? CallMediaPath::Hop : CallMediaPath::Direct;
   CallMediaLog().info << "local accept call_id=" << call_id_ << " n=" << n_joined
@@ -155,7 +144,7 @@ CallMediaPath CallMedia::DecideOnLocalAccept(const size_t n_joined, const std::o
 
 CallMediaPath CallMedia::DecideOnRemoteAccept(const size_t n_joined, const std::string& joiner_identity,
                                               const CallMediaPath current) {
-  CallHopDriver* hop = Hop();
+  CallHopPath* hop = Hop();
   CallMediaPath path = CallMediaPath::Direct;
   if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) ||
       (current == CallMediaPath::Hop && !session_.Policy().MayMigrate(call_id_, LiveMigration::RelayToPair))) {
@@ -175,12 +164,12 @@ bool CallMedia::HopInFlight() const {
 }
 
 bool CallMedia::ExpectsHop() {
-  CallHopDriver* hop = Hop(); // the store may already say "group" before the hop path ran
+  CallHopPath* hop = Hop(); // the store may already say "group" before the hop path ran
   return hop && hop->ExpectsGroupMedia(call_id_);
 }
 
 void CallMedia::ExpectHopAttach() {
-  if (CallHopDriver* hop = Hop()) {
+  if (CallHopPath* hop = Hop()) {
     hop->BeginSfuAttachWait(call_id_);
   }
 }
@@ -209,12 +198,12 @@ void CallMedia::RequestKeyframe() {
 }
 
 Roe<void> CallMedia::Retry() {
-  CallDirectDriver* direct = DirectIfBuilt();
+  CallDirectPath* direct = DirectIfBuilt();
   return direct ? direct->RetryMeshMedia(call_id_) : Roe<void>(Error("direct media path unavailable"));
 }
 
 Roe<void> CallMedia::ResumeFromInbound() {
-  CallDirectDriver* direct = DirectIfBuilt();
+  CallDirectPath* direct = DirectIfBuilt();
   return direct ? direct->ResumeMeshMediaFromInbound(call_id_) : Roe<void>(Error("direct media path unavailable"));
 }
 
@@ -231,7 +220,7 @@ void CallMedia::OnMediaKeyInstalled(const CallMediaKeyOrigin origin) {
 }
 
 LivePairCallbacks CallMedia::AcceptInbound(const LiveInboundHello& hello) {
-  CallDirectDriver* direct = Direct();
+  CallDirectPath* direct = Direct();
   return direct ? direct->AcceptInbound(hello) : LivePairCallbacks{};
 }
 
@@ -257,13 +246,13 @@ void CallMedia::OnLocalNetworkMoved() {
 }
 
 void CallMedia::OnJoinedCountObserved(const size_t n_joined) {
-  if (CallHopDriver* hop = Hop()) {
+  if (CallHopPath* hop = Hop()) {
     hop->OnJoinedCountObserved(call_id_, n_joined);
   }
 }
 
 Roe<void> CallMedia::OnInboundSfuAttach(const CallSfuAttachDetail& attach, const std::string& sender) {
-  CallHopDriver* hop = Hop();
+  CallHopPath* hop = Hop();
   return hop ? hop->OnInboundSfuAttach(call_id_, attach, sender) : Roe<void>(Error("no group path for the call"));
 }
 
@@ -297,6 +286,21 @@ void CallMedia::OnParticipantGone(const std::string& identity) {
   }
 }
 
+void CallMedia::SetParticipants(const CallMediaPeople& people) {
+  session_.SetSelf(people.self);
+  for (const LiveParticipant* participant : session_.Participants().InSession()) {
+    const bool still_in = std::any_of(people.others.begin(), people.others.end(),
+                                      [&](const CallMediaPeople::Other& o) { return o.identity == participant->Id(); });
+    if (!still_in) {
+      session_.Remove(participant->Id());
+    }
+  }
+  for (const CallMediaPeople::Other& other : people.others) {
+    session_.Admit(other.identity);
+    session_.SetSenderState(other.identity, other.sender); // V060: what their roster row says
+  }
+}
+
 bool CallMedia::IsOnHop() const {
   return hop_ && hop_->IsOnSfuForCall(call_id_);
 }
@@ -314,6 +318,12 @@ void CallMedia::StopMedia() {
   }
   if (session_.EngineUp()) {
     session_.StopEngine();
+  }
+}
+
+void CallMedia::HandleLiveEvent(const LiveEvent& event) {
+  if (hop_) {
+    hop_->HandleLiveEvent(event); // what the relay path found: calls' words and acts are the group path's
   }
 }
 
@@ -338,7 +348,6 @@ CallMedia::View CallMedia::PathsView() const {
     view.hop_attached = hop_->IsSfuAttached();
     view.hop_in_flight = hop_->IsAwaitingSfuRecovery();
     view.recovery = hop_->Recovery();
-    view.quiet_participants = hop_->QuietParticipants();
     if (view.hop_attached) {
       view.hop_health = hop_->HopHealth();
     }

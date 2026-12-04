@@ -48,7 +48,7 @@ using LivePairPathEvent = std::variant<live_pair_path_event::UpgradeDue, live_pa
 
 /** One connect sequence: the link to reach and the pair bundle to open on it. */
 struct LivePairConnectRequest {
-  /** Bundle params (call_id / epoch / key / glare role) — passed to the transport as-is. */
+  /** Bundle params (session id / epoch / key / seal context / glare role) — passed to the transport as-is. */
   LivePairConnectParams params;
   LivePairCallbacks callbacks;
   /** Link for the first attempt; later attempts drop exclude_direct and set fresh_link as needed. */

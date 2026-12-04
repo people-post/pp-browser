@@ -1,6 +1,5 @@
 #pragma once
 
-#include "common/live/MediaRelayStream.h"
 #include "lib/calls/CallScreen.h"
 #include "core/people/AvatarGlyph.h"
 #include "lib/ui/CallConflictCopy.h"
@@ -107,7 +106,7 @@ inline void FillCallRoster(std::vector<CallRosterParticipantState>& roster,
     const AvatarGlyph glyph = MakeAvatarGlyph(name, member.identity);
     entry.avatar_letter = glyph.letter.c_str();
     entry.avatar_tone = glyph.tone;
-    entry.stream_id = std::to_string(PublisherStreamIdForIdentity(member.identity)).c_str();
+    entry.stream_id = std::to_string(member.stream_id).c_str(); // the call's live session's (LS007: never hashed here)
     entry.audio_muted = member.audio_muted;
     entry.video_enabled = member.video_enabled;
     entry.on_hold = member.on_hold;

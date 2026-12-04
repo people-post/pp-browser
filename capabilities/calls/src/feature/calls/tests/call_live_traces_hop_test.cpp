@@ -46,9 +46,13 @@ protected:
 
   std::string Golden() { return sim_.Trace().GoldenText(live_sim::PerFrameLines()); }
 
-  /** What reached C's relay client, what each member opened (by sender and epoch), since the last tally. */
+  /**
+   * What reached C's relay client, what each member opened (by sender and epoch), since the last tally; and C's people
+   * as its screen's sources give them (S5c's pin).
+   */
   void Tally() {
     tally_.Note({"C"});
+    live_sim::NotePeople(sim_, "C", sessions_, kCall, "account:C", live_session_.View());
     for (auto& [name, member] : members_) {
       std::string what = "opened";
       for (const auto& [sender, by_epoch] : member.opened) {
@@ -362,6 +366,7 @@ protected:
       participant.joined_at = joined_at;
       ASSERT_TRUE(sessions_.UpsertParticipant(participant));
     }
+    TellSessionWhoIsIn();
     for (const std::string name : {"A", "B"}) {
       MakeMember(name);
     }

@@ -337,6 +337,7 @@ protected:
     net_.Connect("A", "B", SimLinkSpec{60, 0, 0}, SimPathKind::Relayed);
     b_.SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = ByteVector(32, 0x42);
+      params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
       cbs = Callbacks("B", b_got_);
     }));
   }
@@ -365,8 +366,9 @@ protected:
     }
     LivePairConnectParams params;
     params.peer_key = "peerB";
-    params.call_id = "call:pair";
+    params.session_id = "call:pair";
     params.media_key = ByteVector(32, 0x42);
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.offerer = offerer;
     std::optional<LiveTransportRoe> done;
     a_.ConnectAsync(params, Callbacks("A", a_got_), [&](LiveTransportRoe r) { done = std::move(r); }, 15'000);

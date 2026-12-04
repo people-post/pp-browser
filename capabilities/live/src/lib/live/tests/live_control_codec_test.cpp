@@ -14,7 +14,7 @@ TEST(LiveControlCodecTest, EachMessageRoundTrips) {
   auto hello = DecodeLiveControl(EncodeLiveHello("call:1", 3, /*offerer=*/true));
   ASSERT_TRUE(hello);
   EXPECT_EQ(hello->type, LiveControlType::Hello);
-  EXPECT_EQ(hello->call_id, "call:1");
+  EXPECT_EQ(hello->session_id, "call:1");
   EXPECT_EQ(hello->media_epoch, 3u);
   EXPECT_TRUE(hello->sender_offerer);
   EXPECT_FALSE(DecodeLiveControl(EncodeLiveHello("call:1", 3, false))->sender_offerer);
@@ -51,7 +51,7 @@ TEST(LiveControlCodecTest, EachMessageIsPinned) {
   const auto hello_in = DecodeLiveControl(hello);
   ASSERT_TRUE(hello_in);
   EXPECT_EQ(hello_in->type, LiveControlType::Hello);
-  EXPECT_EQ(hello_in->call_id, "call:pin");
+  EXPECT_EQ(hello_in->session_id, "call:pin");
   EXPECT_EQ(hello_in->media_epoch, 3u);
   EXPECT_TRUE(hello_in->sender_offerer);
   EXPECT_EQ(DecodeLiveControl(EncodeLiveHello("call:pin", 4294967295u, false))->media_epoch, 4294967295u);
@@ -83,7 +83,7 @@ TEST(LiveControlCodecTest, EachMessageIsPinned) {
     const auto in = DecodeLiveControl(json);
     ASSERT_TRUE(in);
     EXPECT_EQ(in->type, type);
-    EXPECT_EQ(in->call_id, "call:pin");
+    EXPECT_EQ(in->session_id, "call:pin");
     EXPECT_EQ(in->media_epoch, 3u);
     EXPECT_EQ(in->path_gen, gen);
   }

@@ -45,9 +45,14 @@ enum class LivePairSessionEvent {
 
 struct LivePairConnectParams {
   std::string peer_key;
-  std::string call_id;
+  std::string session_id;
   uint32_t media_epoch = 1;
   ByteVector media_key;
+  /**
+   * The product's seal context for the pair's frames (pp-cpp-mesh MediaFrame, A029 H2; calls: CallMediaPairContext):
+   * the bundle seals and opens under it and never spells one itself (LS003). Empty: nothing opens.
+   */
+  std::string frame_context;
   bool offerer = true;
 };
 

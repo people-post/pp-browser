@@ -40,7 +40,7 @@
 #include <atomic>
 #include <optional>
 #include "feature/live/testing/InboundHelloFake.h"
-#include "feature/calls/tests/call_direct_driver_fake.h"
+#include "feature/calls/CallDirectPath.h"
 
 #include <gtest/gtest.h>
 
@@ -941,25 +941,7 @@ TEST_F(CallSessionInboundComposeTest, InboundAcceptAsOffererSchedulesDirectMedia
   const std::string call_id = "call:offerer-accept";
   SeedOffererRingingCall(call_id);
 
-  std::string scheduled_call;
-  std::string scheduled_peer;
-  bool scheduled_offerer = false;
-  int schedule_calls = 0;
-  // The call's coordinator starts the 1:1 path through the direct driver: spy on that.
-  struct SpyDriver final : test::NullDirectDriver {
-    std::function<void(const std::string&, const std::string&, bool)> on_start;
-    void ScheduleDirectStart(const std::string& cid, const std::string& peer, bool offerer) override {
-      on_start(cid, peer, offerer);
-    }
-  } spy;
-  spy.on_start = [&](const std::string& cid, const std::string& peer, bool offerer) {
-    ++schedule_calls;
-    scheduled_call = cid;
-    scheduled_peer = peer;
-    scheduled_offerer = offerer;
-  };
-  OnCallsOwner([&] { device_->SetDirectPathFactoryForTest(test::ForwardTo(spy)); });
-
+  // The call's coordinator starts its real 1:1 path (over the fake transport): what it runs with is looked at.
   OnCallsOwner([&] { device_->LiveCallsForTest().NoteOutboundStarted(call_id); });
   device_->LiveCallsForTest().SetMediaStatus(call_id, CallMediaStatus::DirectConnecting, "test");
 
@@ -975,11 +957,14 @@ TEST_F(CallSessionInboundComposeTest, InboundAcceptAsOffererSchedulesDirectMedia
   ASSERT_TRUE(msg);
   ASSERT_TRUE(OnCallsOwner([&] { return csm_->ApplyInboundControl(*msg, "account:peer"); }));
 
-  EXPECT_EQ(schedule_calls, 1);
-  EXPECT_EQ(scheduled_call, call_id);
-  EXPECT_EQ(scheduled_peer, "account:peer");
-  EXPECT_TRUE(scheduled_offerer);
-  OnCallsOwner([&] { device_->SetDirectPathFactoryForTest({}); }); // the paths forwarding to the spy go
+  OnCallsOwner([&] {
+    CallMedia* call = device_->CallMediaOf().Find(call_id);
+    ASSERT_NE(call, nullptr);
+    ASSERT_NE(call->DirectIfBuilt(), nullptr) << "the 1:1 path started";
+    EXPECT_NE(call->DirectIfBuilt()->DirectPlannerPhase(), LivePairPlannerPhase::Idle);
+    EXPECT_EQ(device_->PairParticipant(call_id), std::optional<std::string>("account:peer"));
+    call->StopMedia(); // TearDown inherits no armed connect
+  });
 
   auto session = sessions_->LoadSession(call_id);
   ASSERT_TRUE(session && session->has_value());
@@ -1012,8 +997,6 @@ TEST_F(CallSessionInboundComposeTest, AcceptAdvertisesTheRelaysWeAreParkedOn) {
 TEST_F(CallSessionInboundComposeTest, InboundAcceptReportsTheAnswerersParkedRelays) {
   const std::string call_id = "call:peer-parked";
   SeedOffererRingingCall(call_id);
-  test::NullDirectDriver spy;
-  OnCallsOwner([&] { device_->SetDirectPathFactoryForTest(test::ForwardTo(spy)); });
   std::string noted_call;
   std::vector<std::string> noted_relays;
   OnCallsOwner([&] {
@@ -1034,7 +1017,6 @@ TEST_F(CallSessionInboundComposeTest, InboundAcceptReportsTheAnswerersParkedRela
                                                   "account:peer");
   ASSERT_TRUE(msg);
   ASSERT_TRUE(OnCallsOwner([&] { return csm_->ApplyInboundControl(*msg, "account:peer"); }));
-  OnCallsOwner([&] { device_->SetDirectPathFactoryForTest({}); }); // the paths forwarding to the spy go
   EXPECT_EQ(noted_call, call_id);
   EXPECT_EQ(noted_relays, (std::vector<std::string>{"QmRelayC", "QmRelayD"}));
 }
@@ -1132,8 +1114,6 @@ TEST_F(CallSessionInboundComposeTest, AnsweringACallGrantsTheCaller) {
 TEST_F(CallSessionInboundComposeTest, SomeoneJoiningACallWeAreInIsGrantedByItsOwnWordOnly) {
   const std::string call_id = "call:grant-on-join";
   SeedOffererRingingCall(call_id);
-  test::NullDirectDriver null_driver; // the 1:1 start goes nowhere: only the grants are looked at
-  OnCallsOwner([&] { device_->SetDirectPathFactoryForTest(test::ForwardTo(null_driver)); });
   OnCallsOwner([&] { device_->LiveCallsForTest().NoteOutboundStarted(call_id); });
   CallAcceptDetail accept;
   accept.call_id = call_id;
@@ -1171,7 +1151,6 @@ TEST_F(CallSessionInboundComposeTest, SomeoneJoiningACallWeAreInIsGrantedByItsOw
   ASSERT_TRUE(OnCallsOwner([&] { return csm_->ApplyInboundControl(*from_carol, "account:carol"); }));
   EXPECT_EQ(granted_, (std::vector<std::string>{"account:peer", "account:carol"}))
       << "Carol, by her own roster; not Dave, whom only her roster names";
-  OnCallsOwner([&] { device_->SetDirectPathFactoryForTest({}); });
 }
 
 // PR #216 follow-up: DropFollowUps (hub teardown, before the store and delivery go) drops a

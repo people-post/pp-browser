@@ -159,7 +159,7 @@ struct Continue {
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
 using HopPathEvent = std::variant<LiveRelaySeatEvent, LiveRelayPathEvent, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, HopMigrateEvent, LiveEvent>;
+                                  hop_path_event::Continue, HopMigrateEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
 /** What the 1:1 connect sequence (`LivePairPath`) reports to itself. */
@@ -413,6 +413,11 @@ struct ForHopPath {
 struct FromHopPath {
   HopReport report;
 };
+/** An event of `call_id`'s live session, through its outbox (CallMedia's; LS007: what its paths find, up). */
+struct ForSession {
+  std::string call_id;
+  LiveEvent event;
+};
 /** An event of the device's hop service (planning's probe answers). */
 struct ForHopService {
   PlanningEvent event;
@@ -432,6 +437,6 @@ struct ForDoorway {
 using SessionEvent = std::variant<session_event::AnswererKickRetry, session_event::MediaRestart, WorkflowEvent,
                                   session_event::ForHopPath, session_event::ForDirectPath,
                                   session_event::FromDirectPath, session_event::FromHopPath, session_event::ForDoorway,
-                                  session_event::ForHopService, session_event::FromWorkflow>;
+                                  session_event::ForHopService, session_event::FromWorkflow, session_event::ForSession>;
 
 } // namespace pbr

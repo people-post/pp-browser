@@ -188,6 +188,11 @@ public:
   std::shared_ptr<const CallUiState> UiState() const { return ui_state_.Get(); }
   /** Build and publish the UI snapshot (on the calls owner: after-task hook, bind points). */
   void PublishUiState();
+  /**
+   * Tests: `tap` changes each snapshot after it is built, before it is published (the screen's per-participant pin plays
+   * what the paths would report with it, live-sessions S5c). Set on the calls owner; empty: none.
+   */
+  void SetUiStateTapForTest(std::function<void(CallUiState&)> tap) { ui_state_tap_ = std::move(tap); }
 
   /**
    * Owner objects. Other threads may hold these pointers only between the owner's bind edges (the
@@ -329,6 +334,7 @@ private:
   void AfterMobilityEvent(bool local_class_changed);
   void NotifyPathPolicyChangedOnOwner(const std::string& call_id);
   SharedPorts<CallUiState> ui_state_;
+  std::function<void(CallUiState&)> ui_state_tap_;
   RuntimeOwnerExecutor::HookId publish_hook_ = 0;
   std::atomic<int> call_state_binds_{0};
   std::function<void()> on_chrome_refresh_;

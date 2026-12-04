@@ -1,6 +1,7 @@
 #include "feature/calls/CallDevice.h"
 
 #include "lib/calls/CallLiveSignalWire.h"
+#include "lib/calls/CallMediaFrameContext.h"
 
 #include "core/types/Localized.h"
 #include "lib/calls/CallSessionQueries.h"
@@ -255,9 +256,10 @@ CallSessionWorkflow::ReachPorts CallDevice::MakeWorkflowReachPorts() {
                                         const std::vector<std::string>& listen) {
     NoteCapsForIdentity(*this, contacts_, identity, caps, listen);
   };
-  ports.note_call_peer_caps = [this](const std::string& call_id, const CallPeerCaps& caps) {
+  ports.note_call_peer_caps = [this](const std::string& call_id, const std::string& identity,
+                                     const CallPeerCaps& caps) {
     if (mesh_.on_peer_caps) {
-      mesh_.on_peer_caps(call_id, caps);
+      mesh_.on_peer_caps(call_id, identity, caps);
     }
   };
   ports.parked_relays = [this]() -> std::vector<std::string> {
@@ -310,13 +312,7 @@ void CallDevice::BindReachSignalPorts() {
     }
     return (*active)->call_id;
   };
-  ports.call_peer = [this](const std::string& call_id) -> std::optional<std::string> {
-    auto peer = reads_.PeerIdentityForCall(call_id);
-    if (!peer || !peer->has_value()) {
-      return std::nullopt;
-    }
-    return **peer;
-  };
+  ports.pair_participant = [this](const std::string& call_id) { return PairParticipant(call_id); };
   ports.local_identity = [this]() -> std::string {
     auto local = LocalIdentity();
     return local ? *local : std::string{};
@@ -336,9 +332,9 @@ void CallDevice::BindReachSignalPorts() {
       mesh_.register_peer_listen_multiaddrs(key, addrs);
     }
   };
-  ports.on_peer_caps = [this](const std::string& call_id, const CallPeerCaps& caps) {
+  ports.on_peer_caps = [this](const std::string& call_id, const std::string& identity, const CallPeerCaps& caps) {
     if (mesh_.on_peer_caps) {
-      mesh_.on_peer_caps(call_id, caps);
+      mesh_.on_peer_caps(call_id, identity, caps);
     }
   };
   reach_signals_.SetCallPorts(std::move(ports));
@@ -440,6 +436,10 @@ void CallDevice::Handle(SessionEvent& event) {
           if (CallMedia* call = call_media_.Find(e.call_id)) {
             call->HandleDirectEvent(e.serial, e.event);
           }
+        } else if constexpr (std::is_same_v<E, session_event::ForSession>) {
+          if (CallMedia* call = call_media_.Find(e.call_id)) {
+            call->HandleLiveEvent(e.event);
+          }
         } else if constexpr (std::is_same_v<E, session_event::FromDirectPath>) {
           if (CallMedia* call = call_media_.Find(e.call_id); call && call->IsDirectPath(e.serial)) {
             OnDirectReport(e.report);
@@ -519,9 +519,9 @@ void CallDevice::SetInitiationBillingStore(IInitiationBillingBook* store) {
 }
 
 void CallDevice::SetMediaRelayDeps(MediaRelayDeps deps) {
-  call_media_.ForEachHopPath([](CallHopDriver& hop) { hop.UnwatchRelay(); }); // the old relay is still alive
+  call_media_.ForEachHopPath([](CallHopPath& hop) { hop.UnwatchRelay(); }); // the old relay is still alive
   hop_service_.SetMediaRelayDeps(std::move(deps));
-  call_media_.ForEachHopPath([](CallHopDriver& hop) { hop.OnRelayDepsChanged(); });
+  call_media_.ForEachHopPath([](CallHopPath& hop) { hop.OnRelayDepsChanged(); });
 }
 
 // Port setters swap a snapshot; the workflow / topology host ports (bound once in the ctor) read the
@@ -546,6 +546,10 @@ CallDirectArmingPorts CallDevice::DirectArmingPorts() {
 
 void CallDevice::BindSeat() {
   call_media_.BindMediaResources(&media_, &seat_, &live_policy_);
+  call_media_.BindLiveEvents([this](const std::string& call_id) {
+    return outbox_.For<LiveEvent>(
+        [call_id](LiveEvent event) { return SessionEvent{session_event::ForSession{call_id, std::move(event)}}; });
+  });
   seat_.SetTeardownHooks(
       [this](const std::string& call_id) {
         if (CallMedia* call = call_media_.Find(call_id)) {
@@ -581,26 +585,25 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
     DropDirectPath(); // the paths and the doorway rode the old transport
     BuildDoorway(*deps.transport);
   } else {
-    call_media_.ForEachDirectPath([&deps](CallDirectDriver& path) { path.AttachReach(deps); });
+    call_media_.ForEachDirectPath([&deps](CallDirectPath& path) { path.AttachReach(deps); });
   }
   live_policy_.SetPathPolicySource(deps.path_policy); // the 1:1 paths built or kept ask it (k6)
   direct_deps_ = std::move(deps);
-  call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                           std::shared_ptr<LiveEngineHandle> engine,
+  call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                            std::shared_ptr<std::atomic<bool>> carries) {
-    return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
+    return MakeDirectPath(call_id, serial, session, std::move(carries));
   });
 }
 
-std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
-                                                             std::shared_ptr<LiveEngineHandle> engine,
-                                                             std::shared_ptr<std::atomic<bool>> hop_carries_media) {
+std::unique_ptr<CallDirectPath> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
+                                                           LiveSession& session,
+                                                           std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   if (!direct_deps_.IsUsable()) {
     return nullptr;
   }
   // The path's clocks are this process's: the one util::MonotonicNowMs reads, and steady_clock for its short waits.
-  auto path = std::make_unique<CallDirectPath>(call_id, AsDirectPathQueries(), sessions_, media_keys_,
-                                               std::move(engine), *direct_deps_.transport, direct_deps_.Reach(),
+  auto path = std::make_unique<CallDirectPath>(call_id, AsDirectPathQueries(), sessions_, media_keys_, session,
+                                               *direct_deps_.transport, direct_deps_.Reach(),
                                                MonotonicNowClock::Process(), MonotonicClock::Process());
   path->SetOutbox(outbox_.For<DirectPathEvent>([call_id, serial](DirectPathEvent event) {
     return SessionEvent{session_event::ForDirectPath{call_id, serial, std::move(event)}};
@@ -616,9 +619,9 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
   return path;
 }
 
-std::unique_ptr<CallHopDriver> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
-                                                       LiveSession& session,
-                                                       std::shared_ptr<std::atomic<bool>> hop_carries_media) {
+std::unique_ptr<CallHopPath> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
+                                                     LiveSession& session,
+                                                     std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, session, hop_service_,
                                             MonotonicNowClock::Process());
   path->SetCarriesMediaFlag(std::move(hop_carries_media));
@@ -646,10 +649,9 @@ void CallDevice::SetDirectPathFactoryForTest(CallDirectPathFactory make) {
   if (make) {
     call_media_.BindDirectPathFactory(std::move(make));
   } else if (direct_deps_.IsUsable()) {
-    call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                             std::shared_ptr<LiveEngineHandle> engine,
+    call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                              std::shared_ptr<std::atomic<bool>> carries) {
-      return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
+      return MakeDirectPath(call_id, serial, session, std::move(carries));
     });
   } else {
     call_media_.BindDirectPathFactory({});
@@ -657,12 +659,12 @@ void CallDevice::SetDirectPathFactoryForTest(CallDirectPathFactory make) {
 }
 
 void CallDevice::DetachDirectPathReach() {
-  call_media_.ForEachDirectPath([](CallDirectDriver& path) { path.DetachReach(); });
+  call_media_.ForEachDirectPath([](CallDirectPath& path) { path.DetachReach(); });
 }
 
 void CallDevice::PrepareDirectPathForStop(const int wait_ms) {
   call_media_.BindDirectPathFactory({}); // no new path while the mesh stops
-  call_media_.ForEachDirectPath([wait_ms](CallDirectDriver& path) { path.PrepareForTeardown(wait_ms); });
+  call_media_.ForEachDirectPath([wait_ms](CallDirectPath& path) { path.PrepareForTeardown(wait_ms); });
   if (LiveDoorway* doorway = device_.Doorway()) {
     doorway->Shutdown(); // waiting hellos released, the handler dropped: late streams reach nothing
   }
@@ -683,6 +685,7 @@ LiveInboundPorts CallDevice::MakeDoorwayPorts() {
     auto session = sessions_.LoadSession(call_id);
     return session && session->has_value() && (*session)->state != CallSessionState::Ended;
   };
+  ports.frame_context = [](const std::string& call_id) { return CallMediaPairContext(call_id); };
   ports.load_key = [this](const std::string& call_id, const uint32_t epoch) -> std::optional<ByteVector> {
     if (auto key = media_keys_.LoadEpochKey(call_id, epoch); key && key->has_value()) {
       return **key;
@@ -693,7 +696,7 @@ LiveInboundPorts CallDevice::MakeDoorwayPorts() {
   ports.request_key = [this](const std::string& /*call_id*/) { RequestInboxSync(); };
   ports.on_accepted = [this](const LiveInboundHello& hello) {
     // The call's own media takes it (its 1:1 path built now when it has none yet).
-    CallMedia* call = call_media_.Media(hello.call_id);
+    CallMedia* call = call_media_.Media(hello.session_id);
     return call ? call->AcceptInbound(hello) : LivePairCallbacks{};
   };
   return ports;
@@ -811,8 +814,23 @@ LiveRelayHealth CallDevice::HopHealth() const {
   return ActivePathsView().hop_health;
 }
 
-std::vector<std::string> CallDevice::QuietParticipants() const {
-  return ActivePathsView().quiet_participants;
+std::optional<std::string> CallDevice::PairParticipant(const std::string& call_id) const {
+  if (const CallMedia* call = call_media_.Peek(call_id); call && call->DirectIfBuilt()) {
+    if (std::string peer = call->DirectIfBuilt()->PairPeer(); !peer.empty()) {
+      return peer; // the participant the pair runs with
+    }
+  }
+  auto peer = reads_.PeerIdentityForCall(call_id); // no pair running: the rows' first other participant
+  if (!peer || !peer->has_value()) {
+    return std::nullopt;
+  }
+  return **peer;
+}
+
+LiveSessionView CallDevice::SessionView() const {
+  const LiveCall* active = live_calls_.Active();
+  const CallMedia* call = active ? call_media_.Peek(active->Id()) : nullptr;
+  return call ? call->SessionView() : LiveSessionView{};
 }
 
 LiveLinkCounters CallDevice::MediaLinkCounters() const {
@@ -865,7 +883,7 @@ void CallDevice::NoteMeshPeerIdForRelay(const std::string& relay_identity, const
   if (!peer_accounts_.Learn(relay_identity, peer_id)) {
     return;
   }
-  call_media_.ForEachDirectPath([&](CallDirectDriver& path) { path.NotePeerIdRelayMapping(peer_id, relay_identity); });
+  call_media_.ForEachDirectPath([&](CallDirectPath& path) { path.NotePeerIdRelayMapping(peer_id, relay_identity); });
 }
 
 bool CallDevice::PeerHasMediaRelayCap(const std::string& peer_id) const {

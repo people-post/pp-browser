@@ -19,9 +19,11 @@
 +12180 A sending
 +12180 B sending
 +13180 A frames B:25
++13180 A person account:peer stream=3369783730 sender=- heard
 +13180 B frames A:25
 +20180 A reach peerB punch failed
 +22180 A frames B:225
++22180 A person account:peer stream=3369783730 sender=- heard
 +22180 A stopped sending
 +22180 B frames A:225
 +22180 B stopped sending

@@ -266,8 +266,8 @@ SimPairTransport::SimPairTransport(SimNet& net, SimPairs& pairs, std::string nam
 
 SimPairTransport::~SimPairTransport() {
   alive_.reset();
-  for (auto& [call_id, bundle] : bundles_) {
-    (void)call_id;
+  for (auto& [session_id, bundle] : bundles_) {
+    (void)session_id;
     if (bundle.watch != 0) {
       net_.Unwatch(bundle.watch);
     }
@@ -279,8 +279,8 @@ void SimPairTransport::Note(const std::string& what) {
   net_.Sim().Note(name_, what);
 }
 
-SimPairTransport::Bundle* SimPairTransport::Find(const std::string& call_id) {
-  auto it = bundles_.find(call_id);
+SimPairTransport::Bundle* SimPairTransport::Find(const std::string& session_id) {
+  auto it = bundles_.find(session_id);
   return it == bundles_.end() ? nullptr : &it->second;
 }
 
@@ -289,17 +289,17 @@ const SimPairTransport::Bundle* SimPairTransport::Active() const {
   return it == bundles_.end() ? nullptr : &it->second;
 }
 
-void SimPairTransport::Watch(const std::string& call_id, Bundle& bundle) {
+void SimPairTransport::Watch(const std::string& session_id, Bundle& bundle) {
   if (bundle.watch != 0) {
     net_.Unwatch(bundle.watch);
   }
-  bundle.watch = net_.Watch(name_, bundle.peer, [this, call_id](SimPathKind kind, SimPathChange change) {
-    OnPathChange(call_id, kind, change);
+  bundle.watch = net_.Watch(name_, bundle.peer, [this, session_id](SimPathKind kind, SimPathChange change) {
+    OnPathChange(session_id, kind, change);
   });
 }
 
-void SimPairTransport::Forget(const std::string& call_id) {
-  auto it = bundles_.find(call_id);
+void SimPairTransport::Forget(const std::string& session_id) {
+  auto it = bundles_.find(session_id);
   if (it == bundles_.end()) {
     return;
   }
@@ -307,7 +307,7 @@ void SimPairTransport::Forget(const std::string& call_id) {
     net_.Unwatch(it->second.watch);
   }
   bundles_.erase(it);
-  if (active_call_ == call_id) {
+  if (active_call_ == session_id) {
     active_call_.clear();
   }
 }
@@ -347,7 +347,7 @@ LiveLinkKind SimPairTransport::StandbyLinkKind() const {
 void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
                                     std::function<void(LiveTransportRoe)> on_done, int timeout_ms) {
   ++connects_;
-  const std::string& call_id = params.call_id;
+  const std::string& session_id = params.session_id;
   const std::string peer = net_.EndpointOf(params.peer_key);
   std::weak_ptr<bool> alive = alive_;
   SimPathKind kind = SimPathKind::Direct;
@@ -356,7 +356,7 @@ void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePai
   } else if (!peer.empty() && net_.Associated(name_, peer, SimPathKind::Relayed)) {
     kind = SimPathKind::Relayed;
   } else {
-    Note("connect " + call_id + " unreachable");
+    Note("connect " + session_id + " unreachable");
     net_.Sim().Step(0, [alive, on_done = std::move(on_done)]() {
       if (alive.lock() && on_done) {
         on_done(LiveTransportFailure::Of(LiveTransportErr::Unreachable, "sim: no link to the peer"));
@@ -364,8 +364,8 @@ void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePai
     });
     return;
   }
-  Forget(call_id); // a fresh attempt replaces the call's earlier bundle
-  Bundle& bundle = bundles_[call_id];
+  Forget(session_id); // a fresh attempt replaces the call's earlier bundle
+  Bundle& bundle = bundles_[session_id];
   bundle.peer = peer;
   bundle.params = params;
   bundle.callbacks = std::move(callbacks);
@@ -373,9 +373,9 @@ void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePai
   bundle.kind = kind;
   bundle.state = State::Pending;
   bundle.generation = ++generation_;
-  active_call_ = call_id;
+  active_call_ = session_id;
   const uint64_t generation = bundle.generation;
-  Note("hello " + call_id + " to " + peer + " " + SimPathKindName(kind));
+  Note("hello " + session_id + " to " + peer + " " + SimPathKindName(kind));
 
   LivePairConnectParams hello = params;
   hello.peer_key = net_.PeerIdOf(name_); // the answerer sees who dialed it, as the mesh authenticates it
@@ -388,17 +388,17 @@ void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePai
       answerer->OnHello(from, kind, hello, generation);
     }
   });
-  net_.Sim().Step(timeout_ms, [this, alive, call_id, generation]() {
+  net_.Sim().Step(timeout_ms, [this, alive, session_id, generation]() {
     if (!alive.lock()) {
       return;
     }
-    Bundle* pending = Find(call_id);
+    Bundle* pending = Find(session_id);
     if (!pending || pending->generation != generation || pending->state != State::Pending) {
       return;
     }
     auto done = std::move(pending->on_done);
-    Forget(call_id);
-    Note("connect " + call_id + " timed out");
+    Forget(session_id);
+    Note("connect " + session_id + " timed out");
     if (done) {
       done(LiveTransportFailure::Of(LiveTransportErr::Timeout, "sim: no answer to the hello"));
     }
@@ -407,53 +407,53 @@ void SimPairTransport::ConnectAsync(const LivePairConnectParams& params, LivePai
 
 void SimPairTransport::OnHello(const std::string& from, SimPathKind kind, LivePairConnectParams params,
                                uint64_t offer_generation) {
-  const std::string call_id = params.call_id;
+  const std::string session_id = params.session_id;
   SimPairs* pairs = &pairs_;
   SimNet* net = &net_;
   const std::string me = name_;
-  const auto reply = [pairs, net, me, from, kind, call_id, offer_generation](bool accepted) {
-    net->Send(me, from, kind, /*reliable=*/true, [pairs, from, call_id, offer_generation, accepted]() {
+  const auto reply = [pairs, net, me, from, kind, session_id, offer_generation](bool accepted) {
+    net->Send(me, from, kind, /*reliable=*/true, [pairs, from, session_id, offer_generation, accepted]() {
       if (SimPairTransport* offerer = pairs->Find(from)) {
-        offerer->OnAnswer(call_id, offer_generation, accepted);
+        offerer->OnAnswer(session_id, offer_generation, accepted);
       }
     });
   };
   if (!inbound_) {
-    Note("hello " + call_id + " from " + from + " refused (no handler)");
+    Note("hello " + session_id + " from " + from + " refused (no handler)");
     reply(false);
     return;
   }
-  Note("hello-in " + call_id + " from " + from);
+  Note("hello-in " + session_id + " from " + from);
   auto answered = std::make_shared<std::atomic<bool>>(false);
   std::weak_ptr<bool> alive = alive_;
   LiveSim* sim = &net_.Sim();
-  LiveInboundAnswer answer = [this, alive, sim, answered, reply, from, kind, call_id](
+  LiveInboundAnswer answer = [this, alive, sim, answered, reply, from, kind, session_id](
                                  LivePairConnectParams answer_params, LivePairCallbacks callbacks) {
     if (answered->exchange(true)) {
       return;
     }
-    auto apply = [this, alive, reply, from, kind, call_id, answer_params = std::move(answer_params),
+    auto apply = [this, alive, reply, from, kind, session_id, answer_params = std::move(answer_params),
                   callbacks = std::move(callbacks)]() mutable {
       if (!alive.lock()) {
         return;
       }
       const bool accepted = !answer_params.media_key.empty();
       if (!accepted) {
-        Note("hello " + call_id + " nacked");
+        Note("hello " + session_id + " nacked");
         reply(false);
         return;
       }
-      Forget(call_id);
-      Bundle& bundle = bundles_[call_id];
+      Forget(session_id);
+      Bundle& bundle = bundles_[session_id];
       bundle.peer = from;
       bundle.params = std::move(answer_params);
       bundle.callbacks = std::move(callbacks);
       bundle.kind = kind;
       bundle.state = State::Live;
       bundle.generation = ++generation_;
-      active_call_ = call_id;
-      Watch(call_id, bundle);
-      Note("pair live " + call_id + " " + SimPathKindName(kind));
+      active_call_ = session_id;
+      Watch(session_id, bundle);
+      Note("pair live " + session_id + " " + SimPathKindName(kind));
       reply(true);
       const auto on_connected = bundle.callbacks.on_connected;
       if (on_connected) {
@@ -470,23 +470,23 @@ void SimPairTransport::OnHello(const std::string& from, SimPathKind kind, LivePa
   inbound_(std::move(params), std::move(answer));
 }
 
-void SimPairTransport::OnAnswer(const std::string& call_id, uint64_t generation, bool accepted) {
-  Bundle* bundle = Find(call_id);
+void SimPairTransport::OnAnswer(const std::string& session_id, uint64_t generation, bool accepted) {
+  Bundle* bundle = Find(session_id);
   if (!bundle || bundle->generation != generation || bundle->state != State::Pending) {
     return;
   }
   auto done = std::move(bundle->on_done);
   if (!accepted) {
-    Forget(call_id);
-    Note("connect " + call_id + " refused");
+    Forget(session_id);
+    Note("connect " + session_id + " refused");
     if (done) {
       done(LiveTransportFailure::Of(LiveTransportErr::HelloRejected, "sim: the peer refused the hello"));
     }
     return;
   }
   bundle->state = State::Live;
-  Watch(call_id, *bundle);
-  Note(std::string("pair live ") + call_id + " " + SimPathKindName(bundle->kind));
+  Watch(session_id, *bundle);
+  Note(std::string("pair live ") + session_id + " " + SimPathKindName(bundle->kind));
   const auto on_connected = bundle->callbacks.on_connected;
   if (on_connected) {
     on_connected();
@@ -523,18 +523,18 @@ Roe<void> SimPairTransport::SendMedia(uint8_t channel, const std::vector<uint8_t
   SimPairs* pairs = &pairs_;
   const std::string peer = bundle->peer;
   const std::string from = name_;
-  const std::string call_id = active_call_;
-  net_.Send(name_, peer, bundle->kind, /*reliable=*/false, [pairs, peer, from, call_id, channel, info, payload]() {
+  const std::string session_id = active_call_;
+  net_.Send(name_, peer, bundle->kind, /*reliable=*/false, [pairs, peer, from, session_id, channel, info, payload]() {
     if (SimPairTransport* to = pairs->Find(peer)) {
-      to->OnMedia(from, call_id, channel, info, payload);
+      to->OnMedia(from, session_id, channel, info, payload);
     }
   });
   return {};
 }
 
-void SimPairTransport::OnMedia(const std::string& from, const std::string& call_id, uint8_t channel,
+void SimPairTransport::OnMedia(const std::string& from, const std::string& session_id, uint8_t channel,
                                const LiveFrameInfo& info, const std::vector<uint8_t>& payload) {
-  const Bundle* bundle = Find(call_id);
+  const Bundle* bundle = Find(session_id);
   if (!bundle || bundle->state != State::Live || bundle->peer != from) {
     return;
   }
@@ -548,13 +548,13 @@ void SimPairTransport::OnMedia(const std::string& from, const std::string& call_
   }
 }
 
-void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind, SimPathChange change) {
-  Bundle* bundle = Find(call_id);
+void SimPairTransport::OnPathChange(const std::string& session_id, SimPathKind kind, SimPathChange change) {
+  Bundle* bundle = Find(session_id);
   if (!bundle || change == SimPathChange::Up) {
     return;
   }
   if (change == SimPathChange::Associated) {
-    OnAssociated(call_id, kind);
+    OnAssociated(session_id, kind);
     return;
   }
   if (kind != bundle->kind) {
@@ -569,7 +569,7 @@ void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind
   if (bundle->standby != LiveLinkKind::Unknown && net_.Associated(name_, bundle->peer, PathOf(bundle->standby))) {
     bundle->kind = PathOf(bundle->standby);
     bundle->standby = LiveLinkKind::Unknown;
-    Note(std::string("failover ") + call_id + " " + SimPathKindName(bundle->kind));
+    Note(std::string("failover ") + session_id + " " + SimPathKindName(bundle->kind));
     const auto on_path_changed = bundle->callbacks.on_path_changed;
     if (on_path_changed) {
       on_path_changed(KindOf(bundle->kind));
@@ -578,80 +578,80 @@ void SimPairTransport::OnPathChange(const std::string& call_id, SimPathKind kind
   }
   const SimPathKind other = bundle->kind == SimPathKind::Direct ? SimPathKind::Relayed : SimPathKind::Direct;
   if (net_.Associated(name_, bundle->peer, other)) {
-    RebindQuietly(call_id, other);
+    RebindQuietly(session_id, other);
     return;
   }
-  LoseBundle(call_id);
+  LoseBundle(session_id);
 }
 
-void SimPairTransport::OnAssociated(const std::string& call_id, SimPathKind kind) {
+void SimPairTransport::OnAssociated(const std::string& session_id, SimPathKind kind) {
   // The leg's auto-migration: a direct link to the peer came up (a dial or a punch landed) under a call on the relay —
   // the offerer (the glare winner) moves the call onto it when the pair's policy lets it (SetAutoMigrateToDirect).
-  const Bundle* bundle = Find(call_id);
-  if (kind != SimPathKind::Direct || !bundle || call_id != active_call_ || bundle->state != State::Live ||
+  const Bundle* bundle = Find(session_id);
+  if (kind != SimPathKind::Direct || !bundle || session_id != active_call_ || bundle->state != State::Live ||
       bundle->kind != SimPathKind::Relayed || !bundle->params.offerer || !auto_migrate_to_direct_) {
     return;
   }
   MigrateTo(LiveLinkKind::Direct, nullptr);
 }
 
-void SimPairTransport::RebindQuietly(const std::string& call_id, SimPathKind other) {
-  Bundle* bundle = Find(call_id);
+void SimPairTransport::RebindQuietly(const std::string& session_id, SimPathKind other) {
+  Bundle* bundle = Find(session_id);
   bundle->state = State::Lost;
   bundle->generation = ++generation_;
   const uint64_t generation = bundle->generation;
-  Note(std::string("path down ") + call_id + " (holding 1 s)");
+  Note(std::string("path down ") + session_id + " (holding 1 s)");
   std::weak_ptr<bool> alive = alive_;
-  net_.Sim().Step(kQuietRebindHoldMs, [this, alive, call_id, generation]() {
+  net_.Sim().Step(kQuietRebindHoldMs, [this, alive, session_id, generation]() {
     if (!alive.lock()) {
       return;
     }
-    Bundle* held = Find(call_id);
+    Bundle* held = Find(session_id);
     if (held && held->generation == generation && held->state == State::Lost) {
-      LoseBundle(call_id);
+      LoseBundle(session_id);
     }
   });
   if (!bundle->params.offerer) {
     return; // the offerer (the glare winner) moves the call
   }
-  Note(std::string("rebind ") + call_id + " " + SimPathKindName(other));
+  Note(std::string("rebind ") + session_id + " " + SimPathKindName(other));
   const std::string peer = bundle->peer;
   const std::string from = name_;
   SimPairs* pairs = &pairs_;
   SimNet* net = &net_;
-  net_.Send(name_, peer, other, /*reliable=*/true, [this, alive, pairs, net, peer, from, call_id, other]() {
+  net_.Send(name_, peer, other, /*reliable=*/true, [this, alive, pairs, net, peer, from, session_id, other]() {
     if (SimPairTransport* answerer = pairs->Find(peer)) {
-      answerer->OnMigrated(call_id, other);
+      answerer->OnMigrated(session_id, other);
     }
-    net->Send(peer, from, other, /*reliable=*/true, [this, alive, call_id, other]() {
+    net->Send(peer, from, other, /*reliable=*/true, [this, alive, session_id, other]() {
       if (alive.lock()) {
-        OnMigrated(call_id, other);
+        OnMigrated(session_id, other);
       }
     });
   });
 }
 
-void SimPairTransport::LoseBundle(const std::string& call_id) {
-  Bundle* bundle = Find(call_id);
+void SimPairTransport::LoseBundle(const std::string& session_id) {
+  Bundle* bundle = Find(session_id);
   if (!bundle) {
     return;
   }
   bundle->state = State::Lost;
   bundle->generation = ++generation_;
   const uint64_t generation = bundle->generation;
-  Note("path lost " + call_id);
+  Note("path lost " + session_id);
   std::weak_ptr<bool> alive = alive_;
-  net_.Sim().Step(reconnect_window_ms_, [this, alive, call_id, generation]() {
+  net_.Sim().Step(reconnect_window_ms_, [this, alive, session_id, generation]() {
     if (!alive.lock()) {
       return;
     }
-    Bundle* lost = Find(call_id);
+    Bundle* lost = Find(session_id);
     if (!lost || lost->generation != generation || lost->state != State::Lost) {
       return;
     }
     const auto on_failed = lost->callbacks.on_failed;
-    Forget(call_id);
-    Note("dropped " + call_id);
+    Forget(session_id);
+    Note("dropped " + session_id);
     if (on_failed) {
       on_failed(LiveTransportFailure::Of(LiveTransportErr::Dropped, "sim: no path within the reconnect window"));
     }
@@ -681,22 +681,22 @@ void SimPairTransport::MigrateTo(LiveLinkKind kind, std::function<void(Roe<void>
     once->Fire(Error(std::string("sim: no ") + LinkKindName(kind) + " link to the peer"));
     return;
   }
-  const std::string call_id = active_call_;
+  const std::string session_id = active_call_;
   const std::string peer = bundle->peer;
   const std::string from = name_;
   SimPairs* pairs = &pairs_;
   SimNet* net = &net_;
   std::weak_ptr<bool> alive = alive_;
-  Note(std::string("migrate ") + call_id + " " + SimPathKindName(path));
-  net_.Send(name_, peer, path, /*reliable=*/true, [this, alive, pairs, net, peer, from, call_id, path, once]() {
+  Note(std::string("migrate ") + session_id + " " + SimPathKindName(path));
+  net_.Send(name_, peer, path, /*reliable=*/true, [this, alive, pairs, net, peer, from, session_id, path, once]() {
     if (SimPairTransport* answerer = pairs->Find(peer)) {
-      answerer->OnMigrated(call_id, path);
+      answerer->OnMigrated(session_id, path);
     }
-    net->Send(peer, from, path, /*reliable=*/true, [this, alive, call_id, path, once]() {
+    net->Send(peer, from, path, /*reliable=*/true, [this, alive, session_id, path, once]() {
       if (!alive.lock()) {
         return;
       }
-      OnMigrated(call_id, path);
+      OnMigrated(session_id, path);
       once->Fire({});
     });
   });
@@ -707,15 +707,15 @@ void SimPairTransport::MigrateTo(LiveLinkKind kind, std::function<void(Roe<void>
   });
 }
 
-void SimPairTransport::OnMigrated(const std::string& call_id, SimPathKind kind) {
-  Bundle* bundle = Find(call_id);
+void SimPairTransport::OnMigrated(const std::string& session_id, SimPathKind kind) {
+  Bundle* bundle = Find(session_id);
   if (!bundle || bundle->state == State::Pending || (bundle->state == State::Live && bundle->kind == kind)) {
     return;
   }
   bundle->kind = kind;
   bundle->state = State::Live;
   bundle->generation = ++generation_;
-  Note(std::string("migrated ") + call_id + " " + SimPathKindName(kind));
+  Note(std::string("migrated ") + session_id + " " + SimPathKindName(kind));
   const auto on_path_changed = bundle->callbacks.on_path_changed;
   if (on_path_changed) {
     on_path_changed(KindOf(kind));
@@ -746,41 +746,41 @@ void SimPairTransport::AddStandby(LiveLinkKind kind, std::function<void(Roe<void
   });
 }
 
-void SimPairTransport::Detach(const std::string& call_id) {
-  const Bundle* bundle = Find(call_id);
+void SimPairTransport::Detach(const std::string& session_id) {
+  const Bundle* bundle = Find(session_id);
   if (!bundle) {
     return;
   }
   const bool told = bundle->state != State::Pending;
   const std::string peer = bundle->peer;
   const SimPathKind kind = bundle->kind;
-  Forget(call_id);
-  Note("detach " + call_id);
+  Forget(session_id);
+  Note("detach " + session_id);
   if (told) {
     SimPairs* pairs = &pairs_;
-    net_.Send(name_, peer, kind, /*reliable=*/true, [pairs, peer, call_id]() {
+    net_.Send(name_, peer, kind, /*reliable=*/true, [pairs, peer, session_id]() {
       if (SimPairTransport* to = pairs->Find(peer)) {
-        to->OnPeerClosed(call_id, /*bye=*/false);
+        to->OnPeerClosed(session_id, /*bye=*/false);
       }
     });
   }
 }
 
-void SimPairTransport::HangUp(const std::string& call_id) {
-  const Bundle* bundle = Find(call_id);
+void SimPairTransport::HangUp(const std::string& session_id) {
+  const Bundle* bundle = Find(session_id);
   if (!bundle) {
     return;
   }
   const bool told = bundle->state != State::Pending;
   const std::string peer = bundle->peer;
   const SimPathKind kind = bundle->kind;
-  Forget(call_id);
-  Note("bye " + call_id);
+  Forget(session_id);
+  Note("bye " + session_id);
   if (told) {
     SimPairs* pairs = &pairs_;
-    net_.Send(name_, peer, kind, /*reliable=*/true, [pairs, peer, call_id]() {
+    net_.Send(name_, peer, kind, /*reliable=*/true, [pairs, peer, session_id]() {
       if (SimPairTransport* to = pairs->Find(peer)) {
-        to->OnPeerClosed(call_id, /*bye=*/true);
+        to->OnPeerClosed(session_id, /*bye=*/true);
       }
     });
   }
@@ -788,31 +788,31 @@ void SimPairTransport::HangUp(const std::string& call_id) {
 
 void SimPairTransport::DetachAll() {
   std::vector<std::string> calls;
-  for (const auto& [call_id, bundle] : bundles_) {
+  for (const auto& [session_id, bundle] : bundles_) {
     (void)bundle;
-    calls.push_back(call_id);
+    calls.push_back(session_id);
   }
-  for (const std::string& call_id : calls) {
-    Detach(call_id);
+  for (const std::string& session_id : calls) {
+    Detach(session_id);
   }
 }
 
-void SimPairTransport::OnPeerClosed(const std::string& call_id, bool bye) {
-  Bundle* bundle = Find(call_id);
+void SimPairTransport::OnPeerClosed(const std::string& session_id, bool bye) {
+  Bundle* bundle = Find(session_id);
   if (!bundle || bundle->state == State::Pending) {
     return;
   }
   if (bye) {
     const auto on_remote_ended = bundle->callbacks.on_remote_ended;
-    Forget(call_id);
-    Note("peer ended " + call_id);
+    Forget(session_id);
+    Note("peer ended " + session_id);
     if (on_remote_ended) {
       on_remote_ended();
     }
     return;
   }
   if (bundle->state == State::Live) {
-    LoseBundle(call_id); // a close without bye is a lost path, never the call's end (K014)
+    LoseBundle(session_id); // a close without bye is a lost path, never the call's end (K014)
   }
 }
 

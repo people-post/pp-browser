@@ -2272,7 +2272,7 @@ LiveDetailsCopy CallController::DetailsCopy(const CallMediaScreen& frame) const 
       copy.network_label += " · " + Tr("call.details.network.resend", {{"pct", pct}});
     }
   }
-  copy.call_id = presenter_.ActiveCallId();
+  copy.session_id = presenter_.ActiveCallId();
   copy.duration_heading = Tr("call.details.duration");
   copy.path_heading = Tr("call.details.path");
   copy.quality_heading = Tr("call.details.quality");
@@ -2281,6 +2281,7 @@ LiveDetailsCopy CallController::DetailsCopy(const CallMediaScreen& frame) const 
   copy.note_heading = Tr("call.details.note");
   copy.network_heading = Tr("call.details.network");
   copy.diagnostics_heading = Tr("call.details.diagnostics");
+  copy.session_heading = "call_id"; // the diagnostics' own label, as it always read
   return copy;
 }
 

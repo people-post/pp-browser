@@ -110,7 +110,7 @@ struct InboundFixture {
 
 LivePairConnectParams InboundParams() {
   LivePairConnectParams p;
-  p.call_id = "call:inbound";
+  p.session_id = "call:inbound";
   p.media_epoch = 1;
   p.peer_key = kPeer;
   p.offerer = true;

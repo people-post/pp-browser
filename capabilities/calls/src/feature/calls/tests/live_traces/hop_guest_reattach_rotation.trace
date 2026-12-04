@@ -18,6 +18,8 @@
 +1400 A opened B@1:24 C@1:24
 +1400 B opened A@1:24 C@1:24
 +1400 C frames A:24 B:24
++1400 C person account:A stream=3935030057 sender=muted,hold heard
++1400 C person account:B stream=3884697200 sender=- heard
 +1400 C report activity
 +1400 C report progress Attaching
 +1400 C session lost
@@ -27,6 +29,8 @@
 +2900 A opened B@1:9 B@2:29 C@1:1
 +2900 B opened A@1:9 A@2:29 C@1:1
 +2900 C frames none
++2900 C person account:A stream=3935030057 sender=muted,hold heard
++2900 C person account:B stream=3884697200 sender=- heard
 +2900 net C-relay direct up
 +6800 C report activity
 +6825 relay quote q4 C
@@ -38,10 +42,14 @@
 +7100 A opened B@2:105 C@2:4
 +7100 B opened A@2:105 C@2:4
 +7100 C frames A:4 B:4
++7100 C person account:A stream=3935030057 sender=muted,hold heard
++7100 C person account:B stream=3884697200 sender=- heard
 +8900 C fan-out call_sfu_attach hop=relay
 +9100 A opened B@2:50 C@2:50
 +9100 A stopped sending
 +9100 B opened A@2:50 C@2:50
 +9100 B stopped sending
 +9100 C frames A:50 B:50
++9100 C person account:A stream=3935030057 sender=muted,hold heard
++9100 C person account:B stream=3884697200 sender=- heard
 +9100 C stopped sending

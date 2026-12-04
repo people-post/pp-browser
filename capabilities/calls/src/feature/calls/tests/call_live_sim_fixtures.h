@@ -16,7 +16,6 @@
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/CallLivePolicy.h"
 #include "feature/calls/LiveCallMedia.h"
-#include "feature/calls/tests/call_direct_driver_fake.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "lib/calls/CallMediaFrameContext.h"
 #include "feature/live/testing/LiveSim.h"
@@ -27,6 +26,7 @@
 #include "common/live/MediaRelayStream.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/calls/CallLifecycleTypes.h"
+#include "lib/calls/CallSessionQueries.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/live/LivePairPlanner.h"
@@ -42,6 +42,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -163,6 +164,98 @@ private:
   size_t from_ = 0;
 };
 
+/** A participant's sender state (V060) as a person line says it: what is set, comma-separated; `-` for none. */
+inline std::string SenderStateText(const CallParticipantMedia& media) {
+  std::string text;
+  const auto add = [&text](bool on, const char* what) {
+    if (on) {
+      text += (text.empty() ? "" : ",") + std::string(what);
+    }
+  };
+  add(media.audio_muted, "muted");
+  add(media.video_enabled, "camera");
+  add(media.on_hold, "hold");
+  add(media.video_paused, "paused");
+  return text.empty() ? "-" : text;
+}
+
+/** A sender state (live's, as calls' roster gave it) as the person lines say it. */
+inline std::string SenderStateText(const LiveSenderState& sender) {
+  CallParticipantMedia media;
+  media.audio_muted = sender.muted;
+  media.video_enabled = sender.camera;
+  media.on_hold = sender.on_hold;
+  media.video_paused = sender.camera_paused;
+  return SenderStateText(media);
+}
+
+/**
+ * live-sessions S5c's per-participant pin: each remote participant of `call_id` as the call screen's sources give them,
+ * one line each into `who`'s trace — `person <id> stream=<n> sender=<muted,camera,hold,paused | -> <heard | quiet>`.
+ * Pinned (step 1) from the screen's sources before S5c: the joined rows (who, and their sender state, V060), the stream
+ * id the screen hashed from the identity, and the quiet list its snapshot carried (V067). Since step 4 the screen reads
+ * the call's live session's view (`view`): the rows still say who is in the call, and each person's stream, sender
+ * state and quiet are the view's — `stream=none` when the session does not hold them, and a `people:` line when it
+ * holds anyone else. The lines stayed equal.
+ */
+inline void NotePeople(LiveSim& sim, const std::string& who, const ICallSessionReader& sessions,
+                       const std::string& call_id, const std::string& local, const LiveSessionView& view) {
+  auto rows = call_queries::JoinedParticipants(sessions, call_id);
+  if (!rows) {
+    sim.Note(who, "people unreadable");
+    return;
+  }
+  size_t others = 0;
+  for (const CallParticipant& row : *rows) {
+    if (row.identity == local) {
+      continue;
+    }
+    ++others;
+    const LiveParticipantView* person = view.Find(row.identity);
+    if (!person) {
+      sim.Note(who, "person " + row.identity + " stream=none");
+      continue;
+    }
+    sim.Note(who, "person " + row.identity + " stream=" + std::to_string(person->stream_id) +
+                      " sender=" + SenderStateText(person->sender) + (person->quiet ? " quiet" : " heard"));
+  }
+  if (view.participants.size() != others) {
+    sim.Note(who, "people: the session holds " + std::to_string(view.participants.size()));
+  }
+}
+
+/**
+ * What calls' workflow does on each roster change (LS007): `session` admits each other joined participant of `call_id`
+ * by the rows (`local` aside) with their sender state (V060), and removes anyone it holds who is not among them.
+ */
+inline void TellSessionWhoIsIn(LiveSession& session, const ICallSessionReader& sessions, const std::string& call_id,
+                               const std::string& local) {
+  auto rows = call_queries::JoinedParticipants(sessions, call_id);
+  if (!rows) {
+    return;
+  }
+  session.SetSelf(local);
+  std::vector<std::string> others;
+  for (const CallParticipant& row : *rows) {
+    if (row.identity != local) {
+      others.push_back(row.identity);
+    }
+  }
+  for (const LiveParticipant* participant : session.Participants().InSession()) {
+    if (std::find(others.begin(), others.end(), participant->Id()) == others.end()) {
+      session.Remove(participant->Id());
+    }
+  }
+  for (const CallParticipant& row : *rows) {
+    if (row.identity != local) {
+      session.Admit(row.identity);
+      session.SetSenderState(row.identity,
+                             LiveSenderState{row.media.audio_muted, row.media.video_enabled, row.media.on_hold,
+                                             row.media.video_paused}); // V060: what their roster row says
+    }
+  }
+}
+
 /** `trace` (`SimTrace::GoldenText`) against `live_traces/<name>.trace` beside these tests (PP_UPDATE_LIVE_TRACES=1). */
 inline ::testing::AssertionResult MatchesGoldenTrace(const std::string& name, const std::string& trace) {
   const auto check = live_testing::CheckGoldenTrace(std::string(PP_LIVE_TRACES_DIR) + "/" + name + ".trace", trace);
@@ -260,6 +353,7 @@ protected:
     media_.SetSkipDeviceOpenForTest(true);
     host_.call_media.BindMediaResources(&media_port_, nullptr);
     SeedActiveCall();
+    live_sim::TellSessionWhoIsIn(live_session_, sessions_, kCall, "account:local"); // as calls' workflow would
 
     b_.SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = CallKey();
@@ -271,9 +365,9 @@ protected:
       cbs.on_path_changed = [this](LiveLinkKind) { sim_.Note("B", "path changed"); };
     }));
 
-    bridge_ = std::make_unique<CallDirectPath>(
-        kCall, host_, sessions_, keys_, std::make_shared<LiveEngineHandle>(kCall, media_port_), a_,
-        mesh::PeerReachPorts{&dial_, &circuit_, sim_.Lane(), {}, sim_.NowFn()}, sim_.Clock(), sim_.Clock());
+    bridge_ = std::make_unique<CallDirectPath>(kCall, host_, sessions_, keys_, live_session_, a_,
+                                               mesh::PeerReachPorts{&dial_, &circuit_, sim_.Lane(), {}, sim_.NowFn()},
+                                               sim_.Clock(), sim_.Clock());
     CallDirectArmingPorts arming;
     arming.direct_ops_allowed = [this]() { return host_.live.AllowsDirectPath(); };
     arming.arming_debug_name = [this]() { return CallMediaStatusName(host_.live.Status()); };
@@ -340,6 +434,8 @@ protected:
   MediaEngine media_;
   MediaEngineAdapter media_port_{media_};
   PairHost host_;
+  /** A's call's live session (CallMedia's in the product): the engine handle and the pair path; outlives the path. */
+  LiveSession live_session_{kCall, media_port_, CallLivePolicy::Unbound()};
   SimOutbox<DirectPathEvent> events_{sim_, [this](DirectPathEvent& event) {
                                        if (bridge_) {
                                          bridge_->Handle(event);
@@ -394,7 +490,12 @@ public:
     row.identity = identity;
     row.state = CallParticipantState::Left;
     (void)sessions_.UpsertParticipant(row);
+    if (on_participant_written) {
+      on_participant_written(call_id);
+    }
   }
+  /** A participant row was written (the test, playing calls' workflow, tells the call's session who is in). */
+  std::function<void(const std::string& call_id)> on_participant_written;
 
 private:
   const ICallSessionStore& sessions_;
@@ -466,9 +567,10 @@ protected:
     ASSERT_TRUE(keys_.SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     ASSERT_TRUE(keys_.PutEpochKey(kCall, 1, CallKey()));
     SeedJoinedCall();
+    TellSessionWhoIsIn();
+    notes_.on_participant_written = [this](const std::string&) { TellSessionWhoIsIn(); };
     media_.SetSkipDeviceOpenForTest(true);
     host_.call_media.BindMediaResources(&media_port_, nullptr);
-    host_.call_media.BindDirectPathFactory(test::ForwardTo(direct_));
 
     // C: the device under test.
     c_client_ = std::make_unique<SimRelayClient>(net_, relays_, "C");
@@ -481,6 +583,7 @@ protected:
     topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_, live_session_, *hops_, sim_.Clock());
     topo_->SetOutbox(events_.Get());
     topo_->SetReports(reports_.Get());
+    live_session_.SetOutbox(live_events_.Get()); // CallMedia's in the product: the session's events to C's path
     topo_->SetMediaKeyStore(&keys_);
     topo_->SetHostPorts(HostPorts());
     topo_->OnRelayDepsChanged();
@@ -530,9 +633,15 @@ protected:
       participant.identity = identity;
       participant.state = CallParticipantState::Joined;
       participant.joined_at = joined_at++;
+      // A's sender state as its roster fan-out left it (V060): S5c's per-participant lines carry it.
+      participant.media.audio_muted = identity == "account:A";
+      participant.media.on_hold = identity == "account:A";
       ASSERT_TRUE(sessions_.UpsertParticipant(participant));
     }
   }
+
+  /** C's call's session hears who is in from the rows, as calls' workflow would tell it after each write. */
+  void TellSessionWhoIsIn() { live_sim::TellSessionWhoIsIn(live_session_, sessions_, kCall, "account:C"); }
 
   CallHopPath::HostPorts HostPorts() {
     CallHopPath::HostPorts ports;
@@ -723,9 +832,24 @@ protected:
     LiveCalls live;
     LiveCallMedia call_media{live};
   } host_;
-  test::NullDirectDriver direct_;
   std::unique_ptr<CallHopService> hops_;
   std::unique_ptr<SimRelayClient> c_client_;
+  /** Who C's session holds as quiet now (V067), by id. */
+  std::vector<std::string> QuietNow() const {
+    std::vector<std::string> quiet;
+    for (const LiveParticipantView& person : live_session_.View().participants) {
+      if (person.quiet) {
+        quiet.push_back(person.id);
+      }
+    }
+    return quiet;
+  }
+  /** C's session's events (what its relay path finds), to C's path as CallMedia routes them. */
+  SimOutbox<LiveEvent> live_events_{sim_, [this](LiveEvent& event) {
+                                      if (topo_) {
+                                        topo_->HandleLiveEvent(event);
+                                      }
+                                    }};
   SimOutbox<HopPathEvent> events_{sim_, [this](HopPathEvent& event) {
                                     if (topo_) {
                                       topo_->Handle(event);
@@ -733,21 +857,21 @@ protected:
                                   }};
   /** Who C's path took as quiet (V067), as its last `changed` report left it. */
   std::vector<std::string> quiet_noted_;
-  SimOutbox<HopReport> reports_{sim_, [this](HopReport& report) {
-                                  sim_.Note("C", HopReportText(report));
-                                  if (const auto* progress = std::get_if<hop_report::Progress>(&report)) {
-                                    host_.live.ReportHopProgress(progress->call_id, progress->phase);
-                                  }
-                                  if (std::holds_alternative<hop_report::Changed>(report) && topo_ &&
-                                      topo_->QuietParticipants() != quiet_noted_) {
-                                    quiet_noted_ = topo_->QuietParticipants();
-                                    std::string quiet;
-                                    for (const std::string& identity : quiet_noted_) {
-                                      quiet += " " + identity;
-                                    }
-                                    sim_.Note("C", "quiet" + (quiet.empty() ? std::string(" none") : quiet));
-                                  }
-                                }};
+  SimOutbox<HopReport> reports_{
+      sim_, [this](HopReport& report) {
+        sim_.Note("C", HopReportText(report));
+        if (const auto* progress = std::get_if<hop_report::Progress>(&report)) {
+          host_.live.ReportHopProgress(progress->call_id, progress->phase);
+        }
+        if (std::holds_alternative<hop_report::Changed>(report) && topo_ && QuietNow() != quiet_noted_) {
+          quiet_noted_ = QuietNow();
+          std::string quiet;
+          for (const std::string& identity : quiet_noted_) {
+            quiet += " " + identity;
+          }
+          sim_.Note("C", "quiet" + (quiet.empty() ? std::string(" none") : quiet));
+        }
+      }};
   std::unique_ptr<CallHopPath> topo_;
 };
 

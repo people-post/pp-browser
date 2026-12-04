@@ -116,7 +116,7 @@ TEST_F(LiveLinkCoordinatorTest, ControlChannelThatEndsBeforeHelloIsDropped) {
 }
 
 TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedAudioRoundTrip) {
-  const std::string call_id = "call-amp-duplex";
+  const std::string session_id = "call-amp-duplex";
   ByteVector media_key(32, 0x42);
 
   std::mutex mu;
@@ -127,7 +127,8 @@ TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedAudioRoundTrip) {
 
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] {
@@ -145,9 +146,10 @@ TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedAudioRoundTrip) {
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LivePairCallbacks cbs;
@@ -205,12 +207,13 @@ TEST_F(LiveLinkCoordinatorTest, DestroyAfterStopKeepsReplacementHandler) {
   b_call_->Start();
   old_b.reset();
 
-  const std::string call_id = "call-replaced-owner";
+  const std::string session_id = "call-replaced-owner";
   ByteVector media_key(32, 0x24);
   std::atomic<bool> answerer_connected{false};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { answerer_connected.store(true, std::memory_order_release); };
@@ -218,9 +221,10 @@ TEST_F(LiveLinkCoordinatorTest, DestroyAfterStopKeepsReplacementHandler) {
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   LinkCompletion leg_done;
   ASSERT_TRUE(a_call_->StartLink(params, {}, leg_done.Fn(), 3000));
@@ -231,14 +235,15 @@ TEST_F(LiveLinkCoordinatorTest, DestroyAfterStopKeepsReplacementHandler) {
 }
 
 TEST_F(LiveLinkCoordinatorTest, CallbacksMayReenterCoordinator) {
-  const std::string call_id = "call-amp-reenter";
+  const std::string session_id = "call-amp-reenter";
   ByteVector media_key(32, 0x24);
 
   std::atomic<bool> b_connected{false};
   std::atomic<bool> b_active_in_cb{false};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] {
@@ -249,9 +254,10 @@ TEST_F(LiveLinkCoordinatorTest, CallbacksMayReenterCoordinator) {
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LivePairCallbacks cbs;
@@ -294,7 +300,7 @@ TEST_F(LiveLinkCoordinatorTest, CallbacksMayReenterCoordinator) {
 // B18: EnsureAssociation may move a Connected link's dial alias (one alias per link). The leg bound
 // on that link must survive: resolve by authenticated remote PeerId, not only by the alias.
 TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLinkAlive) {
-  const std::string call_id = "call-amp-alias";
+  const std::string session_id = "call-amp-alias";
   ByteVector media_key(32, 0x33);
 
   std::atomic<bool> b_connected{false};
@@ -302,7 +308,8 @@ TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLinkAlive) {
   std::atomic<int> b_audio{0};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.store(true, std::memory_order_release); };
@@ -312,9 +319,10 @@ TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLinkAlive) {
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LinkCompletion leg_done;
@@ -356,14 +364,15 @@ TEST_F(LiveLinkCoordinatorTest, AliasRebindKeepsLinkAlive) {
 // retry) is refused on its own channel — it used to evict the live inbound control channel first,
 // whose Close reached the peer and failed the call.
 TEST_F(LiveLinkCoordinatorTest, SecondHelloForALiveSessionLeavesTheSessionAlone) {
-  const std::string call_id = "call-amp-second-hello";
+  const std::string session_id = "call-amp-second-hello";
   ByteVector media_key(32, 0x5a);
   std::atomic<bool> b_connected{false};
   std::atomic<int> b_failed{0};
   std::atomic<int> b_audio{0};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.store(true, std::memory_order_release); };
@@ -372,9 +381,10 @@ TEST_F(LiveLinkCoordinatorTest, SecondHelloForALiveSessionLeavesTheSessionAlone)
   }));
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   std::atomic<int> a_failed{0};
   LivePairCallbacks cbs;
@@ -411,7 +421,8 @@ TEST_F(LiveLinkCoordinatorTest, SecondHelloForALiveSessionLeavesTheSessionAlone)
                                                  return true;
                                                });
   ASSERT_NE(session, nullptr);
-  const std::string hello = R"({"v":1,"type":"hello","call_id":")" + call_id + R"(","media_epoch":1,"role":"offerer"})";
+  const std::string hello =
+      R"({"v":1,"type":"hello","call_id":")" + session_id + R"(","media_epoch":1,"role":"offerer"})";
   ASSERT_TRUE(session->EnqueueOutbound(std::vector<uint8_t>(hello.begin(), hello.end())));
   harness_->PumpUntil([&] {
     std::lock_guard lock(mu);
@@ -435,13 +446,14 @@ TEST_F(LiveLinkCoordinatorTest, SecondHelloForALiveSessionLeavesTheSessionAlone)
 }
 
 TEST_F(LiveLinkCoordinatorTest, AudioSurvivesSingleDatagramLoss) {
-  const std::string call_id = "call-amp-loss";
+  const std::string session_id = "call-amp-loss";
   ByteVector media_key(32, 0x55);
   std::atomic<bool> b_connected{false};
   std::atomic<int> b_audio{0};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.store(true, std::memory_order_release); };
@@ -449,9 +461,10 @@ TEST_F(LiveLinkCoordinatorTest, AudioSurvivesSingleDatagramLoss) {
   }));
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   LinkCompletion leg_done;
   const LiveLinkId leg_id = a_call_->StartLink(params, {}, leg_done.Fn(), 5000);
@@ -479,14 +492,15 @@ TEST_F(LiveLinkCoordinatorTest, AudioSurvivesSingleDatagramLoss) {
 // frame as a duplicate and audio was 100% packet-loss concealment ("杂音"). V066: and the capture time and the sender
 // instance it is on — the receiver schedules playout by them (#605: seq is no clock).
 TEST_F(LiveLinkCoordinatorTest, OnMediaCarriesSeqMarkAndCaptureTime) {
-  const std::string call_id = "call-amp-seq";
+  const std::string session_id = "call-amp-seq";
   ByteVector media_key(32, 0x66);
   std::atomic<bool> b_connected{false};
   std::mutex mu;
   std::vector<LiveFrameInfo> seen;
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.store(true, std::memory_order_release); };
@@ -499,9 +513,10 @@ TEST_F(LiveLinkCoordinatorTest, OnMediaCarriesSeqMarkAndCaptureTime) {
   }));
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   LinkCompletion leg_done;
   const LiveLinkId leg_id = a_call_->StartLink(params, {}, leg_done.Fn(), 5000);
@@ -544,15 +559,17 @@ TEST_F(LiveLinkCoordinatorTest, SendsFromAnotherThreadSurviveTheLinkDropping) {
   std::atomic<bool> b_connected{false};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.store(true, std::memory_order_release); };
   }));
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = "call-amp-send-vs-drop";
+  params.session_id = "call-amp-send-vs-drop";
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   LinkCompletion done;
   const LiveLinkId leg = a_call_->StartLink(params, {}, done.Fn(), 5000);
@@ -622,16 +639,18 @@ TEST_F(LiveLinkCoordinatorTest, RedialAfterPeerSilentlyDroppedLink) {
   std::atomic<int> b_connected{0};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.fetch_add(1, std::memory_order_acq_rel); };
   }));
-  auto start = [&](const std::string& call_id, LinkCompletion& done) {
+  auto start = [&](const std::string& session_id, LinkCompletion& done) {
     LivePairConnectParams params;
     params.peer_key = "b";
-    params.call_id = call_id;
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.media_key = media_key;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.offerer = true;
     return a_call_->StartLink(params, {}, done.Fn(), 5000);
   };
@@ -679,7 +698,7 @@ TEST_F(LiveLinkCoordinatorTest, RedialAfterPeerSilentlyDroppedLink) {
 
 TEST_F(LiveLinkCoordinatorTest, DetachUnblocksConnectWait) {
   // B holds its answer (a key that never lands in time): A's Detach must still finish the leg.
-  const std::string call_id = "call-amp-detach-wait";
+  const std::string session_id = "call-amp-detach-wait";
   ByteVector media_key(32, 0x11);
   std::atomic<bool> b_stalled{false};
   auto held_answer = std::make_shared<LiveInboundAnswer>();
@@ -691,9 +710,10 @@ TEST_F(LiveLinkCoordinatorTest, DetachUnblocksConnectWait) {
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LinkCompletion leg_done;
@@ -719,7 +739,7 @@ TEST_F(LiveLinkCoordinatorTest, DetachUnblocksConnectWait) {
 }
 
 TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedVideoRoundTripOver16KiB) {
-  const std::string call_id = "call-amp-video";
+  const std::string session_id = "call-amp-video";
   ByteVector media_key(32, 0x42);
 
   std::mutex mu;
@@ -731,7 +751,8 @@ TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedVideoRoundTripOver16KiB) {
 
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] {
@@ -750,9 +771,10 @@ TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedVideoRoundTripOver16KiB) {
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LivePairCallbacks cbs;
@@ -782,21 +804,23 @@ TEST_F(LiveLinkCoordinatorTest, HelloAndEncryptedVideoRoundTripOver16KiB) {
 }
 
 TEST_F(LiveLinkCoordinatorTest, FailAfterDetachDoesNotCallOnFailed) {
-  const std::string call_id = "call-amp-fail-after-detach";
+  const std::string session_id = "call-amp-fail-after-detach";
   ByteVector media_key(32, 0x33);
   std::atomic<int> local_failed{0};
 
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks&) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
   }));
 
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   LivePairCallbacks cbs;
   cbs.on_failed = [&](const LiveTransportFailure&) { local_failed.fetch_add(1); };
@@ -821,9 +845,10 @@ TEST_F(LiveLinkCoordinatorTest, ConnectTimeoutReturnsIdle) {
 
   LivePairConnectParams params;
   params.peer_key = "blackhole";
-  params.call_id = "call-amp-connect-timeout";
+  params.session_id = "call-amp-connect-timeout";
   params.media_epoch = 1;
   params.media_key = ByteVector(32, 0x44);
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LinkCompletion leg_done;
@@ -859,15 +884,17 @@ TEST_F(LiveLinkCoordinatorTest, AWallClockStepLeavesTheReconnectWindowToTheTimer
   std::atomic<bool> b_connected{false};
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] { b_connected.store(true, std::memory_order_release); };
   }));
   LivePairConnectParams params;
   params.peer_key = "b";
-  params.call_id = "call-amp-wall-step";
+  params.session_id = "call-amp-wall-step";
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
   std::atomic<bool> a_failed{false};
   std::atomic<LiveTransportErr> a_fail_code{LiveTransportErr::Ok};
@@ -911,16 +938,17 @@ TEST_F(LiveLinkCoordinatorTest, AWallClockStepLeavesTheReconnectWindowToTheTimer
 }
 
 TEST_F(LiveLinkCoordinatorTest, ClearInboundHandlerRejectsLateInbound) {
-  const std::string call_id = "call-amp-handler-cleared";
+  const std::string session_id = "call-amp-handler-cleared";
   ByteVector media_key(32, 0x55);
 
   a_call_->ClearInboundHandler();
 
   LivePairConnectParams params;
   params.peer_key = "a";
-  params.call_id = call_id;
+  params.session_id = session_id;
   params.media_epoch = 1;
   params.media_key = media_key;
+  params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   params.offerer = true;
 
   LinkCompletion leg_done;
@@ -940,7 +968,7 @@ TEST_F(LiveLinkCoordinatorTest, ConnectDetachKCycleNoHang) {
   const ByteVector media_key(32, 0x42);
 
   for (int cycle = 0; cycle < kCycles; ++cycle) {
-    const std::string call_id = "call-amp-kcycle-" + std::to_string(cycle);
+    const std::string session_id = "call-amp-kcycle-" + std::to_string(cycle);
     std::mutex mu;
     std::condition_variable cv;
     bool connected = false;
@@ -948,7 +976,8 @@ TEST_F(LiveLinkCoordinatorTest, ConnectDetachKCycleNoHang) {
 
     b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = media_key;
-      params.call_id = call_id;
+      params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+      params.session_id = session_id;
       params.media_epoch = 1;
       params.offerer = false;
       cbs.on_connected = [&] {
@@ -965,8 +994,9 @@ TEST_F(LiveLinkCoordinatorTest, ConnectDetachKCycleNoHang) {
 
     LivePairConnectParams params;
     params.peer_key = "b";
-    params.call_id = call_id;
+    params.session_id = session_id;
     params.media_key = media_key;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.media_epoch = 1;
     params.offerer = true;
 
@@ -998,7 +1028,7 @@ TEST_F(LiveLinkCoordinatorTest, ConnectDetachKCycleNoHang) {
 }
 
 TEST_F(LiveLinkCoordinatorTest, DualDialExactlyOneAdoptEachSide) {
-  const std::string call_id = "call-dual-dial";
+  const std::string session_id = "call-dual-dial";
   ByteVector media_key(32, 0x66);
 
   std::mutex mu;
@@ -1009,7 +1039,8 @@ TEST_F(LiveLinkCoordinatorTest, DualDialExactlyOneAdoptEachSide) {
 
   a_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_audio = [&](const std::vector<uint8_t>& opus) {
@@ -1020,7 +1051,8 @@ TEST_F(LiveLinkCoordinatorTest, DualDialExactlyOneAdoptEachSide) {
   }));
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_audio = [&](const std::vector<uint8_t>& opus) {
@@ -1046,16 +1078,18 @@ TEST_F(LiveLinkCoordinatorTest, DualDialExactlyOneAdoptEachSide) {
 
   LivePairConnectParams a_params;
   a_params.peer_key = "b";
-  a_params.call_id = call_id;
+  a_params.session_id = session_id;
   a_params.media_epoch = 1;
   a_params.media_key = media_key;
+  a_params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   a_params.offerer = true;
 
   LivePairConnectParams b_params;
   b_params.peer_key = "a";
-  b_params.call_id = call_id;
+  b_params.session_id = session_id;
   b_params.media_epoch = 1;
   b_params.media_key = media_key;
+  b_params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   b_params.offerer = true;
 
   LivePairCallbacks a_cbs;
@@ -1112,7 +1146,7 @@ TEST_F(LiveLinkCoordinatorTest, DualDialExactlyOneAdoptEachSide) {
 
 /** Regression: after inbound wins MediaReady, a late/yielded outbound must not TearDown the bundle. */
 TEST_F(LiveLinkCoordinatorTest, YieldedOutboundFailureKeepsInboundMediaReady) {
-  const std::string call_id = "call-yield-keep-inbound";
+  const std::string session_id = "call-yield-keep-inbound";
   ByteVector media_key(32, 0x71);
 
   std::mutex mu;
@@ -1121,7 +1155,8 @@ TEST_F(LiveLinkCoordinatorTest, YieldedOutboundFailureKeepsInboundMediaReady) {
 
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_audio = [&](const std::vector<uint8_t>& opus) {
@@ -1143,9 +1178,10 @@ TEST_F(LiveLinkCoordinatorTest, YieldedOutboundFailureKeepsInboundMediaReady) {
 
   LivePairConnectParams a_params;
   a_params.peer_key = "b";
-  a_params.call_id = call_id;
+  a_params.session_id = session_id;
   a_params.media_epoch = 1;
   a_params.media_key = media_key;
+  a_params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   a_params.offerer = true;
 
   auto a_done = std::make_shared<LinkCompletion>();
@@ -1189,11 +1225,12 @@ TEST_F(LiveLinkCoordinatorTest, YieldedOutboundFailureKeepsInboundMediaReady) {
 // admitted before it ran — the answerer dialing at the same time as the offerer — keeps its bundle, and the call
 // connects on it. Its own call's live bundle is kept whatever phase it is in.
 TEST_F(LiveLinkCoordinatorTest, DetachUnlessActiveKeepsAnAdmittedHello) {
-  const std::string call_id = "call-detach-unless-active";
+  const std::string session_id = "call-detach-unless-active";
   ByteVector media_key(32, 0x5a);
   b_call_->SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks&) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
+    params.session_id = session_id;
     params.media_epoch = 1;
     params.offerer = false;
   }));
@@ -1206,9 +1243,10 @@ TEST_F(LiveLinkCoordinatorTest, DetachUnlessActiveKeepsAnAdmittedHello) {
 
   LivePairConnectParams a_params;
   a_params.peer_key = "b";
-  a_params.call_id = call_id;
+  a_params.session_id = session_id;
   a_params.media_epoch = 1;
   a_params.media_key = media_key;
+  a_params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   a_params.offerer = true;
   auto a_done = std::make_shared<LinkCompletion>();
   ASSERT_TRUE(a_call_->StartLink(a_params, {}, a_done->Fn(), 8000));
@@ -1216,7 +1254,7 @@ TEST_F(LiveLinkCoordinatorTest, DetachUnlessActiveKeepsAnAdmittedHello) {
   // B has admitted A's hello: its attempt's clean start for the same call leaves the bundle alone.
   harness_->PumpUntil([&] { return b_call_->IsActive(); }, 4000);
   ASSERT_TRUE(b_call_->IsActive());
-  b_call_->DetachSessionUnlessActive(call_id);
+  b_call_->DetachSessionUnlessActive(session_id);
   b_call_->DetachSessionUnlessActive("call-not-here"); // no bundle: nothing
   harness_->PumpUntil(
       [&] {
@@ -1228,7 +1266,7 @@ TEST_F(LiveLinkCoordinatorTest, DetachUnlessActiveKeepsAnAdmittedHello) {
   EXPECT_EQ(b_call_->Phase(), LivePairSessionPhase::MediaReady);
 
   // Ready is active too: still kept.
-  b_call_->DetachSessionUnlessActive(call_id);
+  b_call_->DetachSessionUnlessActive(session_id);
   harness_->PumpBoth();
   EXPECT_EQ(b_call_->Phase(), LivePairSessionPhase::MediaReady);
 
@@ -1371,6 +1409,7 @@ TEST(LiveLinkTripleTest, SecondInboundRejectedThenEndAndAccept) {
 
   b_call.SetInboundHandler(AnswerInline([&](LivePairConnectParams& params, LivePairCallbacks& cbs) {
     params.media_key = media_key;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.offerer = false;
     cbs.on_connected = [&] {
       std::lock_guard lock(mu);
@@ -1386,8 +1425,9 @@ TEST(LiveLinkTripleTest, SecondInboundRejectedThenEndAndAccept) {
 
   LivePairConnectParams ab;
   ab.peer_key = "b";
-  ab.call_id = "call-conflict-ab";
+  ab.session_id = "call-conflict-ab";
   ab.media_key = media_key;
+  ab.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   ab.media_epoch = 1;
   ab.offerer = true;
   std::atomic<bool> a_connected{false};
@@ -1410,8 +1450,9 @@ TEST(LiveLinkTripleTest, SecondInboundRejectedThenEndAndAccept) {
 
   LivePairConnectParams cb;
   cb.peer_key = "b";
-  cb.call_id = "call-conflict-cb";
+  cb.session_id = "call-conflict-cb";
   cb.media_key = media_key;
+  cb.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
   cb.media_epoch = 1;
   cb.offerer = true;
   LinkCompletion cb_busy;

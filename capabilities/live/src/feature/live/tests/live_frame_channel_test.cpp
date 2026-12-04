@@ -39,9 +39,9 @@ class LiveFrameChannelTest : public ::testing::Test {
 protected:
   void SetUp() override { channel_ = MakeChannel("call:hop", MonotonicNowClock::Process()); }
 
-  std::shared_ptr<LiveFrameChannel> MakeChannel(const std::string& call_id, const pp::adp::Clock& clock) {
-    return std::make_shared<LiveFrameChannel>(call_id, RelayContext(call_id),
-                                              std::make_shared<LiveEngineHandle>(call_id, engine_), nullptr, clock);
+  std::shared_ptr<LiveFrameChannel> MakeChannel(const std::string& session_id, const pp::adp::Clock& clock) {
+    return std::make_shared<LiveFrameChannel>(session_id, RelayContext(session_id),
+                                              std::make_shared<LiveEngineHandle>(session_id, engine_), nullptr, clock);
   }
   /** The device's relay client now carries `channel`'s frames (a port onto it, as CallHopService opens one). */
   void UseRelay(mesh::IMediaRelayClient& relay, LiveFrameChannel& channel) {

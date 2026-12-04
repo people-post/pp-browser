@@ -61,8 +61,6 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
                          const pp::adp::Clock& clock)
     : keys_(session.Keys()),
       policy_(session.Policy()),
-      channel_(std::make_shared<LiveFrameChannel>(call_id, CallMediaSfuContext(call_id), session.Engine(),
-                                                  hops.RelayPort(), clock)),
       call_id_(std::move(call_id)),
       sessions_(sessions),
       notes_(notes),
@@ -76,25 +74,15 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       clock_(clock),
       liveness_(session.Liveness()) {
   redirectLogger("CallHopPath");
-  // The relay leg reads who is in the call from its roster (joined, this device included) when it needs to.
+  // Who else is in the call is the session's participants (calls' workflow admits them on each roster change).
   LiveRelayPathPorts leg_ports;
-  leg_ports.participants = [this]() -> std::optional<std::vector<LiveParticipantId>> {
-    auto rows = sessions_.ListParticipants(call_id_);
-    if (!rows) {
-      return std::nullopt;
-    }
-    std::vector<LiveParticipantId> joined;
-    for (const CallParticipant& row : *rows) {
-      if (row.state == CallParticipantState::Joined) {
-        joined.push_back(row.identity);
-      }
-    }
-    return joined;
-  };
   leg_ports.self = [this]() -> std::optional<LiveParticipantId> {
     auto local = host_.local_account_identity ? host_.local_account_identity() : Roe<std::string>(Error("unbound"));
     return local ? std::optional<LiveParticipantId>(*local) : std::nullopt;
   };
+  // Who is in is the session's; whether calls can vouch for it now is a read of its rows (an unreadable store pauses
+  // the clocks, V067).
+  leg_ports.people_known = [this]() { return static_cast<bool>(sessions_.ListParticipants(call_id_)); };
   leg_ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel); // calls send one video level, the default
   path_.SetPorts(std::move(leg_ports));
   path_.SetHost(this);
@@ -110,12 +98,25 @@ CallHopPath::~CallHopPath() {
   // No RemoveClientTransportLostObserver here: the relay may already be gone (CallStack::Shutdown
   // clears the media plane first; mesh stop unwatches through UnwatchRelay before the deps change).
   // Invalidating drops notices still queued for us.
+  session_.CloseRelayPath(); // it holds what this path lent it (the signals, the relay deps)
+}
+
+LiveRelayPath& CallHopPath::OpenRelayPath() {
+  LiveRelayPathSpec spec;
+  spec.frame_context = CallMediaSfuContext(call_id_);
+  spec.send = hops_.RelayPort();
+  spec.seat_ports = [this]() { return relay_deps_.AttachPorts(); };
+  spec.signals = &signals_;
+  spec.clock = &clock_;
+  LiveRelayPath& path = session_.OpenRelayPath(std::move(spec));
+  channel_ = session_.FrameChannel();
+  return path;
 }
 
 void CallHopPath::OnRelayDepsChanged() {
   channel_->SetSendPort(hops_.RelayPort()); // the old client's port closed with the swap: frames go to the new one
-  relay_seat_.UnwatchLoss();                // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
-  relay_seat_.WatchLoss();
+  Seat().UnwatchLoss();                     // no-op after UnwatchRelay (the deps' owner unwatches before it swaps them)
+  Seat().WatchLoss();
   // The deps changed under a live hop call (a mesh stop and start): the old client's session went while we were not
   // watching, so its loss never reached us. A client with no session now is a lost session: reattach as for one (the
   // same attempts, backoff and give-up). A client still attached (the same client, its session kept) is left alone.
@@ -125,7 +126,7 @@ void CallHopPath::OnRelayDepsChanged() {
 }
 
 void CallHopPath::UnwatchRelay() {
-  relay_seat_.UnwatchLoss();
+  Seat().UnwatchLoss();
 }
 
 void CallHopPath::SetMediaKeyStore(ICallMediaKeyStore* keys) {
@@ -283,21 +284,11 @@ void CallHopPath::OnMediaStopped(const std::string& call_id) {
   if (seat_ports->IsBound()) {
     seat_ports->cancel_attach_for_call(call_id);
   }
-  if (path_.Seated() && relay_deps_.relay) {
-    relay_seat_.Detach();
-  }
-  path_.SetSeated(false);
-  path_.ReleaseFlight();
-  path_.SetAttachingRelay({});
-  path_.SetAttachedRelay({});
-  path_.ClearPendingMove();
+  session_.StopRelayPath(); // the seat, the flights, the streams, the liveness watch, the recovery: live's to let go
   inbound_gate_.pending_attach.reset();
   inbound_gate_.pending = false;
   inbound_gate_.last_failed = false;
   inbound_gate_.last_fail_hop.clear();
-  channel_->ResetStreams();
-  path_.StopLivenessWatch();
-  path_.ResetRecovery();
   reports_.Emit(hop_report::Activity{call_id_, {}});
   hop_hint_repicked_.clear();
   planning_.Forget(call_id);
@@ -369,7 +360,7 @@ uint32_t CallHopPath::PublisherStreamIdForLocal() const {
   if (!local) {
     return 1;
   }
-  return PublisherStreamIdForIdentity(*local);
+  return session_.StreamIdOf(*local); // the call's session's (LS007: calls never hash an identity)
 }
 
 void CallHopPath::RefreshAdaptation(const std::string& call_id) {
@@ -440,7 +431,7 @@ void CallHopPath::OnLiveEvent(const live_event::Left& left) {
 }
 
 void CallHopPath::OnLiveEvent(const live_event::Quiet& /*quiet*/) {
-  reports_.Emit(hop_report::Changed{call_id_}); // their tiles read "Reconnecting…" (QuietParticipants)
+  reports_.Emit(hop_report::Changed{call_id_}); // their tiles read "Reconnecting…" (the session view)
 }
 
 void CallHopPath::OnLiveEvent(const live_event::CutOff& cut_off) {
@@ -1012,11 +1003,7 @@ bool CallHopPath::LeaveHopForOwnerMove(const std::string& call_id, const CallSfu
   }
   log().info << "OnInboundSfuAttach owner moved the group " << path_.AttachedRelay() << " → " << attach.hop_peer_id
              << " call_id=" << call_id;
-  if (relay_deps_.relay) {
-    relay_seat_.Detach();
-  }
-  path_.SetSeated(false);
-  path_.LeaveRelay();
+  session_.LeaveSeat(); // the owner's new hop is taken as the inbound attach goes on
   notes_.NoteCallHop(call_id, {});
   return true;
 }
@@ -1301,14 +1288,11 @@ bool CallHopPath::ForThisCall(const std::string& call_id, const char* what) cons
 void CallHopPath::SetOutbox(OwnerOutbox<HopPathEvent> outbox) {
   outbox_ = std::move(outbox);
   // A watch running is taken again with this outbox (its observer holds the one it was given).
-  relay_seat_.SetOutbox(
+  Seat().SetOutbox(
       outbox_.For<LiveRelaySeatEvent>([](LiveRelaySeatEvent event) { return HopPathEvent{std::move(event)}; }));
   migrate_outbox_ = outbox_.For<HopMigrateEvent>([](HopMigrateEvent event) { return HopPathEvent{std::move(event)}; });
   path_.SetOutbox(
       outbox_.For<LiveRelayPathEvent>([](LiveRelayPathEvent event) { return HopPathEvent{std::move(event)}; }));
-  // The session's events (what its relay path finds) come back here, through the session's outbox.
-  session_.SetOutbox(outbox_.For<LiveEvent>([](LiveEvent event) { return HopPathEvent{std::move(event)}; }));
-  path_.SetEvents(session_.Outbox());
 }
 
 void CallHopPath::HandlePathEvent(LiveRelayPathEvent& event) {
@@ -1346,8 +1330,6 @@ void CallHopPath::Handle(HopPathEvent& event) {
           RefuseGuest(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::Continue>) {
           steps_.Run(e.id);
-        } else if constexpr (std::is_same_v<E, LiveEvent>) {
-          HandleLiveEvent(e);
         } else if constexpr (std::is_same_v<E, HopMigrateEvent>) {
           HandleMigrateEvent(e);
         } else {
@@ -1762,9 +1744,7 @@ bool CallHopPath::SettleRepickOnCurrentHop(HopPick& pick, const std::string& pre
              << " leaving_prefer_local=" << (in.local_hop_attached ? 1 : 0);
   reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.switching_media_path")});
   reports_.Emit(hop_report::Changed{call_id_});
-  relay_seat_.Detach();
-  path_.SetSeated(false);
-  path_.LeaveRelay();
+  session_.LeaveSeat(); // the pick goes on to take the next
   if (pick.session) {
     pick.session->sfu_hint.reset();
   }
@@ -1984,7 +1964,7 @@ void CallHopPath::AttachLocalToSfuAsync(const std::string& call_id, const CallSf
     return;
   }
   // Live takes the seat (our own relay, or the call's hop) and commits it, asking this path at each choice.
-  path_.TakeSeat(std::move(at), std::move(on_done));
+  session_.TakeSeat(std::move(at), std::move(on_done)); // the session's seat, on the relay calls picked
 }
 
 Roe<bool> CallHopPath::ClaimHopAttachFlight(const std::string& call_id, const CallSfuAttachDetail& attach) {

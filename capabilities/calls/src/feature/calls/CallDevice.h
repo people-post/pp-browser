@@ -201,7 +201,13 @@ public:
   /** Combined hop health when SFU attached (empty otherwise). */
   LiveRelayHealth HopHealth() const;
   /** V067: the active call's participants nothing has come from for a few seconds. */
-  std::vector<std::string> QuietParticipants() const;
+  /**
+   * The participant `call_id`'s pair is with — where its signals go and whose class its policy reads (K013): the one the
+   * call's 1:1 path runs with, else the rows' first other participant (none: no call).
+   */
+  std::optional<std::string> PairParticipant(const std::string& call_id) const;
+  /** The shown call's live session as its screen reads it (empty: none). */
+  LiveSessionView SessionView() const;
   /** 1:1 reach path from CallDirectPath (direct|punched|circuit); empty if unknown. */
   std::string MediaPathKind() const;
   LiveLinkCounters MediaLinkCounters() const;
@@ -248,12 +254,11 @@ private:
   CallHopPathSeatPorts MakeTopologySeatPorts();
   CallDirectSeatPorts DirectSeatPorts();
   /** The device-level 1:1 deps (V056): each call's path is built from them. */
-  std::unique_ptr<CallDirectDriver> MakeDirectPath(const std::string& call_id, uint64_t serial,
-                                                   std::shared_ptr<LiveEngineHandle> engine,
-                                                   std::shared_ptr<std::atomic<bool>> hop_carries_media);
+  std::unique_ptr<CallDirectPath> MakeDirectPath(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                                 std::shared_ptr<std::atomic<bool>> hop_carries_media);
   /** Each call's group path is built from the device's hop service (V056). */
-  std::unique_ptr<CallHopDriver> MakeHopPath(const std::string& call_id, uint64_t serial, LiveSession& session,
-                                             std::shared_ptr<std::atomic<bool>> hop_carries_media);
+  std::unique_ptr<CallHopPath> MakeHopPath(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                           std::shared_ptr<std::atomic<bool>> hop_carries_media);
 
   /** What the screen reads of the active call's media paths. */
   CallMedia::View ActivePathsView() const;

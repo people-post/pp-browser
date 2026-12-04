@@ -183,7 +183,10 @@ void CallStack::SetOnInviteBlocked(std::function<void(const BlockedCallInvite&)>
 }
 
 LivePathPolicy CallStack::PathPolicyFor(const std::string& call_id) const {
-  const LivePathPolicy policy = DecideCallPathPolicy(mobility_.OwnClass(), mobility_.RemoteClass(call_id));
+  // The pair's policy is the pair's: this device's class and the class of the participant the pair is with (K013).
+  const std::optional<std::string> pair = call_sessions_ ? call_device_->PairParticipant(call_id) : std::nullopt;
+  const LivePathPolicy policy =
+      DecideCallPathPolicy(mobility_.OwnClass(), pair ? mobility_.RemoteClass(call_id, *pair) : MobilityClass::Unknown);
   if (!deps_.address_disclosure) {
     return policy;
   }
@@ -260,7 +263,7 @@ void CallStack::PublishUiState() {
     state.direct_connect_seed_unreachable = call_device_->DirectConnectSeedUnreachable();
     state.last_media_error = call_device_->PeekLastMediaError();
     state.hop_health = call_device_->HopHealth();
-    state.quiet_participants = call_device_->QuietParticipants();
+    state.session = call_device_->SessionView();
     state.media_path_kind = call_device_->MediaPathKind();
     state.media_link = call_device_->MediaLinkCounters();
   }
@@ -268,6 +271,9 @@ void CallStack::PublishUiState() {
   state.connect_in_flight = call_sessions_ && call_device_->IsDirectConnectInFlight();
   state.sessions_identity = call_sessions_.get();
   state.available = call_sessions_ != nullptr;
+  if (ui_state_tap_) {
+    ui_state_tap_(state);
+  }
   ui_state_.Set(std::move(state));
 }
 
@@ -497,8 +503,8 @@ CallMeshGlue CallStack::MakeMeshGlue() {
   // Providers read the connectivity owner's published view of this node's mesh (never the
   // MeshHost the hub may be tearing down under a running call flow).
   glue.local_mesh_peer_id = [this]() -> std::string { return LocalMeshView()->local_peer_id; };
-  glue.on_peer_caps = [this](const std::string& call_id, const CallPeerCaps& caps) {
-    if (mobility_.NoteRemote(call_id, caps.mobility)) {
+  glue.on_peer_caps = [this](const std::string& call_id, const std::string& identity, const CallPeerCaps& caps) {
+    if (mobility_.NoteRemote(call_id, identity, caps.mobility)) {
       NotifyPathPolicyChangedOnOwner(call_id);
     }
   };

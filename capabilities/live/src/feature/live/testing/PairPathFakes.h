@@ -76,19 +76,19 @@ public:
   LivePairSessionPhase Phase() const override {
     return active ? LivePairSessionPhase::MediaReady : LivePairSessionPhase::Idle;
   }
-  void Detach(const std::string& /*call_id*/) override {
+  void Detach(const std::string& /*session_id*/) override {
     active = false;
     ++detach_calls;
   }
   void DetachAll() override { Detach({}); }
   /** Decided here, as the Amp transport decides on its IO strand: a leg live by now stays. */
-  void DetachUnlessActive(const std::string& call_id) override {
+  void DetachUnlessActive(const std::string& session_id) override {
     ++detach_unless_active_calls;
     if (hello_admitted_before_detach) {
       active = true; // the peer's hello, admitted on the transport's strand just before the detach runs there
     }
     if (!active) {
-      Detach(call_id);
+      Detach(session_id);
     }
   }
   void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks /*cbs*/,

@@ -17,6 +17,7 @@
 +80 B sending
 +1080 A frames B:25
 +1080 A path lost call:sim-pair
++1080 A person account:peer stream=3369783730 sender=- heard
 +1080 A report changed
 +1080 A report progress Reconnecting
 +1080 B frames A:25
@@ -30,6 +31,7 @@
 +1160 A migrated call:sim-pair direct
 +1160 A report connected
 +5010 A frames B:96
++5010 A person account:peer stream=3369783730 sender=- heard
 +5010 A stopped sending
 +5010 B frames A:95
 +5010 B stopped sending

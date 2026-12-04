@@ -40,7 +40,7 @@ void CallReachSignals::BindExchangePorts() {
       return;
     }
     // The result may come from another thread; the line needs only the call, the window and the clock.
-    const auto active = ActiveCallPeer();
+    const auto active = ActivePairParticipant();
     if (!active || !LiveDiagBudget::Shared().Allow(active->first, LiveDiagEvent::Punch)) {
       mesh_.punch_burst(addrs, window_ms, std::move(done));
       return;
@@ -80,9 +80,9 @@ void CallReachSignals::BindExchangePorts() {
 
   mesh::CircuitR1Hint::Ports r1;
   r1.send = [this](const std::string& circuit_r1) {
-    auto target = ActiveCallPeer();
+    auto target = ActivePairParticipant();
     if (!target) {
-      log().debug << "circuit R1 pending (no active call peer) r1=" << circuit_r1;
+      log().debug << "circuit R1 pending (no active call's pair participant) r1=" << circuit_r1;
       return false;
     }
     CallCircuitR1Detail detail;
@@ -110,12 +110,12 @@ void CallReachSignals::BindExchangePorts() {
   r1_.SetPorts(std::move(r1));
 }
 
-std::optional<std::pair<std::string, std::string>> CallReachSignals::ActiveCallPeer() const {
+std::optional<std::pair<std::string, std::string>> CallReachSignals::ActivePairParticipant() const {
   const auto call_id = call_.active_call_id ? call_.active_call_id() : std::nullopt;
-  if (!call_id || call_id->empty() || !call_.call_peer) {
+  if (!call_id || call_id->empty() || !call_.pair_participant) {
     return std::nullopt;
   }
-  auto peer = call_.call_peer(*call_id);
+  auto peer = call_.pair_participant(*call_id);
   if (!peer || peer->empty()) {
     return std::nullopt;
   }
@@ -128,9 +128,9 @@ bool CallReachSignals::IsActiveCall(const std::string& call_id) const {
 }
 
 Roe<void> CallReachSignals::SendPunch(const CallControlType type, const mesh::PunchSignal& signal) {
-  auto target = ActiveCallPeer();
+  auto target = ActivePairParticipant();
   if (!target) {
-    return Error("signaling punch: no active call peer");
+    return Error("signaling punch: no active call's pair participant");
   }
   // Live's punch on calls' wire (call_punch_offer / call_punch_answer).
   LivePunch punch;
@@ -157,7 +157,7 @@ Roe<void> CallReachSignals::SendPunch(const CallControlType type, const mesh::Pu
 }
 
 void CallReachSignals::AnnounceCapsUpdate() {
-  auto target = ActiveCallPeer();
+  auto target = ActivePairParticipant();
   const auto caps = call_.local_caps ? call_.local_caps() : std::nullopt;
   if (!target || !caps) {
     return;
@@ -208,7 +208,7 @@ Roe<void> CallReachSignals::HandleInboundCapsUpdate(const std::string& detail_js
   log().info << "caps update inbound call_id=" << decoded->call_id
              << " mobility=" << MobilityClassWire(decoded->caps.mobility);
   if (call_.on_peer_caps) {
-    call_.on_peer_caps(decoded->call_id, decoded->caps);
+    call_.on_peer_caps(decoded->call_id, decoded->identity, decoded->caps);
   }
   return {};
 }

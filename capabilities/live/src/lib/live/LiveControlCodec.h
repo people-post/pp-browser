@@ -29,7 +29,7 @@ enum class LiveControlType {
 
 struct LiveControl {
   LiveControlType type = LiveControlType::Unknown;
-  std::string call_id;
+  std::string session_id;
   /** Hello: 1 when absent; migrate / path_add: 0 when absent. */
   uint32_t media_epoch = 0;
   uint32_t path_gen = 0;
@@ -45,11 +45,12 @@ struct LiveControl {
 /** None when `json` is not a JSON object; an unknown `type` decodes as Unknown. */
 std::optional<LiveControl> DecodeLiveControl(const std::string& json);
 
-std::string EncodeLiveHello(const std::string& call_id, uint32_t media_epoch, bool offerer);
+std::string EncodeLiveHello(const std::string& session_id, uint32_t media_epoch, bool offerer);
 std::string EncodeLiveHelloAck(bool ok, const char* error = nullptr);
 const std::string& EncodeLiveHeartbeat(bool active);
 /** `standby_only`: path_add (k6) instead of migrate. */
-std::string EncodeLiveMigrate(const std::string& call_id, uint32_t media_epoch, uint32_t path_gen, bool standby_only);
+std::string EncodeLiveMigrate(const std::string& session_id, uint32_t media_epoch, uint32_t path_gen,
+                              bool standby_only);
 std::string EncodeLiveMigrateAck(bool ok, uint32_t path_gen, const std::string& error = {});
 /** `ack`: path_release_ack instead of path_release. */
 std::string EncodeLivePathRelease(bool ack, uint32_t path_gen);

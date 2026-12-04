@@ -43,10 +43,10 @@ public:
   LiveLinkKind StandbyLinkKind() const override;
   void SetAutoMigrateToDirect(bool allow) override;
   void AddStandby(LiveLinkKind kind, std::function<void(Roe<void>)> done) override;
-  void Detach(const std::string& call_id) override;
-  void DetachUnlessActive(const std::string& call_id) override;
+  void Detach(const std::string& session_id) override;
+  void DetachUnlessActive(const std::string& session_id) override;
   void DetachAll() override;
-  void HangUp(const std::string& call_id) override;
+  void HangUp(const std::string& session_id) override;
 
   void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
                     std::function<void(LiveTransportRoe)> on_done, int timeout_ms = 15000) override;
@@ -62,8 +62,8 @@ public:
 
 private:
   LiveLinkId ActiveLinkId() const;
-  /** `call_id` is gone: drop the leg it left, unless the transport already serves another call. */
-  void ForgetSession(const std::string& call_id);
+  /** `session_id` is gone: drop the leg it left, unless the transport already serves another call. */
+  void ForgetSession(const std::string& session_id);
 
   LiveLinkCoordinator coordinator_;
   IoPump io_pump_;

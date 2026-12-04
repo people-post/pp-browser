@@ -22,7 +22,8 @@ show key so, a call's key rides its control-lane copy, M024).
 
 Step 4b brought the media legs from calls. On the mesh's links (`domain/transport`, `pp_domain_transport`): the Amp
 transport (`LiveAmpTransport`), the link coordinator (`LiveLinkCoordinator`: a session's pair bundles,
-their failover, the io lane they run on) and the frames' seal contexts (`LiveFrameCrypto`); in its lib, what they run:
+their failover, the io lane they run on), sealing a pair's frames under the context the product passes in (calls'
+`CallMediaPairContext` since live-sessions S5c; live's `LiveFrameCrypto` spelled it before); in its lib, what they run:
 the direct leg's vocabulary (`LivePairSessionTypes`), its pure decisions (`LivePairSessionLogic`: the phase table,
 glare; `LiveBundleLogic`: hello, close, failover) and its control channel's messages (`LiveControlCodec`).
 Calls' session drives them; pp-call-probe links them too.
@@ -202,6 +203,26 @@ relay path's seat. Each is passive: its timers come back through its owner's out
 `LiveRelayPathEvent`; a pair's connect sequence keeps its own `ConnectEvent`s). The same PR moved the hop's seal
 context (`CallMediaSfuContext`) and the pair path policy's table (`DecideCallPathPolicy`, K013) to calls, and the
 `capabilities` CI job builds and tests live alone, headless (LS005).
+
+S5c ([LS007](../../../projects/live-sessions/DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see))
+made the session what a product and its UI see. **`LiveParticipant`** (`feature/live/LiveParticipant.h`): one per
+remote participant the product admits (`LiveSession::Admit` / `Remove`; calls' workflow on each roster change) — its
+id and role, its stream id computed once from the id (`LiveSession::StreamIdOf` answers the product, which never hashes
+an identity), the sender state the product's wire reports (`LiveSenderState`, V060: live carries it, never derives
+it), and its V067 clock (`LiveParticipantClock`); the session's table, `LiveParticipants`, keeps a participant removed
+while its clock runs until the liveness step reports it left. The liveness watch keeps the session's own checks (live
+since, cut off, the rejoin asks, who is quiet) and steps each participant's clock. The relay path reads the session's
+participants, not the product's roster. The session holds its paths: the relay path with its seat and frame channel
+(`OpenRelayPath`, on what the product lends — its seal context, the relay's send and attach ports, its signals and
+clock) and the pair path (`OpenPairPath`, on the device's transport and the pair's reach); the product commands them
+through it (`TakeSeat`, `ConnectPair`) and closes each before it lets go of what it lent. The engine's start for a path
+holds the device's media claim (`StartEngineFor`, `HoldMediaClaim`), and the Pair → Relay hand-off asks the session
+whether the pair may go (`MayHandOffPair`). The session's outbox is the product's (calls: `CallMedia`'s). Its view,
+`LiveSessionView` (`feature/live/LiveSessionView.h`: each participant's `LiveParticipantView` — id, role, stream id,
+sender state, quiet — and this device's own stream), is built whole on the owner; calls' snapshot (`CallUiState`)
+carries the shown call's, and the call screen reads people from it. `LivePathMobility` keeps a class per participant.
+Live's fields and parameters say session id (`session_id`), never call id; the wire keeps `call_id`. Its tests:
+`live_session_test` (the participants, the claim, the paths), the rest as above.
 
 **Paths** (under this folder; includes read as before, e.g. `"common/live/…"`, `"lib/live/…"`,
 `"domain/transport/…"`, `"feature/live/…"`): [`src/common/live/`](../src/common/live/),

@@ -4,6 +4,7 @@
 // simulator's relay, a fake engine port and a recording outbox (nothing runs by itself).
 #include "feature/live/LiveRelayPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
+#include "feature/live/testing/FakeParticipantsOwner.h"
 #include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 #include "feature/live/testing/LiveSim.h"
@@ -63,9 +64,12 @@ protected:
         seat_.OnAttached(*attached);
       }
     }));
+    for (const char* who : {"B", "C"}) {
+      participants_.table.Admit(who, LiveRole::PublisherAndSubscriber);
+    }
     LiveRelayPathPorts ports;
-    ports.participants = [this]() { return participants_; };
     ports.self = []() { return std::optional<LiveParticipantId>("A"); };
+    ports.people_known = [this]() { return people_known_; };
     ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel);
     path_.SetPorts(std::move(ports));
     OwnerOutbox<LiveRelayPathEvent>::Sink sink;
@@ -123,10 +127,14 @@ protected:
   LiveFrameChannel channel_{"session:sim", RelayContext("session:sim"), handle_, nullptr, sim_.Clock()};
   ParticipantLivenessWatch liveness_{Windows()};
   FakeLiveSignals signals_;
-  std::optional<std::vector<LiveParticipantId>> participants_ = std::vector<LiveParticipantId>{"A", "B", "C"};
+  /** The product can vouch for its people now (calls: its rows read). */
+  bool people_known_ = true;
+  /** The session's participants, as the product admitted them (A is this device: the path never takes it as one). */
+  FakeParticipantsOwner participants_;
   std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   FakeLivePolicy policy_;
-  LiveRelayPath path_{"session:sim", channel_, seat_, *handle_, keys_, liveness_, signals_, policy_, sim_.Clock()};
+  LiveRelayPath path_{"session:sim", channel_,  seat_,    *handle_, keys_,
+                      participants_, liveness_, signals_, policy_,  sim_.Clock()};
   struct Due {
     milliseconds delay;
     live_relay_path_event::LivenessDue due;
@@ -173,6 +181,7 @@ TEST_F(LiveRelayPathTest, OurOwnAnnounceIsNotNotedAndALeaversStreamGoes) {
   EXPECT_FALSE(path_.DropParticipant("A")) << "never our own publisher";
   EXPECT_TRUE(path_.DropParticipant("B"));
   EXPECT_TRUE(channel_.RemoteStreams().empty());
+  EXPECT_EQ(participants_.dropped, 1) << "the session is told; the path never writes the participants (LS002 rule 1)";
 }
 
 TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDeparted) {
@@ -186,7 +195,7 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_TRUE(events_.empty()) << "everyone just started: nothing to say";
   ASSERT_EQ(due_.size(), 2u) << "the next step is armed";
 
-  participants_ = std::vector<LiveParticipantId>{"A", "C"}; // B left the session (the product's roster)
+  participants_.table.Remove("B"); // B left the session (the product's roster)
   sim_.Advance(1'000);
   ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
   ASSERT_EQ(events_.size(), 1u) << "what the step found goes up through the session's outbox";
@@ -196,10 +205,61 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_EQ(left->why, LiveLeftWhy::Departed);
 
   const live_relay_path_event::LivenessDue armed = due_.back().due;
+  EXPECT_EQ(participants_.steps, 2) << "each step goes to the session, which writes the clocks back";
   path_.StopLivenessWatch();
+  EXPECT_EQ(participants_.resets, 1) << "the session starts the clocks over";
   EXPECT_FALSE(cancelled_.empty()) << "the armed step is cancelled";
   EXPECT_FALSE(path_.OnLivenessDue(armed, true)) << "a step armed before the stop is stale";
   EXPECT_EQ(events_.size(), 1u);
+}
+
+// V067 as it always was: while the product cannot vouch for who is in (calls: its rows unreadable), the clocks pause and
+// nobody is taken as left or quiet; once it can again, the step reports what it missed.
+TEST_F(LiveRelayPathTest, WhileTheProductCannotVouchForItsPeopleTheClocksPause) {
+  path_.StartLivenessWatch();
+  sim_.Advance(1'000);
+  ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  ASSERT_TRUE(events_.empty());
+
+  people_known_ = false;
+  participants_.table.Remove("B"); // the session was told B left; the product's rows cannot be read
+  for (int step = 0; step < 40; ++step) {
+    sim_.Advance(1'000);
+    ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  }
+  EXPECT_TRUE(events_.empty()) << "40 s unvouched: nobody left, nobody quiet, nobody gone";
+
+  people_known_ = true;
+  sim_.Advance(1'000);
+  ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  ASSERT_FALSE(events_.empty());
+  const auto* left = std::get_if<live_event::Left>(&events_.front());
+  ASSERT_NE(left, nullptr) << "the leave the pause held back";
+  EXPECT_EQ(left->who, "B");
+}
+
+// The session's commands: leaving the seat (a move or a re-pick goes on from there) and stopping the relay path.
+TEST_F(LiveRelayPathTest, LeavingTheSeatAndStoppingLetGoOfTheRelay) {
+  ASSERT_NO_FATAL_FAILURE(Seat());
+  path_.SetSeated(true);
+  path_.SetAttachedRelay("peerRelay");
+  path_.LeaveSeat();
+  EXPECT_FALSE(path_.Seated());
+  EXPECT_TRUE(path_.AttachedRelay().empty());
+  EXPECT_TRUE(path_.AttachingRelay().empty());
+
+  path_.SetSeated(true);
+  path_.SetAttachedRelay("peerRelay");
+  path_.SetPendingMove("peerOther");
+  const uint64_t gen = path_.ClaimFlight();
+  path_.StartLivenessWatch();
+  path_.Stop();
+  EXPECT_FALSE(path_.Seated());
+  EXPECT_TRUE(path_.AttachedRelay().empty());
+  EXPECT_TRUE(path_.PendingMove().empty());
+  EXPECT_FALSE(path_.InFlight());
+  EXPECT_FALSE(path_.IsGenerationCurrent(gen)) << "a flight begun before the stop is fenced off";
+  EXPECT_EQ(participants_.resets, 1) << "the liveness watch stopped: the clocks start over";
 }
 
 } // namespace

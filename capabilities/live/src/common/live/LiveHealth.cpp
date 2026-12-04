@@ -190,7 +190,7 @@ std::string FormatLiveDetailsText(const LiveHealthView& v, int64_t now_ms, bool 
   }
   if (include_debug) {
     out << "\n— " << copy.diagnostics_heading << " —\n";
-    out << "call_id: " << copy.call_id << "\n";
+    out << copy.session_heading << ": " << copy.session_id << "\n";
     out << FormatLiveDebugSubtitle(v, now_ms) << "\n";
     out << "pressure_engine=" << v.engine.path_pressure << " hop=" << v.relay.path_pressure << "\n";
     out << "opus_bps=" << v.engine.opus_target_bps << " streams=" << v.engine.stream_count << "\n";
@@ -204,12 +204,12 @@ std::string FormatLiveDetailsText(const LiveHealthView& v, int64_t now_ms, bool 
   return out.str();
 }
 
-std::string FormatMediaHealthLogLine(const LiveHealthView& v, int64_t now_ms, const std::string& call_id) {
+std::string FormatMediaHealthLogLine(const LiveHealthView& v, int64_t now_ms, const std::string& session_id) {
   const int64_t rx_age = (v.engine.last_rx_audio_ms > 0 && now_ms >= v.engine.last_rx_audio_ms)
                              ? (now_ms - v.engine.last_rx_audio_ms)
                              : -1;
   std::ostringstream out;
-  out << "media_health call=" << call_id << " path=" << v.path_kind << " quality=" << static_cast<int>(v.quality)
+  out << "media_health call=" << session_id << " path=" << v.path_kind << " quality=" << static_cast<int>(v.quality)
       << " asymmetry=" << static_cast<int>(v.asymmetry) << " streams=" << v.engine.stream_count
       << " rx_frames=" << v.engine.rx_audio_frames << " tx_frames=" << v.engine.tx_audio_frames
       << " rx_video=" << v.engine.rx_video_frames << " tx_video=" << v.engine.tx_video_frames

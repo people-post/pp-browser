@@ -39,8 +39,8 @@ struct CallMeshGlue {
   /** Register a peer's listen multiaddrs (from invite / accept) into the dial registry. */
   std::function<void(const std::string& identity, const std::vector<std::string>& multiaddrs)>
       register_peer_listen_multiaddrs;
-  /** The remote's caps for a call — from invite / accept, then `call_caps_update` (K005). */
-  std::function<void(const std::string& call_id, const CallPeerCaps& caps)> on_peer_caps;
+  /** A participant's caps in a call — from invite / accept, then `call_caps_update` (K005). */
+  std::function<void(const std::string& call_id, const std::string& identity, const CallPeerCaps& caps)> on_peer_caps;
   /** H013: the relays the call's answerer said it is parked on (its CallAccept). */
   std::function<void(const std::string& call_id, const std::vector<std::string>& relays)> on_peer_parked_relays;
   /** A call learned that `account` speaks from device `peer_id`: its card, asked of that device, confirms it. */

@@ -36,7 +36,7 @@ using DoorwayEvent = std::variant<doorway_event::InboundHello, doorway_event::Ke
 
 /** An inbound call-media hello the transport is asking us to accept. */
 struct LiveInboundHello {
-  std::string call_id;
+  std::string session_id;
   uint32_t media_epoch = 1;
   /** Dialer's mesh PeerId (the link it arrived on). */
   std::string peer_id;
@@ -45,11 +45,13 @@ struct LiveInboundHello {
 /** What the product decides about inbound bundles. All run on the owner. */
 struct LiveInboundPorts {
   /** Session exists and still wants media; false → reject the hello. */
-  std::function<bool(const std::string& call_id)> session_open;
+  std::function<bool(const std::string& session_id)> session_open;
   /** Epoch key for the hello, if already stored. */
-  std::function<std::optional<ByteVector>(const std::string& call_id, uint32_t epoch)> load_key;
+  std::function<std::optional<ByteVector>(const std::string& session_id, uint32_t epoch)> load_key;
+  /** The product's seal context for the session's pair frames (calls: CallMediaPairContext); empty: none (rejected). */
+  std::function<std::string(const std::string& session_id)> frame_context;
   /** Ask for the key to be fetched (e.g. inbox sync); called while waiting. */
-  std::function<void(const std::string& call_id)> request_key;
+  std::function<void(const std::string& session_id)> request_key;
   /** Bundle accepted (key found): the call's 1:1 path takes it and returns its callbacks. */
   std::function<LivePairCallbacks(const LiveInboundHello& hello)> on_accepted;
 };

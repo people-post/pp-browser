@@ -27,6 +27,8 @@
 +11400 B opened A@1:26 C@1:274
 +11400 B sending
 +11400 C frames A:26 B:26
++11400 C person account:A stream=3935030057 sender=muted,hold heard
++11400 C person account:B stream=3884697200 sender=- heard
 +12300 C report activity
 +12300 C report changed
 +12300 C report progress Live
@@ -35,4 +37,6 @@
 +14400 B opened A@1:74 C@1:75
 +14400 B stopped sending
 +14400 C frames A:74 B:74
++14400 C person account:A stream=3935030057 sender=muted,hold heard
++14400 C person account:B stream=3884697200 sender=- heard
 +14400 C stopped sending
