@@ -165,6 +165,21 @@ TEST_F(NodeRelaysWorkflowTest, AChangeTheServicesDoNotFollowIsUndone) {
   EXPECT_TRUE(store_.List().relays.empty());
 }
 
+TEST_F(NodeRelaysWorkflowTest, TheDeliveryIsThePersonsChoiceOnTheMainDevice) {
+  NodeRelaysWorkflow workflow(store_, Ports());
+  EXPECT_EQ(workflow.Delivery(), DeliveryMode::First);
+  ASSERT_TRUE(workflow.SetDelivery(DeliveryMode::All));
+  EXPECT_EQ(workflow.Delivery(), DeliveryMode::All);
+  EXPECT_EQ(applied_, 1) << "the card follows";
+  ASSERT_TRUE(workflow.SetDelivery(DeliveryMode::All));
+  EXPECT_EQ(applied_, 1) << "the same: nothing to follow";
+  main_ = false;
+  EXPECT_EQ(workflow.SetDelivery(DeliveryMode::First).error().message,
+            RelayListProblemCode(RelayListProblem::NotMainDevice));
+  OurNodeRelaysStore again(dir_.string());
+  EXPECT_EQ(again.Load().delivery, DeliveryMode::All) << "kept";
+}
+
 TEST_F(NodeRelaysWorkflowTest, RemovingLeavesTheRelayFirstAndClosingRefusesChanges) {
   NodeRelaysWorkflow workflow(store_, Ports());
   ASSERT_TRUE(workflow.Add(relay_.Link()));

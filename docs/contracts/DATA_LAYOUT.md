@@ -60,7 +60,8 @@ Override data root with `data_dir` in config (supports `~` expansion). How confi
                             # cursors (the card already names these relays); written atomically on every change and every registration answer
   our_node_relays.json      # Our node relays (node-relay NR4 step 5; relays with no https:// address, reached over Amp, never preferred):
                             # {schema_version: 1, relays: [{relay_id (`relay:…`), peer_id (the PeerId Amp dials), addrs (at most 4 multiaddrs, each ending /p2p/<peer_id>),
-                            # owner? (the account its certificate names), certificate_b64 (as last accepted), registration: {as our_relays.json's}}]}; at most 4 (the card's
+                            # owner? (the account its certificate names), certificate_b64 (as last accepted), registration: {as our_relays.json's}}], delivery? ("all"; absent: first —
+                            # how contacts deliver to us, NR009, the person's choice, on our card)}; at most 4 (the card's
                             # amp_relays bound); absent: none. Added by the relay's link (pp-specs contracts/relay/LINK.md) after its certificate is checked over Amp; a newer
                             # schema_version is left alone and never written
   preferences.json

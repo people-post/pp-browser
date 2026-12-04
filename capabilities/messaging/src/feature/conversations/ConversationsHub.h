@@ -512,6 +512,9 @@ public:
   Roe<void> AddNodeRelay(const std::string& text);
   Roe<void> RemoveNodeRelay(const RelayId& relay_id);
   std::vector<NodeRelayStatus> NodeRelays();
+  /** How contacts deliver to us (node-relay NR009): `first` or `all`, on our card. Blocks: a worker. */
+  Roe<void> SetDelivery(DeliveryMode mode);
+  DeliveryMode Delivery();
   /** Removes a relay of ours (not the preferred one); blocks: a worker. */
   Roe<void> RemoveOurRelay(const std::string& origin);
   /** Makes a relay of ours the preferred one; blocks: a worker. */

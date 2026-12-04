@@ -2297,7 +2297,10 @@ void ConversationsHub::WireRelayGrants() {
   grants.SetBlockedPeer([peers = grant_peers_.get()](const std::string& account) { return peers->IsBlocked(account); });
   relays_.Clients().SetRelaySendHooks(grants.SendHooks());
   // Sends go into the recipient's relays, as its kept card lists them (multi-relay R2).
-  relays_.Clients().Sender().SetRoutes(mesh_messaging_->RecipientRelayRoutes());
+  // Its delivery (first / all, NR009) is followed for a contact's send only: we hold its grant.
+  RelayRoutes routes = mesh_messaging_->RecipientRelayRoutes();
+  routes.grant_held = [&grants](const std::string& recipient) { return grants.GrantFor(recipient).has_value(); };
+  relays_.Clients().Sender().SetRoutes(std::move(routes));
   system_controls_.Bind(grants.Family());
   // A grantee's card names a new device (a linked or restored one): our grant goes to it too (MR005).
   if (peer_cards_) {
@@ -3119,6 +3122,15 @@ Roe<void> ConversationsHub::AddNodeRelay(const std::string& text) {
 Roe<void> ConversationsHub::RemoveNodeRelay(const RelayId& relay_id) {
   NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
   return workflow ? workflow->Remove(relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+Roe<void> ConversationsHub::SetDelivery(const DeliveryMode mode) {
+  NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
+  return workflow ? workflow->SetDelivery(mode) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+DeliveryMode ConversationsHub::Delivery() {
+  return relays_.NodeRelays().Delivery();
 }
 
 std::vector<NodeRelayStatus> ConversationsHub::NodeRelays() {

@@ -82,6 +82,17 @@ public:
   /** The card's node-relay entries (amp_relays; owned_relays: those naming `account_id` as owner). */
   std::vector<AmpRelay> CardEntries() const;
   std::vector<RelayId> OwnedBy(const std::string& account_id) const;
+  /** How contacts deliver to us (our card's `delivery`). */
+  DeliveryMode Delivery() const;
+  /**
+   * A client for sending into `relay` over Amp (node-relay NR006 / NR009): ours, its mailbox client; another's, made on
+   * the plain links for the PeerId its hints end in, once its certificate proved it over Amp (FetchAmpRelayIdentity;
+   * checked again after kAmpProvenForMs), signed by us with `hooks` (its grant, our key when asked). None: no mesh, no
+   * PeerId in its hints, or it does not prove itself now. Blocks (Amp): the background the Amp copies run on.
+   */
+  std::shared_ptr<IRelayClient> AmpClient(const AmpRelay& relay, const RelaySendHooks& hooks);
+  static constexpr int64_t kAmpProvenForMs = 60 * 60 * 1000;
+  static constexpr size_t kMaxOtherAmpClients = 16;
 
 private:
   struct Clients {
@@ -104,6 +115,15 @@ private:
   RelayAuthSigner signer_;                // guarded by mu_
   std::function<void()> on_mail_;         // guarded by mu_
   std::vector<Clients> clients_;          // guarded by mu_
+  /** Another account's Amp relay: proven at `proven_ms` (monotonic) for `peer_id`. */
+  struct Other {
+    RelayId relay_id;
+    std::string peer_id;
+    std::shared_ptr<AmpRelayTransport> transport;
+    std::shared_ptr<RelayMailboxClient> client;
+    int64_t proven_ms = 0;
+  };
+  std::vector<Other> others_; // guarded by mu_: the newest proven last
 };
 
 } // namespace pbr

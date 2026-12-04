@@ -56,6 +56,10 @@ public:
    * starting relays, none named); empty: none known.
    */
   std::vector<AccountCardRelay> Of(const std::string& account_id);
+  /** Its relays reached over Amp: its newest card's `amp_relays` (node-relay NR004); none without a card. */
+  std::vector<AmpRelay> AmpOf(const std::string& account_id);
+  /** How it asks to be delivered to: its newest card's `delivery` (NR009); `first` without one. */
+  DeliveryMode DeliveryOf(const std::string& account_id);
   /** Fetch `account_id`'s newest card and give its relays (blocking, bounded). */
   std::vector<AccountCardRelay> Refresh(const std::string& account_id);
   /** For the relay sends (RelaySendCoordinator::SetRoutes); valid while this lives. */

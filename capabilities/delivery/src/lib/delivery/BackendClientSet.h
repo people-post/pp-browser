@@ -104,6 +104,14 @@ public:
   const std::shared_ptr<RelayPins>& Pins() const { return pins_; }
   /** The relay sends' grants and our key (MR003 / MR005), for the relay client now and after a rebuild. */
   void SetRelaySendHooks(RelaySendHooks hooks);
+  /**
+   * Clients for relays reached over Amp (a contact's node relays, ours; node-relay NR006 / NR009): `maker` is given the
+   * relay and our send hooks now, and checks the relay's identity before anything is signed for it (blocking: it runs
+   * on `post`, the background the Amp copies go on). None: no Amp copy is sent.
+   */
+  using AmpClientMaker =
+      std::function<std::shared_ptr<IRelayClient>(const AmpRelay& relay, const RelaySendHooks& hooks)>;
+  void SetAmpClients(AmpClientMaker maker, RelaySendCoordinator::BackgroundPost post);
   /** Where a name search asks our other relays' directories (a worker); none: in turn, on the searching thread. */
   void SetDirectoryWorker(OurRelaysDirectory::RunElsewhere run_elsewhere);
   /** Gets the account cards the directory's lookups carry (stable for this set's life). */
@@ -173,6 +181,8 @@ private:
   std::shared_ptr<SignerSlot> signer_slot_ = std::make_shared<SignerSlot>();
   std::shared_ptr<RelayPins> pins_;
   RelaySendHooks send_hooks_;
+  AmpClientMaker amp_maker_;
+  RelaySendCoordinator::BackgroundPost amp_post_;
   std::string org_relay_url_;
   std::string relay_url_;
   std::string home_url_;

@@ -98,6 +98,27 @@ void RecipientRelays::AskDirectories(const std::string& account_id) {
   }
 }
 
+std::vector<AmpRelay> RecipientRelays::AmpOf(const std::string& account_id) {
+  auto kept = keys_.Kept(account_id);
+  if (!kept || !*kept || !(*kept)->newest_card) {
+    return {};
+  }
+  auto relays = ReadAmpRelays((*kept)->newest_card->ext);
+  if (!relays) {
+    log().warning << "amp_relays of " << account_id << " not read: " << relays.error().message;
+    return {};
+  }
+  return std::move(*relays);
+}
+
+DeliveryMode RecipientRelays::DeliveryOf(const std::string& account_id) {
+  auto kept = keys_.Kept(account_id);
+  if (!kept || !*kept || !(*kept)->newest_card) {
+    return DeliveryMode::First;
+  }
+  return ReadDeliveryMode((*kept)->newest_card->ext);
+}
+
 std::vector<AccountCardRelay> RecipientRelays::Refresh(const std::string& account_id) {
   if (!AskDevices(account_id)) {
     AskDirectories(account_id);
@@ -109,6 +130,8 @@ RelayRoutes RecipientRelays::Routes() {
   return RelayRoutes{
       .relays_of = [this](const std::string& account_id) { return Of(account_id); },
       .refresh_relays_of = [this](const std::string& account_id) { return Refresh(account_id); },
+      .amp_relays_of = [this](const std::string& account_id) { return AmpOf(account_id); },
+      .delivery_of = [this](const std::string& account_id) { return DeliveryOf(account_id); },
   };
 }
 
