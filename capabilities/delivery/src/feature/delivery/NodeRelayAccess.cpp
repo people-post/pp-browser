@@ -1,0 +1,250 @@
+#include "feature/delivery/NodeRelayAccess.h"
+
+#include "lib/delivery/AmpRelayIdentity.h"
+
+#include "core/error/AppError.h"
+#include "core/net/RelayAudience.h"
+
+#include "common/Logger.h"
+#include "common/Utilities.h"
+
+#include <utility>
+
+namespace pbr {
+
+namespace {
+
+/**
+ * A node relay's audience: the PeerId it was added at. Amp authenticates the PeerId it dials, and the relay's
+ * certificate certified that PeerId when it was added (NodeRelaysWorkflow); a refusal is logged.
+ */
+class NodeRelayAudience : public IRelayAudience {
+public:
+  explicit NodeRelayAudience(std::string peer_id) : peer_id_(std::move(peer_id)) {}
+  Roe<std::string> PeerId() override { return peer_id_; }
+  void Refused(const std::string& code) override {
+    logging::getLogger("NodeRelays").warning << "node relay " << peer_id_ << " refused: " << code;
+  }
+
+private:
+  std::string peer_id_;
+};
+
+} // namespace
+
+NodeRelayAccess::~NodeRelayAccess() {
+  Close();
+}
+
+void NodeRelayAccess::Open(const std::string& data_dir, Ports ports) {
+  Close(); // a profile reset
+  ports_ = std::move(ports);
+  store_ = std::make_unique<OurNodeRelaysStore>(data_dir);
+  store_->Load();
+  NodeRelaysWorkflow::Ports workflow;
+  workflow.main_device = ports_.main_device;
+  workflow.account_id = ports_.account_id;
+  workflow.identity = [this](const NodeRelayLink& link) { return CheckIdentity(link); };
+  workflow.apply = [this]() -> Roe<void> {
+    if (ports_.apply) {
+      if (auto applied = ports_.apply(); !applied) {
+        return applied;
+      }
+    }
+    if (ports_.announce) {
+      ports_.announce(); // the card's amp_relays changed
+    }
+    return {};
+  };
+  workflow.changed = ports_.changed;
+  workflow_ = std::make_unique<NodeRelaysWorkflow>(*store_, std::move(workflow));
+}
+
+void NodeRelayAccess::SetSigner(RelayAuthSigner signer) {
+  std::lock_guard lock(mu_);
+  signer_ = std::move(signer);
+  for (Clients& clients : clients_) {
+    clients.mailbox->SetAuthSigner(signer_);
+  }
+}
+
+void NodeRelayAccess::SetOnMail(std::function<void()> on_mail) {
+  std::lock_guard lock(mu_);
+  on_mail_ = std::move(on_mail);
+}
+
+void NodeRelayAccess::AttachMesh(mesh::IChatPeerLinks* links, mesh::MeshIoContext io) {
+  {
+    std::lock_guard lock(mu_);
+    links_ = links;
+    io_ = std::move(io);
+  }
+  Rebuild();
+}
+
+void NodeRelayAccess::DetachMesh() {
+  std::vector<Clients> going;
+  {
+    std::lock_guard lock(mu_);
+    links_ = nullptr;
+    io_ = {};
+    going = std::move(clients_);
+    clients_.clear();
+  }
+  for (Clients& clients : going) {
+    if (clients.watch) {
+      clients.watch->Stop();
+    }
+    clients.transport->Detach(); // a poll or registration still holding the clients reaches no link
+  }
+}
+
+void NodeRelayAccess::Rebuild() {
+  const OurNodeRelaysList list = store_ ? store_->List() : OurNodeRelaysList{};
+  std::vector<Clients> going;
+  {
+    std::lock_guard lock(mu_);
+    std::vector<Clients> next;
+    for (const OurNodeRelay& relay : list.relays) {
+      const std::string key = NodeRelayKey(relay.relay_id);
+      // A relay listed before keeps its clients (and its watch): a poll or a registration in flight holds them.
+      auto kept = std::find_if(clients_.begin(), clients_.end(), [&key](const Clients& c) { return c.key == key; });
+      if (kept != clients_.end()) {
+        next.push_back(std::move(*kept));
+        clients_.erase(kept);
+        continue;
+      }
+      if (links_ == nullptr) {
+        continue; // no mesh: no client
+      }
+      Clients clients{.key = key};
+      clients.transport = std::make_shared<AmpRelayTransport>(*links_, relay.peer_id, relay.addrs, io_.io_pump,
+                                                              io_.post_io, io_.post_after);
+      const auto audience = std::make_shared<NodeRelayAudience>(relay.peer_id);
+      clients.mailbox = std::make_shared<RelayMailboxClient>(clients.transport);
+      clients.mailbox->SetAuthSigner(signer_);
+      clients.mailbox->SetAudience(audience);
+      clients.registration = std::make_shared<RelayRegistrationClient>(clients.transport);
+      clients.registration->SetAudience(audience);
+      clients.registration->SetTakesBriefLlmKey(false); // the Brief LLM token is the org relay's (MR006)
+      if (relay.registration.state == RelayRegistrationRecord::State::Registered) {
+        StartWatchLocked(clients);
+      }
+      next.push_back(std::move(clients));
+    }
+    going = std::move(clients_); // the relays no longer listed
+    clients_ = std::move(next);
+  }
+  for (Clients& clients : going) {
+    if (clients.watch) {
+      clients.watch->Stop();
+    }
+  }
+}
+
+void NodeRelayAccess::StartWatchLocked(Clients& clients) {
+  if (clients.watch || links_ == nullptr || !io_.post_after) {
+    return;
+  }
+  AmpRelayWatch::Options options;
+  options.links = links_;
+  const OurNodeRelaysList list = store_->List();
+  const OurNodeRelay* relay = list.FindKey(clients.key);
+  if (relay == nullptr) {
+    return;
+  }
+  options.relay_peer_id = relay->peer_id;
+  options.hints = relay->addrs;
+  options.signed_body = [mailbox = clients.mailbox, account = ports_.account_id]() -> Roe<Object> {
+    const std::string account_id = account ? account() : std::string();
+    if (account_id.empty()) {
+      return Error("no account to watch for");
+    }
+    return mailbox->SignedPollInboxBody(account_id, "");
+  };
+  options.on_mail = [this]() {
+    std::function<void()> on_mail;
+    {
+      std::lock_guard lock(mu_);
+      on_mail = on_mail_;
+    }
+    if (on_mail) {
+      on_mail();
+    }
+  };
+  options.on_refused = [key = clients.key](const RelayAnswer& answer) {
+    logging::getLogger("NodeRelays").warning << "watch on " << key << " refused: " << answer.status;
+  };
+  options.post_worker = io_.post_worker;
+  options.post_after = io_.post_after;
+  options.now_ms = [] { return util::MonotonicNowMs(); };
+  clients.watch = std::make_shared<AmpRelayWatch>(std::move(options));
+  clients.watch->Start();
+}
+
+void NodeRelayAccess::Close() {
+  DetachMesh();
+  if (workflow_) {
+    workflow_->Close();
+  }
+}
+
+Roe<RelayCertificate> NodeRelayAccess::CheckIdentity(const NodeRelayLink& link) const {
+  std::shared_ptr<AmpRelayTransport> transport;
+  {
+    std::lock_guard lock(mu_);
+    if (links_ == nullptr) {
+      return AppError::Network(Err::Network::Unreachable, "the mesh is not up: no relay can be reached over Amp");
+    }
+    transport = std::make_shared<AmpRelayTransport>(*links_, link.peer_id, link.addrs, io_.io_pump, io_.post_io,
+                                                    io_.post_after);
+  }
+  return FetchAmpRelayIdentity(*transport, link.peer_id, link.relay_id, util::NowUnixMs());
+}
+
+std::vector<RelayInbox> NodeRelayAccess::Inboxes() const {
+  std::lock_guard lock(mu_);
+  std::vector<RelayInbox> inboxes;
+  for (const Clients& clients : clients_) {
+    inboxes.push_back(RelayInbox{.origin = clients.key, .client = clients.mailbox});
+  }
+  return inboxes;
+}
+
+std::vector<RelayRegistrationsWorkflow::Relay> NodeRelayAccess::Registrations() const {
+  const OurNodeRelaysList list = store_ ? store_->List() : OurNodeRelaysList{};
+  std::lock_guard lock(mu_);
+  std::vector<RelayRegistrationsWorkflow::Relay> relays;
+  for (const Clients& clients : clients_) {
+    const OurNodeRelay* relay = list.FindKey(clients.key);
+    relays.push_back({.origin = clients.key,
+                      .client = clients.registration,
+                      .last = relay ? relay->registration : RelayRegistrationRecord{}});
+  }
+  return relays;
+}
+
+void NodeRelayAccess::Record(const std::string& key, const RelayRegistrationRecord& record) {
+  if (!store_) {
+    return;
+  }
+  store_->Record(key, record);
+  if (record.state == RelayRegistrationRecord::State::Registered) {
+    std::lock_guard lock(mu_);
+    for (Clients& clients : clients_) {
+      if (clients.key == key) {
+        StartWatchLocked(clients); // registered now: mail can be waited for
+      }
+    }
+  }
+}
+
+std::vector<AmpRelay> NodeRelayAccess::CardEntries() const {
+  return store_ ? store_->List().CardEntries() : std::vector<AmpRelay>{};
+}
+
+std::vector<RelayId> NodeRelayAccess::OwnedBy(const std::string& account_id) const {
+  return store_ ? store_->List().OwnedBy(account_id) : std::vector<RelayId>{};
+}
+
+} // namespace pbr

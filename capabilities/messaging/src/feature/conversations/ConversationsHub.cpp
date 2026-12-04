@@ -176,6 +176,9 @@ bool ConversationsHub::AttachToMesh() {
 }
 
 void ConversationsHub::DetachFromMesh() {
+  // Our node relays' clients ride the links: detached first (a poll still holding one is refused without touching the
+  // links); their inboxes and registrations are rebuilt at the next attach.
+  relays_.NodeRelays().DetachMesh();
   if (mesh_messaging_) {
     mesh_messaging_->DetachAmpTransports();
   }
@@ -191,6 +194,7 @@ void ConversationsHub::UnhookRuntimes() {
   // The session's runtimes outlive the hub: nothing they keep may reach it once it is gone (their ports and the relay
   // signer capture it). After Shutdown: nothing of theirs runs for the hub any more.
   relays_.SetSigner({});
+  relays_.NodeRelays().SetOnMail({});
   link_status_.SetPorts({});
   known_people_.SetPorts({});
   own_account_.SetPorts({});
@@ -406,6 +410,10 @@ RelayAccess::Ports ConversationsHub::RelayAccessPorts() {
   ports.messaging_ready = [this]() { return IsMessagingReady(); };
   ports.registrations = &registrations_; // the account's (PM014): RelayAccess asks it of our relays' registrations
   ports.pins_settled = [this]() { own_account_.OnRelayPinsSettled(); };
+  ports.account_id = [this]() -> std::string {
+    auto identity = identity_ ? identity_->Get() : Roe<LocalIdentity>(Error("no identity"));
+    return identity ? identity->account_id : std::string();
+  };
   return ports;
 }
 
@@ -983,8 +991,21 @@ Roe<void> ConversationsHub::AttachAmpMessagingStack() {
   });
   // Keep the same MeshDeliveryOrchestrator instance — timers / SyncInbox workers may already
   // hold `this`. Recreating here caused "mutex lock failed: Invalid argument" + segfault.
+  // Our node relays ride the plain links (a relay's operator sees addresses), with the same io (NR4 step 5).
+  mesh::MeshIoContext node_io{
+      .io_pump = amp_pump, .post_worker = amp_worker, .post_io = amp_post_io, .post_after = amp_post_after};
   mesh_messaging_->AttachAmpTransports(amp_links, std::move(amp_pump), std::move(amp_worker), std::move(amp_post_io),
                                        std::move(amp_post_after));
+  relays_.NodeRelays().SetOnMail([this]() {
+    // A node relay's watch: mail is waiting there. Polled now, as on a wake (off the mesh's lane).
+    AppRuntime::PostWorkerNormal([this]() {
+      if (!shutdown_requested_.load(std::memory_order_acquire) && mesh_messaging_) {
+        mesh_messaging_->SyncInboxFromWake(true);
+      }
+    });
+  });
+  relays_.NodeRelays().AttachMesh(amp_links, std::move(node_io));
+  WireOurRelays(); // their inboxes and registrations join ours
   WireAttachmentDownloads();
   // Same orchestrator, now with Amp transports: what rides the hub keeps what it built on it (rebuilding
   // the call sessions here abandoned a call already ringing over the relay).
@@ -3088,6 +3109,21 @@ MyRelaysWorkflow::Ports ConversationsHub::MyRelaysPorts() {
 
 Roe<OurRelaysStatus> ConversationsHub::OurRelays() {
   return relays_.Status();
+}
+
+Roe<void> ConversationsHub::AddNodeRelay(const std::string& text) {
+  NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
+  return workflow ? workflow->Add(text) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+Roe<void> ConversationsHub::RemoveNodeRelay(const RelayId& relay_id) {
+  NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
+  return workflow ? workflow->Remove(relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+std::vector<NodeRelayStatus> ConversationsHub::NodeRelays() {
+  NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
+  return workflow ? workflow->Status() : std::vector<NodeRelayStatus>{};
 }
 
 Roe<void> ConversationsHub::AddOurRelay(const std::string& typed) {
