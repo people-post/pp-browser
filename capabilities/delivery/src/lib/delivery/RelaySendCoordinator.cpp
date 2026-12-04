@@ -1,5 +1,8 @@
 #include "lib/delivery/RelaySendCoordinator.h"
 
+#include "lib/delivery/OurNodeRelays.h"
+
+#include "common/Logger.h"
 #include "common/Utilities.h"
 #include "core/error/AppError.h"
 #include "core/net/certificate/RelayOrigins.h"
@@ -62,6 +65,16 @@ void RelaySendCoordinator::SetForeignClients(ForeignClientFactory factory) {
 void RelaySendCoordinator::SetRoutes(RelayRoutes routes) {
   std::lock_guard lock(mutex_);
   routes_ = std::move(routes);
+}
+
+void RelaySendCoordinator::SetAmpClients(AmpClientFactory factory) {
+  std::lock_guard lock(mutex_);
+  amp_clients_ = std::move(factory);
+}
+
+void RelaySendCoordinator::SetBackground(BackgroundPost post) {
+  std::lock_guard lock(mutex_);
+  background_ = std::move(post);
 }
 
 void RelaySendCoordinator::SetCardRelayCheck(CardRelayCheckFn check) {
@@ -211,8 +224,10 @@ RelaySendCoordinator::Try RelaySendCoordinator::TryRelay(const AccountCardRelay&
 }
 
 RelaySendCoordinator::Pass RelaySendCoordinator::SendAlong(const std::vector<AccountCardRelay>& relays,
-                                                           const RelayEnvelope& envelope) {
+                                                           const RelayEnvelope& envelope, const bool every) {
   Pass pass{.result = NoRelay()};
+  bool accepted = false;
+  RelayEnvelope copy = envelope; // after the first copy accepted: without the push hints (NR009)
   const std::string recipient = envelope.recipient_account_id.value_or("");
   std::vector<std::string> origins;
   for (const AccountCardRelay& relay : relays) {
@@ -235,9 +250,23 @@ RelaySendCoordinator::Pass RelaySendCoordinator::SendAlong(const std::vector<Acc
       continue;
     }
     Roe<void> sent = Roe<void>{};
-    const Try outcome = TryRelay(*relay, envelope, sent);
-    if (outcome == Try::Sent || outcome == Try::Answer) {
+    const Try outcome = TryRelay(*relay, copy, sent);
+    if (!every && (outcome == Try::Sent || outcome == Try::Answer)) {
       return Pass{.result = std::move(sent)};
+    }
+    if (outcome == Try::Sent) {
+      if (!accepted) {
+        accepted = true;
+        copy.relay_wake_urgent = false;
+        copy.relay_wake_hint.clear();
+      }
+      continue;
+    }
+    if (outcome == Try::Answer) {
+      if (!accepted) {
+        pass.result = std::move(sent); // this relay's answer, unless another takes it
+      }
+      continue;
     }
     if (outcome == Try::Skipped) {
       if (!failed_itself && tried == 0 && !sent) {
@@ -252,6 +281,9 @@ RelaySendCoordinator::Pass RelaySendCoordinator::SendAlong(const std::vector<Acc
     } else if (++stale == tried) {
       pass.result = std::move(sent); // a relay that failed itself is the better answer: it may carry it later
     }
+  }
+  if (accepted) {
+    return Pass{.result = Roe<void>{}};
   }
   pass.not_registered_everywhere = tried > 0 && tried == stale;
   return pass;
@@ -296,8 +328,21 @@ std::vector<AccountCardRelay> RelaySendCoordinator::NewestListOf(const std::stri
 Roe<void> RelaySendCoordinator::Send(const RelayEnvelope& envelope) {
   const std::string recipient = envelope.recipient_account_id.value_or("");
   const bool to_self = !recipient.empty() && recipient == envelope.sender_contact_id;
+  // More than one copy only for a contact's send (we hold its grant) or our own account's; a stranger's stops at the
+  // first relay that takes it, whatever the recipient's delivery (NR009).
+  RelayRoutes routes;
+  {
+    std::lock_guard lock(mutex_);
+    routes = routes_;
+  }
+  const bool copies = !recipient.empty() && (to_self || (routes.grant_held && routes.grant_held(recipient)));
+  const DeliveryMode mode = copies && routes.delivery_of ? routes.delivery_of(recipient) : DeliveryMode::First;
+  const bool every = mode == DeliveryMode::All;
   const std::vector<AccountCardRelay> tried = ListFor(recipient, to_self);
-  Pass first = SendAlong(tried, envelope);
+  Pass first = SendAlong(tried, envelope, every);
+  if (copies) {
+    SendAmpCopies(recipient, mode, envelope);
+  }
   if (!first.not_registered_everywhere || to_self || recipient.empty()) {
     return std::move(first.result);
   }
@@ -308,7 +353,57 @@ Roe<void> RelaySendCoordinator::Send(const RelayEnvelope& envelope) {
   }
   log().info << "relay send: the recipient is on none of its known relays; trying its newest list (" << fresh.size()
              << ")";
-  return std::move(SendAlong(fresh, envelope).result);
+  return std::move(SendAlong(fresh, envelope, every).result);
+}
+
+void RelaySendCoordinator::SendAmpCopies(const std::string& recipient, const DeliveryMode mode,
+                                         const RelayEnvelope& envelope) {
+  AmpClientFactory factory;
+  BackgroundPost post;
+  std::vector<AmpRelay> relays;
+  {
+    std::lock_guard lock(mutex_);
+    factory = amp_clients_;
+    post = background_;
+    if (routes_.amp_relays_of) {
+      relays = routes_.amp_relays_of(recipient);
+    }
+  }
+  if (!factory || relays.empty()) {
+    return;
+  }
+  RelayEnvelope copy = envelope; // a node relay serves no push: no push hints on its copy
+  copy.relay_wake_urgent = false;
+  copy.relay_wake_hint.clear();
+  // Holds copies of what it needs, never this coordinator: it may run after the coordinator is gone.
+  auto task = [factory = std::move(factory), relays = std::move(relays), copy = std::move(copy), mode,
+               health = amp_health_, now = now_ms_]() {
+    const int64_t now_ms = now ? now() : util::MonotonicNowMs();
+    std::vector<std::string> keys;
+    for (const AmpRelay& relay : relays) {
+      keys.push_back(NodeRelayKey(relay.relay_id));
+    }
+    for (const std::string& key : health->Order(keys, now_ms)) {
+      const auto relay = std::find_if(relays.begin(), relays.end(),
+                                      [&key](const AmpRelay& r) { return NodeRelayKey(r.relay_id) == key; });
+      const std::shared_ptr<IRelayClient> client = relay == relays.end() ? nullptr : factory(*relay);
+      auto sent = client ? client->Send(copy) : Roe<void>(Error("not reachable over Amp now"));
+      if (sent) {
+        health->NoteOk(key);
+        if (mode == DeliveryMode::First) {
+          return; // the first healthy Amp relay that takes it (NR006)
+        }
+        continue;
+      }
+      health->NoteFailed(key, now_ms);
+      logging::getLogger("RelaySendCoordinator").info << "Amp copy not left at " << key << ": " << sent.error().message;
+    }
+  };
+  if (post) {
+    post(std::move(task));
+  } else {
+    task();
+  }
 }
 
 Roe<RelayPollResult> RelaySendCoordinator::PollInbox(const std::string& requester_account_id,
