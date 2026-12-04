@@ -570,6 +570,7 @@ protected:
     topo_ = std::make_unique<CallHopPath>(kCall, sessions_, notes_, *contacts_, live_session_, *hops_, sim_.Clock());
     topo_->SetOutbox(events_.Get());
     topo_->SetReports(reports_.Get());
+    live_session_.SetOutbox(live_events_.Get()); // CallMedia's in the product: the session's events to C's path
     topo_->SetMediaKeyStore(&keys_);
     topo_->SetHostPorts(HostPorts());
     topo_->OnRelayDepsChanged();
@@ -821,6 +822,12 @@ protected:
   test::NullDirectDriver direct_;
   std::unique_ptr<CallHopService> hops_;
   std::unique_ptr<SimRelayClient> c_client_;
+  /** C's session's events (what its relay path finds), to C's path as CallMedia routes them. */
+  SimOutbox<LiveEvent> live_events_{sim_, [this](LiveEvent& event) {
+                                      if (topo_) {
+                                        topo_->HandleLiveEvent(event);
+                                      }
+                                    }};
   SimOutbox<HopPathEvent> events_{sim_, [this](HopPathEvent& event) {
                                     if (topo_) {
                                       topo_->Handle(event);

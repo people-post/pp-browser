@@ -46,6 +46,8 @@ public:
 
   /** One of the path's own events, back on the calls owner. */
   virtual void Handle(HopPathEvent& event) = 0;
+  /** One of the call's live session's events (what its relay path found: who left, who is quiet, …). */
+  virtual void HandleLiveEvent(const LiveEvent& event) = 0;
   /** The call's media key epoch landed (the hop re-keys its streams; one this device minted waits for the others). */
   virtual void OnMediaKeyInstalled(const std::string& call_id, CallMediaKeyOrigin origin) = 0;
   virtual void OnJoinedCountObserved(const std::string& call_id, size_t n_joined) = 0;

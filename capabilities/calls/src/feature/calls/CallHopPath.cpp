@@ -1307,9 +1307,6 @@ void CallHopPath::SetOutbox(OwnerOutbox<HopPathEvent> outbox) {
   migrate_outbox_ = outbox_.For<HopMigrateEvent>([](HopMigrateEvent event) { return HopPathEvent{std::move(event)}; });
   path_.SetOutbox(
       outbox_.For<LiveRelayPathEvent>([](LiveRelayPathEvent event) { return HopPathEvent{std::move(event)}; }));
-  // The session's events (what its relay path finds) come back here, through the session's outbox.
-  session_.SetOutbox(outbox_.For<LiveEvent>([](LiveEvent event) { return HopPathEvent{std::move(event)}; }));
-  path_.SetEvents(session_.Outbox());
 }
 
 void CallHopPath::HandlePathEvent(LiveRelayPathEvent& event) {
@@ -1347,8 +1344,6 @@ void CallHopPath::Handle(HopPathEvent& event) {
           RefuseGuest(e);
         } else if constexpr (std::is_same_v<E, hop_path_event::Continue>) {
           steps_.Run(e.id);
-        } else if constexpr (std::is_same_v<E, LiveEvent>) {
-          HandleLiveEvent(e);
         } else if constexpr (std::is_same_v<E, HopMigrateEvent>) {
           HandleMigrateEvent(e);
         } else {

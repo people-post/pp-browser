@@ -49,6 +49,8 @@ struct CallMediaResources {
    * with no device behind them (`CallLivePolicy::Unbound`, a harness). Outlives every call's media.
    */
   const ILivePolicy* policy = nullptr;
+  /** Where each call's live session sends its events (the device's queue, back to the call's media); empty: nowhere. */
+  std::function<OwnerOutbox<LiveEvent>(const std::string& call_id)> live_events;
 };
 
 /**
@@ -150,6 +152,8 @@ public:
   void OnMediaStopped();
   /** The seat stops the call's media: the 1:1 path tears down (engine included), else the engine stops. */
   void StopMedia();
+  /** One of the call's live session's events (through its outbox, this object's): the group path acts on it. */
+  void HandleLiveEvent(const LiveEvent& event);
   /** A path's own event: run if `serial` is still that path. */
   void HandleDirectEvent(uint64_t serial, DirectPathEvent& event);
   void HandleHopEvent(uint64_t serial, HopPathEvent& event);

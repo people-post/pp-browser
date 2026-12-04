@@ -48,6 +48,9 @@ CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
       resources_(resources),
       session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {
   session_.SetMediaClaim(resources.seat); // the device's: what the engine's start for a path holds
+  if (resources.live_events) {
+    session_.SetOutbox(resources.live_events(call_id_)); // the session's events come back here (HandleLiveEvent)
+  }
 }
 
 CallMedia::~CallMedia() = default;
@@ -309,6 +312,12 @@ void CallMedia::StopMedia() {
   }
   if (session_.EngineUp()) {
     session_.StopEngine();
+  }
+}
+
+void CallMedia::HandleLiveEvent(const LiveEvent& event) {
+  if (hop_) {
+    hop_->HandleLiveEvent(event); // what the relay path found: calls' words and acts are the group path's
   }
 }
 

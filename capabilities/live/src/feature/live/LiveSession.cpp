@@ -62,7 +62,15 @@ LiveRelayPath& LiveSession::OpenRelayPath(LiveRelayPathSpec spec) {
   relay_seat_ = std::make_unique<LiveRelaySeat>(std::move(spec.seat_ports));
   relay_path_ = std::make_unique<LiveRelayPath>(session_id_, *frame_channel_, *relay_seat_, *engine_handle_, keys_,
                                                 participants_, liveness_, *spec.signals, policy_, *spec.clock);
+  relay_path_->SetEvents(events_);
   return *relay_path_;
+}
+
+void LiveSession::SetOutbox(OwnerOutbox<LiveEvent> outbox) {
+  events_ = std::move(outbox);
+  if (relay_path_) {
+    relay_path_->SetEvents(events_); // what the relay path finds goes up through the session's outbox
+  }
 }
 
 void LiveSession::CloseRelayPath() {

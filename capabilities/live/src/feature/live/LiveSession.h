@@ -178,7 +178,7 @@ public:
 
   // --- Its events ----------------------------------------------------------------------------------
   /** Where the session's events go (the product's handler, on the owner); lent to its paths. */
-  void SetOutbox(OwnerOutbox<LiveEvent> outbox) { events_ = std::move(outbox); }
+  void SetOutbox(OwnerOutbox<LiveEvent> outbox);
   const OwnerOutbox<LiveEvent>& Outbox() const { return events_; }
 
 private:

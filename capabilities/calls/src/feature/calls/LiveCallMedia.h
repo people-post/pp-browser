@@ -25,6 +25,10 @@ public:
    * policy port each call's live session asks (null: `CallLivePolicy::Unbound`, a harness).
    */
   void BindMediaResources(IMediaSessionEngine* engine, LiveMediaClaim* seat, const ILivePolicy* policy = nullptr);
+  /** Where each call's live session sends its events (back to the call's media through the device's queue). */
+  void BindLiveEvents(std::function<OwnerOutbox<LiveEvent>(const std::string& call_id)> make) {
+    resources_.live_events = std::move(make);
+  }
   /** How a call's 1:1 path is built (empty: none wired — no new paths; built ones stay until dropped). */
   void BindDirectPathFactory(CallDirectPathFactory make) { resources_.make_direct = std::move(make); }
   /** Drop every built 1:1 path (the transport they ride goes). */

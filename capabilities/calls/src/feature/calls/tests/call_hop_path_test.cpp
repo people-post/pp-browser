@@ -572,6 +572,7 @@ protected:
     auto& session = live_sessions_[call_id];
     if (!session) {
       session = std::make_unique<LiveSession>(call_id, *media_port_, live_policy_);
+      session->SetOutbox(live_events_.Get()); // CallMedia's in the product: the session's events to the call's path
     }
     auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_, *session, *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
@@ -588,6 +589,12 @@ protected:
       topo_ = BuildTopology(call_id, topo_events_.Get());
     }
   }
+  /** The sessions' events, to the test's call's group path (as CallMedia routes them). */
+  CallsLoopbackOutbox<LiveEvent> live_events_{[this](LiveEvent& event) {
+    if (topo_) {
+      topo_->HandleLiveEvent(event);
+    }
+  }};
   CallsLoopbackOutbox<HopPathEvent> topo_events_{[this](HopPathEvent& event) {
     if (topo_) {
       topo_->Handle(event);

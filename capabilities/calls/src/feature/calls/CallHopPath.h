@@ -144,6 +144,8 @@ public:
   void SetReports(OwnerOutbox<HopReport> reports);
   /** An event it reported, back from the calls owner's queue. */
   void Handle(HopPathEvent& event) override;
+  /** One of the call's live session's events (through its outbox, CallMedia's): each kind to its handler. */
+  void HandleLiveEvent(const LiveEvent& event) override;
 
   bool IsAwaitingSfuRecovery() const override;
   /** This guest's hop transport was lost and is not back yet (the call screen reads Reconnecting). */
@@ -453,8 +455,6 @@ private:
   // about it: here) ---
   /** The path's step came due: step it and re-judge the adaptation; what it found comes back as LiveEvents. */
   void OnLivenessDue(const live_relay_path_event::LivenessDue& due);
-  /** One of the session's events (through its outbox): each kind to its handler below. */
-  void HandleLiveEvent(const LiveEvent& event);
   void OnLiveEvent(const live_event::Left& left);
   void OnLiveEvent(const live_event::Quiet& quiet);
   void OnLiveEvent(const live_event::CutOff& cut_off);

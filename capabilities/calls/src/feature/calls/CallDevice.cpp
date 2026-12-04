@@ -440,6 +440,10 @@ void CallDevice::Handle(SessionEvent& event) {
           if (CallMedia* call = call_media_.Find(e.call_id)) {
             call->HandleDirectEvent(e.serial, e.event);
           }
+        } else if constexpr (std::is_same_v<E, session_event::ForSession>) {
+          if (CallMedia* call = call_media_.Find(e.call_id)) {
+            call->HandleLiveEvent(e.event);
+          }
         } else if constexpr (std::is_same_v<E, session_event::FromDirectPath>) {
           if (CallMedia* call = call_media_.Find(e.call_id); call && call->IsDirectPath(e.serial)) {
             OnDirectReport(e.report);
@@ -546,6 +550,10 @@ CallDirectArmingPorts CallDevice::DirectArmingPorts() {
 
 void CallDevice::BindSeat() {
   call_media_.BindMediaResources(&media_, &seat_, &live_policy_);
+  call_media_.BindLiveEvents([this](const std::string& call_id) {
+    return outbox_.For<LiveEvent>(
+        [call_id](LiveEvent event) { return SessionEvent{session_event::ForSession{call_id, std::move(event)}}; });
+  });
   seat_.SetTeardownHooks(
       [this](const std::string& call_id) {
         if (CallMedia* call = call_media_.Find(call_id)) {
