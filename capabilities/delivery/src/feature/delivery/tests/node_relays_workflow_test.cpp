@@ -65,7 +65,7 @@ struct HomeRelay {
   }
   std::string Link() const {
     return EncodeRelayLink(
-               RelayLink{.peer_id = PeerId(), .relay_id = Set().Id(), .addrs = {"/ip4/10.0.0.2/udp/443/adp/2"}})
+               NodeRelayLink{.peer_id = PeerId(), .relay_id = Set().Id(), .addrs = {"/ip4/10.0.0.2/udp/443/adp/2"}})
         .value();
   }
 };
@@ -83,7 +83,7 @@ protected:
     NodeRelaysWorkflow::Ports ports;
     ports.main_device = [this] { return main_; };
     ports.account_id = [] { return std::string(kMe); };
-    ports.identity = [this](const RelayLink& link) -> Roe<RelayCertificate> {
+    ports.identity = [this](const NodeRelayLink& link) -> Roe<RelayCertificate> {
       asked_.push_back(link);
       if (!identity_error_.message.empty()) {
         return identity_error_;
@@ -105,7 +105,7 @@ protected:
   bool main_ = true;
   bool apply_ok_ = true;
   Error identity_error_{""};
-  std::vector<RelayLink> asked_;
+  std::vector<NodeRelayLink> asked_;
   std::vector<RelayId> left_;
   int applied_ = 0;
   int changed_ = 0;

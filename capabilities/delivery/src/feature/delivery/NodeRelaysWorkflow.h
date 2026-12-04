@@ -47,7 +47,7 @@ public:
     /** Our Account ID. */
     std::function<std::string()> account_id;
     /** The relay `link` names, asked over Amp and checked (FetchAmpRelayIdentity, `pinned`: the link's relay id). */
-    std::function<Roe<RelayCertificate>(const RelayLink& link)> identity;
+    std::function<Roe<RelayCertificate>(const NodeRelayLink& link)> identity;
     /** The services follow the list now (the clients, inboxes, registrations and the card). */
     std::function<Roe<void>()> apply;
     /** Before a relay goes: our registration there is revoked (best effort; the relay may be off). */
