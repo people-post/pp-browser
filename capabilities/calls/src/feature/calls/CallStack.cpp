@@ -268,6 +268,9 @@ void CallStack::PublishUiState() {
   state.connect_in_flight = call_sessions_ && call_device_->IsDirectConnectInFlight();
   state.sessions_identity = call_sessions_.get();
   state.available = call_sessions_ != nullptr;
+  if (ui_state_tap_) {
+    ui_state_tap_(state);
+  }
   ui_state_.Set(std::move(state));
 }
 
