@@ -9,8 +9,17 @@ bool DropPaneContains(ui::ElementDocument* document, const LayoutMode layout_mod
   if (!document) {
     return false;
   }
-  ui::Element* pane =
-      document->GetElementById(layout_mode == LayoutMode::Expanded ? "pane-chat" : "shell-chat-overlay");
+  // The wide layout's open conversation, or its AI home page (the AI tab with no conversation yet, a picture goes to
+  // the assistant there); the phone's chat overlay.
+  ui::Element* pane = nullptr;
+  if (layout_mode == LayoutMode::Expanded) {
+    pane = document->GetElementById("pane-chat");
+    if (!pane || !pane->IsVisible()) {
+      pane = document->GetElementById("pane-home");
+    }
+  } else {
+    pane = document->GetElementById("shell-chat-overlay");
+  }
   if (!pane || !pane->IsVisible()) {
     return false;
   }
