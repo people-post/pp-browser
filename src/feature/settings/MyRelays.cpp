@@ -30,30 +30,9 @@ std::string FailedText(const std::string& reason) {
 }
 
 void FillState(MyRelayRowView& row, const RelayRegistrationRecord& registration) {
-  switch (registration.state) {
-    case RelayRegistrationRecord::State::Registered:
-      row.state_kind = "ok";
-      row.state = registration.expires_at.empty()
-                      ? Tr("settings.relays.state.registered")
-                      : Tr("settings.relays.state.registered_until", {{"date", Day(registration.expires_at)}});
-      return;
-    case RelayRegistrationRecord::State::Failed:
-      row.state_kind = "error";
-      row.state = FailedText(registration.reason);
-      return;
-    case RelayRegistrationRecord::State::Expired:
-      row.state_kind = "error";
-      row.state = Tr("settings.relays.state.expired", {{"date", Day(registration.expires_at)}});
-      return;
-    case RelayRegistrationRecord::State::NotRegistered:
-      row.state_kind = row.preferred ? "error" : "pending";
-      row.state = Tr(row.preferred ? "settings.relays.state.not_registered" : "settings.relays.state.after_preferred");
-      return;
-    case RelayRegistrationRecord::State::Unknown:
-      break;
-  }
-  row.state_kind = "pending";
-  row.state = Tr("settings.relays.state.registering");
+  RelayStateText state = MyRelayStateFor(registration, row.preferred);
+  row.state = std::move(state.text);
+  row.state_kind = std::move(state.kind);
 }
 
 void FillReach(MyRelayRowView& row, const MyRelayFacts& facts) {
@@ -71,6 +50,26 @@ void FillReach(MyRelayRowView& row, const MyRelayFacts& facts) {
 }
 
 } // namespace
+
+RelayStateText MyRelayStateFor(const RelayRegistrationRecord& registration, const bool preferred) {
+  switch (registration.state) {
+    case RelayRegistrationRecord::State::Registered:
+      return {registration.expires_at.empty()
+                  ? Tr("settings.relays.state.registered")
+                  : Tr("settings.relays.state.registered_until", {{"date", Day(registration.expires_at)}}),
+              "ok"};
+    case RelayRegistrationRecord::State::Failed:
+      return {FailedText(registration.reason), "error"};
+    case RelayRegistrationRecord::State::Expired:
+      return {Tr("settings.relays.state.expired", {{"date", Day(registration.expires_at)}}), "error"};
+    case RelayRegistrationRecord::State::NotRegistered:
+      return {Tr(preferred ? "settings.relays.state.not_registered" : "settings.relays.state.after_preferred"),
+              preferred ? "error" : "pending"};
+    case RelayRegistrationRecord::State::Unknown:
+      break;
+  }
+  return {Tr("settings.relays.state.registering"), "pending"};
+}
 
 std::string MyRelayLabel(const std::string& origin) {
   std::string_view rest(origin);
@@ -140,6 +139,12 @@ std::string MyRelaysFailureText(const Error& error) {
       {"relay_list_not_applied", "settings.relays.error.not_applied"},
       {"relay_identity_unavailable", "settings.relays.error.identity_unavailable"},
       {"relay_identity_mismatch", "settings.relays.error.identity_mismatch"},
+      // Node relays (NodeRelaysWorkflow, RelayInvites).
+      {"relay_link_unreadable", "settings.node_relays.error.link_unreadable"},
+      {"relay_needs_app_upgrade", "settings.node_relays.error.upgrade"},
+      {"relay_not_ours", "settings.node_relays.error.not_ours"},
+      {"relay_invite_none", "settings.node_relays.error.no_invite"},
+      {"relay_invitee_not_a_contact", "settings.node_relays.error.not_a_contact"},
   };
   const auto key = kKeys.find(error.message);
   return key == kKeys.end() ? error.message : Tr(key->second);

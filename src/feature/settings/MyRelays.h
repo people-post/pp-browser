@@ -35,10 +35,21 @@ struct MyRelayFacts {
 MyRelaysView MyRelaysViewFor(const std::vector<MyRelayFacts>& relays, bool editable,
                              const std::string& org_identity_mismatch = "");
 
+/** A registration as the page words it: `text`, and its kind (`ok`, `pending` or `error`). */
+struct RelayStateText {
+  std::string text;
+  std::string kind;
+};
+/** `registration` in words; `preferred`: the relay registered on first (not registered there is an error). */
+RelayStateText MyRelayStateFor(const RelayRegistrationRecord& registration, bool preferred);
+
 /** A relay's host (and port) from its base URL: `https://relay.example.org/api/relay` → `relay.example.org`. */
 std::string MyRelayLabel(const std::string& origin);
 
-/** What a refused change says (the codes of OurRelaysStore / MyRelaysWorkflow), else the error's own message. */
+/**
+ * What a refused change says (the codes of OurRelaysStore / MyRelaysWorkflow, and of NodeRelaysWorkflow and
+ * RelayInvites for node relays), else the error's own message.
+ */
 std::string MyRelaysFailureText(const Error& error);
 
 } // namespace pbr

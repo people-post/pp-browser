@@ -256,6 +256,24 @@ Roe<void> RelayInvites::OnInvite(const relay_invite::Notice& notice, const std::
   return {};
 }
 
+Roe<void> RelayInvites::Decline(const RelayId& relay_id) {
+  {
+    std::lock_guard lock(mu_);
+    OurNodeRelaysList list = store_.List();
+    if (list.InviteTo(relay_id) == nullptr || list.Find(relay_id) != nullptr) {
+      return Error("relay_invite_none"); // NodeRelaysWorkflow::kNoInvite
+    }
+    std::erase_if(list.received, [&relay_id](const ReceivedInvite& r) { return r.invite.relay_id == relay_id; });
+    if (auto kept = store_.Replace(list); !kept) {
+      return kept.error();
+    }
+  }
+  if (ports_.changed) {
+    ports_.changed();
+  }
+  return {};
+}
+
 std::vector<ReceivedInvite> RelayInvites::Pending() const {
   const OurNodeRelaysList list = store_.List();
   std::vector<ReceivedInvite> pending;

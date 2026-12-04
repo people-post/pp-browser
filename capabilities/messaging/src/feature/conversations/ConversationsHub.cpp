@@ -3179,6 +3179,11 @@ Roe<void> ConversationsHub::AcceptRelayInvite(const RelayId& relay_id) {
   return workflow ? workflow->AcceptInvite(relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
 }
 
+Roe<void> ConversationsHub::DeclineRelayInvite(const RelayId& relay_id) {
+  RelayInvites* const invites = relays_.NodeRelays().Invites();
+  return invites ? invites->Decline(relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
 Roe<void> ConversationsHub::SetDelivery(const DeliveryMode mode) {
   NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
   return workflow ? workflow->SetDelivery(mode) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));

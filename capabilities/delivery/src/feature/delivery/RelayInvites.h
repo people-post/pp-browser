@@ -64,6 +64,11 @@ public:
   void Sweep();
   /** A notice off the control lane from `sender` (its verified account). */
   Roe<void> OnNotice(const relay_invite::Notice& notice, const std::string& sender);
+  /**
+   * Forgets our invite to `relay_id` (the person declined it; one to a relay we added stays: remove the relay). The
+   * owner is not told: theirs ends on its day, and a renewal of it asks again.
+   */
+  Roe<void> Decline(const RelayId& relay_id);
   /** Invites we hold to relays we have not added. */
   std::vector<ReceivedInvite> Pending() const;
   /** Who holds an invite of ours to `relay_id`. */

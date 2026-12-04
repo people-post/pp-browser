@@ -217,6 +217,30 @@ TEST_F(RelayInvitesTest, AnEndFromTheOwnerDropsTheInviteAndTheRelayAddedFromIt) 
   EXPECT_EQ(bob_.dropped, std::vector<RelayId>{IdOf(0x21)});
 }
 
+TEST_F(RelayInvitesTest, ADeclinedInviteIsForgottenAndARenewalAsksAgain) {
+  RelayInvites ann(ann_.store, ann_.Ports(&known_));
+  RelayInvites bob(bob_.store, bob_.Ports(&known_));
+  ASSERT_TRUE(ann.Invite(bob_.me.id, IdOf(0x21)));
+  Deliver(ann_, bob, bob_.me.id);
+  ASSERT_EQ(bob.Pending().size(), 1u);
+  bob_.sent.clear(); // its ack
+
+  ASSERT_TRUE(bob.Decline(IdOf(0x21)));
+  EXPECT_TRUE(bob.Pending().empty());
+  EXPECT_TRUE(bob_.store.List().received.empty());
+  EXPECT_TRUE(bob_.sent.empty()) << "the owner is not told";
+  EXPECT_EQ(bob.Decline(IdOf(0x21)).error().message, "relay_invite_none");
+
+  ann_.now += kMaxRelayInviteLifetimeMs - kRelayInviteRenewBeforeMs + 1;
+  bob_.now = ann_.now;
+  OurNodeRelaysList list = ann_.store.List();
+  list.relays[0].invites[0].confirmed = true;
+  ASSERT_TRUE(ann_.store.Replace(list));
+  ann.Sweep();
+  Deliver(ann_, bob, bob_.me.id);
+  EXPECT_EQ(bob.Pending().size(), 1u) << "a renewal is a new invite";
+}
+
 TEST(RelayInviteNoticeTest, AnInviteCarriesItsRelaysLinkAndTheRest) {
   const RelayInvite invite{.relay_id = IdOf(0x21),
                            .provider = "account:ann",
