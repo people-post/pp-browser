@@ -817,8 +817,10 @@ LiveRelayHealth CallDevice::HopHealth() const {
   return ActivePathsView().hop_health;
 }
 
-std::vector<std::string> CallDevice::QuietParticipants() const {
-  return ActivePathsView().quiet_participants;
+LiveSessionView CallDevice::SessionView() const {
+  const LiveCall* active = live_calls_.Active();
+  const CallMedia* call = active ? call_media_.Peek(active->Id()) : nullptr;
+  return call ? call->SessionView() : LiveSessionView{};
 }
 
 LiveLinkCounters CallDevice::MediaLinkCounters() const {

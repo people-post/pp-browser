@@ -305,9 +305,13 @@ public:
 private:
   /** A participant row written (the workflow is the rows' one writer, V055), and the call's media told who is in. */
   Roe<void> WriteParticipant(const CallParticipant& row);
-  /** Who else is joined in `call_id`, by the rows (none: unreadable, or this device unknown). */
-  std::optional<std::vector<std::string>> OthersJoined(const std::string& call_id) const;
-  /** LS007: the call's live session admits and removes its participants as the rows say (no media yet: nothing). */
+  /** Who is joined in `call_id`, by the rows, with each other's sender state (none: unreadable, or this device
+   * unknown). */
+  std::optional<CallMediaPeople> PeopleJoined(const std::string& call_id) const;
+  /**
+   * LS007: the call's live session admits and removes its participants and hears their sender state (V060) as the rows
+   * say (no media yet: nothing).
+   */
   void TellMediaWhoIsIn(const std::string& call_id);
   bool IsGroupCall(const CallSession& session) const;
   /** Every participant the call was offered to but this device (any state), one by one. */

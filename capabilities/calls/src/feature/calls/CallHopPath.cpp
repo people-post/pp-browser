@@ -441,7 +441,7 @@ void CallHopPath::OnLiveEvent(const live_event::Left& left) {
 }
 
 void CallHopPath::OnLiveEvent(const live_event::Quiet& /*quiet*/) {
-  reports_.Emit(hop_report::Changed{call_id_}); // their tiles read "Reconnecting…" (QuietParticipants)
+  reports_.Emit(hop_report::Changed{call_id_}); // their tiles read "Reconnecting…" (the session view)
 }
 
 void CallHopPath::OnLiveEvent(const live_event::CutOff& cut_off) {

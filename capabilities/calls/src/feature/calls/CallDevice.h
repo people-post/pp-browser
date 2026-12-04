@@ -201,7 +201,8 @@ public:
   /** Combined hop health when SFU attached (empty otherwise). */
   LiveRelayHealth HopHealth() const;
   /** V067: the active call's participants nothing has come from for a few seconds. */
-  std::vector<std::string> QuietParticipants() const;
+  /** The shown call's live session as its screen reads it (empty: none). */
+  LiveSessionView SessionView() const;
   /** 1:1 reach path from CallDirectPath (direct|punched|circuit); empty if unknown. */
   std::string MediaPathKind() const;
   LiveLinkCounters MediaLinkCounters() const;

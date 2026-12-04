@@ -2172,7 +2172,7 @@ TEST_F(CallHopPathTest, AGoneParticipantsStreamIsLetGo) {
   std::vector<uint32_t> both = {a, c};
   std::sort(both.begin(), both.end());
   ASSERT_EQ(engine_streams(), both) << "both publishers heard";
-  EXPECT_TRUE(topo_->QuietParticipants().empty());
+  EXPECT_TRUE(live_sessions_[call_id]->Liveness().Quiet().empty());
 
   topo_->OnParticipantGone(call_id, "account:A");
   EXPECT_EQ(engine_streams(), std::vector<uint32_t>{c}) << "A's stream is let go at once";

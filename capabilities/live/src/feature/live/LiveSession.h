@@ -23,6 +23,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 #include "common/PbrCompat.h"
 
 namespace pbr {
@@ -143,6 +144,10 @@ public:
   /** `who` is out of the session, the product says (a leave, the roster, a removal). */
   void Remove(const LiveParticipantId& who) { participants_.Remove(who); }
   LiveParticipant* Find(const LiveParticipantId& who) { return participants_.Find(who); }
+  /** This device, as the product names it: its own stream is computed once from it (the view's `local_stream_id`). */
+  void SetSelf(const LiveParticipantId& self);
+  /** The session and its participants now, whole (owner): the product publishes it in its snapshot. */
+  LiveSessionView View() const;
   /** The table, lent to the session's paths. */
   LiveParticipants& Participants() { return participants_; }
   const LiveParticipants& Participants() const { return participants_; }
@@ -188,6 +193,8 @@ private:
   const std::shared_ptr<LiveEngineHandle> engine_handle_;
   const std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   LiveParticipants participants_;
+  LiveParticipantId self_;
+  uint32_t local_stream_id_ = 0;
   ParticipantLivenessWatch liveness_;
   OwnerOutbox<LiveEvent> events_;
   LiveMediaClaim* claim_ = nullptr;

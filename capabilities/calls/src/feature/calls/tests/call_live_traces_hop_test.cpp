@@ -52,8 +52,7 @@ protected:
    */
   void Tally() {
     tally_.Note({"C"});
-    live_sim::NotePeople(sim_, "C", sessions_, kCall, "account:C", topo_->QuietParticipants(),
-                         &live_session_.Participants());
+    live_sim::NotePeople(sim_, "C", sessions_, kCall, "account:C", live_session_.View());
     for (auto& [name, member] : members_) {
       std::string what = "opened";
       for (const auto& [sender, by_epoch] : member.opened) {

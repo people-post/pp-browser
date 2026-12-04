@@ -1,8 +1,10 @@
 #include "feature/live/LiveSession.h"
 
+#include "common/live/MediaRelayStream.h"
 #include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 
+#include <algorithm>
 #include <utility>
 #include "common/PbrCompat.h"
 
@@ -97,6 +99,27 @@ void LiveSession::ConnectPair(LivePairConnectRequest request, LivePairConnectHoo
   if (pair_path_) {
     pair_path_->Start(std::move(request), std::move(hooks));
   }
+}
+
+void LiveSession::SetSelf(const LiveParticipantId& self) {
+  if (self == self_) {
+    return;
+  }
+  self_ = self;
+  local_stream_id_ = self_.empty() ? 0 : PublisherStreamIdForIdentity(self_);
+}
+
+LiveSessionView LiveSession::View() const {
+  LiveSessionView view;
+  view.id = session_id_;
+  view.local_stream_id = local_stream_id_;
+  const std::vector<std::string>& quiet = liveness_.Quiet();
+  for (const LiveParticipant* participant : participants_.InSession()) {
+    view.participants.push_back({participant->Id(), participant->Role(), participant->StreamId(),
+                                 participant->SenderState(),
+                                 std::find(quiet.begin(), quiet.end(), participant->Id()) != quiet.end()});
+  }
+  return view;
 }
 
 void LiveSession::NoteEngineStarted(const LivePathKind leg) {

@@ -3,6 +3,7 @@
 #include "lib/live/LiveIds.h"
 #include "lib/live/LiveRole.h"
 #include "lib/live/ParticipantLiveness.h"
+#include "feature/live/LiveSessionView.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,9 @@ public:
   uint32_t StreamId() const { return stream_id_; }
   /** In the session (admitted and not removed); else departed, kept while its clock still has a leave to report. */
   bool InSession() const { return in_session_; }
+  /** Their sender state, as the product's wire says it (calls: the roster's row for them). */
+  void SetSenderState(const LiveSenderState& sender) { sender_ = sender; }
+  const LiveSenderState& SenderState() const { return sender_; }
   /** Their V067 clock (stepped by the session's liveness watch on the relay path). */
   LiveParticipantClock& Clock() { return clock_; }
   const LiveParticipantClock& Clock() const { return clock_; }
@@ -41,6 +45,7 @@ private:
   LiveRole role_;
   const uint32_t stream_id_;
   bool in_session_ = true;
+  LiveSenderState sender_;
   LiveParticipantClock clock_;
 };
 

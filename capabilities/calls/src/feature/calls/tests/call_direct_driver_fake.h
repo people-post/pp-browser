@@ -96,7 +96,6 @@ struct NullHopDriver : CallHopDriver {
   void UnwatchRelay() override {}
   void OnRelayDepsChanged() override {}
   void OnParticipantGone(const std::string&, const std::string&) override {}
-  std::vector<std::string> QuietParticipants() const override { return {}; }
 };
 
 /** A call's group path that forwards the coordinator's questions to `target` (a test-owned fake). */

@@ -4,6 +4,7 @@
 #include "lib/calls/CallMediaError.h"
 #include "lib/live/LiveMediaClaim.h"
 #include "common/live/LiveHealth.h"
+#include "feature/live/LiveSessionView.h"
 
 #include <optional>
 #include <string>
@@ -48,8 +49,12 @@ struct CallUiState {
   LiveLinkCounters media_link;
   /** V053: the active group call this device waits alone in ends for it then, util::MonotonicNowMs (0: not waiting). */
   int64_t alone_until_ms = 0;
-  /** V067: the shown call's participants nothing has come from for a few seconds (their tiles: "Reconnecting…"). */
-  std::vector<std::string> quiet_participants;
+  /**
+   * The shown call's live session (LS007): each other participant, their stream id, the sender state calls' roster
+   * gives them (V060) and whether nothing has come from them for a few seconds (V067: their tiles read
+   * "Reconnecting…").
+   */
+  LiveSessionView session;
 
   // Stack-level (hub / app reads from UI).
   bool available = false;                  // sessions + lifecycle exist

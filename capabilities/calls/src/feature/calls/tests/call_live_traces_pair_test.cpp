@@ -25,12 +25,12 @@ using live_testing::SimPathKind;
 class PairTraceTest : public live_sim::PairOnTheSimulatorTest {
 protected:
   /**
-   * The frames each end got since the last tally, and A's people as its screen's sources give them (S5c's pin: a 1:1
-   * call has no group path, so the snapshot's quiet list is empty), into the trace.
+   * The frames each end got since the last tally, and A's people as its screen reads them (S5c's pin: the call's live
+   * session's view; a 1:1 call has no group path, so nobody reads as quiet), into the trace.
    */
   void Tally() {
     tally_.Note({"A", "B"});
-    live_sim::NotePeople(sim_, "A", sessions_, kCall, "account:local", {});
+    live_sim::NotePeople(sim_, "A", sessions_, kCall, "account:local", live_session_.View());
   }
   std::string Golden() { return sim_.Trace().GoldenText(live_sim::PerFrameLines()); }
   bool LiveOn(LiveLinkKind kind) const { return DirectLive() && a_.ActiveLinkKind() == kind; }

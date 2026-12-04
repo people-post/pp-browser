@@ -378,8 +378,6 @@ public:
   bool OnLivenessDue(const live_relay_path_event::LivenessDue& due, bool our_media_live);
   /** Where what the path finds goes, as `LiveEvent`s (the session's outbox, lent: `LiveSession::Outbox`). */
   void SetEvents(OwnerOutbox<LiveEvent> events) { events_ = std::move(events); }
-  /** Who reads "Reconnecting…" now. */
-  const std::vector<std::string>& Quiet() const { return liveness_.Quiet(); }
 
 private:
   void TakeOwnRelaySeat(LiveSeatAttach at, std::function<void(Roe<void>)> done);

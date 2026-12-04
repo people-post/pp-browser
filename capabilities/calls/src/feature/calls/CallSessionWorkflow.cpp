@@ -61,7 +61,7 @@ CallSessionWorkflow::CallSessionWorkflow(const IThreadCatalog& threads, ICallSes
       live_calls_(live_calls),
       call_media_(call_media) {
   redirectLogger("CallSessionWorkflow");
-  call_media_.SetParticipantsSource([this](const std::string& call_id) { return OthersJoined(call_id); });
+  call_media_.SetParticipantsSource([this](const std::string& call_id) { return PeopleJoined(call_id); });
 }
 
 CallSessionWorkflow::~CallSessionWorkflow() {
@@ -74,19 +74,21 @@ Roe<void> CallSessionWorkflow::WriteParticipant(const CallParticipant& row) {
   return written;
 }
 
-std::optional<std::vector<std::string>> CallSessionWorkflow::OthersJoined(const std::string& call_id) const {
+std::optional<CallMediaPeople> CallSessionWorkflow::PeopleJoined(const std::string& call_id) const {
   auto local = reads_.LocalIdentity();
   auto rows = call_queries::JoinedParticipants(sessions_, call_id);
   if (!local || !rows) {
     return std::nullopt;
   }
-  std::vector<std::string> others;
+  CallMediaPeople people;
+  people.self = *local;
   for (const CallParticipant& row : *rows) {
     if (row.identity != *local) {
-      others.push_back(row.identity);
+      people.others.push_back({row.identity, LiveSenderState{row.media.audio_muted, row.media.video_enabled,
+                                                             row.media.on_hold, row.media.video_paused}});
     }
   }
-  return others;
+  return people;
 }
 
 void CallSessionWorkflow::TellMediaWhoIsIn(const std::string& call_id) {
@@ -94,8 +96,8 @@ void CallSessionWorkflow::TellMediaWhoIsIn(const std::string& call_id) {
   if (!call) {
     return; // told when its media is made (LiveCallMedia's participants source)
   }
-  if (auto others = OthersJoined(call_id)) {
-    call->SetParticipants(*others); // LS007: the call's live session admits and removes as the roster says
+  if (auto people = PeopleJoined(call_id)) {
+    call->SetParticipants(*people); // LS007: the call's live session admits, removes and hears their sender state
   }
 }
 

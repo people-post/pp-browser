@@ -180,40 +180,79 @@ inline std::string SenderStateText(const CallParticipantMedia& media) {
   return text.empty() ? "-" : text;
 }
 
+/** A sender state (live's, as calls' roster gave it) as the person lines say it. */
+inline std::string SenderStateText(const LiveSenderState& sender) {
+  CallParticipantMedia media;
+  media.audio_muted = sender.muted;
+  media.video_enabled = sender.camera;
+  media.on_hold = sender.on_hold;
+  media.video_paused = sender.camera_paused;
+  return SenderStateText(media);
+}
+
 /**
  * live-sessions S5c's per-participant pin: each remote participant of `call_id` as the call screen's sources give them,
  * one line each into `who`'s trace — `person <id> stream=<n> sender=<muted,camera,hold,paused | -> <heard | quiet>`.
- * Today's sources: the joined rows (what the screen lists through CallReads: who, and their sender state, V060), the
- * stream id the screen hashes from the identity (CallRosterCache, the tiles), and the quiet list its snapshot carries
- * (`CallUiState::quiet_participants`, V067). The steps that move these into the session's participants keep the lines
- * equal.
+ * Pinned (step 1) from the screen's sources before S5c: the joined rows (who, and their sender state, V060), the stream
+ * id the screen hashed from the identity, and the quiet list its snapshot carried (V067). Since step 4 the screen reads
+ * the call's live session's view (`view`): the rows still say who is in the call, and each person's stream, sender
+ * state and quiet are the view's — `stream=none` when the session does not hold them, and a `people:` line when it
+ * holds anyone else. The lines stayed equal.
  */
 inline void NotePeople(LiveSim& sim, const std::string& who, const ICallSessionReader& sessions,
-                       const std::string& call_id, const std::string& local, const std::vector<std::string>& quiet,
-                       const LiveParticipants* participants = nullptr) {
+                       const std::string& call_id, const std::string& local, const LiveSessionView& view) {
   auto rows = call_queries::JoinedParticipants(sessions, call_id);
   if (!rows) {
     sim.Note(who, "people unreadable");
     return;
   }
+  size_t others = 0;
   for (const CallParticipant& row : *rows) {
     if (row.identity == local) {
       continue;
     }
-    const bool is_quiet = std::find(quiet.begin(), quiet.end(), row.identity) != quiet.end();
-    std::string stream = std::to_string(PublisherStreamIdForIdentity(row.identity));
-    if (participants) {
-      // S5c step 2: the stream the session's participant holds (computed once when admitted); none: not admitted.
-      const LiveParticipant* participant = participants->Find(row.identity);
-      stream = participant && participant->InSession() ? std::to_string(participant->StreamId()) : "none";
+    ++others;
+    const LiveParticipantView* person = view.Find(row.identity);
+    if (!person) {
+      sim.Note(who, "person " + row.identity + " stream=none");
+      continue;
     }
-    sim.Note(who, "person " + row.identity + " stream=" + stream + " sender=" + SenderStateText(row.media) +
-                      (is_quiet ? " quiet" : " heard"));
+    sim.Note(who, "person " + row.identity + " stream=" + std::to_string(person->stream_id) +
+                      " sender=" + SenderStateText(person->sender) + (person->quiet ? " quiet" : " heard"));
   }
-  const auto others = static_cast<size_t>(std::count_if(
-      rows->begin(), rows->end(), [&local](const CallParticipant& row) { return row.identity != local; }));
-  if (participants && participants->CountInSession() != others) {
-    sim.Note(who, "people: the session holds " + std::to_string(participants->CountInSession()));
+  if (view.participants.size() != others) {
+    sim.Note(who, "people: the session holds " + std::to_string(view.participants.size()));
+  }
+}
+
+/**
+ * What calls' workflow does on each roster change (LS007): `session` admits each other joined participant of `call_id`
+ * by the rows (`local` aside) with their sender state (V060), and removes anyone it holds who is not among them.
+ */
+inline void TellSessionWhoIsIn(LiveSession& session, const ICallSessionReader& sessions, const std::string& call_id,
+                               const std::string& local) {
+  auto rows = call_queries::JoinedParticipants(sessions, call_id);
+  if (!rows) {
+    return;
+  }
+  session.SetSelf(local);
+  std::vector<std::string> others;
+  for (const CallParticipant& row : *rows) {
+    if (row.identity != local) {
+      others.push_back(row.identity);
+    }
+  }
+  for (const LiveParticipant* participant : session.Participants().InSession()) {
+    if (std::find(others.begin(), others.end(), participant->Id()) == others.end()) {
+      session.Remove(participant->Id());
+    }
+  }
+  for (const CallParticipant& row : *rows) {
+    if (row.identity != local) {
+      session.Admit(row.identity)
+          .SetSenderState(LiveSenderState{row.media.audio_muted, row.media.video_enabled, row.media.on_hold,
+                                          row.media.video_paused}); // V060: what their roster row says
+    }
   }
 }
 
@@ -314,6 +353,7 @@ protected:
     media_.SetSkipDeviceOpenForTest(true);
     host_.call_media.BindMediaResources(&media_port_, nullptr);
     SeedActiveCall();
+    live_sim::TellSessionWhoIsIn(live_session_, sessions_, kCall, "account:local"); // as calls' workflow would
 
     b_.SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = CallKey();
@@ -460,32 +500,6 @@ public:
 private:
   const ICallSessionStore& sessions_;
 };
-
-/**
- * What calls' workflow does on each roster change (LS007): `session` admits each other joined participant of `call_id`
- * by the rows (`local` aside) and removes anyone it holds who is not among them.
- */
-inline void TellSessionWhoIsIn(LiveSession& session, const ICallSessionReader& sessions, const std::string& call_id,
-                               const std::string& local) {
-  auto rows = call_queries::JoinedParticipants(sessions, call_id);
-  if (!rows) {
-    return;
-  }
-  std::vector<std::string> others;
-  for (const CallParticipant& row : *rows) {
-    if (row.identity != local) {
-      others.push_back(row.identity);
-    }
-  }
-  for (const LiveParticipant* participant : session.Participants().InSession()) {
-    if (std::find(others.begin(), others.end(), participant->Id()) == others.end()) {
-      session.Remove(participant->Id());
-    }
-  }
-  for (const std::string& who : others) {
-    session.Admit(who);
-  }
-}
 
 inline std::string HopReportText(const HopReport& report) {
   return std::visit(
@@ -841,8 +855,8 @@ protected:
                                     host_.live.ReportHopProgress(progress->call_id, progress->phase);
                                   }
                                   if (std::holds_alternative<hop_report::Changed>(report) && topo_ &&
-                                      topo_->QuietParticipants() != quiet_noted_) {
-                                    quiet_noted_ = topo_->QuietParticipants();
+                                      live_session_.Liveness().Quiet() != quiet_noted_) {
+                                    quiet_noted_ = live_session_.Liveness().Quiet();
                                     std::string quiet;
                                     for (const std::string& identity : quiet_noted_) {
                                       quiet += " " + identity;

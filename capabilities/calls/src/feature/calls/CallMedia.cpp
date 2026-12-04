@@ -284,14 +284,17 @@ void CallMedia::OnParticipantGone(const std::string& identity) {
   }
 }
 
-void CallMedia::SetParticipants(const std::vector<std::string>& others) {
+void CallMedia::SetParticipants(const CallMediaPeople& people) {
+  session_.SetSelf(people.self);
   for (const LiveParticipant* participant : session_.Participants().InSession()) {
-    if (std::find(others.begin(), others.end(), participant->Id()) == others.end()) {
+    const bool still_in = std::any_of(people.others.begin(), people.others.end(),
+                                      [&](const CallMediaPeople::Other& o) { return o.identity == participant->Id(); });
+    if (!still_in) {
       session_.Remove(participant->Id());
     }
   }
-  for (const std::string& who : others) {
-    session_.Admit(who);
+  for (const CallMediaPeople::Other& other : people.others) {
+    session_.Admit(other.identity).SetSenderState(other.sender); // V060: what their roster row says
   }
 }
 
@@ -342,7 +345,6 @@ CallMedia::View CallMedia::PathsView() const {
     view.hop_attached = hop_->IsSfuAttached();
     view.hop_in_flight = hop_->IsAwaitingSfuRecovery();
     view.recovery = hop_->Recovery();
-    view.quiet_participants = hop_->QuietParticipants();
     if (view.hop_attached) {
       view.hop_health = hop_->HopHealth();
     }

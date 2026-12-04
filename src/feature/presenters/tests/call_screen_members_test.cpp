@@ -20,6 +20,7 @@
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/types/MeshConfig.h"
+#include "common/live/MediaRelayStream.h"
 #include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/thread/ThreadRecordTypes.h"
@@ -156,6 +157,9 @@ std::vector<Shown> ByIdentity(std::vector<Shown> people) {
 std::vector<Shown> ShownOf(const CallScreen& screen) {
   std::vector<Shown> out;
   for (const CallScreen::Member& m : screen.members) {
+    // The stream each person's tile shows: the one the screen always hashed from the identity (since S5c the call's
+    // live session's, never hashed by the screen).
+    EXPECT_EQ(m.stream_id, PublisherStreamIdForIdentity(m.identity)) << m.identity;
     out.push_back({m.identity, m.is_local, m.audio_muted, m.video_enabled, m.on_hold, m.video_paused, m.reconnecting,
                    m.guest, m.brought_by, m.can_remove, m.can_add_to_group});
   }
@@ -332,11 +336,35 @@ protected:
     ASSERT_TRUE(Ingest(CallControlType::CallRoster, *detail, "account:peer"));
   }
 
-  /** The snapshot says `quiet` read "Reconnecting…" (V067), as the group path reports it; then a refresh. */
+  /**
+   * The snapshot says `quiet` read "Reconnecting…" (V067), as the group path's liveness step leaves the call's session;
+   * this device among them changes nothing (the session never holds it).
+   */
   void PlayQuiet(std::vector<std::string> quiet) {
     std::optional<bool> set;
     ASSERT_TRUE(AppRuntime::PostTo(kMediaSessionsOwner, [this, &set, quiet = std::move(quiet)]() {
-      stack_->SetUiStateTapForTest([quiet](CallUiState& state) { state.quiet_participants = quiet; });
+      stack_->SetUiStateTapForTest([quiet](CallUiState& state) {
+        for (LiveParticipantView& person : state.session.participants) {
+          person.quiet = std::find(quiet.begin(), quiet.end(), person.id) != quiet.end();
+        }
+      });
+      stack_->PublishUiState();
+      set = true;
+    }));
+    DrainUntil([&]() { return set.has_value(); });
+    ASSERT_TRUE(set.has_value());
+  }
+
+  /** The snapshot's session does not hold `who` (the call's media not told of them yet); then a refresh. */
+  void PlayUntold(const std::string& who) {
+    std::optional<bool> set;
+    ASSERT_TRUE(AppRuntime::PostTo(kMediaSessionsOwner, [this, &set, who]() {
+      stack_->SetUiStateTapForTest([who](CallUiState& state) {
+        auto& people = state.session.participants;
+        people.erase(std::remove_if(people.begin(), people.end(),
+                                    [&who](const LiveParticipantView& person) { return person.id == who; }),
+                     people.end());
+      });
       stack_->PublishUiState();
       set = true;
     }));
@@ -461,6 +489,25 @@ TEST_F(CallScreenMembersTest, SomeoneQuietReadsReconnectingAndThisDeviceNever) {
   EXPECT_EQ(Members(), ByIdentity(std::vector<Shown>{
                            {.identity = "account:peer"}, Local(), {.identity = "account:bob", .audio_muted = true}}))
       << "heard again";
+}
+
+// Someone the rows list and the call's session does not hold yet reads as their row says, on the stream their id gives
+// (ShownOf checks it): what the screen showed before it read the session.
+TEST_F(CallScreenMembersTest, SomeoneTheSessionWasNotToldOfReadsAsTheirRowSays) {
+  standings_["account:peer"] = {.member = true};
+  standings_["account:bob"] = {.member = true};
+  standings_[local_identity_] = {.member = true};
+  ASSERT_NO_FATAL_FAILURE(InCall("call:members-untold", std::string(kGroup)));
+  CallRosterEntry bob = Entry("account:bob");
+  bob.audio_muted = true;
+  bob.video_paused = true;
+  ASSERT_NO_FATAL_FAILURE(Roster("call:members-untold", {Entry("account:peer"), Entry(local_identity_), bob}));
+
+  ASSERT_NO_FATAL_FAILURE(PlayUntold("account:bob"));
+  EXPECT_EQ(Members(),
+            ByIdentity(std::vector<Shown>{{.identity = "account:peer"},
+                                          Local(),
+                                          {.identity = "account:bob", .audio_muted = true, .video_paused = true}}));
 }
 
 } // namespace

@@ -219,7 +219,6 @@ public:
   /** Hop health when SFU attached (V032). */
   LiveRelayHealth HopHealth() const override;
   void OnParticipantGone(const std::string& call_id, const std::string& identity) override;
-  std::vector<std::string> QuietParticipants() const override { return path_.Quiet(); }
 
   /** V039 Hop planner Apply. */
   void Apply(LiveRelayPlannerEvent ev, const std::string& call_id = {});

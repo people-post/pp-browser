@@ -72,8 +72,6 @@ public:
    * dropped, the engine lets it go, its liveness is forgotten. A rejoin subscribes to it again.
    */
   virtual void OnParticipantGone(const std::string& call_id, const std::string& identity) = 0;
-  /** V067: the participants nothing has come from for kParticipantQuietMs (their tiles read "Reconnecting…"). */
-  virtual std::vector<std::string> QuietParticipants() const = 0;
 };
 
 } // namespace pbr

@@ -33,6 +33,18 @@ using CallHopPathFactory =
     std::function<std::unique_ptr<CallHopDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,
                                                  std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 
+/** Who is in a call as calls' roster says (V060: each other participant's sender state with them). */
+struct CallMediaPeople {
+  /** This device's account. */
+  std::string self;
+  struct Other {
+    std::string identity;
+    LiveSenderState sender;
+  };
+  /** Everyone else joined, by identity. */
+  std::vector<Other> others;
+};
+
 /** What every call's media drives: the one engine (through its session port), the seat, and how its paths are made. */
 struct CallMediaResources {
   IMediaSessionEngine* engine = nullptr;
@@ -140,12 +152,15 @@ public:
   /** `identity` is no longer in the call (any way): the group path lets go of their stream (V067). */
   void OnParticipantGone(const std::string& identity);
   /**
-   * Who else is in the call now, as calls' roster says (the workflow, on each change; LS007): each is admitted to the
-   * call's live session, and anyone it holds who is not among them is removed.
+   * Who is in the call now, as calls' roster says (the workflow, on each change; LS007): this device named, each other
+   * participant admitted to the call's live session with their sender state (V060), and anyone it holds who is not
+   * among them removed.
    */
-  void SetParticipants(const std::vector<std::string>& others);
-  /** The call's live session's participants (read-only: the screen's view and tests). */
+  void SetParticipants(const CallMediaPeople& people);
+  /** The call's live session's participants (read-only: tests). */
   const LiveParticipants& Participants() const { return session_.Participants(); }
+  /** The call's live session as the screen reads it (its snapshot carries it, CallUiState::session). */
+  LiveSessionView SessionView() const { return session_.View(); }
   /** The engine runs the call on the hop. */
   bool IsOnHop() const;
   /** The seat released the call's media: the hop lets go of the call (Detach, attach state). */
@@ -168,8 +183,6 @@ public:
     bool hop_in_flight = false;
     CallRecovery recovery = CallRecovery::None;
     LiveRelayHealth hop_health;
-    /** V067: the participants nothing has come from for a few seconds (their tiles read "Reconnecting…"). */
-    std::vector<std::string> quiet_participants;
   };
   View PathsView() const;
 
