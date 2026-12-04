@@ -82,6 +82,11 @@ void RelayAccess::Open(const Settings& settings, const std::string& data_dir, My
   node.account_id = [this]() { return ports_.account_id ? ports_.account_id() : std::string(); };
   node.changed = [this]() { NotifyOurRelaysChanged(); };
   node_relays_.Open(data_dir_, std::move(node));
+  // A send's Amp copies (NR006 / NR009): our node relays' clients, or another account's proven over Amp; on the
+  // background, never in the send's way.
+  clients_.SetAmpClients(
+      [this](const AmpRelay& relay, const RelaySendHooks& hooks) { return node_relays_.AmpClient(relay, hooks); },
+      [](std::function<void()> task) { AppRuntime::PostWorkerBackground(std::move(task)); });
   {
     std::lock_guard lock(my_relays_mu_);
     my_relays_ = std::make_shared<MyRelaysWorkflow>(*our_relays_, std::move(my_relays));
@@ -451,6 +456,7 @@ void RelayAccess::CloseWorkflows() {
 }
 
 void RelayAccess::CloseClients() {
+  clients_.SetAmpClients(nullptr, nullptr);
   clients_.Clear();
   CloseRelayPins();
   relay_.reset();

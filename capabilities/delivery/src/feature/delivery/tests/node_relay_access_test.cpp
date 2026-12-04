@@ -100,6 +100,16 @@ TEST_F(NodeRelayAccessTest, TheClientsGoWithTheMeshAndOneStillHeldReachesNoLink)
   EXPECT_EQ(static_cast<Err::Network>(started.error().code), Err::Network::Unreachable) << started.error().message;
 }
 
+TEST_F(NodeRelayAccessTest, AnAmpClientIsOursOrOneThatCanBeProven) {
+  const AmpRelay ours{.relay_id = IdOf(0x21)};
+  const AmpRelay theirs{.relay_id = IdOf(0x31), .hints = {"/ip4/10.0.0.9/udp/443/adp/2/p2p/QmTheirs"}};
+  EXPECT_EQ(access_.AmpClient(theirs, {}), nullptr) << "no mesh: nothing reached";
+  access_.AttachMesh(&mesh_->chat_a(), Io());
+  EXPECT_EQ(access_.AmpClient(ours, {}), access_.Inboxes().at(0).client) << "ours: its own mailbox client";
+  EXPECT_EQ(access_.AmpClient(AmpRelay{.relay_id = IdOf(0x32), .hints = {"/ip4/10.0.0.9/udp/443/adp/2"}}, {}), nullptr)
+      << "no PeerId in its hints: nothing to dial";
+}
+
 TEST_F(NodeRelayAccessTest, ARegistrationIsKeptForItsRelayOnly) {
   access_.AttachMesh(&mesh_->chat_a(), Io());
   const std::string key = NodeRelayKey(IdOf(0x21));

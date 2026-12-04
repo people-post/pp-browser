@@ -97,6 +97,15 @@ void NodeRelayAccess::DetachMesh() {
     }
     clients.transport->Detach(); // a poll or registration still holding the clients reaches no link
   }
+  std::vector<Other> others;
+  {
+    std::lock_guard lock(mu_);
+    others = std::move(others_);
+    others_.clear();
+  }
+  for (Other& other : others) {
+    other.transport->Detach(); // a copy still holding it reaches no link either
+  }
 }
 
 void NodeRelayAccess::Rebuild() {
@@ -202,6 +211,65 @@ Roe<RelayCertificate> NodeRelayAccess::CheckIdentity(const NodeRelayLink& link) 
   return FetchAmpRelayIdentity(*transport, link.peer_id, link.relay_id, util::NowUnixMs());
 }
 
+std::shared_ptr<IRelayClient> NodeRelayAccess::AmpClient(const AmpRelay& relay, const RelaySendHooks& hooks) {
+  const std::string key = NodeRelayKey(relay.relay_id);
+  std::shared_ptr<AmpRelayTransport> transport;
+  std::string peer_id;
+  RelayAuthSigner signer;
+  {
+    std::lock_guard lock(mu_);
+    for (const Clients& ours : clients_) {
+      if (ours.key == key) {
+        return ours.mailbox; // ours: registered there already
+      }
+    }
+    const int64_t now = util::MonotonicNowMs();
+    for (const Other& other : others_) {
+      if (other.relay_id == relay.relay_id && now - other.proven_ms < kAmpProvenForMs) {
+        other.client->SetSendHooks(hooks);
+        return other.client;
+      }
+    }
+    if (links_ == nullptr) {
+      return nullptr;
+    }
+    // Its PeerId: what its first hint names after /p2p/ (the card's hints always end so: RelayDialHints).
+    for (const std::string& hint : relay.hints) {
+      if (const size_t at = hint.rfind("/p2p/"); at != std::string::npos && at + 5 < hint.size()) {
+        peer_id = hint.substr(at + 5);
+        break;
+      }
+    }
+    if (peer_id.empty()) {
+      return nullptr;
+    }
+    transport =
+        std::make_shared<AmpRelayTransport>(*links_, peer_id, relay.hints, io_.io_pump, io_.post_io, io_.post_after);
+    signer = signer_;
+  }
+  auto proven = FetchAmpRelayIdentity(*transport, peer_id, relay.relay_id, util::NowUnixMs());
+  if (!proven) {
+    logging::getLogger("NodeRelays").info << "Amp relay " << relay.relay_id.ToString()
+                                          << " not proven: " << proven.error().message;
+    return nullptr;
+  }
+  auto client = std::make_shared<RelayMailboxClient>(transport);
+  client->SetAuthSigner(signer);
+  client->SetAudience(std::make_shared<NodeRelayAudience>(peer_id));
+  client->SetSendHooks(hooks);
+  std::lock_guard lock(mu_);
+  std::erase_if(others_, [&relay](const Other& other) { return other.relay_id == relay.relay_id; });
+  if (others_.size() >= kMaxOtherAmpClients) {
+    others_.erase(others_.begin()); // the longest proven goes
+  }
+  others_.push_back(Other{.relay_id = relay.relay_id,
+                          .peer_id = peer_id,
+                          .transport = transport,
+                          .client = client,
+                          .proven_ms = util::MonotonicNowMs()});
+  return client;
+}
+
 std::vector<RelayInbox> NodeRelayAccess::Inboxes() const {
   std::lock_guard lock(mu_);
   std::vector<RelayInbox> inboxes;
@@ -241,6 +309,10 @@ void NodeRelayAccess::Record(const std::string& key, const RelayRegistrationReco
 
 std::vector<AmpRelay> NodeRelayAccess::CardEntries() const {
   return store_ ? store_->List().CardEntries() : std::vector<AmpRelay>{};
+}
+
+DeliveryMode NodeRelayAccess::Delivery() const {
+  return store_ ? store_->List().delivery : DeliveryMode::First;
 }
 
 std::vector<RelayId> NodeRelayAccess::OwnedBy(const std::string& account_id) const {

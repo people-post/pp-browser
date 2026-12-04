@@ -177,6 +177,9 @@ std::string OurNodeRelaysToJson(const OurNodeRelaysList& list) {
   Object root;
   root.set("schema_version", kFileVersion);
   root.set("relays", ArrayValue(std::move(relays)));
+  if (list.delivery == DeliveryMode::All) {
+    root.set("delivery", "all"); // absent: first
+  }
   return DumpJson(root);
 }
 
@@ -186,6 +189,7 @@ std::optional<OurNodeRelaysList> OurNodeRelaysFromJson(const std::string& text) 
     return std::nullopt;
   }
   OurNodeRelaysList list;
+  list.delivery = root->getString("delivery").value_or("") == "all" ? DeliveryMode::All : DeliveryMode::First;
   if (const Array* relays = root->getArray("relays")) {
     for (const Value& item : relays->elements) {
       const Object* entry = asObject(item);
@@ -254,6 +258,7 @@ OurNodeRelaysList OurNodeRelaysStore::List() const {
 Roe<void> OurNodeRelaysStore::Replace(const OurNodeRelaysList& list) {
   std::lock_guard lock(mutex_);
   OurNodeRelaysList next;
+  next.delivery = list.delivery;
   for (OurNodeRelay relay : list.relays) {
     if (next.relays.size() == kMaxOurNodeRelays) {
       break;

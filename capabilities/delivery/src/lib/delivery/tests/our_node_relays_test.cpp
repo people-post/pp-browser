@@ -80,6 +80,12 @@ TEST(OurNodeRelaysTest, TheFileReadsBackAndANewerAppsFileIsLeftAlone) {
                                                         .registration_id = "r1",
                                                         .at_ms = 5};
   EXPECT_EQ(OurNodeRelaysFromJson(OurNodeRelaysToJson(list)), list);
+  list.delivery = DeliveryMode::All;
+  EXPECT_EQ(OurNodeRelaysFromJson(OurNodeRelaysToJson(list))->delivery, DeliveryMode::All)
+      << "the person's choice kept";
+  EXPECT_EQ(OurNodeRelaysFromJson(R"({"schema_version":1,"relays":[]})")->delivery, DeliveryMode::First)
+      << "none written: first";
+  list.delivery = DeliveryMode::First;
 
   const fs::path dir = fs::temp_directory_path() / ("node_relays_" + std::to_string(std::random_device{}()));
   fs::remove_all(dir);

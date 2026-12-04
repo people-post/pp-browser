@@ -64,6 +64,9 @@ public:
    */
   Roe<void> Add(const std::string& text);
   Roe<void> Remove(const RelayId& relay_id);
+  /** How contacts deliver to us (NR009): kept, then on our card (the services follow, as for a change of relays). */
+  Roe<void> SetDelivery(DeliveryMode mode);
+  DeliveryMode Delivery() const;
   /** An inbox of a node relay was polled (`key`: NodeRelayKey). Any thread. */
   void NotePolled(const std::string& key, bool ok);
   std::vector<NodeRelayStatus> Status() const;

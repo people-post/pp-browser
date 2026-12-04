@@ -91,6 +91,26 @@ Roe<void> NodeRelaysWorkflow::Remove(const RelayId& relay_id) {
   return Commit(*next);
 }
 
+Roe<void> NodeRelaysWorkflow::SetDelivery(const DeliveryMode mode) {
+  std::lock_guard change(change_mutex_);
+  if (closed_.load()) {
+    return Error(kClosed);
+  }
+  if (ports_.main_device && !ports_.main_device()) {
+    return Error(RelayListProblemCode(RelayListProblem::NotMainDevice));
+  }
+  OurNodeRelaysList next = store_.List();
+  if (next.delivery == mode) {
+    return {};
+  }
+  next.delivery = mode;
+  return Commit(next);
+}
+
+DeliveryMode NodeRelaysWorkflow::Delivery() const {
+  return store_.List().delivery;
+}
+
 Roe<void> NodeRelaysWorkflow::Commit(const OurNodeRelaysList& next) {
   const OurNodeRelaysList before = store_.List();
   if (auto kept = store_.Replace(next); !kept) {

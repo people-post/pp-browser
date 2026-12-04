@@ -343,6 +343,14 @@ void BackendClientSet::WireSender() {
   // § 3.4: cached under its relay id, never ours); none named: no client (nothing is signed for a relay whose address names nothing, and no one else's relay
   // writes our pins). Its origin came from a contact: held to a public host (IsPublicRelayOrigin), none is made for
   // one outside it, and its requests go to public addresses only.
+  // A relay reached over Amp (NR006 / NR009) gets its client from the maker, with our send hooks as they are now.
+  if (amp_maker_) {
+    sender_.SetAmpClients(
+        [maker = amp_maker_, hooks = send_hooks_](const AmpRelay& relay) { return maker(relay, hooks); });
+  } else {
+    sender_.SetAmpClients(nullptr);
+  }
+  sender_.SetBackground(amp_post_);
   sender_.SetForeignClients([signer = Signer(), hooks = send_hooks_, pins = pins_](const AccountCardRelay& relay) {
     const bool lab = DevCaBundleActive();
     if (relay.relay_id.empty() || !pins || !IsPublicRelayOrigin(relay.origin, lab)) {
@@ -385,6 +393,12 @@ RelayAuthSigner BackendClientSet::Signer() const {
     }
     return signer(bytes);
   };
+}
+
+void BackendClientSet::SetAmpClients(AmpClientMaker maker, RelaySendCoordinator::BackgroundPost post) {
+  amp_maker_ = std::move(maker);
+  amp_post_ = std::move(post);
+  WireSender();
 }
 
 void BackendClientSet::SetRelaySendHooks(RelaySendHooks hooks) {

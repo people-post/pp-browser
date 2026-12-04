@@ -48,6 +48,11 @@ bool IsNodeRelayKey(const std::string& key);
 
 struct OurNodeRelaysList {
   std::vector<OurNodeRelay> relays;
+  /**
+   * How contacts deliver to us (the card's `delivery`, node-relay NR009): `first` (the default) or `all`, the person's
+   * choice. Kept here, with the relays it is about; it covers the https relays too.
+   */
+  DeliveryMode delivery = DeliveryMode::First;
 
   const OurNodeRelay* Find(const RelayId& relay_id) const;
   /** By NodeRelayKey; null for any other key. */
@@ -68,7 +73,7 @@ Roe<OurNodeRelaysList> WithNodeRelayAdded(const OurNodeRelaysList& list, OurNode
 Roe<OurNodeRelaysList> WithNodeRelayRemoved(const OurNodeRelaysList& list, const RelayId& relay_id);
 
 /**
- * The profile's node relays (`our_node_relays.json`, schema 1; docs/contracts/DATA_LAYOUT.md). None kept: an empty
+ * The profile's node relays and our delivery (`our_node_relays.json`, schema 1; docs/contracts/DATA_LAYOUT.md). None kept: an empty
  * list. A newer app's file (a newer schema) is refused and never written. Thread-safe (a registration answers on a
  * worker).
  */
