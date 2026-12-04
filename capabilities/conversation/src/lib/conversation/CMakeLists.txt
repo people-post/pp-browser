@@ -56,7 +56,7 @@ pp_browser_add_lib_library(pp_lib_conversation
     pp_crypto pp_core_base
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Test binaries only, never linked into the app: its store in memory (threads and peer sessions over shared rows,
   # as the app's SQLite stores keep them, CR024), the group stores in memory (rosters, invite links) and a live
   # session's conversation (FakeLiveSessionConversation).

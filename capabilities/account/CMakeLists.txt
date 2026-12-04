@@ -7,7 +7,7 @@ pp_browser_capability(account)
 include(PpBrowserFeature)
 
 # Its workflows run in the app's profile (the conversations hub composes them), which headless configures do not build.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/account)
   add_subdirectory(src/feature/account)
 endif()

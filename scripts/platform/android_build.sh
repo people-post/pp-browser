@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The old environment names (cpp-source-layout CS011), read for one release.
+if [[ -z "${PP_VERSION:-}" && -n "${PP_BROWSER_VERSION:-}" ]]; then export PP_VERSION="${PP_BROWSER_VERSION}"; fi
+if [[ -z "${PP_RELEASE_VERSION:-}" && -n "${PP_BROWSER_RELEASE_VERSION:-}" ]]; then
+  export PP_RELEASE_VERSION="${PP_BROWSER_RELEASE_VERSION}"
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ANDROID_DIR="${ROOT}/android"
@@ -43,11 +48,11 @@ check_relay_content_sha256() {
 run_gradlew() {
   local task="$1"
   local -a version_args=()
-  if [[ -n "${PP_BROWSER_VERSION:-}" ]]; then
-    version_args+=("-PppBrowserVersion=${PP_BROWSER_VERSION}")
+  if [[ -n "${PP_VERSION:-}" ]]; then
+    version_args+=("-PppBrowserVersion=${PP_VERSION}")
   fi
-  if [[ -n "${PP_BROWSER_RELEASE_VERSION:-}" ]]; then
-    version_args+=("-PppBrowserReleaseVersion=${PP_BROWSER_RELEASE_VERSION}")
+  if [[ -n "${PP_RELEASE_VERSION:-}" ]]; then
+    version_args+=("-PppBrowserReleaseVersion=${PP_RELEASE_VERSION}")
   fi
   check_relay_content_sha256
   verify_gradle_wrapper
@@ -67,8 +72,8 @@ Commands:
   configure      Optional: run a standalone CMake configure for Android (sanity check)
 
 Optional environment variables:
-  PP_BROWSER_VERSION          Numeric version passed to CMake (e.g. 0.1.0)
-  PP_BROWSER_RELEASE_VERSION  Full release version (e.g. 0.1.0-rc1)
+  PP_VERSION          Numeric version passed to CMake (e.g. 0.1.0)
+  PP_RELEASE_VERSION  Full release version (e.g. 0.1.0-rc1)
   PP_TESTER_BUILD             ON for a tester APK (release-compatibility RC022; read by Gradle): no prod, never opens
                               the store app's profiles; OFF (default) for a store build (release.yml) or a developer's.
                               CMake refuses ON with PP_API_URL_PROD or a PP_RELAY_ID_PROD relay id

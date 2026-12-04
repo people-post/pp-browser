@@ -6,7 +6,7 @@ pp_browser_capability(messaging)
 include(PpBrowserFeature)
 
 # Chat keeps its data in the profile's SQLite, which headless configures do not build.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/messaging)
   # Voice messages: recording and playing a clip (Ogg Opus), on the media capability's devices.
   add_subdirectory(src/lib/voice)

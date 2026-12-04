@@ -26,7 +26,7 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/capabilities/broadcast ${CMAKE_BINARY_DIR}/
 # pp-node's services (include/node/<service>/, src/<service>/), for the node built here.
 include(PpNodeLibrary)
 foreach(_pp_service relay mailbox ledger)
-  if(_pp_service STREQUAL "ledger" AND NOT PP_BROWSER_WITH_LEDGER)
+  if(_pp_service STREQUAL "ledger" AND NOT PP_WITH_LEDGER)
     continue()
   endif()
   add_subdirectory(${PP_NODE_DIR}/src/${_pp_service} ${CMAKE_BINARY_DIR}/node/${_pp_service})
@@ -69,12 +69,12 @@ target_link_libraries(pp_base INTERFACE
 # Domain: capabilities composed from libs, shared by features (and pp-node / the probes).
 add_subdirectory(domain)
 
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(feature)
   add_subdirectory(gui)
 endif()
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_browser_add_registered_tests()
 endif()
 

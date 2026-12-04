@@ -269,7 +269,7 @@ Module map and rules: [`src/domain/README.md`](../../src/domain/README.md). Orde
 | `domain/attachments/` | Chat attachments (`pp_domain_attachments`): blob request + mesh transport, CDN upload / fetch, background fetch + decrypt, content-store binding |
 | `domain/delivery/` | Delivery (`pp_domain_delivery`, CR020): the mesh transport for direct chat, account cards over the mesh, the send path (routes, outbox and retries, the control lane). The runtime over it (the peer links, the dial book, warm links) is `feature/delivery`'s `PeerAccess`; chat history and chat blobs (`PeerTransports`) are `feature/conversations`' |
 
-The **headless** ones build in `PP_BROWSER_HEADLESS` configures; pp-node's link closure is an allowlist ([BUILD.md § Headless mesh node](../ops/BUILD.md#headless-mesh-node-pp-node)). `apps/node/` stays thin (main, bootstrap, env overlay, status HTTP); the node's lab tools (`pp-node-probe`, `pp-node-load`) live in `apps/node/src/app/node/tools/`, the app's probes (`pp-app-probe`, `pp-call-probe`) in `src/app/probes/`.
+The **headless** ones build in `PP_HEADLESS` configures; pp-node's link closure is an allowlist ([BUILD.md § Headless mesh node](../ops/BUILD.md#headless-mesh-node-pp-node)). `apps/node/` stays thin (main, bootstrap, env overlay, status HTTP); the node's lab tools (`pp-node-probe`, `pp-node-load`) live in `apps/node/src/app/node/tools/`, the app's probes (`pp-app-probe`, `pp-call-probe`) in `src/app/probes/`.
 
 ## Feature subfolders
 
@@ -345,7 +345,7 @@ Fork product profiles: pp-cpp-ui `PpCppUi.cmake`. Shared `third_party` wiring: `
 - Mesh tests live in pp-cpp-mesh (`tests/`, its CI); pp-browser's tests that drive the mesh use its harnesses (`pp_mesh_testing`, `mesh/testing/…`).
 - Keep integration and environment-heavy **pp-browser** tests outside the fork when they span app layers; colocate module unit tests under the owning module’s `tests/` and `src/feature/.../tests/`.
 - Place a test with the **highest layer it includes or links** (foundation/lib tests must not depend on `pp_feature`).
-- Module `CMakeLists.txt` files add `tests/` subdirectories when `PP_BROWSER_BUILD_TESTS` is on.
+- Module `CMakeLists.txt` files add `tests/` subdirectories when `PP_BUILD_TESTS` is on.
 - Tests in a capability folder are labelled `capability:<name>` (`ctest -L capability:people`), set by the folder.
 
 ## Includes

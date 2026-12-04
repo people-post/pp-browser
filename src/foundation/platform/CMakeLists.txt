@@ -54,16 +54,16 @@ set(_pp_platform_gui_sources
 )
 
 # The platform's TLS trust for curl is a base mechanism: foundation/tls (CR015).
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   list(APPEND _pp_platform_core_sources IosBackupExclusion_Ios.mm)
 endif()
 
 # Uninstall-surviving blob store (OsSecureBlobStore, behind common/SecureBlobStore.h): iOS Keychain; Android a
 # Keystore-sealed no-backup file (PpSecureBlob.java, API 28+); else a stub.
 list(APPEND _pp_platform_core_sources OsSecureBlobStore.cpp)
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   list(APPEND _pp_platform_core_sources os/OsSecureBlob_Ios.mm)
-elseif(PP_BROWSER_IS_ANDROID)
+elseif(PP_IS_ANDROID)
   list(APPEND _pp_platform_core_sources os/OsSecureBlob_Android.cpp)
 else()
   list(APPEND _pp_platform_core_sources os/OsSecureBlob_Default.cpp)
@@ -71,9 +71,9 @@ endif()
 
 # Protected-data state + the PIN grace clock (#21): iOS UIKit / sysctl / mach; Android KeyguardManager /
 # ACTION_USER_PRESENT / BOOT_COUNT / CLOCK_BOOTTIME; a stub elsewhere (macOS, Windows, Linux).
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   list(APPEND _pp_platform_core_sources os/OsProtectedData_Ios.mm)
-elseif(PP_BROWSER_IS_ANDROID)
+elseif(PP_IS_ANDROID)
   list(APPEND _pp_platform_core_sources os/OsProtectedData_Android.cpp)
 else()
   list(APPEND _pp_platform_core_sources os/OsProtectedData_Default.cpp)
@@ -81,29 +81,29 @@ endif()
 
 # Whether the app is on screen now (PIN grace window: only the foreground extends it): iOS asks UIKit; Android
 # MainActivity (onStart..onStop); else true.
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   list(APPEND _pp_platform_core_sources os/OsAppState_Ios.mm)
-elseif(PP_BROWSER_IS_ANDROID)
+elseif(PP_IS_ANDROID)
   list(APPEND _pp_platform_core_sources os/OsAppState_Android.cpp)
 else()
   list(APPEND _pp_platform_core_sources os/OsAppState_Default.cpp)
 endif()
 
 # Developer builds' switches set from a computer (OsDebugFlag): Android system properties; false elsewhere.
-if(PP_BROWSER_IS_ANDROID)
+if(PP_IS_ANDROID)
   list(APPEND _pp_platform_core_sources os/OsDebugFlag_Android.cpp)
 else()
   list(APPEND _pp_platform_core_sources os/OsDebugFlag_Default.cpp)
 endif()
 
 # Which face / finger sensor the biometric unlock switch names (at-rest A014): iOS LocalAuthentication; else None.
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   list(APPEND _pp_platform_core_sources os/OsBiometry_Ios.mm)
 else()
   list(APPEND _pp_platform_core_sources os/OsBiometry_Default.cpp)
 endif()
 
-if(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
+if(PP_DESKTOP_OS STREQUAL "WIN32")
   list(APPEND _pp_platform_core_sources
     os/OsProcess_Win32.cpp
     os/OsLocale_Win32.cpp
@@ -132,13 +132,13 @@ if(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
     ProximityScreenOff_Default.cpp
     PlatformScreenBrightness_Default.cpp
   )
-elseif(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN")
+elseif(PP_DESKTOP_OS STREQUAL "DARWIN")
   list(APPEND _pp_platform_core_sources
     os/OsLocale_Darwin.mm
     os/OsDeviceName_Darwin.mm
     os/OsThreadStackDump_Darwin.cpp
   )
-  if(PP_BROWSER_IS_IOS)
+  if(PP_IS_IOS)
     list(APPEND _pp_platform_core_sources os/OsDownloadMark_Default.cpp os/OsFolderName_Default.cpp)
   else()
     list(APPEND _pp_platform_core_sources os/OsDownloadMark_Darwin.cpp os/OsFolderName_Darwin.mm)
@@ -150,7 +150,7 @@ elseif(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN")
     NetworkMonitor_Darwin.mm
     ImageThumbnail_Darwin.mm
   )
-  if(NOT PP_BROWSER_IS_IOS)
+  if(NOT PP_IS_IOS)
     list(APPEND _pp_platform_gui_sources VideoPosterExtractor_Darwin.mm PlatformShare_Darwin.mm
          PlatformShareImage_Darwin.mm PlatformShareFile_Default.cpp
          NativeFileDialog_Default.cpp ClipboardFiles_Darwin.mm CameraCapture_Default.cpp PlatformOpenFile.cpp
@@ -181,12 +181,12 @@ else()
     ProximityScreenOff_Default.cpp
     PlatformScreenBrightness_Default.cpp
   )
-  if(PP_BROWSER_IS_ANDROID)
+  if(PP_IS_ANDROID)
     list(APPEND _pp_platform_core_sources os/OsLocale_Android.cpp os/OsDeviceName_Android.cpp)
   else()
     list(APPEND _pp_platform_core_sources os/OsLocale_Posix.cpp os/OsDeviceName_Posix.cpp)
   endif()
-  if(NOT PP_BROWSER_IS_ANDROID)
+  if(NOT PP_IS_ANDROID)
     list(APPEND _pp_platform_gui_sources NetworkMonitor_Linux.cpp ClipboardFiles_Default.cpp CameraCapture_Default.cpp PlatformOpenFile.cpp
          PlatformShareFile_Default.cpp
          PlatformNotificationSettings_Default.cpp PlatformAppBadge_Default.cpp DeviceScreenState_Default.cpp
@@ -212,14 +212,14 @@ pp_browser_add_foundation_library(pp_foundation_platform_core
 
 # Mobile packaged AssetIO uses SDL_IOFromFile; pp-node is desktop-only so this
 # does not widen the headless link surface.
-if(PP_BROWSER_IS_MOBILE)
+if(PP_IS_MOBILE)
   if(NOT PP_BROWSER_SDL3_TARGET)
     message(FATAL_ERROR "pp_foundation_platform_core: PP_BROWSER_SDL3_TARGET unset on mobile")
   endif()
   target_link_libraries(pp_foundation_platform_core PUBLIC ${PP_BROWSER_SDL3_TARGET})
 endif()
 
-if(PP_BROWSER_HEADLESS)
+if(PP_HEADLESS)
   return()
 endif()
 
@@ -261,7 +261,7 @@ target_compile_definitions(pp_foundation_platform PUBLIC UI_SDL_VERSION_MAJOR=3)
 if(UI_BACKEND_SIMULATE_TOUCH)
   target_compile_definitions(pp_foundation_platform PUBLIC UI_BACKEND_SIMULATE_TOUCH)
 endif()
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   # OpenGLES is deprecated on iOS 12+; we still use ES3 via SDL until Metal.
   target_compile_definitions(pp_foundation_platform PRIVATE GLES_SILENCE_DEPRECATION=1)
 endif()
@@ -288,7 +288,7 @@ endif()
 
 # iOS: curl uses BoringSSL (the SecTrust verify callback is foundation/tls's now, B8); the platform libs keep
 # the same links for their own Keychain / curl users.
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   target_link_libraries(pp_foundation_platform_core PUBLIC
     CURL::libcurl
     OpenSSL::SSL
@@ -307,13 +307,13 @@ if(PP_BROWSER_IS_IOS)
 endif()
 
 # macOS: OsLocale_Darwin.mm (platform_core, also linked by pp-node) needs Foundation; iOS adds it above.
-if(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN" AND NOT PP_BROWSER_IS_IOS)
+if(PP_DESKTOP_OS STREQUAL "DARWIN" AND NOT PP_IS_IOS)
   # SystemConfiguration: OsDeviceName_Darwin.mm's computer name (non-blocking, unlike NSHost).
   target_link_libraries(pp_foundation_platform_core PUBLIC "-framework Foundation" "-framework SystemConfiguration")
 endif()
 
 # Android: ApplyPlatformCurlSsl sets CURLOPT_CAPATH via curl.
-if(PP_BROWSER_IS_ANDROID)
+if(PP_IS_ANDROID)
   target_sources(pp_foundation_platform PRIVATE NetworkConnectivity_Android.cpp NetworkMonitor_Android.cpp
                  StayConnectedService_Android.cpp
                  AndroidCallSystemUi.cpp SecureScreen_Android.cpp
@@ -323,14 +323,14 @@ else()
   target_sources(pp_foundation_platform PRIVATE StayConnectedService_Default.cpp OngoingCallService_Default.cpp)
   if(WIN32)
     target_sources(pp_foundation_platform PRIVATE SecureScreen_Win32.cpp)
-  elseif(APPLE AND NOT PP_BROWSER_IS_IOS)
+  elseif(APPLE AND NOT PP_IS_IOS)
     target_sources(pp_foundation_platform PRIVATE SecureScreen_Darwin.mm)
-  elseif(NOT PP_BROWSER_IS_IOS)
+  elseif(NOT PP_IS_IOS)
     target_sources(pp_foundation_platform PRIVATE SecureScreen_Default.cpp)
   endif()
 endif()
 
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   target_sources(pp_foundation_platform PRIVATE
     NetworkConnectivity_Ios.mm
     IosPushDeviceRegistrar.mm
@@ -356,7 +356,7 @@ if(PP_BROWSER_IS_IOS)
 endif()
 
 # Orientations the window may take (SDL_HINT_ORIENTATIONS): iOS asks the device idiom (iPad rotates, iPhone portrait).
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   target_sources(pp_foundation_platform PRIVATE MobileOrientation_Ios.mm)
 else()
   target_sources(pp_foundation_platform PRIVATE MobileOrientation_Default.cpp)
@@ -364,23 +364,23 @@ endif()
 
 # On-screen keyboard height: only iOS needs it (its safe area leaves the keyboard out). Whether the soft keyboard is
 # up (SoftKeyboardShowing, for the Return key): iOS and Android; false elsewhere.
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   target_sources(pp_foundation_platform PRIVATE ScreenKeyboard_Ios.mm)
-elseif(PP_BROWSER_IS_ANDROID)
+elseif(PP_IS_ANDROID)
   target_sources(pp_foundation_platform PRIVATE ScreenKeyboard_Android.cpp)
 else()
   target_sources(pp_foundation_platform PRIVATE ScreenKeyboard_Default.cpp)
 endif()
 
 # SDL's UIKit view vs its window (iPadOS 27 resizes the window) and the window-controls corner: only iOS.
-if(PP_BROWSER_IS_IOS)
+if(PP_IS_IOS)
   target_sources(pp_foundation_platform PRIVATE UikitWindowGeometry_Ios.mm)
 else()
   target_sources(pp_foundation_platform PRIVATE UikitWindowGeometry_Default.cpp)
 endif()
 
 # Desktop macOS: UNUserNotificationCenter for local banners.
-if(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN" AND NOT PP_BROWSER_IS_IOS)
+if(PP_DESKTOP_OS STREQUAL "DARWIN" AND NOT PP_IS_IOS)
   target_link_libraries(pp_foundation_platform PUBLIC
     "-framework AppKit"
     "-framework QuartzCore"
@@ -393,18 +393,18 @@ if(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN" AND NOT PP_BROWSER_IS_IOS)
     "-framework CoreGraphics")
 endif()
 
-if(PP_BROWSER_DESKTOP_OS STREQUAL "WIN32")
+if(PP_DESKTOP_OS STREQUAL "WIN32")
   target_link_libraries(pp_foundation_platform PRIVATE mfplat mfreadwrite mfuuid iphlpapi ws2_32)
 endif()
 
 # NetworkMonitor_Darwin: NWPathMonitor (macOS and iOS). ImageThumbnail_Darwin: ImageIO downsampled decode.
-if(PP_BROWSER_DESKTOP_OS STREQUAL "DARWIN")
+if(PP_DESKTOP_OS STREQUAL "DARWIN")
   target_link_libraries(pp_foundation_platform PUBLIC "-framework Network" "-framework ImageIO"
                         "-framework CoreGraphics" "-framework CoreFoundation")
 endif()
 
 # Desktop Linux: Freedesktop Notifications via libdbus-1; X11 raise uses libX11.
-if(PP_BROWSER_DESKTOP_OS STREQUAL "LINUX" AND NOT PP_BROWSER_IS_ANDROID)
+if(PP_DESKTOP_OS STREQUAL "LINUX" AND NOT PP_IS_ANDROID)
   find_package(PkgConfig REQUIRED)
   find_package(X11 REQUIRED)
   pkg_check_modules(PP_DBUS REQUIRED IMPORTED_TARGET dbus-1)

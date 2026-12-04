@@ -659,7 +659,7 @@ The version changes only when the core, the seal or the nonce changes meaning; a
 | Binary wire profile | (per-format version byte) | LenUtf8 rules unchanged; bump format version on layout break |
 | E2E AAD | `aad_version` | [e2e-message-crypto DESIGN](../../projects/e2e-message-crypto/DESIGN.md) |
 | libp2p history | protocol id `/pp/rpc/history/1.0.0` | Request/response breaking change → new protocol id |
-| App release | `PP_BROWSER_RELEASE_VERSION` | Packaging + About + User-Agent; compared to `min_client_version` |
+| App release | `PP_RELEASE_VERSION` | Packaging + About + User-Agent; compared to `min_client_version` |
 | Client-compat | `schema_version` on `GET /v1/client-compat` | Product floor / soft update nudge ([SERVICE_ENDPOINTS](SERVICE_ENDPOINTS.md#client-compatibility-discovery)) |
 | Protocol gen | `kProtocolGen` | App constant; future in-band messaging hello — not directory profile |
 

@@ -10,7 +10,7 @@ pp_browser_add_lib_library(pp_lib_posts
     pp_core_crypto
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Posts in memory: test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_posts_testing
     SOURCES

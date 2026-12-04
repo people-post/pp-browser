@@ -7,7 +7,7 @@ set(_pp_lib_peers
   pp_core_net
 )
 
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(ai)
   # Product shell (theme/catalogs). Host/overlays: foundation/platform/ui/.
   add_subdirectory(ui)

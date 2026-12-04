@@ -4,6 +4,11 @@
 # Skips gracefully when signing credentials are not configured.
 # See packaging/ios/signing.env.example and docs/ops/IOS_BUILD.md.
 set -euo pipefail
+# The old environment names (cpp-source-layout CS011), read for one release.
+if [[ -z "${PP_VERSION:-}" && -n "${PP_BROWSER_VERSION:-}" ]]; then export PP_VERSION="${PP_BROWSER_VERSION}"; fi
+if [[ -z "${PP_RELEASE_VERSION:-}" && -n "${PP_BROWSER_RELEASE_VERSION:-}" ]]; then
+  export PP_RELEASE_VERSION="${PP_BROWSER_RELEASE_VERSION}"
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Sync with pbr::kProductBundleName / kProductSlug in src/foundation/product/ProductBranding.h
@@ -56,7 +61,7 @@ Environment (CI — optional):
 Optional:
   IOS_ENTITLEMENTS               Default: packaging/ios/pp-browser.entitlements
   IOS_EXPORT_OPTIONS_PLIST       Default: packaging/ios/ExportOptions.plist
-  PP_BROWSER_VERSION             Marketing version → CFBundleShortVersionString
+  PP_VERSION             Marketing version → CFBundleShortVersionString
   PP_BROWSER_BUILD_NUMBER        Build number → CFBundleVersion (must bump each upload)
   IOS_SKIP_SIGNING=1             Force skip
 
@@ -266,8 +271,8 @@ stamp_bundle_versions() {
   fi
 
   local short_ver build_ver
-  short_ver="${PP_BROWSER_VERSION:-}"
-  build_ver="${PP_BROWSER_BUILD_NUMBER:-${PP_BROWSER_RELEASE_VERSION:-}}"
+  short_ver="${PP_VERSION:-}"
+  build_ver="${PP_BROWSER_BUILD_NUMBER:-${PP_RELEASE_VERSION:-}}"
 
   if [[ -n "$short_ver" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${short_ver}" "$plist" 2>/dev/null \
@@ -561,8 +566,8 @@ cmd_export_ipa() {
   ditto "$app_path" "${payload_dir}/Payload/$(basename "$app_path")"
 
   local short_ver build_ver ipa_name
-  short_ver="${PP_BROWSER_VERSION:-}"
-  build_ver="${PP_BROWSER_BUILD_NUMBER:-${PP_BROWSER_RELEASE_VERSION:-}}"
+  short_ver="${PP_VERSION:-}"
+  build_ver="${PP_BROWSER_BUILD_NUMBER:-${PP_RELEASE_VERSION:-}}"
   if [[ -n "$short_ver" && -n "$build_ver" ]]; then
     ipa_name="${DIST_NAME}-${short_ver}-${build_ver}.ipa"
   elif [[ -n "$short_ver" ]]; then

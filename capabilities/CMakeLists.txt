@@ -6,7 +6,7 @@
 #   cmake -S capabilities -B build-calls -DPP_CAPABILITIES=calls
 #   cmake --build build-calls --target pp_capability_calls_tests   # calls' tests (and what they link); or everything
 #   ctest --test-dir build-calls -L '^capability:calls$'
-#   cmake -S capabilities -B build-live -DPP_CAPABILITIES=live -DPP_BROWSER_HEADLESS=ON   # live alone, headless (LS005)
+#   cmake -S capabilities -B build-live -DPP_CAPABILITIES=live -DPP_HEADLESS=ON   # live alone, headless (LS005)
 #
 # Linux (CI's capabilities job) and macOS desktop. Windows and the phones build capabilities through the app.
 cmake_minimum_required(VERSION 3.24)
@@ -14,12 +14,12 @@ cmake_minimum_required(VERSION 3.24)
 get_filename_component(_pp_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 list(APPEND CMAKE_MODULE_PATH "${_pp_root}/cmake")
 include(CompilerCache)
-pp_browser_configure_compiler_cache()
+pp_configure_compiler_cache()
 
 if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "iOS|Android")
-  set(PP_BROWSER_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
+  set(PP_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
   if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_BROWSER_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
       "Minimum macOS version for linked binaries" FORCE)
   endif()
   project(pp-capabilities LANGUAGES CXX C OBJCXX)
@@ -40,18 +40,9 @@ include(PpCapabilitiesRoot)
 # The namespace pbr bridge (compat/common/PbrCompat.h), as src/CMakeLists.txt gives it to the full build.
 target_include_directories(pp_core_base PUBLIC "${PP_APP_ROOT}/compat")
 include(PpBrowserHelpers)
+include(PpOldOptionNames) # the old PP_BROWSER_* names, read for one release (CS011)
 foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
   if(_pp_cap IN_LIST PP_CAPABILITIES_BUILT)
     add_subdirectory(${PP_CAPABILITIES_DIR}/${_pp_cap} ${CMAKE_BINARY_DIR}/capabilities/${_pp_cap})
   endif()
 endforeach()
-# pp-cpp-core made pp_capability_<name>_tests for every capability before these folders were added, so dude's tests
-# join their capability's target here (the capabilities CI job builds and runs two: calls, and live headless).
-if(PP_BROWSER_BUILD_TESTS)
-  foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
-    get_property(_pp_tests GLOBAL PROPERTY PP_BROWSER_CAPABILITY_TESTS_${_pp_cap})
-    if(_pp_tests AND TARGET pp_capability_${_pp_cap}_tests)
-      add_dependencies(pp_capability_${_pp_cap}_tests ${_pp_tests})
-    endif()
-  endforeach()
-endif()

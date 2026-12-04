@@ -105,8 +105,8 @@ All local iOS intermediates go under **`out-ios/`** (gitignored). Override the r
 Optional version metadata:
 
 ```bash
-export PP_BROWSER_VERSION=0.1.0
-export PP_BROWSER_RELEASE_VERSION=0.1.0-rc1
+export PP_VERSION=0.1.0
+export PP_RELEASE_VERSION=0.1.0-rc1
 ./scripts/platform/ios_build.sh sim
 ```
 
@@ -118,7 +118,7 @@ cmake -B out-ios/build/simulator -S . \
   -DCMAKE_OSX_SYSROOT=iphonesimulator \
   -DCMAKE_OSX_ARCHITECTURES=arm64 \
   -DCMAKE_BUILD_TYPE=Debug \
-  -DPP_BROWSER_PACKAGED_BUILD=ON \
+  -DPP_PACKAGED_BUILD=ON \
   -G Ninja
 cmake --build out-ios/build/simulator -j
 cmake --install out-ios/build/simulator --prefix out-ios/install
@@ -236,7 +236,7 @@ In `packaging/ios/signing.env`:
 IOS_EXPORT_METHOD=app-store
 IOS_DISTRIBUTION_SIGNING_IDENTITY="Apple Distribution: YOUR_ORG (TEAMID)"
 IOS_DISTRIBUTION_PROVISIONING_PROFILE_PATH=packaging/ios/pp-browser_iOS_App_Store.mobileprovision
-PP_BROWSER_VERSION=0.1.0
+PP_VERSION=0.1.0
 PP_BROWSER_BUILD_NUMBER=1   # bump every upload
 # Optional Transporter alternative:
 # IOS_ASC_KEY_ID=...
@@ -284,7 +284,7 @@ push vX.Y.Z-rc.<n> on release/app-X.Y           (release.yml calls this workflow
 
 The bundle ids differ, so the apps have separate data containers, Keychains, push topics and App Store Connect records, and install side by side ([BUILD § Backend origin](BUILD.md#backend-origin)). Both keep the `custom` backend. Both register the same URL schemes (`pp`, `pp-browser-contact-v1`), so with both installed an invite link may open in either; tell testers.
 
-Defaults: PP Dev's marketing version on a by-hand run is `PP_BROWSER_VERSION` in `CMakeLists.txt` on `main`; a candidate's PP build uses its tag's X.Y.Z. Build numbers are one counter per app: PP counts after the highest `rc-build/<n>`; PP Dev after the highest `internal/<n>` (both with floor 143, the last upload before builds were tagged); a `build_number` override that is already a tag is refused. The tag is made only after the upload succeeded, so `TestFlight X.Y.Z (<n>)` of an app maps to one commit. Only PP's `rc-build/<n>` is ever promoted.
+Defaults: PP Dev's marketing version on a by-hand run is `PP_VERSION` in `CMakeLists.txt` on `main`; a candidate's PP build uses its tag's X.Y.Z. Build numbers are one counter per app: PP counts after the highest `rc-build/<n>`; PP Dev after the highest `internal/<n>` (both with floor 143, the last upload before builds were tagged); a `build_number` override that is already a tag is refused. The tag is made only after the upload succeeded, so `TestFlight X.Y.Z (<n>)` of an app maps to one commit. Only PP's `rc-build/<n>` is ever promoted.
 
 ### Repository secrets
 

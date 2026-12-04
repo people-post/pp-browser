@@ -48,7 +48,7 @@ if(TARGET pp_feature_conversations OR TARGET pp_lib_messaging)
   set_target_properties(pp-call-probe PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${_pp_node_tools_out}")
   install(TARGETS pp-call-probe RUNTIME DESTINATION bin)
 
-  if(PP_BROWSER_BUILD_TESTS AND TARGET pp_feature_calls AND TARGET pp_feature_conversations AND TARGET pp_feature_product)
+  if(PP_BUILD_TESTS AND TARGET pp_feature_calls AND TARGET pp_feature_conversations AND TARGET pp_feature_product)
     # Product stack over a real loopback Amp stack (the harness the hard lab drives).
     add_executable(pp_browser_call_probe_test
       tests/product_stack_harness_test.cpp

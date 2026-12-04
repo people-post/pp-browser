@@ -7,7 +7,7 @@ function(pp_browser_add_feature_library target)
   add_library(${target} STATIC ${ARG_SOURCES})
   pp_browser_own_include_root(_pp_own_root)
   target_include_directories(${target} PUBLIC ${_pp_own_root})
-  if(PP_BROWSER_CAPABILITY)
+  if(PP_CAPABILITY)
     # A capability's feature module links only what it names (CR022): pp_base bundles every lib peer, the app's too.
     target_link_libraries(${target} PUBLIC pp_core_base ${ARG_PUBLIC_LIBS})
   else()
@@ -21,7 +21,7 @@ endfunction()
 
 function(pp_browser_add_feature_folder_tests lib_target test_target)
   cmake_parse_arguments(ARG "" "" "EXTRA_SOURCES;PRIVATE_DEFINITIONS;LINK_LIBS" ${ARGN})
-  if(NOT PP_BROWSER_BUILD_TESTS)
+  if(NOT PP_BUILD_TESTS)
     return()
   endif()
 
@@ -36,7 +36,7 @@ function(pp_browser_add_feature_folder_tests lib_target test_target)
   target_include_directories(${test_target} PRIVATE ${_pp_own_root})
   # A capability's tests link their module and what they name (CR022), not the app's bundles (pp_feature, pp_base).
   set(_pp_bundles pp_feature pp_base)
-  if(PP_BROWSER_CAPABILITY)
+  if(PP_CAPABILITY)
     set(_pp_bundles "")
   endif()
   target_link_libraries(${test_target} PRIVATE

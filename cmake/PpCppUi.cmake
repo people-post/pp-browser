@@ -15,14 +15,14 @@ include(PpBrowserCapability) # PP_BROWSER_ROOT
 set(PP_UI_BUILD_TESTS OFF CACHE BOOL "Build pp-cpp-ui standalone tests" FORCE)
 set(UI_TESTS OFF CACHE BOOL "Build UI engine unit tests" FORCE)
 # Its -Werror follows ours, as pp-cpp-mesh's (PpCppMesh.cmake).
-set(PP_UI_WARNINGS_AS_ERRORS ${PP_BROWSER_WARNINGS_AS_ERRORS})
+set(PP_UI_WARNINGS_AS_ERRORS ${PP_WARNINGS_AS_ERRORS})
 
 # FreeType: no WOFF2 (brotli). pp-cpp-ui v0.2.1+ always vendors zlib+libpng.
 set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
 set(FT_REQUIRE_BROTLI OFF CACHE BOOL "" FORCE)
 
 # The implicit sibling this file used to take (until CR012): say why it is not built any more, once per build tree.
-if(NOT PP_CPP_UI_SOURCE_DIR AND NOT PP_SIBLINGS_DIR AND NOT PP_BROWSER_PACKAGED_BUILD
+if(NOT PP_CPP_UI_SOURCE_DIR AND NOT PP_SIBLINGS_DIR AND NOT PP_PACKAGED_BUILD
    AND EXISTS "${PP_BROWSER_ROOT}/../pp-cpp-ui/CMakeLists.txt" AND NOT PP_CPP_UI_SIBLING_NOTICE_SHOWN)
   message(NOTICE "pp-browser: ../pp-cpp-ui is beside the repo but not built: the pinned ${PP_CPP_UI_GIT_TAG} is. "
                  "To build the checkout: -DPP_SIBLINGS_DIR=.. (every library) or -DPP_CPP_UI_SOURCE_DIR=<path>")

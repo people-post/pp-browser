@@ -57,7 +57,7 @@ elseif(APPLE)
     "-framework CoreMedia"
     "-framework CoreVideo"
     "-framework CoreFoundation")
-  if(PP_BROWSER_IS_IOS)
+  if(PP_IS_IOS)
     target_sources(pp_lib_media PRIVATE
       AudioSession_Ios.mm
       CameraCandidates_Default.cpp

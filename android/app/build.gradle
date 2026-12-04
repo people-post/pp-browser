@@ -12,9 +12,9 @@ def ppBrowserCmakeArgs = [
     "-DANDROID_PLATFORM=android-24",
     "-DANDROID_STL=c++_static",
     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-    "-DPP_BROWSER_VERSION=${ppBrowserVersion}",
-    "-DPP_BROWSER_RELEASE_VERSION=${ppBrowserReleaseVersion}",
-    "-DPP_BROWSER_COMPILER_CACHE=${ppBrowserCompilerCache}",
+    "-DPP_VERSION=${ppBrowserVersion}",
+    "-DPP_RELEASE_VERSION=${ppBrowserReleaseVersion}",
+    "-DPP_COMPILER_CACHE=${ppBrowserCompilerCache}",
 ]
 // UI demo app (plan DEV/PLAN-ui-demo-data.md): ./gradlew assembleRelease -PppBrowserUiDemo=true with
 // PP_BROWSER_DEV_TOOLS=1. A separate app (applicationIdSuffix) with fake data and no backend address.
@@ -56,15 +56,17 @@ if (ppRelayIdDev && !ppBrowserUiDemo) {
 def ppRelayContentSha256 = (System.getenv('PP_RELAY_CONTENT_SHA256') ?: 'OFF').toUpperCase()
 ppBrowserCmakeArgs += ["-DPP_RELAY_CONTENT_SHA256=${ppRelayContentSha256}"]
 if (ppBrowserUiDemo) {
-    ppBrowserCmakeArgs += ["-DPP_BROWSER_UI_DEMO=ON"]
+    ppBrowserCmakeArgs += ["-DPP_UI_DEMO=ON"]
 }
 if (System.getenv('PP_BROWSER_DEV_TOOLS')) {
     ppBrowserCmakeArgs += ["-DPP_BROWSER_DEV_TOOLS=ON"] // developer builds only: Settings -> About -> Engine test
 }
-if (System.getenv('PP_BROWSER_DEV_PIN') && !ppBrowserUiDemo && !System.getenv('CI')) {
+// PP_BROWSER_DEV_PIN: the old name (cpp-source-layout CS011), read for one release.
+def ppDevPin = System.getenv('PP_DEV_PIN') ?: System.getenv('PP_BROWSER_DEV_PIN')
+if (ppDevPin && !ppBrowserUiDemo && !System.getenv('CI')) {
     // Developer builds only, as the Mac / iPhone install scripts do: the PIN is compiled in and the app unlocks
     // itself on a cold start. Never set in CI or for a release.
-    ppBrowserCmakeArgs += ["-DPP_BROWSER_DEV_PIN=${System.getenv('PP_BROWSER_DEV_PIN')}"]
+    ppBrowserCmakeArgs += ["-DPP_DEV_PIN=${ppDevPin}"]
 }
 if (ppBrowserCompilerCache == 'ON') {
     ppBrowserCmakeArgs += [

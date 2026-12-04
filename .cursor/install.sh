@@ -29,7 +29,7 @@ cc_path="$(command -v gcc)"
 cxx_path="$(command -v g++)"
 cmake -B build -S . \
   -DCMAKE_BUILD_TYPE=Release \
-  -DPP_BROWSER_COMPILER_CACHE=ON \
+  -DPP_COMPILER_CACHE=ON \
   -DCMAKE_C_COMPILER="${cc_path}" \
   -DCMAKE_CXX_COMPILER="${cxx_path}"
 

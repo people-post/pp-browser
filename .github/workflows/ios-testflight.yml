@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'CFBundleShortVersionString (empty → PP_BROWSER_VERSION from CMakeLists.txt)'
+        description: 'CFBundleShortVersionString (empty → PP_VERSION from CMakeLists.txt)'
         required: false
         default: ''
       build_number:
@@ -228,13 +228,13 @@ jobs:
           else
             marketing="${INPUT_VERSION}"
             if [[ -z "$marketing" ]]; then
-              marketing="$(sed -n 's/^set(PP_BROWSER_VERSION "\([^"]*\)".*/\1/p' CMakeLists.txt | head -1)"
+              marketing="$(sed -n 's/^set(PP_VERSION "\([^"]*\)".*/\1/p' CMakeLists.txt | head -1)"
             fi
             if [[ -z "$marketing" ]]; then
-              echo "::error::Could not resolve PP_BROWSER_VERSION"
+              echo "::error::Could not resolve PP_VERSION"
               exit 1
             fi
-            # A dev build keeps the tree's PP_BROWSER_RELEASE_VERSION (CMakeLists.txt).
+            # A dev build keeps the tree's PP_RELEASE_VERSION (CMakeLists.txt).
             release_version=""
             tag_prefix="internal"
           fi
@@ -273,10 +273,10 @@ jobs:
 
       - name: Build IPA and upload to App Store Connect
         env:
-          PP_BROWSER_VERSION: ${{ steps.ver.outputs.marketing }}
+          PP_VERSION: ${{ steps.ver.outputs.marketing }}
           PP_BROWSER_BUILD_NUMBER: ${{ steps.ver.outputs.build }}
           # Empty (the tree's default) for a dev build; X.Y.Z for a release candidate.
-          PP_BROWSER_RELEASE_VERSION: ${{ steps.ver.outputs.release_version }}
+          PP_RELEASE_VERSION: ${{ steps.ver.outputs.release_version }}
           # About and diagnostics name the build (GenBuildInfo.cmake): the candidate tag, else internal/<build number>.
           PP_BUILD_TAG: ${{ inputs.candidate_tag || steps.ver.outputs.tag }}
           PP_BUILD_COMMIT: ${{ steps.ver.outputs.commit }}

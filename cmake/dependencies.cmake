@@ -21,7 +21,7 @@ endfunction()
 # GUI / AI / messaging / A-V — not needed for headless pp-node.
 # FreeType / HarfBuzz / LunaSVG / SDL3 / SDL3_image come from pp-cpp-ui.
 pp_require_vendored(sqlite) # headless too: pp-node-plus's relay store (projects/node-relay)
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   pp_require_vendored(opus)
 endif()
 
@@ -35,7 +35,7 @@ if(NOT TARGET sqlite3)
                    "${CMAKE_BINARY_DIR}/third_party/sqlite" EXCLUDE_FROM_ALL)
 endif()
 
-if(PP_BROWSER_HEADLESS)
+if(PP_HEADLESS)
   pp_configure_status("Headless deps ready (pp-cpp-core's curl and zlib, sqlite); skipping GUI third_party")
   return()
 endif()

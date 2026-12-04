@@ -147,7 +147,7 @@ source packaging/macos/signing.env
 ```bash
 cmake -B build -S . \
   -DCMAKE_BUILD_TYPE=Release \
-  -DPP_BROWSER_PACKAGED_BUILD=ON
+  -DPP_PACKAGED_BUILD=ON
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 cmake --install build --prefix install

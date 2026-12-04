@@ -139,7 +139,7 @@ pp_browser_add_feature_library(pp_gui
     pp_lib_ui
     ui::core)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Links the whole pp_gui_view archive into an empty main, with only the libraries pp_gui_view names: a view source
   # that needs the feature layer or pp_gui (a symbol only they define) fails here, on every platform, even if no
   # test happens to reach it. Move such a file from PP_GUI_VIEW_SOURCES back to pp_gui.

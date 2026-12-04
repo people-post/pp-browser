@@ -7,7 +7,7 @@
 pp_browser_capability(calls)
 include(PpBrowserFeature)
 
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/calls)
   add_subdirectory(src/lib/call_audio)
   add_subdirectory(src/feature/calls)

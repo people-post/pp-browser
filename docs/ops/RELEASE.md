@@ -72,11 +72,11 @@ git push origin v1.1.0-rc.1
 
 A hotfix is the same from the affected release branch: `v1.1.1-rc.1`, then `v1.1.1` on its commit. The guard refuses `vX.Y.Z-rc.<n>` once `vX.Y.Z` exists.
 
-The app's version comes from the tag (`-DPP_BROWSER_VERSION` / `PP_BROWSER_RELEASE_VERSION`), so `PP_BROWSER_VERSION` in [`CMakeLists.txt`](../../CMakeLists.txt) matters only to dev builds.
+The app's version comes from the tag (`-DPP_VERSION` / `PP_RELEASE_VERSION`), so `PP_VERSION` in [`CMakeLists.txt`](../../CMakeLists.txt) matters only to dev builds.
 
 ### Dev and internal builds
 
-- **iOS dev build (PP Dev):** Actions → **ios-testflight** → Run workflow on `main` (the dev channel refuses any other ref). It uploads PP Dev to TestFlight for internal testers and tags the commit `internal/<build number>`; the marketing version is `PP_BROWSER_VERSION` on `main`. PP Dev's app icon has a red DEV banner (`assets/branding/app-icon-dev.png`, set by the workflow); PP keeps the normal icon. Never promoted: only candidates are ([RC008](../../projects/release-compatibility/DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-candidates-are-promoted)). Runs one at a time (a newer waiting run cancels an older waiting one, a candidate's upload included: re-run it).
+- **iOS dev build (PP Dev):** Actions → **ios-testflight** → Run workflow on `main` (the dev channel refuses any other ref). It uploads PP Dev to TestFlight for internal testers and tags the commit `internal/<build number>`; the marketing version is `PP_VERSION` on `main`. PP Dev's app icon has a red DEV banner (`assets/branding/app-icon-dev.png`, set by the workflow); PP keeps the normal icon. Never promoted: only candidates are ([RC008](../../projects/release-compatibility/DECISIONS.md#rc008--app-builds-climb-one-ladder-only-release-candidates-are-promoted)). Runs one at a time (a newer waiting run cancels an older waiting one, a candidate's upload included: re-run it).
 - **Android and desktop test builds:** there is no by-hand workflow yet. [build.yml](../../.github/workflows/build.yml) keeps a Linux tarball of each main push and a debug APK of each nightly build of main as Actions artifacts (CI builds, not tagged).
 
 ### App workflow (`v*`)
@@ -84,13 +84,13 @@ The app's version comes from the tag (`-DPP_BROWSER_VERSION` / `PP_BROWSER_RELEA
 [`release.yml`](../../.github/workflows/release.yml), for a candidate:
 
 - `guard`: the tag form, the release branch, and for a release the candidate on its commit
-- macOS (our self-hosted Mac, repo variable `CI_MAC_RELEASE_LABELS`; hosted `macos-15` when unset; built for macOS 14+ — `PP_BROWSER_MACOS_DEPLOYMENT_TARGET`): `PP.app`, optional sign/notarize, `.dmg`
+- macOS (our self-hosted Mac, repo variable `CI_MAC_RELEASE_LABELS`; hosted `macos-15` when unset; built for macOS 14+ — `PP_MACOS_DEPLOYMENT_TARGET`): `PP.app`, optional sign/notarize, `.dmg`
 - Windows (`windows-2022`): NSIS `.exe`
 - Android (`ubuntu-24.04`): release APK
 - iOS: [`ios-testflight.yml`](../../.github/workflows/ios-testflight.yml) as a called workflow (same Mac runners): one IPA uploaded to TestFlight (PP)
 - `release`: the GitHub prerelease, once all of the above passed
 
-Uses `-DPP_BROWSER_PACKAGED_BUILD=ON`. For a release (`vX.Y.Z`) only `guard` and `promote` run.
+Uses `-DPP_PACKAGED_BUILD=ON`. For a release (`vX.Y.Z`) only `guard` and `promote` run.
 
 ### Coming
 
@@ -133,7 +133,7 @@ SmartScreen may warn; **More info** → **Run anyway**, or Unblock the file.
 ```bash
 cmake -B build -S . \
   -DCMAKE_BUILD_TYPE=Release \
-  -DPP_BROWSER_PACKAGED_BUILD=ON
+  -DPP_PACKAGED_BUILD=ON
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 cmake --install build --prefix install
