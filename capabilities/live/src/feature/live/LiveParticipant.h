@@ -15,9 +15,9 @@ namespace pbr {
 
 /**
  * One remote participant of a live session (live-sessions LS007, DESIGN § Components: Participant): who they are, the
- * stream they publish (computed once from their id), and their V067 clock. Owned by its session's table
- * (`LiveParticipants`); the owner thread only (`kMediaSessionsOwner`). The product says who is in the session
- * (`LiveSession::Admit` / `Remove`, calls: its workflow on each roster change); live never asks the product's roster.
+ * stream they publish (computed once from their id), the sender state the product's wire reports, and their V067 clock.
+ * Held in its session's table (`LiveParticipants`), which only the session writes; everyone else reads it const. The
+ * owner thread only (`kMediaSessionsOwner`).
  */
 class LiveParticipant {
 public:
@@ -32,10 +32,8 @@ public:
   /** In the session (admitted and not removed); else departed, kept while its clock still has a leave to report. */
   bool InSession() const { return in_session_; }
   /** Their sender state, as the product's wire says it (calls: the roster's row for them). */
-  void SetSenderState(const LiveSenderState& sender) { sender_ = sender; }
   const LiveSenderState& SenderState() const { return sender_; }
-  /** Their V067 clock (stepped by the session's liveness watch on the relay path). */
-  LiveParticipantClock& Clock() { return clock_; }
+  /** Their V067 clock (stepped by the session's liveness watch). */
   const LiveParticipantClock& Clock() const { return clock_; }
 
 private:
@@ -52,32 +50,53 @@ private:
 /**
  * A session's participants (LS007): one `LiveParticipant` per remote participant the product admitted, by id (the order
  * every walk takes, the rows' order). A participant the product removed while its clock runs stays, departed, until the
- * liveness step reports it left or its stream is dropped (`Forget`), so V067's "left" keeps its timing. Owner only.
+ * liveness step reports it left or its stream is dropped (`Forget`), so V067's "left" keeps its timing. A value held by
+ * its session, the one writer (its mutators are the session's; its paths read it const and send it commands through
+ * `ILiveParticipantsOwner`). Owner only.
  */
 class LiveParticipants {
 public:
+  // --- Writes (the session's) ---------------------------------------------------------------------------------------
   /** `who` is in the session (again: a departed one comes back with its clock as it was). */
-  LiveParticipant& Admit(const LiveParticipantId& who, LiveRole role);
+  const LiveParticipant& Admit(const LiveParticipantId& who, LiveRole role);
   /** `who` is out of the session: departed while its clock runs, else gone at once. */
   void Remove(const LiveParticipantId& who);
+  void SetSenderState(const LiveParticipantId& who, const LiveSenderState& sender);
   /** `who`'s stream went: its clock starts over, and a departed one is gone. */
   void Forget(const LiveParticipantId& who);
   /** Every clock starts over (the session's media stopped); the departed are gone. */
   void ResetClocks();
+  /** A liveness step's result: each clock it changed is written, each participant it reports left is forgotten. */
+  void ApplyLivenessStep(const ParticipantLivenessStep& step);
 
-  LiveParticipant* Find(const LiveParticipantId& who);
+  // --- Reads -------------------------------------------------------------------------------------------------------
   const LiveParticipant* Find(const LiveParticipantId& who) const;
   /** The one in the session publishing on `stream_id` (null: none). */
   const LiveParticipant* FindByStream(uint32_t stream_id) const;
   /** Those in the session, by id. */
-  std::vector<LiveParticipant*> InSession();
   std::vector<const LiveParticipant*> InSession() const;
   /** Those removed whose clock still runs, by id. */
-  std::vector<LiveParticipant*> Departed();
+  std::vector<const LiveParticipant*> Departed() const;
   size_t CountInSession() const;
 
 private:
   std::map<LiveParticipantId, LiveParticipant> table_;
+};
+
+/**
+ * What a session's path may do with its participants (LS002 rule 1: the session is their one writer): read them, and
+ * tell the session what it found — the liveness step, a stream dropped, the clocks reset. The session implements it.
+ */
+class ILiveParticipantsOwner {
+public:
+  virtual ~ILiveParticipantsOwner() = default;
+  virtual const LiveParticipants& Participants() const = 0;
+  /** The liveness watch stepped: the session writes the clocks back and forgets who left. */
+  virtual void OnLivenessStepped(const ParticipantLivenessStep& step) = 0;
+  /** `who`'s stream was dropped (they are out, or going): their clock starts over. */
+  virtual void OnStreamDropped(const LiveParticipantId& who) = 0;
+  /** The session's media stopped: every clock starts over. */
+  virtual void OnClocksReset() = 0;
 };
 
 } // namespace pbr

@@ -17,6 +17,8 @@
 
 #include <gtest/gtest.h>
 
+#include <map>
+
 #include <cstdint>
 #include <iterator>
 #include <string>
@@ -99,14 +101,17 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
 TEST(LiveTimingPinsTest, TheLogicTurnsAtThePinnedTimes) {
   // V067: Bob heard at 10 s, Carol all along.
   ParticipantLivenessWatch watch{CallLivenessWindows()};
-  LiveParticipantClock bob;
-  LiveParticipantClock carol;
+  std::map<std::string, LiveParticipantClock> clocks; // each participant's, written back after each step
   const auto step = [&](const int64_t now) {
     ParticipantLivenessSample sample;
     sample.now_ms = now;
     sample.our_media_live = true;
-    sample.peers = {{"account:bob", 10'000, &bob}, {"account:carol", now, &carol}};
-    return watch.Step(sample);
+    sample.peers = {{"account:bob", 10'000, clocks["account:bob"]}, {"account:carol", now, clocks["account:carol"]}};
+    ParticipantLivenessStep stepped = watch.Step(sample);
+    for (const auto& [who, clock] : stepped.clocks) {
+      clocks[who] = clock;
+    }
+    return stepped;
   };
   ParticipantLivenessStep last;
   for (int64_t now = 10'000; now <= 12'000; now += 1'000) {

@@ -4,6 +4,7 @@
 // a test plays here (each `After` recorded, nothing run by itself).
 #include "feature/live/LiveRelayPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
+#include "feature/live/testing/FakeParticipantsOwner.h"
 #include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 
@@ -55,7 +56,7 @@ struct Rig {
   std::shared_ptr<LiveEngineHandle> handle = std::make_shared<LiveEngineHandle>("session:1", engine);
   LiveFrameChannel channel;
   LiveRelaySeat seat{[]() { return mesh::MediaRelayAttachPorts{}; }};
-  LiveParticipants participants;
+  live_testing::FakeParticipantsOwner participants;
   ParticipantLivenessWatch liveness{LiveLivenessWindows{}};
   std::shared_ptr<LiveKeyRing> keys = std::make_shared<LiveKeyRing>();
   LiveRelayPath path;

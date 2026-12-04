@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace pbr {
@@ -65,8 +66,8 @@ private:
 };
 
 /**
- * One participant's V067 clock (live-sessions S5c: each participant holds its own, `LiveParticipant`; the watch steps
- * it and keeps only what is the session's as a whole). Not thread-safe (the owner's).
+ * One participant's V067 clock (live-sessions S5c: each participant holds its own, `LiveParticipant`, and the session
+ * is its one writer; the watch reads it in a step's sample and returns it stepped). A value.
  */
 struct LiveParticipantClock {
   /** The clock runs: they were seen joined while our side was live (since `first_seen_ms`). */
@@ -88,8 +89,8 @@ struct ParticipantLivenessSample {
     std::string identity;
     /** When a fresh frame (PublisherFrameFreshness) of theirs last arrived; 0: none yet. */
     int64_t last_frame_ms = 0;
-    /** Their clock (the participant's own; the caller's, outliving the step). Never null. */
-    LiveParticipantClock* clock = nullptr;
+    /** Their clock as it stands (a copy: the step returns it stepped, `ParticipantLivenessStep::clocks`). */
+    LiveParticipantClock clock;
   };
   /** The others joined in the call (this device not among them). */
   std::vector<Peer> peers;
@@ -110,9 +111,10 @@ struct ParticipantLivenessStep {
   bool quiet_changed = false;
   /** Who is gone now (take each as a leave; said once). They stay in `quiet` until forgotten. */
   std::vector<std::string> gone;
-  /** Watched before and no longer joined (left by any way: a leave, the roster, a removal): their stream goes. Their
-   * clocks were started over. */
+  /** Watched before and no longer joined (left by any way: a leave, the roster, a removal): their stream goes. */
   std::vector<std::string> left;
+  /** Each clock this step changed, by participant (the caller writes them back; a left one's started over). */
+  std::vector<std::pair<std::string, LiveParticipantClock>> clocks;
   /**
    * This device did not run for a whole gone window while it was in the call (asleep, suspended): everyone else has
    * taken it as gone and moved the key on without it. It leaves (the group's Join takes it back).
@@ -143,7 +145,7 @@ class ParticipantLivenessWatch {
 public:
   explicit ParticipantLivenessWatch(const LiveLivenessWindows& windows) : windows_(windows) {}
 
-  /** One step: each participant's clock in `sample` (theirs, written here) and the session's as a whole. */
+  /** One step: each participant's clock in `sample` (returned stepped in `clocks`) and the session's as a whole. */
   ParticipantLivenessStep Step(const ParticipantLivenessSample& sample);
   /** `identity` left the call (any way): no longer quiet. Its clock is the caller's to start over. */
   void Forget(const std::string& identity);
@@ -155,7 +157,7 @@ public:
 private:
   /** Clocks paused (our side not live, or asleep): nobody is quiet, everything counts from `now_ms` on. */
   void Pause(int64_t now_ms, bool live, ParticipantLivenessStep& step);
-  /** Each of `departed` whose clock ran goes into `step.left`, its clock started over. */
+  /** Each of `departed` whose clock ran goes into `step.left`, its clock started over (in `step.clocks`). */
   void TakeLeft(const std::vector<ParticipantLivenessSample::Peer>& departed, ParticipantLivenessStep& step);
   /** Our side is live: each participant's clock. */
   void StepLive(const ParticipantLivenessSample& sample, ParticipantLivenessStep& step);

@@ -10,7 +10,7 @@ namespace pbr {
 LiveParticipant::LiveParticipant(LiveParticipantId id, const LiveRole role)
     : id_(std::move(id)), role_(role), stream_id_(PublisherStreamIdForIdentity(id_)) {}
 
-LiveParticipant& LiveParticipants::Admit(const LiveParticipantId& who, const LiveRole role) {
+const LiveParticipant& LiveParticipants::Admit(const LiveParticipantId& who, const LiveRole role) {
   auto [it, added] = table_.try_emplace(who, who, role);
   if (!added) {
     it->second.in_session_ = true;
@@ -54,9 +54,21 @@ void LiveParticipants::ResetClocks() {
   }
 }
 
-LiveParticipant* LiveParticipants::Find(const LiveParticipantId& who) {
-  auto it = table_.find(who);
-  return it == table_.end() ? nullptr : &it->second;
+void LiveParticipants::SetSenderState(const LiveParticipantId& who, const LiveSenderState& sender) {
+  if (auto it = table_.find(who); it != table_.end()) {
+    it->second.sender_ = sender;
+  }
+}
+
+void LiveParticipants::ApplyLivenessStep(const ParticipantLivenessStep& step) {
+  for (const auto& [who, clock] : step.clocks) {
+    if (auto it = table_.find(who); it != table_.end()) {
+      it->second.clock_ = clock;
+    }
+  }
+  for (const std::string& who : step.left) {
+    Forget(who); // reported left: a departed participant goes from the table
+  }
 }
 
 const LiveParticipant* LiveParticipants::Find(const LiveParticipantId& who) const {
@@ -73,16 +85,6 @@ const LiveParticipant* LiveParticipants::FindByStream(const uint32_t stream_id) 
   return nullptr;
 }
 
-std::vector<LiveParticipant*> LiveParticipants::InSession() {
-  std::vector<LiveParticipant*> out;
-  for (auto& [id, participant] : table_) {
-    if (participant.in_session_) {
-      out.push_back(&participant);
-    }
-  }
-  return out;
-}
-
 std::vector<const LiveParticipant*> LiveParticipants::InSession() const {
   std::vector<const LiveParticipant*> out;
   for (const auto& [id, participant] : table_) {
@@ -93,9 +95,9 @@ std::vector<const LiveParticipant*> LiveParticipants::InSession() const {
   return out;
 }
 
-std::vector<LiveParticipant*> LiveParticipants::Departed() {
-  std::vector<LiveParticipant*> out;
-  for (auto& [id, participant] : table_) {
+std::vector<const LiveParticipant*> LiveParticipants::Departed() const {
+  std::vector<const LiveParticipant*> out;
+  for (const auto& [id, participant] : table_) {
     if (!participant.in_session_) {
       out.push_back(&participant);
     }

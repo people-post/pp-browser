@@ -63,7 +63,8 @@ LiveRelayPath& LiveSession::OpenRelayPath(LiveRelayPathSpec spec) {
                                                       std::move(spec.send), *spec.clock);
   relay_seat_ = std::make_unique<LiveRelaySeat>(std::move(spec.seat_ports));
   relay_path_ = std::make_unique<LiveRelayPath>(session_id_, *frame_channel_, *relay_seat_, *engine_handle_, keys_,
-                                                participants_, liveness_, *spec.signals, policy_, *spec.clock);
+                                                static_cast<ILiveParticipantsOwner&>(*this), liveness_, *spec.signals,
+                                                policy_, *spec.clock);
   relay_path_->SetEvents(events_);
   return *relay_path_;
 }

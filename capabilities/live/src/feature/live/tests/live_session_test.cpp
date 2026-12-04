@@ -131,19 +131,21 @@ TEST(LiveSessionTest, TheParticipantsClocksRunOnTheProductsWindows) {
   LiveSession session("session:1", engine, policy);
   EXPECT_EQ(policy.asks, std::vector<std::string>{"Liveness session:1"}) << "the windows are the policy's for it";
   EXPECT_EQ(&session.Policy(), &policy) << "lent for the session's life";
-  LiveParticipantClock& a = session.Admit("a").Clock(); // the participant holds its clock (S5c)
-  ParticipantLivenessSample sample;
-  sample.our_media_live = true;
-  sample.peers = {{"a", 0, &a}};
-  sample.now_ms = 1'000;
-  (void)session.Liveness().Step(sample);
-  sample.now_ms = 2'000;
-  sample.peers = {{"a", 1'500, &a}};
-  (void)session.Liveness().Step(sample);
-  sample.now_ms = 3'000;
-  (void)session.Liveness().Step(sample);
-  sample.now_ms = 4'600; // 3.1 s since a's last frame: past the quiet window
-  const ParticipantLivenessStep step = session.Liveness().Step(sample);
+  LiveParticipants people; // the session's table, as the session applies each step
+  (void)people.Admit("a", LiveRole::PublisherAndSubscriber);
+  const auto step_at = [&](int64_t now, int64_t a_heard) {
+    ParticipantLivenessSample sample;
+    sample.our_media_live = true;
+    sample.now_ms = now;
+    sample.peers = {{"a", a_heard, people.Find("a")->Clock()}};
+    ParticipantLivenessStep step = session.Liveness().Step(sample);
+    people.ApplyLivenessStep(step);
+    return step;
+  };
+  (void)step_at(1'000, 0);
+  (void)step_at(2'000, 1'500);
+  (void)step_at(3'000, 1'500);
+  const ParticipantLivenessStep step = step_at(4'600, 1'500); // 3.1 s since a's last frame: past the quiet window
   EXPECT_EQ(step.quiet, std::vector<std::string>{"a"});
   EXPECT_EQ(session.Liveness().Quiet(), std::vector<std::string>{"a"});
 }
@@ -153,7 +155,7 @@ TEST(LiveSessionTest, TheProductAdmitsAndRemovesItsParticipants) {
   FakeSessionEngine engine;
   const FakeLivePolicy policy = Policy();
   LiveSession session("session:1", engine, policy);
-  LiveParticipant& bob = session.Admit("account:bob");
+  const LiveParticipant& bob = session.Admit("account:bob");
   EXPECT_EQ(bob.Id(), "account:bob");
   EXPECT_EQ(bob.StreamId(), PublisherStreamIdForIdentity("account:bob"));
   EXPECT_EQ(bob.Role(), LiveRole::PublisherAndSubscriber);
@@ -167,34 +169,35 @@ TEST(LiveSessionTest, TheProductAdmitsAndRemovesItsParticipants) {
   EXPECT_EQ(session.Participants().CountInSession(), 1u);
 }
 
-// V067 keeps its timing: someone removed while their clock runs stays, departed, until the step reports them left.
+// V067 keeps its timing: someone removed while their clock runs stays, departed, until the step reports them left; the
+// table takes each step whole (its writer applies it: the session).
 TEST(LiveSessionTest, ARemovedParticipantWhoseClockRunsStaysUntilTheStepSaysLeft) {
-  FakeSessionEngine engine;
   const FakeLivePolicy policy = Policy();
-  LiveSession session("session:1", engine, policy);
-  LiveParticipants& people = session.Participants();
-  LiveParticipant& bob = session.Admit("account:bob");
+  ParticipantLivenessWatch watch(policy.liveness);
+  LiveParticipants people;
+  (void)people.Admit("account:bob", LiveRole::PublisherAndSubscriber);
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
   sample.now_ms = 1'000;
-  sample.peers = {{"account:bob", 900, &bob.Clock()}};
-  (void)session.Liveness().Step(sample);
-  ASSERT_TRUE(bob.Clock().watched);
+  sample.peers = {{"account:bob", 900, people.Find("account:bob")->Clock()}};
+  people.ApplyLivenessStep(watch.Step(sample));
+  ASSERT_TRUE(people.Find("account:bob")->Clock().watched) << "the step's clock written back";
 
-  session.Remove("account:bob");
-  ASSERT_NE(session.Find("account:bob"), nullptr) << "departed, its leave still to report";
-  EXPECT_FALSE(session.Find("account:bob")->InSession());
+  people.Remove("account:bob");
+  ASSERT_NE(people.Find("account:bob"), nullptr) << "departed, its leave still to report";
+  EXPECT_FALSE(people.Find("account:bob")->InSession());
   EXPECT_TRUE(people.InSession().empty());
   ASSERT_EQ(people.Departed().size(), 1u);
   sample.now_ms = 2'000;
   sample.peers.clear();
-  sample.departed = {{"account:bob", 0, &people.Departed().front()->Clock()}};
-  EXPECT_EQ(session.Liveness().Step(sample).left, std::vector<std::string>{"account:bob"});
-  people.Forget("account:bob");
-  EXPECT_EQ(session.Find("account:bob"), nullptr) << "said: gone from the table";
+  sample.departed = {{"account:bob", 0, people.Departed().front()->Clock()}};
+  const ParticipantLivenessStep left = watch.Step(sample);
+  EXPECT_EQ(left.left, std::vector<std::string>{"account:bob"});
+  people.ApplyLivenessStep(left);
+  EXPECT_EQ(people.Find("account:bob"), nullptr) << "said: gone from the table";
 
-  LiveParticipant& back = session.Admit("account:bob");
-  EXPECT_FALSE(back.Clock().watched) << "a rejoin counts afresh";
+  EXPECT_FALSE(people.Admit("account:bob", LiveRole::PublisherAndSubscriber).Clock().watched)
+      << "a rejoin counts afresh";
 }
 
 // S5c: the engine's start for a path holds the device's media claim; the pair link goes only while the session holds it.

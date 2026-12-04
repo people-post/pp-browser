@@ -249,9 +249,10 @@ inline void TellSessionWhoIsIn(LiveSession& session, const ICallSessionReader& s
   }
   for (const CallParticipant& row : *rows) {
     if (row.identity != local) {
-      session.Admit(row.identity)
-          .SetSenderState(LiveSenderState{row.media.audio_muted, row.media.video_enabled, row.media.on_hold,
-                                          row.media.video_paused}); // V060: what their roster row says
+      session.Admit(row.identity);
+      session.SetSenderState(row.identity,
+                             LiveSenderState{row.media.audio_muted, row.media.video_enabled, row.media.on_hold,
+                                             row.media.video_paused}); // V060: what their roster row says
     }
   }
 }

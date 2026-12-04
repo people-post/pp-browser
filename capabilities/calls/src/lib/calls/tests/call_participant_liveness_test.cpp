@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -12,27 +13,38 @@ namespace {
 
 using Strings = std::vector<std::string>;
 
+/** Each participant's clock, as their session holds it: written back from each step (the session is its writer). */
+using Clocks = std::map<std::string, LiveParticipantClock>;
+
+ParticipantLivenessStep StepKeeping(ParticipantLivenessWatch& watch, const ParticipantLivenessSample& sample,
+                                    Clocks& clocks) {
+  ParticipantLivenessStep step = watch.Step(sample);
+  for (const auto& [who, clock] : step.clocks) {
+    clocks[who] = clock;
+  }
+  return step;
+}
+
 /** One call with Bob and Carol in it; `frames` says when each was last heard (0: never). Each holds their clock. */
 struct Call {
   ParticipantLivenessWatch watch{CallLivenessWindows()};
   int64_t bob_ms = 0;
   int64_t carol_ms = 0;
-  LiveParticipantClock bob_clock;
-  LiveParticipantClock carol_clock;
+  Clocks clocks;
   bool live = true;
 
   ParticipantLivenessStep At(const int64_t now) {
     ParticipantLivenessSample sample;
     sample.now_ms = now;
     sample.our_media_live = live;
-    sample.peers.push_back({"account:bob", bob_ms, &bob_clock});
-    sample.peers.push_back({"account:carol", carol_ms, &carol_clock});
-    return watch.Step(sample);
+    sample.peers.push_back({"account:bob", bob_ms, clocks["account:bob"]});
+    sample.peers.push_back({"account:carol", carol_ms, clocks["account:carol"]});
+    return StepKeeping(watch, sample, clocks);
   }
   /** Bob's leave landed: the watch forgets him and his clock starts over (the participant's, LiveParticipant). */
   void BobLeft() {
     watch.Forget("account:bob");
-    bob_clock.Reset();
+    clocks["account:bob"].Reset();
   }
 
   /** Steps once a second from `from` to `to` (inclusive), Carol heard all along; the last step. */
@@ -170,14 +182,14 @@ TEST(ParticipantLivenessTest, SomeoneWhoLeftIsForgottenAndCountsAfreshOnRejoin) 
 TEST(ParticipantLivenessTest, TheLastOtherGoingQuietIsGoneToo) {
   // Two left in the call: the per-participant rule takes the last other as gone; this device then waits alone (V053).
   ParticipantLivenessWatch watch{CallLivenessWindows()};
-  LiveParticipantClock bob;
+  Clocks clocks;
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
-  sample.peers.push_back({"account:bob", 10'000, &bob});
   ParticipantLivenessStep step;
   for (int64_t now = 10'000; now <= 10'000 + kParticipantGoneMs && step.gone.empty(); now += 1'000) {
     sample.now_ms = now;
-    step = watch.Step(sample);
+    sample.peers = {{"account:bob", 10'000, clocks["account:bob"]}};
+    step = StepKeeping(watch, sample, clocks);
   }
   EXPECT_EQ(step.gone, Strings{"account:bob"});
 }
@@ -186,36 +198,36 @@ TEST(ParticipantLivenessTest, SomeoneNoLongerJoinedIsReportedLeftOnce) {
   // Out of the call by any way the watch did not see (a roster from the key's coordinator, a removal): their stream
   // must go too.
   ParticipantLivenessWatch watch{CallLivenessWindows()};
-  LiveParticipantClock bob;
-  LiveParticipantClock carol;
+  Clocks clocks;
   ParticipantLivenessSample sample;
   sample.now_ms = 10'000;
   sample.our_media_live = true;
-  sample.peers = {{"account:bob", 9'990, &bob}, {"account:carol", 9'990, &carol}};
-  EXPECT_TRUE(watch.Step(sample).left.empty());
+  sample.peers = {{"account:bob", 9'990, clocks["account:bob"]}, {"account:carol", 9'990, clocks["account:carol"]}};
+  EXPECT_TRUE(StepKeeping(watch, sample, clocks).left.empty());
   sample.now_ms = 11'000;
-  sample.peers = {{"account:carol", 10'990, &carol}};
-  sample.departed = {{"account:bob", 0, &bob}}; // out of the session, its clock still running
-  EXPECT_EQ(watch.Step(sample).left, Strings{"account:bob"});
-  EXPECT_FALSE(bob.watched) << "the clock started over";
+  sample.peers = {{"account:carol", 10'990, clocks["account:carol"]}};
+  sample.departed = {{"account:bob", 0, clocks["account:bob"]}}; // out of the session, its clock still running
+  EXPECT_EQ(StepKeeping(watch, sample, clocks).left, Strings{"account:bob"});
+  EXPECT_FALSE(clocks["account:bob"].watched) << "the clock started over";
   sample.now_ms = 12'000;
-  EXPECT_TRUE(watch.Step(sample).left.empty()) << "said once";
+  sample.departed = {{"account:bob", 0, clocks["account:bob"]}};
+  EXPECT_TRUE(StepKeeping(watch, sample, clocks).left.empty()) << "said once";
 }
 
 TEST(ParticipantLivenessTest, AnUnreadableRosterTakesNobodyAsLeftAndPauses) {
   ParticipantLivenessWatch watch{CallLivenessWindows()};
-  LiveParticipantClock bob;
+  Clocks clocks;
   ParticipantLivenessSample sample;
   sample.now_ms = 10'000;
   sample.our_media_live = true;
-  sample.peers = {{"account:bob", 9'990, &bob}};
-  ASSERT_TRUE(watch.Step(sample).left.empty());
+  sample.peers = {{"account:bob", 9'990, clocks["account:bob"]}};
+  ASSERT_TRUE(StepKeeping(watch, sample, clocks).left.empty());
   sample.peers.clear();
-  sample.departed = {{"account:bob", 0, &bob}};
   sample.peers_known = false;
   for (int64_t now = 11'000; now <= 80'000; now += 1'000) {
     sample.now_ms = now;
-    const ParticipantLivenessStep step = watch.Step(sample);
+    sample.departed = {{"account:bob", 0, clocks["account:bob"]}};
+    const ParticipantLivenessStep step = StepKeeping(watch, sample, clocks);
     EXPECT_TRUE(step.left.empty()) << now;
     EXPECT_TRUE(step.gone.empty()) << now;
   }
@@ -229,8 +241,7 @@ struct CutCall {
   int64_t bob_ms = 0;
   int64_t carol_ms = 0;
   int64_t unopened_ms = 0;
-  LiveParticipantClock bob_clock;
-  LiveParticipantClock carol_clock;
+  Clocks clocks;
   bool with_peers = true;
   bool live = true;
   /** What every step said, from the first one. */
@@ -245,15 +256,15 @@ struct CutCall {
     sample.now_ms = now;
     sample.our_media_live = live;
     if (with_peers) {
-      sample.peers.push_back({"account:bob", bob_ms, &bob_clock});
-      sample.peers.push_back({"account:carol", carol_ms, &carol_clock});
+      sample.peers.push_back({"account:bob", bob_ms, clocks["account:bob"]});
+      sample.peers.push_back({"account:carol", carol_ms, clocks["account:carol"]});
     } else {
       // Out of the call: the session still holds them until the step says so.
-      sample.departed.push_back({"account:bob", 0, &bob_clock});
-      sample.departed.push_back({"account:carol", 0, &carol_clock});
+      sample.departed.push_back({"account:bob", 0, clocks["account:bob"]});
+      sample.departed.push_back({"account:carol", 0, clocks["account:carol"]});
     }
     sample.last_unopened_ms = unopened_ms;
-    ParticipantLivenessStep step = watch.Step(sample);
+    ParticipantLivenessStep step = StepKeeping(watch, sample, clocks);
     rejoins += step.rejoin ? 1 : 0;
     rejoined = rejoined || step.rejoin;
     dimmed = dimmed || !step.quiet.empty();
@@ -332,14 +343,14 @@ TEST(ParticipantCutOffTest, OneOtherGoingQuietIsTheirsNotOurs) {
   // With one other, nothing tells our network from theirs: the per-participant rule (and the wait alone) holds; if it
   // was us, their frames that no longer open tell us once we are back (the next test).
   ParticipantLivenessWatch watch{CallLivenessWindows()};
-  LiveParticipantClock bob;
+  Clocks clocks;
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
-  sample.peers.push_back({"account:bob", 10'000, &bob});
   ParticipantLivenessStep step;
   for (int64_t now = 10'000; now <= 10'000 + kParticipantGoneMs; now += 1'000) {
     sample.now_ms = now;
-    step = watch.Step(sample);
+    sample.peers = {{"account:bob", 10'000, clocks["account:bob"]}};
+    step = StepKeeping(watch, sample, clocks);
     EXPECT_FALSE(step.cut_off) << now;
     EXPECT_FALSE(step.rejoin) << now;
   }

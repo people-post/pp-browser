@@ -82,7 +82,7 @@ struct LivePairPathSpec {
  *   `ConnectPair`) and read them (`RelayPath()`, `PairPath()`); the device's media claim (`SetMediaClaim`) is what
  *   the engine's start for a path holds.
  */
-class LiveSession {
+class LiveSession : private ILiveParticipantsOwner {
 public:
   /**
    * `engine` outlives the session (the one who builds the engine keeps both); so does `policy`, the product's, which
@@ -138,12 +138,16 @@ public:
 
   // --- The participants (owner) ----------------------------------------------------------------
   /** `who` is in the session, the product says (its roster): admitted, or back. */
-  LiveParticipant& Admit(const LiveParticipantId& who, LiveRole role = LiveRole::PublisherAndSubscriber) {
+  const LiveParticipant& Admit(const LiveParticipantId& who, LiveRole role = LiveRole::PublisherAndSubscriber) {
     return participants_.Admit(who, role);
+  }
+  /** `who`'s sender state, as the product's wire says it (V060). */
+  void SetSenderState(const LiveParticipantId& who, const LiveSenderState& sender) {
+    participants_.SetSenderState(who, sender);
   }
   /** `who` is out of the session, the product says (a leave, the roster, a removal). */
   void Remove(const LiveParticipantId& who) { participants_.Remove(who); }
-  LiveParticipant* Find(const LiveParticipantId& who) { return participants_.Find(who); }
+  const LiveParticipant* Find(const LiveParticipantId& who) const { return participants_.Find(who); }
   /** This device, as the product names it: its own stream is computed once from it (the view's `local_stream_id`). */
   void SetSelf(const LiveParticipantId& self);
   /**
@@ -154,8 +158,7 @@ public:
   /** The session and its participants now, whole (owner): the product publishes it in its snapshot. */
   LiveSessionView View() const;
   /** The table, lent to the session's paths. */
-  LiveParticipants& Participants() { return participants_; }
-  const LiveParticipants& Participants() const { return participants_; }
+  const LiveParticipants& Participants() const override { return participants_; }
 
   // --- The keys and the liveness watch -----------------------------------------------------------
   /** The session's key ring (one, for its whole life): lent to the leg that seals and opens its frames. */
@@ -197,6 +200,11 @@ private:
   const ILivePolicy& policy_;
   const std::shared_ptr<LiveEngineHandle> engine_handle_;
   const std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
+  // What its relay path tells it about its participants (ILiveParticipantsOwner): the session writes the table.
+  void OnLivenessStepped(const ParticipantLivenessStep& step) override { participants_.ApplyLivenessStep(step); }
+  void OnStreamDropped(const LiveParticipantId& who) override { participants_.Forget(who); }
+  void OnClocksReset() override { participants_.ResetClocks(); }
+
   LiveParticipants participants_;
   LiveParticipantId self_;
   uint32_t local_stream_id_ = 0;

@@ -13,14 +13,15 @@ namespace pbr {
 
 LiveRelayPath::LiveRelayPath(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
                              LiveEngineHandle& engine, std::shared_ptr<LiveKeyRing> keys,
-                             LiveParticipants& participants, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
-                             const ILivePolicy& policy, const pp::adp::Clock& clock)
+                             ILiveParticipantsOwner& participants, ParticipantLivenessWatch& liveness,
+                             ILiveSignals& signals, const ILivePolicy& policy, const pp::adp::Clock& clock)
     : session_(std::move(session)),
       channel_(channel),
       seat_(seat),
       engine_(engine),
       keys_(std::move(keys)),
-      participants_(participants),
+      people_(participants),
+      participants_(participants.Participants()),
       liveness_(liveness),
       signals_(signals),
       policy_(policy),
@@ -105,7 +106,7 @@ bool LiveRelayPath::DropParticipant(const LiveParticipantId& who) {
   channel_.DropRemoteStream(stream);
   engine_.ReleaseRemoteStream(stream);
   liveness_.Forget(who);
-  participants_.Forget(who);
+  people_.OnStreamDropped(who);
   log().info << "stream dropped participant=" << who << " stream=" << stream << " session=" << session_;
   return true;
 }
@@ -177,7 +178,7 @@ void LiveRelayPath::StopLivenessWatch() {
   outbox_.Cancel(liveness_timer_);
   liveness_timer_ = 0;
   liveness_.Reset();
-  participants_.ResetClocks();
+  people_.OnClocksReset();
 }
 
 void LiveRelayPath::ScheduleLivenessStep() {
@@ -197,14 +198,14 @@ ParticipantLivenessSample LiveRelayPath::LivenessSample(const bool our_media_liv
   }
   sample.our_media_live = our_media_live;
   sample.last_unopened_ms = channel_.LastUnopenedFrameMs();
-  for (LiveParticipant* participant : participants_.InSession()) {
+  for (const LiveParticipant* participant : participants_.InSession()) {
     if (participant->Id() != *self) {
       sample.peers.push_back(
-          {participant->Id(), channel_.LastFreshFrameMs(participant->StreamId()), &participant->Clock()});
+          {participant->Id(), channel_.LastFreshFrameMs(participant->StreamId()), participant->Clock()});
     }
   }
-  for (LiveParticipant* participant : participants_.Departed()) {
-    sample.departed.push_back({participant->Id(), 0, &participant->Clock()});
+  for (const LiveParticipant* participant : participants_.Departed()) {
+    sample.departed.push_back({participant->Id(), 0, participant->Clock()});
   }
   return sample;
 }
@@ -216,9 +217,7 @@ bool LiveRelayPath::OnLivenessDue(const live_relay_path_event::LivenessDue& due,
   liveness_timer_ = 0;
   const ParticipantLivenessSample sample = LivenessSample(our_media_live);
   const ParticipantLivenessStep step = liveness_.Step(sample);
-  for (const std::string& who : step.left) {
-    participants_.Forget(who); // reported left, its clock started over: a departed participant goes from the table
-  }
+  people_.OnLivenessStepped(step); // the session writes the clocks back and forgets who left
   ScheduleLivenessStep();
   const int64_t gone_s = liveness_.Windows().gone_ms / 1000;
   for (const std::string& who : step.left) {

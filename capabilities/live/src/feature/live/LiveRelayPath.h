@@ -191,8 +191,9 @@ public:
    * product's ports).
    */
   LiveRelayPath(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat, LiveEngineHandle& engine,
-                std::shared_ptr<LiveKeyRing> keys, LiveParticipants& participants, ParticipantLivenessWatch& liveness,
-                ILiveSignals& signals, const ILivePolicy& policy, const pp::adp::Clock& clock);
+                std::shared_ptr<LiveKeyRing> keys, ILiveParticipantsOwner& participants,
+                ParticipantLivenessWatch& liveness, ILiveSignals& signals, const ILivePolicy& policy,
+                const pp::adp::Clock& clock);
   LiveRelayPath(const LiveRelayPath&) = delete;
   LiveRelayPath& operator=(const LiveRelayPath&) = delete;
 
@@ -406,7 +407,9 @@ private:
   LiveRelaySeat& seat_;
   LiveEngineHandle& engine_;
   const std::shared_ptr<LiveKeyRing> keys_;
-  LiveParticipants& participants_;
+  /** The session's participants: read, and told what the path found (the session writes them). */
+  ILiveParticipantsOwner& people_;
+  const LiveParticipants& participants_;
   ParticipantLivenessWatch& liveness_;
   ILiveSignals& signals_;
   const ILivePolicy& policy_;

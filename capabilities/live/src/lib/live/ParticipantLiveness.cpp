@@ -48,7 +48,7 @@ bool ParticipantLivenessWatch::MayBeQuietTogether(const ParticipantLivenessSampl
   int64_t latest = 0;
   size_t heard = 0;
   for (const ParticipantLivenessSample::Peer& peer : sample.peers) {
-    if (peer.last_frame_ms <= 0 || peer.clock->gone) {
+    if (peer.last_frame_ms <= 0 || peer.clock.gone) {
       continue;
     }
     earliest = heard == 0 ? peer.last_frame_ms : std::min(earliest, peer.last_frame_ms);
@@ -81,11 +81,11 @@ ParticipantLivenessStep ParticipantLivenessWatch::Step(const ParticipantLiveness
 void ParticipantLivenessWatch::TakeLeft(const std::vector<ParticipantLivenessSample::Peer>& departed,
                                         ParticipantLivenessStep& step) {
   for (const ParticipantLivenessSample::Peer& peer : departed) {
-    if (!peer.clock->watched) {
+    if (!peer.clock.watched) {
       continue;
     }
     step.left.push_back(peer.identity);
-    peer.clock->Reset();
+    step.clocks.emplace_back(peer.identity, LiveParticipantClock{});
   }
 }
 
@@ -103,10 +103,11 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
   const bool may_be_us = MayBeQuietTogether(sample);
   std::vector<std::string> quiet;
   for (const ParticipantLivenessSample::Peer& peer : sample.peers) {
-    LiveParticipantClock& clock = *peer.clock;
+    LiveParticipantClock clock = peer.clock;
     if (!clock.watched) {
       clock.watched = true;
       clock.first_seen_ms = now;
+      step.clocks.emplace_back(peer.identity, clock);
     }
     const int64_t first = clock.first_seen_ms;
     if (clock.gone) {
@@ -120,6 +121,7 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
     if (silent_ms >= (heard ? windows_.gone_ms : windows_.never_heard_gone_ms)) {
       step.gone.push_back(peer.identity);
       clock.gone = true;
+      step.clocks.emplace_back(peer.identity, clock);
       quiet.push_back(peer.identity);
     } else if (heard && silent_ms >= windows_.quiet_ms && !may_be_us) {
       quiet.push_back(peer.identity);

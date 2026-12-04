@@ -4,6 +4,7 @@
 // simulator's relay, a fake engine port and a recording outbox (nothing runs by itself).
 #include "feature/live/LiveRelayPath.h"
 #include "feature/live/testing/FakeLivePolicy.h"
+#include "feature/live/testing/FakeParticipantsOwner.h"
 #include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 #include "feature/live/testing/LiveSim.h"
@@ -64,7 +65,7 @@ protected:
       }
     }));
     for (const char* who : {"B", "C"}) {
-      participants_.Admit(who, LiveRole::PublisherAndSubscriber);
+      participants_.table.Admit(who, LiveRole::PublisherAndSubscriber);
     }
     LiveRelayPathPorts ports;
     ports.self = []() { return std::optional<LiveParticipantId>("A"); };
@@ -129,7 +130,7 @@ protected:
   /** The product can vouch for its people now (calls: its rows read). */
   bool people_known_ = true;
   /** The session's participants, as the product admitted them (A is this device: the path never takes it as one). */
-  LiveParticipants participants_;
+  FakeParticipantsOwner participants_;
   std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   FakeLivePolicy policy_;
   LiveRelayPath path_{"session:sim", channel_,  seat_,    *handle_, keys_,
@@ -180,6 +181,7 @@ TEST_F(LiveRelayPathTest, OurOwnAnnounceIsNotNotedAndALeaversStreamGoes) {
   EXPECT_FALSE(path_.DropParticipant("A")) << "never our own publisher";
   EXPECT_TRUE(path_.DropParticipant("B"));
   EXPECT_TRUE(channel_.RemoteStreams().empty());
+  EXPECT_EQ(participants_.dropped, 1) << "the session is told; the path never writes the participants (LS002 rule 1)";
 }
 
 TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDeparted) {
@@ -193,7 +195,7 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_TRUE(events_.empty()) << "everyone just started: nothing to say";
   ASSERT_EQ(due_.size(), 2u) << "the next step is armed";
 
-  participants_.Remove("B"); // B left the session (the product's roster)
+  participants_.table.Remove("B"); // B left the session (the product's roster)
   sim_.Advance(1'000);
   ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
   ASSERT_EQ(events_.size(), 1u) << "what the step found goes up through the session's outbox";
@@ -203,7 +205,9 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_EQ(left->why, LiveLeftWhy::Departed);
 
   const live_relay_path_event::LivenessDue armed = due_.back().due;
+  EXPECT_EQ(participants_.steps, 2) << "each step goes to the session, which writes the clocks back";
   path_.StopLivenessWatch();
+  EXPECT_EQ(participants_.resets, 1) << "the session starts the clocks over";
   EXPECT_FALSE(cancelled_.empty()) << "the armed step is cancelled";
   EXPECT_FALSE(path_.OnLivenessDue(armed, true)) << "a step armed before the stop is stale";
   EXPECT_EQ(events_.size(), 1u);
@@ -218,7 +222,7 @@ TEST_F(LiveRelayPathTest, WhileTheProductCannotVouchForItsPeopleTheClocksPause) 
   ASSERT_TRUE(events_.empty());
 
   people_known_ = false;
-  participants_.Remove("B"); // the session was told B left; the product's rows cannot be read
+  participants_.table.Remove("B"); // the session was told B left; the product's rows cannot be read
   for (int step = 0; step < 40; ++step) {
     sim_.Advance(1'000);
     ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));

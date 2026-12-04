@@ -294,7 +294,8 @@ void CallMedia::SetParticipants(const CallMediaPeople& people) {
     }
   }
   for (const CallMediaPeople::Other& other : people.others) {
-    session_.Admit(other.identity).SetSenderState(other.sender); // V060: what their roster row says
+    session_.Admit(other.identity);
+    session_.SetSenderState(other.identity, other.sender); // V060: what their roster row says
   }
 }
 
