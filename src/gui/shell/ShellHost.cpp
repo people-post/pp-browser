@@ -236,6 +236,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_ring_voice_short", &host.state_.call_ring.voice_short);
     ctor.Bind("call_ring_guest_hint", &host.state_.call_ring.guest_hint);
     ctor.Bind("call_ring_locked", &host.state_.call_ring_locked);
+    ctor.Bind("call_end_locked", &host.state_.call_end_locked);
     ctor.Bind("call_in_progress_active", &host.state_.call_in_progress.active);
     ctor.Bind("call_in_progress_title", &host.state_.call_in_progress.title);
     ctor.Bind("call_in_progress_subtitle", &host.state_.call_in_progress.subtitle);
@@ -1658,6 +1659,7 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_ring_voice_short");
   DataModelHost::Instance().Dirty("window", "call_ring_guest_hint");
   DataModelHost::Instance().Dirty("window", "call_ring_locked");
+  DataModelHost::Instance().Dirty("window", "call_end_locked");
   DataModelHost::Instance().Dirty("window", "call_in_progress_active");
   DataModelHost::Instance().Dirty("window", "call_in_progress_title");
   DataModelHost::Instance().Dirty("window", "call_in_progress_subtitle");
@@ -1810,7 +1812,16 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   if (!state_.call_ring.active) {
     ring_guard_until_ = {}; // the next ring has its own
   }
+  if (!state_.call_in_progress.active || state_.call_in_progress.call_id.c_str() != end_guard_call_) {
+    end_guard_on_ = false;
+    end_guard_until_ = {};
+    state_.call_end_locked = false;
+  }
   if (state_.layout_mode != LayoutMode::Compact) {
+    if (ring_was_active && !state_.call_ring.active && state_.call_in_progress.active && !ring_was_call.empty() &&
+        ring_was_call == state_.call_in_progress.call_id) {
+      StartAnsweredEndGuard(); // the ring's card just turned into this call's card, in its place
+    }
     if (!state_.call_ring.active) {
       ring_guard_on_ = false;
       state_.call_ring_locked = false;
@@ -3676,6 +3687,18 @@ bool ShellHost::RingPressGuarded() const {
   return state_.call_ring.active && CallPressTime() < ring_guard_until_;
 }
 
+void ShellHost::StartAnsweredEndGuard() {
+  end_guard_call_ = state_.call_in_progress.call_id.c_str();
+  end_guard_on_ = true;
+  end_guard_until_ = RingGuardNow() + kCallAnsweredEndGuard;
+  state_.call_end_locked = true;
+  DataModelHost::Instance().Dirty("window", "call_end_locked");
+}
+
+bool ShellHost::EndPressGuarded() const {
+  return state_.call_in_progress.active && CallPressTime() < end_guard_until_;
+}
+
 std::string ShellHost::CallKeyCard(const std::string& key_id) const {
   if (key_id.rfind("call-ring-", 0) == 0) {
     return state_.call_ring.active ? std::string("ring:") + state_.call_ring.call_id.c_str() : std::string();
@@ -3689,6 +3712,14 @@ void ShellHost::TickPictureKeys() {
 }
 
 void ShellHost::TickRingTapGuard() {
+  if (end_guard_on_ && RingGuardNow() >= end_guard_until_) {
+    end_guard_on_ = false;
+    if (state_.call_end_locked) {
+      state_.call_end_locked = false;
+      DataModelHost::Instance().Dirty("window", "call_end_locked");
+      Backend::RequestForceFrame();
+    }
+  }
   if (!ring_guard_on_ || RingGuardNow() < ring_guard_until_) {
     return;
   }
@@ -4286,9 +4317,13 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
     delay_sec = std::min(delay_sec, *keys_sec);
   }
 
-  // The incoming-call card's keys come alive when the tap guard ends: one frame then.
+  // The incoming-call card's keys come alive when the tap guard ends: one frame then. So does an answered call's End.
   if (ring_guard_on_) {
     const double remaining = std::chrono::duration<double>(ring_guard_until_ - RingGuardNow()).count();
+    delay_sec = std::min(delay_sec, std::max(0.0, remaining));
+  }
+  if (end_guard_on_) {
+    const double remaining = std::chrono::duration<double>(end_guard_until_ - RingGuardNow()).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
   }
 
@@ -4531,6 +4566,9 @@ void ShellHost::CallDecline() {
 }
 
 void ShellHost::CallLeave() {
+  if (EndPressGuarded()) {
+    return; // End is where Answer was a moment ago: the second click of a double-click on Answer (review item 1)
+  }
   if (call_actions_.leave_active) {
     call_actions_.leave_active();
   }

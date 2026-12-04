@@ -739,6 +739,9 @@ struct ShellState {
   /** Wide layout: the incoming-call card's answer and decline keys are dimmed and dead for a moment after the card
    *  first shows (ShellHost's ring tap guard), so a click aimed at the page under it cannot answer. Bound. */
   bool call_ring_locked = false;
+  /** Wide layout: the call's End / Cancel / Leave are dimmed and dead for a moment after the in-call card replaced an
+   *  answered ring's card in its place (End where Answer was), so a double-click on Answer cannot hang up. Bound. */
+  bool call_end_locked = false;
 
   bool activity_visible = false;
 

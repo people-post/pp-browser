@@ -20,6 +20,10 @@ inline constexpr int kCallCardConnectingHeightDp = 160;
 /** After the incoming-call card first shows, its answer / decline keys ignore clicks for this long (PinGateController's
  *  kChoiceTapGuard precedent): a click aimed at the page under it as the card slides in must not answer a call. */
 inline constexpr std::chrono::milliseconds kCallRingTapGuard{600};
+/** After the in-call card replaces an answered incoming-call card in the same place (End where Answer was), its End /
+ *  Cancel / Leave ignore presses that begin within this long (dimmed meanwhile): the second click of a double-click on
+ *  Answer must not hang up the call it answered. Longer than a double-click's two clicks are apart. */
+inline constexpr std::chrono::milliseconds kCallAnsweredEndGuard{600};
 /**
  * The wide call picture's keys and toggles fade after this long with no pointer movement over the picture and no key
  * pressed (mockup call-desktop-2026-12-02: "几秒不动会淡出"; no number given there). Hang-up stays (the red line).

@@ -510,7 +510,7 @@ private:
   bool PhotoViewerOpen() const;
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
   void StartRingTapGuard();
-  /** The ring guard running out: the keys' dimmed look goes. */
+  /** The ring's and the answered call's End guards running out: the keys' dimmed look goes. */
   void TickRingTapGuard();
   /** The wide call picture's keys fade when they have been still long enough (CallPictureKeys). */
   void TickPictureKeys();
@@ -520,6 +520,10 @@ private:
   std::chrono::steady_clock::time_point CallPressTime() const;
   /** The ring's answer / decline click comes from a press that began inside the ring's guard (review item 3). */
   bool RingPressGuarded() const;
+  /** Review item 1: the in-call card replaced an answered ring's card in its place: its End / Cancel / Leave ignore
+   *  presses that begin within kCallAnsweredEndGuard (dimmed meanwhile). */
+  void StartAnsweredEndGuard();
+  bool EndPressGuarded() const;
   /** Which card a call key is on now (CallKeyPress): the ring's ("ring:<id>") or the call's ("call:<id>"). */
   std::string CallKeyCard(const std::string& key_id) const;
   std::chrono::steady_clock::time_point RingGuardNow() const {
@@ -682,6 +686,10 @@ private:
   bool ring_guard_on_ = false;
   std::chrono::steady_clock::time_point ring_guard_until_{};
   std::function<std::chrono::steady_clock::time_point()> ring_guard_now_;
+  /** The answered call's End guard (StartAnsweredEndGuard): dimmed while on; presses before `until` do nothing. */
+  bool end_guard_on_ = false;
+  std::chrono::steady_clock::time_point end_guard_until_{};
+  std::string end_guard_call_;
   /** The wide call picture's fading keys (on the ring guard's clock, which tests drive). */
   CallPictureKeys picture_keys_{[this]() { return RingGuardNow(); }, [this]() { return context_; }};
   /** Review F5: a press on a call key held across a rebuild of the key still clicks it on release. */

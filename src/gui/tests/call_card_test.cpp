@@ -947,6 +947,88 @@ TEST_F(CallCardTest, AnsweringKeepsTheSlotHeightAndThePairWhereItWas) {
   EXPECT_NE(spark.find("call-phone-spark-in"), std::string::npos) << "the dot keeps coming towards us";
 }
 
+// Review item 1: a double-click on Answer must not hang up the call it just answered. The connecting card takes the ring
+// card's place with End where Answer was, so for kCallAnsweredEndGuard after it replaced an answered ring its End is
+// dimmed and ignores presses; after that End hangs up as always. A call we started (no ring card before) has no guard.
+class CallAnsweredEndGuardTest : public CallCardTest {
+protected:
+  /** A ring for the call "c1" in the chat t2, its own guard run out. */
+  void RingAndWait() {
+    Show("chat", NavTab::Sessions, "t2");
+    CallChromeSnapshot ring;
+    ring.ring.active = true;
+    ring.ring.call_id = "c1";
+    ring.ring.thread_id = "t2";
+    ring.ring.phone_title = "Bob";
+    ring.ring.show_steps = true;
+    Apply(ring);
+    now_ += std::chrono::milliseconds(700);
+    ShellHostRingCardAccess::Tick(host_);
+    Settle();
+  }
+  /** The controller answered: the connecting card for the same call. */
+  void Answered() {
+    CallChromeSnapshot answered = Connecting();
+    answered.in_progress.story_inbound = true;
+    answered.in_progress.thread_id = "t2";
+    Apply(answered);
+  }
+  void ClickAt(const ui::Vector2i at) {
+    context_->ProcessMouseMove(at.x, at.y, 0);
+    context_->ProcessMouseButtonDown(0, 0);
+    context_->ProcessMouseButtonUp(0, 0);
+    Settle();
+  }
+  bool EndLocked() {
+    ui::Element* end = Id("call-live-end");
+    return end && end->GetParentNode()->IsClassSet("call-live-key--locked");
+  }
+};
+
+TEST_F(CallAnsweredEndGuardTest, TheSecondClickOfADoubleClickOnAnswerDoesNotHangUp) {
+  for (const int second_ms : {80, 250}) {
+    SCOPED_TRACE(second_ms);
+    RingAndWait();
+    const Box accept = BoxOf(Id("call-ring-accept"));
+    const ui::Vector2i at{static_cast<int>((accept.left + accept.right) / 2),
+                          static_cast<int>((accept.top + accept.bottom) / 2)};
+    ClickAt(at);
+    ASSERT_EQ(accepts_, 1);
+    accepts_ = 0;
+    Answered();
+    ASSERT_NE(Card(), nullptr);
+    context_->ProcessMouseMove(at.x, at.y, 0);
+    ASSERT_TRUE(Within(context_->GetHoverElement(), Id("call-live-end"))) << "the premise: End is where Answer was";
+    EXPECT_TRUE(EndLocked()) << "dimmed while it ignores presses";
+    now_ += std::chrono::milliseconds(second_ms);
+    ClickAt(at);
+    EXPECT_EQ(leaves_, 0) << "the second click of the double-click does not hang up";
+    End();
+  }
+}
+
+TEST_F(CallAnsweredEndGuardTest, AfterTheGuardEndHangsUp) {
+  RingAndWait();
+  Click(Id("call-ring-accept"));
+  Answered();
+  now_ += kCallAnsweredEndGuard;
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  EXPECT_FALSE(EndLocked()) << "no longer dimmed";
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1) << "a deliberate hang-up after the guard";
+}
+
+TEST_F(CallAnsweredEndGuardTest, ACallWeStartedHasNoGuard) {
+  Show("chat", NavTab::Sessions, "t2");
+  CallChromeSnapshot ours = Connecting();
+  ours.in_progress.thread_id = "t2";
+  Apply(ours);
+  EXPECT_FALSE(EndLocked());
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1) << "Cancel works at once";
+}
+
 // A narrow wide-layout window (just over the phone threshold): neither card runs past its edge; End and the ring's answer
 // are on them.
 TEST_F(CallCardTest, InANarrowWindowTheKeysStayOnBothCards) {

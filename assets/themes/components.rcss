@@ -7719,6 +7719,16 @@ call-video-tile {
   cursor: default;
 }
 
+/* The call's End just after its card replaced an answered ring's card in that place (End where Answer was): dimmed
+   and dead for a moment, as the ring's keys are while they first show. */
+.call-live-key--locked {
+  opacity: 0.4;
+}
+
+.call-live-key--locked .call-live-btn {
+  cursor: default;
+}
+
 /* The slot's two mounts: the ring's card above the call going on (a ring during a call shows both). */
 .shell-pane-call-ring,
 .shell-pane-call-live {

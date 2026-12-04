@@ -1089,8 +1089,9 @@ void AppendLiveKeys(std::ostringstream& out, const CallInProgressState& call, co
                                 : call.calling     ? Tr("call.cancel_calling")
                                 : call.show_roster ? Tr("call.control.leave")
                                                    : Tr("call.control.end");
+  // Dimmed and dead for a moment after this card replaced an answered ring's card (End where Answer was; review item 1).
   AppendLiveKey(out, prefix + "end", "call_leave()", nullptr, "src=\"../icons/v2/phone-hangup-fill.svg\"", end_label,
-                "call-live-btn--end", false);
+                "call-live-btn--end", false, "", "data-class-call-live-key--locked=\"call_end_locked\"");
   out << "</div>";
 }
 
