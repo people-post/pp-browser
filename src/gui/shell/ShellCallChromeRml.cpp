@@ -1487,7 +1487,11 @@ std::string CallInProgressRml(const ShellState& state) {
       // pane and its slot (CallPaneCoveredByPage): the card must still be there, floating at the window's top like the
       // ring's card, with its hang-up key.
       if (ShellLayoutRml::CallSlotKey(state).empty() || CallPaneCoveredByPage(state)) {
-        return "<div class=\"call-ring-float\">" + CallLiveSlotRml(state, false) + "</div>";
+        // A ring floats too then (CallRingCardCovered, or no ring slot): the call's card sits right under the ring's
+        // card, as in the slot, so the ring never covers Mute and End.
+        return std::string("<div class=\"call-ring-float") +
+               (state.call_ring.active ? " call-ring-float--under-ring" : "") + "\">" + CallLiveSlotRml(state, false) +
+               "</div>";
       }
       return {};
     }

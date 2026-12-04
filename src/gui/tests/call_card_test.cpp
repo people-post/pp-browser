@@ -1567,6 +1567,78 @@ TEST_F(CallCardTest, APushedPageFloatsBothTheRingCardAndTheCallCard) {
   EXPECT_TRUE(Reachable(Id("call-ring-decline")));
 }
 
+// Review item 2 (a live microphone always has a visible hang-up): a ring during a call while both cards float - a pushed
+// page over the pane, or a pane with no call slot. The ring's card is on top and the call's card directly under it, both
+// whole and inside the window: Mute and End are not under the ring's card and a click on them reaches the call, and the
+// ring's Accept and Decline still work.
+class CallCardBothFloatTest : public CallCardTest, public testing::WithParamInterface<bool> {
+protected:
+  static bool Intersects(const Box& a, const Box& b) {
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  }
+};
+
+TEST_P(CallCardBothFloatTest, TheCallCardSitsUnderTheRingCardWithMuteAndEndReachable) {
+  const bool pushed_page = GetParam();
+  if (pushed_page) {
+    Show("contact_detail", NavTab::Contacts);
+    host_.PushTransient({.key = "blocked_people", .rml_path = "views/blocked_people.rml"});
+  } else {
+    Show("chat");
+    host_.SetPrimaryPane("not_a_registered_pane");
+    host_.SyncLayout();
+  }
+  Settle();
+  CallChromeSnapshot both = Call();
+  both.ring.active = true;
+  both.ring.call_id = "r2";
+  both.ring.conflict = true;
+  both.ring.phone_title = "Carol";
+  Apply(both);
+  ui::Element* ring = Id("call-ring-card");
+  ASSERT_NE(ring, nullptr);
+  ASSERT_NE(Card(), nullptr);
+  ASSERT_TRUE(Within(ring, Id("shell-call-ring-mount"))) << "the premise: the ring's card floats";
+  ASSERT_TRUE(Within(Card(), Id("shell-call-in-progress-mount"))) << "the premise: the call's card floats";
+  const Box ring_box = BoxOf(ring);
+  const Box card = BoxOf(Card());
+  EXPECT_GE(card.top, ring_box.bottom) << "the call's card under the ring's";
+  EXPECT_LT(card.top - ring_box.bottom, 24.f) << "directly under it";
+  for (const char* id : {"call-live-mute", "call-live-end"}) {
+    SCOPED_TRACE(id);
+    ui::Element* key = Id(id);
+    ASSERT_NE(key, nullptr);
+    const Box b = BoxOf(key);
+    EXPECT_GE(b.left, 0.f);
+    EXPECT_GE(b.top, 0.f);
+    EXPECT_LE(b.right, 1280.f);
+    EXPECT_LE(b.bottom, 800.f);
+    EXPECT_FALSE(Intersects(b, ring_box)) << "not under the ring's card";
+    EXPECT_TRUE(Reachable(key));
+  }
+  Click(Id("call-live-mute"));
+  EXPECT_EQ(mutes_, 1) << "Mute reaches the call";
+  Click(Id("call-live-end"));
+  EXPECT_EQ(leaves_, 1) << "End reaches CallLeave";
+  now_ += std::chrono::milliseconds(700);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  EXPECT_TRUE(Reachable(Id("call-ring-accept")));
+  EXPECT_TRUE(Reachable(Id("call-ring-decline")));
+  Click(Id("call-ring-decline"));
+  EXPECT_EQ(declines_, 1);
+  // The ring gone, the call's card goes back to the window's top.
+  Apply(Call());
+  ASSERT_NE(Card(), nullptr);
+  EXPECT_LT(BoxOf(Card()).top, 40.f);
+  if (pushed_page) {
+    host_.PopTransient();
+    Settle();
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(PushedPageOrNoSlot, CallCardBothFloatTest, testing::Bool());
+
 // Filling the chat column: the transcript and the composer go; Restore brings them back.
 TEST_F(CallCardTest, FillingTheChatColumnHidesTheTranscriptAndComposerUntilRestored) {
   PaneHeight(776.f);

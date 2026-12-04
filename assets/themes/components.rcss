@@ -7582,6 +7582,12 @@ call-video-tile {
   margin: 0;
 }
 
+/* A ring during a call while both float: the call's card directly under the ring's card (12dp from the top, 160dp tall
+   in every form, then an 8dp gap), never under it. */
+.call-ring-float--under-ring {
+  top: 180dp;
+}
+
 .call-card-text {
   flex: 1 1 0;
   min-width: 0;
