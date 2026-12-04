@@ -16,7 +16,6 @@
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/calls/CallLivePolicy.h"
 #include "feature/calls/LiveCallMedia.h"
-#include "feature/calls/tests/call_direct_driver_fake.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "lib/calls/CallMediaFrameContext.h"
 #include "feature/live/testing/LiveSim.h"
@@ -572,7 +571,6 @@ protected:
     notes_.on_participant_written = [this](const std::string&) { TellSessionWhoIsIn(); };
     media_.SetSkipDeviceOpenForTest(true);
     host_.call_media.BindMediaResources(&media_port_, nullptr);
-    host_.call_media.BindDirectPathFactory(test::ForwardTo(direct_));
 
     // C: the device under test.
     c_client_ = std::make_unique<SimRelayClient>(net_, relays_, "C");
@@ -834,7 +832,6 @@ protected:
     LiveCalls live;
     LiveCallMedia call_media{live};
   } host_;
-  test::NullDirectDriver direct_;
   std::unique_ptr<CallHopService> hops_;
   std::unique_ptr<SimRelayClient> c_client_;
   /** C's session's events (what its relay path finds), to C's path as CallMedia routes them. */

@@ -1,8 +1,10 @@
 #pragma once
 
 #include "common/media_engine/IMediaSessionEngine.h"
-#include "feature/calls/CallDirectDriver.h"
-#include "feature/calls/CallHopDriver.h"
+#include "common/live/LiveHealth.h"
+#include "domain/transport/ILiveTransport.h"
+#include "feature/calls/CallSessionEvents.h"
+#include "lib/calls/CallTypes.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveSession.h"
@@ -21,17 +23,33 @@
 
 namespace pbr {
 
+class CallDirectPath;
+class CallHopPath;
+
+/** What the screen reads of a call's 1:1 path. */
+struct CallDirectPathStatus {
+  /** How the link runs (direct | punched | circuit …); empty before it does. */
+  std::string media_path_kind;
+  LiveLinkCounters link;
+  /** No 1:1 path could be kept for the call (it stays open, failed). */
+  bool connect_failed = false;
+  bool missing_mic = false;
+  bool seed_unreachable = false;
+  /** A connect attempt is dialing. */
+  bool connect_inflight = false;
+};
+
 /**
  * Builds one call's 1:1 / group path (V056); `serial` names that path in its events, `session` the call's live
  * session (its handle on the media engine — V057: the paths' only way to it —, key ring and participants; it holds the
  * live path each opens), `hop_carries_media` is the call's flag the hop path writes and the 1:1 path reads on I/O.
  */
 using CallDirectPathFactory =
-    std::function<std::unique_ptr<CallDirectDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,
-                                                    std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
+    std::function<std::unique_ptr<CallDirectPath>(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                                  std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 using CallHopPathFactory =
-    std::function<std::unique_ptr<CallHopDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,
-                                                 std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
+    std::function<std::unique_ptr<CallHopPath>(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                               std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 
 /** Who is in a call as calls' roster says (V060: each other participant's sender state with them). */
 struct CallMediaPeople {
@@ -116,17 +134,17 @@ public:
   // --- The call's 1:1 path (V056: built for this call, lives with it) --------------------------------
 
   /** The call's 1:1 path, built on first use; null when none can be made (not wired). */
-  CallDirectDriver* Direct();
+  CallDirectPath* Direct();
   /** The path if built (never builds one). */
-  CallDirectDriver* DirectIfBuilt() const { return direct_.get(); }
+  CallDirectPath* DirectIfBuilt() const { return direct_.get(); }
   /** The built path's serial (0: none) — its events carry it; a path built since drops the old ones. */
   uint64_t DirectSerial() const { return direct_serial_; }
   /** Drop the built path (the mesh's transport goes; a later use builds a new one). */
   void DropDirect();
 
   /** The call's group path, built on first use; null when none can be made (harness). */
-  CallHopDriver* Hop();
-  CallHopDriver* HopIfBuilt() const { return hop_.get(); }
+  CallHopPath* Hop();
+  CallHopPath* HopIfBuilt() const { return hop_.get(); }
   uint64_t HopSerial() const { return hop_serial_; }
 
   // --- What the call's paths are told (the session routes; the device never reaches a path) ---------
@@ -220,9 +238,9 @@ private:
   /** The hop carries this call's media: the hop path writes it, the 1:1 path reads it on I/O. */
   std::shared_ptr<std::atomic<bool>> hop_carries_media_ = std::make_shared<std::atomic<bool>>(false);
   /** Destroyed hop first (it releases the call's media hop), then the 1:1 path. */
-  std::unique_ptr<CallDirectDriver> direct_;
+  std::unique_ptr<CallDirectPath> direct_;
   uint64_t direct_serial_ = 0;
-  std::unique_ptr<CallHopDriver> hop_;
+  std::unique_ptr<CallHopPath> hop_;
   uint64_t hop_serial_ = 0;
 };
 

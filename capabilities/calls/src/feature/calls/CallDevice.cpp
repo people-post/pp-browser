@@ -519,9 +519,9 @@ void CallDevice::SetInitiationBillingStore(IInitiationBillingBook* store) {
 }
 
 void CallDevice::SetMediaRelayDeps(MediaRelayDeps deps) {
-  call_media_.ForEachHopPath([](CallHopDriver& hop) { hop.UnwatchRelay(); }); // the old relay is still alive
+  call_media_.ForEachHopPath([](CallHopPath& hop) { hop.UnwatchRelay(); }); // the old relay is still alive
   hop_service_.SetMediaRelayDeps(std::move(deps));
-  call_media_.ForEachHopPath([](CallHopDriver& hop) { hop.OnRelayDepsChanged(); });
+  call_media_.ForEachHopPath([](CallHopPath& hop) { hop.OnRelayDepsChanged(); });
 }
 
 // Port setters swap a snapshot; the workflow / topology host ports (bound once in the ctor) read the
@@ -585,7 +585,7 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
     DropDirectPath(); // the paths and the doorway rode the old transport
     BuildDoorway(*deps.transport);
   } else {
-    call_media_.ForEachDirectPath([&deps](CallDirectDriver& path) { path.AttachReach(deps); });
+    call_media_.ForEachDirectPath([&deps](CallDirectPath& path) { path.AttachReach(deps); });
   }
   live_policy_.SetPathPolicySource(deps.path_policy); // the 1:1 paths built or kept ask it (k6)
   direct_deps_ = std::move(deps);
@@ -595,9 +595,9 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
   });
 }
 
-std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
-                                                             LiveSession& session,
-                                                             std::shared_ptr<std::atomic<bool>> hop_carries_media) {
+std::unique_ptr<CallDirectPath> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
+                                                           LiveSession& session,
+                                                           std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   if (!direct_deps_.IsUsable()) {
     return nullptr;
   }
@@ -619,9 +619,9 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
   return path;
 }
 
-std::unique_ptr<CallHopDriver> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
-                                                       LiveSession& session,
-                                                       std::shared_ptr<std::atomic<bool>> hop_carries_media) {
+std::unique_ptr<CallHopPath> CallDevice::MakeHopPath(const std::string& call_id, const uint64_t serial,
+                                                     LiveSession& session,
+                                                     std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   auto path = std::make_unique<CallHopPath>(call_id, sessions_, workflow_, contacts_, session, hop_service_,
                                             MonotonicNowClock::Process());
   path->SetCarriesMediaFlag(std::move(hop_carries_media));
@@ -659,12 +659,12 @@ void CallDevice::SetDirectPathFactoryForTest(CallDirectPathFactory make) {
 }
 
 void CallDevice::DetachDirectPathReach() {
-  call_media_.ForEachDirectPath([](CallDirectDriver& path) { path.DetachReach(); });
+  call_media_.ForEachDirectPath([](CallDirectPath& path) { path.DetachReach(); });
 }
 
 void CallDevice::PrepareDirectPathForStop(const int wait_ms) {
   call_media_.BindDirectPathFactory({}); // no new path while the mesh stops
-  call_media_.ForEachDirectPath([wait_ms](CallDirectDriver& path) { path.PrepareForTeardown(wait_ms); });
+  call_media_.ForEachDirectPath([wait_ms](CallDirectPath& path) { path.PrepareForTeardown(wait_ms); });
   if (LiveDoorway* doorway = device_.Doorway()) {
     doorway->Shutdown(); // waiting hellos released, the handler dropped: late streams reach nothing
   }
@@ -883,7 +883,7 @@ void CallDevice::NoteMeshPeerIdForRelay(const std::string& relay_identity, const
   if (!peer_accounts_.Learn(relay_identity, peer_id)) {
     return;
   }
-  call_media_.ForEachDirectPath([&](CallDirectDriver& path) { path.NotePeerIdRelayMapping(peer_id, relay_identity); });
+  call_media_.ForEachDirectPath([&](CallDirectPath& path) { path.NotePeerIdRelayMapping(peer_id, relay_identity); });
 }
 
 bool CallDevice::PeerHasMediaRelayCap(const std::string& peer_id) const {

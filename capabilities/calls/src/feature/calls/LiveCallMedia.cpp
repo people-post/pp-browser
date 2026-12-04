@@ -1,5 +1,8 @@
 #include "feature/calls/LiveCallMedia.h"
 
+#include "feature/calls/CallDirectPath.h"
+#include "feature/calls/CallHopPath.h"
+
 #include "common/Logger.h"
 
 #include "common/PbrCompat.h"
@@ -39,17 +42,17 @@ void LiveCallMedia::DropDirectPaths() {
   }
 }
 
-void LiveCallMedia::ForEachHopPath(const std::function<void(CallHopDriver&)>& fn) {
+void LiveCallMedia::ForEachHopPath(const std::function<void(CallHopPath&)>& fn) {
   for (auto& [id, entry] : media_) {
-    if (CallHopDriver* hop = entry.media ? entry.media->HopIfBuilt() : nullptr) {
+    if (CallHopPath* hop = entry.media ? entry.media->HopIfBuilt() : nullptr) {
       fn(*hop);
     }
   }
 }
 
-void LiveCallMedia::ForEachDirectPath(const std::function<void(CallDirectDriver&)>& fn) {
+void LiveCallMedia::ForEachDirectPath(const std::function<void(CallDirectPath&)>& fn) {
   for (auto& [id, entry] : media_) {
-    if (CallDirectDriver* direct = entry.media ? entry.media->DirectIfBuilt() : nullptr) {
+    if (CallDirectPath* direct = entry.media ? entry.media->DirectIfBuilt() : nullptr) {
       fn(*direct);
     }
   }

@@ -42,7 +42,9 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
-#include "feature/calls/tests/call_direct_driver_fake.h"
+#include "feature/calls/CallDirectPath.h"
+#include "feature/calls/CallDirectPathQueries.h"
+#include "feature/calls/tests/call_stack_compose_support.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 
@@ -80,20 +82,38 @@ CallHopPathSeatPorts TestTopologySeatPorts(LiveMediaClaim* seat) {
   return ports;
 }
 
-class FakeTopologyHost {
+class FakeTopologyHost final : public CallDirectPathQueries {
 public:
   /** Every call the hop path drives is live here (the harness seeds store rows only). */
   LiveCalls live;
   LiveCallMedia call_media{live};
-  /** The 1:1 path the calls' coordinators release when the hop takes over. */
-  struct CountingDirectDriver final : test::NullDirectDriver {
-    int* releases = nullptr;
-    void ReleaseDirectTransport(const LiveMediaClaim::Token&) override { ++*releases; }
-    void ReleaseDirectTransport() override { ++*releases; }
-  } direct;
-  FakeTopologyHost() {
-    direct.releases = &direct_media_releases;
-    call_media.BindDirectPathFactory(test::ForwardTo(direct));
+  /**
+   * Each call's 1:1 path is a real one over a fake transport (live-sessions S5c: no driver fake): the hop's hand-off
+   * dropping it is the transport's detach.
+   */
+  pp::core::test::FakeCallMediaTransport direct_transport;
+  void BindDirectPaths(const ICallSessionReader& sessions, ICallMediaKeyStore& keys) {
+    call_media.BindDirectPathFactory([this, &sessions, &keys](const std::string& call_id, uint64_t,
+                                                              LiveSession& session,
+                                                              std::shared_ptr<std::atomic<bool>> carries) {
+      auto path = std::make_unique<CallDirectPath>(call_id, *this, sessions, keys, session, direct_transport,
+                                                   mesh::PeerReachPorts{}, MonotonicNowClock::Process(),
+                                                   MonotonicNowClock::Process());
+      path->SetHopCarriesMediaFlag(std::move(carries));
+      return path;
+    });
+  }
+  // What a 1:1 path asks the device (CallDirectPathQueries).
+  const LiveCall* LiveCallOf(const std::string& call_id) const override { return live.Find(call_id); }
+  CallMedia* CallMediaOf(const std::string& call_id) override { return call_media.Find(call_id); }
+  Roe<std::optional<std::string>> PeerIdentityForCall(const std::string&) const override {
+    return std::optional<std::string>{};
+  }
+  Roe<std::optional<std::string>> RelayIdentityForMeshPeerId(const std::string&, const std::string&) const override {
+    return std::optional<std::string>{};
+  }
+  Roe<std::optional<std::string>> MeshPeerIdForAccount(const std::string&) const override {
+    return std::optional<std::string>{};
   }
 
   CallHopPath::HostPorts MakeHostPorts() {
@@ -154,7 +174,6 @@ public:
   std::string last_media_error;
   std::string media_activity;
   int ring_notifies = 0;
-  int direct_media_releases = 0;
   int inbox_sync_requests = 0;
 };
 
@@ -380,6 +399,7 @@ protected:
     media_->SetSkipDeviceOpenForTest(true);
     host_ = std::make_unique<FakeTopologyHost>();
     host_->call_media.BindMediaResources(media_port_.get(), nullptr);
+    host_->BindDirectPaths(*sessions_, *keys_);
     dial_ = std::make_unique<FakeDialRegistry>();
     relay_ = std::make_unique<FakeMediaRelayClient>();
     hops_ = std::make_unique<CallHopService>(*sessions_, *contacts_);
@@ -787,7 +807,7 @@ TEST_F(CallHopPathTest, PreferLocalOwnerHopOverInCallContact) {
   EXPECT_EQ(relay_->local_hop_calls, 1);
   EXPECT_EQ(relay_->quote_calls, 0);
   EXPECT_EQ(relay_->reader_starts, 0);
-  EXPECT_GE(host_->direct_media_releases, 1) << "must drop 1:1 call-media after SoftMigrate";
+  EXPECT_GE(host_->direct_transport.detach_calls, 1) << "must drop 1:1 call-media after SoftMigrate";
   ASSERT_FALSE(host_->fanouts.empty());
   auto decoded = CallControlCodec::DecodeSfuAttach(host_->fanouts.back().detail_json);
   ASSERT_TRUE(decoded);

@@ -1,5 +1,7 @@
 #include "feature/calls/CallMedia.h"
 
+#include "feature/calls/CallDirectPath.h"
+#include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallLivePolicy.h"
 
 #include "common/Logger.h"
@@ -55,7 +57,7 @@ CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
 
 CallMedia::~CallMedia() = default;
 
-CallHopDriver* CallMedia::Hop() {
+CallHopPath* CallMedia::Hop() {
   if (!hop_ && resources_.make_hop) {
     hop_serial_ = ++resources_.next_path_serial;
     hop_ = resources_.make_hop(call_id_, hop_serial_, session_, hop_carries_media_);
@@ -66,7 +68,7 @@ CallHopDriver* CallMedia::Hop() {
   return hop_.get();
 }
 
-CallDirectDriver* CallMedia::Direct() {
+CallDirectPath* CallMedia::Direct() {
   if (!direct_ && resources_.make_direct) {
     direct_serial_ = ++resources_.next_path_serial;
     direct_ = resources_.make_direct(call_id_, direct_serial_, session_, hop_carries_media_);
@@ -101,7 +103,7 @@ void CallMedia::StopEngine(const char* why) {
 }
 
 Roe<void> CallMedia::BeginDirect(const std::string& peer_identity, const bool offerer) {
-  CallDirectDriver* direct = Direct();
+  CallDirectPath* direct = Direct();
   if (!direct) {
     return Error("direct media path unavailable");
   }
@@ -116,7 +118,7 @@ void CallMedia::HoldSeatForHop() {
 }
 
 void CallMedia::ReleaseDirect() {
-  CallDirectDriver* direct = DirectIfBuilt();
+  CallDirectPath* direct = DirectIfBuilt();
   if (!direct) {
     return;
   }
@@ -132,7 +134,7 @@ void CallMedia::ReleaseDirect() {
 }
 
 CallMediaPath CallMedia::DecideOnLocalAccept(const size_t n_joined, const std::optional<std::string>& sfu_hint) {
-  CallHopDriver* hop = Hop();
+  CallHopPath* hop = Hop();
   const CallMediaPath path =
       hop && hop->OnLocalAcceptJoined(call_id_, n_joined, sfu_hint) ? CallMediaPath::Hop : CallMediaPath::Direct;
   CallMediaLog().info << "local accept call_id=" << call_id_ << " n=" << n_joined
@@ -142,7 +144,7 @@ CallMediaPath CallMedia::DecideOnLocalAccept(const size_t n_joined, const std::o
 
 CallMediaPath CallMedia::DecideOnRemoteAccept(const size_t n_joined, const std::string& joiner_identity,
                                               const CallMediaPath current) {
-  CallHopDriver* hop = Hop();
+  CallHopPath* hop = Hop();
   CallMediaPath path = CallMediaPath::Direct;
   if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) ||
       (current == CallMediaPath::Hop && !session_.Policy().MayMigrate(call_id_, LiveMigration::RelayToPair))) {
@@ -162,12 +164,12 @@ bool CallMedia::HopInFlight() const {
 }
 
 bool CallMedia::ExpectsHop() {
-  CallHopDriver* hop = Hop(); // the store may already say "group" before the hop path ran
+  CallHopPath* hop = Hop(); // the store may already say "group" before the hop path ran
   return hop && hop->ExpectsGroupMedia(call_id_);
 }
 
 void CallMedia::ExpectHopAttach() {
-  if (CallHopDriver* hop = Hop()) {
+  if (CallHopPath* hop = Hop()) {
     hop->BeginSfuAttachWait(call_id_);
   }
 }
@@ -196,12 +198,12 @@ void CallMedia::RequestKeyframe() {
 }
 
 Roe<void> CallMedia::Retry() {
-  CallDirectDriver* direct = DirectIfBuilt();
+  CallDirectPath* direct = DirectIfBuilt();
   return direct ? direct->RetryMeshMedia(call_id_) : Roe<void>(Error("direct media path unavailable"));
 }
 
 Roe<void> CallMedia::ResumeFromInbound() {
-  CallDirectDriver* direct = DirectIfBuilt();
+  CallDirectPath* direct = DirectIfBuilt();
   return direct ? direct->ResumeMeshMediaFromInbound(call_id_) : Roe<void>(Error("direct media path unavailable"));
 }
 
@@ -218,7 +220,7 @@ void CallMedia::OnMediaKeyInstalled(const CallMediaKeyOrigin origin) {
 }
 
 LivePairCallbacks CallMedia::AcceptInbound(const LiveInboundHello& hello) {
-  CallDirectDriver* direct = Direct();
+  CallDirectPath* direct = Direct();
   return direct ? direct->AcceptInbound(hello) : LivePairCallbacks{};
 }
 
@@ -244,13 +246,13 @@ void CallMedia::OnLocalNetworkMoved() {
 }
 
 void CallMedia::OnJoinedCountObserved(const size_t n_joined) {
-  if (CallHopDriver* hop = Hop()) {
+  if (CallHopPath* hop = Hop()) {
     hop->OnJoinedCountObserved(call_id_, n_joined);
   }
 }
 
 Roe<void> CallMedia::OnInboundSfuAttach(const CallSfuAttachDetail& attach, const std::string& sender) {
-  CallHopDriver* hop = Hop();
+  CallHopPath* hop = Hop();
   return hop ? hop->OnInboundSfuAttach(call_id_, attach, sender) : Roe<void>(Error("no group path for the call"));
 }
 

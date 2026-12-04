@@ -34,11 +34,11 @@ public:
   /** Drop every built 1:1 path (the transport they ride goes). */
   void DropDirectPaths();
   /** Each call's built 1:1 path. */
-  void ForEachDirectPath(const std::function<void(CallDirectDriver&)>& fn);
+  void ForEachDirectPath(const std::function<void(CallDirectPath&)>& fn);
   /** How a call's group path is built (empty: none — harness). */
   void BindHopPathFactory(CallHopPathFactory make) { resources_.make_hop = std::move(make); }
   /** Each call's built group path. */
-  void ForEachHopPath(const std::function<void(CallHopDriver&)>& fn);
+  void ForEachHopPath(const std::function<void(CallHopPath&)>& fn);
 
   /**
    * The call's `CallMedia`, created on first use. Null for a call this device never admitted

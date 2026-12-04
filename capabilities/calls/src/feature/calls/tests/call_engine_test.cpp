@@ -1,6 +1,6 @@
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/calls/CallMedia.h"
-#include "feature/calls/tests/call_direct_driver_fake.h"
+#include "feature/calls/CallDirectPath.h"
 #include "lib/media/MediaEngineAdapter.h"
 
 #include <gtest/gtest.h>
@@ -19,11 +19,11 @@ protected:
   void SetUp() override {
     engine_.SetSkipDeviceOpenForTest(true);
     resources_.engine = &port_;
-    // Keep the handle each call's 1:1 path is built with: what the path sees.
+    // Keep the handle each call's 1:1 path would be built with: what the path sees.
     resources_.make_direct = [this](const std::string& call_id, uint64_t, LiveSession& session,
-                                    std::shared_ptr<std::atomic<bool>>) -> std::unique_ptr<CallDirectDriver> {
+                                    std::shared_ptr<std::atomic<bool>>) -> std::unique_ptr<CallDirectPath> {
       lent_[call_id] = session.Engine();
-      return std::make_unique<test::NullDirectDriver>();
+      return nullptr; // only the handle the path would be built with is looked at
     };
   }
   void TearDown() override { engine_.Stop(); }
