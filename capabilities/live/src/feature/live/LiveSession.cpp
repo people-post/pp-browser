@@ -144,11 +144,9 @@ LiveSessionView LiveSession::View() const {
   LiveSessionView view;
   view.id = session_id_;
   view.local_stream_id = local_stream_id_;
-  const std::vector<std::string>& quiet = liveness_.Quiet();
   for (const LiveParticipant* participant : participants_.InSession()) {
     view.participants.push_back({participant->Id(), participant->Role(), participant->StreamId(),
-                                 participant->SenderState(),
-                                 std::find(quiet.begin(), quiet.end(), participant->Id()) != quiet.end()});
+                                 participant->SenderState(), participant->Clock().quiet});
   }
   return view;
 }

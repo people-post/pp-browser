@@ -834,6 +834,16 @@ protected:
   } host_;
   std::unique_ptr<CallHopService> hops_;
   std::unique_ptr<SimRelayClient> c_client_;
+  /** Who C's session holds as quiet now (V067), by id. */
+  std::vector<std::string> QuietNow() const {
+    std::vector<std::string> quiet;
+    for (const LiveParticipantView& person : live_session_.View().participants) {
+      if (person.quiet) {
+        quiet.push_back(person.id);
+      }
+    }
+    return quiet;
+  }
   /** C's session's events (what its relay path finds), to C's path as CallMedia routes them. */
   SimOutbox<LiveEvent> live_events_{sim_, [this](LiveEvent& event) {
                                       if (topo_) {
@@ -847,21 +857,21 @@ protected:
                                   }};
   /** Who C's path took as quiet (V067), as its last `changed` report left it. */
   std::vector<std::string> quiet_noted_;
-  SimOutbox<HopReport> reports_{sim_, [this](HopReport& report) {
-                                  sim_.Note("C", HopReportText(report));
-                                  if (const auto* progress = std::get_if<hop_report::Progress>(&report)) {
-                                    host_.live.ReportHopProgress(progress->call_id, progress->phase);
-                                  }
-                                  if (std::holds_alternative<hop_report::Changed>(report) && topo_ &&
-                                      live_session_.Liveness().Quiet() != quiet_noted_) {
-                                    quiet_noted_ = live_session_.Liveness().Quiet();
-                                    std::string quiet;
-                                    for (const std::string& identity : quiet_noted_) {
-                                      quiet += " " + identity;
-                                    }
-                                    sim_.Note("C", "quiet" + (quiet.empty() ? std::string(" none") : quiet));
-                                  }
-                                }};
+  SimOutbox<HopReport> reports_{
+      sim_, [this](HopReport& report) {
+        sim_.Note("C", HopReportText(report));
+        if (const auto* progress = std::get_if<hop_report::Progress>(&report)) {
+          host_.live.ReportHopProgress(progress->call_id, progress->phase);
+        }
+        if (std::holds_alternative<hop_report::Changed>(report) && topo_ && QuietNow() != quiet_noted_) {
+          quiet_noted_ = QuietNow();
+          std::string quiet;
+          for (const std::string& identity : quiet_noted_) {
+            quiet += " " + identity;
+          }
+          sim_.Note("C", "quiet" + (quiet.empty() ? std::string(" none") : quiet));
+        }
+      }};
   std::unique_ptr<CallHopPath> topo_;
 };
 

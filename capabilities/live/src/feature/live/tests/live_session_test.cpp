@@ -147,7 +147,7 @@ TEST(LiveSessionTest, TheParticipantsClocksRunOnTheProductsWindows) {
   (void)step_at(3'000, 1'500);
   const ParticipantLivenessStep step = step_at(4'600, 1'500); // 3.1 s since a's last frame: past the quiet window
   EXPECT_EQ(step.quiet, std::vector<std::string>{"a"});
-  EXPECT_EQ(session.Liveness().Quiet(), std::vector<std::string>{"a"});
+  EXPECT_TRUE(people.Find("a")->Clock().quiet) << "the participant's clock says so";
 }
 
 // LS007: the product says who is in the session; each participant's stream id is computed once from its id.

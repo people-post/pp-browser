@@ -105,7 +105,6 @@ bool LiveRelayPath::DropParticipant(const LiveParticipantId& who) {
   // The relay keeps forwarding what it has for the stream (a leaver sends nothing more): what comes is dropped here.
   channel_.DropRemoteStream(stream);
   engine_.ReleaseRemoteStream(stream);
-  liveness_.Forget(who);
   people_.OnStreamDropped(who);
   log().info << "stream dropped participant=" << who << " stream=" << stream << " session=" << session_;
   return true;
@@ -190,16 +189,11 @@ ParticipantLivenessSample LiveRelayPath::LivenessSample(const bool our_media_liv
   ParticipantLivenessSample sample;
   sample.now_ms = clock_.NowMs();
   // This device unknown, or the product cannot vouch for its people now: the clocks pause, nobody is taken as left
-  // (and we never watch ourselves).
+  // and nobody stays quiet (the participants are still in the sample: their quiet ends).
   const auto self = ports_.self ? ports_.self() : std::nullopt;
   sample.peers_known = self.has_value() && (!ports_.people_known || ports_.people_known());
-  if (!sample.peers_known) {
-    return sample;
-  }
-  sample.our_media_live = our_media_live;
-  sample.last_unopened_ms = channel_.LastUnopenedFrameMs();
   for (const LiveParticipant* participant : participants_.InSession()) {
-    if (participant->Id() != *self) {
+    if (!self || participant->Id() != *self) {
       sample.peers.push_back(
           {participant->Id(), channel_.LastFreshFrameMs(participant->StreamId()), participant->Clock()});
     }
@@ -207,6 +201,11 @@ ParticipantLivenessSample LiveRelayPath::LivenessSample(const bool our_media_liv
   for (const LiveParticipant* participant : participants_.Departed()) {
     sample.departed.push_back({participant->Id(), 0, participant->Clock()});
   }
+  if (!sample.peers_known) {
+    return sample;
+  }
+  sample.our_media_live = our_media_live;
+  sample.last_unopened_ms = channel_.LastUnopenedFrameMs();
   return sample;
 }
 

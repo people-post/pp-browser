@@ -76,6 +76,8 @@ struct LiveParticipantClock {
   int64_t first_seen_ms = 0;
   /** Taken as gone (said once), until their leave lands (the clock starts over) or they are out of the session. */
   bool gone = false;
+  /** V067: nothing heard from them for the quiet window (their tile reads "Reconnecting…"); gone ones stay quiet. */
+  bool quiet = false;
 
   void Reset() { *this = {}; }
 };
@@ -92,7 +94,7 @@ struct ParticipantLivenessSample {
     /** Their clock as it stands (a copy: the step returns it stepped, `ParticipantLivenessStep::clocks`). */
     LiveParticipantClock clock;
   };
-  /** The others joined in the call (this device not among them). */
+  /** The others joined in the call (this device not among them), also while `peers_known` is false (their quiet ends). */
   std::vector<Peer> peers;
   /**
    * Out of the call (a leave, the roster, a removal) with their clocks still running: each goes into `step.left` and
@@ -147,16 +149,13 @@ public:
 
   /** One step: each participant's clock in `sample` (returned stepped in `clocks`) and the session's as a whole. */
   ParticipantLivenessStep Step(const ParticipantLivenessSample& sample);
-  /** `identity` left the call (any way): no longer quiet. Its clock is the caller's to start over. */
-  void Forget(const std::string& identity);
   /** Our part of the call is over (media stopped): the session's side starts over (each clock is the caller's). */
   void Reset();
-  const std::vector<std::string>& Quiet() const { return quiet_; }
   const LiveLivenessWindows& Windows() const { return windows_; }
 
 private:
   /** Clocks paused (our side not live, or asleep): nobody is quiet, everything counts from `now_ms` on. */
-  void Pause(int64_t now_ms, bool live, ParticipantLivenessStep& step);
+  void Pause(int64_t now_ms, bool live, const ParticipantLivenessSample& sample, ParticipantLivenessStep& step);
   /** Each of `departed` whose clock ran goes into `step.left`, its clock started over (in `step.clocks`). */
   void TakeLeft(const std::vector<ParticipantLivenessSample::Peer>& departed, ParticipantLivenessStep& step);
   /** Our side is live: each participant's clock. */
@@ -172,13 +171,16 @@ private:
   bool SetCutOff(bool cut_off, ParticipantLivenessStep& step);
   /** Two or more others (heard, not taken as gone) whose last frames came within kParticipantsQuietTogetherMs. */
   bool MayBeQuietTogether(const ParticipantLivenessSample& sample) const;
-  void SetQuiet(std::vector<std::string> quiet, ParticipantLivenessStep& step);
+  /**
+   * Who is quiet now: each participant's clock says it (`clocks` when it changed), `step.quiet` lists them, and
+   * `quiet_changed` says whether the list differs from the one the sample's clocks held.
+   */
+  void SetQuiet(std::vector<std::string> quiet, const ParticipantLivenessSample& sample, ParticipantLivenessStep& step);
 
   const LiveLivenessWindows windows_;
   /** Since when our side has been live without a pause (0: not live). */
   int64_t live_since_ms_ = 0;
   int64_t last_step_ms_ = 0;
-  std::vector<std::string> quiet_;
   bool cut_off_ = false;
   /** Since when frames come that no key we hold opens, with nothing opening (0: not so). */
   int64_t shut_out_since_ms_ = 0;

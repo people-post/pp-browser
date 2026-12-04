@@ -68,10 +68,10 @@ ParticipantLivenessStep ParticipantLivenessWatch::Step(const ParticipantLiveness
   }
   if (live_since_ms_ > 0 && gap >= windows_.gone_ms) {
     // We sent nothing for as long as the others wait: they have taken us as gone (and the key moved on).
-    Pause(now, sample.our_media_live, step);
+    Pause(now, sample.our_media_live, sample, step);
     step.away_too_long = true;
   } else if (!sample.our_media_live || !sample.peers_known || gap > windows_.slept_gap_ms || gap < 0) {
-    Pause(now, sample.our_media_live && sample.peers_known, step);
+    Pause(now, sample.our_media_live && sample.peers_known, sample, step);
   } else {
     StepLive(sample, step);
   }
@@ -95,7 +95,7 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
     live_since_ms_ = now;
   }
   if (StepCutOff(sample, step)) {
-    SetQuiet({}, step); // it is us: nobody is dimmed, nobody's clock decides
+    SetQuiet({}, sample, step); // it is us: nobody is dimmed, nobody's clock decides
     return;
   }
   // Dimmed only once it cannot be us: while the others' last frames are within a moment of each other, the next steps
@@ -127,7 +127,7 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
       quiet.push_back(peer.identity);
     }
   }
-  SetQuiet(std::move(quiet), step);
+  SetQuiet(std::move(quiet), sample, step);
 }
 
 bool ParticipantLivenessWatch::StepCutOff(const ParticipantLivenessSample& sample, ParticipantLivenessStep& step) {
@@ -203,28 +203,49 @@ bool ParticipantLivenessWatch::SetCutOff(const bool cut_off, ParticipantLiveness
   return cut_off;
 }
 
-void ParticipantLivenessWatch::Pause(const int64_t now_ms, const bool live, ParticipantLivenessStep& step) {
+void ParticipantLivenessWatch::Pause(const int64_t now_ms, const bool live, const ParticipantLivenessSample& sample,
+                                     ParticipantLivenessStep& step) {
   live_since_ms_ = live ? now_ms : 0;
   shut_out_since_ms_ = 0;
   SetCutOff(false, step); // our side's own recovery says so meanwhile
-  SetQuiet({}, step);
+  SetQuiet({}, sample, step);
 }
 
-void ParticipantLivenessWatch::SetQuiet(std::vector<std::string> quiet, ParticipantLivenessStep& step) {
+void ParticipantLivenessWatch::SetQuiet(std::vector<std::string> quiet, const ParticipantLivenessSample& sample,
+                                        ParticipantLivenessStep& step) {
   std::sort(quiet.begin(), quiet.end());
-  step.quiet_changed = quiet != quiet_;
-  quiet_ = quiet;
+  // The list the clocks held before this step (who was quiet, the departed among them).
+  std::vector<std::string> before;
+  for (const auto* peers : {&sample.peers, &sample.departed}) {
+    for (const ParticipantLivenessSample::Peer& peer : *peers) {
+      if (peer.clock.quiet) {
+        before.push_back(peer.identity);
+      }
+    }
+  }
+  std::sort(before.begin(), before.end());
+  step.quiet_changed = quiet != before;
+  // Each clock the step changed so far is the latest word on it; a quiet flag that moved joins it.
+  for (const ParticipantLivenessSample::Peer& peer : sample.peers) {
+    LiveParticipantClock clock = peer.clock;
+    for (auto it = step.clocks.rbegin(); it != step.clocks.rend(); ++it) {
+      if (it->first == peer.identity) {
+        clock = it->second;
+        break;
+      }
+    }
+    const bool now_quiet = std::binary_search(quiet.begin(), quiet.end(), peer.identity);
+    if (clock.quiet != now_quiet) {
+      clock.quiet = now_quiet;
+      step.clocks.emplace_back(peer.identity, clock);
+    }
+  }
   step.quiet = std::move(quiet);
-}
-
-void ParticipantLivenessWatch::Forget(const std::string& identity) {
-  quiet_.erase(std::remove(quiet_.begin(), quiet_.end(), identity), quiet_.end());
 }
 
 void ParticipantLivenessWatch::Reset() {
   live_since_ms_ = 0;
   last_step_ms_ = 0;
-  quiet_.clear();
   cut_off_ = false;
   ClearCutOff();
 }

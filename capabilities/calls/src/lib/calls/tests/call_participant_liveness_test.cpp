@@ -41,10 +41,17 @@ struct Call {
     sample.peers.push_back({"account:carol", carol_ms, clocks["account:carol"]});
     return StepKeeping(watch, sample, clocks);
   }
-  /** Bob's leave landed: the watch forgets him and his clock starts over (the participant's, LiveParticipant). */
-  void BobLeft() {
-    watch.Forget("account:bob");
-    clocks["account:bob"].Reset();
+  /** Bob's leave landed: his clock starts over (the participant's, LiveParticipant: no longer quiet). */
+  void BobLeft() { clocks["account:bob"].Reset(); }
+  /** Who the clocks say is quiet. */
+  Strings Quiet() const {
+    Strings quiet;
+    for (const auto& [who, clock] : clocks) {
+      if (clock.quiet) {
+        quiet.push_back(who);
+      }
+    }
+    return quiet;
   }
 
   /** Steps once a second from `from` to `to` (inclusive), Carol heard all along; the last step. */
@@ -95,7 +102,7 @@ TEST(ParticipantLivenessTest, ThirtySecondsWithNothingIsGone) {
   EXPECT_TRUE(next.gone.empty()) << "said once";
   EXPECT_EQ(next.quiet, Strings{"account:bob"});
   call.BobLeft(); // the leave landed
-  EXPECT_TRUE(call.watch.Quiet().empty());
+  EXPECT_TRUE(call.Quiet().empty());
 }
 
 TEST(ParticipantLivenessTest, FramesResumingBeforeThirtySecondsClearIt) {
@@ -174,7 +181,7 @@ TEST(ParticipantLivenessTest, SomeoneWhoLeftIsForgottenAndCountsAfreshOnRejoin) 
   call.bob_ms = 10'000;
   EXPECT_EQ(call.Run(10'000, 20'000).quiet, Strings{"account:bob"});
   call.BobLeft();
-  EXPECT_TRUE(call.watch.Quiet().empty());
+  EXPECT_TRUE(call.Quiet().empty());
   call.bob_ms = 0; // rejoined: his new stream not heard yet
   EXPECT_TRUE(call.Run(21'000, 60'000).quiet.empty()) << "joining again, not reconnecting";
 }
@@ -231,6 +238,25 @@ TEST(ParticipantLivenessTest, AnUnreadableRosterTakesNobodyAsLeftAndPauses) {
     EXPECT_TRUE(step.left.empty()) << now;
     EXPECT_TRUE(step.gone.empty()) << now;
   }
+}
+
+// The quiet flag is each participant's (their clock): a step that cannot judge (people unreadable) ends it and says so.
+TEST(ParticipantLivenessTest, QuietIsEachParticipantsAndEndsWhileTheirPeopleAreUnknown) {
+  Call call;
+  call.bob_ms = 10'000;
+  ASSERT_EQ(call.Run(10'000, 13'000).quiet, Strings{"account:bob"});
+  EXPECT_EQ(call.Quiet(), Strings{"account:bob"}) << "his clock holds it";
+
+  ParticipantLivenessSample sample;
+  sample.now_ms = 14'000;
+  sample.our_media_live = true;
+  sample.peers_known = false;
+  sample.peers = {{"account:bob", 10'000, call.clocks["account:bob"]},
+                  {"account:carol", 13'960, call.clocks["account:carol"]}};
+  const ParticipantLivenessStep paused = StepKeeping(call.watch, sample, call.clocks);
+  EXPECT_TRUE(paused.quiet.empty());
+  EXPECT_TRUE(paused.quiet_changed) << "the screen hears that nobody reads reconnecting now";
+  EXPECT_TRUE(call.Quiet().empty());
 }
 
 // --- V067 8: the call going quiet for this device ------------------------------------------------------
