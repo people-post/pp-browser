@@ -514,6 +514,17 @@ public:
   std::vector<NodeRelayStatus> NodeRelays();
   /** How contacts deliver to us (node-relay NR009): `first` or `all`, on our card. Blocks: a worker. */
   Roe<void> SetDelivery(DeliveryMode mode);
+  /**
+   * Invites to our node relays (node-relay NR008): `account_id` (a contact not blocked) to our relay `relay_id`, sent
+   * with its link and renewed until revoked; revoking tells the relay (`delete_mail`: the invitee's waiting mail goes
+   * now), then the invitee. Others' invites to us wait in PendingRelayInvites until accepted (the relay added). Block: a
+   * worker.
+   */
+  Roe<void> InviteToMyRelay(const std::string& account_id, const RelayId& relay_id);
+  Roe<void> RevokeRelayInvites(const std::string& account_id, bool delete_mail);
+  std::vector<IssuedInvite> RelayInvitesIssued(const RelayId& relay_id);
+  std::vector<ReceivedInvite> PendingRelayInvites();
+  Roe<void> AcceptRelayInvite(const RelayId& relay_id);
   DeliveryMode Delivery();
   /** Removes a relay of ours (not the preferred one); blocks: a worker. */
   Roe<void> RemoveOurRelay(const std::string& origin);

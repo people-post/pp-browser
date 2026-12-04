@@ -459,6 +459,27 @@ issues to each granted peer whose grant has less than **10 days** left. A blocke
 member is no longer granted: nothing is renewed, and the grant it holds runs out. A call's grant to someone
 who is neither is not renewed: asked for, it is sent again while it lasts, and then it runs out.
 
+### Relay invites
+
+A node relay (a `pp-node-plus` reached over Amp; pp-node node-relay NR008) admits an account only with an invite its
+owner signed (pp-specs `contracts/relay/NODE_RELAY_RECORDS.md` § Invite; the owner itself needs none). The owner's app
+gives them to contacts the person chooses ("Invite to my relay"), over the control lane, peer to peer
+(`RelayInvites`; family `relay_invite`):
+
+| `control_type` | `detail` | Meaning |
+|----------------|----------|---------|
+| `relay_invite` | `{ "invite": <the invite>, "link": "pp-relay-v1:…" }` | an invite to the receiver, with where its relay is (pp-specs `contracts/relay/LINK.md`) |
+| `relay_invite_ack` | `{ "relay_id", "issued_at" }` | the invitee kept the invite issued then |
+| `relay_invite_end` | `{ "relay_id" }` | the owner ended the invite: the invitee drops the relay |
+
+An invite is kept only when its sender is its provider (the relay's owner), it names the receiver and it verifies with
+the sender's account key; the newest per relay is kept, pending until the person adds the relay from it (then it is
+that relay's admission). Lane records of this family are read for 7 days. An invite lasts 90 days; the owner's sweep
+(the grants' schedule) renews one with less than 30 days left, sends again one not confirmed (at most daily), and
+revokes those of an invitee no longer a contact or blocked: the relay first (its signed `invite-revoke`; the invitee
+gets no new mail there, and what waits stays fetchable until it expires unless the owner chose to delete it), then the
+invitee (`relay_invite_end`). A revoke the relay did not take is tried again at the next sweep.
+
 **On a send.** The relay client attaches the recipient's grant when it is still usable (more than 10 min
 left). When the relay answers `grant_expired` or `invalid_grant`, the grant is dropped and asked for
 again, and the send goes **once** as a stranger's meanwhile.

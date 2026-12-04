@@ -1,4 +1,6 @@
 #include "feature/conversations/ConversationsHub.h"
+
+#include "lib/delivery/RelayInviteNotice.h"
 #include "domain/attachments/SentRelayFile.h"
 
 #include "core/tls/RelayClientHeader.h"
@@ -195,6 +197,7 @@ void ConversationsHub::UnhookRuntimes() {
   // signer capture it). After Shutdown: nothing of theirs runs for the hub any more.
   relays_.SetSigner({});
   relays_.NodeRelays().SetOnMail({});
+  relays_.NodeRelays().SetInvitePorts({});
   link_status_.SetPorts({});
   known_people_.SetPorts({});
   own_account_.SetPorts({});
@@ -355,6 +358,7 @@ void ConversationsHub::DiscardMessagingBringUp() {
   system_controls_.Unbind(kCardAskFamily);
   system_controls_.Unbind(kGroupLinkJoinFamily);
   system_controls_.Unbind(relay_grant::kFamily);
+  system_controls_.Unbind(relay_invite::kFamily);
   relays_.Clients().SetRelaySendHooks({});
   relays_.Clients().Sender().SetRoutes({});
   if (peer_cards_) {
@@ -2302,6 +2306,28 @@ void ConversationsHub::WireRelayGrants() {
   routes.grant_held = [&grants](const std::string& recipient) { return grants.GrantFor(recipient).has_value(); };
   relays_.Clients().Sender().SetRoutes(std::move(routes));
   system_controls_.Bind(grants.Family());
+  // Invites to node relays (NR008): given and taken over the control lane, like grants; a contact not blocked may be
+  // invited to a relay we own.
+  relays_.NodeRelays().SetInvitePorts(
+      {.sign = [identity = identity_](const ByteVector& bytes) { return identity->SignBytes(bytes); },
+       .account_key = [keys = account_keys_](const std::string& account) -> std::optional<std::string> {
+         auto kept = keys ? keys->Kept(account) : Roe<std::optional<PeerCardRecord>>(Error("no keys"));
+         if (!kept || !*kept || (*kept)->keys.signing_public_key_b64.empty()) {
+           return std::nullopt;
+         }
+         return (*kept)->keys.signing_public_key_b64;
+       },
+       .send = [this](const std::string& account, const ThreadMessage& notice) -> Roe<void> {
+         return mesh_messaging_ ? mesh_messaging_->SendControl(account, notice) : Roe<void>(Error("messaging is down"));
+       },
+       .invitable = [peers = grant_peers_.get()](
+                        const std::string& account) { return peers->Granted(account) && !peers->IsBlocked(account); }});
+  if (RelayInvites* invites = relays_.NodeRelays().Invites()) {
+    system_controls_.Bind(
+        relay_invite::MakeFamily([invites](const relay_invite::Notice& notice, const std::string& sender) {
+          return invites->OnNotice(notice, sender);
+        }));
+  }
   // A grantee's card names a new device (a linked or restored one): our grant goes to it too (MR005).
   if (peer_cards_) {
     peer_cards_->SetOnDevicesAdded([this](const std::string& account) {
@@ -2325,6 +2351,9 @@ void ConversationsHub::SweepRelayGrantsSoon() {
       grants.Stop(blocked); // blocking stops renewal; the grant they hold runs out (MR005)
     }
     grants.EnsureGranted(grant_peers_->All());
+    if (RelayInvites* invites = relays_.NodeRelays().Invites()) {
+      invites->Sweep(); // invites to our relays: renewed, sent again, revoked for whom is no longer a contact (NR008)
+    }
   });
 }
 
@@ -2808,6 +2837,7 @@ void ConversationsHub::Shutdown() {
   relays_.Clients().SetRelaySendHooks({});
   relays_.Clients().Sender().SetRoutes({});
   system_controls_.Unbind(relay_grant::kFamily);
+  system_controls_.Unbind(relay_invite::kFamily);
   if (peer_cards_) {
     peer_cards_->SetOnDevicesAdded(nullptr);
   }
@@ -3122,6 +3152,31 @@ Roe<void> ConversationsHub::AddNodeRelay(const std::string& text) {
 Roe<void> ConversationsHub::RemoveNodeRelay(const RelayId& relay_id) {
   NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
   return workflow ? workflow->Remove(relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+Roe<void> ConversationsHub::InviteToMyRelay(const std::string& account_id, const RelayId& relay_id) {
+  RelayInvites* const invites = relays_.NodeRelays().Invites();
+  return invites ? invites->Invite(account_id, relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+Roe<void> ConversationsHub::RevokeRelayInvites(const std::string& account_id, const bool delete_mail) {
+  RelayInvites* const invites = relays_.NodeRelays().Invites();
+  return invites ? invites->Revoke(account_id, delete_mail) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
+}
+
+std::vector<IssuedInvite> ConversationsHub::RelayInvitesIssued(const RelayId& relay_id) {
+  RelayInvites* const invites = relays_.NodeRelays().Invites();
+  return invites ? invites->IssuedTo(relay_id) : std::vector<IssuedInvite>{};
+}
+
+std::vector<ReceivedInvite> ConversationsHub::PendingRelayInvites() {
+  RelayInvites* const invites = relays_.NodeRelays().Invites();
+  return invites ? invites->Pending() : std::vector<ReceivedInvite>{};
+}
+
+Roe<void> ConversationsHub::AcceptRelayInvite(const RelayId& relay_id) {
+  NodeRelaysWorkflow* const workflow = relays_.NodeRelays().Workflow();
+  return workflow ? workflow->AcceptInvite(relay_id) : Roe<void>(Error(NodeRelaysWorkflow::kClosed));
 }
 
 Roe<void> ConversationsHub::SetDelivery(const DeliveryMode mode) {

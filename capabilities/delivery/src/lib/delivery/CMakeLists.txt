@@ -30,6 +30,7 @@ pp_browser_add_lib_library(pp_lib_delivery
     PskRotateCodec.cpp
     RecentPeerWarmth.cpp
     RelayGrantNotice.cpp
+    RelayInviteNotice.cpp
     RelayHealth.cpp
     RelaySendCoordinator.cpp
     RelayMessageSignPayload.cpp

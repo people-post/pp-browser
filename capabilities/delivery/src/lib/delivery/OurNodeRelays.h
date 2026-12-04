@@ -2,6 +2,8 @@
 
 #include "core/crypto/RelayId.h"
 #include "core/net/OurRelaysStore.h"
+#include "core/net/RelayLink.h"
+#include "core/net/certificate/NodeRelayRecords.h"
 #include "core/people/internal/AmpRelays.h"
 
 #include "common/Error.h"
@@ -23,6 +25,27 @@ namespace pbr {
  */
 inline constexpr size_t kMaxOurNodeRelays = 4; // the card's amp_relays bound (pp-specs CARD_ENTRIES.md)
 
+/** An invite we issued to our relay (we own it; NR008): to whom, for how long, and whether its invitee confirmed it. */
+struct IssuedInvite {
+  std::string invitee_account_id;
+  int64_t issued_at = 0;
+  int64_t expires_at = 0;
+  /** The invitee said it kept this one (`relay_invite_ack`); unconfirmed, it goes again at most daily. */
+  bool confirmed = false;
+  /** When it last went (Unix ms). */
+  int64_t sent_at = 0;
+
+  bool operator==(const IssuedInvite&) const = default;
+};
+
+/** An invite another account gave us to its relay (NR008): pending until we add the relay, then its admission. */
+struct ReceivedInvite {
+  RelayInvite invite;
+  NodeRelayLink link;
+
+  bool operator==(const ReceivedInvite&) const = default;
+};
+
 struct OurNodeRelay {
   RelayId relay_id;
   /** The PeerId Amp dials: its certificate's transport key's. */
@@ -34,6 +57,8 @@ struct OurNodeRelay {
   /** Its certificate as last accepted (standard base64): checked again on each connection, the sequence never lower. */
   std::string certificate_b64;
   RelayRegistrationRecord registration;
+  /** Ours (we own it): the invites we issued to it, by invitee. */
+  std::vector<IssuedInvite> invites;
 
   bool operator==(const OurNodeRelay&) const = default;
 };
@@ -53,6 +78,8 @@ struct OurNodeRelaysList {
    * choice. Kept here, with the relays it is about; it covers the https relays too.
    */
   DeliveryMode delivery = DeliveryMode::First;
+  /** Invites to other accounts' relays (NR008), one per relay, the newest kept: pending, or the admission of one added. */
+  std::vector<ReceivedInvite> received;
 
   const OurNodeRelay* Find(const RelayId& relay_id) const;
   /** By NodeRelayKey; null for any other key. */
@@ -61,6 +88,8 @@ struct OurNodeRelaysList {
   std::vector<AmpRelay> CardEntries() const;
   /** The card's `owned_relays`: those whose certificate names `account_id` as owner (NR011). */
   std::vector<RelayId> OwnedBy(const std::string& account_id) const;
+  /** The invite we hold to `relay_id` (another account's relay); null when none. */
+  const ReceivedInvite* InviteTo(const RelayId& relay_id) const;
   bool operator==(const OurNodeRelaysList&) const = default;
 };
 

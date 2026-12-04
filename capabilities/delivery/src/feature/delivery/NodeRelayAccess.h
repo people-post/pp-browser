@@ -4,6 +4,7 @@
 #include "domain/delivery/AmpRelayWatch.h"
 #include "domain/delivery/RelayInboxCoordinator.h"
 #include "feature/delivery/NodeRelaysWorkflow.h"
+#include "feature/delivery/RelayInvites.h"
 #include "lib/delivery/OurNodeRelays.h"
 #include "lib/delivery/RelayMailboxClient.h"
 
@@ -71,7 +72,20 @@ public:
   /** Every watch stops, the workflow closes; the profile closes. */
   void Close();
 
+  /**
+   * What invites need of the account (RelayInvites::Ports): our account key's signature, an account's key, the control
+   * lane, who may be invited. Set once messaging is up (the hub); none: no invite is given or taken.
+   */
+  struct InvitePorts {
+    ProviderBytesSigner sign;
+    std::function<std::optional<std::string>(const std::string& account)> account_key;
+    std::function<Roe<void>(const std::string& account, const ThreadMessage& notice)> send;
+    std::function<bool(const std::string& account)> invitable;
+  };
+  void SetInvitePorts(InvitePorts ports);
+
   NodeRelaysWorkflow* Workflow() { return workflow_.get(); }
+  RelayInvites* Invites() { return invites_.get(); }
   OurNodeRelaysStore* Store() { return store_.get(); }
   /** The inboxes to poll, keyed by NodeRelayKey; none while the mesh is detached. */
   std::vector<RelayInbox> Inboxes() const;
@@ -102,6 +116,8 @@ private:
     std::shared_ptr<RelayRegistrationClient> registration;
     std::shared_ptr<AmpRelayWatch> watch;
   };
+  /** Our relay `relay` is told the invite of `invitee` ended: its signed `invite-revoke` (NR008), over Amp. */
+  Roe<void> RevokeAtRelay(const OurNodeRelay& relay, const std::string& invitee, bool delete_mail);
   /** The identity check an Add runs: over Amp, on the links attached now. */
   Roe<RelayCertificate> CheckIdentity(const NodeRelayLink& link) const;
   void StartWatchLocked(Clients& clients);
@@ -109,6 +125,8 @@ private:
   Ports ports_;
   std::unique_ptr<OurNodeRelaysStore> store_;
   std::unique_ptr<NodeRelaysWorkflow> workflow_;
+  std::unique_ptr<RelayInvites> invites_;
+  InvitePorts invite_ports_; // guarded by mu_
   mutable std::mutex mu_;
   mesh::IChatPeerLinks* links_ = nullptr; // guarded by mu_
   mesh::MeshIoContext io_;                // guarded by mu_
