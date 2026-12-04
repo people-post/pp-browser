@@ -181,9 +181,25 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
       Diag lines' names, the mesh's and Amp's API, the pair's seal context (`LivePairFrameContext` spells `call-media|`
       until the product passes it in), lowercase `call_id` fields and parameters (S5c's API replaces them),
       `LiveDetailsCopy`'s English defaults.
-- [ ] S5c — session and participants ([LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
-      if accepted; [DESIGN § Target](DESIGN.md#target)). One commit per step, each keeping S2's traces, the byte pins
-      and the screen pin equal:
+- [x] S5c — session and participants ([LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
+      accepted; [DESIGN § Target](DESIGN.md#target)). Built on `refactor/live-s5c` (one PR; every refactor commit keeps
+      S2's 25 traces, the byte pins and the screen pin equal; step 1's commits add the pins only). As built, by step
+      (the differences from the plan below are in DESIGN § Components, "As built in S5c"):
+      1. The traces gained a `person` line per remote participant per window (82 lines, additions only); the screen
+         pin is `call_screen_members_test` (1:1, group, guest, quiet).
+      2. `LiveParticipant` / `LiveParticipants` in the session, admitted by calls' workflow after each row it writes;
+         the V067 clocks are the participants' (the watch keeps the session-wide checks); `LiveRelayPath` reads the
+         session's participants.
+      3. The session holds its relay path (seat, frame channel) and pair path, opened by calls' paths on what calls
+         lend; `TakeSeat` / `ConnectPair` through it; the engine's start under the claim and the Pair → Relay
+         hand-off's check are the session's; its outbox is `CallMedia`'s. Not done: `MoveSeat`, and the path drivers
+         stay (`CallMedia` still routes calls' decisions to calls' paths; their tests fake them there).
+      4. `LiveSenderState` from calls' rows; `LiveSessionView` in `CallUiState` (`quiet_participants` gone); the
+         screen reads people's stream ids, sender state and quiet from it and hashes nothing.
+      5. `LivePathMobility` by participant; `CallReachSignals` address the call's pair participant.
+      Also S5b's leftovers: the pair's seal context is calls' (`CallMediaPairContext`, passed in), `LiveDetailsCopy`'s
+      English defaults went, live's `call_id` fields and parameters are `session_id`; calls ask the session for
+      stream ids (`StreamIdOf`). The plan, as written before:
       1. **Pins first.** First, a per-participant line in the traces: each participant's id, stream id, sender state
          and liveness, as the screen's sources give them today (the rows through `CallReads`, the snapshot's quiet
          list). Second, an app test of `CallPresenter`'s `CallScreen::Member` per person over fixed rows, both on 1:1,

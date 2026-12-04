@@ -1,11 +1,10 @@
 # Live sessions — current state
 
-**Updated:** 2026-12-03  
-**Phase:** S5b on `refactor/live-s5b` (stacked on LS007's docs, #942), verified locally: LS003's vocabulary applied,
-the two paths folded, the session's events through its outbox, the quality words to the app, and the `capabilities` CI
-job's headless live build; next S5c — session and participants. S5a merged (#940), S4 (#939), S3 (#923).
-S0 (#890), S1 (#903, LS001–LS006 accepted 2026-12-01) and S2's pins (#904, #906, #908) are done.
-LS007 (session and participants, [DESIGN § Target](DESIGN.md#target)): accepted by Hongwei 2026-12-03, with the vocabulary S5b's renames apply (LS003).
+**Updated:** 2026-12-04  
+**Phase:** S5 done — S5c (session and participants, LS007) on `refactor/live-s5c`, verified locally, its PR opens on
+`main` after S5b (#943, merged 2026-12-04). Next: S6 (broadcast on the engine), which waits on the lab (Leo's pp-lab
+runner). S5b (#943), S5a (#940), S4 (#939), S3 (#923), S0 (#890), S1 (#903) and S2's pins (#904, #906, #908) are
+merged. LS007 accepted by Hongwei 2026-12-03.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
 2026-12-01).
@@ -57,7 +56,7 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    signals port and calls' `call_*` mapping (byte-pinned), the announce and its repeat, the seat's streams, the
    liveness tick, the key install, adaptation and taking and keeping the seat in live; the pair's `KeyNeeded` and key
    wait; error codes in live, words in calls. `CallHopPath` 3346 → 2806 lines, `CallDirectPath` 2422 → 2407.
-8. **S5b, the vocabulary — on `refactor/live-s5b`** (one PR; every commit keeps S2's 25 traces and the byte pins
+8. **S5b, the vocabulary — done** (#943, merged 2026-12-04; one PR; every commit keeps S2's 25 traces and the byte pins
    equal): the participant id is `LiveParticipantId`; LS003's vocabulary (Pair / Relay, `LiveMediaClaim`,
    `LiveKeyRing`, `LivePairPlanner` / `LiveRelayPlanner`, `common/live/`, `domain/transport/`, every other type `Live*`;
    the old → new table is in the PR); calls' aliases into live gone; the hop's seal context and `DecideCallPathPolicy`
@@ -67,7 +66,8 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    strings, on purpose: wire strings, log tokens and logger names, the Diag lines' names, the mesh's and Amp's own
    API (`AttachAsLocalHop`, `ICircuitHopReach`, `MediaRelayErr::HopBusy`, …), the pair's seal context
    (`LivePairFrameContext` spells `call-media|` until the product passes it in), lowercase `call_id` fields and
-   parameters (S5c's session API replaces them), and the English defaults of the details copy (`LiveDetailsCopy`).
+   parameters (S5c's session API replaces them), and the English defaults of the details copy (`LiveDetailsCopy`) —
+   these last three went in S5c.
 
 9. **LS007, session and participants: accepted by Hongwei** (2026-12-03). Hongwei asked whether a call could be
    framed per peer. On main a call touches 81 classes, and state about a remote participant sits in 29 of them under
@@ -78,6 +78,18 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    Its five open questions are settled (DESIGN, 6–10; 9 took the alternative: the session's `LivePairPath` owns the
    pair link). It added the `LiveParticipantId` rename to S5b and
    S5c's five steps, pins first ([PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)).
+
+10. **S5c, session and participants — on `refactor/live-s5c`** (one PR, pins first; every refactor commit keeps
+   S2's 25 traces, the byte pins and the new screen pin equal). The traces carry a per-participant line and the call
+   screen's people are pinned (`call_screen_members_test`); `LiveParticipant` is the session's, admitted by calls'
+   workflow, its stream id computed once and its V067 clock its own; the session holds its relay and pair paths, the
+   engine's start under the claim and the hand-off's check, and its outbox is `CallMedia`'s; the screen reads people
+   from the session's view in `CallUiState` and hashes no stream id; mobility and the reach signals are addressed by
+   participant; the pair's seal context is calls'; live says `session_id`. Left, on purpose (DESIGN § Components, "As
+   built in S5c"): the path drivers and calls' two path classes still sequence the session's paths (`MoveSeat` not
+   built), the view has no level or stats, the engine's per-stream decode is the S5 "Later" step. Classes a call
+   touches: 84 (81 before), per-peer state in 29 as before, one object per person
+   ([CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built)).
 
 ## Waiting on
 
