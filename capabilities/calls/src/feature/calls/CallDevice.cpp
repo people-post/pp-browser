@@ -1,6 +1,7 @@
 #include "feature/calls/CallDevice.h"
 
 #include "lib/calls/CallLiveSignalWire.h"
+#include "lib/calls/CallMediaFrameContext.h"
 
 #include "core/types/Localized.h"
 #include "lib/calls/CallSessionQueries.h"
@@ -684,6 +685,7 @@ LiveInboundPorts CallDevice::MakeDoorwayPorts() {
     auto session = sessions_.LoadSession(call_id);
     return session && session->has_value() && (*session)->state != CallSessionState::Ended;
   };
+  ports.frame_context = [](const std::string& call_id) { return CallMediaPairContext(call_id); };
   ports.load_key = [this](const std::string& call_id, const uint32_t epoch) -> std::optional<ByteVector> {
     if (auto key = media_keys_.LoadEpochKey(call_id, epoch); key && key->has_value()) {
       return **key;

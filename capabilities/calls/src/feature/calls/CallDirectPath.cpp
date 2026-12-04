@@ -1,5 +1,7 @@
 #include "feature/calls/CallDirectPath.h"
 
+#include "lib/calls/CallMediaFrameContext.h"
+
 #include "lib/live/LivePairPathLogic.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
@@ -1416,6 +1418,7 @@ void CallDirectPath::StartDirectConnect(const std::string& call_id, const std::s
   params.call_id = call_id;
   params.media_epoch = media_epoch;
   params.media_key = media_key;
+  params.frame_context = CallMediaPairContext(call_id); // calls' wire: live's bundle seals under it
   params.offerer = offerer;
   // Prefer mesh PeerId for OpenChannel. Account: may be "dialable" via a stale alias while the
   // Connected PeerLink lives under PeerId (dogfood 7bd62: AssociationNotReady forever).

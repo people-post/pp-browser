@@ -48,6 +48,8 @@ struct LiveInboundPorts {
   std::function<bool(const std::string& call_id)> session_open;
   /** Epoch key for the hello, if already stored. */
   std::function<std::optional<ByteVector>(const std::string& call_id, uint32_t epoch)> load_key;
+  /** The product's seal context for the session's pair frames (calls: CallMediaPairContext); empty: none (rejected). */
+  std::function<std::string(const std::string& call_id)> frame_context;
   /** Ask for the key to be fetched (e.g. inbox sync); called while waiting. */
   std::function<void(const std::string& call_id)> request_key;
   /** Bundle accepted (key found): the call's 1:1 path takes it and returns its callbacks. */

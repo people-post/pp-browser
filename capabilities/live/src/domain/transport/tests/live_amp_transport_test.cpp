@@ -35,6 +35,7 @@ protected:
     b_->Start();
     b_->SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = key_;
+      params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
       params.media_epoch = 1;
       params.offerer = false;
       cbs.on_connected = [this] { b_connected_.fetch_add(1, std::memory_order_acq_rel); };
@@ -57,6 +58,7 @@ protected:
     params.call_id = call_id;
     params.media_epoch = 1;
     params.media_key = key_;
+    params.frame_context = "frames|pair"; // the product's seal context (calls: CallMediaPairContext)
     params.offerer = true;
     std::optional<bool> ok;
     a_->ConnectAsync(params, {}, [&ok](LiveTransportRoe r) { ok = static_cast<bool>(r); }, 5000);

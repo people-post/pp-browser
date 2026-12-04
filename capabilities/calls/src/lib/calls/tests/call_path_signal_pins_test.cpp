@@ -22,6 +22,13 @@ TEST(CallPathSignalPinsTest, TheHopSealContextIsPinned) {
   EXPECT_EQ(CallMediaSfuContext(""), "call-media-sfu|");
 }
 
+// The pair's (a 1:1 call's bundle): calls' since live-sessions S5c, passed in the connect params and the doorway's
+// answer; the same bytes live's pair bundle spelled before.
+TEST(CallPathSignalPinsTest, ThePairSealContextIsPinned) {
+  EXPECT_EQ(CallMediaPairContext("call:1"), "call-media|call:1");
+  EXPECT_EQ(CallMediaPairContext(""), "call-media|");
+}
+
 // --- The type names on the wire -------------------------------------------------------------------------------------
 
 TEST(CallPathSignalPinsTest, TheTypeNamesArePinned) {

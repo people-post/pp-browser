@@ -120,6 +120,7 @@ bool LiveDoorway::TryLoadKey(LivePairConnectParams& params) const {
   }
   if (auto key = ports_.load_key(params.call_id, params.media_epoch)) {
     params.media_key = std::move(*key);
+    params.frame_context = ports_.frame_context ? ports_.frame_context(params.call_id) : std::string();
     return true;
   }
   return false;

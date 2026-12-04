@@ -9,7 +9,6 @@
 #include "amp/link/PeerLink.h"
 #include "lib/live/LiveBundleLogic.h"
 #include "lib/live/LiveControlCodec.h"
-#include "domain/transport/LiveFrameCrypto.h"
 #include "lib/live/LivePairSessionLogic.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "common/Logger.h"
@@ -988,8 +987,7 @@ struct LiveLinkCoordinator::Impl : std::enable_shared_from_this<Impl> {
     if (!decoded) {
       return true;
     }
-    auto plain =
-        mesh::OpenMediaFrame(params.media_key, LivePairFrameContext(params.call_id), params.media_epoch, *decoded);
+    auto plain = mesh::OpenMediaFrame(params.media_key, params.frame_context, params.media_epoch, *decoded);
     if (!plain) {
       return true;
     }
@@ -2715,8 +2713,7 @@ Roe<void> LiveLinkCoordinator::SendMedia(const LiveLinkId id, const uint8_t chan
   if (!guard->Admit(frame.instance, params.media_epoch, channel, seq)) {
     return Error("amp call-media: a frame's seq did not move forward");
   }
-  if (auto sealed = mesh::SealMediaFrame(params.media_key, LivePairFrameContext(params.call_id), params.media_epoch,
-                                         frame, payload);
+  if (auto sealed = mesh::SealMediaFrame(params.media_key, params.frame_context, params.media_epoch, frame, payload);
       !sealed) {
     return sealed.error();
   }
