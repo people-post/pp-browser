@@ -177,10 +177,12 @@ std::vector<NodeRelayStatus> NodeRelaysWorkflow::Status() const {
                            .relay_id = relay.relay_id,
                            .peer_id = relay.peer_id,
                            .ours = !account.empty() && relay.owner == account,
+                           .owner = relay.owner,
                            .registration = relay.registration};
     const auto it =
         std::find_if(reach_.begin(), reach_.end(), [&status](const auto& entry) { return entry.first == status.key; });
-    status.reachable = it != reach_.end() && it->second;
+    status.polled = it != reach_.end();
+    status.reachable = status.polled && it->second;
     out.push_back(std::move(status));
   }
   return out;

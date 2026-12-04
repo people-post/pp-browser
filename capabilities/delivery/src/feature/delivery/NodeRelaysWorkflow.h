@@ -23,7 +23,11 @@ struct NodeRelayStatus {
   std::string peer_id;
   /** Its certificate names this account as owner (the card's owned_relays). */
   bool ours = false;
+  /** The Account ID its certificate names as owner (a friend's relay: whose it is). */
+  std::string owner;
   RelayRegistrationRecord registration;
+  /** Polled since the app started (`reachable` says how the last poll went). */
+  bool polled = false;
   /** Polled lately and it answered; false: not polled yet, or its last poll failed. */
   bool reachable = false;
 };
