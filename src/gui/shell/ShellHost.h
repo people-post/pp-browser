@@ -510,10 +510,16 @@ private:
   bool PhotoViewerOpen() const;
   /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
   void StartRingTapGuard();
+  /** The ring guard running out: the keys' dimmed look goes. */
   void TickRingTapGuard();
   /** The wide call picture's keys fade when they have been still long enough (CallPictureKeys). */
   void TickPictureKeys();
+  /** The ring's keys are dimmed now (the guard runs). */
   bool RingTapGuarded() const;
+  /** When the press behind the click being handled began (CallKeyPress), else now: the guards compare it. */
+  std::chrono::steady_clock::time_point CallPressTime() const;
+  /** The ring's answer / decline click comes from a press that began inside the ring's guard (review item 3). */
+  bool RingPressGuarded() const;
   std::chrono::steady_clock::time_point RingGuardNow() const {
     return ring_guard_now_ ? ring_guard_now_() : std::chrono::steady_clock::now();
   }

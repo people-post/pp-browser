@@ -1807,6 +1807,9 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
     state_.call_picture = CallPicture::TwoThirds;
     state_.call_strip_hidden = false; // the call's chat strip shows by default, for each call
   }
+  if (!state_.call_ring.active) {
+    ring_guard_until_ = {}; // the next ring has its own
+  }
   if (state_.layout_mode != LayoutMode::Compact) {
     if (!state_.call_ring.active) {
       ring_guard_on_ = false;
@@ -3663,6 +3666,16 @@ bool ShellHost::RingTapGuarded() const {
   return ring_guard_on_ && state_.call_ring.active && RingGuardNow() < ring_guard_until_;
 }
 
+std::chrono::steady_clock::time_point ShellHost::CallPressTime() const {
+  const std::optional<std::chrono::steady_clock::time_point> pressed = call_key_press_.PressedAt();
+  return pressed ? *pressed : RingGuardNow();
+}
+
+bool ShellHost::RingPressGuarded() const {
+  // The press's start, not the click's: a touch that began inside the guard and lifted after it is still guarded.
+  return state_.call_ring.active && CallPressTime() < ring_guard_until_;
+}
+
 void ShellHost::TickPictureKeys() {
   picture_keys_.Tick();
 }
@@ -4471,7 +4484,7 @@ void ShellHost::PinGateUsePinInstead() {
 }
 
 void ShellHost::CallAccept() {
-  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return; // "Incoming call, connecting…": nothing to answer yet; or the card only just came up
   }
   log().warning << "call_accept click";
@@ -4481,7 +4494,7 @@ void ShellHost::CallAccept() {
 }
 
 void ShellHost::CallAcceptVoice() {
-  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return;
   }
   log().warning << "call_accept_voice click";
@@ -4491,7 +4504,7 @@ void ShellHost::CallAcceptVoice() {
 }
 
 void ShellHost::CallAcceptCharge() {
-  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return;
   }
   log().warning << "call_accept_charge click";
@@ -4501,7 +4514,7 @@ void ShellHost::CallAcceptCharge() {
 }
 
 void ShellHost::CallDecline() {
-  if (state_.call_ring.awaiting_invite || RingTapGuarded()) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return;
   }
   if (call_actions_.decline_incoming) {

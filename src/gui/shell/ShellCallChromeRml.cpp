@@ -897,7 +897,7 @@ std::string CallRingCardRml() {
   out << "</div>";
   out << "<p class=\"call-card-hint\" data-if=\"call_ring_guest_hint != ''\">{{call_ring_guest_hint}}</p>";
   out << "<div class=\"call-card-price\" data-if=\"call_ring_show_pricing\"><p class=\"call-card-hint\">"
-         "{{call_ring_pricing_label}}</p><button class=\"call-card-pill\" type=\"button\" "
+         "{{call_ring_pricing_label}}</p><button id=\"call-ring-charge\" class=\"call-card-pill\" type=\"button\" "
          "data-attrif-disabled=\"!call_ring_accept_charge_enabled\" "
          "data-event-click=\"call_accept_charge()\">{{call_ring_accept_charge_label}}</button></div>";
   out << "</div>";

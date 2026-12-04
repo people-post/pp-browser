@@ -274,6 +274,42 @@ protected:
     Settle();
   }
   void Later(const int ms) { now_ += std::chrono::milliseconds(ms); }
+  /** The middle of `element`, where a click on it lands. */
+  static ui::Vector2i Middle(ui::Element* element) {
+    const Box b = BoxOf(element);
+    return {static_cast<int>((b.left + b.right) / 2), static_cast<int>((b.top + b.bottom) / 2)};
+  }
+  /** One finger at `at`. */
+  static ui::TouchList Touches(const ui::Vector2i at) {
+    ui::TouchList touches;
+    touches.push_back(ui::Touch{1, ui::Vector2f(static_cast<float>(at.x), static_cast<float>(at.y))});
+    return touches;
+  }
+  /** A press at `at` by the mouse or by a finger (a touch is pressed as the left button). */
+  void Press(const ui::Vector2i at, const bool touch) {
+    if (touch) {
+      (void)context_->ProcessTouchStart(Touches(at), 0);
+    } else {
+      context_->ProcessMouseMove(at.x, at.y, 0);
+      context_->ProcessMouseButtonDown(0, 0);
+    }
+  }
+  /** The release of Press, at `at`. */
+  void Release(const ui::Vector2i at, const bool touch) {
+    if (touch) {
+      (void)context_->ProcessTouchEnd(Touches(at), 0);
+    } else {
+      context_->ProcessMouseMove(at.x, at.y, 0);
+      context_->ProcessMouseButtonUp(0, 0);
+    }
+    Settle();
+  }
+  /** The ring's guard has run out and the card shows it. */
+  void PastTheGuard() {
+    Later(700);
+    ShellHostRingCardAccess::Tick(host_);
+    Settle();
+  }
 
   /** A long transcript in the chat page and the scroller that keeps its place, as ChatController runs it. */
   void MakeTranscript() {
@@ -580,6 +616,54 @@ TEST_F(CallRingCardTest, APressHeldAcrossAFullSyncLayoutStillAnswersOnceAndTheGu
   press_rebuild_release("call-ring-accept");
   EXPECT_EQ(accepts_, 2);
 }
+
+// Review item 3: the guard is about when the press began, not when it was released. A touch (or a mouse press) that
+// starts at 500 ms, aimed at the page under the card as it slid in, and lifts at 650 ms does nothing; a press that starts
+// after the guard answers. A press re-delivered across a rebuild keeps its own start too.
+class CallRingPressTimeTest : public CallRingCardTest, public testing::WithParamInterface<bool> {};
+
+TEST_P(CallRingPressTimeTest, APressThatBeganInsideTheGuardDoesNothingWhenReleasedAfterIt) {
+  const bool touch = GetParam();
+  Show("chat");
+  StartRing();
+  const ui::Vector2i at = Middle(Id("call-ring-accept"));
+  Later(500);
+  Press(at, touch);
+  Later(150); // 650 ms
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  ASSERT_FALSE(Card()->IsClassSet("call-card--locked")) << "the premise: the guard is over when it is released";
+  Release(at, touch);
+  EXPECT_EQ(accepts_, 0) << "pressed at 500 ms: no answer";
+  Press(at, touch);
+  Release(at, touch);
+  EXPECT_EQ(accepts_, 1) << "pressed after the guard: answers";
+}
+
+TEST_P(CallRingPressTimeTest, ARebuiltPressKeepsItsOwnStartAgainstTheGuard) {
+  const bool touch = GetParam();
+  Show("chat");
+  StartRing();
+  Later(500);
+  Press(Middle(Id("call-ring-decline")), touch);
+  host_.RequestSyncLayout(false, "test");
+  Settle();
+  Later(150);
+  ShellHostRingCardAccess::Tick(host_);
+  Settle();
+  Release(Middle(Id("call-ring-decline")), touch);
+  EXPECT_EQ(declines_, 0) << "re-delivered, but pressed at 500 ms";
+  if (touch) {
+    return; // a finger held across a rebuild is dropped by the engine (ATouchHeldAcrossAFullSyncLayout...)
+  }
+  Press(Middle(Id("call-ring-decline")), touch);
+  host_.RequestSyncLayout(false, "test");
+  Settle();
+  Release(Middle(Id("call-ring-decline")), touch);
+  EXPECT_EQ(declines_, 1) << "pressed after the guard, re-delivered once";
+}
+
+INSTANTIATE_TEST_SUITE_P(MouseOrTouch, CallRingPressTimeTest, testing::Bool());
 
 // --- Covered pane tops ---------------------------------------------------------------------------------------------
 

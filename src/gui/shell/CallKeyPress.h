@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <string>
 
 namespace ui {
@@ -24,6 +25,9 @@ namespace pbr {
  * its own handler runs, so the ring's tap guard still holds). A key that was not rebuilt is left to the engine; a
  * release elsewhere is no click, as without a rebuild. The engine cannot click a destroyed press, so there is no
  * second click; one that came anyway for the same key right after, in the same release, is dropped (EndRelease).
+ *
+ * Review item 3: it also remembers when the press began, and the tap guards compare the press's start (PressedAt),
+ * not the click's time, whichever way the click comes.
  */
 class CallKeyPress : public ui::EventListener {
 public:
@@ -39,8 +43,13 @@ public:
   void Attach(ui::ElementDocument* document);
   void Detach();
 
-  /** The frame tick: the release that synthesised a click is over, so a later Click is its own, not a duplicate. */
-  void EndRelease() { clicked_id_.clear(); }
+  /** The frame tick: the release that synthesised a click is over, so a later Click is its own, not a duplicate; and a
+   *  released press is no longer the one behind a click. */
+  void EndRelease();
+
+  /** When the press behind the click being delivered now began (the button or the finger down on a call key); none for
+   *  a click with no press of a call key behind it (the keyboard, a programmatic click). */
+  std::optional<Clock::time_point> PressedAt() const;
 
   void ProcessEvent(ui::Event& event) override;
   void OnDetach(ui::Element* element) override;
@@ -61,6 +70,11 @@ private:
   Clock::time_point pressed_at_{};
   /** The key just clicked for a rebuilt press: an engine click for it right after is a duplicate. */
   std::string clicked_id_;
+  /** The last press of a call key, kept through its release's click (until EndRelease after the release): its key, its
+   *  start. Empty key: none. */
+  std::string press_key_;
+  Clock::time_point press_began_{};
+  bool press_released_ = false;
 };
 
 } // namespace pbr

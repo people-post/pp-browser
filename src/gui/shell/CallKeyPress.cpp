@@ -69,6 +69,21 @@ void CallKeyPress::Forget() {
   pressed_id_.clear();
 }
 
+void CallKeyPress::EndRelease() {
+  clicked_id_.clear();
+  if (press_released_) {
+    press_key_.clear();
+    press_released_ = false;
+  }
+}
+
+std::optional<CallKeyPress::Clock::time_point> CallKeyPress::PressedAt() const {
+  if (press_key_.empty()) {
+    return std::nullopt;
+  }
+  return press_began_;
+}
+
 void CallKeyPress::OnDetach(ui::Element* element) {
   if (removing_) {
     return;
@@ -91,6 +106,8 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
     case ui::EventId::Mousedown: {
       Forget();
       clicked_id_.clear();
+      press_key_.clear();
+      press_released_ = false;
       ui::Element* key = CallKeyOf(event.GetTargetElement());
       if (!key || event.GetParameter<int>("button", 0) != 0) {
         break;
@@ -100,6 +117,8 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
       pressed_x_ = x;
       pressed_y_ = y;
       pressed_at_ = now_();
+      press_key_ = pressed_id_;
+      press_began_ = pressed_at_;
       key->AddEventListener(ui::EventId::Mouseover, this); // OnDetach tells when it is destroyed
       break;
     }
@@ -108,6 +127,7 @@ void CallKeyPress::ProcessEvent(ui::Event& event) {
         Forget(); // only the left button's release completes a press
         break;
       }
+      press_released_ = true; // its click (the engine's or ours) comes in this release; EndRelease forgets it after
       // Destroyed, or taken out of the document and not destroyed yet (the engine drops a press on either).
       bool in_document = false;
       for (ui::Element* up = pressed_; up && !in_document; up = up->GetParentNode()) {
