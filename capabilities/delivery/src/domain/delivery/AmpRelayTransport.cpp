@@ -72,6 +72,9 @@ Roe<RelayAnswer> AmpRelayTransport::Call(const std::string_view op, const Object
   if (relay_peer_id_.empty()) {
     return AppError::Config(Err::Config::MissingKey, "Relay over Amp: no PeerId");
   }
+  if (detached_.load(std::memory_order_acquire)) {
+    return NoAnswer(Err::Network::Unreachable, "the mesh is not up");
+  }
   Object request;
   request.set("op", std::string(op));
   request.set("body", body);

@@ -27,8 +27,12 @@ void ProviderRegistrations::Open(IdentityStore& identity) {
     relays_.RecordRegistration(origin, record); // My relays' row keeps what the relay answered
   });
   // A relay that took our registration takes our push token too (any relay holding mail can wake the phone).
-  registrations->SetOnRegistered(
-      [this](const std::string& origin) { (void)PushDeviceCoordinator::RegisterOn(relays_, origin); });
+  // Not a node relay: it holds no push token (it serves no push; NR4 step 5).
+  registrations->SetOnRegistered([this](const std::string& origin) {
+    if (!IsNodeRelayKey(origin)) {
+      (void)PushDeviceCoordinator::RegisterOn(relays_, origin);
+    }
+  });
   {
     std::lock_guard lock(relay_registrations_mu_);
     relay_registrations_ = std::move(registrations);
@@ -212,6 +216,10 @@ void ProviderRegistrations::WireOtherRelays() {
       }
       others.push_back({.origin = relay.origin, .client = relay.registration, .last = std::move(last)});
     }
+  }
+  // Our node relays (NR4 step 5), registered on over Amp, keyed by NodeRelayKey.
+  for (RelayRegistrationsWorkflow::Relay& node : relays_.NodeRelays().Registrations()) {
+    others.push_back(std::move(node));
   }
   if (const auto registrations = OtherRelayRegistrations()) {
     registrations->SetRelays(std::move(others));

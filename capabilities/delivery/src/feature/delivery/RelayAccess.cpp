@@ -71,6 +71,17 @@ void RelayAccess::Open(const Settings& settings, const std::string& data_dir, My
                           RelayId::Parse(settings.relay.relay_id).value_or(RelayId{}), settings.relay_extra_base_urls,
                           settings.developer_relays);
   FillMyRelaysPorts(my_relays);
+  // Our node relays (NR4 step 5): their own list beside My relays', changed on the same terms (the main device; the
+  // services follow, or the change is undone; the card goes out).
+  NodeRelayAccess::Ports node;
+  node.main_device = my_relays.main_device;
+  node.apply = [apply = my_relays.apply]() -> Roe<void> {
+    return !apply || apply() ? Roe<void>() : Roe<void>(Error(MyRelaysWorkflow::kNotApplied));
+  };
+  node.announce = my_relays.announce;
+  node.account_id = [this]() { return ports_.account_id ? ports_.account_id() : std::string(); };
+  node.changed = [this]() { NotifyOurRelaysChanged(); };
+  node_relays_.Open(data_dir_, std::move(node));
   {
     std::lock_guard lock(my_relays_mu_);
     my_relays_ = std::make_shared<MyRelaysWorkflow>(*our_relays_, std::move(my_relays));
@@ -78,7 +89,9 @@ void RelayAccess::Open(const Settings& settings, const std::string& data_dir, My
 }
 
 void RelayAccess::RecordRegistration(const std::string& origin, const RelayRegistrationRecord& record) {
-  if (our_relays_) {
+  if (IsNodeRelayKey(origin)) {
+    node_relays_.Record(origin, record); // a node relay's row (its watch starts once registered)
+  } else if (our_relays_) {
     our_relays_->Record(origin, record);
   }
   NotifyOurRelaysChanged();
@@ -94,6 +107,7 @@ void RelayAccess::ApplyClients(const Settings& settings) {
                   .our_relays = our_relays_ ? our_relays_->List().Origins() : std::vector<std::string>{},
                   .extra_relays = settings.relay_extra_base_urls});
   relay_ = clients_.Relay();
+  node_relays_.Rebuild(); // our node relays' clients follow their list too (none while the mesh is detached)
   {
     std::lock_guard lock(clients_mu_);
     push_devices_ = clients_.PushDevices();
@@ -360,6 +374,9 @@ std::vector<RelayInbox> RelayAccess::Inboxes() const {
   for (const BackendClientSet::OurRelay& relay : clients_.OurRelays()) {
     inboxes.push_back(RelayInbox{.origin = relay.origin, .client = relay.relay});
   }
+  for (RelayInbox& inbox : node_relays_.Inboxes()) {
+    inboxes.push_back(std::move(inbox));
+  }
   return inboxes;
 }
 
@@ -430,6 +447,7 @@ void RelayAccess::CloseMyRelays() {
 
 void RelayAccess::CloseWorkflows() {
   CloseMyRelays();
+  node_relays_.Close();
 }
 
 void RelayAccess::CloseClients() {

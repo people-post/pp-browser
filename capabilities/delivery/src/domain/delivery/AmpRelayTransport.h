@@ -53,6 +53,11 @@ public:
   const std::string& RelayPeerId() const { return relay_peer_id_; }
   /** The hints as dialled: each ending in the relay's `/p2p/` PeerId; others dropped. */
   const std::vector<std::string>& Hints() const { return hints_; }
+  /**
+   * The mesh is going (its links with it): every call from now on is refused (Unreachable) without touching the links.
+   * A call already under way ends on its own deadline. Any thread.
+   */
+  void Detach() { detached_.store(true, std::memory_order_release); }
   /** How long a call waits for its answer (8 s; tests shorten it). */
   void SetAnswerTimeoutForTest(std::chrono::milliseconds timeout) { answer_timeout_ = timeout; }
 
@@ -67,6 +72,7 @@ private:
   IoPost post_io_;
   IoAfter post_after_;
   std::chrono::milliseconds answer_timeout_{8000};
+  std::atomic<bool> detached_{false};
   std::once_flag hints_registered_;
 };
 

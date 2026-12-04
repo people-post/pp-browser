@@ -122,7 +122,17 @@ bool OwnAccount::SetCardRelays() {
   if (own == nullptr || !pins) {
     return false;
   }
-  return own->SetRelays(pins->PinnedRelays(relays_.OurRelayOrigins()));
+  const bool https_changed = own->SetRelays(pins->PinnedRelays(relays_.OurRelayOrigins()));
+  // Our node relays (NR004, NR011): amp_relays, and the ones whose certificate names us as owner. Delivery stays
+  // `first` until the person can choose (NR009, step 6).
+  const std::string account_id = OwnAccountId();
+  const auto node_changed = own->SetRelayEntries({.amp_relays = relays_.NodeRelays().CardEntries(),
+                                                  .delivery = DeliveryMode::First,
+                                                  .owned_relays = relays_.NodeRelays().OwnedBy(account_id)});
+  if (!node_changed) {
+    log().warning << "node relays not on the card: " << node_changed.error().message;
+  }
+  return https_changed || (node_changed && *node_changed);
 }
 
 void OwnAccount::OnRelayPinsSettled() {
