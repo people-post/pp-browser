@@ -1,6 +1,6 @@
 #include "feature/calls/CallMedia.h"
 
-#include "lib/calls/CallParticipantLiveness.h"
+#include "feature/calls/CallLivePolicy.h"
 
 #include "common/Logger.h"
 
@@ -28,16 +28,16 @@ const char* PathName(const CallMediaPath path) {
 }
 
 /** The leg a call's path runs on (live's neutral words, LS003): the 1:1 path on the pair leg, the hop on the relay seat. */
-LiveLegKind LegOf(const CallMediaPath path) {
+LivePathKind LegOf(const CallMediaPath path) {
   switch (path) {
     case CallMediaPath::Direct:
-      return LiveLegKind::Pair;
+      return LivePathKind::Pair;
     case CallMediaPath::Hop:
-      return LiveLegKind::RelaySeat;
+      return LivePathKind::RelaySeat;
     case CallMediaPath::Undecided:
       break;
   }
-  return LiveLegKind::None;
+  return LivePathKind::None;
 }
 
 } // namespace
@@ -45,7 +45,7 @@ LiveLegKind LegOf(const CallMediaPath path) {
 CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
     : call_id_(std::move(call_id)),
       resources_(resources),
-      session_(call_id_, *resources.engine, CallLivenessWindows()) {}
+      session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {}
 
 CallMedia::~CallMedia() = default;
 
@@ -77,7 +77,7 @@ void CallMedia::DropDirect() {
 }
 
 Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaPacketSendFn send) {
-  CallMediaSeat* const seat = resources_.seat;
+  LiveMediaClaim* const seat = resources_.seat;
   if (seat && !seat->AllowsPathOp(seat->Acquire(call_id_))) {
     return Error("media seat will not hold call " + call_id_);
   }
@@ -131,12 +131,12 @@ void CallMedia::ReleaseDirect() {
   if (!direct) {
     return;
   }
-  CallMediaSeat* const seat = resources_.seat;
+  LiveMediaClaim* const seat = resources_.seat;
   if (!seat) {
     direct->ReleaseDirectTransport();
     return;
   }
-  const CallMediaSeat::Token token = seat->CurrentToken();
+  const LiveMediaClaim::Token token = seat->CurrentToken();
   // Another call took the seat (or none holds it): this call's 1:1 transport is not ours to drop now.
   if (token.call_id != call_id_ || !seat->AllowsPathOp(token)) {
     return;
@@ -157,8 +157,9 @@ CallMediaPath CallMedia::DecideOnRemoteAccept(const size_t n_joined, const std::
                                               const CallMediaPath current) {
   CallHopDriver* hop = Hop();
   CallMediaPath path = CallMediaPath::Direct;
-  if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) || current == CallMediaPath::Hop) {
-    path = CallMediaPath::Hop; // a group call never goes back to 1:1
+  if ((hop && hop->OnRemoteAcceptJoined(call_id_, n_joined, joiner_identity)) ||
+      (current == CallMediaPath::Hop && !session_.Policy().MayMigrate(call_id_, LiveMigration::RelayToPair))) {
+    path = CallMediaPath::Hop; // a group call never goes back to 1:1 (V050)
   }
   CallMediaLog().info << "remote accept call_id=" << call_id_ << " n=" << n_joined << " joiner=" << joiner_identity
                       << " mode=" << CallMediaPathName(path);
@@ -229,9 +230,9 @@ void CallMedia::OnMediaKeyInstalled(const CallMediaKeyOrigin origin) {
   }
 }
 
-CallMediaDirectCallbacks CallMedia::AcceptInbound(const CallMediaInboundHello& hello) {
+LivePairCallbacks CallMedia::AcceptInbound(const LiveInboundHello& hello) {
   CallDirectDriver* direct = Direct();
-  return direct ? direct->AcceptInbound(hello) : CallMediaDirectCallbacks{};
+  return direct ? direct->AcceptInbound(hello) : LivePairCallbacks{};
 }
 
 void CallMedia::OnPeerGaveUpReaching() {

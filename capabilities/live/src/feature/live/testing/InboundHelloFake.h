@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
 
@@ -14,7 +14,7 @@ namespace pp::core::test {
 using namespace ::pbr;
 
 /**
- * Test side of the async inbound hello (CallMediaInboundHandler, t3): fakes store the product's
+ * Test side of the async inbound hello (LiveInboundHandler, t3): fakes store the product's
  * handler here and tests deliver hellos through it. The handler answers later — typically from
  * the calls owner — so `DeliverAndWait` drains UI + owners until the answer lands.
  */
@@ -23,11 +23,11 @@ public:
   struct Answer {
     std::mutex mu;
     bool answered = false;
-    CallMediaDirectConnectParams params;
-    CallMediaDirectCallbacks cbs;
+    LivePairConnectParams params;
+    LivePairCallbacks cbs;
   };
 
-  void Set(CallMediaInboundHandler handler) {
+  void Set(LiveInboundHandler handler) {
     std::lock_guard lock(mu_);
     handler_ = std::move(handler);
   }
@@ -38,8 +38,8 @@ public:
   }
 
   /** Deliver a hello the way the transport's IO hop does; the answer fills the returned state. */
-  std::shared_ptr<Answer> Deliver(CallMediaDirectConnectParams params) const {
-    CallMediaInboundHandler handler;
+  std::shared_ptr<Answer> Deliver(LivePairConnectParams params) const {
+    LiveInboundHandler handler;
     {
       std::lock_guard lock(mu_);
       handler = handler_;
@@ -48,7 +48,7 @@ public:
       return nullptr;
     }
     auto answer = std::make_shared<Answer>();
-    handler(std::move(params), [answer](CallMediaDirectConnectParams p, CallMediaDirectCallbacks c) {
+    handler(std::move(params), [answer](LivePairConnectParams p, LivePairCallbacks c) {
       std::lock_guard lock(answer->mu);
       answer->answered = true;
       answer->params = std::move(p);
@@ -58,8 +58,8 @@ public:
   }
 
   /** Deliver; `then` runs with the answer, on whichever thread answers. False without a handler. */
-  bool DeliverThen(CallMediaDirectConnectParams params, CallMediaInboundAnswer then) const {
-    CallMediaInboundHandler handler;
+  bool DeliverThen(LivePairConnectParams params, LiveInboundAnswer then) const {
+    LiveInboundHandler handler;
     {
       std::lock_guard lock(mu_);
       handler = handler_;
@@ -80,7 +80,7 @@ public:
    * Deliver and pump UI + manual owners until answered or `budget` runs out; copies the answer
    * into `params` / `cbs`. False when no handler is installed or no answer came in time.
    */
-  bool DeliverAndWait(CallMediaDirectConnectParams& params, CallMediaDirectCallbacks& cbs,
+  bool DeliverAndWait(LivePairConnectParams& params, LivePairCallbacks& cbs,
                       std::chrono::milliseconds budget = std::chrono::seconds(3)) const {
     auto answer = Deliver(params);
     if (!answer) {
@@ -104,7 +104,7 @@ public:
 
 private:
   mutable std::mutex mu_;
-  CallMediaInboundHandler handler_;
+  LiveInboundHandler handler_;
 };
 
 } // namespace pp::core::test

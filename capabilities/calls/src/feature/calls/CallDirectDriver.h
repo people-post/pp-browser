@@ -1,11 +1,11 @@
 #pragma once
 
-#include "common/media/CallMediaHealth.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "common/live/LiveHealth.h"
+#include "domain/transport/ILiveTransport.h"
 #include "feature/calls/CallDirectPathDeps.h"
-#include "feature/live/CallMediaDoorway.h"
+#include "feature/live/LiveDoorway.h"
 #include "feature/calls/CallSessionEvents.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 
 #include "common/Error.h"
 
@@ -18,7 +18,7 @@ namespace pbr {
 struct CallDirectPathStatus {
   /** How the link runs (direct | punched | circuit …); empty before it does. */
   std::string media_path_kind;
-  CallLinkCounters link;
+  LiveLinkCounters link;
   /** No 1:1 path could be kept for the call (it stays open, failed). */
   bool connect_failed = false;
   bool missing_mic = false;
@@ -38,7 +38,7 @@ public:
   /** Arm and start the 1:1 connect for `call_id` (offerer reaches, answerer awaits). */
   virtual void ScheduleDirectStart(const std::string& call_id, const std::string& peer_identity, bool offerer) = 0;
   /** The call moved to the hop: drop the 1:1 transport under `token`, keep the engine running. */
-  virtual void ReleaseDirectTransport(const CallMediaSeat::Token& token) = 0;
+  virtual void ReleaseDirectTransport(const LiveMediaClaim::Token& token) = 0;
   /** Same, with no seat bound (harnesses). */
   virtual void ReleaseDirectTransport() = 0;
   /** Tear the 1:1 path down for `call_id` (engine included). */
@@ -53,7 +53,7 @@ public:
   /** The call's media key landed (the deferred answerer goes on). */
   virtual void OnMediaKeyReady(const std::string& call_id) = 0;
   /** The doorway accepted an inbound bundle for the call: bind its peer, return its callbacks. */
-  virtual CallMediaDirectCallbacks AcceptInbound(const CallMediaInboundHello& hello) = 0;
+  virtual LivePairCallbacks AcceptInbound(const LiveInboundHello& hello) = 0;
   /** H013: the call's peer gave up reaching us. */
   virtual void OnPeerGaveUpReaching(const std::string& call_id) = 0;
   /** The device's network changed. */

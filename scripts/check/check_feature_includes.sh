@@ -48,8 +48,8 @@ check_absent "conversations must not include retired feature/ui/" \
 check_absent "conversations must not include gui/" \
   '#include "gui/' src/feature/conversations
 # Calls and broadcast ride the hub as participants, wired in feature/product (ProductStack).
-check_absent "conversations must not include feature/calls|broadcast|product/ or domain/call_media/" \
-  '#include "(feature/(calls|broadcast|product)|domain/call_media)/' src/feature/conversations
+check_absent "conversations must not include feature/calls|broadcast|product/ or domain/transport/" \
+  '#include "(feature/(calls|broadcast|product)|domain/transport)/' src/feature/conversations
 for module in calls broadcast settings ai; do
   check_absent "$module must not include feature/product/ (only app/ and gui/ compose it)" \
     '#include "feature/product/' "src/feature/$module"

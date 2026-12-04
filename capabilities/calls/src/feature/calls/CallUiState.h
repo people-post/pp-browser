@@ -1,9 +1,9 @@
 #pragma once
 
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaError.h"
-#include "lib/live/CallMediaSeat.h"
-#include "common/media/CallMediaHealth.h"
+#include "lib/calls/CallMediaError.h"
+#include "lib/live/LiveMediaClaim.h"
+#include "common/live/LiveHealth.h"
 
 #include <optional>
 #include <string>
@@ -28,6 +28,8 @@ struct CallUiState {
   std::string accepting_call_id;
   std::string last_ring_call_id;
   std::string last_error;
+  /** Its locale key when calls worded it (empty: raw text). */
+  std::string last_error_key;
   // Session manager / topology / bridge
   /** Why the hop path is being recovered (one reason; CallHopPath::Recovery). */
   CallRecovery recovery = CallRecovery::None;
@@ -41,9 +43,9 @@ struct CallUiState {
   std::string remote_ended_call_id;
   /** That end was the peer declining our call (else it ended the call). */
   bool remote_ended_declined = false;
-  CallHopHealth hop_health;
+  LiveRelayHealth hop_health;
   std::string media_path_kind;
-  CallLinkCounters media_link;
+  LiveLinkCounters media_link;
   /** V053: the active group call this device waits alone in ends for it then, util::MonotonicNowMs (0: not waiting). */
   int64_t alone_until_ms = 0;
   /** V067: the shown call's participants nothing has come from for a few seconds (their tiles: "Reconnecting…"). */

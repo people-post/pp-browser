@@ -8,7 +8,7 @@
 | Phase | State |
 |-------|-------|
 | L016 — hardware never blocks control | Done (2026-11-02, #452): `CallMediaEngine` makes a session per Start and retires it on its own cleanup thread (audio released before the video join); `MediaDeviceArbiter` lanes per family (audio, camera) with budgets, a stuck state and automatic recovery; camera / mic / scanner wait for a busy device (a camera stuck 30 s is given up, "restart the app"); hardware codecs behind `GuardedVideoCodec` (budgets, hung ones replaced ×3); `media.device_stuck` / `device_back` / `codec_stuck` diag events; `EndCallLocal` saves `Ended` before stopping media ([L016](DECISIONS.md#l016--no-control-thread-waits-on-hardware-per-session-media-a-background-cleanup-devices-with-budgets)) |
-| l0 — 1:1 split | Done: `PeerReachCoordinator`, `CallMediaConnectCoordinator` (both directions), bridge = call policy; stop / retry on UI; glare antisymmetric; SFU attach completion on UI; hard-lab COLD phases |
+| l0 — 1:1 split | Done: `PeerReachCoordinator`, `LivePairPath` (both directions), bridge = call policy; stop / retry on UI; glare antisymmetric; SFU attach completion on UI; hard-lab COLD phases |
 | l1 — reach in `lib/mesh` | Done: `lib/mesh/reachability/{MeshReachPorts.h, PeerReachCoordinator, AmpCircuitHopReach}`, neutral names. Hop reach stays a separate *service reach* ([L008](DECISIONS.md#l008--two-kinds-of-reach-link-reach-and-service-reach)) |
 | l2 — relay attach | Done: `lib/mesh/l4/media_relay/{IMediaRelayClient.h, AmpMediaRelayClient, MediaRelayAttach}`; group attach + guest reattach use `AttachToMediaRelayAsync` ([L009](DECISIONS.md#l009--relay-attach-is-a-stateless-capability-recovery-stays-with-each-feature)); wire `call_id` unchanged |
 | l8 — neutral mesh media plane | Done: `MeshMediaPlane` (`lib/mesh/media_plane`; since split into `MeshConnectivity` in `lib/mesh/connectivity` + `MeshMediaRelay`) owned by `ConversationsHub`, lent to calls and broadcast (L015, supersedes L014); owner runs mesh-start / refresh / stop sequences; hard-w5 `all` green |
@@ -27,11 +27,11 @@
 
 **l7** — call-side cleanup ([PHASES](PHASES.md#l7--call-side-cleanup-after-the-split)). Also open: watch / go-live UI entry; neutral mesh media plane (L014 exit); announce push to followers (Spine D); admission-serving relays (B1). Before a release: dogfood the device arbiter (PHASES l3b).
 
-Known, not from this work (seen 2026-09-26): `--suite node` / `call-hop` fail on this lab machine — pp-node's advertised listen switches to the seed-observed `172.126.x` address, unreachable from the host (same with or without the Amp change); `COLD-DIRTY` nested-circuit dial timeout still intermittent (1 of 3 hard-w5 runs); `AmpCircuitCallMediaComposeTest` leaks a `CallMediaLegCoordinator::Impl` under LeakSanitizer (identical on Amp v2.3.0 and v2.3.2); TSan fails `CallSessionInboundComposeTest` / `CallUiBackendStackTest` (≈14 cases, identical before l6): mostly the CSM port-rebind race (since closed by thread-ownership t2a), plus a few SQLite WAL shared-memory reports; the TSan build fails to compile `http_client_test` / `llm_client_test` (`atomic_thread_fence` with `-fsanitize=thread`, GCC 14) — build test targets individually.
+Known, not from this work (seen 2026-09-26): `--suite node` / `call-hop` fail on this lab machine — pp-node's advertised listen switches to the seed-observed `172.126.x` address, unreachable from the host (same with or without the Amp change); `COLD-DIRTY` nested-circuit dial timeout still intermittent (1 of 3 hard-w5 runs); `AmpCircuitPairComposeTest` leaks a `LiveLinkCoordinator::Impl` under LeakSanitizer (identical on Amp v2.3.0 and v2.3.2); TSan fails `CallSessionInboundComposeTest` / `CallUiBackendStackTest` (≈14 cases, identical before l6): mostly the CSM port-rebind race (since closed by thread-ownership t2a), plus a few SQLite WAL shared-memory reports; the TSan build fails to compile `http_client_test` / `llm_client_test` (`atomic_thread_fence` with `-fsanitize=thread`, GCC 14) — build test targets individually.
 
 ## Open questions
 
-- Seat vs arbiter: does `CallMediaSeat` keep call-path epochs only once `DeviceArbiter` owns devices (l3)?
+- Seat vs arbiter: does `LiveMediaClaim` keep call-path epochs only once `DeviceArbiter` owns devices (l3)?
 
 ## Agent traps
 

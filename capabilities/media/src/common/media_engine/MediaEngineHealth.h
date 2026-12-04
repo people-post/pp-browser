@@ -11,7 +11,7 @@ namespace pbr {
 
 // What a media engine reports about its running session (MediaEngine::HealthSnapshot): counters and
 // levels for chrome, logs and the call summary. Neutral: calls turn it into call quality
-// (common/media/CallMediaHealth), broadcast reads the same.
+// (common/live/LiveHealth), broadcast reads the same.
 
 /** One remote video stream's arrivals so far: how evenly its frames came, not how they looked (VideoArrivalStats). */
 struct VideoArrivalSummary {

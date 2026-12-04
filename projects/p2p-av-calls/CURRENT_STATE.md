@@ -12,16 +12,16 @@ Dogfood / codebase board for **this week**. Stable code map: [docs/architecture/
 |------|-------|
 | Project docs | a3 done; **a4 thin**; **V026** libp2p-only media |
 | ADRs | V001–**V049** |
-| **V035 SoftMigrate scope** | PreferLocal only for **LAN-confirmed Link**; Site/Wide → org seed; ignore stale CallSfuAttach/HopRefuse/**CallAccept** when another call is bound |
+| **V035 SoftMigrate scope** | PreferLocal only for **LAN-confirmed Link**; Site/Wide → org seed; ignore stale CallSfuAttach/RelayRefuse/**CallAccept** when another call is bound |
 | **V036 MediaSeat** | **Phase 3 landed** — `CallDirectPath` / `CallHopPath` token façades; CSM signaling-only for duplex start/stop; Phase 1–2 bind/Live/attach flight retained — [DECISIONS V036](DECISIONS.md#v036--mediaseat--exclusive-media-epoch) |
 | **V037 State+Status FSM** | `CallPhase` + `CallMediaStatus`; one planner armed per pair; `media_cancel_gen`; gates on ScheduleStart / CallSfuAttach / CompleteAttach — [DECISIONS V037](DECISIONS.md#v037--calllifecycle-state--status-one-planner-armed) |
 | **V038 rewrite debt** | N=2 = direct → punch → **circuit** call-media; SoftMigrate / `media_relay` = **N≥3 only** — [DECISIONS V038](DECISIONS.md#v038--n2-circuit-for-nat-softmigrate-reserved-for-n3); phase [rd](PHASES.md#rd--amp-call-media-rewrite-debt-v038) |
-| **N→planner select** | [`CallMediaPlannerSelectLogic`](../../capabilities/live/src/lib/live/CallMediaPlannerSelectLogic.h) + Topology `OnPeerMediaRelayCapLearned`; CSM Accept no longer owns SoftMigrate nudge trees |
+| **N→planner select** | [`LivePlannerSelectLogic`](../../capabilities/live/src/lib/live/LivePlannerSelectLogic.h) + Topology `OnPeerMediaRelayCapLearned`; CSM Accept no longer owns SoftMigrate nudge trees |
 | **V039 planner FSMs** | **pm0–pm4 landed** — Direct/Hop `Apply` + logic gtests; health/attach-wait SM timers; CALLS race homes → planner phases — [DECISIONS V039](DECISIONS.md#v039--call-directhop-planner-machines) |
 | **V040 CallMediaPlane** | **Landed (cs0–cs2)** — `CallMediaPlane` owns Amp/dial/relay/hop/bridge/dial book; Lifecycle sole N025 desire; CALLS.md ownership promoted — [DECISIONS V040](DECISIONS.md#v040--callmediaplane--callstack-ownership-collapse); phase [cs](PHASES.md#cs--callstack-ownership-collapse-callmediaplane) |
 | **V041 Lifecycle ports** | **Landed (ci0–ci3)** — `CallLifecycleSignalingPorts`; Stack composition root; CALLS.md table — [DECISIONS V041](DECISIONS.md#v041--calllifecycle-signaling-ports--stack-composition-root); phase [ci](PHASES.md#ci--callstack-composition-independence-lifecycle-ports) |
 | **V042 Direct media ports** | **Landed (dm)** — CSM `CallDirectMediaPorts`; no `CallMediaBridge*` — [DECISIONS V042](DECISIONS.md#v042--calldirectmediaports--csm-without-callmediabridge); phase [dm](PHASES.md#dm--csm-direct-media-ports-no-callmediabridge) |
-| **V043 Seat + Lifecycle ports** | **Landed (sl)** — CSM ports only; no `CallLifecycle*` / `CallMediaSeat*` facets — [DECISIONS V043](DECISIONS.md#v043--callsessionlifecycleports--callmediaseatports); phase [sl](PHASES.md#sl--csm-seat--lifecycle-ports-no-sibling-facets) |
+| **V043 Seat + Lifecycle ports** | **Landed (sl)** — CSM ports only; no `CallLifecycle*` / `LiveMediaClaim*` facets — [DECISIONS V043](DECISIONS.md#v043--callsessionlifecycleports--callmediaseatports); phase [sl](PHASES.md#sl--csm-seat--lifecycle-ports-no-sibling-facets) |
 | **V044 CallSessionWorkflow** | **Landed (sw)** — durable session/roster in CSM-owned Workflow — [DECISIONS V044](DECISIONS.md#v044--callsessionworkflow-durable-sessionroster); phase [sw](PHASES.md#sw--callsessionworkflow-extract) |
 | **V045 Workflow hygiene** | **Landed (wh)** — wire-before-commit Invite/Accept/Decline; Decline Ends local; query dedupe + Peek kick — [DECISIONS V045](DECISIONS.md#v045--callsessionworkflow-hygiene-wire-first--query-dedupe); phase [wh](PHASES.md#wh--callsessionworkflow-hygiene) |
 | **V046 Topology independence** | **Landed (tp)** — state clusters; HostPorts; Lifecycle/Seat ports; `CallHopMigrateWorkflow` — [DECISIONS V046](DECISIONS.md#v046--calltopologycontroller-independence); phase [tp](PHASES.md#tp--calltopologycontroller-independence-v046) |
@@ -122,10 +122,10 @@ Doctrine: [TESTING.md](../../docs/architecture/TESTING.md) (promote downward); i
 
 | Gate | Purpose / evidence | Status |
 |------|-------------------|--------|
-| **D2 policy** | Lifecycle + topology Status gates; [`CallTxOnlyEscalateLogic`](../../capabilities/live/src/lib/live/CallTxOnlyEscalateLogic.h) | **PASS** (gtest) |
+| **D2 policy** | Lifecycle + topology Status gates; [`LiveTxOnlyEscalation`](../../capabilities/live/src/lib/live/LiveTxOnlyEscalation.h) | **PASS** (gtest) |
 | **D3 dial without mDNS** | [`CallListenAddrsLogic`](../../capabilities/calls/src/lib/calls/CallListenAddrsLogic.h) + invite encode round-trip; CSM fills invite/accept from provider | **PASS** (gtest) |
 | **D3 direct duplex** | `B-CALL-DIRECT`: Bridge + Kick + CSM compose + CallUiBackend + dual-stack (Invite/InCall/Leave + K-cycle + conflict) + `pp_call_direct_smoke` / `pp_call_conflict_smoke` | **Improved** (in-process product wire + K-cycle + conflict); Amp smokes green |
-| **D4 circuit duplex** | `B-CALL-HOP`: `AmpCircuitCallMediaComposeTest` + `pp_call_hop_smoke` | **PASS** loopback; smoke scaffold |
+| **D4 circuit duplex** | `B-CALL-HOP`: `AmpCircuitPairComposeTest` + `pp_call_hop_smoke` | **PASS** loopback; smoke scaffold |
 | **D4 forced NAT stand-in** | `B-HARD-CALL` / `--suite hard` (A↛B netns → circuit) | Scaffold / nightly — **replaces** “two NATed phones” as regression wall |
 | **OEM sample** | Audio session / Android mic-speaker — `covered-above` for policy | Optional; m1 LAN mobile already claimed |
 
@@ -151,7 +151,7 @@ Doctrine: [TESTING.md](../../docs/architecture/TESTING.md) (promote downward); i
 | Reintroduce `call_hop_addrs` / app ICE gather | H007 — reachability **in** libp2p |
 | Extend libdatachannel for 1:1 | Removed in m2 — mesh media only |
 | SoftMigrate invents NAT | Stack dialable? then quote |
-| Put SoftMigrate relay-cap nudge in CSM | Topology `OnPeerMediaRelayCapLearned` + [`CallMediaPlannerSelectLogic`](../../capabilities/live/src/lib/live/CallMediaPlannerSelectLogic.h) |
+| Put SoftMigrate relay-cap nudge in CSM | Topology `OnPeerMediaRelayCapLearned` + [`LivePlannerSelectLogic`](../../capabilities/live/src/lib/live/LivePlannerSelectLogic.h) |
 | Invent N025 listen from `TopPendingInvite` on tick | `CallStack::WantEphemeralListen` (a call is shown) only |
 | Duplicate listen desire elsewhere | The stack's desire only; it syncs the hub's N025 execution |
 | Put Amp dial/relay/hop unique_ptrs on CallStack | **V040** — `CallMediaPlane` owns mesh-media siblings |
@@ -182,7 +182,7 @@ Doctrine: [TESTING.md](../../docs/architecture/TESTING.md) (promote downward); i
 A live call's state was kept in about ten places by seven owners (2026-10 map): `LiveCall` (call
 state, media Status), `CallSessionManager` (accept in flight, activity line), the topology / hop
 structs (flight, attach wait, guest reattach), `CallMediaBridge` (direct planner, connect failed),
-`CallMediaSeat` (path, media state), `CallMediaCoordinator` (path), the engine (`connection_state`,
+`LiveMediaClaim` (path, media state), `CallMediaCoordinator` (path), the engine (`connection_state`,
 `connected_at_ms`), the `CallUiState` snapshot, `CallPresenter` latches and the stored row. The
 status line read seven of them at two moments (the snapshot, and the engine live); "Reconnecting"
 had five sources, "live" three, the path four. The bugs that came of it: a call read Connected
@@ -231,5 +231,5 @@ Landed (behavior-preserving + who-picks fix):
 2. **Libp2p media bridge** — `CallMediaBridge` owns schedule/dial/retry/stop-media + 1:1 connect-fail / Retry.
 3. **Dispatch cleanup** — thin `ApplyInboundControl` → `CallSessionWorkflow::HandleInbound*`.
 4. **Pure who-picks / wait / fan-out** — `SoftMigrateLogic`, `CallHopAttachLogic` + fakes (`IMediaRelayClient` / `IDialRegistry`).
-5. **Tests** — `CallMediaTopology` N≥3-only; SoftMigrate / wait / fan-out / topology controller unit tests; `media_relay_service_test` loopback remains integration.
+5. **Tests** — `LiveTopology` N≥3-only; SoftMigrate / wait / fan-out / topology controller unit tests; `media_relay_service_test` loopback remains integration.
 6. **m2 teardown** — removed `CallP2pSignalingBridge` + libdatachannel from build; wire-compat ignore for `call_sdp` / `call_ice`.

@@ -2,7 +2,7 @@
         <p class="text muted settings-help group-foot">{{i18n:settings.relays.intro}}</p>
         <div class="stack settings-actions" data-if="my_relays_shown">
           <div data-for="relay, relay_index : my_relay_rows" class="settings-device-row stack group-card">
-            <div class="settings-phone-only">
+            <div>
               <div class="group-row group-row--static">
                 <span class="group-row-body">
                   <span class="group-row-label">
@@ -34,27 +34,6 @@
                     <span class="group-row-label"><span class="group-row-text">{{i18n:settings.relays.remove}}</span></span>
                   </span>
                 </button>
-              </div>
-            </div>
-            <div class="stack settings-desktop-only">
-              <div class="row settings-device-title">
-                <p class="text">{{relay.label}}</p>
-                <span class="settings-device-badge" data-if="relay.preferred">{{i18n:settings.relays.preferred}}</span>
-              </div>
-              <p class="text muted" data-if="relay.state_kind != 'error'">{{relay.state}}</p>
-              <p class="text error" data-if="relay.state_kind == 'error'">{{relay.state}}</p>
-              <p class="text muted" data-if="relay.reach != '' && !relay.reach_failed">{{relay.reach}}</p>
-              <p class="text error" data-if="relay.reach_failed">{{relay.reach}}</p>
-              <div class="settings-device-actions row"
-                   data-if="relay.has_link || (my_relays_editable && !my_relays_busy && (relay.can_make_preferred || relay.can_remove))">
-                <button class="btn btn-secondary" type="button" data-if="relay.has_link"
-                        data-event-click="copy_relay_link(relay_index)">{{i18n:settings.relays.copy_link}}</button>
-                <button class="btn btn-secondary" type="button"
-                        data-if="my_relays_editable && !my_relays_busy && relay.can_make_preferred"
-                        data-event-click="make_relay_preferred(relay_index)">{{i18n:settings.relays.make_preferred}}</button>
-                <button class="btn btn-secondary" type="button"
-                        data-if="my_relays_editable && !my_relays_busy && relay.can_remove"
-                        data-event-click="remove_my_relay(relay_index)">{{i18n:settings.relays.remove}}</button>
               </div>
             </div>
           </div>

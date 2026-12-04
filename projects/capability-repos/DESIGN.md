@@ -84,7 +84,7 @@ Each in `capabilities/<name>/src/` (CR022), its paths mirroring `src/`; pp-cpp-c
 | account | `capabilities/account` | base, people, net, content, delivery | our own account, the people we know, registrations with providers (CR029 move 2c) |
 | conversation | `capabilities/conversation` | base, people, net, content, delivery, pricing | the threads and their store ports, membership, thread-bound keys, admission (CR029 move 3); next the receive pipeline's steps (3d) and calls' resolution (3e) |
 | media | `capabilities/media` | base | devices, hardware codecs, the media engine (CR023 step 2) |
-| live | `capabilities/live` | base, people, net, media | the media session calls and broadcast share (CR029 move 4): the leg's health and wire names, the relay stream id, the media sessions' owner (`common/media`), the media key wrap, the direct leg's logic and codec and the pure session logic — seat, path policy, planners' decisions, the hop's key ring (`lib/live`, 4b, 4c), the roles and their relay seat (`LiveSession`, 4d), the media legs on the mesh (`domain/call_media`, 4b); never the conversation; uses only the base and media so far (and the mesh and Amp) |
+| live | `capabilities/live` | base, people, net, media | the media session calls and broadcast share (CR029 move 4): the leg's health and wire names, the relay stream id, the media sessions' owner (`common/live`), the media key wrap, the direct leg's logic and codec and the pure session logic — seat, path policy, planners' decisions, the hop's key ring (`lib/live`, 4b, 4c), the roles and their relay seat (`LiveSession`, 4d), the media legs on the mesh (`domain/transport`, 4b); never the conversation; uses only the base and media so far (and the mesh and Amp) |
 | messaging | `capabilities/messaging` | base, people, net, content, delivery, pricing, conversation, account, media | chat: the stores' ports, inbox, a group's chat, attachments' policy, history, the conversations hub, voice messages |
 | calls | `capabilities/calls` | base, people, net, content, delivery, pricing, conversation, media, live | delivery carries call signaling; call history reaches the threads through the conversation's ports (CR020, CR029 move 3) |
 | broadcast | `capabilities/broadcast` | base, people, net, content, delivery, media, live | on the live session, not on calls (move 4a); calls never names broadcast |
@@ -134,7 +134,7 @@ Moved in pp-cpp-common **v1.3.0** (`common/runtime/`, namespace `pp`, with its t
 
 - **Owners are registered, not named by the runtime:** `AppRuntimeConfig::owners` lists id + thread name (ids
   below `kMaxOwnerThreads`); a drain passes through each registered owner. A capability names the owner it
-  runs on (calls and broadcast: live's `common/media/MediaSessionsOwner.h`, `kMediaSessionsOwner`, `pp-media-sess`); the app registers
+  runs on (calls and broadcast: live's `common/live/MediaSessionsOwner.h`, `kMediaSessionsOwner`, `pp-media-sess`); the app registers
   them (`feature/product/ProductOwners.h`, `ProductRuntimeConfig()`, `ManualOwnerRuntimeConfig()`) (CR023 step 3).
 - **No product version in the shared runtime or the base:** the version and the product's name are the
   product's (`foundation/product`, `pp_foundation_product`); the app hands the base and capabilities values

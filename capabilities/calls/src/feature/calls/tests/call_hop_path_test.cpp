@@ -1,16 +1,17 @@
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/CallHopPath.h"
-#include "domain/call_media/MonotonicNowClock.h"
+#include "domain/transport/MonotonicNowClock.h"
 #include "amp/L1/Clock.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "lib/live/CallMediaSeat.h"
+#include "feature/calls/CallLivePolicy.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "feature/calls/tests/calls_loopback_outbox.h"
 
 #include "lib/media/MediaEngine.h"
 #include "lib/media/MediaEngineAdapter.h"
-#include "domain/call_media/CallMediaFrameCrypto.h"
+#include "lib/calls/CallMediaFrameContext.h"
 #include "mesh/l4/shared/MediaFrame.h"
 #include "mesh/types/MediaChannel.h"
 #include "lib/calls/CallControlCodec.h"
@@ -22,7 +23,7 @@
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "core/people/ContactsStore.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/SettledWait.h"
 #include "common/Utilities.h"
 #include "mesh/shared/AmpParkUntil.h"
@@ -58,25 +59,24 @@ CallHopArmingPorts TestHopArmingPorts(LiveCalls* live) {
   return ports;
 }
 
-CallHopPathSeatPorts TestTopologySeatPorts(CallMediaSeat* seat) {
+CallHopPathSeatPorts TestTopologySeatPorts(LiveMediaClaim* seat) {
   CallHopPathSeatPorts ports;
   if (!seat) {
     return ports;
   }
   ports.is_bound = [seat](const std::string& call_id) { return seat->IsBound(call_id); };
-  ports.bound_call_id = [seat]() { return seat->BoundCallId(); };
+  ports.bound_call_id = [seat]() { return seat->BoundSessionId(); };
   ports.acquire = [seat](const std::string& call_id) { return seat->Acquire(call_id); };
-  ports.allows_path_op = [seat](const CallMediaSeat::Token& token) { return seat->AllowsPathOp(token); };
-  ports.begin_attach = [seat](const std::string& call_id, const std::string& hop, CallMediaSeat::AttachTicket* ticket) {
-    return seat->BeginAttach(call_id, hop, ticket);
-  };
+  ports.allows_path_op = [seat](const LiveMediaClaim::Token& token) { return seat->AllowsPathOp(token); };
+  ports.begin_attach = [seat](const std::string& call_id, const std::string& hop,
+                              LiveMediaClaim::AttachTicket* ticket) { return seat->BeginAttach(call_id, hop, ticket); };
   ports.end_attach_if_matching = [seat](const std::string& call_id, const std::string& hop) {
     seat->EndAttachIfMatching(call_id, hop);
   };
   ports.has_attach_in_flight = [seat]() { return seat->HasAttachInFlight(); };
-  ports.attaching_hop = [seat]() { return seat->AttachingHopPeerId(); };
+  ports.attaching_hop = [seat]() { return seat->AttachingRelayPeerId(); };
   ports.note_start = [seat](const std::string& call_id) { seat->NoteStart(call_id); };
-  ports.cancel_attach_for_call = [seat](const std::string& call_id) { seat->CancelAttachForCall(call_id); };
+  ports.cancel_attach_for_call = [seat](const std::string& call_id) { seat->CancelAttachForSession(call_id); };
   return ports;
 }
 
@@ -88,7 +88,7 @@ public:
   /** The 1:1 path the calls' coordinators release when the hop takes over. */
   struct CountingDirectDriver final : test::NullDirectDriver {
     int* releases = nullptr;
-    void ReleaseDirectTransport(const CallMediaSeat::Token&) override { ++*releases; }
+    void ReleaseDirectTransport(const LiveMediaClaim::Token&) override { ++*releases; }
     void ReleaseDirectTransport() override { ++*releases; }
   } direct;
   FakeTopologyHost() {
@@ -377,6 +377,7 @@ protected:
     dial_ = std::make_unique<FakeDialRegistry>();
     relay_ = std::make_unique<FakeMediaRelayClient>();
     hops_ = std::make_unique<CallHopService>(*sessions_, *contacts_);
+    live_policy_.SetRanking(&hops_->Ranking());
 
     CallHopPath::MediaRelayDeps deps;
     deps.relay = relay_.get();
@@ -504,6 +505,8 @@ protected:
   std::unique_ptr<ContactsStore> contacts_;
   std::unique_ptr<MediaEngine> media_;
   std::unique_ptr<MediaEngineAdapter> media_port_;
+  /** Calls' answers to live's policy port, as the device holds them (over the hop service's ranking). */
+  CallLivePolicy live_policy_;
   /** Each call's live session (the topology's engine handle, key ring and participant clocks); outlives it. */
   std::map<std::string, std::unique_ptr<LiveSession>> live_sessions_;
   std::unique_ptr<FakeTopologyHost> host_;
@@ -533,7 +536,7 @@ protected:
   std::unique_ptr<CallHopPath> BuildTopology(const std::string& call_id, OwnerOutbox<HopPathEvent> events) {
     auto& session = live_sessions_[call_id];
     if (!session) {
-      session = std::make_unique<LiveSession>(call_id, *media_port_, CallLivenessWindows());
+      session = std::make_unique<LiveSession>(call_id, *media_port_, live_policy_);
     }
     auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_, *session, *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
@@ -1394,7 +1397,7 @@ TEST_F(CallHopPathTest, GroupAttachAsksForAPublishingAndSubscribingSeat) {
   EXPECT_EQ(relay_->last_attach_auth, call_id);
   EXPECT_EQ(relay_->last_quote.session_id, call_id);
   EXPECT_EQ(relay_->last_quote.participants, 3);
-  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000) << "voice: audio's quote (CallMediaAdaptation::kDefaultAudioBps)";
+  EXPECT_EQ(relay_->last_quote.want_up_bps, 32'000) << "voice: audio's quote (LiveAdaptation::kDefaultAudioBps)";
   EXPECT_EQ(relay_->last_quote.want_down_bps, 2 * 32'000) << "each of the other two";
   EXPECT_EQ(relay_->last_quote.video_levels, std::vector<uint8_t>{mesh::kDefaultVideoLevel}) << "the mesh's default";
   EXPECT_EQ(relay_->last_quote.video_parallel, 1);
@@ -1844,14 +1847,14 @@ TEST_F(CallHopPathTest, GuestKeepsReattachingPastQuickAttempts) {
   relay_->attach_ok = false;
   relay_->Detach();
   relay_->FireSessionEnd();
-  const int quick = CallHopPath::kMaxGuestSfuReattachAttempts;
+  const int quick = CallLivePolicy::kGuestReattachQuickAttempts;
   ASSERT_TRUE(run_until([&] { return relay_->attach_calls >= attaches_after_first + quick; }, std::chrono::seconds(5)))
       << "the quick attempts";
 
   // Coverage is back on the same network: no move, the guest must still get back on the hop.
   relay_->attach_ok = true;
-  EXPECT_TRUE(
-      run_until([&] { return relay_->IsAttached(); }, CallHopPath::kGuestSfuSlowRetry + std::chrono::seconds(4)))
+  EXPECT_TRUE(run_until([&] { return relay_->IsAttached(); },
+                        CallLivePolicy::kGuestReattachSlowRetry + std::chrono::seconds(4)))
       << "a guest whose quick attempts are spent must keep trying while the call is on the hop";
   EXPECT_GT(relay_->attach_calls, attaches_after_first + quick);
   EXPECT_TRUE(topo_->IsSfuAttached());
@@ -1994,7 +1997,7 @@ TEST_F(CallHopPathTest, LeftoverMediaCallIdDoesNotBlockNewCallInboundAttach) {
 
   const std::string old_id = "call:leftover-old";
   UseCall(old_id);
-  CallMediaSeat seat;
+  LiveMediaClaim seat;
   topo_->SetSeatPorts(TestTopologySeatPorts(&seat));
   host_->call_media.BindMediaResources(media_port_.get(), &seat);
 
@@ -2041,7 +2044,7 @@ TEST_F(CallHopPathTest, LeftoverMediaCallIdDoesNotBlockNewCallInboundAttach) {
   (**old_session).state = CallSessionState::Ended;
   ASSERT_TRUE(sessions_->UpsertSession(**old_session));
   seat.Release(old_id);
-  EXPECT_TRUE(seat.BoundCallId().empty());
+  EXPECT_TRUE(seat.BoundSessionId().empty());
   EXPECT_EQ(media_->ActiveSessionId(), old_id) << "engine leftover without Stop is the dogfood case";
 
   SeedJoinedCall(new_id, {"account:A", "account:B", "account:C"}, 2000);

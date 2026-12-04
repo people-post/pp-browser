@@ -5,10 +5,10 @@
 #include "feature/calls/CallControlClient.h"
 #include "lib/calls/CallListenAddrsLogic.h"
 #include "lib/calls/CallAnswererKickLogic.h"
-#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/LivePlannerSelectLogic.h"
 
 #include "core/crypto/CryptoUtil.h"
-#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveAdaptation.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"
 #include "lib/calls/PeerCapsLogic.h"
@@ -101,7 +101,7 @@ void CallSessionManager::OnAcceptResult(const std::string& call_id, const Roe<vo
   if (!accepted) {
     // The workflow put the call back to ringing (or it ended meanwhile).
     log().warning << "AcceptInvite failed call_id=" << call_id << " err=" << accepted.error().message;
-    device_.LastErrorMutable() = accepted.error().message;
+    device_.SetLastError(accepted.error().message);
     device_.NotifyCallStateChanged();
     return;
   }

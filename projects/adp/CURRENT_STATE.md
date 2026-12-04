@@ -58,7 +58,7 @@ The app's adoption record. The library's own open items (the deferred test-matri
 
 ## Landed (L4 call-media — D6)
 
-- `CallMediaLegCoordinator` — `/pp/realtime/1.0.0` **`call_id`-keyed channel bundle** on `MeshRuntime`: role-tagged outbound/inbound control + media; pure admit helpers in `CallMediaBundleLogic` ([A021](DECISIONS.md#a021--call-media--channel-bundle-on-meshruntime))
+- `LiveLinkCoordinator` — `/pp/realtime/1.0.0` **`call_id`-keyed channel bundle** on `MeshRuntime`: role-tagged outbound/inbound control + media; pure admit helpers in `LiveBundleLogic` ([A021](DECISIONS.md#a021--call-media--channel-bundle-on-meshruntime))
 - Dual-dial glare (L4): higher base58 PeerId keeps outbound; lower yields and adopts inbound
 - L3 remote terminal → session `on_closed` (`peer_close` / `peer_reset`); `ChannelSession::CloseQuiet` + `ReleaseHandlers` (dtor / provisional slots); Bind keeps `shared_ptr` for dispatch so TearDown-from-callback is safe ([A027](https://github.com/people-post/pp-cpp-amp/blob/main/docs/DECISIONS.md#a027--parent-only-destroy-l3l4-ownership-hierarchy))
 - `AdoptClientChannel` must not touch `Session` after `sessions.erase` (parent-only destroy / no use-after-erase)
@@ -66,7 +66,7 @@ The app's adoption record. The library's own open items (the deferred test-matri
 - SoftMigrate audio reopen gated to Android settle (`CaptureReopenSettleDelayMs() > 0`)
 - Connect timeout does not `Detach()` when inbound already `IsActive()`
 - Optional `WorkerPost` for inbound hello (matches libp2p worker-lane stall tests)
-- `pp_browser_mesh_test` — `CallMediaBundleLogicTest` + `CallMediaLeg*` cases
+- `pp_browser_mesh_test` — `LiveBundleLogicTest` + `CallMediaLeg*` cases
 - Shared AMP test harness: `src/lib/amp/tests/support/mesh_test_harness.h` + `MeshRuntime`
 
 ### LAN dogfood checklist (call-media / A026)
@@ -117,7 +117,7 @@ The app's adoption record. The library's own open items (the deferred test-matri
 
 ## Landed (D9 step 4 — call-media single entry)
 
-- **`ICallMediaTransport`** — shared product entry; `CallMediaDirectService` (libp2p) or **`CallMediaAmpTransport`** → `CallMediaLegCoordinator` (Amp)
+- **`ILiveTransport`** — shared product entry; `CallMediaDirectService` (libp2p) or **`LiveAmpTransport`** → `LiveLinkCoordinator` (Amp)
 - `CallStack::OnMeshServicesStarted` picks Amp when `MeshHost::Amp()` is up ([A020](DECISIONS.md#a020--single-transport-entry-per-protocol))
 - `kCallMediaAdpOpusDogfood` set **false** (legacy TCP-hello Opus side-path idle; delete with D9 step 7)
 - PreferLocal advertise list includes Amp listen multiaddr when present
@@ -151,9 +151,9 @@ The app's adoption record. The library's own open items (the deferred test-matri
 - **`kAmpCircuitCarrierProtocolId` (`/pp-amp/circuit-carrier/1.0.0`)** — Amp-owned outer splice target (not product L4); product uses library default; `CircuitCarrierChannelPolicy` BestEffort + FRAG-friendly outbound queue
 - **`PeerLinkManager::EstablishNestedOverCarrier` / `EnableNestedCarrierAccept`** — install virtual PeerLink after inner MSH; `OpenChannel` works without ADP endpoint; rekey refreshes protocol handlers
 - **`AmpCircuitHopReach::TryEnsurePeerReachable`** — bridge carrier + nested Session (no `RegisterEndpoint`); media-relay path unchanged
-- **`CallMediaLegCoordinator::StartLeg`** — reachable via endpoint **or** Connected nested/direct link
+- **`LiveLinkCoordinator::StartLink`** — reachable via endpoint **or** Connected nested/direct link
 - **MeshHost** enables nested carrier accept whenever Amp L4 is up
-- `pp_browser_mesh_test` — `AmpCircuitCallMediaComposeTest` (hello+audio, video >16KiB)
+- `pp_browser_mesh_test` — `AmpCircuitPairComposeTest` (hello+audio, video >16KiB)
 
 ## Landed (D9 step 5e / 6 / 7 — blob + TCP underlay retire)
 

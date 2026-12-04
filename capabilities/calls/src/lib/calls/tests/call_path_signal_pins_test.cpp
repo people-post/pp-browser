@@ -3,6 +3,7 @@
 // Live speaks neutral signals and calls maps them onto this wire unchanged (live-sessions DESIGN § Wire; LS003): a
 // change here is a wire change, which needs the release-compatibility rule (RC001), not a refactor.
 #include "lib/calls/CallControlCodec.h"
+#include "lib/calls/CallMediaFrameContext.h"
 #include "lib/calls/CallTypes.h"
 
 #include <gtest/gtest.h>
@@ -13,6 +14,13 @@
 
 namespace pbr {
 namespace {
+
+// --- The hop's seal context (calls' wire; live seals a relay seat's frames under what calls passes in) ---------------
+
+TEST(CallPathSignalPinsTest, TheHopSealContextIsPinned) {
+  EXPECT_EQ(CallMediaSfuContext("call:1"), "call-media-sfu|call:1");
+  EXPECT_EQ(CallMediaSfuContext(""), "call-media-sfu|");
+}
 
 // --- The type names on the wire -------------------------------------------------------------------------------------
 

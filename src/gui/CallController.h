@@ -10,7 +10,7 @@
 #include "foundation/platform/ProximityScreenOff.h"
 #include "foundation/platform/ScreenAwake.h"
 #include "gui/UiLatencyProbe.h"
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "lib/call_audio/CallRingtone.h"
 #include "lib/ui/CallConflictCopy.h"
 #include "lib/ui/ShellTypes.h"
@@ -214,7 +214,7 @@ private:
   /** The quality chip, the debug subtitle, the media metrics and log, and a lasting audio fault's toast. */
   void ApplyMediaHealth(IMediaView& media, CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
   void NoteMediaMetrics(CallUiBackend& backend, const CallMediaScreen& frame, int64_t now_ms);
-  void ApplyDebugSubtitle(IMediaView& media, const CallMediaHealthView& view, int64_t now_ms);
+  void ApplyDebugSubtitle(IMediaView& media, const LiveHealthView& view, int64_t now_ms);
   /** The frame's connection story (CallConnectStory) and reconnect capsule, on both layouts. */
   void ApplyConnectStory(const CallMediaScreen& frame);
   /** The desktop call card's status line, sentence and dimmed avatar (CallCardLine), from the frame and the story. */
@@ -224,7 +224,7 @@ private:
   void RenderReconnectCapsule(const CallReconnectView& rc);
   /** The "how this call got through" sheet's lines from the story's events. */
   void FillStoryLines(const CallStoryView& v);
-  CallDetailsCopy DetailsCopy(const CallMediaScreen& frame) const;
+  LiveDetailsCopy DetailsCopy(const CallMediaScreen& frame) const;
   void LogSubtitleChange(const CallScreen& screen, CallUiBackend& backend);
   void ApplyChromeModeToState(CallInProgressState& in_call);
   /** A new call (or answer) on screen: its default chrome mode, spotlight and speaking rings. */

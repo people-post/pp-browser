@@ -4,7 +4,7 @@
 #include "common/media_engine/IMediaSessionEngine.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaError.h"
+#include "lib/calls/CallMediaError.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "feature/calls/CallReads.h"
 #include "feature/calls/CallMeshGlue.h"
@@ -26,11 +26,12 @@
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "feature/live/LiveDevice.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallDirectPathDeps.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallHopPath.h"
+#include "feature/calls/CallLivePolicy.h"
 #include "feature/calls/CallSessionWorkflow.h"
 #include "feature/calls/LiveCallMedia.h"
 #include "feature/calls/SharedPorts.h"
@@ -88,7 +89,7 @@ public:
   /** The one media engine (the router reads whether it runs). */
   const IMediaSessionEngine& Engine() const { return media_; }
   /** The media seat (owned here: the calls' media arbitrate it). */
-  const CallMediaSeat& Seat() const { return seat_; }
+  const LiveMediaClaim& Seat() const { return seat_; }
   /** Harnesses that seed store rows directly admit the call the way the workflow would. */
   LiveCalls& LiveCallsForTest() { return live_calls_; }
 
@@ -172,8 +173,16 @@ public:
   std::string AcceptingCallId() const;
   /** Why the last accept failed; empty when it did not. */
   const std::string& LastError() const { return last_error_; }
-  std::string& LastErrorMutable() { return last_error_; }
-  void ClearLastError() { last_error_.clear(); }
+  /** The locale key of `LastError` when calls worded it (empty: raw text, which the notice layer maps). */
+  const std::string& LastErrorKey() const { return last_error_key_; }
+  void SetLastError(std::string text) {
+    last_error_ = std::move(text);
+    last_error_key_.clear();
+  }
+  void ClearLastError() {
+    last_error_.clear();
+    last_error_key_.clear();
+  }
   int64_t AloneUntilMs(const std::string& call_id) const { return workflow_.AloneUntilMs(call_id); }
   bool IsAwaitingSfuRecovery() const;
   /** Why the hop path is being recovered (the screen's status line). */
@@ -190,12 +199,12 @@ public:
   /** The shown call's media activity line is dismissed (it lives on the call, V057 3). */
   void ClearMediaActivity();
   /** Combined hop health when SFU attached (empty otherwise). */
-  CallHopHealth HopHealth() const;
+  LiveRelayHealth HopHealth() const;
   /** V067: the active call's participants nothing has come from for a few seconds. */
   std::vector<std::string> QuietParticipants() const;
   /** 1:1 reach path from CallDirectPath (direct|punched|circuit); empty if unknown. */
   std::string MediaPathKind() const;
-  CallLinkCounters MediaLinkCounters() const;
+  LiveLinkCounters MediaLinkCounters() const;
   bool IsSfuAttached() const;
 
 private:
@@ -224,8 +233,8 @@ private:
   Roe<void> MaybeRotateMediaKey(const std::string& call_id, const std::string& leaver_identity);
   Roe<void> EndCallLocal(CallSession& session, const std::optional<int64_t>& duration_ms, LiveCallEndReason reason);
   /** Build the inbound doorway on `transport` (with the 1:1 path that takes its bundles). */
-  void BuildDoorway(ICallMediaTransport& transport);
-  CallMediaInboundPorts MakeDoorwayPorts();
+  void BuildDoorway(ILiveTransport& transport);
+  LiveInboundPorts MakeDoorwayPorts();
   /** What the 1:1 path reported (events up): move the call's state, or call the path down. */
   void OnDirectReport(const DirectReport& report);
   void OnAnswererKeyReady(const std::string& call_id, const std::string& peer_identity);
@@ -240,7 +249,7 @@ private:
   CallDirectSeatPorts DirectSeatPorts();
   /** The device-level 1:1 deps (V056): each call's path is built from them. */
   std::unique_ptr<CallDirectDriver> MakeDirectPath(const std::string& call_id, uint64_t serial,
-                                                   std::shared_ptr<CallEngine> engine,
+                                                   std::shared_ptr<LiveEngineHandle> engine,
                                                    std::shared_ptr<std::atomic<bool>> hop_carries_media);
   /** Each call's group path is built from the device's hop service (V056). */
   std::unique_ptr<CallHopDriver> MakeHopPath(const std::string& call_id, uint64_t serial, LiveSession& session,
@@ -275,10 +284,15 @@ private:
   /** This device's live side (live-sessions S3: the seat, the pair doorway, the relay view), lent by the stack. */
   LiveDevice& device_;
   /** The device's media seat (live's); before live_calls_ and the calls' media (they hold it: ports / resources). */
-  CallMediaSeat& seat_;
+  LiveMediaClaim& seat_;
   uint64_t doorway_generation_ = 0;
   /** The device's hop side (V056): relay deps, hop ranking and planning; the hop path reads it. */
   CallHopService hop_service_;
+  /**
+   * Calls' answers to live's policy port (live-sessions S4): lent to every call's live session and 1:1 path; reads the
+   * hop ranking above. Before the calls' media, which hold it.
+   */
+  CallLivePolicy live_policy_;
   /** Before workflow_: the workflow drives it. */
   LiveCalls live_calls_;
   /** Each live call's `CallMedia` (after live_calls_, which it reads). */
@@ -303,6 +317,7 @@ private:
   std::optional<CallMediaError> last_media_error_;
   /** Why the last accept failed (the workflow's ports write it). */
   std::string last_error_;
+  std::string last_error_key_;
   std::function<void()> on_call_state_changed_;
   OwnerOutbox<SessionEvent> outbox_;
   /** What each call's 1:1 path is built from (device level, V056); empty: none attached. */

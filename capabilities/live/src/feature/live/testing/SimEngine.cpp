@@ -1,6 +1,6 @@
 #include "feature/live/testing/SimEngine.h"
 
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 
 #include <utility>

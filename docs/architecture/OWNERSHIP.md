@@ -1,7 +1,7 @@
 # Ownership — parent-only destroy
 
 **Tier:** architecture  
-**Related:** [RUNTIME_COMPOSITION.md](RUNTIME_COMPOSITION.md) (who owns what at the composition root), [COMPOSITION_VOCABULARY.md](COMPOSITION_VOCABULARY.md) (no upward concepts through ports), [SRC_LAYOUT.md](SRC_LAYOUT.md) (layer edges), [THREADING.md](THREADING.md) (affinity), mesh specialization [A027](https://github.com/people-post/pp-cpp-amp/blob/main/docs/DECISIONS.md#a027--parent-only-destroy-l3l4-ownership-hierarchy) / [AMP-CHANNEL § Ownership](https://github.com/people-post/pp-cpp-amp/blob/main/docs/contracts/AMP-CHANNEL.md#ownership-hierarchy-a027).
+**Related:** [RUNTIME_COMPOSITION.md](RUNTIME_COMPOSITION.md) (who owns what at the composition root), [COMPOSITION_VOCABULARY.md](COMPOSITION_VOCABULARY.md) (no upward concepts through ports), [COMPONENTS.md](COMPONENTS.md) (a component is what it owns), [SRC_LAYOUT.md](SRC_LAYOUT.md) (layer edges), [THREADING.md](THREADING.md) (affinity), mesh specialization [A027](https://github.com/people-post/pp-cpp-amp/blob/main/docs/DECISIONS.md#a027--parent-only-destroy-l3l4-ownership-hierarchy) / [AMP-CHANNEL § Ownership](https://github.com/people-post/pp-cpp-amp/blob/main/docs/contracts/AMP-CHANNEL.md#ownership-hierarchy-a027).
 
 ## Rule
 
@@ -89,7 +89,7 @@ When a parent must post work that captures raw `this` / `Impl*` onto IO (or anot
 
 `Invalidate` only bumps a generation; already-queued callbacks no-op when their snap no longer matches. New posts after Invalidate capture the new snap and keep working until the next Invalidate. Destroying the `Lifetime` invalidates too. `InvalidateAndWait` also waits for a bound call running on another thread — for an owner stopped from a thread other than the one its bound work runs on.
 
-**Abort vs lifetime tickets (Amp L4):** The circuit and media_relay servers / client coordinators keep two `Lifetime`s — `deferred` for `PostIo` (Invalidate on AbortInflight) and `lifetime` for IoTick / protocol / PeerConnected (Invalidate only on Stop). Mid-life Abort must not poison ticks still needed while Started. `CallMediaLegCoordinator` uses `weak_ptr(Impl)` for ticks/handlers instead of a lifetime ticket.
+**Abort vs lifetime tickets (Amp L4):** The circuit and media_relay servers / client coordinators keep two `Lifetime`s — `deferred` for `PostIo` (Invalidate on AbortInflight) and `lifetime` for IoTick / protocol / PeerConnected (Invalidate only on Stop). Mid-life Abort must not poison ticks still needed while Started. `LiveLinkCoordinator` uses `weak_ptr(Impl)` for ticks/handlers instead of a lifetime ticket.
 
 **Teardown vs mid-life:** `Lifetime` is for owners that stop or abort **mid-life** on their own strand. Teardown of the messaging graph (quit, profile reset) is covered centrally by the `AppRuntime` gate — [THREADING.md § Teardown quiesce](THREADING.md#teardown-quiesce); do not add per-owner gates for it.
 
@@ -97,7 +97,7 @@ When a parent must post work that captures raw `this` / `Impl*` onto IO (or anot
 
 | Owner | Notes |
 |-------|--------|
-| Amp L4 coordinators (`CircuitRelayServer` / `CircuitClientCoordinator`, `MediaRelayServer` / `MediaRelayClientCoordinator`, `CallMediaLegCoordinator`) | `PostIo` → `deferred`; circuit/media-relay also `lifetime` for ticks/handlers; call-media uses `weak_ptr` for ticks |
+| Amp L4 coordinators (`CircuitRelayServer` / `CircuitClientCoordinator`, `MediaRelayServer` / `MediaRelayClientCoordinator`, `LiveLinkCoordinator`) | `PostIo` → `deferred`; circuit/media-relay also `lifetime` for ticks/handlers; call-media uses `weak_ptr` for ticks |
 | Amp protocols (`AmpPunchCoordinator`, `DialBackServer`, `AmpDhtProtocol`, `AmpDirectoryProtocol`) | Protocol-handler `Bind`; Invalidate on Stop |
 | Amp transports — conversations (`AmpDirectChatTransport`, `AmpChatHistoryTransport`, `AmpChatBlobTransport`) and broadcast (`AmpBroadcastTransport`, `AmpPeerAnnounceTransport`, in `BroadcastServices`) | Protocol-handler `Bind`; Invalidate on Stop |
 | `MeshConnectivity` / `CircuitRendezvousCoordinator` | OnRelayChosen (connectivity); reserve / park / repark cbs (rendezvous); `InvalidateAsyncOps` → `Invalidate` at mesh stop and Clear (a pending park answers `false` at once: its deadline was a timer on the stopping runtime) |

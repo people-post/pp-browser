@@ -4,7 +4,7 @@
 #include "common/media_engine/MediaEngineHealth.h"
 #include "common/media_engine/MediaPacket.h"
 #include "common/media_engine/MediaTargets.h"
-#include "lib/live/LiveLegKind.h"
+#include "lib/live/LivePathKind.h"
 
 #include <atomic>
 #include <cstdint>
@@ -15,9 +15,9 @@
 namespace pbr {
 
 /**
- * One live session's handle on the one media engine (V057, live-sessions S3: calls' CallEngine, neutral): what the
- * session's legs may know and do with it. Whether the engine runs this session, and for which leg, is one fact: the
- * `LiveSession` (the only object that starts or stops the engine) records the leg it started it for; a stop from
+ * One live session's handle on the one media engine (V057, live-sessions S3: calls' engine handle, made neutral):
+ * what the session's paths may know and do with it. Whether the engine runs this session, and for which leg, is one
+ * fact: the `LiveSession` (the only object that starts or stops the engine) records the leg it started it for; a stop from
  * anywhere ends it. The legs never read the engine's session id. The data plane writes
  * (packets, targets, budgets, drops) reach the engine only while it runs this session. Owned by the session and lent
  * (shared) to its legs; any thread (the pair leg's receive and the relay seat's frames arrive on the transport's I/O).
@@ -35,7 +35,7 @@ public:
   /** The engine runs this session. */
   bool Runs() const;
   /** The engine runs this session, started for `leg`. */
-  bool RunsOn(LiveLegKind leg) const;
+  bool RunsOn(LivePathKind leg) const;
   /** The engine runs a session that is not this one (another session's media, or a leftover). */
   bool RunsAnother() const;
   /** The session the engine runs, for logs only. */
@@ -61,11 +61,11 @@ public:
 private:
   friend class LiveSession;
   /** The session started (or re-pointed) the engine for `leg`, right after its start held (V057: never a leg). */
-  void NoteStarted(LiveLegKind leg) { started_on_.store(leg, std::memory_order_release); }
+  void NoteStarted(LivePathKind leg) { started_on_.store(leg, std::memory_order_release); }
 
   const std::string session_id_;
   IMediaSessionEngine& engine_;
-  std::atomic<LiveLegKind> started_on_{LiveLegKind::None};
+  std::atomic<LivePathKind> started_on_{LivePathKind::None};
 };
 
 } // namespace pbr

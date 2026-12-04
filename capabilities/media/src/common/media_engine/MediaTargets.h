@@ -6,7 +6,7 @@ namespace pbr {
 
 /**
  * What a media engine sends at (MediaEngine::ApplyTargets). The feature's adaptation policy decides
- * it (calls: CallMediaAdaptation); the engine only applies it.
+ * it (calls: LiveAdaptation); the engine only applies it.
  */
 struct MediaTargets {
   /** The Opus target before any policy says otherwise (a healthy path). */

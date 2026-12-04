@@ -30,7 +30,7 @@ A call has one **session** (call id, media key, epoch, sequence space) and, unde
 
 Survey of pp-browser + pp-cpp-amp at `af5c8af60` / amp `v2.1.9`. File refs are for orientation; headers on disk win.
 
-> **Corrections (2026-09-27 resurvey):** there is no post-Live Ensure/punch loop any more (reach is one-shot, owned by `CallMediaConnectCoordinator`); chat `MarkWarm` before the link exists is remembered (k1); reservations are renewed during a call (`CallMediaBridge::ArmReserveRenewal`) and reserve / park live in `CircuitRendezvousCoordinator`; reserved relays and media-relay hops are hot (the media link is not); the answerer's wait before CallAccept is the seed park (`park_circuit`), asynchronous since thread-ownership; `TryUpgradeToDirectAsync` has no caller; the gaps table below is otherwise still accurate for k3–k6.
+> **Corrections (2026-09-27 resurvey):** there is no post-Live Ensure/punch loop any more (reach is one-shot, owned by `LivePairPath`); chat `MarkWarm` before the link exists is remembered (k1); reservations are renewed during a call (`CallMediaBridge::ArmReserveRenewal`) and reserve / park live in `CircuitRendezvousCoordinator`; reserved relays and media-relay hops are hot (the media link is not); the answerer's wait before CallAccept is the seed park (`park_circuit`), asynchronous since thread-ownership; `TryUpgradeToDirectAsync` has no caller; the gaps table below is otherwise still accurate for k3–k6.
 
 ### Dogfood trace (answerer)
 
@@ -47,15 +47,15 @@ Probable tail (code-consistent, not yet proven by link logs): relay path goes si
 
 | Area | Today | Where |
 |------|-------|-------|
-| Link events | None. Only `PeerConnectedListener` (connected, by PeerId) and an unused L1 `Connection::OnPathChange`. App polls `FindLink` / `IsConnected` per tick. Amp has no logging. | `amp/link/PeerLinkManager.h`, `CallMediaLegCoordinator::TickDeadlines` |
-| Bundle binding | Bundle pinned to first link's mux (`bound_mux`), set once; different link to same peer ⇒ "missing". Second hello for same call ⇒ `RejectBusy`. Any Media/Control close ⇒ FailLeg. | `CallMediaLegCoordinator.cpp` (`NoteBoundLink`, `ResolveLink`), `CallMediaBundleLogic.cpp` |
-| Planner | `ConnectSucceeded` while Live = no-op "keep". Ensure/punch loop keeps running after Live with no purpose. No path-upgrade / path-lost events. | `CallDirectPlannerLogic.h`, `CallMediaBridge.cpp` |
+| Link events | None. Only `PeerConnectedListener` (connected, by PeerId) and an unused L1 `Connection::OnPathChange`. App polls `FindLink` / `IsConnected` per tick. Amp has no logging. | `amp/link/PeerLinkManager.h`, `LiveLinkCoordinator::TickDeadlines` |
+| Bundle binding | Bundle pinned to first link's mux (`bound_mux`), set once; different link to same peer ⇒ "missing". Second hello for same call ⇒ `RejectBusy`. Any Media/Control close ⇒ FailLeg. | `LiveLinkCoordinator.cpp` (`NoteBoundLink`, `ResolveLink`), `LiveBundleLogic.cpp` |
+| Planner | `ConnectSucceeded` while Live = no-op "keep". Ensure/punch loop keeps running after Live with no purpose. No path-upgrade / path-lost events. | `LivePairPlanner.h`, `CallMediaBridge.cpp` |
 | Path label | Answerer shows "Punched" while media is on the circuit (`IsConnected` counts carrier links; answerer never installs inbound carriers in the hop registry). | `CallMediaBridge::MediaPathKind` |
 | Upgrade helper | `TryUpgradeToDirectAsync` punches then cancels the tunnel **before** moving media (break-before-make); no production caller. | `AmpCircuitHopReach.cpp` |
 | Relay ownership | L3.25c says "request circuit close when safe"; "safe" undefined. Reserves have 15 s TTL and are never refreshed during a call. | `media-hop-reachability/HOLE_PUNCH.md`, `CallMediaPlane.cpp` |
 | Keepalive | Calls never `MarkHot`. Chat `MarkWarm` runs before the link exists (no-op). Only outbound links send keepalives. | `MeshDeliveryOrchestrator.cpp`, `PeerLinkManager::MaybeSendKeepalives` |
 | Dead links | Warm/hot links on a dead path are never evicted (only on received Close). Connected carrier link whose carrier closes → Backoff, never dropped. Inbound handshake error → Backoff, never dropped. `idle_ttl` unused. | `PeerLink.cpp`, `PeerLinkManager::Tick` |
-| Failover | Only TX-only escalate (RX total 0, non-circuit, once). No RX-stall-after-Live handling; `TryRecoverViaSfu` uncalled. | `CallTxOnlyEscalateLogic.h` |
+| Failover | Only TX-only escalate (RX total 0, non-circuit, once). No RX-stall-after-Live handling; `TryRecoverViaSfu` uncalled. | `LiveTxOnlyEscalation.h` |
 | Network change | No OS listener on any platform. `NetworkConnectivity::IsOnWifi` has no production caller. Reachability probe only at startup / manual. | `foundation/platform/NetworkConnectivity.*`, `ReachabilityEngine` |
 | Path learning | ADP follows an authenticated packet's new source (A003) **before** the replay check — a replayed packet can redirect the path. | `amp/src/L1/Connection.cpp` `MaybeLearnPath` |
 
@@ -107,7 +107,7 @@ While a call is Live, every link in its path set **and the outer link carrying a
 
 ### M4 — Make-before-break migration → k3
 
-Initiator: the side whose local PeerId wins `LocalWinsCallMediaGlare` (antisymmetric, already used for glare). The other side may *request* migration (it discovered the better path) via call-control; the winner then drives.
+Initiator: the side whose local PeerId wins `LocalWinsPairGlare` (antisymmetric, already used for glare). The other side may *request* migration (it discovered the better path) via call-control; the winner then drives.
 
 1. Candidate path link is Connected (M1 event) and passes policy (M6).
 2. Initiator opens control + media channels on the candidate link and sends hello `{type:"migrate", call_id, media_epoch, path_gen: n+1}`.

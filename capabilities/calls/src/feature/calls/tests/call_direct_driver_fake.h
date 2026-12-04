@@ -13,14 +13,14 @@ using namespace ::pbr;
 /** A 1:1 path that does nothing: fakes derive from it and override what they watch. */
 struct NullDirectDriver : CallDirectDriver {
   void ScheduleDirectStart(const std::string&, const std::string&, bool) override {}
-  void ReleaseDirectTransport(const CallMediaSeat::Token&) override {}
+  void ReleaseDirectTransport(const LiveMediaClaim::Token&) override {}
   void ReleaseDirectTransport() override {}
   void StopMeshMedia(const std::string&) override {}
   Roe<void> RetryMeshMedia(const std::string&) override { return {}; }
   Roe<void> ResumeMeshMediaFromInbound(const std::string&) override { return {}; }
   void Handle(DirectPathEvent&) override {}
   void OnMediaKeyReady(const std::string&) override {}
-  CallMediaDirectCallbacks AcceptInbound(const CallMediaInboundHello&) override { return {}; }
+  LivePairCallbacks AcceptInbound(const LiveInboundHello&) override { return {}; }
   void OnPeerGaveUpReaching(const std::string&) override {}
   void OnLocalNetworkChanged() override {}
   void OnPathPolicyChanged(const std::string&) override {}
@@ -38,14 +38,14 @@ public:
   void ScheduleDirectStart(const std::string& c, const std::string& p, bool o) override {
     target_.ScheduleDirectStart(c, p, o);
   }
-  void ReleaseDirectTransport(const CallMediaSeat::Token& t) override { target_.ReleaseDirectTransport(t); }
+  void ReleaseDirectTransport(const LiveMediaClaim::Token& t) override { target_.ReleaseDirectTransport(t); }
   void ReleaseDirectTransport() override { target_.ReleaseDirectTransport(); }
   void StopMeshMedia(const std::string& c) override { target_.StopMeshMedia(c); }
   Roe<void> RetryMeshMedia(const std::string& c) override { return target_.RetryMeshMedia(c); }
   Roe<void> ResumeMeshMediaFromInbound(const std::string& c) override { return target_.ResumeMeshMediaFromInbound(c); }
   void Handle(DirectPathEvent& e) override { target_.Handle(e); }
   void OnMediaKeyReady(const std::string& c) override { target_.OnMediaKeyReady(c); }
-  CallMediaDirectCallbacks AcceptInbound(const CallMediaInboundHello& h) override { return target_.AcceptInbound(h); }
+  LivePairCallbacks AcceptInbound(const LiveInboundHello& h) override { return target_.AcceptInbound(h); }
   void OnPeerGaveUpReaching(const std::string& c) override { target_.OnPeerGaveUpReaching(c); }
   void OnLocalNetworkChanged() override { target_.OnLocalNetworkChanged(); }
   void OnPathPolicyChanged(const std::string& c) override { target_.OnPathPolicyChanged(c); }
@@ -63,9 +63,8 @@ private:
 
 /** Every call's 1:1 path forwards to `target`. */
 inline CallDirectPathFactory ForwardTo(CallDirectDriver& target) {
-  return [&target](const std::string&, uint64_t, std::shared_ptr<CallEngine>, std::shared_ptr<std::atomic<bool>>) {
-    return std::make_unique<ForwardingDirectDriver>(target);
-  };
+  return [&target](const std::string&, uint64_t, std::shared_ptr<LiveEngineHandle>,
+                   std::shared_ptr<std::atomic<bool>>) { return std::make_unique<ForwardingDirectDriver>(target); };
 }
 
 /** A group path that does nothing (takes no call): fakes derive from it. */
@@ -89,7 +88,7 @@ struct NullHopDriver : CallHopDriver {
   void OnInboundHopRefuse(const CallHopRefuseDetail&) override {}
   bool IsOnSfuForCall(const std::string&) const override { return false; }
   CallRecovery Recovery() const override { return CallRecovery::None; }
-  CallHopHealth HopHealth() const override { return {}; }
+  LiveRelayHealth HopHealth() const override { return {}; }
   void OnPeerMediaRelayCapLearned(const std::string&, const std::string&) override {}
   void OnLocalNetworkMoved() override {}
   void UnwatchRelay() override {}

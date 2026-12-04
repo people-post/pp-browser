@@ -1,10 +1,10 @@
 #include "feature/calls/CallSessionWorkflow.h"
 
-#include "feature/live/CallConnectDiag.h"
+#include "feature/live/LiveConnectDiag.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "lib/calls/CallSummaryLogic.h"
 #include "lib/calls/CallListenAddrsLogic.h"
-#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/LivePlannerSelectLogic.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "core/crypto/CryptoUtil.h"
@@ -530,8 +530,8 @@ Roe<void> CallSessionWorkflow::CommitAccept(const std::string& call_id, Initiati
     log().warning << "AcceptInvite end call_id=" << call_id << " err=" << accept.error().message;
     return accept.error();
   }
-  if (CallDiagBudget::Shared().Allow(call_id, CallDiagEvent::Signal)) {
-    CallSignalLine("accept_out", call_id, accept->listen_multiaddrs, util::NowUnixMs() - row.created_at, false).Emit();
+  if (LiveDiagBudget::Shared().Allow(call_id, LiveDiagEvent::Signal)) {
+    LiveSignalLine("accept_out", call_id, accept->listen_multiaddrs, util::NowUnixMs() - row.created_at, false).Emit();
   }
   if (auto joined = CommitLocalJoin(row, local_identity); !joined) {
     log().warning << "AcceptInvite end call_id=" << call_id << " err=" << joined.error().message;
@@ -673,7 +673,7 @@ bool CallSessionWorkflow::AcceptSuperseded(const std::string& call_id) {
 void CallSessionWorkflow::ArmMediaAfterAccept(CallSession& row, const std::string& inviter,
                                               const CallAcceptDetail& accept) {
   // Runs on the calls owner (thread-ownership t2a). Do not wait on ListenOn / PollInbox here.
-  // N→planner: Topology for N≥3 / hint; else Bridge Direct (CallMediaPlannerSelectLogic / V038).
+  // N→planner: Topology for N≥3 / hint; else Bridge Direct (LivePlannerSelectLogic / V038).
   const std::string& call_id = row.call_id;
   auto joined_after = sessions_.CountJoined(call_id);
   const size_t planner_n = joined_after ? *joined_after : 0; // V050: joined only — ringing invitees never arm the hop
@@ -1376,8 +1376,8 @@ Roe<std::optional<std::string>> CallSessionWorkflow::HandleInboundInvite(
                               sender_identity, "CallInvite");
   SeedInviteRoster(*invite, inviter, *session, local_identity);
   NoteInviterReach(*invite, inviter);
-  if (CallDiagBudget::Shared().Allow(invite->call_id, CallDiagEvent::Signal)) {
-    CallSignalLine("invite_in", invite->call_id, invite->listen_multiaddrs, 0, false).Emit();
+  if (LiveDiagBudget::Shared().Allow(invite->call_id, LiveDiagEvent::Signal)) {
+    LiveSignalLine("invite_in", invite->call_id, invite->listen_multiaddrs, 0, false).Emit();
   }
   std::vector<std::string> peers{inviter};
   for (const CallRosterEntry& entry : invite->participants) {
@@ -1685,8 +1685,8 @@ Roe<void> CallSessionWorkflow::ApplyRemoteAccept(const CallAcceptDetail& accept,
     reports_.Emit(workflow_report::Changed{});
     return {};
   }
-  if (session->has_value() && CallDiagBudget::Shared().Allow(accept.call_id, CallDiagEvent::Signal)) {
-    CallSignalLine("accept_in", accept.call_id, accept.listen_multiaddrs, util::NowUnixMs() - (*session)->created_at,
+  if (session->has_value() && LiveDiagBudget::Shared().Allow(accept.call_id, LiveDiagEvent::Signal)) {
+    LiveSignalLine("accept_in", accept.call_id, accept.listen_multiaddrs, util::NowUnixMs() - (*session)->created_at,
                    implicit)
         .Emit();
   }
@@ -2447,7 +2447,7 @@ Roe<void> CallSessionWorkflow::HandleInboundRemove(const std::string& detail_jso
       } else {
         (void)LeaveCall(remove->call_id, LiveCallEndReason::LocalLeave);
       }
-      reports_.Emit(workflow_report::Notice{Localized("call.notice.removed")});
+      reports_.Emit(workflow_report::Notice{Localized("call.notice.removed"), "call.notice.removed"});
       return {};
     }
     case CallRemoveVerdict::Remove:
@@ -2495,7 +2495,7 @@ void CallSessionWorkflow::OnGroupMembersGone(const std::string& group_id, const 
       } else {
         (void)LeaveCall(call_id, LiveCallEndReason::LocalLeave);
       }
-      reports_.Emit(workflow_report::Notice{Localized("call.notice.left_group")});
+      reports_.Emit(workflow_report::Notice{Localized("call.notice.left_group"), "call.notice.left_group"});
       continue;
     }
     auto row = sessions_.FindParticipant(call_id, *identity);
@@ -2632,7 +2632,7 @@ void CallSessionWorkflow::SweepJoinsAndAloneCalls(const std::string& local_ident
     // Nobody in the call answered: it is over (or no one left in it can reach us).
     log().info << "Join request unanswered call_id=" << it->first << " — the call has ended";
     MarkEveryoneLeft(it->first, local_identity);
-    reports_.Emit(workflow_report::Notice{Localized("call.notice.call_ended")});
+    reports_.Emit(workflow_report::Notice{Localized("call.notice.call_ended"), "call.notice.call_ended"});
     it = join_requested_until_ms_.erase(it);
     reports_.Emit(workflow_report::Changed{});
   }

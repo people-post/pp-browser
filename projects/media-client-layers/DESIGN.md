@@ -4,30 +4,16 @@ Status: [CURRENT_STATE.md](CURRENT_STATE.md) · Order: [PHASES.md](PHASES.md) ·
 
 ## Target shape
 
-```
-feature/calls                                             feature/broadcast
- ├─ CallMediaBridge (1:1 call policy)                      ├─ BroadcastHub
- ├─ CallTopologyController (group joiner policy:           ├─ BroadcastViewerWorkflow
- │    hop ranking, SoftMigrate from 1:1, fan-out,          │    ticket → admit/redirect → receive-only
- │    roster → subscriptions)                              │    attach → re-admit on loss
- └─ CallMediaConnectCoordinator (1:1 bundle)               └─ BroadcasterWorkflow
-                                                                capture-only → publish to first relay
-        │                         │                                  │
-        │            MediaRelayAttach  (lib/mesh, stateless — L009)  ◄───┘
-        │              AttachToMediaRelayAsync(ports, request, hooks) → service reach → quote →
-        │              quote gate → AcceptAndAttach; recovery stays with each feature
-        │                         │
-        │                         └──► service reach: ICircuitHopReach::TryEnsureHopReachable (lib/mesh)
-        │                                media_relay dialable via protocol-keyed circuit hop (L008)
-        └──────────► PeerReachCoordinator  (lib/mesh) — link reach: Connected PeerLink to a peer
-                                  │
-                      Amp links / circuit / punch
-
-Media (lib/media):  CapturePipeline  (device → encode → send fn)
-                       PlaybackPipeline (receive → jitter → decode → mix → device)
-                       calls = both (duplex) · broadcaster = capture · viewer = playback
-Devices:               DeviceArbiter — leases per kind (mic / camera / speaker); policy exclusive for now
-```
+The class layering this project drew (2026-09, `CallMediaBridge` / `CallTopologyController` in calls, recovery kept
+with each feature, L009) is superseded by live-sessions: one live-session engine in `live` that both products compose
+([LS001](../live-sessions/DECISIONS.md#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)),
+and a `LiveSession` with a `LiveParticipant` per remote participant as the only things a product and its UI see
+([LS007](../live-sessions/DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
+proposed). The target is [live-sessions DESIGN § Target](../live-sessions/DESIGN.md#target); what a call touches
+today is [CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built).
+What still holds from here is the split of concerns below and the neutral mesh layers under the engine:
+`PeerReachCoordinator` (link reach), the stateless `AttachToMediaRelayAsync` (L009's attach part), the circuit hop
+reach (L008) and the media device arbiter.
 
 ## Shared vs separate
 
@@ -54,7 +40,9 @@ Later, relay-side only (not blocked by this design): per-program last-keyframe c
 
 ## Threading
 
-Same rule as the 1:1 split: coordinators and workflows keep state on the UI thread; network completions hop to UI; engine start / stop is UI-only; workers do I/O only. Shared layers check and log off-UI entry (as `CallMediaConnectCoordinator` does).
+Superseded: the coordinators and workflows no longer run on the UI thread. Calls' and broadcast's trees and live's
+engine run on the media-sessions owner, with data threads reading published views
+([live-sessions DESIGN § Threads](../live-sessions/DESIGN.md#threads), [THREADING § Owner runners](../../docs/architecture/THREADING.md#owner-runners)).
 
 ## Known gaps found while planning (2026-09-26)
 

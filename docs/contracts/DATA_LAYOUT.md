@@ -58,6 +58,11 @@ Override data root with `data_dir` in config (supports `~` expansion). How confi
                             # at_ms?}}]}, preferred first, ≤4; user data (a restore takes the account locker's `relays`), seeded once from the
                             # deployment's relay + relay.extra_base_urls (relay links; an unreadable file, or schema 1 or 2 (PeerIds, before the cutover), is seeded again; a newer one is refused and never written: the seed in memory, changes refused); plaintext like the
                             # cursors (the card already names these relays); written atomically on every change and every registration answer
+  our_node_relays.json      # Our node relays (node-relay NR4 step 5; relays with no https:// address, reached over Amp, never preferred):
+                            # {schema_version: 1, relays: [{relay_id (`relay:…`), peer_id (the PeerId Amp dials), addrs (at most 4 multiaddrs, each ending /p2p/<peer_id>),
+                            # owner? (the account its certificate names), certificate_b64 (as last accepted), registration: {as our_relays.json's}}]}; at most 4 (the card's
+                            # amp_relays bound); absent: none. Added by the relay's link (pp-specs contracts/relay/LINK.md) after its certificate is checked over Amp; a newer
+                            # schema_version is left alone and never written
   preferences.json
   relay_pins.json           # the relay id each relay origin of ours must prove, and the highest certificate per relay id (SIGNED_FORMATS § 3, § relay_pins.json below); plaintext, written atomically
   relay_inbox_cursor.json   # poll watermarks {schema_version: 1, account_id, relays?: {origin: cursor} — every relay's, the preferred one's too (an older file's cursor / cursor_relay are read once), registrations?: {origin: registration_id}, reread_phase?: {origin: drain|backfill}, reread_floor_ms?: {origin: unix_ms}}:

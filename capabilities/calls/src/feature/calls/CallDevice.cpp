@@ -1,14 +1,16 @@
 #include "feature/calls/CallDevice.h"
 
+#include "lib/calls/CallLiveSignalWire.h"
+
 #include "core/types/Localized.h"
 #include "lib/calls/CallSessionQueries.h"
 #include "feature/calls/CallControlClient.h"
 #include "lib/calls/CallListenAddrsLogic.h"
 #include "lib/calls/CallAnswererKickLogic.h"
-#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/LivePlannerSelectLogic.h"
 
 #include "core/crypto/CryptoUtil.h"
-#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveAdaptation.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"
 #include "lib/calls/PeerCapsLogic.h"
@@ -18,8 +20,8 @@
 #include "core/people/MeshHopPolicy.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/Utilities.h"
-#include "domain/call_media/MonotonicClock.h"
-#include "domain/call_media/MonotonicNowClock.h"
+#include "domain/transport/MonotonicClock.h"
+#include "domain/transport/MonotonicNowClock.h"
 
 #include <algorithm>
 #include <type_traits>
@@ -92,13 +94,14 @@ CallDevice::CallDevice(const IThreadCatalog& threads, IThreadTranscript& transcr
       peer_accounts_(contacts) {
   redirectLogger("CallDevice");
   key_exchange_.SetOnKeyReady([this](const std::string& call_id) {
-    if (CallMediaDoorway* doorway = device_.Doorway()) {
+    if (LiveDoorway* doorway = device_.Doorway()) {
       doorway->NotifyKeyAvailable(); // wake inbound hellos waiting for a key
     }
     if (CallMedia* call = call_media_.Find(call_id)) {
       call->OnMediaKeyReady();
     }
   });
+  live_policy_.SetRanking(&hop_service_.Ranking());
   BindSeat();
   call_media_.BindHopPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                         std::shared_ptr<std::atomic<bool>> carries) {
@@ -136,7 +139,7 @@ void CallDevice::OnHopReport(const HopReport& report) {
         } else if constexpr (std::is_same_v<R, hop_report::Changed>) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, hop_report::MediaError>) {
-          SetLastMediaError({CallMediaErrorKind::Other, r.message});
+          SetLastMediaError({CallMediaErrorKind::Other, r.message, {}, r.user});
         } else if constexpr (std::is_same_v<R, hop_report::Activity>) {
           live_calls_.NoteActivity(r.call_id, r.text);
         } else if constexpr (std::is_same_v<R, hop_report::MediaAttempted>) {
@@ -224,6 +227,7 @@ void CallDevice::OnWorkflowReport(const WorkflowReport& report) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, workflow_report::Notice>) {
           last_error_ = r.message;
+          last_error_key_ = r.key;
           NotifyCallStateChanged();
         } else if constexpr (std::is_same_v<R, workflow_report::InboxSyncFromWake>) {
           if (delivery_.sync_inbox_from_wake) {
@@ -443,7 +447,7 @@ void CallDevice::Handle(SessionEvent& event) {
         } else if constexpr (std::is_same_v<E, session_event::ForHopService>) {
           hop_service_.Handle(e.event);
         } else if constexpr (std::is_same_v<E, session_event::ForDoorway>) {
-          if (CallMediaDoorway* doorway = device_.Doorway(); doorway && e.generation == doorway_generation_) {
+          if (LiveDoorway* doorway = device_.Doorway(); doorway && e.generation == doorway_generation_) {
             doorway->Handle(e.event);
           }
         } else if constexpr (std::is_same_v<E, session_event::FromHopPath>) {
@@ -486,7 +490,7 @@ void CallDevice::OnDirectReport(const DirectReport& report) {
         } else if constexpr (std::is_same_v<R, direct_report::Changed>) {
           NotifyRingChanged();
         } else if constexpr (std::is_same_v<R, direct_report::MediaError>) {
-          SetLastMediaError({r.kind, r.message});
+          SetLastMediaError({r.kind, r.message, {}, r.user});
         } else if constexpr (std::is_same_v<R, direct_report::MediaKeyResendWanted>) {
           ResendMediaKey(r.call_id, r.peer_identity);
         } else if constexpr (std::is_same_v<R, direct_report::InboxSyncWanted>) {
@@ -541,7 +545,7 @@ CallDirectArmingPorts CallDevice::DirectArmingPorts() {
 }
 
 void CallDevice::BindSeat() {
-  call_media_.BindMediaResources(&media_, &seat_);
+  call_media_.BindMediaResources(&media_, &seat_, &live_policy_);
   seat_.SetTeardownHooks(
       [this](const std::string& call_id) {
         if (CallMedia* call = call_media_.Find(call_id)) {
@@ -579,16 +583,17 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
   } else {
     call_media_.ForEachDirectPath([&deps](CallDirectDriver& path) { path.AttachReach(deps); });
   }
+  live_policy_.SetPathPolicySource(deps.path_policy); // the 1:1 paths built or kept ask it (k6)
   direct_deps_ = std::move(deps);
   call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                           std::shared_ptr<CallEngine> engine,
+                                           std::shared_ptr<LiveEngineHandle> engine,
                                            std::shared_ptr<std::atomic<bool>> carries) {
     return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
   });
 }
 
 std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
-                                                             std::shared_ptr<CallEngine> engine,
+                                                             std::shared_ptr<LiveEngineHandle> engine,
                                                              std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   if (!direct_deps_.IsUsable()) {
     return nullptr;
@@ -604,6 +609,7 @@ std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& 
     return SessionEvent{session_event::FromDirectPath{call_id, serial, std::move(report)}};
   }));
   path->AttachReach(direct_deps_);
+  path->SetLivePolicy(&live_policy_);
   path->SetDirectArmingPorts(DirectArmingPorts());
   path->SetSeatPorts(DirectSeatPorts());
   path->SetHopCarriesMediaFlag(std::move(hop_carries_media));
@@ -641,7 +647,7 @@ void CallDevice::SetDirectPathFactoryForTest(CallDirectPathFactory make) {
     call_media_.BindDirectPathFactory(std::move(make));
   } else if (direct_deps_.IsUsable()) {
     call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                             std::shared_ptr<CallEngine> engine,
+                                             std::shared_ptr<LiveEngineHandle> engine,
                                              std::shared_ptr<std::atomic<bool>> carries) {
       return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
     });
@@ -657,13 +663,13 @@ void CallDevice::DetachDirectPathReach() {
 void CallDevice::PrepareDirectPathForStop(const int wait_ms) {
   call_media_.BindDirectPathFactory({}); // no new path while the mesh stops
   call_media_.ForEachDirectPath([wait_ms](CallDirectDriver& path) { path.PrepareForTeardown(wait_ms); });
-  if (CallMediaDoorway* doorway = device_.Doorway()) {
+  if (LiveDoorway* doorway = device_.Doorway()) {
     doorway->Shutdown(); // waiting hellos released, the handler dropped: late streams reach nothing
   }
 }
 
-void CallDevice::BuildDoorway(ICallMediaTransport& transport) {
-  CallMediaDoorway& doorway = device_.BuildDoorway(transport, MonotonicClock::Process());
+void CallDevice::BuildDoorway(ILiveTransport& transport) {
+  LiveDoorway& doorway = device_.BuildDoorway(transport, MonotonicClock::Process());
   const uint64_t generation = ++doorway_generation_;
   doorway.SetOutbox(outbox_.For<DoorwayEvent>([generation](DoorwayEvent event) {
     return SessionEvent{session_event::ForDoorway{generation, std::move(event)}};
@@ -671,8 +677,8 @@ void CallDevice::BuildDoorway(ICallMediaTransport& transport) {
   doorway.SetPorts(MakeDoorwayPorts());
 }
 
-CallMediaInboundPorts CallDevice::MakeDoorwayPorts() {
-  CallMediaInboundPorts ports;
+LiveInboundPorts CallDevice::MakeDoorwayPorts() {
+  LiveInboundPorts ports;
   ports.session_open = [this](const std::string& call_id) {
     auto session = sessions_.LoadSession(call_id);
     return session && session->has_value() && (*session)->state != CallSessionState::Ended;
@@ -685,10 +691,10 @@ CallMediaInboundPorts CallDevice::MakeDoorwayPorts() {
   };
   // Offerer often dials before the relay delivers CallMediaKey — keep inbox sync running.
   ports.request_key = [this](const std::string& /*call_id*/) { RequestInboxSync(); };
-  ports.on_accepted = [this](const CallMediaInboundHello& hello) {
+  ports.on_accepted = [this](const LiveInboundHello& hello) {
     // The call's own media takes it (its 1:1 path built now when it has none yet).
     CallMedia* call = call_media_.Media(hello.call_id);
-    return call ? call->AcceptInbound(hello) : CallMediaDirectCallbacks{};
+    return call ? call->AcceptInbound(hello) : LivePairCallbacks{};
   };
   return ports;
 }
@@ -719,32 +725,31 @@ bool CallDevice::IsDirectConnectInFlight() const {
 
 CallDirectSeatPorts CallDevice::DirectSeatPorts() {
   CallDirectSeatPorts ports;
-  CallMediaSeat* seat = &seat_;
+  LiveMediaClaim* seat = &seat_;
   ports.acquire = [seat](const std::string& call_id) { return seat->Acquire(call_id); };
-  ports.allows_path_op = [seat](const CallMediaSeat::Token& token) { return seat->AllowsPathOp(token); };
+  ports.allows_path_op = [seat](const LiveMediaClaim::Token& token) { return seat->AllowsPathOp(token); };
   ports.current_token = [seat]() { return seat->CurrentToken(); };
-  ports.bound_call_id = [seat]() { return seat->BoundCallId(); };
+  ports.bound_call_id = [seat]() { return seat->BoundSessionId(); };
   ports.note_start = [seat](const std::string& call_id) { seat->NoteStart(call_id); };
   return ports;
 }
 
 CallHopPathSeatPorts CallDevice::MakeTopologySeatPorts() {
   CallHopPathSeatPorts ports;
-  CallMediaSeat* seat = &seat_;
+  LiveMediaClaim* seat = &seat_;
   ports.is_bound = [seat](const std::string& call_id) { return seat->IsBound(call_id); };
-  ports.bound_call_id = [seat]() { return seat->BoundCallId(); };
+  ports.bound_call_id = [seat]() { return seat->BoundSessionId(); };
   ports.acquire = [seat](const std::string& call_id) { return seat->Acquire(call_id); };
-  ports.allows_path_op = [seat](const CallMediaSeat::Token& token) { return seat->AllowsPathOp(token); };
-  ports.begin_attach = [seat](const std::string& call_id, const std::string& hop, CallMediaSeat::AttachTicket* ticket) {
-    return seat->BeginAttach(call_id, hop, ticket);
-  };
+  ports.allows_path_op = [seat](const LiveMediaClaim::Token& token) { return seat->AllowsPathOp(token); };
+  ports.begin_attach = [seat](const std::string& call_id, const std::string& hop,
+                              LiveMediaClaim::AttachTicket* ticket) { return seat->BeginAttach(call_id, hop, ticket); };
   ports.end_attach_if_matching = [seat](const std::string& call_id, const std::string& hop) {
     seat->EndAttachIfMatching(call_id, hop);
   };
   ports.has_attach_in_flight = [seat]() { return seat->HasAttachInFlight(); };
-  ports.attaching_hop = [seat]() { return seat->AttachingHopPeerId(); };
+  ports.attaching_hop = [seat]() { return seat->AttachingRelayPeerId(); };
   ports.note_start = [seat](const std::string& call_id) { seat->NoteStart(call_id); };
-  ports.cancel_attach_for_call = [seat](const std::string& call_id) { seat->CancelAttachForCall(call_id); };
+  ports.cancel_attach_for_call = [seat](const std::string& call_id) { seat->CancelAttachForSession(call_id); };
   return ports;
 }
 
@@ -764,7 +769,8 @@ void CallDevice::ScheduleStartDirectMedia(const std::string& call_id, const std:
           call_media ? call_media->BeginDirect(peer_identity, offerer) : Roe<void>(Error("no live call for media"));
       !begun) {
     log().error << "ScheduleStartDirectMedia: " << begun.error().message << " call_id=" << call_id;
-    last_media_error_ = CallMediaError{CallMediaErrorKind::Other, Localized("call.error.media_unavailable")};
+    last_media_error_ = CallMediaError{CallMediaErrorKind::Other, Localized("call.error.media_unavailable"),
+                                       "call.error.media_unavailable"};
     NotifyRingChanged();
   }
 }
@@ -801,7 +807,7 @@ void CallDevice::KickAnswererDirectMediaIfArmed(const std::string& call_id) {
   ScheduleStartDirectMedia(call_id, peer, false);
 }
 
-CallHopHealth CallDevice::HopHealth() const {
+LiveRelayHealth CallDevice::HopHealth() const {
   return ActivePathsView().hop_health;
 }
 
@@ -809,7 +815,7 @@ std::vector<std::string> CallDevice::QuietParticipants() const {
   return ActivePathsView().quiet_participants;
 }
 
-CallLinkCounters CallDevice::MediaLinkCounters() const {
+LiveLinkCounters CallDevice::MediaLinkCounters() const {
   return ActivePathsView().direct.link;
 }
 
@@ -955,16 +961,13 @@ void CallDevice::DropFollowUps() {
 }
 
 void CallDevice::SendConnectGiveUp(const std::string& call_id, const std::string& peer_identity) {
-  CallConnectGiveUpDetail detail;
-  detail.call_id = call_id;
-  if (auto local = control_.LocalAccountIdentity()) {
-    detail.identity = *local;
-  }
-  auto encoded = CallControlCodec::EncodeConnectGiveUp(detail);
-  if (!encoded) {
+  // Live's "gave up reaching" on calls' wire (H013: call_connect_give_up).
+  auto local = control_.LocalAccountIdentity();
+  auto wire = EncodeCallLiveSignal(call_id, local ? *local : std::string(), peer_identity, LiveGaveUpReaching{});
+  if (!wire) {
     return;
   }
-  if (auto sent = control_.SendDirect(peer_identity, CallControlType::CallConnectGiveUp, *encoded, ""); !sent) {
+  if (auto sent = control_.SendDirect(peer_identity, wire->type, wire->detail_json, wire->display); !sent) {
     log().warning << "CallConnectGiveUp send failed call_id=" << call_id << " err=" << sent.error().message;
     return;
   }

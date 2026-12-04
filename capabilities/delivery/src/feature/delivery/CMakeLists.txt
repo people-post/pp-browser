@@ -10,6 +10,7 @@ pp_browser_add_feature_library(pp_feature_delivery
     DeliveryHost.cpp
     LinkStatus.cpp
     MyRelaysWorkflow.cpp
+    NodeRelaysWorkflow.cpp
     PeerAccess.cpp
     PeerWarmMarks.cpp
     RelayAccess.cpp

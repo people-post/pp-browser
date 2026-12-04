@@ -335,28 +335,26 @@ protected:
     net_.AddEndpoint("B", "peerB", "10.0.0.2");
     net_.Connect("A", "B", SimLinkSpec{20, 0, 0});
     net_.Connect("A", "B", SimLinkSpec{60, 0, 0}, SimPathKind::Relayed);
-    b_.SetInboundHandler(AnswerInline([this](CallMediaDirectConnectParams& params, CallMediaDirectCallbacks& cbs) {
+    b_.SetInboundHandler(AnswerInline([this](LivePairConnectParams& params, LivePairCallbacks& cbs) {
       params.media_key = ByteVector(32, 0x42);
       cbs = Callbacks("B", b_got_);
     }));
   }
 
-  CallMediaDirectCallbacks Callbacks(const std::string& who, SimReceiver& got) {
-    CallMediaDirectCallbacks cbs;
+  LivePairCallbacks Callbacks(const std::string& who, SimReceiver& got) {
+    LivePairCallbacks cbs;
     cbs.on_connected = [this, who] { sim_.Note(who, "connected"); };
-    cbs.on_media = [&got](uint8_t, const CallMediaFrameInfo&, const std::vector<uint8_t>& payload) {
-      got.Deliver(payload);
-    };
+    cbs.on_media = [&got](uint8_t, const LiveFrameInfo&, const std::vector<uint8_t>& payload) { got.Deliver(payload); };
     cbs.on_path_lost = [this, who] { sim_.Note(who, "path lost (up)"); };
-    cbs.on_path_changed = [this, who](CallMediaLinkKind kind) {
-      sim_.Note(who, kind == CallMediaLinkKind::Direct ? "path direct (up)" : "path relayed (up)");
+    cbs.on_path_changed = [this, who](LiveLinkKind kind) {
+      sim_.Note(who, kind == LiveLinkKind::Direct ? "path direct (up)" : "path relayed (up)");
     };
-    cbs.on_failed = [this, who](const CallMediaFailure& f) { sim_.Note(who, "failed (up) " + f.message); };
+    cbs.on_failed = [this, who](const LiveTransportFailure& f) { sim_.Note(who, "failed (up) " + f.message); };
     return cbs;
   }
 
   /** A reaches B (dial, else circuit then punch), then connects the call (as its offerer when `offerer`). */
-  std::optional<CallMediaRoe> Connect(bool offerer = false) {
+  std::optional<LiveTransportRoe> Connect(bool offerer = false) {
     std::optional<mesh::IChatPeerLinks::LinkRoe> dialed;
     dial_a_.EnsureAssociation("peerB", [&](mesh::IChatPeerLinks::LinkRoe r) { dialed = std::move(r); });
     sim_.AdvanceUntil([&] { return dialed.has_value(); }, 10'000);
@@ -365,13 +363,13 @@ protected:
       reach_a_.TryEnsurePeerReachableAsync("peerB", [&](mesh::CircuitReachRoe r) { reached = std::move(r); }, true);
       sim_.AdvanceUntil([&] { return reached.has_value(); }, 10'000);
     }
-    CallMediaDirectConnectParams params;
+    LivePairConnectParams params;
     params.peer_key = "peerB";
     params.call_id = "call:pair";
     params.media_key = ByteVector(32, 0x42);
     params.offerer = offerer;
-    std::optional<CallMediaRoe> done;
-    a_.ConnectAsync(params, Callbacks("A", a_got_), [&](CallMediaRoe r) { done = std::move(r); }, 15'000);
+    std::optional<LiveTransportRoe> done;
+    a_.ConnectAsync(params, Callbacks("A", a_got_), [&](LiveTransportRoe r) { done = std::move(r); }, 15'000);
     sim_.AdvanceUntil([&] { return done.has_value(); }, 20'000);
     return done;
   }
@@ -394,7 +392,7 @@ protected:
 TEST_F(SimPairTest, AnOpenPairConnectsDirectAndFramesFlowBothWays) {
   auto connected = Connect();
   ASSERT_TRUE(connected && *connected);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Direct);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Direct);
   EXPECT_EQ(b_.ActiveRemotePeerId(), "peerA");
   EXPECT_EQ(sim_.Trace().Text(),
             "+40 A dialed B\n"
@@ -416,7 +414,7 @@ TEST_F(SimPairTest, PunchNeededDialsInVainThenPunches) {
   net_.SetLinkUp("A", "B", false, SimPathKind::Relayed); // no circuit either: the punch is what is left
   auto connected = Connect();
   ASSERT_TRUE(connected && *connected);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Direct);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Direct);
   EXPECT_EQ(sim_.Trace().Count("A", "reached B direct"), 1u);
   EXPECT_EQ(sim_.ElapsedMs(), 3000 + 80 + 40) << "the dial's timeout, the punch, the hello";
 }
@@ -425,7 +423,7 @@ TEST_F(SimPairTest, CircuitOnlyRidesTheRelayedPath) {
   net_.SetNat("A", "B", SimNat::CircuitOnly);
   auto connected = Connect();
   ASSERT_TRUE(connected && *connected);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   b_send_.Start();
   sim_.Advance(200);
   EXPECT_EQ(a_got_.From("B"), 4u) << "60 ms each way: sent at 0..120, the one at 160 still on its way";
@@ -433,10 +431,10 @@ TEST_F(SimPairTest, CircuitOnlyRidesTheRelayedPath) {
 
 TEST_F(SimPairTest, AHelloWithoutAKeyIsRefused) {
   b_.SetInboundHandler(
-      AnswerInline([](CallMediaDirectConnectParams& params, CallMediaDirectCallbacks&) { params.media_key.clear(); }));
+      AnswerInline([](LivePairConnectParams& params, LivePairCallbacks&) { params.media_key.clear(); }));
   auto connected = Connect();
   ASSERT_TRUE(connected.has_value());
-  EXPECT_EQ(connected->error().GetCode(), CallMediaErr::HelloRejected);
+  EXPECT_EQ(connected->error().GetCode(), LiveTransportErr::HelloRejected);
   EXPECT_FALSE(a_.IsActive());
 }
 
@@ -456,7 +454,7 @@ TEST_F(SimPairTest, ALostPathComesBackByAMigrateWithinTheWindow) {
   dial_a_.EnsureAssociation("peerB", [&](mesh::IChatPeerLinks::LinkRoe r) { dialed = std::move(r); });
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return dialed.has_value(); }, 1000));
   std::optional<Roe<void>> moved;
-  a_.MigrateTo(CallMediaLinkKind::Direct, [&](Roe<void> r) { moved = std::move(r); });
+  a_.MigrateTo(LiveLinkKind::Direct, [&](Roe<void> r) { moved = std::move(r); });
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return moved.has_value(); }, 1000));
   EXPECT_TRUE(*moved);
   EXPECT_EQ(sim_.Trace().Count("A", "path direct (up)"), 1u);
@@ -467,7 +465,7 @@ TEST_F(SimPairTest, ALostPathComesBackByAMigrateWithinTheWindow) {
   EXPECT_EQ(sim_.Trace().Count("", "failed (up)"), 0u) << "no window runs out on a restored call";
 }
 
-TEST_F(SimPairTest, NoPathWithinTheWindowDropsTheCallAtBothEnds) {
+TEST_F(SimPairTest, NoPathWithinTheWindowDropsTheSessionAtBothEnds) {
   ASSERT_TRUE(Connect().value());
   net_.SetLinkUp("A", "B", false);
   sim_.Advance(29'999);
@@ -485,24 +483,24 @@ TEST_F(SimPairTest, AStandbyTakesOverWhenThePathGoes) {
       "peerB", [&](mesh::CircuitReachRoe r) { relayed = std::move(r); }, mesh::CircuitStandbyPriority::None);
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return relayed.has_value(); }, 1000));
   std::optional<Roe<void>> added;
-  a_.AddStandby(CallMediaLinkKind::Relayed, [&](Roe<void> r) { added = std::move(r); });
+  a_.AddStandby(LiveLinkKind::Relayed, [&](Roe<void> r) { added = std::move(r); });
   ASSERT_TRUE(sim_.AdvanceUntil([&] { return added.has_value(); }, 1000));
   ASSERT_TRUE(*added);
   net_.SetLinkUp("A", "B", false);
   sim_.RunUntilIdle();
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   EXPECT_EQ(sim_.Trace().Count("A", "path relayed (up)"), 1u);
   EXPECT_EQ(sim_.Trace().Count("", "path lost (up)"), 0u);
 }
 
-TEST_F(SimPairTest, ADirectLinkThatComesUpUnderARelayedCallTakesTheOfferersCall) {
+TEST_F(SimPairTest, ADirectLinkThatComesUpUnderARelayedSessionTakesTheOfferersSession) {
   net_.SetNat("A", "B", SimNat::CircuitOnly);
   ASSERT_TRUE(Connect(/*offerer=*/true).value());
-  ASSERT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  ASSERT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   net_.SetNat("A", "B", SimNat::PunchNeeded); // a punch gets through now
   std::optional<mesh::CircuitReachRoe> punched;
   reach_a_.TryUpgradeToDirectAsync("peerB", [&](mesh::CircuitReachRoe r) { punched = std::move(r); });
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == CallMediaLinkKind::Direct; }, 1000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.ActiveLinkKind() == LiveLinkKind::Direct; }, 1000))
       << sim_.Trace().Text();
   EXPECT_TRUE(punched && *punched);
   EXPECT_EQ(sim_.Trace().Count("A", "migrate call:pair direct"), 1u) << "the offerer moved the call onto it";
@@ -510,7 +508,7 @@ TEST_F(SimPairTest, ADirectLinkThatComesUpUnderARelayedCallTakesTheOfferersCall)
   EXPECT_EQ(sim_.Trace().Count("B", "path direct (up)"), 1u);
 }
 
-TEST_F(SimPairTest, ADirectLinkUnderARelayedCallIsLeftAloneWhenThePolicySaysSo) {
+TEST_F(SimPairTest, ADirectLinkUnderARelayedSessionIsLeftAloneWhenThePolicySaysSo) {
   net_.SetNat("A", "B", SimNat::CircuitOnly);
   ASSERT_TRUE(Connect(/*offerer=*/true).value());
   a_.SetAutoMigrateToDirect(false); // a pair whose relay anchors the call (K013)
@@ -519,7 +517,7 @@ TEST_F(SimPairTest, ADirectLinkUnderARelayedCallIsLeftAloneWhenThePolicySaysSo) 
   reach_a_.TryUpgradeToDirectAsync("peerB", [&](mesh::CircuitReachRoe r) { punched = std::move(r); });
   sim_.Advance(1000);
   ASSERT_TRUE(punched && *punched);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   EXPECT_EQ(sim_.Trace().Count("A", "migrate"), 0u);
 }
 

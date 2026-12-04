@@ -12,14 +12,14 @@
           <button class="settings-toggle-row settings-choice-row row group-row" type="button"
                   data-event-click="on_choose_backend()">
             <span class="group-row-body">
-              <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.backend}}</span><button class="settings-q-btn settings-phone-only" type="button" data-event-click="show_setting_note('settings.network.backend','settings.network.backend.help')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
+              <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.backend}}</span><button class="settings-q-btn settings-phone-only settings-wide-too" type="button" data-event-click="show_setting_note('settings.network.backend','settings.network.backend.help')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
               <span class="settings-choice-value row">
                 <span class="settings-choice-value-text">{{backend_label}}</span>
                 <svg class="settings-row-chevron" src="../icons/chevron-right.svg" width="12" height="12"></svg>
               </span>
             </span>
           </button>
-          <div class="settings-phone-only" data-if="backend_is_custom">
+          <div class="settings-phone-only settings-wide-too" data-if="backend_is_custom">
             <button class="group-row" type="button" data-event-click="open_security_page('backend_custom')">
               <span class="group-row-body">
                 <span class="group-row-label"><span class="group-row-text">{{i18n:settings.network.backend.custom_addresses}}</span></span>
@@ -29,7 +29,7 @@
           </div>
         </div>
         <!-- Where the Service row is not shown (the UI demo build) the entry still has to be reachable: its own card, under the old fields' gate. -->
-        <div class="group-card settings-phone-only" data-if="backend_is_custom && !show_backend_switch">
+        <div class="group-card settings-phone-only settings-wide-too" data-if="backend_is_custom && !show_backend_switch">
           <button class="group-row" type="button" data-event-click="open_security_page('backend_custom')">
             <span class="group-row-body">
               <span class="group-row-label"><span class="group-row-text">{{i18n:settings.network.backend.custom_addresses}}</span></span>
@@ -37,23 +37,15 @@
             </span>
           </button>
         </div>
-        <p class="text muted settings-help group-foot settings-desktop-only" data-if="show_backend_switch">{{i18n:settings.network.backend.help}}</p>
         <p class="text settings-help group-foot" data-if="show_backend_switch && backend_restart_pending">{{i18n:settings.network.backend.restart}}</p>
-        <div class="stack settings-desktop-only" data-if="advanced">
-{{include:settings_section_advanced_backend}}
-        </div>
-        <!-- My relays: under Service, a page of its own on phones (open_security_page('relays')), inline on the desktop. The "?" asks PP Support. -->
-        <div class="group-card settings-phone-only">
+        <!-- My relays: under Service, a page of its own on both layouts (open_security_page('relays')). The "?" asks PP Support. -->
+        <div class="group-card settings-phone-only settings-wide-too">
           <div class="group-row" data-event-click="open_security_page('relays')">
             <span class="group-row-body">
               <span class="group-row-label settings-q-label"><span class="group-row-text">{{i18n:settings.relays.title}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.relays.title')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
               <svg class="group-chevron" src="../icons/v2/chevron-right.svg" width="16" height="16"></svg>
             </span>
           </div>
-        </div>
-        <div class="stack settings-desktop-only">
-          <p class="text group-head settings-q-label"><span>{{i18n:settings.relays.title}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.relays.title')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></p>
-{{include:settings_section_advanced_relays}}
         </div>
         <!-- Collect / Send run logs (DEV/PLAN-send-run-logs.md, test phase): the device-wide switch and, next to it, the
              row that sends the logs as a file to a contact the user picks. The row does nothing itself: the "Send" pill
@@ -109,7 +101,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="advanced && show_node_toggle">{{i18n:settings.network.help_network_hint}}</p>
           <div class="settings-toggle-row row group-row" data-if="advanced && show_circuit_relay_toggle">
             <span class="group-row-body">
               <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.circuit_relay}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.network.circuit_relay')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
@@ -120,7 +111,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="advanced && show_circuit_relay_toggle">{{i18n:settings.network.circuit_relay_hint}}</p>
           <div class="settings-toggle-row row group-row" data-if="advanced && show_media_relay_toggle">
             <span class="group-row-body">
               <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.media_relay}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.network.media_relay')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
@@ -131,7 +121,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="advanced && show_media_relay_toggle">{{i18n:settings.network.media_relay_hint}}</p>
           <div class="settings-toggle-row row group-row" data-if="advanced && show_dht_toggle">
             <span class="group-row-body">
               <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.dht}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.network.dht')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
@@ -142,7 +131,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="advanced && show_dht_toggle">{{i18n:settings.network.dht_hint}}</p>
           <div class="settings-toggle-row row group-row" data-if="advanced && show_prefer_contacts_toggle">
             <span class="group-row-body">
               <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.prefer_contacts}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.network.prefer_contacts')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
@@ -153,7 +141,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="advanced && show_prefer_contacts_toggle">{{i18n:settings.network.prefer_contacts_hint}}</p>
           <div class="settings-toggle-row row group-row">
             <span class="group-row-body">
               <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.trusted_relays}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.network.trusted_relays')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
@@ -164,7 +151,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only">{{i18n:settings.network.trusted_relays.help}}</p>
           <div class="settings-toggle-row row group-row" data-if="show_node_toggle">
             <span class="group-row-body">
               <span class="settings-q-label"><span class="settings-label settings-toggle-label group-row-text">{{i18n:settings.network.reachable_without_relay}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.network.reachable_without_relay')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
@@ -175,7 +161,6 @@
               </button>
             </span>
           </div>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="show_node_toggle">{{i18n:settings.network.reachable_without_relay.help}}</p>
           <button class="settings-toggle-row settings-choice-row row group-row" type="button"
                   data-event-click="on_choose_direct_connections()">
             <span class="group-row-body">
@@ -271,7 +256,7 @@
           </div>
         </div>
         <p class="text muted group-foot">{{i18n:settings.llm.preset_help}}</p>
-        <div class="group-card settings-phone-only">
+        <div class="group-card settings-phone-only settings-wide-too">
           <button class="group-row" type="button" data-event-click="open_security_page('ai_endpoint')">
             <span class="group-row-body">
               <span class="group-row-label"><span class="group-row-text">{{i18n:settings.llm.endpoint.title}}</span></span>
@@ -280,9 +265,6 @@
               <svg class="group-chevron" src="../icons/v2/chevron-right.svg" width="16" height="16"></svg>
             </span>
           </button>
-        </div>
-        <div class="stack settings-desktop-only">
-{{include:settings_section_advanced_endpoint}}
         </div>
         <div class="group-card">
           <button class="btn btn-secondary settings-action-bar settings-action-row" type="button" data-if="advanced && profile_show_rotate"
@@ -295,7 +277,7 @@
         </div>
         <div class="stack" data-if="advanced">
           <p class="text group-head">{{i18n:settings.integrations.title}}</p>
-        <div class="group-card settings-phone-only">
+        <div class="group-card settings-phone-only settings-wide-too">
           <button class="group-row" type="button" data-event-click="open_security_page('integrations')">
             <span class="group-row-body">
               <span class="group-row-label"><span class="group-row-text">{{i18n:settings.integrations.page.title}}</span></span>
@@ -303,9 +285,6 @@
               <svg class="group-chevron" src="../icons/v2/chevron-right.svg" width="16" height="16"></svg>
             </span>
           </button>
-        </div>
-        <div class="stack settings-desktop-only">
-{{include:settings_section_advanced_integrations}}
         </div>
         <div class="group-card">
           <button class="btn btn-secondary settings-action-bar settings-action-row" type="button"

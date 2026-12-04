@@ -200,4 +200,4 @@ Horizon **N-HARD-MULTI-HOP-MEDIA** remains **off** for group calls. For broadcas
 
 ## Implementation note (code split)
 
-Viewer and broadcaster live in `feature/broadcast` (`BroadcastHub`, `BroadcastViewerWorkflow`, `BroadcasterWorkflow`), a sibling of calls — no call session, SoftMigrate or roster. A call row has no kind (the legacy `Broadcast` kind went 2026-11-12, no bridges pre-release).
+Viewer and broadcaster live in `feature/broadcast` (`BroadcastHub`, `BroadcastViewerWorkflow`, `BroadcasterWorkflow`), a sibling of calls — no call session, SoftMigrate or roster. Their attach, frames and re-attach move onto live's engine in live-sessions S6: a Tree `LiveSession` per show or watch, with one participant (the publisher) on a viewer's and none on a broadcaster's, which knows no viewers ([LS007](../live-sessions/DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see), proposed); tickets, the ladder and B010 stay broadcast's. A call row has no kind (the legacy `Broadcast` kind went 2026-11-12, no bridges pre-release).

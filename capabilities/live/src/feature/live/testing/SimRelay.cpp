@@ -219,7 +219,7 @@ SimRelayClient::~SimRelayClient() {
   if (path_watch_ != 0) {
     net_.Unwatch(path_watch_);
   }
-  if (SimRelay* relay = relays_.Find(hop_)) {
+  if (SimRelay* relay = relays_.Find(attached_relay_)) {
     relay->Forget(*this);
   }
 }
@@ -241,7 +241,7 @@ void SimRelayClient::WatchPathTo(const SimRelay& relay) {
         !attached_) {
       return;
     }
-    if (SimRelay* relay = relays_.Find(hop_)) {
+    if (SimRelay* relay = relays_.Find(attached_relay_)) {
       relay->OnDetach(net_.PeerIdOf(name_));
     }
     Lose(mesh::MediaRelayClientLoss::TransportLost);
@@ -345,14 +345,14 @@ void SimRelayClient::AcceptAndAttachAsync(
 void SimRelayClient::Commit(SimRelay& relay, const std::string& hop_peer_key, const std::string& session_id,
                             std::function<void(mesh::MediaDataFrame)> on_frame) {
   if (attached_) {
-    if (SimRelay* old = relays_.Find(hop_); old && old != &relay) {
+    if (SimRelay* old = relays_.Find(attached_relay_); old && old != &relay) {
       old->OnDetach(net_.PeerIdOf(name_));
     }
     Lose(mesh::MediaRelayClientLoss::Replaced);
   }
   attached_ = true;
   reader_started_ = false;
-  hop_ = hop_peer_key;
+  attached_relay_ = hop_peer_key;
   session_id_ = session_id;
   ++session_;
   on_frame_ = std::move(on_frame);
@@ -381,7 +381,7 @@ mesh::MediaRelayRoe<mesh::MediaRelayAttachResult> SimRelayClient::AttachAsLocalH
 }
 
 mesh::MediaRelayRoe<void> SimRelayClient::Subscribe(uint32_t stream_id, uint16_t channel_id) {
-  SimRelay* relay = attached_ ? relays_.Find(hop_) : nullptr;
+  SimRelay* relay = attached_ ? relays_.Find(attached_relay_) : nullptr;
   if (!relay) {
     return MediaRelayFailure::Of(MediaRelayErr::NotAttached, "sim: not attached");
   }
@@ -392,7 +392,7 @@ mesh::MediaRelayRoe<void> SimRelayClient::Subscribe(uint32_t stream_id, uint16_t
 }
 
 mesh::MediaRelayRoe<void> SimRelayClient::Unsubscribe(uint32_t stream_id, uint16_t channel_id) {
-  SimRelay* relay = attached_ ? relays_.Find(hop_) : nullptr;
+  SimRelay* relay = attached_ ? relays_.Find(attached_relay_) : nullptr;
   if (!relay) {
     return {};
   }
@@ -407,7 +407,7 @@ mesh::MediaRelayRoe<void> SimRelayClient::SendFrame(const mesh::MediaDataFrame& 
     untimed_sends_.fetch_add(1);
     return {};
   }
-  SimRelay* relay = attached_ ? relays_.Find(hop_) : nullptr;
+  SimRelay* relay = attached_ ? relays_.Find(attached_relay_) : nullptr;
   if (!relay) {
     return MediaRelayFailure::Of(MediaRelayErr::NotAttached, "sim: not attached");
   }
@@ -421,7 +421,7 @@ void SimRelayClient::Detach() {
   if (!attached_) {
     return;
   }
-  if (SimRelay* relay = relays_.Find(hop_)) {
+  if (SimRelay* relay = relays_.Find(attached_relay_)) {
     relay->OnDetach(net_.PeerIdOf(name_));
   }
   Note("detach");

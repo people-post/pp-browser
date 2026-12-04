@@ -29,7 +29,7 @@ carrier — not string copy alone.
 | Punch walk | `reach/PunchIntroducerWalk`, `PunchErr` | `PunchIntroducerWalk::Err` | **done** (pp-cpp-mesh) — the introducer's refusal is a wire `code` |
 | Peer reach | `reach/PeerReachCoordinator` | `PeerReachCoordinator::Err` | **done** (pp-cpp-mesh); `IDialRegistry` passes link codes through |
 | Media relay | `l4/media_relay/client/MediaRelayClientCoordinator`, `IMediaRelayClient`, `media_plane/MediaRelayAttach` | `MediaRelayErr` | **done** (pp-cpp-mesh) — the hop's refusal is a wire `code` |
-| Call-media leg | `domain/call_media/CallMediaLegCoordinator`, `ICallMediaTransport` | `CallMediaErr` | **done** — connects; migrations still report text |
+| Call-media leg | `domain/transport/LiveLinkCoordinator`, `ILiveTransport` | `LiveTransportErr` | **done** — connects; migrations still report text |
 
 The mesh's code tables and wire codes: pp-cpp-mesh `docs/ERRORS.md`.
 
@@ -53,14 +53,14 @@ The mesh's code tables and wire codes: pp-cpp-mesh `docs/ERRORS.md`.
 
 - [x] Retry / backoff decisions read codes, not message text. No message-substring branch is left on
       a transport path: group-membership controls dispatch on their control type
-      (`RelayReceivePipeline`), and a call's clean stream close is `CallMediaErr::StreamClosed`,
+      (`RelayReceivePipeline`), and a call's clean stream close is `LiveTransportErr::StreamClosed`,
       read by the call bridge (it matched "stream closed" / "read_eof").
-- [x] No code strips at `Error(child.message)`: `CallMediaConnectCoordinator` wraps a peer reach
-      failure (`WrapReachFailure`) and finishes with `CallMediaRoe`; the broadcast viewer's
-      `reach_peer` port passes the reach's own result through; `ICallMediaTransport::on_failed`
-      carries the `CallMediaFailure`. `ConversationsHub::RequestCircuitBridgePreferred` (unused)
+- [x] No code strips at `Error(child.message)`: `LivePairPath` wraps a peer reach
+      failure (`WrapReachFailure`) and finishes with `LiveTransportRoe`; the broadcast viewer's
+      `reach_peer` port passes the reach's own result through; `ILiveTransport::on_failed`
+      carries the `LiveTransportFailure`. `ConversationsHub::RequestCircuitBridgePreferred` (unused)
       is gone.
-- [x] `CallMediaConnectCoordinator` decides "dial a fresh link next time" by `CallMediaErr::StaleLink`.
+- [x] `LivePairPath` decides "dial a fresh link next time" by `LiveTransportErr::StaleLink`.
 - [x] Chat send notices by code: the direct send reports `DirectSendErr` (`IDirectMessageClient`;
       `AmpDirectChatTransport::WrapLinkFailure`), the relay send `AppError` codes
       (`HttpRelayClient::Send`: rate limited, not configured, HTTP status; network failures were

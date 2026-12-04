@@ -46,7 +46,7 @@ TEST_F(CallLifecycleTest, AnswererRingsAcceptsWaitsForTheKeyAndGoesLive) {
   EXPECT_EQ(live_.Phase(), CallPhase::InCall);
   EXPECT_EQ(live_.Status(), CallMediaStatus::DirectLive);
   // k4: losing the path mid-call shows Reconnecting under InCall, never back to Connecting.
-  live_.ReportDirectProgress("call:a", CallDirectPlannerPhase::Reconnecting);
+  live_.ReportDirectProgress("call:a", LivePairPlannerPhase::Reconnecting);
   EXPECT_EQ(live_.Phase(), CallPhase::InCall);
   EXPECT_EQ(live_.Status(), CallMediaStatus::Reconnecting);
 }
@@ -95,10 +95,10 @@ TEST_F(CallLifecycleTest, ADirectStreamHandedToTheHopWaitsForItNotConnected) {
   EXPECT_EQ(live_.Phase(), CallPhase::InCall) << "it was live: the call goes on, waiting";
 
   // A hop already attaching keeps its own status.
-  live_.ReportHopProgress("call:h", CallHopPlannerPhase::Attaching);
+  live_.ReportHopProgress("call:h", LiveRelayPlannerPhase::Attaching);
   live_.NoteDirectHandedToHop("call:h");
   EXPECT_EQ(live_.Status(), CallMediaStatus::HopAttaching);
-  live_.ReportHopProgress("call:h", CallHopPlannerPhase::Live);
+  live_.ReportHopProgress("call:h", LiveRelayPlannerPhase::Live);
   EXPECT_EQ(live_.Status(), CallMediaStatus::HopLive);
 }
 
@@ -109,7 +109,7 @@ TEST_F(CallLifecycleTest, TheCallTimerCountsTheCallThroughAFailureAndAReconnect)
   live_.NoteMediaConnected("call:t");
   const int64_t since = live_.Active()->MediaProgress().live_since_ms;
   EXPECT_GT(since, 0);
-  live_.ReportDirectProgress("call:t", CallDirectPlannerPhase::Reconnecting);
+  live_.ReportDirectProgress("call:t", LivePairPlannerPhase::Reconnecting);
   live_.NoteMediaFailed("call:t");
   EXPECT_EQ(live_.Active()->MediaProgress().live_since_ms, since) << "\"was connected\" outlives the failure";
   live_.SetMediaStatus("call:t", CallMediaStatus::DirectConnecting, "RetryClicked");
@@ -119,7 +119,7 @@ TEST_F(CallLifecycleTest, TheCallTimerCountsTheCallThroughAFailureAndAReconnect)
 
 TEST_F(CallLifecycleTest, HopStatusesArmTheGroupPathOnly) {
   Answered("call:g");
-  live_.ReportHopProgress("call:g", CallHopPlannerPhase::WaitingAttach);
+  live_.ReportHopProgress("call:g", LiveRelayPlannerPhase::WaitingAttach);
   EXPECT_EQ(live_.Status(), CallMediaStatus::HopWaiting);
   EXPECT_TRUE(live_.AllowsHopPath());
   EXPECT_FALSE(live_.AllowsDirectPath());
@@ -129,7 +129,7 @@ TEST_F(CallLifecycleTest, HopStatusesArmTheGroupPathOnly) {
   live_.NoteMediaConnected("call:g");
   EXPECT_EQ(live_.Status(), CallMediaStatus::HopLive) << "connected while on the hop is HopLive";
   EXPECT_EQ(live_.Phase(), CallPhase::InCall);
-  live_.ReportHopProgress("call:g", CallHopPlannerPhase::Idle);
+  live_.ReportHopProgress("call:g", LiveRelayPlannerPhase::Idle);
   EXPECT_EQ(live_.Status(), CallMediaStatus::HopLive) << "idle / stopping progress changes nothing";
 }
 
@@ -144,7 +144,7 @@ TEST_F(CallLifecycleTest, DirectArmingRequestHonouredWhileSettingUpOnly) {
 
   live_.Close("call:o", LiveCallEndReason::LocalLeave);
   Answered("call:i");
-  live_.ReportHopProgress("call:i", CallHopPlannerPhase::Live);
+  live_.ReportHopProgress("call:i", LiveRelayPlannerPhase::Live);
   live_.RequestDirectArming("call:i");
   EXPECT_EQ(live_.Status(), CallMediaStatus::HopLive) << "an InCall call never re-arms Direct";
 }

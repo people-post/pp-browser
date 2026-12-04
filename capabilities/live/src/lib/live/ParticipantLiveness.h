@@ -33,6 +33,8 @@ struct LiveLivenessWindows {
   int rejoin_asks_max = 0;
   /** Two steps further apart than this: this device was asleep (every clock starts over). */
   int64_t slept_gap_ms = 0;
+  /** How often the clocks step (the watch's tick). */
+  int64_t step_ms = 1'000;
 };
 
 /**
@@ -125,6 +127,7 @@ public:
   /** Our part of the call is over (media stopped): everything starts over. */
   void Reset();
   const std::vector<std::string>& Quiet() const { return quiet_; }
+  const LiveLivenessWindows& Windows() const { return windows_; }
 
 private:
   /** Clocks paused (our side not live, or asleep): nobody is quiet, everything counts from `now_ms` on. */

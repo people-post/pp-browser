@@ -29,6 +29,7 @@ ar2 and ar3 can run in parallel once ar1 is in. ar3 is the delicate phase (AR004
 - [ ] gtest helpers: `ExpectHears(a, b, within)`, `ExpectCleanSlate()`, `ExpectNoHostageDevices(within)`
 - [ ] App lab: the hearing check in the existing call scenarios (`first_contact`, `background_mid_call`, `redial_storm`, `group_leave_keeps_audio`, …) — a scenario that passed on counters and fails on hearing is a finding
 - [ ] App lab: I3 after every scenario's hang-ups
+- [ ] I2 read from what each layout shows, not from the call surface alone: the phone's call page, the wide layout's card line and picture, and in a group each person (DESIGN § Findings, the wide group voice card)
 
 **Exit:** every call scenario in the lab checks hearing both ways and a clean slate.
 

@@ -125,7 +125,7 @@ pp-browser implements the **adapter** row:
 |-------|--------|-------|
 | Mesh port | `IChatPeerLinks::LinkRoe` / `ChannelRoe` (identity map from `PeerLinkManager`, code + message kept; `IsAssociationNotReady`, `IsDialInBackoff`, `IsEndpointNotRegistered`) | the link's |
 | L4 (pp-cpp-mesh) | dial-back, DHT (`FindPeerRoe`), circuit tunnel, circuit reach, punch walk, peer reach, media relay | each module's own (`CircuitTunnelErr`, `CircuitReachErr`, `PunchIntroducerWalk::Err`, `PeerReachCoordinator::Err`, `MediaRelayErr`, …); a remote refusal is a wire `code` (pp-cpp-mesh `docs/ERRORS.md`) |
-| Call media | `CallMediaLegCoordinator`, `ICallMediaTransport::on_failed`, `CallMediaConnectCoordinator` (`WrapReachFailure`, `CallMediaRoe`) | `CallMediaErr` (`StaleLink`, `StreamClosed`, …) |
+| Call media | `LiveLinkCoordinator`, `ILiveTransport::on_failed`, `LivePairPath` (`WrapReachFailure`, `LiveTransportRoe`) | `LiveTransportErr` (`StaleLink`, `StreamClosed`, …) |
 | Chat send | `IDirectMessageClient` (`AmpDirectChatTransport::WrapLinkFailure`), `HttpRelayClient::Send` | `DirectSendErr`; relay `AppError` codes → `lib/delivery/DeliveryNotice` (`SendFailureFromDirect` / `SendFailureFromRelay`) |
 
 Dial-back / DHT own `PeerLinkManager&` (mesh-internal), so they wrap `PeerLinkManager::Failure`;
@@ -133,12 +133,13 @@ feature-facing L4 that goes through `IChatPeerLinks` wraps that port's `Failure`
 child table.
 
 **Decisions read codes, never message text:** retry / backoff, "dial a fresh link next time"
-(`CallMediaErr::StaleLink`), a clean stream close (`CallMediaErr::StreamClosed`), a connected call that
-dropped (`CallMediaErr::Dropped`: never a connect failure), chat send notices.
+(`LiveTransportErr::StaleLink`), a clean stream close (`LiveTransportErr::StreamClosed`), a connected call that
+dropped (`LiveTransportErr::Dropped`: never a connect failure), chat send notices.
 Past the transport the code becomes what the call screen tells: `CallDirectPath::OnBundleFailed` sends a
 `Dropped` to the dropped-call path (`SurfaceDropped`: `direct_report::Dropped`, no connect-failed
-bookkeeping), and the media error it reports carries a `CallMediaErrorKind` (`lib/live/CallMediaError.h`, live's:
-`Dropped`, `ConnectTimeout`, `Other`). The notice layer reads the kind (`CallMediaErrorShownOnCallScreen`);
+bookkeeping), and the media error it reports carries a `CallMediaErrorKind` (`lib/calls/CallMediaError.h`, calls'
+since live-sessions S5: `Dropped`, `ConnectTimeout`, `Other`). Live's own give-ups are codes too (`LiveErrorCode` in
+`live_event::GaveUp`: `AwayTooLong`, `ShutOut`), which calls words. The notice layer reads the kind (`CallMediaErrorShownOnCallScreen`);
 only an `Other`'s words — the hop path's and the 1:1 connect sequence's, which carry no kind — are mapped to
 copy by text (`CallMediaErrorUserKey`).
 Group-membership controls dispatch on their control type (`InboundMembership`, the receive pipeline's membership step), not text.

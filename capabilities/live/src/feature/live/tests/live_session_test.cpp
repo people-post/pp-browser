@@ -1,6 +1,7 @@
 // live-sessions S3: one session — the only one that starts and stops the engine, its legs reaching it only through the
 // handle it lends them (V057), over the neutral engine port (LS005: headless, a fake port here); its one key ring.
 #include "feature/live/LiveSession.h"
+#include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 
 #include <gtest/gtest.h>
@@ -12,11 +13,13 @@
 namespace pbr {
 namespace {
 
+using live_testing::FakeLivePolicy;
 using live_testing::FakeSessionEngine;
 
-/** Windows for the clocks (the product's policy; any will do here). */
-LiveLivenessWindows Windows() {
-  LiveLivenessWindows windows;
+/** A product's policy whose liveness windows the clocks run on (any will do here). */
+FakeLivePolicy Policy() {
+  FakeLivePolicy policy;
+  LiveLivenessWindows& windows = policy.liveness;
   windows.quiet_ms = 3'000;
   windows.gone_ms = 30'000;
   windows.never_heard_gone_ms = 75'000;
@@ -25,40 +28,42 @@ LiveLivenessWindows Windows() {
   windows.rejoin_wait_ms = 15'000;
   windows.rejoin_asks_max = 2;
   windows.slept_gap_ms = 5'000;
-  return windows;
+  return policy;
 }
 
-TEST(LiveSessionTest, ALegKnowsWhetherTheEngineRunsItsSessionAndForWhichLeg) {
+TEST(LiveSessionTest, APathKnowsWhetherTheEngineRunsItsSessionAndForWhichPath) {
   FakeSessionEngine engine;
-  LiveSession mine("session:1", engine, Windows());
-  LiveSession other("session:2", engine, Windows());
+  const FakeLivePolicy policy = Policy();
+  LiveSession mine("session:1", engine, policy);
+  LiveSession other("session:2", engine, policy);
   const std::shared_ptr<LiveEngineHandle> lent = mine.Engine();
   EXPECT_FALSE(lent->Runs());
   EXPECT_FALSE(lent->RunsAnother());
 
   ASSERT_TRUE(mine.StartEngine({}));
   EXPECT_EQ(engine.ActiveSessionId(), "session:1") << "the session starts the engine under its own id";
-  mine.NoteEngineStarted(LiveLegKind::RelaySeat);
+  mine.NoteEngineStarted(LivePathKind::RelaySeat);
   EXPECT_TRUE(lent->Runs());
-  EXPECT_TRUE(lent->RunsOn(LiveLegKind::RelaySeat));
-  EXPECT_FALSE(lent->RunsOn(LiveLegKind::Pair)) << "started for the relay seat, not the pair leg";
+  EXPECT_TRUE(lent->RunsOn(LivePathKind::RelaySeat));
+  EXPECT_FALSE(lent->RunsOn(LivePathKind::Pair)) << "started for the relay seat, not the pair leg";
   EXPECT_FALSE(other.Engine()->Runs());
   EXPECT_TRUE(other.Engine()->RunsAnother()) << "another session's leg sees that someone else holds the media";
 
-  mine.NoteEngineStarted(LiveLegKind::Pair);
-  EXPECT_TRUE(lent->RunsOn(LiveLegKind::Pair)) << "a restart on the pair leg moves the fact with it";
-  EXPECT_FALSE(lent->RunsOn(LiveLegKind::RelaySeat));
+  mine.NoteEngineStarted(LivePathKind::Pair);
+  EXPECT_TRUE(lent->RunsOn(LivePathKind::Pair)) << "a restart on the pair leg moves the fact with it";
+  EXPECT_FALSE(lent->RunsOn(LivePathKind::RelaySeat));
 }
 
 TEST(LiveSessionTest, AStopFromAnywhereEndsIt) {
   FakeSessionEngine engine;
-  LiveSession mine("session:1", engine, Windows());
+  const FakeLivePolicy policy = Policy();
+  LiveSession mine("session:1", engine, policy);
   ASSERT_TRUE(mine.StartEngine({}));
-  mine.NoteEngineStarted(LiveLegKind::Pair);
-  ASSERT_TRUE(mine.Engine()->RunsOn(LiveLegKind::Pair));
+  mine.NoteEngineStarted(LivePathKind::Pair);
+  ASSERT_TRUE(mine.Engine()->RunsOn(LivePathKind::Pair));
   engine.Stop(); // the device stopping a leftover, the seat letting go: not the session's own stop
   EXPECT_FALSE(mine.Engine()->Runs());
-  EXPECT_FALSE(mine.Engine()->RunsOn(LiveLegKind::Pair));
+  EXPECT_FALSE(mine.Engine()->RunsOn(LivePathKind::Pair));
   EXPECT_FALSE(mine.EngineUp());
 
   ASSERT_TRUE(mine.StartEngine({}));
@@ -69,15 +74,16 @@ TEST(LiveSessionTest, AStopFromAnywhereEndsIt) {
 
 TEST(LiveSessionTest, WritesReachTheEngineOnlyWhileItRunsTheSession) {
   FakeSessionEngine engine;
-  LiveSession mine("session:1", engine, Windows());
-  LiveSession other("session:2", engine, Windows());
+  const FakeLivePolicy policy = Policy();
+  LiveSession mine("session:1", engine, policy);
+  LiveSession other("session:2", engine, policy);
   MediaPacket packet;
   packet.stream_id = 7;
   packet.payload = {1, 2, 3};
   EXPECT_FALSE(mine.Engine()->Deliver(packet)) << "no session runs";
 
   ASSERT_TRUE(mine.StartEngine({}));
-  mine.NoteEngineStarted(LiveLegKind::Pair);
+  mine.NoteEngineStarted(LivePathKind::Pair);
   EXPECT_TRUE(mine.Engine()->Deliver(packet));
   EXPECT_FALSE(other.Engine()->Deliver(packet)) << "a packet for another session never reaches this session's";
   other.Engine()->ReleaseRemoteStream(7);
@@ -104,8 +110,9 @@ TEST(LiveSessionTest, OneKeyRingForTheWholeSession) {
   // DESIGN § Threads rule 3: the ring is created with the session and is the same for every leg and seat; a newer epoch
   // installed through one holder is what every other holder seals and opens with.
   FakeSessionEngine engine;
-  LiveSession session("session:1", engine, Windows());
-  const std::shared_ptr<SfuKeyRing> first = session.Keys();
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  const std::shared_ptr<LiveKeyRing> first = session.Keys();
   ASSERT_NE(first, nullptr);
   EXPECT_EQ(session.Keys(), first);
   first->Install(1, ByteVector(32, 0x11), 0);
@@ -116,7 +123,10 @@ TEST(LiveSessionTest, OneKeyRingForTheWholeSession) {
 
 TEST(LiveSessionTest, TheParticipantsClocksRunOnTheProductsWindows) {
   FakeSessionEngine engine;
-  LiveSession session("session:1", engine, Windows());
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  EXPECT_EQ(policy.asks, std::vector<std::string>{"Liveness session:1"}) << "the windows are the policy's for it";
+  EXPECT_EQ(&session.Policy(), &policy) << "lent for the session's life";
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
   sample.peers = {{"a", 0}};

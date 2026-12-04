@@ -6,6 +6,7 @@
 #   cmake -S capabilities -B build-calls -DPP_CAPABILITIES=calls
 #   cmake --build build-calls --target pp_capability_calls_tests   # calls' tests (and what they link); or everything
 #   ctest --test-dir build-calls -L '^capability:calls$'
+#   cmake -S capabilities -B build-live -DPP_CAPABILITIES=live -DPP_BROWSER_HEADLESS=ON   # live alone, headless (LS005)
 #
 # Linux (CI's capabilities job) and macOS desktop. Windows and the phones build capabilities through the app.
 cmake_minimum_required(VERSION 3.24)
@@ -45,7 +46,7 @@ foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
   endif()
 endforeach()
 # pp-cpp-core made pp_capability_<name>_tests for every capability before these folders were added, so dude's tests
-# join their capability's target here (the capabilities CI job builds and runs one: calls).
+# join their capability's target here (the capabilities CI job builds and runs two: calls, and live headless).
 if(PP_BROWSER_BUILD_TESTS)
   foreach(_pp_cap IN LISTS PP_CAPABILITY_ORDER_EXTRA)
     get_property(_pp_tests GLOBAL PROPERTY PP_BROWSER_CAPABILITY_TESTS_${_pp_cap})

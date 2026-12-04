@@ -394,6 +394,31 @@ TEST_F(AgentSessionBriefStreamTest, SharedFullAtAiStreamsThroughBriefAndLeavesRe
   EXPECT_TRUE(store.messages.empty());
 }
 
+// What the model is sent for a picture turn from the preview page (the AI home's first turn, or a conversation's): the
+// picture and the caption, and nothing from the user's chats (no history, summary, news title, intent or capabilities).
+TEST_F(AgentSessionBriefStreamTest, AFirstPictureTurnCarriesOnlyThePictureAndTheCaption) {
+  Start();
+  MemoryThreadStore store;
+  session_->SetThreadStore(&store);
+  Script({Meta(), Token("A cat"), Done("A cat")}, BriefAiOutcome::Done);
+  session_->SubmitToThread("t1", "What is this?", std::nullopt, TestImage("msg-1"));
+  WaitForTurn();
+
+  const auto requests = Requests();
+  ASSERT_EQ(requests.size(), 1u);
+  const BriefAiRequest& request = requests[0];
+  EXPECT_EQ(request.message, "What is this?");
+  ASSERT_TRUE(request.image.has_value());
+  EXPECT_EQ(request.image->data, TestImage().image.data);
+  EXPECT_TRUE(request.history.empty());
+  EXPECT_TRUE(request.summary.empty());
+  EXPECT_TRUE(request.news_title.empty());
+  EXPECT_TRUE(request.last_role.empty());
+  EXPECT_FALSE(request.intent.has_value());
+  EXPECT_TRUE(request.capabilities.empty());
+  EXPECT_TRUE(LlmRequests().empty()) << "no other model call carries anything";
+}
+
 TEST_F(AgentSessionBriefStreamTest, ImageTurnCancelKeepsPartial) {
   Start();
   MemoryThreadStore store;

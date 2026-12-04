@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/base/Metrics.h"
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "lib/media/DeviceVitals.h"
 
 #include <algorithm>
@@ -39,7 +39,7 @@ public:
   struct MediaTick {
     bool connected = false;
     std::string path; // CallDirectPath::MediaPathKind: direct / punched / circuit
-    CallPathQuality quality = CallPathQuality::Good;
+    LivePathQuality quality = LivePathQuality::Good;
     MediaEngineHealth health;
   };
 
@@ -116,11 +116,11 @@ public:
     // The cross-platform microphone fact is reported through mic= and no_mic_s.
     const int q = std::clamp(static_cast<int>(tick.quality), 0, 6);
     call_.quality_ms[q] += dt;
-    if (tick.quality == CallPathQuality::NoAudio) {
+    if (tick.quality == LivePathQuality::NoAudio) {
       call_.no_audio_ms += dt;
     }
     // B233: time a wanted microphone had no open device, from when the call says so (the first seconds are an open).
-    if (h.engine_running && CallMicNotOpen(h)) {
+    if (h.engine_running && LiveMicNotOpen(h)) {
       call_.no_mic_ms += dt;
     }
     if (call_.first_audio_ms < 0 && Delta(h.rx_audio_frames, call_.base.rx_audio_frames) > 0) {

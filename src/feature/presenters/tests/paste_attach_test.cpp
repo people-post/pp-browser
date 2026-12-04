@@ -299,6 +299,24 @@ TEST_F(PasteAttachTest, TextOnTheClipboardIsLeftToTheTextFieldAndNothingIsRead) 
   EXPECT_FALSE(paste.InFlight());
 }
 
+TEST_F(PasteAttachTest, InAnAiConversationTextBesideAPictureStillPastesAsTextAndAPictureAloneOpensThePreview) {
+  state_.ai_composer = true;
+  state_.ai_pictures = true;
+  clipboard_ = Summary(false, true, "image/png", false); // a spreadsheet cell range: text and its picture
+  PasteAttach with_text(Ports());
+  EXPECT_FALSE(with_text.TryPaste()) << "text wins: the field pastes it, as before pictures were taken in AI chats";
+  EXPECT_EQ(reads_, 0);
+  EXPECT_TRUE(worker_.empty());
+  EXPECT_TRUE(opened_.empty());
+
+  clipboard_ = Summary(false, false, "image/png", false);
+  PasteAttach picture_only(Ports());
+  EXPECT_TRUE(picture_only.TryPaste());
+  RunWorkerThenUi();
+  ASSERT_EQ(opened_.size(), 1u);
+  EXPECT_TRUE(opened_[0].owned);
+}
+
 TEST_F(PasteAttachTest, CopiedFilesWithTheKillSwitchOffAreLeftToTheTextField) {
   clipboard_ = FilesSummary(false, "", false);
   PasteAttach paste(Ports());

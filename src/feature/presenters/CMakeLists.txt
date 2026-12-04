@@ -4,6 +4,7 @@
 pp_browser_add_feature_library(pp_feature_presenters
   SOURCES
     AccountSyncState.cpp
+    AiPictureSend.cpp
     AttachIntake.cpp
     AttachmentExit.cpp
     AttachmentPicks.cpp
@@ -14,6 +15,7 @@ pp_browser_add_feature_library(pp_feature_presenters
     CallLocalHold.cpp
     CallMediaFrame.cpp
     CallMediaHintClock.cpp
+    CallQualityText.cpp
     CallReconnectCapsule.cpp
     CallRingerOutput.cpp
     CallRingHandBack.cpp

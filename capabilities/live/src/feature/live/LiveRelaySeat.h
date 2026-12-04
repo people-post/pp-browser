@@ -59,13 +59,13 @@ public:
   void SetOutbox(OwnerOutbox<LiveRelaySeatEvent> outbox);
 
   /**
-   * The mesh's attach request for a seat in `role` at `hop_peer_id` (`hop_multiaddr`: the dial hint): the relay's
+   * The mesh's attach request for a seat in `role` at `relay_peer_id` (`relay_multiaddr`: the dial hint): the relay's
    * session (`session_id`, also the auth), the seats the quote is for and the rates — the product's policy, passed
    * through; the direction the role does not use is 0 (MakeLiveRelaySeatRequest).
    */
   static mesh::MediaRelayAttachRequest Request(LiveRole role, const std::string& session_id, int participants,
-                                               int64_t up_bps, int64_t down_bps, const std::string& hop_peer_id,
-                                               const std::string& hop_multiaddr);
+                                               int64_t up_bps, int64_t down_bps, const std::string& relay_peer_id,
+                                               const std::string& relay_multiaddr);
 
   /** Attach through the relay client; `done` hears the answer when the owner hands it back (`OnAttached`). */
   void Attach(const mesh::MediaRelayAttachRequest& request, mesh::MediaRelayAttachHooks hooks, AttachDone done);
@@ -87,11 +87,14 @@ public:
   bool IsWatching() const { return loss_observer_ != 0; }
   /** The loss is the current watch's (not one from before an unwatch or a rewire). */
   bool IsCurrent(const live_seat_event::TransportLost& lost) const { return lost.watch == watch_; }
-
-private:
+  /** The mesh has a relay client now (one to subscribe on). */
+  bool HasRelay() const { return Relay() != nullptr; }
   /** The relay client now (null: the mesh has none). */
   mesh::IMediaRelayClient* Relay() const { return ports_().relay; }
+  /** The mesh has a dial registry now (an attach can reach a relay). */
+  bool HasDial() const { return ports_().dial != nullptr; }
 
+private:
   const PortsFn ports_;
   OwnerOutbox<LiveRelaySeatEvent> outbox_;
   std::unordered_map<uint64_t, AttachDone> attaches_;

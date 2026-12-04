@@ -42,5 +42,5 @@ Nothing moves a live 1:1 call between links today, no one owns the relay once a 
 ## Dependencies
 
 - **pp-cpp-amp** — k0 events, k1 hygiene; releases tagged and pinned in `cmake/PpCppAmp.cmake`.
-- **p2p-av-calls** — Direct planner events and `CallMediaLegCoordinator` bundle model (k3/k4 change them).
+- **p2p-av-calls** — Direct planner events and `LiveLinkCoordinator` bundle model (k3/k4 change them).
 - **media-hop-reachability** — defines "request circuit close when safe" (L3.25c) — this project supplies "safe" (K002).

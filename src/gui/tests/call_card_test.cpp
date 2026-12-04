@@ -2408,7 +2408,7 @@ protected:
   void Tick(const bool path_allows_video) {
     facts_.now_ms += 66;
     facts_.path_allows_video = path_allows_video;
-    const CallMediaScreen& view = frame_.Step(screen_, facts_, CallMediaHealthView{});
+    const CallMediaScreen& view = frame_.Step(screen_, facts_, LiveHealthView{});
     CallInProgressState& call = snapshot_.in_progress;
     call.camera_on = facts_.camera_on;
     call.local_preview = facts_.camera_on;

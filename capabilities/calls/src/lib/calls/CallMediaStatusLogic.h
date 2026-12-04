@@ -1,7 +1,7 @@
 #pragma once
 
-#include "lib/live/CallDirectPlannerLogic.h"
-#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/LivePairPlanner.h"
+#include "lib/live/LiveRelayPlanner.h"
 #include "lib/calls/CallLifecycleTypes.h"
 
 #include <optional>
@@ -14,18 +14,18 @@ namespace pbr {
  */
 
 /** The media Status a group (hop) planner phase shows as; nullopt: no change (idle / stopping). */
-inline std::optional<CallMediaStatus> MediaStatusForHopProgress(const CallHopPlannerPhase phase) {
+inline std::optional<CallMediaStatus> MediaStatusForHopProgress(const LiveRelayPlannerPhase phase) {
   switch (phase) {
-    case CallHopPlannerPhase::WaitingAttach:
+    case LiveRelayPlannerPhase::WaitingAttach:
       return CallMediaStatus::HopWaiting;
-    case CallHopPlannerPhase::Attaching:
+    case LiveRelayPlannerPhase::Attaching:
       return CallMediaStatus::HopAttaching;
-    case CallHopPlannerPhase::Live:
+    case LiveRelayPlannerPhase::Live:
       return CallMediaStatus::HopLive;
-    case CallHopPlannerPhase::Migrating:
+    case LiveRelayPlannerPhase::Migrating:
       return CallMediaStatus::Migrating;
-    case CallHopPlannerPhase::Idle:
-    case CallHopPlannerPhase::Stopping:
+    case LiveRelayPlannerPhase::Idle:
+    case LiveRelayPlannerPhase::Stopping:
       return std::nullopt;
   }
   return std::nullopt;
@@ -35,19 +35,19 @@ inline std::optional<CallMediaStatus> MediaStatusForHopProgress(const CallHopPla
  * The media Status a 1:1 (direct) planner phase shows as; nullopt: no change. Live is not reported
  * here — DirectConnected (a lifecycle event) moves the call to DirectLive with its phase.
  */
-inline std::optional<CallMediaStatus> MediaStatusForDirectProgress(const CallDirectPlannerPhase phase) {
+inline std::optional<CallMediaStatus> MediaStatusForDirectProgress(const LivePairPlannerPhase phase) {
   switch (phase) {
-    case CallDirectPlannerPhase::Arming:
-    case CallDirectPlannerPhase::Connecting:
-    case CallDirectPlannerPhase::KeyWait:
+    case LivePairPlannerPhase::Arming:
+    case LivePairPlannerPhase::Connecting:
+    case LivePairPlannerPhase::KeyWait:
       return CallMediaStatus::DirectConnecting;
-    case CallDirectPlannerPhase::DegradedTxOnly:
+    case LivePairPlannerPhase::DegradedTxOnly:
       return CallMediaStatus::DegradedTxOnly;
-    case CallDirectPlannerPhase::Reconnecting:
+    case LivePairPlannerPhase::Reconnecting:
       return CallMediaStatus::Reconnecting;
-    case CallDirectPlannerPhase::Live:
-    case CallDirectPlannerPhase::Idle:
-    case CallDirectPlannerPhase::Stopping:
+    case LivePairPlannerPhase::Live:
+    case LivePairPlannerPhase::Idle:
+    case LivePairPlannerPhase::Stopping:
       return std::nullopt;
   }
   return std::nullopt;

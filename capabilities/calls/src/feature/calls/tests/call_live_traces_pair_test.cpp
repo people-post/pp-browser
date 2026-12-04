@@ -27,7 +27,7 @@ protected:
   /** The frames each end got since the last tally, into the trace. */
   void Tally() { tally_.Note({"A", "B"}); }
   std::string Golden() { return sim_.Trace().GoldenText(live_sim::PerFrameLines()); }
-  bool LiveOn(CallMediaLinkKind kind) const { return DirectLive() && a_.ActiveLinkKind() == kind; }
+  bool LiveOn(LiveLinkKind kind) const { return DirectLive() && a_.ActiveLinkKind() == kind; }
 
   /** A places the call; once it is live both ends talk. */
   void ConnectAndTalk(int64_t budget_ms = 5'000) {
@@ -52,7 +52,7 @@ protected:
 
 TEST_F(PairTraceTest, ConnectDirect) {
   ConnectAndTalk();
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Direct);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Direct);
   sim_.Advance(1'000);
   Tally();
   sim_.Advance(9'000); // the relayed standby's first try (5 s after the connect): no circuit to the peer
@@ -62,7 +62,7 @@ TEST_F(PairTraceTest, ConnectDirect) {
 TEST_F(PairTraceTest, ConnectPunched) {
   net_.SetNat("A", "B", SimNat::PunchNeeded); // a dial never lands; a punch does
   ConnectAndTalk(20'000);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Direct);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Direct);
   sim_.Advance(1'000);
   Tally();
   sim_.Advance(9'000);
@@ -73,7 +73,7 @@ TEST_F(PairTraceTest, ConnectCircuit) {
   net_.SetNat("A", "B", SimNat::CircuitOnly); // neither lands: only the relayed path carries the pair
   net_.Connect("A", "B", SimLinkSpec{30, 0, 0}, SimPathKind::Relayed);
   ConnectAndTalk(20'000);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   sim_.Advance(1'000);
   Tally();
   sim_.Advance(9'000); // on the relay: the direct upgrade's punches (3 s after) find the NAT closed
@@ -93,7 +93,7 @@ TEST_F(PairTraceTest, LinkDropAndQuietRebind) {
   Tally();
   net_.SetLinkUp("A", "B", false);
   sim_.Advance(2'000);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   Tally();
   net_.SetLinkUp("A", "B", true);
   sim_.Advance(10'000);
@@ -109,7 +109,7 @@ TEST_F(PairTraceTest, LinkDropReconnects) {
   sim_.Advance(6'000);
   Tally();
   net_.SetLinkUp("A", "B", true);
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return LiveOn(CallMediaLinkKind::Direct); }, 10'000)) << sim_.Trace().Text();
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return LiveOn(LiveLinkKind::Direct); }, 10'000)) << sim_.Trace().Text();
   sim_.Advance(2'000);
   Finish("pair_link_drop_reconnects");
 }
@@ -132,7 +132,7 @@ TEST_F(PairTraceTest, ReanchorAfterAnAddressChange) {
   Tally();
   net_.MoveEndpoint("A", "198.51.100.7");
   OnCallsOwner([&] { bridge_->OnLocalNetworkChanged(); });
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return LiveOn(CallMediaLinkKind::Direct) && sim_.ElapsedMs() > 3'000; }, 20'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return LiveOn(LiveLinkKind::Direct) && sim_.ElapsedMs() > 3'000; }, 20'000))
       << sim_.Trace().Text();
   sim_.Advance(2'000);
   Finish("pair_reanchor_after_move");
@@ -146,13 +146,13 @@ TEST_F(PairTraceTest, RelayedStandbyAndItsFailover) {
   // direct path once that is up again, and a relayed standby is kept behind it.
   net_.Connect("A", "B", SimLinkSpec{30, 0, 0}, SimPathKind::Relayed);
   ConnectAndTalk();
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == CallMediaLinkKind::Relayed; }, 10'000))
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return a_.StandbyLinkKind() == LiveLinkKind::Relayed; }, 10'000))
       << sim_.Trace().Text();
   sim_.Advance(1'000);
   Tally();
   net_.SetLinkUp("A", "B", false);
   sim_.Advance(2'000);
-  EXPECT_EQ(a_.ActiveLinkKind(), CallMediaLinkKind::Relayed);
+  EXPECT_EQ(a_.ActiveLinkKind(), LiveLinkKind::Relayed);
   Tally();
   net_.SetLinkUp("A", "B", true);
   sim_.Advance(10'000);
@@ -170,7 +170,7 @@ TEST_F(PairTraceTest, TxOnlyEscalatesOntoACircuit) {
   sim_.Advance(2'000);
   Tally();
   OnCallsOwner([&] { bridge_->EscalateTxOnlyForTest(kCall); });
-  ASSERT_TRUE(sim_.AdvanceUntil([&] { return LiveOn(CallMediaLinkKind::Relayed); }, 10'000)) << sim_.Trace().Text();
+  ASSERT_TRUE(sim_.AdvanceUntil([&] { return LiveOn(LiveLinkKind::Relayed); }, 10'000)) << sim_.Trace().Text();
   b_send_.Start();
   sim_.Advance(2'000);
   Finish("pair_tx_only_escalation");

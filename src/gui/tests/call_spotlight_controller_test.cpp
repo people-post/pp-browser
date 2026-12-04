@@ -2,7 +2,7 @@
 // still follows who is heard; the spotlight changes only on the user's tap (CallSpotlight.h decides, the controller
 // only stops resyncing on a speaker change).
 #include "common/runtime/AppRuntime.h"
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "foundation/i18n/LocalizationService.h"
 #include "gui/CallController.h"
 #include "gui/tests/CallControllerTestAccess.h"

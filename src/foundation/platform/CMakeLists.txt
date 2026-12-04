@@ -362,9 +362,12 @@ else()
   target_sources(pp_foundation_platform PRIVATE MobileOrientation_Default.cpp)
 endif()
 
-# On-screen keyboard height: only iOS needs it (its safe area leaves the keyboard out).
+# On-screen keyboard height: only iOS needs it (its safe area leaves the keyboard out). Whether the soft keyboard is
+# up (SoftKeyboardShowing, for the Return key): iOS and Android; false elsewhere.
 if(PP_BROWSER_IS_IOS)
   target_sources(pp_foundation_platform PRIVATE ScreenKeyboard_Ios.mm)
+elseif(PP_BROWSER_IS_ANDROID)
+  target_sources(pp_foundation_platform PRIVATE ScreenKeyboard_Android.cpp)
 else()
   target_sources(pp_foundation_platform PRIVATE ScreenKeyboard_Default.cpp)
 endif()

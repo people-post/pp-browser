@@ -5,7 +5,10 @@
 //    with one and with nine pictures: nothing runs past the screen, the field and Send are inside it, the count leaves
 //    out what is too large, the size shows only with "original" on, removing updates the count.
 #include "foundation/i18n/LocalizationService.h"
+#include "feature/presenters/AiPictureSend.h"
+#include "feature/presenters/AttachIntake.h"
 #include "gui/chat/PictureSendController.h"
+#include "gui/chat/ThreadDrafts.h"
 #include "lib/messaging/AttachmentCache.h"
 #include "gui/shell/DataModelHost.h"
 #include "foundation/platform/IAssetLocator.h"
@@ -59,6 +62,8 @@ struct Fakes {
   /** B236: whether the host lets Send go (a held chat: no), and how often it was asked. */
   bool may_send = true;
   int send_asks = 0;
+  /** The "original" choice is offered (false: the assistant's page, which always shrinks). */
+  bool allow_original = true;
   /** A computer window (ps_desktop): the recipient line and the file card show only there. */
   bool desktop = false;
   /** The chat's display name the chip shows. */
@@ -136,6 +141,7 @@ protected:
       ++fakes_.send_asks;
       return fakes_.may_send;
     };
+    host.allow_original = [this]() { return fakes_.allow_original; };
     host.send_label = [](size_t n) { return n <= 1 ? std::string("Send") : "Send (" + std::to_string(n) + ")"; };
     host.size_label = [](uint64_t bytes) { return FormatPickedSize(bytes) + " total"; };
     host.post_worker = [this](std::function<void()> work) {
@@ -206,6 +212,88 @@ TEST_F(PictureSendControllerTest, ThePageOpensOnTheFirstPictureAndHoldsOneLayer)
   EXPECT_EQ(fakes_.pushed, 1) << "one page for the whole pick; later pictures only join it";
   ASSERT_EQ(controller_.Cells().size(), 2U);
   EXPECT_EQ(fakes_.first_preview, 1) << "the first picture shown is timed once";
+}
+
+TEST_F(PictureSendControllerTest, TheAssistantsPageDoesNotOfferTheOriginalChoice) {
+  fakes_.allow_original = false;
+  Arrive("a.jpg");
+  EXPECT_TRUE(controller_.ShowOriginal()) << "there is a picture";
+  EXPECT_FALSE(controller_.AllowOriginal()) << "but the choice is not offered";
+}
+
+// A picture dropped on the AI conversation, and on the AI home (its thread is made when the picture is sent), goes
+// through the chat's own intake to the chat's own preview page; Send there is one AI turn with the line as its question;
+// a file that is no picture opens no page.
+TEST_F(PictureSendControllerTest, ADropOnTheAiConversationOrTheAiHomeReachesThePreviewPageAndSendIsOneTurn) {
+  fakes_.allow_original = false;
+  for (const std::string& key : {std::string("ai-thread"), std::string(ThreadDrafts::kHome)}) {
+    SCOPED_TRACE(key == ThreadDrafts::kHome ? "the AI home" : "an AI conversation");
+    struct Turn {
+      std::string thread, path, caption;
+    };
+    std::vector<Turn> turns;
+    PictureSendPorts ports = QueuePorts(fakes_);
+    AiPictureSendDeps deps;
+    deps.send = [&turns](const std::string& thread, const std::string& path, const std::string& caption,
+                         std::function<void(bool)> done) {
+      turns.push_back({thread, path, caption});
+      done(true);
+    };
+    deps.caption = [this]() { return queue_->Text(); };
+    deps.finished = [this](uint64_t id, AttachmentSendOutcome outcome) { queue_->OnItemFinished(id, outcome); };
+    ApplyAiPictureSend(ports, key, std::move(deps));
+    queue_ = std::make_unique<PictureSendQueue>(key, AttachmentLimits{}, std::move(ports));
+
+    std::vector<std::string> said;
+    AttachIntakePorts intake_ports;
+    intake_ports.state = [] {
+      AttachState state;
+      state.ai_composer = true;
+      state.ai_pictures = true;
+      return state;
+    };
+    intake_ports.chat_id = [key]() { return key; };
+    intake_ports.session = []() { return uint64_t{1}; };
+    intake_ports.post_worker = [](std::function<void()> work) { work(); };
+    intake_ports.post_ui = [](std::function<void()> work) { work(); };
+    intake_ports.gather = [](const std::string& path) {
+      FileFacts facts;
+      facts.status = FileStatus::Regular;
+      facts.size = 1000;
+      facts.sniffed = path.find(".pdf") != std::string::npos ? SniffedType::Other : SniffedType::Jpeg;
+      return facts;
+    };
+    intake_ports.say = [&said](const char* text, int) { said.emplace_back(text); };
+    // What ChatController::OpenAttachItems does with the planned items.
+    intake_ports.open_page = [this](const std::string&, std::vector<AttachPlannedItem> items) {
+      for (AttachPlannedItem& item : items) {
+        const auto id = queue_->Add(std::move(item.path), item.kind, item.bytes, item.pixels);
+        EXPECT_TRUE(id.has_value());
+        EXPECT_TRUE(controller_.OnItemAdded(*id));
+      }
+      return true;
+    };
+    AttachIntake intake(std::move(intake_ports));
+
+    intake.Open({{"/drop/report.pdf"}}, AttachSource::Drop);
+    EXPECT_FALSE(controller_.IsOpen()) << "a document opens no page";
+    ASSERT_EQ(said.size(), 1U);
+    EXPECT_EQ(said[0], "chat.image.not_supported");
+
+    intake.Open({{"/drop/cat.jpg"}}, AttachSource::Drop);
+    ASSERT_TRUE(controller_.IsOpen()) << "the chat's own preview page";
+    ASSERT_EQ(queue_->Items().size(), 1U);
+    EXPECT_EQ(queue_->Items()[0].path, "/drop/cat.jpg");
+    EXPECT_FALSE(controller_.AllowOriginal());
+    controller_.SetTextForTest("What is this?");
+    controller_.OnSend();
+    ASSERT_EQ(turns.size(), 1U) << "exactly one AI turn";
+    EXPECT_EQ(turns[0].thread, key);
+    EXPECT_EQ(turns[0].path, "/drop/cat.jpg");
+    EXPECT_EQ(turns[0].caption, "What is this?");
+    EXPECT_FALSE(controller_.IsOpen());
+    EXPECT_TRUE(fakes_.texts.empty()) << "the line went with the turn, not as a message";
+  }
 }
 
 TEST_F(PictureSendControllerTest, AFileGetsNoPreviewJobAndItsCellCarriesNameSizeAndTypeLabel) {
@@ -979,6 +1067,21 @@ TEST_P(PictureSendPageTest, TheSizeShowsOnlyWithOriginalCheckedAndCheckingItMark
   EXPECT_FALSE(queue_->Original());
   EXPECT_EQ(Count(".ps-original-check--on"), 0U);
   EXPECT_EQ(Width(One(".ps-original-size")), 0.f);
+}
+
+TEST_P(PictureSendPageTest, TheOriginalControlIsOnThePageForAChatAndNotForTheAssistant) {
+  Arrive("a.jpg", 3 * kMb);
+  Frames();
+  EXPECT_EQ(Count(".ps-original"), 1U);
+  EXPECT_EQ(Count(".ps-send"), 1U);
+  queue_ = std::make_unique<PictureSendQueue>("ai-origin", AttachmentLimits{}, QueuePorts(fakes_));
+  controller_.CloseForExit();
+  fakes_.allow_original = false;
+  Arrive("b.jpg", 3 * kMb);
+  Frames();
+  EXPECT_EQ(Count(".ps-original"), 0U) << "the assistant always gets a shrunk copy: no choice, no size";
+  EXPECT_EQ(Count(".ps-send"), 1U) << "Send is still there";
+  EXPECT_GT(Width(One("#ps-text")), 0.f) << "and the caption field";
 }
 
 TEST_P(PictureSendPageTest, RemovingThePictureOnShowThroughItsBadgeUpdatesTheCountAndThePosition) {

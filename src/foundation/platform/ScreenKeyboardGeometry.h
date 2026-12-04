@@ -33,6 +33,36 @@ inline int KeyboardInsetInWindow(const KeyboardRect& keyboard, double window_w, 
 }
 
 /**
+ * Whether a keyboard of this (visible) height in points is a software keyboard: the letters keyboard, docked or
+ * floating, is taller than the threshold; the shortcut bar an iPad shows above a hardware keyboard, and the suggestion
+ * strip an iPhone shows beside one, are assumed shorter (about 70 and 45 pt; not yet measured on a device).
+ */
+constexpr bool IsSoftKeyboardFrameHeight(double height) {
+  return height >= 120.0;
+}
+
+/**
+ * How tall the part of `keyboard` that lies on `screen` is, in points: the frame's vertical overlap with the screen,
+ * counted only when it also overlaps it sideways. iOS has been known to report a keyboard frame at its full size but
+ * placed mostly below the screen when only the shortcut bar shows, so the raw frame height says nothing.
+ */
+inline double VisibleKeyboardHeight(const KeyboardRect& keyboard, const KeyboardRect& screen) {
+  const double left = std::max(keyboard.x, screen.x);
+  const double right = std::min(keyboard.x + keyboard.w, screen.x + screen.w);
+  const double top = std::max(keyboard.y, screen.y);
+  const double bottom = std::min(keyboard.y + keyboard.h, screen.y + screen.h);
+  if (right <= left || bottom <= top) {
+    return 0;
+  }
+  return bottom - top;
+}
+
+/** A keyboard frame on `screen` is a software keyboard when its visible height reaches the 120 pt threshold. */
+inline bool IsSoftKeyboardVisible(const KeyboardRect& keyboard, const KeyboardRect& screen) {
+  return IsSoftKeyboardFrameHeight(VisibleKeyboardHeight(keyboard, screen));
+}
+
+/**
  * How far the input bar must go up to sit on the keyboard (WeChat style, Kenneth 2026-11-16): its bottom edge minus
  * the keyboard's top edge plus `gap`, never below 0 and never past the window's top. Only the bar counts: whatever else
  * the keyboard covers stays covered. All values in the window's own points, y down; `keyboard_top` at or below

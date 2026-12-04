@@ -39,7 +39,7 @@
             </span>
           </button>
         </div>
-        <div class="group-card settings-phone-only">
+        <div class="group-card">
           <div class="group-row" data-event-click="tap_version()">
             <span class="group-row-body">
               <span class="group-row-text">{{i18n:settings.about.version}}</span>
@@ -61,7 +61,4 @@
             </span>
           </div>
         </div>
-        <p class="text muted group-foot settings-desktop-only" data-event-click="tap_version()">{{i18n:settings.about.version}}: <span>{{app_version}}</span></p>
-        <p class="text muted group-foot settings-desktop-only">{{i18n:settings.about.build}} <span>{{app_build}}</span></p>
-        <p class="text muted group-foot settings-desktop-only" data-if="tester_build_number != ''">{{i18n:settings.about.tester_build}} <span>{{tester_build_number}}</span></p>
       </div>

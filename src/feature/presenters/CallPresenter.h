@@ -59,6 +59,8 @@ struct CallNotice {
   Kind kind = Kind::Error;
   std::string key;
   std::string text;
+  /** Error: the stack's own sentence for it, in the user's language (shown as is; `text` stays the raw reason). */
+  std::string user;
   std::string identity;
   std::string brought_by;
   /** IncomingCall: it rings over a call this device is in, and answering ends `ending` (V064). CallBack: the call. */

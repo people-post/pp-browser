@@ -9,7 +9,7 @@ namespace pbr {
  * "Their voice arrives but nothing plays" (people-post/pp-dude #605: after the sender's audio pauses for a second or
  * two — the OS takes the audio, a hold, a speaker switch — the receiver's packets keep coming while its jitter buffer
  * stays empty and never plays again; only a new call helps). The existing health reads only whether packets arrive
- * (CallMediaHealth: rx_alive), so this fault looked healthy. This decides it from three engine counters, per tick.
+ * (LiveHealth: rx_alive), so this fault looked healthy. This decides it from three engine counters, per tick.
  *
  * A window is the stretch from a baseline sample until the first sample >= kWindowMs later. It is "stuck" when, scaled
  * to kWindowMs by the real elapsed time, packets still came in (>= kMinRxFrames), nearly every playout slot ran dry

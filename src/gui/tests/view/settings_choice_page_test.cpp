@@ -92,7 +92,7 @@ TEST(SettingsChoicePageTest, ClosedItForgetsItsRows) {
 }
 
 TEST(SettingsChoicePageTest, ThePushedPageHasTheRowsTheCheckTheFootAndTheHelp) {
-  const std::string rml = ReadAsset("views/settings.rml");
+  const std::string rml = ReadAsset("views/settings.rml") + ReadAsset("views/settings_subpages.rml");
   EXPECT_NE(rml.find("data-if=\"security_page == 'choice'\""), std::string::npos);
   EXPECT_NE(rml.find("data-for=\"option : choice_options\""), std::string::npos);
   EXPECT_NE(rml.find("data-event-click=\"pick_choice(option.id)\""), std::string::npos);
