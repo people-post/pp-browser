@@ -13,13 +13,14 @@ namespace pbr {
 
 LiveRelayPath::LiveRelayPath(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat,
                              LiveEngineHandle& engine, std::shared_ptr<LiveKeyRing> keys,
-                             ParticipantLivenessWatch& liveness, ILiveSignals& signals, const ILivePolicy& policy,
-                             const pp::adp::Clock& clock)
+                             LiveParticipants& participants, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
+                             const ILivePolicy& policy, const pp::adp::Clock& clock)
     : session_(std::move(session)),
       channel_(channel),
       seat_(seat),
       engine_(engine),
       keys_(std::move(keys)),
+      participants_(participants),
       liveness_(liveness),
       signals_(signals),
       policy_(policy),
@@ -36,27 +37,21 @@ void LiveRelayPath::SyncSubscriptions(const bool seated) {
   // The streams announced (they cover a roster still filling in), then each participant's; subscribed after (the
   // relay's I/O takes the relay's own lock).
   std::vector<uint32_t> to_subscribe = channel_.RemoteStreams();
-  const auto participants = ports_.participants ? ports_.participants() : std::nullopt;
   int subscribed = 0;
-  if (participants) {
-    const auto self = ports_.self ? ports_.self() : std::nullopt;
-    for (const LiveParticipantId& who : *participants) {
-      if (self && who == *self) {
-        continue;
-      }
-      const uint32_t stream = PublisherStreamIdForIdentity(who);
-      channel_.AddRemoteStream(stream);
-      to_subscribe.push_back(stream);
-      ++subscribed;
-      log().info << "subscribe participant=" << who << " stream=" << stream << " session=" << session_;
+  const auto self = ports_.self ? ports_.self() : std::nullopt;
+  for (const LiveParticipant* participant : participants_.InSession()) {
+    if (self && participant->Id() == *self) {
+      continue; // never this device, should the product count it in
     }
+    const uint32_t stream = participant->StreamId();
+    channel_.AddRemoteStream(stream);
+    to_subscribe.push_back(stream);
+    ++subscribed;
+    log().info << "subscribe participant=" << participant->Id() << " stream=" << stream << " session=" << session_;
   }
   const size_t announced = channel_.RemoteStreamCount();
   for (const uint32_t stream : to_subscribe) {
     Subscribe(stream);
-  }
-  if (!participants) {
-    return;
   }
   log().info << "subscriptions synced session=" << session_ << " participants=" << subscribed
              << " announced=" << announced;
@@ -94,20 +89,15 @@ void LiveRelayPath::AskKeyframeOnFirstSubscribe(const uint32_t stream_id) {
   if (stream_id == 0 || !channel_.FirstVideoRefresh(stream_id) || !engine_.Runs()) {
     return;
   }
-  const auto participants = ports_.participants ? ports_.participants() : std::nullopt;
-  if (!participants) {
-    return;
-  }
-  for (const LiveParticipantId& who : *participants) {
-    if (PublisherStreamIdForIdentity(who) == stream_id) {
-      signals_.Send(session_, {who}, LiveKeyframeWanted{stream_id}); // V034: its publisher sends a keyframe
-      return;
-    }
+  if (const LiveParticipant* publisher = participants_.FindByStream(stream_id)) {
+    signals_.Send(session_, {publisher->Id()}, LiveKeyframeWanted{stream_id}); // V034: its publisher sends a keyframe
   }
 }
 
 bool LiveRelayPath::DropParticipant(const LiveParticipantId& who) {
-  const uint32_t stream = PublisherStreamIdForIdentity(who);
+  const LiveParticipant* participant = participants_.Find(who);
+  // A participant the session never admitted (a product's word about someone it never counted in) has a stream too.
+  const uint32_t stream = participant ? participant->StreamId() : PublisherStreamIdForIdentity(who);
   if (stream == channel_.LocalStreamId()) {
     return false; // never our own publisher
   }
@@ -115,6 +105,7 @@ bool LiveRelayPath::DropParticipant(const LiveParticipantId& who) {
   channel_.DropRemoteStream(stream);
   engine_.ReleaseRemoteStream(stream);
   liveness_.Forget(who);
+  participants_.Forget(who);
   log().info << "stream dropped participant=" << who << " stream=" << stream << " session=" << session_;
   return true;
 }
@@ -130,14 +121,11 @@ bool LiveRelayPath::InstallKey(const uint32_t epoch, const ByteVector& key, cons
     return false;
   }
   std::vector<uint32_t> hold_for;
-  if (minted_here) {
-    const auto self = ports_.self ? ports_.self() : std::nullopt;
-    const auto participants = ports_.participants ? ports_.participants() : std::nullopt;
-    if (self && participants) {
-      for (const LiveParticipantId& who : *participants) {
-        if (who != *self) {
-          hold_for.push_back(PublisherStreamIdForIdentity(who));
-        }
+  const auto self = ports_.self ? ports_.self() : std::nullopt;
+  if (minted_here && self) {
+    for (const LiveParticipant* participant : participants_.InSession()) {
+      if (participant->Id() != *self) {
+        hold_for.push_back(participant->StreamId());
       }
     }
   }
@@ -189,6 +177,7 @@ void LiveRelayPath::StopLivenessWatch() {
   outbox_.Cancel(liveness_timer_);
   liveness_timer_ = 0;
   liveness_.Reset();
+  participants_.ResetClocks();
 }
 
 void LiveRelayPath::ScheduleLivenessStep() {
@@ -199,19 +188,23 @@ void LiveRelayPath::ScheduleLivenessStep() {
 ParticipantLivenessSample LiveRelayPath::LivenessSample(const bool our_media_live) const {
   ParticipantLivenessSample sample;
   sample.now_ms = clock_.NowMs();
+  // This device unknown, or the product cannot vouch for its people now: the clocks pause, nobody is taken as left
+  // (and we never watch ourselves).
   const auto self = ports_.self ? ports_.self() : std::nullopt;
-  const auto participants = ports_.participants ? ports_.participants() : std::nullopt;
-  // Unreadable: the clocks pause, nobody is taken as left (and we never watch ourselves).
-  sample.peers_known = self && participants;
+  sample.peers_known = self.has_value() && (!ports_.people_known || ports_.people_known());
   if (!sample.peers_known) {
     return sample;
   }
   sample.our_media_live = our_media_live;
   sample.last_unopened_ms = channel_.LastUnopenedFrameMs();
-  for (const LiveParticipantId& who : *participants) {
-    if (who != *self) {
-      sample.peers.push_back({who, channel_.LastFreshFrameMs(PublisherStreamIdForIdentity(who))});
+  for (LiveParticipant* participant : participants_.InSession()) {
+    if (participant->Id() != *self) {
+      sample.peers.push_back(
+          {participant->Id(), channel_.LastFreshFrameMs(participant->StreamId()), &participant->Clock()});
     }
+  }
+  for (LiveParticipant* participant : participants_.Departed()) {
+    sample.departed.push_back({participant->Id(), 0, &participant->Clock()});
   }
   return sample;
 }
@@ -223,6 +216,9 @@ bool LiveRelayPath::OnLivenessDue(const live_relay_path_event::LivenessDue& due,
   liveness_timer_ = 0;
   const ParticipantLivenessSample sample = LivenessSample(our_media_live);
   const ParticipantLivenessStep step = liveness_.Step(sample);
+  for (const std::string& who : step.left) {
+    participants_.Forget(who); // reported left, its clock started over: a departed participant goes from the table
+  }
   ScheduleLivenessStep();
   const int64_t gone_s = liveness_.Windows().gone_ms / 1000;
   for (const std::string& who : step.left) {

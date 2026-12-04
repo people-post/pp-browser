@@ -5,6 +5,7 @@
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/live/LiveEvents.h"
 #include "feature/live/LiveFrameChannel.h"
+#include "feature/live/LiveParticipant.h"
 #include "feature/live/LiveRelaySeat.h"
 #include "lib/live/LiveAdaptation.h"
 #include "lib/live/LiveIds.h"
@@ -135,12 +136,15 @@ public:
   virtual Error Failure(LiveErrorCode code) = 0;
 };
 
-/** What a relay path asks of the product that holds its session. */
+/** What a relay path asks of the product that holds its session (who else is in it: the session's participants). */
 struct LiveRelayPathPorts {
-  /** Everyone the product counts in the session now, this device included (calls: the joined roster); none: unreadable. */
-  std::function<std::optional<std::vector<LiveParticipantId>>()> participants;
-  /** This device as the product names it (none: unknown). */
+  /** This device as the product names it (none: unknown: the clocks pause and a minted key holds for nobody). */
   std::function<std::optional<LiveParticipantId>()> self;
+  /**
+   * The product can vouch for who is in the session now (calls: its rows read): false pauses the participants' clocks
+   * for the step and takes nobody as left, as an unreadable roster always did (V067). Unset: always.
+   */
+  std::function<bool()> people_known;
   /** The video channel the path subscribes the others' streams on (the product's level; calls: the default). */
   uint16_t video_channel = 0;
 };
@@ -164,8 +168,8 @@ struct LiveRelayPathPorts {
  * - **the seat's announce:** telling every other participant the seat the session publishes on (a `LiveSeatNotice`
  *   through the product's `ILiveSignals`), and once more `kLiveSeatAnnounceRepeat` later while the seat is still the
  *   one announced — someone the first fan-out missed (a roster still filling) hears it then;
- * - **the streams it carries:** each publisher announced (a seat notice, `OnSignal`) and each participant the product
- *   counts in, subscribed on the seat while it carries the media; a publisher's first subscribe asks it for a keyframe
+ * - **the streams it carries:** each publisher announced (a seat notice, `OnSignal`) and each of the session's
+ *   participants (`LiveParticipants`, admitted by the product), subscribed on the seat while it carries the media; a publisher's first subscribe asks it for a keyframe
  *   (`LiveKeyframeWanted`, V034); a participant out of the session loses its stream (`DropParticipant`);
  * - **the participants' liveness (V067):** from the first live attach until the media stops, every `step_ms` of the
  *   product's windows, each participant's last fresh frame and the frames no key opened step the session's clocks; what
@@ -182,10 +186,13 @@ struct LiveRelayPathPorts {
  */
 class LiveRelayPath : public Module {
 public:
-  /** What it is lent outlives it (the session's channel, seat, engine handle and clocks; the product's ports). */
+  /**
+   * What it is lent outlives it (the session's channel, seat, engine handle, participants and their liveness watch; the
+   * product's ports).
+   */
   LiveRelayPath(LiveSessionId session, LiveFrameChannel& channel, LiveRelaySeat& seat, LiveEngineHandle& engine,
-                std::shared_ptr<LiveKeyRing> keys, ParticipantLivenessWatch& liveness, ILiveSignals& signals,
-                const ILivePolicy& policy, const pp::adp::Clock& clock);
+                std::shared_ptr<LiveKeyRing> keys, LiveParticipants& participants, ParticipantLivenessWatch& liveness,
+                ILiveSignals& signals, const ILivePolicy& policy, const pp::adp::Clock& clock);
   LiveRelayPath(const LiveRelayPath&) = delete;
   LiveRelayPath& operator=(const LiveRelayPath&) = delete;
 
@@ -326,7 +333,10 @@ public:
    * device's own) and subscribed when `seated`. Others are not the path's (the product keeps them).
    */
   void OnSignal(const LiveSignal& signal, bool seated);
-  /** `who` is out of the session: its stream and its frames go, its clock is forgotten. False: it is this device. */
+  /**
+   * `who`'s stream goes (they are out of the session, or going): its frames are dropped, the engine lets it go, its clock
+   * starts over (a departed participant is gone from the session's table). False: it is this device.
+   */
   bool DropParticipant(const LiveParticipantId& who);
 
   // --- The keys (the product mints and sends them; the ring and V068's hold are the session's) -----------------------
@@ -398,6 +408,7 @@ private:
   LiveRelaySeat& seat_;
   LiveEngineHandle& engine_;
   const std::shared_ptr<LiveKeyRing> keys_;
+  LiveParticipants& participants_;
   ParticipantLivenessWatch& liveness_;
   ILiveSignals& signals_;
   const ILivePolicy& policy_;

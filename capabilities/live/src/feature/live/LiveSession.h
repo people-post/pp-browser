@@ -5,6 +5,7 @@
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/live/LiveEvents.h"
+#include "feature/live/LiveParticipant.h"
 #include "lib/live/LivePathKind.h"
 #include "lib/live/ParticipantLiveness.h"
 #include "lib/live/LiveKeyRing.h"
@@ -30,8 +31,11 @@ namespace pbr {
  *   seat (DESIGN § Threads rule 3): a reattach or a move to another relay changes the seat, never the ring. The product
  *   mints and sends keys (settled question 1); the ring holds them and V068's hold. The ring is thread-safe: the data
  *   threads seal and open with it.
- * - **The participants' liveness.** The per-participant clocks (V067: `Liveness()`), on the windows the product's policy
- *   gives for the session (`ILivePolicy::Liveness`).
+ * - **The participants** (LS007): one `LiveParticipant` per remote participant the product admits (`Admit`, `Remove`:
+ *   calls' workflow on each roster change), its stream id computed once and its V067 clock held; the paths read who is
+ *   in the session here, never the product's roster.
+ * - **The participants' liveness.** The session's watch over their clocks (V067: `Liveness()`, the checks of the
+ *   session as a whole), on the windows the product's policy gives for the session (`ILivePolicy::Liveness`).
  * - **The product's policy** (`Policy()`, live-sessions S4): what the session may do, asked at each choice (DESIGN §
  *   Ports); the product's object, lent for the session's life.
  * - **Its events** (`Outbox()`): what its paths find — who left, who is quiet, cut off, taken as gone, a give-up with
@@ -75,10 +79,22 @@ public:
   bool CameraOn() const { return engine_.IsCameraEnabled(); }
   void RequestKeyframe() { engine_.RequestVideoKeyframe(); }
 
-  // --- The keys and the participants -------------------------------------------------------------
+  // --- The participants (owner) ----------------------------------------------------------------
+  /** `who` is in the session, the product says (its roster): admitted, or back. */
+  LiveParticipant& Admit(const LiveParticipantId& who, LiveRole role = LiveRole::PublisherAndSubscriber) {
+    return participants_.Admit(who, role);
+  }
+  /** `who` is out of the session, the product says (a leave, the roster, a removal). */
+  void Remove(const LiveParticipantId& who) { participants_.Remove(who); }
+  LiveParticipant* Find(const LiveParticipantId& who) { return participants_.Find(who); }
+  /** The table, lent to the session's paths. */
+  LiveParticipants& Participants() { return participants_; }
+  const LiveParticipants& Participants() const { return participants_; }
+
+  // --- The keys and the liveness watch -----------------------------------------------------------
   /** The session's key ring (one, for its whole life): lent to the leg that seals and opens its frames. */
   const std::shared_ptr<LiveKeyRing>& Keys() const { return keys_; }
-  /** The participants' liveness clocks (owner only). */
+  /** The participants' liveness watch (owner only; each clock is its participant's). */
   ParticipantLivenessWatch& Liveness() { return liveness_; }
   const ParticipantLivenessWatch& Liveness() const { return liveness_; }
 
@@ -93,6 +109,7 @@ private:
   const ILivePolicy& policy_;
   const std::shared_ptr<LiveEngineHandle> engine_handle_;
   const std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
+  LiveParticipants participants_;
   ParticipantLivenessWatch liveness_;
   OwnerOutbox<LiveEvent> events_;
 };

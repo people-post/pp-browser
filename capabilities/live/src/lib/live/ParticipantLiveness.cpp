@@ -48,7 +48,7 @@ bool ParticipantLivenessWatch::MayBeQuietTogether(const ParticipantLivenessSampl
   int64_t latest = 0;
   size_t heard = 0;
   for (const ParticipantLivenessSample::Peer& peer : sample.peers) {
-    if (peer.last_frame_ms <= 0 || gone_.contains(peer.identity)) {
+    if (peer.last_frame_ms <= 0 || peer.clock->gone) {
       continue;
     }
     earliest = heard == 0 ? peer.last_frame_ms : std::min(earliest, peer.last_frame_ms);
@@ -64,7 +64,7 @@ ParticipantLivenessStep ParticipantLivenessWatch::Step(const ParticipantLiveness
   last_step_ms_ = now;
   ParticipantLivenessStep step;
   if (sample.peers_known) {
-    TakeLeft(sample.peers, step);
+    TakeLeft(sample.departed, step);
   }
   if (live_since_ms_ > 0 && gap >= windows_.gone_ms) {
     // We sent nothing for as long as the others wait: they have taken us as gone (and the key moved on).
@@ -78,18 +78,14 @@ ParticipantLivenessStep ParticipantLivenessWatch::Step(const ParticipantLiveness
   return step;
 }
 
-void ParticipantLivenessWatch::TakeLeft(const std::vector<ParticipantLivenessSample::Peer>& peers,
+void ParticipantLivenessWatch::TakeLeft(const std::vector<ParticipantLivenessSample::Peer>& departed,
                                         ParticipantLivenessStep& step) {
-  for (auto it = first_seen_.begin(); it != first_seen_.end();) {
-    const bool joined = std::any_of(peers.begin(), peers.end(),
-                                    [&](const ParticipantLivenessSample::Peer& p) { return p.identity == it->first; });
-    if (joined) {
-      ++it;
+  for (const ParticipantLivenessSample::Peer& peer : departed) {
+    if (!peer.clock->watched) {
       continue;
     }
-    step.left.push_back(it->first);
-    gone_.erase(it->first);
-    it = first_seen_.erase(it);
+    step.left.push_back(peer.identity);
+    peer.clock->Reset();
   }
 }
 
@@ -107,8 +103,13 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
   const bool may_be_us = MayBeQuietTogether(sample);
   std::vector<std::string> quiet;
   for (const ParticipantLivenessSample::Peer& peer : sample.peers) {
-    const int64_t first = first_seen_.emplace(peer.identity, now).first->second;
-    if (gone_.contains(peer.identity)) {
+    LiveParticipantClock& clock = *peer.clock;
+    if (!clock.watched) {
+      clock.watched = true;
+      clock.first_seen_ms = now;
+    }
+    const int64_t first = clock.first_seen_ms;
+    if (clock.gone) {
       // Said once; reconnecting on screen until their leave lands (Forget), so the screen can say they lost connection.
       quiet.push_back(peer.identity);
       continue;
@@ -118,7 +119,7 @@ void ParticipantLivenessWatch::StepLive(const ParticipantLivenessSample& sample,
     const int64_t silent_ms = now - std::max(heard ? peer.last_frame_ms : first, live_since_ms_);
     if (silent_ms >= (heard ? windows_.gone_ms : windows_.never_heard_gone_ms)) {
       step.gone.push_back(peer.identity);
-      gone_.insert(peer.identity);
+      clock.gone = true;
       quiet.push_back(peer.identity);
     } else if (heard && silent_ms >= windows_.quiet_ms && !may_be_us) {
       quiet.push_back(peer.identity);
@@ -215,14 +216,10 @@ void ParticipantLivenessWatch::SetQuiet(std::vector<std::string> quiet, Particip
 }
 
 void ParticipantLivenessWatch::Forget(const std::string& identity) {
-  first_seen_.erase(identity);
-  gone_.erase(identity);
   quiet_.erase(std::remove(quiet_.begin(), quiet_.end(), identity), quiet_.end());
 }
 
 void ParticipantLivenessWatch::Reset() {
-  first_seen_.clear();
-  gone_.clear();
   live_since_ms_ = 0;
   last_step_ms_ = 0;
   quiet_.clear();

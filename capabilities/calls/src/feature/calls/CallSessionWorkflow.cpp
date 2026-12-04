@@ -61,9 +61,43 @@ CallSessionWorkflow::CallSessionWorkflow(const IThreadCatalog& threads, ICallSes
       live_calls_(live_calls),
       call_media_(call_media) {
   redirectLogger("CallSessionWorkflow");
+  call_media_.SetParticipantsSource([this](const std::string& call_id) { return OthersJoined(call_id); });
 }
 
-CallSessionWorkflow::~CallSessionWorkflow() = default;
+CallSessionWorkflow::~CallSessionWorkflow() {
+  call_media_.SetParticipantsSource({});
+}
+
+Roe<void> CallSessionWorkflow::WriteParticipant(const CallParticipant& row) {
+  auto written = sessions_.UpsertParticipant(row);
+  TellMediaWhoIsIn(row.call_id);
+  return written;
+}
+
+std::optional<std::vector<std::string>> CallSessionWorkflow::OthersJoined(const std::string& call_id) const {
+  auto local = reads_.LocalIdentity();
+  auto rows = call_queries::JoinedParticipants(sessions_, call_id);
+  if (!local || !rows) {
+    return std::nullopt;
+  }
+  std::vector<std::string> others;
+  for (const CallParticipant& row : *rows) {
+    if (row.identity != *local) {
+      others.push_back(row.identity);
+    }
+  }
+  return others;
+}
+
+void CallSessionWorkflow::TellMediaWhoIsIn(const std::string& call_id) {
+  CallMedia* call = call_media_.Find(call_id);
+  if (!call) {
+    return; // told when its media is made (LiveCallMedia's participants source)
+  }
+  if (auto others = OthersJoined(call_id)) {
+    call->SetParticipants(*others); // LS007: the call's live session admits and removes as the roster says
+  }
+}
 
 void CallSessionWorkflow::DropFollowUps() {
   ++followup_epoch_;
@@ -251,7 +285,7 @@ Roe<CallSession> CallSessionWorkflow::CreatePlacedSession(const Thread& thread, 
   self.state = CallParticipantState::Joined;
   self.media.video_enabled = false;
   self.joined_at = now;
-  if (auto saved = sessions_.UpsertParticipant(self); !saved) {
+  if (auto saved = WriteParticipant(self); !saved) {
     return saved.error();
   }
   return session;
@@ -425,7 +459,7 @@ Roe<void> CallSessionWorkflow::RecordInviteSent(const CallSession& session, cons
   participant.identity = invite.invitee_identity;
   participant.state = CallParticipantState::Ringing;
   participant.brought_by = invite.guest ? invite.brought_by : std::string();
-  if (auto saved = sessions_.UpsertParticipant(participant); !saved) {
+  if (auto saved = WriteParticipant(participant); !saved) {
     return saved.error();
   }
   PendingCallInvite pending;
@@ -646,7 +680,7 @@ Roe<void> CallSessionWorkflow::CommitLocalJoin(CallSession& row, const std::stri
   self.media.video_enabled = false;
   // V050 gt2b: no stamp from this device's clock — the inviter stamps our join when it processes the
   // CallAccept and its CallRoster brings the stamp back (the store keeps the earliest).
-  if (auto saved = sessions_.UpsertParticipant(self); !saved) {
+  if (auto saved = WriteParticipant(self); !saved) {
     return saved.error();
   }
   (void)sessions_.UpdateInviteStatus(row.call_id, local_identity, "accepted");
@@ -833,7 +867,7 @@ Roe<void> CallSessionWorkflow::DeclineInvite(const std::string& call_id) {
   participant.call_id = call_id;
   participant.identity = *local;
   participant.state = CallParticipantState::Declined;
-  (void)sessions_.UpsertParticipant(participant);
+  (void)WriteParticipant(participant);
   (void)sessions_.UpdateInviteStatus(call_id, *local, "declined");
 
   // Drop sticky Accept charge/voice-only if Decline wins the race with a pre-set decision.
@@ -1029,7 +1063,7 @@ Roe<void> CallSessionWorkflow::PublishLocalMedia(const std::string& call_id, con
     if (media.video_paused) {
       (*participant)->media.video_paused = *media.video_paused;
     }
-    (void)sessions_.UpsertParticipant(**participant);
+    (void)WriteParticipant(**participant);
   }
   auto roster = host_.wire.build_roster_detail(call_id);
   if (!roster) {
@@ -1075,7 +1109,7 @@ void CallSessionWorkflow::NoteParticipantLeft(const std::string& call_id, const 
   participant.identity = identity;
   participant.state = CallParticipantState::Left;
   participant.left_at = util::NowUnixMs();
-  (void)sessions_.UpsertParticipant(participant);
+  (void)WriteParticipant(participant);
 }
 
 void CallSessionWorkflow::ReportMissedGroupRing(const CallSession& session) {
@@ -1142,7 +1176,7 @@ Roe<void> CallSessionWorkflow::LeaveCall(const std::string& call_id, const LiveC
   self.identity = *local;
   self.state = CallParticipantState::Left;
   self.left_at = now;
-  if (auto saved = sessions_.UpsertParticipant(self); !saved) {
+  if (auto saved = WriteParticipant(self); !saved) {
     return saved.error();
   }
 
@@ -1238,7 +1272,7 @@ void CallSessionWorkflow::SweepExpiredInvites() {
       participant.call_id = invite.call_id;
       participant.identity = invite.invitee_identity;
       participant.state = CallParticipantState::Missed;
-      (void)sessions_.UpsertParticipant(participant);
+      (void)WriteParticipant(participant);
       // CALLS: expire → Idle (same chrome clear as Decline). EndCallLocal → RemoteEnded when
       // lifecycle is still bound to this ringing invite.
       auto session = sessions_.LoadSession(invite.call_id);
@@ -1324,7 +1358,7 @@ void CallSessionWorkflow::AbandonOrphanedCallsAfterRestart() {
       participant.call_id = invite.call_id;
       participant.identity = invite.invitee_identity;
       participant.state = CallParticipantState::Missed;
-      (void)sessions_.UpsertParticipant(participant);
+      (void)WriteParticipant(participant);
       auto session = sessions_.LoadSession(invite.call_id);
       if (session && session->has_value() && (*session)->state != CallSessionState::Ended) {
         (void)EndCallLocal(**session, std::nullopt, LiveCallEndReason::Orphaned);
@@ -1603,7 +1637,7 @@ void CallSessionWorkflow::SeedInviteRoster(const CallInviteDetail& invite, const
       row.joined_at =
           entry.joined_at ? entry.joined_at : std::optional<int64_t>(CallSessionLogic::LocalJoinStampFallback(session));
     }
-    (void)sessions_.UpsertParticipant(row);
+    (void)WriteParticipant(row);
   }
   CallParticipant inviter_row;
   inviter_row.call_id = invite.call_id;
@@ -1611,7 +1645,7 @@ void CallSessionWorkflow::SeedInviteRoster(const CallInviteDetail& invite, const
   inviter_row.state = CallParticipantState::Joined;
   inviter_row.joined_at = CallSessionLogic::RosterJoinStamp(invite.participants, inviter)
                               .value_or(CallSessionLogic::LocalJoinStampFallback(session));
-  (void)sessions_.UpsertParticipant(inviter_row);
+  (void)WriteParticipant(inviter_row);
   CallParticipant self;
   self.call_id = invite.call_id;
   self.identity = local_identity;
@@ -1620,7 +1654,7 @@ void CallSessionWorkflow::SeedInviteRoster(const CallInviteDetail& invite, const
   if (const auto standing = StandingIn(session, local_identity); invite.guest && !(standing && standing->member)) {
     self.brought_by = invite.brought_by;
   }
-  (void)sessions_.UpsertParticipant(self);
+  (void)WriteParticipant(self);
 }
 
 void CallSessionWorkflow::NoteInviterReach(const CallInviteDetail& invite, const std::string& inviter) {
@@ -1747,7 +1781,7 @@ Roe<std::optional<CallSession>> CallSessionWorkflow::CommitRemoteJoin(const Call
     }
   }
   participant.joined_at = CallSessionLogic::NextJoinStamp(util::NowUnixMs(), stamps_held);
-  if (auto saved = sessions_.UpsertParticipant(participant); !saved) {
+  if (auto saved = WriteParticipant(participant); !saved) {
     return saved.error();
   }
   auto loaded = sessions_.LoadSession(accept.call_id);
@@ -1804,7 +1838,7 @@ Roe<void> CallSessionWorkflow::HandleInboundDecline(const std::string& detail_js
   participant.call_id = decline->call_id;
   participant.identity = identity;
   participant.state = CallParticipantState::Declined;
-  (void)sessions_.UpsertParticipant(participant);
+  (void)WriteParticipant(participant);
   (void)sessions_.UpdateInviteStatus(decline->call_id, identity, "declined");
 
   // CALLS: Decline clears offerer OutboundCalling / sticky Calling bar. End when no remote
@@ -1892,7 +1926,7 @@ Roe<void> CallSessionWorkflow::ParticipantGone(const std::string& call_id, const
   participant.identity = identity;
   participant.state = CallParticipantState::Left;
   participant.left_at = util::NowUnixMs();
-  (void)sessions_.UpsertParticipant(participant);
+  (void)WriteParticipant(participant);
   auto session = sessions_.LoadSession(call_id);
   // B24: relay inbox replays old call-control; an ended call's Leave must not re-run EndCallLocal
   // (which stops whatever media a newer call is using).
@@ -2020,8 +2054,10 @@ Roe<void> CallSessionWorkflow::HandleInboundRoster(const std::string& detail_jso
     DropRefusedGuests(**session, roster->participants, local ? *local : std::string());
   }
   if (auto applied = ApplyCallRosterToStore(sessions_, *roster, local ? *local : std::string()); !applied) {
+    TellMediaWhoIsIn(roster->call_id); // rows it wrote before the error count too
     return applied.error();
   }
+  TellMediaWhoIsIn(roster->call_id);
   // Someone who joined a call we are in says so itself: it gets our grant. Only the sender — a roster's other names
   // are its word about third parties, which grants nobody.
   if (local && !sender_identity.empty() && sender_identity != *local) {
@@ -2185,7 +2221,7 @@ void CallSessionWorkflow::MarkEveryoneLeft(const std::string& call_id, const std
     }
     row.state = CallParticipantState::Left;
     row.left_at = util::NowUnixMs();
-    (void)sessions_.UpsertParticipant(row);
+    (void)WriteParticipant(row);
   }
 }
 
@@ -2276,7 +2312,7 @@ void CallSessionWorkflow::EndOurPartToRejoin(const std::string& call_id, const s
   self.identity = local_identity;
   self.state = CallParticipantState::Left;
   self.left_at = util::NowUnixMs();
-  (void)sessions_.UpsertParticipant(self);
+  (void)WriteParticipant(self);
   alone_since_ms_.erase(call_id);
   media_key_resends_.erase(call_id);
   unread_roster_.erase(call_id);
@@ -2707,7 +2743,7 @@ void CallSessionWorkflow::RecordMissedGroupCall(const CallInviteDetail& invite, 
   self.call_id = invite.call_id;
   self.identity = local_identity;
   self.state = CallParticipantState::Missed;
-  (void)sessions_.UpsertParticipant(self);
+  (void)WriteParticipant(self);
   log().info << "Missed group call recorded (joinable while it lasts) call_id=" << invite.call_id;
   ReportMissedGroupRing(session); // too late to ring is still unanswered and undeclined
   reports_.Emit(workflow_report::Changed{});

@@ -303,6 +303,12 @@ public:
   void OnGroupMembersGone(const std::string& group_id, const std::optional<std::string>& identity);
 
 private:
+  /** A participant row written (the workflow is the rows' one writer, V055), and the call's media told who is in. */
+  Roe<void> WriteParticipant(const CallParticipant& row);
+  /** Who else is joined in `call_id`, by the rows (none: unreadable, or this device unknown). */
+  std::optional<std::vector<std::string>> OthersJoined(const std::string& call_id) const;
+  /** LS007: the call's live session admits and removes its participants as the rows say (no media yet: nothing). */
+  void TellMediaWhoIsIn(const std::string& call_id);
   bool IsGroupCall(const CallSession& session) const;
   /** Every participant the call was offered to but this device (any state), one by one. */
   void SendToEveryoneOffered(const std::string& call_id, CallControlType type, const std::string& detail_json,

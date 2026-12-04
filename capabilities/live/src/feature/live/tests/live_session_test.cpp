@@ -1,6 +1,8 @@
 // live-sessions S3: one session — the only one that starts and stops the engine, its legs reaching it only through the
 // handle it lends them (V057), over the neutral engine port (LS005: headless, a fake port here); its one key ring.
 #include "feature/live/LiveSession.h"
+
+#include "common/live/MediaRelayStream.h"
 #include "feature/live/testing/FakeLivePolicy.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 
@@ -127,13 +129,14 @@ TEST(LiveSessionTest, TheParticipantsClocksRunOnTheProductsWindows) {
   LiveSession session("session:1", engine, policy);
   EXPECT_EQ(policy.asks, std::vector<std::string>{"Liveness session:1"}) << "the windows are the policy's for it";
   EXPECT_EQ(&session.Policy(), &policy) << "lent for the session's life";
+  LiveParticipantClock& a = session.Admit("a").Clock(); // the participant holds its clock (S5c)
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
-  sample.peers = {{"a", 0}};
+  sample.peers = {{"a", 0, &a}};
   sample.now_ms = 1'000;
   (void)session.Liveness().Step(sample);
   sample.now_ms = 2'000;
-  sample.peers = {{"a", 1'500}};
+  sample.peers = {{"a", 1'500, &a}};
   (void)session.Liveness().Step(sample);
   sample.now_ms = 3'000;
   (void)session.Liveness().Step(sample);
@@ -141,6 +144,55 @@ TEST(LiveSessionTest, TheParticipantsClocksRunOnTheProductsWindows) {
   const ParticipantLivenessStep step = session.Liveness().Step(sample);
   EXPECT_EQ(step.quiet, std::vector<std::string>{"a"});
   EXPECT_EQ(session.Liveness().Quiet(), std::vector<std::string>{"a"});
+}
+
+// LS007: the product says who is in the session; each participant's stream id is computed once from its id.
+TEST(LiveSessionTest, TheProductAdmitsAndRemovesItsParticipants) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  LiveParticipant& bob = session.Admit("account:bob");
+  EXPECT_EQ(bob.Id(), "account:bob");
+  EXPECT_EQ(bob.StreamId(), PublisherStreamIdForIdentity("account:bob"));
+  EXPECT_EQ(bob.Role(), LiveRole::PublisherAndSubscriber);
+  (void)session.Admit("account:carol");
+  EXPECT_EQ(&session.Admit("account:bob"), &bob) << "admitted again: the same participant";
+  ASSERT_EQ(session.Participants().CountInSession(), 2u);
+  EXPECT_EQ(session.Participants().FindByStream(PublisherStreamIdForIdentity("account:carol"))->Id(), "account:carol");
+
+  session.Remove("account:carol"); // never watched: gone at once
+  EXPECT_EQ(session.Find("account:carol"), nullptr);
+  EXPECT_EQ(session.Participants().CountInSession(), 1u);
+}
+
+// V067 keeps its timing: someone removed while their clock runs stays, departed, until the step reports them left.
+TEST(LiveSessionTest, ARemovedParticipantWhoseClockRunsStaysUntilTheStepSaysLeft) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  LiveParticipants& people = session.Participants();
+  LiveParticipant& bob = session.Admit("account:bob");
+  ParticipantLivenessSample sample;
+  sample.our_media_live = true;
+  sample.now_ms = 1'000;
+  sample.peers = {{"account:bob", 900, &bob.Clock()}};
+  (void)session.Liveness().Step(sample);
+  ASSERT_TRUE(bob.Clock().watched);
+
+  session.Remove("account:bob");
+  ASSERT_NE(session.Find("account:bob"), nullptr) << "departed, its leave still to report";
+  EXPECT_FALSE(session.Find("account:bob")->InSession());
+  EXPECT_TRUE(people.InSession().empty());
+  ASSERT_EQ(people.Departed().size(), 1u);
+  sample.now_ms = 2'000;
+  sample.peers.clear();
+  sample.departed = {{"account:bob", 0, &people.Departed().front()->Clock()}};
+  EXPECT_EQ(session.Liveness().Step(sample).left, std::vector<std::string>{"account:bob"});
+  people.Forget("account:bob");
+  EXPECT_EQ(session.Find("account:bob"), nullptr) << "said: gone from the table";
+
+  LiveParticipant& back = session.Admit("account:bob");
+  EXPECT_FALSE(back.Clock().watched) << "a rejoin counts afresh";
 }
 
 } // namespace

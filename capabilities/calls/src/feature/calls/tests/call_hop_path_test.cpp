@@ -350,7 +350,12 @@ public:
     row.identity = identity;
     row.state = CallParticipantState::Left;
     (void)sessions_.UpsertParticipant(row);
+    if (on_participant_written) {
+      on_participant_written();
+    }
   }
+  /** A participant row was written (the fixture, playing calls' workflow, tells the call's session who is in). */
+  std::function<void()> on_participant_written;
 
 private:
   const ICallSessionStore& sessions_;
@@ -366,6 +371,7 @@ protected:
     ASSERT_TRUE(store_->ListThreads());
     sessions_ = std::make_unique<InMemoryCallSessionStore>();
     notes_ = std::make_unique<StoreSessionNotes>(*sessions_);
+    notes_->on_participant_written = [this]() { TellSessionsWhoIsIn(); };
     keys_ = std::make_unique<InMemoryCallMediaKeyStore>();
     ASSERT_TRUE(keys_->SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     contacts_ = std::make_unique<ContactsStore>(data_dir_.string());
@@ -471,6 +477,35 @@ protected:
       p.state = CallParticipantState::Joined;
       p.joined_at = base_joined_at + static_cast<int64_t>(i);
       ASSERT_TRUE(sessions_->UpsertParticipant(p));
+    }
+    TellSessionsWhoIsIn();
+  }
+
+  /**
+   * What calls' workflow does on each roster change (LS007): each call's live session admits whoever the rows say is
+   * joined and removes the rest. This device's own row is admitted too (the tests name it after seeding): the relay
+   * path never takes this device as a participant.
+   */
+  void TellSessionsWhoIsIn() {
+    for (auto& [call_id, session] : live_sessions_) {
+      auto rows = sessions_->ListParticipants(call_id);
+      if (!rows) {
+        continue;
+      }
+      std::vector<std::string> joined;
+      for (const CallParticipant& row : *rows) {
+        if (row.state == CallParticipantState::Joined) {
+          joined.push_back(row.identity);
+        }
+      }
+      for (const LiveParticipant* participant : session->Participants().InSession()) {
+        if (std::find(joined.begin(), joined.end(), participant->Id()) == joined.end()) {
+          session->Remove(participant->Id());
+        }
+      }
+      for (const std::string& who : joined) {
+        session->Admit(who);
+      }
     }
   }
 
@@ -1772,6 +1807,7 @@ protected:
     late.state = CallParticipantState::Joined;
     late.joined_at = 5000;
     EXPECT_TRUE(sessions_->UpsertParticipant(late));
+    TellSessionsWhoIsIn();
     EXPECT_TRUE(topo_->OnRemoteAcceptJoined(call_id, 4, "account:D"));
     AppRuntime::RunUIAndOwnerTasks();
     size_t told = 0;
@@ -2201,6 +2237,7 @@ TEST_F(CallHopPathTest, SomeoneOutOfTheRosterLosesTheirStreamAtTheNextStep) {
   left.identity = "account:C";
   left.state = CallParticipantState::Left;
   ASSERT_TRUE(sessions_->UpsertParticipant(left));
+  TellSessionsWhoIsIn();
   park([&] { return !holds_c(); }, std::chrono::milliseconds(3 * kParticipantLivenessStepMs));
   EXPECT_FALSE(holds_c()) << "C's stream outlived C in the call";
 }

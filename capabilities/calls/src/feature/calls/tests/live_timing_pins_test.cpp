@@ -99,11 +99,13 @@ TEST(LiveTimingPinsTest, TheConstantsTheTracesDependOn) {
 TEST(LiveTimingPinsTest, TheLogicTurnsAtThePinnedTimes) {
   // V067: Bob heard at 10 s, Carol all along.
   ParticipantLivenessWatch watch{CallLivenessWindows()};
-  const auto step = [&watch](const int64_t now) {
+  LiveParticipantClock bob;
+  LiveParticipantClock carol;
+  const auto step = [&](const int64_t now) {
     ParticipantLivenessSample sample;
     sample.now_ms = now;
     sample.our_media_live = true;
-    sample.peers = {{"account:bob", 10'000}, {"account:carol", now}};
+    sample.peers = {{"account:bob", 10'000, &bob}, {"account:carol", now, &carol}};
     return watch.Step(sample);
   };
   ParticipantLivenessStep last;

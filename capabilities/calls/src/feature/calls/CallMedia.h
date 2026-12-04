@@ -138,6 +138,13 @@ public:
   void OnPeerMediaRelayCapLearned(const std::string& peer_id);
   /** `identity` is no longer in the call (any way): the group path lets go of their stream (V067). */
   void OnParticipantGone(const std::string& identity);
+  /**
+   * Who else is in the call now, as calls' roster says (the workflow, on each change; LS007): each is admitted to the
+   * call's live session, and anyone it holds who is not among them is removed.
+   */
+  void SetParticipants(const std::vector<std::string>& others);
+  /** The call's live session's participants (read-only: the screen's view and tests). */
+  const LiveParticipants& Participants() const { return session_.Participants(); }
   /** The engine runs the call on the hop. */
   bool IsOnHop() const;
   /** The seat released the call's media: the hop lets go of the call (Detach, attach state). */

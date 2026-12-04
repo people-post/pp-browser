@@ -52,7 +52,8 @@ protected:
    */
   void Tally() {
     tally_.Note({"C"});
-    live_sim::NotePeople(sim_, "C", sessions_, kCall, "account:C", topo_->QuietParticipants());
+    live_sim::NotePeople(sim_, "C", sessions_, kCall, "account:C", topo_->QuietParticipants(),
+                         &live_session_.Participants());
     for (auto& [name, member] : members_) {
       std::string what = "opened";
       for (const auto& [sender, by_epoch] : member.opened) {
@@ -366,6 +367,7 @@ protected:
       participant.joined_at = joined_at;
       ASSERT_TRUE(sessions_.UpsertParticipant(participant));
     }
+    TellSessionWhoIsIn();
     for (const std::string name : {"A", "B"}) {
       MakeMember(name);
     }

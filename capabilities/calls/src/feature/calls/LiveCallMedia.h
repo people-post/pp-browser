@@ -41,6 +41,14 @@ public:
    * (or pruned), or before media resources are bound. An ended call keeps it for its stops.
    */
   CallMedia* Media(const std::string& call_id);
+  /**
+   * Who else is in a call, as calls' roster says (the workflow's; none: unreadable), told to each call's media when it is
+   * made (LS007: its live session's participants). Empty: nobody is told.
+   */
+  void SetParticipantsSource(
+      std::function<std::optional<std::vector<std::string>>(const std::string& call_id)> source) {
+    participants_source_ = std::move(source);
+  }
   /** The call's media if it exists (never creates it). */
   CallMedia* Find(const std::string& call_id);
   /** Same, for readers (no sweep). */
@@ -74,6 +82,7 @@ private:
   /** Outlives every call's media (they hold a reference). */
   CallMediaResources resources_;
   std::map<std::string, Entry> media_;
+  std::function<std::optional<std::vector<std::string>>(const std::string& call_id)> participants_source_;
 };
 
 } // namespace pbr

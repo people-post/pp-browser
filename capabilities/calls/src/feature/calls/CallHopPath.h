@@ -461,17 +461,19 @@ private:
   void OnLiveEvent(const live_event::GaveUp& gave_up);
   /** A pair leg's (the offerer's key resend, CallDirectPath): never from the relay leg. */
   void OnLiveEvent(const live_event::KeyNeeded& /*needed*/) {}
-  /** The call's live session's participant clocks (built on calls' windows, CallLivenessWindows). */
+  /** The call's live session's liveness watch (built on calls' windows, CallLivenessWindows). */
   ParticipantLivenessWatch& liveness_;
   /**
    * The call's relay path (live's LiveRelayPath; the path manager of live-sessions S4b and the relay leg of S5, folded
    * in S5b): the migrate flight and its generation, the relay attached / attaching and a move waiting for the flight,
    * the attach wait, the seat taken and kept (the guest reattach loop), the streams the hop carries (announced and
    * joined, the keyframe ask on a first subscribe, a leaver's stream dropped) and the participants' liveness tick
-   * (V067) — on this path's channel and seat, the session's engine handle and clocks, its signals and calls' policy;
-   * the roster read through its ports. This path decides, and what the call does about what it reports.
+   * (V067) — on this path's channel and seat, the session's engine handle, participants and their liveness watch, its
+   * signals and calls' policy (who is in the call: the session's participants, which calls' workflow admits). This path
+   * decides, and what the call does about what it reports.
    */
-  LiveRelayPath path_{call_id_, *channel_, relay_seat_, *engine_, keys_, liveness_, signals_, policy_, clock_};
+  LiveRelayPath path_{call_id_,  *channel_, relay_seat_, *engine_, keys_, session_.Participants(),
+                      liveness_, signals_,  policy_,     clock_};
 };
 
 } // namespace pbr

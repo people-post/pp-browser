@@ -189,7 +189,8 @@ inline std::string SenderStateText(const CallParticipantMedia& media) {
  * equal.
  */
 inline void NotePeople(LiveSim& sim, const std::string& who, const ICallSessionReader& sessions,
-                       const std::string& call_id, const std::string& local, const std::vector<std::string>& quiet) {
+                       const std::string& call_id, const std::string& local, const std::vector<std::string>& quiet,
+                       const LiveParticipants* participants = nullptr) {
   auto rows = call_queries::JoinedParticipants(sessions, call_id);
   if (!rows) {
     sim.Note(who, "people unreadable");
@@ -200,8 +201,19 @@ inline void NotePeople(LiveSim& sim, const std::string& who, const ICallSessionR
       continue;
     }
     const bool is_quiet = std::find(quiet.begin(), quiet.end(), row.identity) != quiet.end();
-    sim.Note(who, "person " + row.identity + " stream=" + std::to_string(PublisherStreamIdForIdentity(row.identity)) +
-                      " sender=" + SenderStateText(row.media) + (is_quiet ? " quiet" : " heard"));
+    std::string stream = std::to_string(PublisherStreamIdForIdentity(row.identity));
+    if (participants) {
+      // S5c step 2: the stream the session's participant holds (computed once when admitted); none: not admitted.
+      const LiveParticipant* participant = participants->Find(row.identity);
+      stream = participant && participant->InSession() ? std::to_string(participant->StreamId()) : "none";
+    }
+    sim.Note(who, "person " + row.identity + " stream=" + stream + " sender=" + SenderStateText(row.media) +
+                      (is_quiet ? " quiet" : " heard"));
+  }
+  const auto others = static_cast<size_t>(std::count_if(
+      rows->begin(), rows->end(), [&local](const CallParticipant& row) { return row.identity != local; }));
+  if (participants && participants->CountInSession() != others) {
+    sim.Note(who, "people: the session holds " + std::to_string(participants->CountInSession()));
   }
 }
 
@@ -436,11 +448,42 @@ public:
     row.identity = identity;
     row.state = CallParticipantState::Left;
     (void)sessions_.UpsertParticipant(row);
+    if (on_participant_written) {
+      on_participant_written(call_id);
+    }
   }
+  /** A participant row was written (the test, playing calls' workflow, tells the call's session who is in). */
+  std::function<void(const std::string& call_id)> on_participant_written;
 
 private:
   const ICallSessionStore& sessions_;
 };
+
+/**
+ * What calls' workflow does on each roster change (LS007): `session` admits each other joined participant of `call_id`
+ * by the rows (`local` aside) and removes anyone it holds who is not among them.
+ */
+inline void TellSessionWhoIsIn(LiveSession& session, const ICallSessionReader& sessions, const std::string& call_id,
+                               const std::string& local) {
+  auto rows = call_queries::JoinedParticipants(sessions, call_id);
+  if (!rows) {
+    return;
+  }
+  std::vector<std::string> others;
+  for (const CallParticipant& row : *rows) {
+    if (row.identity != local) {
+      others.push_back(row.identity);
+    }
+  }
+  for (const LiveParticipant* participant : session.Participants().InSession()) {
+    if (std::find(others.begin(), others.end(), participant->Id()) == others.end()) {
+      session.Remove(participant->Id());
+    }
+  }
+  for (const std::string& who : others) {
+    session.Admit(who);
+  }
+}
 
 inline std::string HopReportText(const HopReport& report) {
   return std::visit(
@@ -508,6 +551,8 @@ protected:
     ASSERT_TRUE(keys_.SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     ASSERT_TRUE(keys_.PutEpochKey(kCall, 1, CallKey()));
     SeedJoinedCall();
+    TellSessionWhoIsIn();
+    notes_.on_participant_written = [this](const std::string&) { TellSessionWhoIsIn(); };
     media_.SetSkipDeviceOpenForTest(true);
     host_.call_media.BindMediaResources(&media_port_, nullptr);
     host_.call_media.BindDirectPathFactory(test::ForwardTo(direct_));
@@ -578,6 +623,9 @@ protected:
       ASSERT_TRUE(sessions_.UpsertParticipant(participant));
     }
   }
+
+  /** C's call's session hears who is in from the rows, as calls' workflow would tell it after each write. */
+  void TellSessionWhoIsIn() { live_sim::TellSessionWhoIsIn(live_session_, sessions_, kCall, "account:C"); }
 
   CallHopPath::HostPorts HostPorts() {
     CallHopPath::HostPorts ports;

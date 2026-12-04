@@ -66,6 +66,11 @@ CallMedia* LiveCallMedia::Media(const std::string& call_id) {
   entry.instance = call->Instance();
   if (!entry.media && resources_.engine) {
     entry.media = std::make_unique<CallMedia>(call_id, resources_);
+    if (participants_source_) {
+      if (auto others = participants_source_(call_id)) {
+        entry.media->SetParticipants(*others); // who is in the call before its media was made
+      }
+    }
   }
   return entry.media.get();
 }

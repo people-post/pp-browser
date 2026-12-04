@@ -63,9 +63,12 @@ protected:
         seat_.OnAttached(*attached);
       }
     }));
+    for (const char* who : {"B", "C"}) {
+      participants_.Admit(who, LiveRole::PublisherAndSubscriber);
+    }
     LiveRelayPathPorts ports;
-    ports.participants = [this]() { return participants_; };
     ports.self = []() { return std::optional<LiveParticipantId>("A"); };
+    ports.people_known = [this]() { return people_known_; };
     ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel);
     path_.SetPorts(std::move(ports));
     OwnerOutbox<LiveRelayPathEvent>::Sink sink;
@@ -123,10 +126,14 @@ protected:
   LiveFrameChannel channel_{"session:sim", RelayContext("session:sim"), handle_, nullptr, sim_.Clock()};
   ParticipantLivenessWatch liveness_{Windows()};
   FakeLiveSignals signals_;
-  std::optional<std::vector<LiveParticipantId>> participants_ = std::vector<LiveParticipantId>{"A", "B", "C"};
+  /** The product can vouch for its people now (calls: its rows read). */
+  bool people_known_ = true;
+  /** The session's participants, as the product admitted them (A is this device: the path never takes it as one). */
+  LiveParticipants participants_;
   std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   FakeLivePolicy policy_;
-  LiveRelayPath path_{"session:sim", channel_, seat_, *handle_, keys_, liveness_, signals_, policy_, sim_.Clock()};
+  LiveRelayPath path_{"session:sim", channel_,  seat_,    *handle_, keys_,
+                      participants_, liveness_, signals_, policy_,  sim_.Clock()};
   struct Due {
     milliseconds delay;
     live_relay_path_event::LivenessDue due;
@@ -186,7 +193,7 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_TRUE(events_.empty()) << "everyone just started: nothing to say";
   ASSERT_EQ(due_.size(), 2u) << "the next step is armed";
 
-  participants_ = std::vector<LiveParticipantId>{"A", "C"}; // B left the session (the product's roster)
+  participants_.Remove("B"); // B left the session (the product's roster)
   sim_.Advance(1'000);
   ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
   ASSERT_EQ(events_.size(), 1u) << "what the step found goes up through the session's outbox";
@@ -200,6 +207,31 @@ TEST_F(LiveRelayPathTest, TheLivenessStepsOnTheProductsWindowAndReportsWhoDepart
   EXPECT_FALSE(cancelled_.empty()) << "the armed step is cancelled";
   EXPECT_FALSE(path_.OnLivenessDue(armed, true)) << "a step armed before the stop is stale";
   EXPECT_EQ(events_.size(), 1u);
+}
+
+// V067 as it always was: while the product cannot vouch for who is in (calls: its rows unreadable), the clocks pause and
+// nobody is taken as left or quiet; once it can again, the step reports what it missed.
+TEST_F(LiveRelayPathTest, WhileTheProductCannotVouchForItsPeopleTheClocksPause) {
+  path_.StartLivenessWatch();
+  sim_.Advance(1'000);
+  ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  ASSERT_TRUE(events_.empty());
+
+  people_known_ = false;
+  participants_.Remove("B"); // the session was told B left; the product's rows cannot be read
+  for (int step = 0; step < 40; ++step) {
+    sim_.Advance(1'000);
+    ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  }
+  EXPECT_TRUE(events_.empty()) << "40 s unvouched: nobody left, nobody quiet, nobody gone";
+
+  people_known_ = true;
+  sim_.Advance(1'000);
+  ASSERT_TRUE(path_.OnLivenessDue(due_.back().due, /*our_media_live=*/true));
+  ASSERT_FALSE(events_.empty());
+  const auto* left = std::get_if<live_event::Left>(&events_.front());
+  ASSERT_NE(left, nullptr) << "the leave the pause held back";
+  EXPECT_EQ(left->who, "B");
 }
 
 } // namespace

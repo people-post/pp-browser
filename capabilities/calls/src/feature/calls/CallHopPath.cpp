@@ -76,25 +76,15 @@ CallHopPath::CallHopPath(std::string call_id, const ICallSessionReader& sessions
       clock_(clock),
       liveness_(session.Liveness()) {
   redirectLogger("CallHopPath");
-  // The relay leg reads who is in the call from its roster (joined, this device included) when it needs to.
+  // Who else is in the call is the session's participants (calls' workflow admits them on each roster change).
   LiveRelayPathPorts leg_ports;
-  leg_ports.participants = [this]() -> std::optional<std::vector<LiveParticipantId>> {
-    auto rows = sessions_.ListParticipants(call_id_);
-    if (!rows) {
-      return std::nullopt;
-    }
-    std::vector<LiveParticipantId> joined;
-    for (const CallParticipant& row : *rows) {
-      if (row.state == CallParticipantState::Joined) {
-        joined.push_back(row.identity);
-      }
-    }
-    return joined;
-  };
   leg_ports.self = [this]() -> std::optional<LiveParticipantId> {
     auto local = host_.local_account_identity ? host_.local_account_identity() : Roe<std::string>(Error("unbound"));
     return local ? std::optional<LiveParticipantId>(*local) : std::nullopt;
   };
+  // Who is in is the session's; whether calls can vouch for it now is a read of its rows (an unreadable store pauses
+  // the clocks, V067).
+  leg_ports.people_known = [this]() { return static_cast<bool>(sessions_.ListParticipants(call_id_)); };
   leg_ports.video_channel = mesh::VideoChannel(mesh::kDefaultVideoLevel); // calls send one video level, the default
   path_.SetPorts(std::move(leg_ports));
   path_.SetHost(this);

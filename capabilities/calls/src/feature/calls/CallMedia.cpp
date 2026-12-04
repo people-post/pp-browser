@@ -4,6 +4,7 @@
 
 #include "common/Logger.h"
 
+#include <algorithm>
 #include <utility>
 #include "common/PbrCompat.h"
 
@@ -294,6 +295,17 @@ void CallMedia::OnPeerMediaRelayCapLearned(const std::string& peer_id) {
 void CallMedia::OnParticipantGone(const std::string& identity) {
   if (hop_) {
     hop_->OnParticipantGone(call_id_, identity);
+  }
+}
+
+void CallMedia::SetParticipants(const std::vector<std::string>& others) {
+  for (const LiveParticipant* participant : session_.Participants().InSession()) {
+    if (std::find(others.begin(), others.end(), participant->Id()) == others.end()) {
+      session_.Remove(participant->Id());
+    }
+  }
+  for (const std::string& who : others) {
+    session_.Admit(who);
   }
 }
 
