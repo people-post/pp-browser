@@ -195,7 +195,7 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
          hand-off's check are the session's; its outbox is `CallMedia`'s; the seat's `LeaveSeat`, `MoveSeat` and
          `StopRelayPath` are session commands; the path drivers are gone (tests fake the transport and ports). Not
          done: calls still sequence the paths' own steps (the flight, waits, recovery; the pair's upgrade, standby,
-         re-anchor, key wait) — the next design step.
+         re-anchor, key wait) — the next design step, [S5d](#s5d--the-paths-run-their-own-sequence-ls008-proposed).
       4. `LiveSenderState` from calls' rows; `LiveSessionView` in `CallUiState` (`quiet_participants` gone); the
          screen reads people's stream ids, sender state and quiet from it and hashes nothing.
       5. `LivePathMobility` by participant; `CallReachSignals` address the call's pair participant, and the pair's
@@ -223,6 +223,93 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
 
 **Pinned:** S2's traces and byte pins; the compose tests; for S5c also its step 1's per-participant pins. **Risk:**
 low per change, wide in files; renames alone in their PR; in S5c the screen reading people from a new source. **Size:** M (≈1500 lines changed, plus the rename).
+
+## S5d — The paths run their own sequence (LS008, proposed)
+
+Waits for [LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer). Design:
+[DESIGN § Paths run their own sequence](DESIGN.md#paths-run-their-own-sequence-ls008-proposed). Two PRs, the relay
+path first (steps 0–7), then the pair path (steps 8–12). Each step is its own commit and keeps S2's 25 traces, the byte
+pins and the screen pin equal. Step 0's commits only add pins. Where a step would move a trace line, it keeps today's
+order instead (a synchronous host call stays one until its own commit, with the reason).
+
+- [ ] **0. Pins first** — sequence behaviour that no trace holds yet, each as a golden trace on the simulator (a test
+      that only exists as a unit test today is named):
+      - relay: the attach wait expiring (N ≥ 3 leaves with `no_media_relay_hop`; it clears while the pair still
+        carries) — `hop_attach_wait_expires`;
+      - an inbound notice during a flight: the same relay coalesces, another waits and runs at the flight's end
+        (unit only: `InboundSfuAttachDeferredWhileSoftMigrateInFlight`) — `hop_notice_during_flight`;
+      - the owner moves the group while a guest is seated (the guest's leave, then take) — `hop_owner_moves_group`;
+      - a guest's reattach past its quick attempts: the steady pace, the "slow" notice, a network move that starts the
+        attempts over — `hop_reattach_steady_then_network_move`;
+      - this device as the relay (its own seat, the self hop's announce 3.5 s late) — `hop_own_relay` (S2 left it
+        out);
+      - a stop during a pick: no engine start after the leave, a late attach answer dropped — `hop_stop_mid_pick`;
+      - pair: the answerer's key wait, with the key on round n and with the rounds spent (unit only:
+        `MissingKeyWaitExhaustionConnectFailed`) — `pair_key_wait_arrives`, `pair_key_wait_gives_up`;
+      - a mobility class flip mid-call (the upgrade disarmed and re-armed, the standby armed; modelled in S2, not
+        written) — `pair_mobility_flip`;
+      - the upgrade's and the standby's attempts running out — `pair_upgrade_gives_up`, `pair_standby_gives_up`;
+      - a re-anchor onto a relayed link, which does not arm the upgrade (CURRENT_STATE's open item, pinned as it is)
+        — `pair_reanchor_onto_relayed`;
+      - the TX-only escalation whose circuit fails, so the call restarts break before make, and B44's commit when the
+        direct path recovers — `pair_tx_only_restart`.
+      **Risk:** low (tests only); the simulator may need a knob or two (the relay's quote delay, a key store that
+      answers late).
+- [ ] **1. The flight inside the relay path.** `TakeSeat(LiveSeatChoice)` runs the claim, the device's attach ticket
+      (from the session's claim), the key, the take, the commit and the release as one flight with one generation.
+      Calls' `ClaimHopAttachFlight`, `ReleaseHopAttachFlightOnError`, the body of `AttachLocalToSfuAsync` and the
+      attach part of `CallHopPathSeatPorts` go. **Risk:** medium: the coalescing rules are race fixes from dogfood
+      (a parallel attach detached a live one); the claim's result cases map one to one.
+- [ ] **2. The held choice.** One held take in the path (the same relay coalesces, another waits, the latest wins), run
+      at the flight's end after the host's `MayStart`; the hint's coalesced move (`PendingMove`) is the same holding.
+      Calls' inbound gate, `DeferInboundSfuAttach`, `FlushPendingInboundSfuAttach` and `FlushPendingHopPrefer` go.
+      **Risk:** medium-high: the "keep the flight, do not bump the generation" cases (V035's hint re-pick, the
+      accept racing the owner's notice). Step 0's two traces hold them.
+- [ ] **3. The pick's walk.** A ranked `LiveSeatChoice` is walked by the path: register the address, the circuit reach,
+      dialable or skip, take, next on a failure, `PickFailed{failures}` when none is left. Calls keeps the rank
+      (`RankHopsForSoftMigrate`) and the failure's words. `TryPickHop`, `AttachPickedHop`, `OnPickedHopAttached` and
+      `FailHopPick` go. **Risk:** low-medium (traced: a full relay passed over, every relay full).
+- [ ] **4. Moves through `MoveSeat`.** `MayMigrate(RelayMove)` is asked inside, `SeatLeft` / `SeatTaken` reach calls'
+      row, and calls' two moves (the re-pick's detach, the owner's move) are one command each. **Risk:** low-medium
+      (traced: the one re-pick; the owner's move from step 0).
+- [ ] **5. The attach wait and the relay planner's phase in the path.** `ExpectSeat`; the wait clears itself on a
+      seat; its expiry is `SeatWaitExpired`; the phase is the path's state and `RelayStateChanged` feeds calls'
+      progress, activity line and recovery reason. `BuildHopPlannerContext`, `SetHopPlannerPhase`,
+      `OnAttachWaitTimerFire`'s dispatch and `Recovery()`'s reads go. **Risk:** low-medium: the traces carry each
+      `report progress` line.
+- [ ] **6. The settle and the hand-off.** The 3.5 s settle and a self hop's late announce are the path's; the picked
+      relay's 2 s re-announce joins the path's own repeat (the duplicate fan-out the traces show stays, pinned, until
+      it is fixed in a named commit); #431's "keep the pair until the relay is heard" is the session's, beside
+      `MayHandOffPair`. **Risk:** low.
+- [ ] **7. Tell-the-host calls become events.** `OnSeatAnswered`, `OnSeatLive`, `OnReattaching`, `OnReattached`,
+      `OnReattachSlow`; the engine's start and stop go to the session (it owns the engine, V057 1); calls' routing is
+      `session.Handle(event)`. **Risk:** medium for ordering: an event runs after the step that raised it, where a
+      callback ran inside it. Any callback whose move shifts a trace line stays a host call and is listed.
+- [ ] **8. The upgrade and the standby inside the pair path.** The punch (`UpgradeToDirect`) and the standby's
+      reach and `AddStandby` run on the path's own reach and transport; arm and disarm follow its phase and link kind;
+      `PairPolicyChanged` re-asks `PathPolicy`. Calls' `Arm*`, `Schedule*`, `Cancel*` and `On*Fire` go. **Risk:**
+      low-medium (traced: the standby's failover; step 0's flip and give-ups).
+- [ ] **9. The re-anchor inside.** Reconnecting's reach, with the connect request's reach policy kept by the path, and
+      its migrate; `OnNetworkMoved` decided by `DecideOnNetworkChange` inside. **Risk:** low-medium (traced: the
+      re-anchor after a move, a link drop that reconnects).
+- [ ] **10. The key wait whole.** `AwaitPairKey(who)` and `PairKeyArrived()`; each round is `KeyNeeded{who}` (calls
+      asks its inbox); the give-up is `GaveUp{KeyTimeout}`, which calls words and reports as a failed connect.
+      **Risk:** low.
+- [ ] **11. The TX-only escalation and the pair planner's phase.** The circuit under the call, the break-before-make
+      restart from the kept request, B44's commit when the direct path recovers, the health tick's TX-only check
+      (`ExpectsRelay` from the host); `PairStateChanged` up. **Risk:** medium (B44's race).
+- [ ] **12. Docs as built.** DESIGN § Components, CALLS § Against the component rule and § Every class a call touches,
+      THREADING § Owner runners.
+
+**Pinned:** step 0's traces, then S2's, the byte pins and the screen pin, equal at every commit; the paths' own tests
+on fakes (`live_relay_path_test`, `live_pair_path_test`) grow by each machine's transitions. **Expected, measured
+after:** calls holds no `LiveRelayPath&` or `LivePairPath&`. Its 164 relay uses become about 40 calls on the session
+(commands; reads of `RelayState` for V050's tables and the screen; the host's answers), and its 67 pair uses about 12
+(commands and the two answers). `CallHopPath` goes from about 2790 lines (`.h` + `.cpp`) to about 2050, and
+`CallDirectPath` from about 2400 to about 1900. `LiveRelayPath` grows from
+1269 to about 1900, and `LivePairPath` from 935 to about 1400. **Risk:** as each step says; the widest is that a race
+fix kept in calls' flight code has no trace (step 0 lists the ones found). **Size:** L (about 1300 lines moved, plus
+step 0's traces).
 
 ## S6 — Broadcast adopts the engine (after the lab confirms)
 

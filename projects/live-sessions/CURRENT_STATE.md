@@ -1,13 +1,14 @@
 # Live sessions — current state
 
 **Updated:** 2026-12-04  
-**Phase:** S5 done — S5c (session and participants, LS007) on `refactor/live-s5c`, verified locally, its PR opens on
-`main` after S5b (#943, merged 2026-12-04). Next: S6 (broadcast on the engine), which waits on the lab (Leo's pp-lab
-runner). S5b (#943), S5a (#940), S4 (#939), S3 (#923), S0 (#890), S1 (#903) and S2's pins (#904, #906, #908) are
+**Phase:** S5c merged (#948). **LS008 proposed, awaiting Hongwei; S5d next** (the paths run their own sequence:
+[LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer),
+[PHASES § S5d](PHASES.md#s5d--the-paths-run-their-own-sequence-ls008-proposed)). Then S6 (broadcast on the engine),
+which waits on the lab (Leo's pp-lab runner) and would take S5d's relay path. S5b (#943), S5a (#940), S4 (#939), S3 (#923), S0 (#890), S1 (#903) and S2's pins (#904, #906, #908) are
 merged. LS007 accepted by Hongwei 2026-12-03.
 
 Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.md) (LS001–LS006, accepted
-2026-12-01).
+2026-12-01; LS007 accepted 2026-12-03; LS008 proposed 2026-12-04).
 
 ## Now
 
@@ -93,6 +94,17 @@ Ordering and checkboxes: [PHASES.md](PHASES.md). Why: [DECISIONS.md](DECISIONS.m
    read whoever's caps came last). Classes a call touches: 82 (81 before), per-peer state in 24 places (29 before),
    one object per person
    ([CALLS § Every class a call touches](../../docs/architecture/CALLS.md#every-class-a-call-touches-as-built)).
+
+11. **LS008 proposed, awaiting Hongwei; S5d next** (`docs/live-path-sequencing`, docs only). S5c's honest measure:
+   calls still sequence the paths. Counted on `main` after #948, `CallHopPath` uses the relay path 164 times and
+   `CallDirectPath` the pair path 67 times. About 108 and 53 of those are steps, fences, claims and timers that
+   belong in the paths; the rest are calls' commands, its answers and reads for its own V050 / V054 tables
+   ([DESIGN § Paths run their own sequence](DESIGN.md#paths-run-their-own-sequence-ls008-proposed)). LS008: each path
+   is a state machine that runs its own steps and timers; calls command what, answer the paths' questions and react
+   to their events. `MoveSeat` becomes usable: calls' decisions come before the command or as answers the path asks,
+   and the flight and the device's attach ticket run inside it. B010 becomes broadcast's answers to the same relay
+   path. S5d: pins first (13 traces of sequences no trace holds yet), then 7 relay steps, 4 pair steps, and docs. Two open questions
+   have defaults (a held take re-asks `MayStart`; the attach wait's expiry is an event).
 
 ## Waiting on
 

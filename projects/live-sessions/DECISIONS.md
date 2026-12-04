@@ -1,7 +1,7 @@
 # Live sessions — decisions
 
 Prefix **LS**. LS001–LS006 proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01 (LS007 accepted
-2026-12-03), with DESIGN's five open
+2026-12-03; LS008 proposed 2026-12-04, awaiting Hongwei), with DESIGN's five open
 questions on their defaults (each under the decision it belongs to, "Settled with it"). The Status lines of the
 decisions they supersede or amend changed in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
 Context for all of them: Hongwei's direction of 2026-11-30 — think beyond earlier decisions that were shaped by caution
@@ -261,3 +261,109 @@ is moved twice: S3–S5 built the hidden parts, and this step is about who holds
 (6–10): objects or snapshots for the UI, per-participant volume, whose sender state it is, where a pair's link sits,
 and the broadcast viewer's publisher liveness. Steps: [PHASES § S5](PHASES.md#s5--calls-paths-shrink-to-policy)
 (S5b, S5c) and [S6](PHASES.md#s6--broadcast-adopts-the-engine-after-the-lab-confirms).
+
+## LS008 — A path runs its own sequence; products command and answer
+
+**Date:** 2026-12-04  
+**Status:** Proposed (awaiting Hongwei). Applies [COMPONENTS.md](../../docs/architecture/COMPONENTS.md) rules 3 and 4
+to the session's paths. Builds on [LS001](#ls001--one-live-session-engine-in-live-by-composition-policy-stays-per-product)
+(live owns the mechanism, products the policy), [LS002](#ls002--the-single-writer-moves-with-the-state) (the single
+writer moves with the state), [LS006](#ls006--lives-parts-are-passive-the-products-runners-run-them) (passive parts;
+the runner hands timers back) and [LS007](#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see)
+(the paths sit behind the session). Keeps
+[V057](../p2p-av-calls/DECISIONS.md#v057--the-calls-media-is-the-paths-only-way-to-the-engine-parts-report-events)'s
+single writer and "parts report events" (1, 2, 6) and the decisions the sequences implement, unchanged:
+[V050](../p2p-av-calls/DECISIONS.md#v050--group-call-topology-11-first-planned-hop-monotonic),
+[V054](../p2p-av-calls/DECISIONS.md#v054--one-hop-picker-durable-relays-first-for-the-group-sfu),
+[V062](../p2p-av-calls/DECISIONS.md#v062--guests-in-a-groups-call-labelled-brought-by-members-removed-by-owner-and-admins),
+[V067](../p2p-av-calls/DECISIONS.md#v067--every-participant-sends-every-40-ms-each-device-watches-each-participant),
+[V068](../p2p-av-calls/DECISIONS.md#v068--a-rotations-minter-seals-with-the-new-key-once-the-others-hold-it);
+call-path-resilience's [K003](../call-path-resilience/DECISIONS.md#k003--relay-standby-requested-for-every-call-best-effort-relay-may-refuse),
+[K008](../call-path-resilience/DECISIONS.md#k008--liveness-cadence-and-failover-timing),
+[K011](../call-path-resilience/DECISIONS.md#k011--a-lost-path-with-another-live-link-to-the-peer-rebinds-quietly)–[K015](../call-path-resilience/DECISIONS.md#k015--a-call-whose-relay-is-the-anchor-races-the-circuit-beside-the-direct-dial-the-app-remembers-its-last-good-relays)
+and B44 (a recovered direct path commits); H013 (the answerer's advertised relays, pp-cpp-mesh); and broadcast's
+[B010](../peer-scoped-broadcast/DECISIONS.md#b010--relay-loss-recovery-only-end-ends-a-show-a-viewer-stops-after-30-s-without-media),
+the second user of the same sequences (S6).
+
+**Context:** S5c put both paths inside the session, and calls command them where a path starts, leaves, moves or stops.
+Calls still drive each path's steps, though. `CallHopPath` uses the relay path 164 times: it claims and releases the
+flight, fences each continuation by generation, sets the relay being attached, holds a move, coalesces an inbound
+notice, walks a pick, settles after a flight, begins and clears the attach wait and dispatches its deadline. It also
+takes the device's attach ticket through its own ports (17 more uses). `CallDirectPath` uses the pair path 67 times to
+arm, schedule, cancel and act on the upgrade, the standby and the re-anchor, to run the key wait's looks and to note
+the TX-only escalation; it makes another 50 calls into the reach and the link coordinator for those acts. So one state
+(the path's) is written step by step from two components, and each of calls' path classes changes for two reasons:
+calls' rules and the path's mechanics (COMPONENTS rules 1, 3 and 4). `MoveSeat` exists but cannot be used, because
+calls' gates and the flight's claim sit between its leave and its take. DESIGN § Paths run their own sequence maps
+every use by group.
+
+**Decision:**
+1. **A path is a state machine that runs its own sequence.** `LiveRelayPath`'s states are Idle, Waiting, Taking,
+   Seated, Recovering and Stopped. `LivePairPath`'s are the pair planner's phases, with the upgrade and the standby as
+   sub-machines of Live. Each path owns its steps (the flight and its fences, the pick's walk, the attach wait, the
+   settle, the reattach; the punches, the standby's asks, the re-anchor's reach and migrate, the TX-only circuit, the
+   key wait's looks) and its timers, armed on the session's injected clock through its outbox and handed back by the
+   runner (LS006). The planners' tables (`lib/live`) become the paths' transition guards; their phase bookkeeping
+   leaves calls.
+2. **The product does three things only.** (a) It **commands what**, through the session: `ExpectSeat`, `TakeSeat`,
+   `MoveSeat`, `LeaveSeat`, `StopRelayPath`; `ConnectPair`, `AwaitPairKey`, `PairKeyArrived`, `RetryPair`,
+   `PairPolicyChanged`, `ReleasePair`, `StopPair`; `Admit`, `Remove`, `InstallKey`, `OnSignal`, `OnNetworkMoved`.
+   (b) It **answers** what a path asks: `ILivePolicy` for the session's choices (`MayMigrate`, `PathPolicy`,
+   `Recovery`, `AttachWait`, `QuoteGate`, `Liveness`), and a host port for what only the product holds. The relay's
+   host keeps `LoadKey`, `SeatRequest`, `RelayAddr`, `MayHostSeats`, `OwnRelayUpBps`, `LocalStream` and `Admits`, and
+   gains `MayStart`. The pair's host is `KeyStored` and `ExpectsRelay`. (c) It **reacts** to events up:
+   `RelayStateChanged`, `SeatTaken`, `SeatLeft`, `TakeFailed`, `PickFailed`, `SeatWaitExpired`, `PairStateChanged`,
+   `KeyNeeded`, `Degraded` / `Restored`, `GaveUp`. Today's tell-the-host callbacks (`OnSeatLive`, `OnReattaching`, …)
+   become events. A product never calls a step, fence, claim or timer of a path, and it never reads a path's state to
+   decide that path's next step. It may read the path's state for its own decisions (V050's tables) and its screen.
+3. **The gates between leave and take.** The product's choices come before the command: whether to move, who may move
+   the group (V050), and the ranked relays (V054), passed as the command's argument. A policy gate is asked by the
+   path at its transition: `MayMigrate(RelayMove)` before a move leaves, `MayMigrate(PairToRelay)` before a take
+   while the pair carries, the host's `MayStart` when a take starts or a held one runs, and `Admits` at the commit.
+   The mechanism runs inside one flight: the generation, the relay being attached, the one held choice (a take for
+   the relay being taken coalesces; another waits), each candidate's reach, and the device's attach ticket
+   (`LiveMediaClaim`, L013), which the path takes from the session's claim instead of through calls' ports. The
+   claim's token check at the commit is the session's. `MoveSeat` is then one command, break before make as today
+   (one relay client session per host).
+4. **One relay path for both products.** `LiveRecovery` gains `stable_window`, `give_up_after` and a `target`
+   (SameRelay, Candidates, AskProduct), so B010's recovery is broadcast's answer to the same path: the broadcaster
+   walks its hops, never gives up and starts over after 30 s stable; the viewer asks its ladder for each pass
+   (`SeatWanted`, then `TakeSeat`) and gives up after 30 s. Calls answers with today's values (the defaults).
+5. **Behaviour, wire and stored data unchanged** (LS004). The sequences not traced yet are pinned before they move
+   (PHASES § S5d, its step 0); every step keeps S2's traces, the byte pins and the screen pin equal.
+
+**Rationale:** A sequence's steps, fences and timers change together and for one reason, so they are one state with
+one writer (COMPONENTS rules 1 and 3, LS002). Calls' rules change for another reason. The split also makes calls'
+paths what DESIGN said they would be: policy. A path driven step by step from outside cannot be tested alone (rule 5).
+Its race fixes (the generation, the coalescing, the late answer dropped) live in whichever caller drives it, and
+broadcast would have to drive it again in S6: that is the second copy LS001 set out to remove. With the sequence
+inside, broadcast's B010 is a set of answers, not a third driver.
+
+**Alternatives:**
+- **Keep calls sequencing, with thinner ports** (the path's primitives behind a narrower interface). This keeps the
+  count of uses down, but the state is still written from two components, the races stay in calls, and S6 needs a
+  broadcast driver of its own. It changes the shape and leaves the reason to change in the wrong place.
+- **A generic workflow engine** (a table-driven state-machine library, or coroutines) shared by both paths. Two
+  machines of about six states each do not pay for an engine. THREADING § Owner runners already prescribes explicit
+  steps with their identity, and rules out coroutines because they hide the gap between steps. The planners' tables
+  in `lib/live` are the right amount of table.
+- **One machine for both paths** (a session-level "media path" machine). The two share no state: a pair's link and a
+  relay's seat recover differently, and Pair → Relay is a hand-off the session already owns (`MayHandOffPair`). One
+  machine would split nothing and merge two reasons to change.
+- **Only make `MoveSeat` usable** (move calls' gates into it, leave the rest). This fixes one symptom. The flight and
+  the attach wait it needs are the same state as the take, so this is S5d's step 4 without steps 1–3.
+
+**Open questions (Hongwei), with the default taken if none:**
+1. **A take held during a flight: does the path ask the product again before it runs it?** Default: yes. The path
+   holds one choice and asks the host's `MayStart(target, told_by)` when it runs it. `MayStart` is calls'
+   inbound-notice decision (`ExpectsGroupAttach`, the owner's move), so a notice that has gone stale (the group moved,
+   the call left) is dropped as it is today, when `FlushPendingInboundSfuAttach` re-enters `OnInboundSfuAttach`.
+   Alternative: the path reports `FlightEnded` and calls keeps its inbound gate and sends the take again. That keeps
+   27 uses of the gate in calls and the race fixes beside them.
+2. **The attach wait's expiry: an event, or a policy question?** Default: an event (`SeatWaitExpired`), and calls
+   reacts with `LeaveSeat` and its leave, or with `ExpectSeat` again (its `PollSfuAttachWait` decides, as today).
+   Only calls waits to be told a relay, and COMPONENTS § Stop short of rules out a policy port that only one product
+   answers. Alternative: an `ILivePolicy::AfterSeatWait` verdict, with the same behaviour and one more question
+   broadcast answers "never".
+
+**Settled with it:** nothing yet. Steps: [PHASES § S5d](PHASES.md#s5d--the-paths-run-their-own-sequence-ls008-proposed).
