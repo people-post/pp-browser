@@ -255,9 +255,10 @@ CallSessionWorkflow::ReachPorts CallDevice::MakeWorkflowReachPorts() {
                                         const std::vector<std::string>& listen) {
     NoteCapsForIdentity(*this, contacts_, identity, caps, listen);
   };
-  ports.note_call_peer_caps = [this](const std::string& call_id, const CallPeerCaps& caps) {
+  ports.note_call_peer_caps = [this](const std::string& call_id, const std::string& identity,
+                                     const CallPeerCaps& caps) {
     if (mesh_.on_peer_caps) {
-      mesh_.on_peer_caps(call_id, caps);
+      mesh_.on_peer_caps(call_id, identity, caps);
     }
   };
   ports.parked_relays = [this]() -> std::vector<std::string> {
@@ -310,13 +311,7 @@ void CallDevice::BindReachSignalPorts() {
     }
     return (*active)->call_id;
   };
-  ports.call_peer = [this](const std::string& call_id) -> std::optional<std::string> {
-    auto peer = reads_.PeerIdentityForCall(call_id);
-    if (!peer || !peer->has_value()) {
-      return std::nullopt;
-    }
-    return **peer;
-  };
+  ports.pair_participant = [this](const std::string& call_id) { return PairParticipant(call_id); };
   ports.local_identity = [this]() -> std::string {
     auto local = LocalIdentity();
     return local ? *local : std::string{};
@@ -336,9 +331,9 @@ void CallDevice::BindReachSignalPorts() {
       mesh_.register_peer_listen_multiaddrs(key, addrs);
     }
   };
-  ports.on_peer_caps = [this](const std::string& call_id, const CallPeerCaps& caps) {
+  ports.on_peer_caps = [this](const std::string& call_id, const std::string& identity, const CallPeerCaps& caps) {
     if (mesh_.on_peer_caps) {
-      mesh_.on_peer_caps(call_id, caps);
+      mesh_.on_peer_caps(call_id, identity, caps);
     }
   };
   reach_signals_.SetCallPorts(std::move(ports));
@@ -815,6 +810,14 @@ void CallDevice::KickAnswererDirectMediaIfArmed(const std::string& call_id) {
 
 LiveRelayHealth CallDevice::HopHealth() const {
   return ActivePathsView().hop_health;
+}
+
+std::optional<std::string> CallDevice::PairParticipant(const std::string& call_id) const {
+  auto peer = reads_.PeerIdentityForCall(call_id); // the rows' first other participant, as the signals always went
+  if (!peer || !peer->has_value()) {
+    return std::nullopt;
+  }
+  return **peer;
 }
 
 LiveSessionView CallDevice::SessionView() const {

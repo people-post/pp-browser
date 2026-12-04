@@ -44,10 +44,25 @@ TEST(LivePathMobilityTest, EventsReportFlipsAndTheWakeRelaxesChurn) {
 
 TEST(LivePathMobilityTest, APeersClassChangeIsReportedOnce) {
   LivePathMobility mobility;
-  EXPECT_TRUE(mobility.NoteRemote("call:a", MobilityClass::Mobile));
-  EXPECT_FALSE(mobility.NoteRemote("call:a", MobilityClass::Mobile)) << "unchanged";
-  EXPECT_TRUE(mobility.NoteRemote("call:a", MobilityClass::Stationary));
-  EXPECT_FALSE(mobility.NoteRemote("", MobilityClass::Mobile));
+  EXPECT_TRUE(mobility.NoteRemote("call:a", "bob", MobilityClass::Mobile));
+  EXPECT_FALSE(mobility.NoteRemote("call:a", "bob", MobilityClass::Mobile)) << "unchanged";
+  EXPECT_TRUE(mobility.NoteRemote("call:a", "bob", MobilityClass::Stationary));
+  EXPECT_FALSE(mobility.NoteRemote("", "bob", MobilityClass::Mobile));
+  EXPECT_FALSE(mobility.NoteRemote("call:a", "", MobilityClass::Mobile));
+}
+
+// S5c: each participant's class is their own — the pair's policy asks for the one it is with.
+TEST(LivePathMobilityTest, EachParticipantHasTheirOwnClass) {
+  LivePathMobility mobility;
+  EXPECT_EQ(mobility.RemoteClass("call:a", "bob"), MobilityClass::Unknown) << "until their caps say";
+  ASSERT_TRUE(mobility.NoteRemote("call:a", "bob", MobilityClass::Mobile));
+  ASSERT_TRUE(mobility.NoteRemote("call:a", "carol", MobilityClass::Stationary));
+  EXPECT_EQ(mobility.RemoteClass("call:a", "bob"), MobilityClass::Mobile);
+  EXPECT_EQ(mobility.RemoteClass("call:a", "carol"), MobilityClass::Stationary);
+  EXPECT_EQ(mobility.RemoteClass("call:b", "bob"), MobilityClass::Unknown) << "per session";
+  EXPECT_EQ(mobility.LastNoted("call:a"), "carol");
+  EXPECT_FALSE(mobility.NoteRemote("call:a", "dave", MobilityClass::Stationary)) << "the call's class read the same";
+  EXPECT_TRUE(mobility.NoteRemote("call:a", "bob", MobilityClass::Mobile)) << "it reads bob's (Mobile) now";
 }
 
 } // namespace

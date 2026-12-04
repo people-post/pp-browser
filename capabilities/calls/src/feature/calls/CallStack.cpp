@@ -183,7 +183,9 @@ void CallStack::SetOnInviteBlocked(std::function<void(const BlockedCallInvite&)>
 }
 
 LivePathPolicy CallStack::PathPolicyFor(const std::string& call_id) const {
-  const LivePathPolicy policy = DecideCallPathPolicy(mobility_.OwnClass(), mobility_.RemoteClass(call_id));
+  // This device's class and the class of the participant whose caps came last in the call (K013).
+  const LivePathPolicy policy =
+      DecideCallPathPolicy(mobility_.OwnClass(), mobility_.RemoteClass(call_id, mobility_.LastNoted(call_id)));
   if (!deps_.address_disclosure) {
     return policy;
   }
@@ -500,8 +502,8 @@ CallMeshGlue CallStack::MakeMeshGlue() {
   // Providers read the connectivity owner's published view of this node's mesh (never the
   // MeshHost the hub may be tearing down under a running call flow).
   glue.local_mesh_peer_id = [this]() -> std::string { return LocalMeshView()->local_peer_id; };
-  glue.on_peer_caps = [this](const std::string& call_id, const CallPeerCaps& caps) {
-    if (mobility_.NoteRemote(call_id, caps.mobility)) {
+  glue.on_peer_caps = [this](const std::string& call_id, const std::string& identity, const CallPeerCaps& caps) {
+    if (mobility_.NoteRemote(call_id, identity, caps.mobility)) {
       NotifyPathPolicyChangedOnOwner(call_id);
     }
   };

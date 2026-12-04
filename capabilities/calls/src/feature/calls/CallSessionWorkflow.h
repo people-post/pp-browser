@@ -101,7 +101,8 @@ public:
     std::function<void(const std::string& identity, const CallPeerCaps& caps, const std::vector<std::string>& listen)>
         note_caps_for_identity;
     /** The peer's caps for this call (invite / accept) — mobility feeds the call's path policy. */
-    std::function<void(const std::string& call_id, const CallPeerCaps& caps)> note_call_peer_caps;
+    std::function<void(const std::string& call_id, const std::string& identity, const CallPeerCaps& caps)>
+        note_call_peer_caps;
     /** H013: the relays we are parked on now — our CallAccept advertises them. */
     std::function<std::vector<std::string>()> parked_relays;
     /** H013: the relays the call's answerer advertised in its CallAccept (the caller tries them first). */

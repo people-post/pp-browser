@@ -1670,7 +1670,7 @@ void CallSessionWorkflow::NoteInviterReach(const CallInviteDetail& invite, const
     host_.reach.note_caps_for_identity(inviter, invite.caps, invite.listen_multiaddrs);
   }
   if (host_.reach.note_call_peer_caps && invite.caps.present) {
-    host_.reach.note_call_peer_caps(invite.call_id, invite.caps);
+    host_.reach.note_call_peer_caps(invite.call_id, inviter, invite.caps);
   }
   if (host_.reach.prefetch_reach) {
     host_.reach.prefetch_reach(inviter);
@@ -1761,7 +1761,7 @@ void CallSessionWorkflow::NoteAccepterReach(const CallAcceptDetail& accept, cons
     host_.reach.note_caps_for_identity(identity, accept.caps, accept.listen_multiaddrs);
   }
   if (host_.reach.note_call_peer_caps && accept.caps.present) {
-    host_.reach.note_call_peer_caps(accept.call_id, accept.caps);
+    host_.reach.note_call_peer_caps(accept.call_id, identity, accept.caps);
   }
 }
 
