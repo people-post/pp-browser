@@ -45,7 +45,7 @@ Roe<RelayCertificate> FetchAmpRelayIdentity(IRelayTransport& transport, const st
                                             const RelayId& pinned, const int64_t now_ms) {
   auto answer = transport.Call(relay_op::kRelayIdentity, Object{});
   if (!answer) {
-    return Unavailable(answer.error().message);
+    return answer.error(); // no answer: the transport's (Unreachable, Timeout), so "not reached" reads apart
   }
   if (answer->status < 200 || answer->status >= 300) {
     return Unavailable("answered " + std::to_string(answer->status));
