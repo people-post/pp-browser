@@ -59,7 +59,8 @@ Roe<void> NodeRelaysWorkflow::Add(const std::string& text) {
   const std::string account = ports_.account_id ? ports_.account_id() : std::string();
   const std::string owner = RelayCertificateOwner(*certificate).value_or("");
   // Ours, or another account's that invited us: its owner is the invite's provider (NR008).
-  const ReceivedInvite* invite = store_.List().InviteTo(certificate->relay_id);
+  const OurNodeRelaysList kept = store_.List(); // held: InviteTo points into it
+  const ReceivedInvite* invite = kept.InviteTo(certificate->relay_id);
   const bool invited = invite != nullptr && !owner.empty() && invite->invite.provider == owner;
   if (account.empty() || (owner != account && !invited)) {
     return Error(kNotOurs);
