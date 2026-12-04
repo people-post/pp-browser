@@ -1,13 +1,29 @@
 <!-- `settings-detail--profile`: the wide stylesheet shows My profile as the phone does (its phone-only rows), where the
-     desktop's own blocks differ (wide.rcss). -->
+     desktop's own blocks differ (wide.rcss).
+     The pane has two levels, as the phone has a page pushed over a section: the section (its mount stays in the DOM while
+     a page is open, so nothing it holds is lost) and, in its place, the page a row opened (security_page; the PIN page,
+     Link a new device, the recovery phrase, the Advanced pages), the same markup the phone pushes (settings_subpages.rml)
+     under a bar with a back arrow. Back / Escape (a local back, SettingsController::OpenSecurityPage) and picking another
+     section go up to the section. -->
 <div class="settings-detail-panel stack" data-model="settings"
      data-class-settings-detail--profile="selected_id == 'profile'">
-  <div class="settings-detail-header row">
+  <div class="settings-detail-header row" data-if="security_page == ''">
     <p class="settings-header-title">{{selected_title}}</p>
   </div>
+  <div class="settings-detail-header settings-detail-header--page row" data-if="security_page != ''">
+    <button class="settings-back-btn" type="button" data-event-click="close_security_page()">
+      <svg class="settings-back-old" src="../icons/back.svg" width="18" height="18"></svg>
+    </button>
+    <p class="settings-header-title">{{security_page_title}}</p>
+    <button class="settings-q-btn settings-subpage-help" type="button" data-if="security_page == 'choice' && choice_help_topic != ''"
+            data-event-click="ask_setting_help(choice_help_topic)"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button>
+  </div>
 
-  <div class="settings-detail-body stack">
+  <div class="settings-detail-body stack" data-if="security_page == ''">
     <div id="settings-section-mount-pane"></div>
     <p class="text muted" data-if="status != ''">{{status}}</p>
+  </div>
+  <div class="settings-subpage-pane stack" data-if="security_page != ''">
+{{include:settings_subpages}}
   </div>
 </div>

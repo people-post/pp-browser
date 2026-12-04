@@ -52,8 +52,16 @@ const std::vector<std::string>& AdvancedSubpages() {
   return ids;
 }
 
-std::string View(const std::string& id) {
+// The section's own file, with its sub-page includes spelled out except the pushed pages.
+std::string SectionView(const std::string& id, bool with_pushed_page = false) {
   std::string text = ReadAsset("views/settings_section_" + id + ".rml");
+  // The PIN page's and Link a new device's rows are pushed pages (settings_subpages.rml) in both layouts; the checklist
+  // counts them with the section that opens them, as when the desktop showed them inline.
+  if (with_pushed_page && id == "security") {
+    text += "\n" + ReadAsset("views/settings_security_pin.rml");
+  } else if (with_pushed_page && id == "devices") {
+    text += "\n" + ReadAsset("views/settings_security_transfer.rml");
+  }
   const std::string marker = "{{include:";
   for (size_t at = text.find(marker); at != std::string::npos; at = text.find(marker)) {
     const size_t end = text.find("}}", at);
@@ -62,6 +70,10 @@ std::string View(const std::string& id) {
     text.replace(at, end + 2 - at, subpage ? std::string() : ReadAsset("views/" + name + ".rml"));
   }
   return text;
+}
+
+std::string View(const std::string& id) {
+  return SectionView(id, true);
 }
 
 std::string StripComments(const std::string& text) {
@@ -190,7 +202,8 @@ std::vector<Occurrence> Scan(const std::string& raw) {
       if (!open.data_if.empty()) {
         gates.push_back(open.data_if);
       }
-      open.phone_only = HasClass(tag, "settings-phone-only");
+      // settings-wide-too beside settings-phone-only: the wide layout shows it as well, so it is on both layouts.
+      open.phone_only = HasClass(tag, "settings-phone-only") && !HasClass(tag, "settings-wide-too");
       open.desktop_only = HasClass(tag, "settings-desktop-only");
       add_tokens(tag, gates, LayoutsOf(stack, &open));
       if (tag.size() < 2 || tag.compare(tag.size() - 2, 2, "/>") != 0) {
@@ -248,7 +261,7 @@ std::vector<Occurrence> ScanPage(const std::string& page_id) {
   std::vector<Occurrence> found = Scan(View(page_id));
   const std::vector<std::string>& subpages = AdvancedSubpages();
   if (std::find(subpages.begin(), subpages.end(), page_id) != subpages.end()) {
-    const std::string site = IncludeSiteGates("settings_section_advanced", page_id);
+    const std::string site = IncludeSiteGates("settings_subpages", page_id);
     for (Occurrence& occurrence : found) {
       occurrence.gates = JoinChain(site, occurrence.gates);
     }
@@ -433,50 +446,47 @@ TEST(SettingsSensitiveActionsTest, EachEventSitsOnOneElementPerLayoutUnderItsOld
     size_t desktop; // visible on the desktop
   };
   const Expect expected[] = {
-      {"security", "open_security_page('pin')", "show_change_pin", 1, 0},
-      // The PIN file is included here only inside the desktop wrapper (its phone rows count as desktop-hidden); the
-      // phones show the same file as the 'pin' page (settings.rml), which this scan does not walk.
+      {"security", "open_security_page('pin')", "show_change_pin", 1, 1},
+      // The PIN page's file is counted with Security (both layouts push it: settings_subpages.rml).
       {"security", "change_pin()",
        "show_change_pin && security_can_change_pin;;!pin_protection_is_default@show_change_pin && "
        "security_can_change_pin;;pin_protection_is_default",
-       0, 2},
-      {"security", "remove_pin()", "show_change_pin && security_can_change_pin;;!pin_protection_is_default", 0, 1},
+       2, 2},
+      {"security", "remove_pin()", "show_change_pin && security_can_change_pin;;!pin_protection_is_default", 1, 1},
       {"security", "toggle_biometric()", "security_biometric_shown", 1, 1},
       {"security", "on_choose_unlock_grace()", "security_grace_shown", 1, 1},
-      // The phone's row opens the phrase's own page (settings.rml); the desktop's button and "I've written it down" are
-      // inline, the grid itself is the shared settings_security_recovery.rml (not walked here).
-      {"security", "show_recovery_phrase()",
-       "security_has_recovery_phrase@security_has_recovery_phrase;;!recovery_shown", 1, 1},
-      {"security", "hide_recovery_phrase()", "security_has_recovery_phrase;;recovery_shown", 0, 1},
+      // The row opens the phrase's own page on both layouts (settings_subpages.rml); the grid itself is the shared
+      // settings_security_recovery.rml (not walked here). The "I've written it down" button is on that page.
+      {"security", "show_recovery_phrase()", "security_has_recovery_phrase", 1, 1},
+      {"security", "hide_recovery_phrase()", "-", 0, 0},
       {"security", "ask_setting_help('settings.security.recovery')", "security_has_recovery_phrase", 1, 1},
-      // Devices: the transfer block is the desktop's inline copy here; phones open it as its own page.
+      // Devices: the transfer block is the page both layouts push (counted with Devices).
       // (2026-11-14: the phone's top button, on the main device only; a linked phone shows nothing to tap.)
       // (2026-11-15: and not while no list of ours is here yet — being got back, or not found.)
       {"devices", "open_security_page('transfer')", "!own_devices_not_main && !own_list_getting && !own_list_missing",
-       1, 0},
+       1, 1},
       // The "?" of the action: next to the top sentence on the main device, after a linked phone's "Main device
       // (manage)" label (the card's second line has none), and the link page's note (the desktop's too, since the steps list that held it went).
       {"devices", "ask_setting_help('settings.security.transfer_row')",
        "!own_devices_not_main && !own_list_getting && !own_list_missing@@own_devices_not_main && "
        "!own_devices_signed_out;;!device.is_this_device && device.is_main@@!link_reply_shown",
-       2, 1},
+       3, 3},
       // No list of ours found on our relays: the one way to start a new one (it asks first: SettingsOwnDevicesTest).
       {"devices", "start_new_device_list()", "own_list_missing", 1, 1},
-      // Here the transfer block sits in the devices section's desktop wrapper: its scan and paste buttons (M027) show
-      // on the desktop only. Their own page is checked in the next test.
+      // The transfer page's scan and paste buttons (M027), on the page both layouts push. Checked again in the next test.
       {"devices", "link_scan_offer()",
-       "security_can_export_link && !own_devices_not_main && !link_reply_shown;;link_can_scan", 0, 1},
+       "security_can_export_link && !own_devices_not_main && !link_reply_shown;;link_can_scan", 1, 1},
       // (Paste is the main button when no camera is listed, the second one when there is: one element for each case.)
       {"devices", "link_paste_offer()",
        "security_can_export_link && !own_devices_not_main && !link_reply_shown;;link_can_scan@"
        "security_can_export_link && !own_devices_not_main && !link_reply_shown;;!link_can_scan",
-       0, 2},
-      // The phone's device rows moved into a sheet (open_own_device_actions); its two actions run the same Remove /
-      // MakeMain the desktop buttons' events run (SettingsOwnDevicesTest). The desktop keeps one element per event.
-      {"devices", "make_main_device(device_index)", "own_devices_shown;;device.can_manage", 0, 1},
-      {"devices", "remove_own_device(device_index)", "own_devices_shown;;device.can_manage", 0, 1},
+       2, 2},
+      // The device rows open a sheet (open_own_device_actions) on both layouts; its actions run the Remove / MakeMain the
+      // old desktop buttons' events ran (SettingsOwnDevicesTest). No element binds those two events any more.
+      {"devices", "make_main_device(device_index)", "-", 0, 0},
+      {"devices", "remove_own_device(device_index)", "-", 0, 0},
       {"devices", "open_own_device_actions(device_index)",
-       "own_devices_shown && !own_devices_not_main;;!device.is_this_device && device.can_manage", 1, 0},
+       "own_devices_shown && !own_devices_not_main;;!device.is_this_device && device.can_manage", 1, 1},
       // Device names (2026-11-14): this device's own row on both phone pages, and on the desktop its card's button and,
       // on the main device, the button of each other device.
       {"devices", "rename_own_device(device_index)",
@@ -597,7 +607,7 @@ bool GateHolds(const std::string& chain, const std::set<std::string>& facts) {
 // The phone-visible occurrences of the given tokens in the Devices page, under a state.
 size_t PhoneShown(const std::vector<std::string>& tokens, const std::set<std::string>& facts) {
   size_t shown = 0;
-  for (const Occurrence& o : Scan(View("devices"))) {
+  for (const Occurrence& o : Scan(SectionView("devices"))) {
     if ((o.layouts == "phone" || o.layouts == "both") && GateHolds(o.gates, facts) &&
         std::find(tokens.begin(), tokens.end(), o.token) != tokens.end()) {
       ++shown;
@@ -613,7 +623,7 @@ namespace {
 // The phone-visible tokens of the Devices page under a state.
 std::set<std::string> PhoneTokens(const std::set<std::string>& facts) {
   std::set<std::string> shown;
-  for (const Occurrence& o : Scan(View("devices"))) {
+  for (const Occurrence& o : Scan(SectionView("devices"))) {
     if ((o.layouts == "phone" || o.layouts == "both") && GateHolds(o.gates, facts)) {
       shown.insert(o.token);
     }
@@ -657,38 +667,21 @@ TEST(SettingsDevicesCaptionsTest, ThePhoneShowsAtMostOneCaptionUnderTheDeviceLis
   EXPECT_EQ(PhoneShown({"{{i18n:settings.security.devices.signed_out}}"}, SignedOutFacts()), 1u);
 }
 
-TEST(SettingsDevicesCaptionsTest, TheDesktopKeepsItsCaptionsAsBefore) {
-  size_t help = 0;
-  size_t not_main = 0;
-  for (const Occurrence& o : Scan(View("devices"))) {
-    if (o.layouts == "desktop" && o.token == "{{i18n:settings.security.devices.help}}") {
-      EXPECT_EQ(o.gates, "own_devices_shown");
-      ++help;
-    }
-    if (o.layouts == "desktop" && o.token == "{{i18n:settings.security.devices.not_main}}") {
-      EXPECT_EQ(o.gates, "own_devices_shown;;own_devices_not_main && !own_devices_signed_out");
-      ++not_main;
-    }
+TEST(SettingsDevicesCaptionsTest, TheDesktopHasNoCaptionsOfItsOwnAnyMore) {
+  // The wide layout shows the phone's page (owner 2026-12-03): nothing on it is for the desktop only.
+  for (const Occurrence& o : Scan(SectionView("devices"))) {
+    EXPECT_NE(o.layouts, "desktop") << o.token;
   }
-  EXPECT_EQ(help, 1u);
-  EXPECT_EQ(not_main, 1u);
 }
 
 TEST(SettingsDevicesCaptionsTest, ThePhoneShowsNoCaptionUnderTheAccountCopyRow) {
-  // The "?" of the row explains it; the old captions are gone, and the desktop-only copy.help is not a phone caption
-  // (the stylesheet hides it, see DevicesStyleTest).
-  const std::string rml = StripComments(View("devices"));
-  for (const char* gone : {"settings.devices.transfer_help", "settings.devices.actions_help",
-                           "settings.security.transfer_off", "settings.security.devices.not_main_phone"}) {
+  // The "?" of the row explains it; the old captions are gone, and so is the desktop's copy.help.
+  const std::string rml = StripComments(SectionView("devices"));
+  for (const char* gone :
+       {"settings.devices.transfer_help", "settings.devices.actions_help", "settings.security.transfer_off",
+        "settings.security.devices.not_main_phone", "settings.security.copy.help"}) {
     EXPECT_EQ(rml.find(gone), std::string::npos) << gone;
   }
-  bool desktop_only = false;
-  for (const Occurrence& o : Scan(View("devices"))) {
-    if (o.token == "{{i18n:settings.security.copy.help}}") {
-      desktop_only = o.layouts == "desktop";
-    }
-  }
-  EXPECT_TRUE(desktop_only);
 }
 
 TEST(SettingsDevicesCaptionsTest, TheLinkButtonIsOnTheMainDeviceOnlyAndALinkedPhoneTapsOnlyRenameAndTheHelpMark) {
@@ -740,13 +733,14 @@ TEST(SettingsDevicesCaptionsTest, TheSignedOutPhoneShowsItsNoticeOnlyAndTheAccou
 
 // --- the Advanced page's sub-pages keep their gates (Kenneth 2026-11-14) -------------------------------------------------
 
-// The checklist rows of the three sub-page files carry the whole chain; this also names it, so an input that loses the
-// `advanced` gate, or the custom service addresses their own condition, fails even if someone edits the checklist too.
-TEST(SettingsAdvancedGatesTest, EveryInputOfASubpageSitsUnderAdvancedOnTheDesktopAndItsOwnConditionForCustomAddresses) {
+// The checklist rows of the sub-page files carry the whole chain; this also names it, so an input that loses its page, or
+// the custom service addresses their own condition, fails even if someone edits the checklist too. The page opens only
+// through open_security_page, which needs the Advanced page (controller guard), in both layouts.
+TEST(SettingsAdvancedGatesTest, EveryInputOfASubpageSitsUnderItsPageAndItsOwnConditionForCustomAddresses) {
   for (const std::string& id : AdvancedSubpages()) {
     size_t inputs = 0;
     for (const Occurrence& o : ScanPage(id)) {
-      EXPECT_EQ(o.gates.rfind("advanced;;advanced", 0), 0u) << id << ": " << o.token << " under [" << o.gates << "]";
+      EXPECT_EQ(o.gates.rfind("security_page == '", 0), 0u) << id << ": " << o.token << " under [" << o.gates << "]";
       if (id == "advanced_backend") {
         EXPECT_NE(o.gates.find(";;backend_is_custom"), std::string::npos) << o.token << " under [" << o.gates << "]";
       }
@@ -756,7 +750,7 @@ TEST(SettingsAdvancedGatesTest, EveryInputOfASubpageSitsUnderAdvancedOnTheDeskto
   }
 }
 
-TEST(SettingsAdvancedGatesTest, OnPhonesEachSubpageFileIsInItsOwnPageOfTheSubpageView) {
+TEST(SettingsAdvancedGatesTest, EachSubpageFileIsInItsOwnPageOfTheSubpageViewBothLayoutsShow) {
   const struct {
     const char* id;
     const char* page;
@@ -764,8 +758,7 @@ TEST(SettingsAdvancedGatesTest, OnPhonesEachSubpageFileIsInItsOwnPageOfTheSubpag
                {"advanced_integrations", "integrations"},
                {"advanced_backend", "backend_custom"}};
   for (const auto& p : pages) {
-    EXPECT_EQ(IncludeSiteGates("settings", p.id),
-              std::string("show_detail && security_page != '';;security_page == '") + p.page + "'")
+    EXPECT_EQ(IncludeSiteGates("settings_subpages", p.id), std::string("security_page == '") + p.page + "'")
         << p.id << ": the page opens only through open_security_page, which needs the Advanced page (controller guard)";
   }
 }

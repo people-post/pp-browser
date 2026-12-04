@@ -71,26 +71,21 @@ TEST(SettingsGatingTest, TheRecoveryPhraseIsBoundOnlyInItsShownBlock) {
   EXPECT_NE(grid.rfind("data-if=\"recovery_revealed\"", word), std::string::npos);
   EXPECT_EQ(grid.find("data-if=", grid.rfind("data-if=\"recovery_revealed\"", word) + 10) > word, true)
       << "no other condition between the gate and the word";
-  // It is only included inside the block that exists while the phrase is shown: the desktop's (its grid is mounted by recovery_inline, a slot on the
-  // desktop only, inside the has-phrase gate) and the phone's page.
-  const std::string rml = ReadAsset("views/settings_section_security.rml");
-  ASSERT_EQ(CountOf(rml, "{{include:settings_security_recovery}}"), 1u);
-  const size_t include = rml.find("{{include:settings_security_recovery}}");
-  const size_t block = rml.rfind("data-if=\"recovery_shown\"", include);
-  ASSERT_NE(block, std::string::npos);
-  EXPECT_LT(rml.rfind("data-if=\"security_has_recovery_phrase\"", block), block);
-  EXPECT_NE(rml.rfind("data-for=\"slot : recovery_inline\"", include), std::string::npos);
-  EXPECT_GT(rml.rfind("data-for=\"slot : recovery_inline\"", include), block) << "the grid sits inside the slot";
-  const std::string settings = ReadAsset("views/settings.rml");
-  ASSERT_EQ(CountOf(settings, "{{include:settings_security_recovery}}"), 1u);
-  EXPECT_NE(settings.rfind("data-if=\"security_page == 'recovery'\"",
-                           settings.find("{{include:settings_security_recovery}}")),
-            std::string::npos);
-  EXPECT_GT(
-      settings.rfind("data-for=\"slot : recovery_page\"", settings.find("{{include:settings_security_recovery}}")),
-      settings.rfind("data-if=\"security_page == 'recovery'\"",
-                     settings.find("{{include:settings_security_recovery}}")))
-      << "the phone's grid is mounted by its own slot, so only one of the two blocks holds the words";
+  // It is included once, inside the page that exists while the phrase is shown (security_page 'recovery'), mounted by
+  // its own slot (recovery_page). Both layouts push that page (settings_subpages.rml: the phone over the section, the
+  // wide pane in its place); the Security section itself never holds the words.
+  const std::string security = ReadAsset("views/settings_section_security.rml");
+  EXPECT_EQ(security.find("settings_security_recovery"), std::string::npos) << "no words on the Security section";
+  EXPECT_EQ(security.find("recovery_inline"), std::string::npos);
+  EXPECT_EQ(security.find("recovery_shown"), std::string::npos);
+  EXPECT_EQ(CountOf(ReadAsset("views/settings.rml"), "settings_security_recovery"), 0u);
+  EXPECT_EQ(CountOf(ReadAsset("views/settings_detail.rml"), "settings_security_recovery"), 0u);
+  const std::string pages = ReadAsset("views/settings_subpages.rml");
+  ASSERT_EQ(CountOf(pages, "{{include:settings_security_recovery}}"), 1u);
+  const size_t include = pages.find("{{include:settings_security_recovery}}");
+  const size_t gate = pages.rfind("data-if=\"security_page == 'recovery'\"", include);
+  ASSERT_NE(gate, std::string::npos);
+  EXPECT_GT(pages.rfind("data-for=\"slot : recovery_page\"", include), gate) << "the grid sits inside its slot";
 }
 
 TEST(SettingsGatingTest, NoViewOfTheTwoPagesBindsACodeAPhraseOrAKeyOutsideTheShownBlock) {
@@ -127,7 +122,7 @@ TEST(SettingsGatingTest, AdvancedIsSwitchedOnlyByTheHelpSwitchAndTestOptionsOnly
   EXPECT_EQ(help.find("toggle_show_advanced_settings"), std::string::npos);
   EXPECT_EQ(help.find("settings.about.advanced"), std::string::npos);
   EXPECT_EQ(CountOf(help, "data-event-click=\"toggle_advanced_settings()\""), 1u) << "one row for both layouts";
-  EXPECT_EQ(CountOf(help, "data-event-click=\"tap_version()\""), 2u) << "phone row and desktop line";
+  EXPECT_EQ(CountOf(help, "data-event-click=\"tap_version()\""), 1u) << "one row for both layouts";
   EXPECT_NE(help.find("data-event-click=\"open_terms()\""), std::string::npos);
   EXPECT_NE(help.find("data-event-click=\"open_privacy_policy()\""), std::string::npos);
   // Neither event is bound anywhere but the Help page.
@@ -159,10 +154,9 @@ TEST(SettingsGatingTest, TheServiceRowsMovedToAdvancedUnchangedAndAreGatedOnlyOn
   for (const char* line : {
            "<div class=\"group-card\" data-if=\"show_backend_switch\">",
            "data-event-click=\"on_choose_backend()\"",
-           "{{i18n:settings.network.backend}}</span><button class=\"settings-q-btn settings-phone-only\"",
+           "{{i18n:settings.network.backend}}</span><button class=\"settings-q-btn settings-phone-only "
+           "settings-wide-too\"",
            "<span class=\"settings-choice-value-text\">{{backend_label}}</span>",
-           "<p class=\"text muted settings-help group-foot settings-desktop-only\" data-if=\"show_backend_switch\">"
-           "{{i18n:settings.network.backend.help}}</p>",
            "<p class=\"text settings-help group-foot\" data-if=\"show_backend_switch && backend_restart_pending\">"
            "{{i18n:settings.network.backend.restart}}</p>",
        }) {

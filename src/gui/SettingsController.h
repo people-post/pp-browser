@@ -144,8 +144,11 @@ public:
   void RefreshBlockedCount();
   /** Phones: the open section's mount was emptied by a shell remount (a page pushed over it and popped). */
   bool SheetMountEmpty() const;
-  /** Phones: Account & security is the open section (change PIN, recovery phrase: the AI dot keeps off). */
-  bool ShowsSecuritySection() const { return show_detail_ && selected_id_ == "security"; }
+  /**
+   * Account & security (or one of its pages) is on screen: the phone's open section, or the wide right pane on the Me
+   * tab showing it - not a chat that replaced the pane. Feeds the secret-page protection (Application: SetSecretPage).
+   */
+  bool ShowsSecuritySection() const;
   /** Me → Account & security shows the recovery phrase now (it can be read, not only typed). */
   bool ShowsRecoveryPhrase() const { return ShowsSecuritySection() && security_actions_.RecoveryPhraseShown(); }
   void OnShellLayoutSynced();
@@ -418,7 +421,7 @@ private:
   Roe<void> ForgetToolPermissions() override;
   void OpenChangePin() override;
   std::string LinkQrSide() const override;
-  bool RecoveryOnOwnPage() const override { return compact_layout_; }
+  bool RecoveryOnOwnPage() const override { return true; }
   void OpenRecoveryPage() override;
   void CloseRecoveryPage() override;
   void FinishPaneResync();
@@ -433,6 +436,11 @@ private:
    * gate's steps, B2; "transfer" on Devices; the Advanced pages).
    */
   void OpenSecurityPage(const std::string& page);
+  /**
+   * The page that shows (or would show) the recovery phrase is going off screen: the words go with their page, or a
+   * reveal still on the PIN gate is void. A call screen, a tab switch, the wide pane replaced.
+   */
+  void CloseRecoveryPhraseOrVoidReveal();
   void OnCloseSecurityPage();
   /** Drops the open security page (state only; the local-back entry is the caller's). */
   void ApplyCloseSecurityPage();
