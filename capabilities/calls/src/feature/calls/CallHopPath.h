@@ -6,10 +6,9 @@
 #include "lib/calls/CallHopPlan.h"
 #include "lib/calls/ICallSessionReader.h"
 #include "feature/calls/ICallSessionNotes.h"
-#include "feature/calls/CallEngine.h"
+#include "feature/live/LiveEngineHandle.h"
 #include "feature/live/ILivePolicy.h"
-#include "feature/live/LivePathManager.h"
-#include "feature/live/LiveRelayLeg.h"
+#include "feature/live/LiveRelayPath.h"
 #include "feature/live/LiveSession.h"
 #include "lib/calls/PeerCapsLogic.h"
 #include "lib/calls/SoftMigrateLogic.h"
@@ -24,9 +23,9 @@
 #include "feature/calls/CallLiveSignals.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "common/runtime/OwnerSteps.h"
-#include "lib/live/CallMediaAdaptation.h"
-#include "lib/live/CallMediaSeat.h"
-#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/LiveAdaptation.h"
+#include "lib/live/LiveMediaClaim.h"
+#include "lib/live/LiveRelayPlanner.h"
 #include "lib/calls/CallParticipantLiveness.h"
 #include "amp/L1/Clock.h"
 
@@ -46,7 +45,7 @@
 #include <vector>
 #include <chrono>
 #include "mesh/media_plane/MediaRelayAttach.h"
-#include "feature/calls/CallHopMediaChannel.h"
+#include "feature/live/LiveFrameChannel.h"
 #include "common/PbrCompat.h"
 
 namespace pbr {
@@ -73,10 +72,10 @@ struct CallHopArmingPorts {
 struct CallHopPathSeatPorts {
   std::function<bool(const std::string& call_id)> is_bound;
   std::function<std::string()> bound_call_id;
-  std::function<CallMediaSeat::Token(const std::string& call_id)> acquire;
-  std::function<bool(const CallMediaSeat::Token& token)> allows_path_op;
-  std::function<CallMediaSeat::AttachBeginResult(const std::string& call_id, const std::string& hop,
-                                                 CallMediaSeat::AttachTicket* ticket)>
+  std::function<LiveMediaClaim::Token(const std::string& call_id)> acquire;
+  std::function<bool(const LiveMediaClaim::Token& token)> allows_path_op;
+  std::function<LiveMediaClaim::AttachBeginResult(const std::string& call_id, const std::string& hop,
+                                                  LiveMediaClaim::AttachTicket* ticket)>
       begin_attach;
   std::function<void(const std::string& call_id, const std::string& hop)> end_attach_if_matching;
   std::function<bool()> has_attach_in_flight;
@@ -89,14 +88,14 @@ struct CallHopPathSeatPorts {
 
 /**
  * SFU soft-migrate / attach-wait / hop pick (V021 + V025) — V036 Phase 3 **Hop path** plugin
- * under CallMediaSeat. Pure who-picks / wait / fan-out live in lib/calls SoftMigrateLogic /
+ * under LiveMediaClaim. Pure who-picks / wait / fan-out live in lib/calls SoftMigrateLogic /
  * CallHopAttachLogic; this adapter runs them on the calls owner.
  * Attach StartDuplex requires a seat token when the seat is wired.
  *
  * One object for the call's group path (V057 6): the planner, the move to the hop (SoftMigrate), the
  * attach and the guest reattach, over one hop state it alone writes.
  */
-class CallHopPath : public Module, public CallHopDriver, private ILiveRelayLegHost {
+class CallHopPath : public Module, public CallHopDriver, private ILiveRelayPathHost {
 public:
   using HostPorts = CallHopPathHostPorts;
   using MediaRelayDeps = CallHopMediaRelayDeps;
@@ -117,7 +116,7 @@ public:
 
   void SetHostPorts(HostPorts ports);
   /** The call's "the hop carries its media" flag, written as the hop attaches / detaches (its 1:1 path reads it). */
-  void SetCarriesMediaFlag(std::shared_ptr<std::atomic<bool>> flag) { leg_.SetSeatedFlag(std::move(flag)); }
+  void SetCarriesMediaFlag(std::shared_ptr<std::atomic<bool>> flag) { path_.SetSeatedFlag(std::move(flag)); }
   /** The device's relay deps are about to change: stop watching the relay client (it is still alive). */
   void UnwatchRelay() override;
   /**
@@ -128,7 +127,7 @@ public:
   /** Required for SFU E2E AEAD (V032). */
   void SetMediaKeyStore(ICallMediaKeyStore* keys);
   /** The device's network came back or moved (the hop path, as the direct path's OnLocalNetworkChanged). */
-  void OnLocalNetworkMoved() override { leg_.OnNetworkMoved(); }
+  void OnLocalNetworkMoved() override { path_.OnNetworkMoved(); }
   /** A new media epoch for `call_id` is stored: the hop path switches to it (V003; V068: ours once the others hold it). */
   void OnMediaKeyInstalled(const std::string& call_id, CallMediaKeyOrigin origin) override {
     if (call_id == call_id_) {
@@ -216,19 +215,19 @@ public:
   void SyncSfuSubscriptions(const std::string& call_id);
   uint32_t PublisherStreamIdForLocal() const;
   /** Hop health when SFU attached (V032). */
-  CallHopHealth HopHealth() const override;
+  LiveRelayHealth HopHealth() const override;
   void OnParticipantGone(const std::string& call_id, const std::string& identity) override;
-  std::vector<std::string> QuietParticipants() const override { return leg_.Quiet(); }
+  std::vector<std::string> QuietParticipants() const override { return path_.Quiet(); }
 
   /** V039 Hop planner Apply. */
-  void Apply(CallHopPlannerEvent ev, const std::string& call_id = {});
-  CallHopPlannerPhase HopPlannerPhase() const;
+  void Apply(LiveRelayPlannerEvent ev, const std::string& call_id = {});
+  LiveRelayPlannerPhase HopPlannerPhase() const;
 
   /**
    * Tests (live-sessions S2's simulator): the call's hop data plane, so a test's engine port sends through the send
    * function the engine gets (`MakeSendFn`) and reads what the channel opened. Never used by the product.
    */
-  std::shared_ptr<CallHopMediaChannel> MediaChannelForTest() const { return channel_; }
+  std::shared_ptr<LiveFrameChannel> MediaChannelForTest() const { return channel_; }
 
 private:
   void ReportSfuAttachFailedToInitiator(const std::string& call_id, const std::string& failed_hop,
@@ -254,10 +253,10 @@ private:
   void FlushPendingHopPrefer(const std::string& call_id);
   /** Apply deferred CallSfuAttach after SoftMigrate finishes (calls owner). */
   void FlushPendingInboundSfuAttach();
-  void SetHopPlannerPhase(CallHopPlannerPhase next, CallHopPlannerEvent ev, const std::string& call_id);
-  void ReportHopProgress(CallHopPlannerPhase phase, const std::string& call_id);
-  CallHopPlannerApplyContext BuildHopPlannerContext(const std::string& call_id, size_t joined_count,
-                                                    bool has_sfu_hint) const;
+  void SetHopPlannerPhase(LiveRelayPlannerPhase next, LiveRelayPlannerEvent ev, const std::string& call_id);
+  void ReportHopProgress(LiveRelayPlannerPhase phase, const std::string& call_id);
+  LiveRelayPlannerApplyContext BuildHopPlannerContext(const std::string& call_id, size_t joined_count,
+                                                      bool has_sfu_hint) const;
   /** The attach wait's deadline came (its manager's current arm): the planner's expiry, then the poll's word. */
   void OnAttachWaitTimerFire();
   /** Learn publisher_stream_id from CallSfuAttach even when roster lacks that peer (dogfood). */
@@ -306,25 +305,25 @@ private:
   };
 
   struct SfuSurface {
-    CallHopPlannerPhase hop_planner_phase = CallHopPlannerPhase::Idle;
+    LiveRelayPlannerPhase hop_planner_phase = LiveRelayPlannerPhase::Idle;
   };
 
   // The hop state (V057 6: one owner — this path; the migrate flight, the attach wait and the seat's recovery are its
-  // path manager's, paths_, live's since live-sessions S4b).
+  // relay path's, path_, live's since live-sessions S4b).
   InboundAttachGate inbound_gate_;
   SfuSurface sfu_;
   /**
    * The call's media keys (V003 epochs, V068's hold): its live session's one ring, for every attach of this path, so a
    * reattach or a move to another hop changes the seat, not the keys (live-sessions LS002 rule 3).
    */
-  const std::shared_ptr<SfuKeyRing> keys_;
+  const std::shared_ptr<LiveKeyRing> keys_;
   /**
    * Calls' policy, as the call's live session was lent it (live-sessions S4, ILivePolicy): the relays a pick ranks, the
    * quote's payment gate, the guest reattach's pace.
    */
   const ILivePolicy& policy_;
   /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
-  std::shared_ptr<CallHopMediaChannel> channel_;
+  std::shared_ptr<LiveFrameChannel> channel_;
 
   // --- The move to the hop and the attach (was CallHopMigrateWorkflow; V046 / V047, merged by V057 6) ---
   /** A follow-up of those flows, back from the calls owner's queue. */
@@ -334,7 +333,7 @@ private:
   struct HopPick;
 
   /** The path manager's timers, back from the queue. */
-  void HandlePathEvent(LivePathEvent& event);
+  void HandlePathEvent(LiveRelayPathEvent& event);
 
   // SoftMigrate steps (MaybeSoftMigrateToSfuAsync → gate → control thread → pick hops in order).
   /** False when the arming state settles the request here (`on_done` already called). */
@@ -362,7 +361,7 @@ private:
                                                                std::function<void(Roe<void>)> on_done);
   void ReleaseDirectAfterHopAttach(const LiveSeatAttach& at);
 
-  // --- What live's relay leg asks of the call (ILiveRelayLegHost): calls' key, request, checks, engine hold, words ---
+  // --- What live's relay path asks of the call (ILiveRelayPathHost): calls' key, request, checks, engine hold, words
   /** The call's current epoch key from calls' store, taken into the session's ring (fail closed). */
   Roe<void> LoadKey(LiveSeatAttach& at) override;
   mesh::MediaRelayAttachRequest SeatRequest(const LiveSeatNotice& target) override;
@@ -411,7 +410,9 @@ private:
   ICallSessionNotes& notes_;
   const IContactBook& contacts_;
   /** This call's handle on the engine (V057). */
-  std::shared_ptr<CallEngine> engine_;
+  /** The call's live session (CallMedia's): its events come back through the outbox this path gives it. */
+  LiveSession& session_;
+  std::shared_ptr<LiveEngineHandle> engine_;
   ICallMediaKeyStore* media_keys_ = nullptr;
   SharedPorts<CallHopPathSeatPorts> seat_;
   SharedPorts<CallHopArmingPorts> arming_;
@@ -422,12 +423,6 @@ private:
   CallHopPlanning& planning_;
   /** The path's clock (monotonic ms; any thread may read it). */
   const pp::adp::Clock& clock_;
-  /**
-   * The call's path manager, hop side (live-sessions S4b, live's LivePathManager): the migrate flight and its
-   * generation, the relay attached / attaching and a move waiting for the flight, the attach wait, the guest reattach
-   * loop — each asking calls' policy. This path decides; the manager keeps the mechanism and its timers.
-   */
-  LivePathManager paths_{call_id_, policy_, signals_, clock_};
   /**
    * The call's seat on its hop (live-sessions S3: live's LiveRelaySeat): the attach, the frame reader, the
    * subscriptions and the transport-loss watch, on the device's relay client (read each time from the deps).
@@ -453,9 +448,12 @@ private:
   bool AwaitsOwnInviteeAccept(const std::string& call_id, const std::string& local_identity) const;
 
   // --- V067: each participant's liveness (the windows: lib/calls CallParticipantLiveness; the clocks and their tick:
-  // live's relay leg, which reports what each step finds; the words and what the call does about it: here) ---
-  /** The leg's step came due: step it, re-judge the adaptation, act on what it found. */
-  void OnLivenessDue(const live_leg_event::LivenessDue& due);
+  // live's relay path, which reports what each step finds as the session's events; the words and what the call does
+  // about it: here) ---
+  /** The path's step came due: step it and re-judge the adaptation; what it found comes back as LiveEvents. */
+  void OnLivenessDue(const live_relay_path_event::LivenessDue& due);
+  /** One of the session's events (through its outbox): each kind to its handler below. */
+  void HandleLiveEvent(const LiveEvent& event);
   void OnLiveEvent(const live_event::Left& left);
   void OnLiveEvent(const live_event::Quiet& quiet);
   void OnLiveEvent(const live_event::CutOff& cut_off);
@@ -466,12 +464,14 @@ private:
   /** The call's live session's participant clocks (built on calls' windows, CallLivenessWindows). */
   ParticipantLivenessWatch& liveness_;
   /**
-   * The call's relay leg (live-sessions S5, live's LiveRelayLeg): the streams the hop carries (announced and joined,
-   * the keyframe ask on a first subscribe, a leaver's stream dropped) and the participants' liveness tick (V067) — on
-   * this path's channel and seat, the session's engine handle and clocks, its signals; the roster read through its
-   * ports. This path says when, and what the call does about what it reports.
+   * The call's relay path (live's LiveRelayPath; the path manager of live-sessions S4b and the relay leg of S5, folded
+   * in S5b): the migrate flight and its generation, the relay attached / attaching and a move waiting for the flight,
+   * the attach wait, the seat taken and kept (the guest reattach loop), the streams the hop carries (announced and
+   * joined, the keyframe ask on a first subscribe, a leaver's stream dropped) and the participants' liveness tick
+   * (V067) — on this path's channel and seat, the session's engine handle and clocks, its signals and calls' policy;
+   * the roster read through its ports. This path decides, and what the call does about what it reports.
    */
-  LiveRelayLeg leg_{call_id_, *channel_, relay_seat_, *engine_, keys_, liveness_, signals_, paths_, policy_, clock_};
+  LiveRelayPath path_{call_id_, *channel_, relay_seat_, *engine_, keys_, liveness_, signals_, policy_, clock_};
 };
 
 } // namespace pbr

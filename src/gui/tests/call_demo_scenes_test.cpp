@@ -17,7 +17,7 @@ TEST(CallDemoScenesTest, TheVoiceSceneCallsThenConnectsRelayedThenFindsACloserWa
   EXPECT_EQ(live.path_kind, "circuit");
   EXPECT_EQ(live.screen.connected_at_ms, now - 3'000);
   EXPECT_EQ(DemoCallSceneAt("voice", 26'000, now).path_kind, "punched");
-  EXPECT_EQ(DemoCallSceneAt("voice", 36'000, now).quality, CallPathQuality::Fair);
+  EXPECT_EQ(DemoCallSceneAt("voice", 36'000, now).quality, LivePathQuality::Fair);
 }
 
 TEST(CallDemoScenesTest, EverySceneIsKnownAndAnUnknownOneIsNot) {

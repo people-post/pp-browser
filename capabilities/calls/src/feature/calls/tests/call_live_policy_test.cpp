@@ -3,13 +3,13 @@
 // moves, the device's hop ranking (V054), the quote's payment gate (pricing), the guest reattach's pace and V067's
 // liveness windows, and how long a joiner waits for the hop's attach. A change of any is a decision first, then here.
 #include "feature/calls/CallLivePolicy.h"
-#include "feature/live/LivePairPathManager.h"
+#include "feature/live/LivePairPath.h"
 
 #include "feature/calls/CallHopRanking.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallParticipantLiveness.h"
-#include "lib/live/CallPathPolicy.h"
+#include "lib/live/LivePathPolicy.h"
 #include "lib/pricing/InitiationPricing.h"
 #include "core/people/ContactsStore.h"
 #include "common/Utilities.h"
@@ -30,7 +30,7 @@ namespace {
 
 using std::chrono::milliseconds;
 
-void ExpectSamePathPolicy(const LivePathPolicy& got, const CallPathPolicy& want) {
+void ExpectSamePathPolicy(const LivePathPolicy& got, const LivePathPolicy& want) {
   EXPECT_EQ(got.punch_at_start, want.punch_at_start);
   EXPECT_EQ(got.race_circuit_at_start, want.race_circuit_at_start);
   EXPECT_EQ(got.upgrade_to_direct, want.upgrade_to_direct);
@@ -44,13 +44,13 @@ TEST(CallLivePolicyTest, ThePairPolicyIsTheStacksForTheCall) {
   CallLivePolicy policy;
   // No source yet: the default policy a 1:1 path without one had (k6: a Stationary pair punches, upgrades, keeps a
   // relayed standby).
-  ExpectSamePathPolicy(policy.PathPolicy("call:1"), CallPathPolicy{});
+  ExpectSamePathPolicy(policy.PathPolicy("call:1"), LivePathPolicy{});
 
   // K013 / K015 from the two mobility classes, and T1's relay-only narrowing, as the stack's source decides them.
   std::vector<std::string> asked;
   policy.SetPathPolicySource([&asked](const LiveSessionId& call_id) {
     asked.push_back(call_id);
-    const CallPathPolicy mobile = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+    const LivePathPolicy mobile = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
     return call_id == "call:private" ? RelayOnlyPolicy(mobile) : mobile;
   });
   ExpectSamePathPolicy(policy.PathPolicy("call:1"),
@@ -64,9 +64,9 @@ TEST(CallLivePolicyTest, ThePairPolicyIsTheStacksForTheCall) {
 TEST(CallLivePolicyTest, ACallsTopologyOnlyMovesUp) {
   // V050: 1:1 → the group's hop at the third join, the group to another hop for a newcomer; never back to 1:1.
   const CallLivePolicy policy;
-  EXPECT_TRUE(policy.MayMigrate("call:1", LiveMigration::PairToHop));
+  EXPECT_TRUE(policy.MayMigrate("call:1", LiveMigration::PairToRelay));
   EXPECT_TRUE(policy.MayMigrate("call:1", LiveMigration::RelayMove));
-  EXPECT_FALSE(policy.MayMigrate("call:1", LiveMigration::HopToPair));
+  EXPECT_FALSE(policy.MayMigrate("call:1", LiveMigration::RelayToPair));
 }
 
 TEST(CallLivePolicyTest, TheRelayCandidatesAreTheDevicesHopRanking) {
@@ -128,13 +128,13 @@ TEST(CallLivePolicyTest, AGuestReattachesAtOnceThen400MsTimesNThenEvery3S) {
 }
 
 TEST(CallLivePolicyTest, ThePairsSchedulesAreTodays) {
-  // Read by live's LivePairPathManager since live-sessions S4c (CallDirectPath's literals and lib/live's tables before;
+  // Read by live's LivePairPath since live-sessions S4c (CallDirectPath's literals and lib/live's tables before;
   // pinned by live_timing_pins_test and PairOnTheSimulatorTest.AReconnectingCallsReanchorTriesAgain2sAfterAMiss).
   const CallLivePolicy policy;
   const auto waits = [](const LiveRecovery& recovery) {
     std::vector<int64_t> out;
     for (int attempt = 0;; ++attempt) {
-      const std::optional<milliseconds> wait = LivePairPathManager::NextWait(recovery, attempt);
+      const std::optional<milliseconds> wait = LivePairPath::NextWait(recovery, attempt);
       if (!wait || attempt > 10) {
         return out;
       }
@@ -150,7 +150,7 @@ TEST(CallLivePolicyTest, ThePairsSchedulesAreTodays) {
   EXPECT_EQ(reanchor.first_wait, milliseconds(0));
   EXPECT_EQ(reanchor.steady_retry, milliseconds(2'000));
   EXPECT_EQ(reanchor.after_network_move, milliseconds(2'500));
-  EXPECT_EQ(LivePairPathManager::NextWait(reanchor, 5), milliseconds(2'000)) << "no give-up of its own";
+  EXPECT_EQ(LivePairPath::NextWait(reanchor, 5), milliseconds(2'000)) << "no give-up of its own";
 }
 
 TEST(CallLivePolicyTest, AJoinerWaits45SForTheHopsAttach) {
@@ -180,10 +180,70 @@ TEST(CallLivePolicyTest, TheLivenessWindowsAreV067s) {
 TEST(CallLivePolicyTest, UnboundAnswersAsADeviceWithNothingBehindIt) {
   const CallLivePolicy& unbound = CallLivePolicy::Unbound();
   EXPECT_EQ(&unbound, &CallLivePolicy::Unbound());
-  ExpectSamePathPolicy(unbound.PathPolicy("call:1"), CallPathPolicy{});
+  ExpectSamePathPolicy(unbound.PathPolicy("call:1"), LivePathPolicy{});
   EXPECT_TRUE(unbound.RelayCandidates("call:1").empty());
-  EXPECT_FALSE(unbound.MayMigrate("call:1", LiveMigration::HopToPair));
+  EXPECT_FALSE(unbound.MayMigrate("call:1", LiveMigration::RelayToPair));
   EXPECT_EQ(unbound.Liveness("call:1").gone_ms, kParticipantGoneMs);
+}
+
+// --- The pair path policy (K013; calls' decision, LS003 5) ---------------------------------------------------------
+
+// Both ends compute the same policy: it is symmetric in the pair.
+TEST(CallPathPolicyTest, BothEndsAgree) {
+  const MobilityClass all[] = {MobilityClass::Unknown, MobilityClass::Stationary, MobilityClass::Mobile};
+  for (auto a : all) {
+    for (auto b : all) {
+      const auto ab = DecideCallPathPolicy(a, b);
+      const auto ba = DecideCallPathPolicy(b, a);
+      EXPECT_EQ(ab.punch_at_start, ba.punch_at_start);
+      EXPECT_EQ(ab.race_circuit_at_start, ba.race_circuit_at_start);
+      EXPECT_EQ(ab.upgrade_to_direct, ba.upgrade_to_direct);
+      EXPECT_EQ(ab.relay_role, ba.relay_role);
+      EXPECT_EQ(ab.standby_priority, ba.standby_priority);
+      EXPECT_EQ(ab.want_relay_standby, ba.want_relay_standby);
+    }
+  }
+}
+
+TEST(CallPathPolicyTest, PairTable) {
+  const auto ss = DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Stationary);
+  EXPECT_TRUE(ss.punch_at_start);
+  EXPECT_TRUE(ss.upgrade_to_direct);
+  EXPECT_EQ(ss.relay_role, LiveRelayRole::Standby);
+  EXPECT_EQ(StandbyPriorityFor(ss, false), LiveStandbyPriority::Low);
+  EXPECT_EQ(StandbyPriorityFor(ss, true), LiveStandbyPriority::Medium) << "a punched primary is fragile";
+
+  const auto ms = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+  EXPECT_FALSE(ms.punch_at_start);
+  EXPECT_FALSE(ms.upgrade_to_direct);
+  EXPECT_EQ(ms.relay_role, LiveRelayRole::Anchor);
+  EXPECT_EQ(StandbyPriorityFor(ms, false), LiveStandbyPriority::High);
+
+  // Unknown: Stationary for punching, Mobile for relay priority (K004).
+  const auto us = DecideCallPathPolicy(MobilityClass::Unknown, MobilityClass::Stationary);
+  EXPECT_TRUE(us.punch_at_start);
+  EXPECT_TRUE(us.upgrade_to_direct);
+  EXPECT_EQ(us.relay_role, LiveRelayRole::Standby);
+  EXPECT_EQ(StandbyPriorityFor(us, false), LiveStandbyPriority::High);
+  EXPECT_TRUE(us.want_relay_standby);
+}
+
+// #577 (K015): a pair whose relay is the anchor builds the circuit beside the direct dial; a pair
+// that keeps a direct path dials first and builds the circuit only after the dial's budget.
+TEST(CallPathPolicyTest, OnlyAnAnchorPairRacesTheCircuitAtStart) {
+  const MobilityClass all[] = {MobilityClass::Unknown, MobilityClass::Stationary, MobilityClass::Mobile};
+  for (auto a : all) {
+    for (auto b : all) {
+      const auto policy = DecideCallPathPolicy(a, b);
+      EXPECT_EQ(policy.race_circuit_at_start, policy.relay_role == LiveRelayRole::Anchor)
+          << MobilityClassWire(a) << "/" << MobilityClassWire(b);
+    }
+  }
+  const auto ms = DecideCallPathPolicy(MobilityClass::Mobile, MobilityClass::Stationary);
+  EXPECT_TRUE(ms.race_circuit_at_start);
+  EXPECT_FALSE(ms.relay_only) << "the direct dial still runs beside the circuit";
+  EXPECT_FALSE(DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Stationary).race_circuit_at_start);
+  EXPECT_FALSE(DecideCallPathPolicy(MobilityClass::Unknown, MobilityClass::Stationary).race_circuit_at_start);
 }
 
 } // namespace

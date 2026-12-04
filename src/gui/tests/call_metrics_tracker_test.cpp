@@ -22,7 +22,7 @@ DeviceVitals Vitals(double cpu_s = 10.0, int thermal = 0, int battery = 80) {
 }
 
 Tracker::MediaTick Media(bool connected, uint64_t rx_audio = 0, uint64_t rx_video = 0,
-                         CallPathQuality q = CallPathQuality::Excellent, const char* path = "direct") {
+                         LivePathQuality q = LivePathQuality::Excellent, const char* path = "direct") {
   Tracker::MediaTick t;
   t.connected = connected;
   t.path = path;
@@ -41,7 +41,7 @@ Tracker::MediaTick StoppedMedia(bool connected) {
   Tracker::MediaTick t;
   t.connected = connected;
   t.path = "direct";
-  t.quality = CallPathQuality::Excellent;
+  t.quality = LivePathQuality::Excellent;
   t.health.audio_io = "none";
   t.health.engine_running = false;
   return t;
@@ -226,9 +226,9 @@ TEST(CallMetricsTrackerTest, CountsReconnectsPathChangesAndThermalChanges) {
   t.NoteMedia(kCall, Media(true), now += 1000, Vitals(1.0, 0));
   t.NoteMedia(kCall, Media(false), now += 1000, Vitals(1.0, 0));
   t.NoteMedia(kCall, Media(false), now += 1000, Vitals(1.0, 0));
-  t.NoteMedia(kCall, Media(true, 0, 0, CallPathQuality::Poor, "circuit"), now += 1000, Vitals(1.0, 0));
+  t.NoteMedia(kCall, Media(true, 0, 0, LivePathQuality::Poor, "circuit"), now += 1000, Vitals(1.0, 0));
   const auto hot =
-      Text(t.NoteMedia(kCall, Media(true, 0, 0, CallPathQuality::Poor, "circuit"), now += 1000, Vitals(1.0, 2)));
+      Text(t.NoteMedia(kCall, Media(true, 0, 0, LivePathQuality::Poor, "circuit"), now += 1000, Vitals(1.0, 2)));
   ASSERT_EQ(hot.size(), 1u);
   EXPECT_TRUE(Has(hot[0], "event=device.thermal")) << hot[0];
   EXPECT_TRUE(Has(hot[0], "state=serious")) << hot[0];
@@ -314,7 +314,7 @@ TEST(CallMetricsTrackerTest, SummaryCarriesTheMicrophoneAndEchoCancellationFacts
   int64_t now = 1000;
   t.NoteOutbound(kCall, false, now, Vitals());
   t.NoteMedia(kCall, Media(true, 10), now += 1000, Vitals());
-  Tracker::MediaTick bad = Media(true, 20, 0, CallPathQuality::NoMic);
+  Tracker::MediaTick bad = Media(true, 20, 0, LivePathQuality::NoMic);
   bad.health.mic_missing_ms = 5000;
   bad.health.audio_io = "sdl";
   t.NoteMedia(kCall, bad, now += 1000, Vitals());
@@ -365,7 +365,7 @@ TEST(CallMetricsTrackerTest, AMissingMicrophoneWhereTheCallIsNotGradedNoMicIsFil
   Tracker t;
   int64_t now = 1000;
   t.NoteOutbound(kCall, false, now, Vitals());
-  Tracker::MediaTick tick = Media(true, 10, 0, CallPathQuality::Excellent);
+  Tracker::MediaTick tick = Media(true, 10, 0, LivePathQuality::Excellent);
   tick.health.mic_missing_ms = 8000;
   for (int i = 0; i < 4; ++i) {
     t.NoteMedia(kCall, tick, now += 1000, Vitals());
@@ -381,7 +381,7 @@ TEST(CallMetricsTrackerTest, ARealNoAudioWithAMissingMicrophoneIsFiledAsNoAudio)
   Tracker t;
   int64_t now = 1000;
   t.NoteOutbound(kCall, false, now, Vitals());
-  Tracker::MediaTick tick = Media(true, 10, 0, CallPathQuality::NoAudio);
+  Tracker::MediaTick tick = Media(true, 10, 0, LivePathQuality::NoAudio);
   tick.health.mic_missing_ms = 8000;
   for (int i = 0; i < 4; ++i) {
     t.NoteMedia(kCall, tick, now += 1000, Vitals());
@@ -396,7 +396,7 @@ TEST(CallMetricsTrackerTest, AReconnectComesBeforeNoMicInTheMetricsToo) {
   Tracker t;
   int64_t now = 1000;
   t.NoteOutbound(kCall, false, now, Vitals());
-  Tracker::MediaTick tick = Media(true, 10, 0, CallPathQuality::Reconnecting);
+  Tracker::MediaTick tick = Media(true, 10, 0, LivePathQuality::Reconnecting);
   tick.health.mic_missing_ms = 8000;
   for (int i = 0; i < 3; ++i) {
     t.NoteMedia(kCall, tick, now += 1000, Vitals());

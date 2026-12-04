@@ -28,8 +28,9 @@ re-attach. L009 kept recovery per feature because a stateful coordinator "would 
 code now, the recovery *loops* are the same (attach in order, back off, retry the same relay, then give up or ask) and
 only the *choices* differ (which relay, how many tries, whether to move).
 
-**Decision:** `live` gets a `feature/live` layer with `LiveSession` (one per session), its legs (`LivePairLeg`,
-`LiveRelaySeat`, `LiveFrameChannel`), `LivePathManager` and `LiveDevice`. Products compose it: they own their sessions
+**Decision:** `live` gets a `feature/live` layer with `LiveSession` (one per session), its paths (`LivePairPath`,
+`LiveRelayPath` on `LiveRelaySeat` and `LiveFrameChannel`; the legs and path managers of S3–S5, named by LS003) and
+`LiveDevice`. Products compose it: they own their sessions
 and fill `ILiveAdmission`, `ILiveSignals` and `ILivePolicy`; live reports events up. No base class, no product
 names in live. Calls keeps invites, ring, lifecycle, roster and guests, summaries, billing, key minting, who picks the
 hop; broadcast keeps tickets, programs, the ladder, video levels, the viewer UI. `AttachToMediaRelayAsync` stays a
@@ -73,8 +74,8 @@ view, write only atomics the owner reads, reach transports through closable port
 **Rationale:** The two bugs of 2026-11-30 and the cleartext branches came from data threads holding what the owner
 replaces; the rules name what a data thread may hold. The split then follows the facts, not a line count.
 
-**Alternatives:** Keep the hop state in calls and move only `CallHopMediaChannel` (V057 6 as written) — fixes nothing
-for broadcast; a mutex per shared struct (today's `CallHopMediaChannel::mu_` pattern) — locks a reference to replaced
+**Alternatives:** Keep the hop state in calls and move only the hop's data plane (calls' then, `LiveFrameChannel` now; V057 6 as written) — fixes nothing
+for broadcast; a mutex per shared struct (the hop data plane's `mu_` pattern then) — locks a reference to replaced
 state as well as an unlocked one does.
 
 ## LS003 — Neutral names in live; wire names unchanged

@@ -24,7 +24,7 @@ public:
    * The one media engine and the media seat every call's media drives (seat may be null), and calls' answers to live's
    * policy port each call's live session asks (null: `CallLivePolicy::Unbound`, a harness).
    */
-  void BindMediaResources(IMediaSessionEngine* engine, CallMediaSeat* seat, const ILivePolicy* policy = nullptr);
+  void BindMediaResources(IMediaSessionEngine* engine, LiveMediaClaim* seat, const ILivePolicy* policy = nullptr);
   /** How a call's 1:1 path is built (empty: none wired — no new paths; built ones stay until dropped). */
   void BindDirectPathFactory(CallDirectPathFactory make) { resources_.make_direct = std::move(make); }
   /** Drop every built 1:1 path (the transport they ride goes). */

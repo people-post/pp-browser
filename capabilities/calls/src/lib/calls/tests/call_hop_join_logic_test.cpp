@@ -1,6 +1,6 @@
 // The group path's decisions as people join a call (CallHopPath runs the outcomes).
 #include "lib/calls/CallHopJoinLogic.h"
-#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/LiveRelayPlanner.h"
 
 #include <gtest/gtest.h>
 
@@ -119,16 +119,18 @@ TEST(CallHopJoinLogicTest, AGroupCallWhoseDirectAttemptFailedTakesTheHop) {
   in.direct_failed = false;
   EXPECT_FALSE(ExpectsGroupAttach(in)) << "a live direct path is not displaced";
 
-  CallHopPlannerApplyContext ctx;
-  ctx.allows_hop_path = false;
+  LiveRelayPlannerApplyContext ctx;
+  ctx.allows_relay_path = false;
   ctx.direct_failed = true;
-  ctx.should_arm_hop = true;
-  const auto out = DecideCallHopPlannerPhase(CallHopPlannerPhase::Idle, CallHopPlannerEvent::SfuAttachInbound, ctx);
-  EXPECT_EQ(out.decision, CallHopPlannerDecision::Transition);
-  EXPECT_EQ(out.next, CallHopPlannerPhase::Attaching);
-  ctx.should_arm_hop = false;
-  EXPECT_EQ(DecideCallHopPlannerPhase(CallHopPlannerPhase::Idle, CallHopPlannerEvent::SfuAttachInbound, ctx).decision,
-            CallHopPlannerDecision::Ignore);
+  ctx.should_arm_relay = true;
+  const auto out =
+      DecideLiveRelayPlannerPhase(LiveRelayPlannerPhase::Idle, LiveRelayPlannerEvent::RelayAttachInbound, ctx);
+  EXPECT_EQ(out.decision, LiveRelayPlannerDecision::Transition);
+  EXPECT_EQ(out.next, LiveRelayPlannerPhase::Attaching);
+  ctx.should_arm_relay = false;
+  EXPECT_EQ(
+      DecideLiveRelayPlannerPhase(LiveRelayPlannerPhase::Idle, LiveRelayPlannerEvent::RelayAttachInbound, ctx).decision,
+      LiveRelayPlannerDecision::Ignore);
 }
 
 TEST(CallHopJoinLogicTest, AStrayAttachNeverTakesA1To1Call) {

@@ -1,7 +1,7 @@
 // The values a live session puts on the wire, pinned byte for byte: calls and broadcast derive them the same way on
 // every device and release, so a change here breaks a call or a show between versions (CR029 move 4: no wire change).
-#include "common/media/CallMediaProtocol.h"
-#include "common/media/MediaRelayStream.h"
+#include "common/live/LiveProtocol.h"
+#include "common/live/MediaRelayStream.h"
 #include "lib/live/MediaKeyWrap.h"
 
 #include <gtest/gtest.h>
@@ -44,8 +44,8 @@ TEST(LiveWireValuesTest, MediaKeyWrapRoundTripsUnderItsAadOnly) {
 }
 
 // The direct leg's protocol id is the realtime protocol's.
-TEST(LiveWireValuesTest, CallMediaDirectProtocolIdIsPinned) {
-  EXPECT_EQ(std::string(kCallMediaDirectProtocolId), "/pp/realtime/1.0.0");
+TEST(LiveWireValuesTest, LivePairProtocolIdIsPinned) {
+  EXPECT_EQ(std::string(kLivePairProtocolId), "/pp/realtime/1.0.0");
 }
 
 } // namespace

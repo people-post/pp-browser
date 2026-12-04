@@ -24,12 +24,12 @@ enum class LiveLeftWhy {
 namespace live_event {
 /** `who` is out of the session (`why`). */
 struct Left {
-  LiveParticipant who;
+  LiveParticipantId who;
   LiveLeftWhy why = LiveLeftWhy::Departed;
 };
 /** Who is quiet now (V067: their tiles read "Reconnecting…"), sorted; sent when it changed. */
 struct Quiet {
-  std::vector<LiveParticipant> who;
+  std::vector<LiveParticipantId> who;
 };
 /** V067 8: the session went quiet for this device (`on`), or is heard again (`!on`); nobody is taken as gone meanwhile. */
 struct CutOff {
@@ -48,7 +48,7 @@ struct GaveUp {
  * to open its bundle to them, and their hello waits for the key (V011). The product sends its key again.
  */
 struct KeyNeeded {
-  LiveParticipant who;
+  LiveParticipantId who;
 };
 } // namespace live_event
 

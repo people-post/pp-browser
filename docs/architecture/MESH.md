@@ -75,7 +75,7 @@ Feature code accesses mesh only through **`MeshHost` narrow ports**:
 |------|----------|-----|
 | Chat / dial | `MeshHost::ChatDeps()` → `IChatPeerLinks&` | Amp chat, history, blob, warm/dial |
 | Circuit | `MeshHost::CircuitDeps()` | Circuit bridge, hop reach |
-| Call-media transport | `CallMediaAmpTransport` via `CallStack` | `domain/call_media` (a client of the mesh's io lane and L4 helpers); `CallDirectPath` in `feature/calls` |
+| Call-media transport | `LiveAmpTransport` via `CallStack` | `domain/transport` (a client of the mesh's io lane and L4 helpers); `CallDirectPath` in `feature/calls` |
 | App protocols | `MeshHost::SetAppProtocols` | Advertise the protocols the app serves on the mesh's links (chat, history, blobs, announce, broadcast, call media, account cards: `ProductMeshProtocols`, `common/ProtocolIds.h`) beside the mesh's own |
 | Dial / reach / parking | `MeshConnectivity` (owned by `ProductMesh`, which keeps its relay-chosen slot and the last good relays — [NETWORKING § Last good relays](NETWORKING.md#address-disclosure-privacy)) | Borrowed by `CallStack` (`CallStackDeps::connectivity`; the chosen relay through `set_on_relay_chosen`); hop candidates injected by `MakeMeshConnectivityDeps` and pushed by `MeshHopPolicyFeed` ([L015](../../projects/media-client-layers/DECISIONS.md#l015--a-neutral-meshmediaplane-in-domainmesh-owned-by-the-product-hub-lent-to-calls-and-broadcast)) |
 | Media relay | `MeshMediaRelay` (owned by `ProductMesh` with `MeshConnectivity` and the hop policy feed; the hub says where the mesh is in its life — `HubMeshOwner`, CR018) | Borrowed by `CallStack` (`CallStackDeps::media_relay`) and broadcast (`RelayAttachPorts`) |
@@ -155,7 +155,7 @@ pin, local-checkout override).
 | `pp-cpp-amp` | L1–L3 + link; links name peers by their PeerId (`PeerIdFromIdentityKey`); `PeerIdFromMultiaddr` |
 | `pp-cpp-crypto` | ML-DSA / ML-KEM, the AEAD (`XChaCha20Poly1305`), and the PeerId derivation ([MESH_IDENTITY.md](MESH_IDENTITY.md)) |
 | `pp-cpp-mesh` | host, connectivity, DHT, discovery, reach, reachability, circuit and media relay (both ends), media plane, the vocabulary it shares with apps (`types/`) and test harnesses (`testing/`) |
-| `pp-browser` | feature + app, **pp-node** (an app on pp-cpp-mesh), call media (`domain/call_media`: pp-browser's realtime protocol, a client of the mesh), policy (`MeshHopPolicy`, `SoftMigrateLogic`) |
+| `pp-browser` | feature + app, **pp-node** (an app on pp-cpp-mesh), call media (`domain/transport`: pp-browser's realtime protocol, a client of the mesh), policy (`MeshHopPolicy`, `SoftMigrateLogic`) |
 
 The library depends on pp-cpp-common, pp-cpp-crypto and pp-cpp-amp only; it carries protocols and
 bytes, product types stay in pp-browser; its threads and rules are its
@@ -166,7 +166,7 @@ bytes, product types stay in pp-browser; its threads and rules are its
 | Mesh config types out of the app's `Config` (now `mesh/types/MeshConfigTypes.h`) | done |
 | `DeferredSelf` → `pp::Lifetime` (pp-cpp-common), app-wide | done |
 | Mesh threads in place of `AppRuntime` ([THREADING.md § Mesh threads](THREADING.md#mesh-threads-control-runs-on-the-io-lane)): control on the io lane, `work` / `blocking` executors per instance, one driver | done |
-| `l4/call_media` out of the mesh (now `domain/call_media`); `host` names no app protocol (`MeshHost::SetAppProtocols`; pp-node advertises none); product `common/` types (chat, thread, media health) out of mesh code (`MediaRelayClientHealth`) | done |
+| `l4/call_media` out of the mesh (now `domain/transport`); `host` names no app protocol (`MeshHost::SetAppProtocols`; pp-node advertises none); product `common/` types (chat, thread, media health) out of mesh code (`MediaRelayClientHealth`) | done |
 | PeerId derivation into pp-cpp-crypto (below the network stack: product code derives PeerIds too) and the link hook / multiaddr helper into pp-cpp-amp; ML-DSA and the AEAD from pp-cpp-crypto (`XChaCha20Poly1305`, which `MessageCipher` now forwards to) | done |
 | Generic helpers into pp-cpp-common v1.2.0 (`ValueJson`, `SettledWait`, `CodedFailure`, `AtomicFileWrite`, `MetricsRegistry`) | done |
 | Metrics per mesh instance (`MeshHost(executors, metrics)`; the relay, punch and link-event counters go to that registry; the app passes `MetricsRegistry::Global()`) | done |

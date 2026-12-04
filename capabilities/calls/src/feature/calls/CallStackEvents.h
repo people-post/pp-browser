@@ -2,7 +2,7 @@
 
 #include "common/Error.h"
 #include "common/thread/ThreadRecordTypes.h"
-#include "lib/live/CallMobility.h"
+#include "lib/live/LiveMobility.h"
 #include "feature/calls/CallSessionEvents.h"
 
 #include <cstdint>
@@ -34,7 +34,7 @@ struct LocalNetworkChanged {
 struct ObservedAddressChanged {};
 /** Config `mesh.mobility` / `--mobility=` may have changed. */
 struct MobilityOverrideChanged {};
-/** The deadline CallPathMobility reported came. */
+/** The deadline LivePathMobility reported came. */
 struct MobilityWake {};
 
 /** Call control arrived (relay receive / Amp). */

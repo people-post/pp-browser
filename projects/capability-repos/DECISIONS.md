@@ -494,7 +494,7 @@ Namespaces and an `include/` split wait for an actual repo split (CR022).
   audio session), hardware codecs (`GuardedVideoCodec` over the platform's), and the engine — renamed
   `CallMediaEngine` → **`MediaEngine`**, since broadcast runs on it too (Hongwei). Its `common/media_engine` holds
   what the engine reports and is told (`MediaEngineHealth`, `MediaTargets`), headers only (`pp_media_common`).
-- Three calls concepts the engine reached are cut: it applies neutral **`MediaTargets`** (calls' `CallMediaAdaptation`,
+- Three calls concepts the engine reached are cut: it applies neutral **`MediaTargets`** (calls' `LiveAdaptation`,
   now in `lib/calls`, turns its V024 decision into them and answers "may the camera go on" from the engine's path
   pressure and uplink quote); the ringback's hold on the phone's audio session is a **tone hold** in
   `CallAudioSession` that the engine waits for; its health type is media's.
@@ -511,7 +511,7 @@ Namespaces and an `include/` split wait for an actual repo split (CR022).
 - **`src/` is no include root of a capability:** the helpers give a capability's targets its own `src/` only
   (`pp_browser_own_include_root`); everything else comes by link. All capability sources compile so: the compiler
   now holds what the gate checks.
-- **App concepts became values:** calls names its owner thread (`common/media/MediaSessionsOwner.h`) and the app
+- **App concepts became values:** calls names its owner thread (`common/live/MediaSessionsOwner.h`) and the app
   registers it (`feature/product/ProductOwners`); the product's name and version are the product's
   (`foundation/product`): the crash dump takes a `CrashIdentity`, text gets `product.name` / `{product}` from the
   app's translator, net's upgrade fallback is passed in. `AppLifecycle`, background activity / sync and diagnostics
@@ -821,7 +821,7 @@ are the two uses of it.
 |---|---|---|
 | Identity / network | people, net, node (pp-cpp-core) | messaging's hub refreshes contacts, exchanges cards, searches people |
 | Records plane | delivery: envelopes, relay clients, outbox, control lane, transports | the content store (social `lib/content`); attachment transfer (messaging `domain/attachments`); push, mesh delivery, relay registration and grants (messaging's hub) |
-| Live plane | media: devices, codecs, engine | the session machinery broadcast shares, in calls: hop and path planning, migration, bundles, SFU keys, media key wrap and exchange, frame crypto, the media legs (`lib/calls`, `domain/call_media`, `feature/calls`); broadcast links `pp_lib_calls` for it |
+| Live plane | media: devices, codecs, engine | the session machinery broadcast shares, in calls: hop and path planning, migration, bundles, SFU keys, media key wrap and exchange, frame crypto, the media legs (`lib/calls`, `domain/transport`, `feature/calls`); broadcast links `pp_lib_calls` for it |
 | Conversation | the thread store and transcript sit below messaging (delivery `common/thread`); calls writes its summaries through a port | no home: threads and pairwise keys in delivery; groups (roster, membership, invites, permissions, standing), key epochs and stranger hold in messaging; pricing (admission) its own capability |
 | Publication | — | two feeds: broadcast's per-PeerId announce plane and posts' per-account lanes and heads |
 | Products | chat; calls' invites, lifecycle, guests, summaries, billing, ring; broadcast's programs and viewer ladder; post bodies | — |
@@ -879,9 +879,9 @@ shared vocabulary and seat — the session id, the publisher and subscriber role
 contexts — with each product's workflow on top, not a class hierarchy
 ([media-client-layers L001](../media-client-layers/DECISIONS.md#l001--broadcast-is-a-sibling-feature-of-calls-not-part-of-the-call-path),
 L002: share mechanism only). In steps: 4a the capability, with the media session's shared parts from calls
-(`common/media`, `MediaKeyWrap`), broadcast linking it instead of calls; 4b the media legs (`domain/call_media` and
+(`common/live`, `MediaKeyWrap`), broadcast linking it instead of calls; 4b the media legs (`domain/transport` and
 calls' leg files); 4c the pure session logic (`lib/live`); 4d the session's roles (`LiveSession`) and its attach
-helper. The paths `common/media/` and `domain/call_media/` keep their names under live (as `common/thread` did in 3a),
+helper. The paths `common/live/` and `domain/transport/` keep their names under live (as `common/thread` did in 3a),
 and the `Call*` names stay (they match the wire's). Broadcast's allowed edges drop the conversation and pricing (it
 used neither). No wire or stored-data change. The split of calls' hop and direct data paths (`CallHopPath`,
 `CallDirectPath`: about 8000 lines, behind new ports) is not part of move 4: a follow-up with its own design.

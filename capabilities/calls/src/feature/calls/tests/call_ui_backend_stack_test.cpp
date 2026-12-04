@@ -3,7 +3,7 @@
 #include "feature/calls/CallUiBackend.h"
 #include "feature/calls/CallHopRelayDeps.h"
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "lib/calls/CallControlCodec.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/conversation/testing/FakeLiveSessionConversation.h"
@@ -15,7 +15,7 @@
 #include "core/types/MeshConfig.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/PbrCompat.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/Utilities.h"
 #include "common/thread/ThreadRecordTypes.h"
 
@@ -85,24 +85,24 @@ public:
   std::unordered_map<std::string, bool> connected;
 };
 
-class FakeCallMediaTransport final : public ICallMediaTransport {
+class FakeCallMediaTransport final : public ILiveTransport {
 public:
   void Start() override { started = true; }
   void Stop() override { started = false; }
-  void SetInboundHandler(CallMediaInboundHandler handler) override { inbound.Set(std::move(handler)); }
+  void SetInboundHandler(LiveInboundHandler handler) override { inbound.Set(std::move(handler)); }
   void ClearInboundHandler() override { inbound.Clear(); }
   bool IsActive() const override { return active; }
-  CallMediaDirectConnectParams ActiveParams() const override { return active_params; }
-  CallMediaSessionPhase Phase() const override {
-    return active ? CallMediaSessionPhase::MediaReady : CallMediaSessionPhase::Idle;
+  LivePairConnectParams ActiveParams() const override { return active_params; }
+  LivePairSessionPhase Phase() const override {
+    return active ? LivePairSessionPhase::MediaReady : LivePairSessionPhase::Idle;
   }
   void Detach(const std::string& /*call_id*/) override {
     active = false;
     ++detach_calls;
   }
   void DetachAll() override { Detach({}); }
-  void ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                    std::function<void(CallMediaRoe)> on_done, int /*timeout_ms*/) override {
+  void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
+                    std::function<void(LiveTransportRoe)> on_done, int /*timeout_ms*/) override {
     ++connect_async_calls;
     last_params = params;
     active = true;
@@ -114,10 +114,9 @@ public:
       on_done({});
     }
   }
-  CallMediaRoe Connect(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                       int timeout_ms) override {
-    CallMediaRoe out;
-    ConnectAsync(params, std::move(callbacks), [&](CallMediaRoe r) { out = std::move(r); }, timeout_ms);
+  LiveTransportRoe Connect(const LivePairConnectParams& params, LivePairCallbacks callbacks, int timeout_ms) override {
+    LiveTransportRoe out;
+    ConnectAsync(params, std::move(callbacks), [&](LiveTransportRoe r) { out = std::move(r); }, timeout_ms);
     return out;
   }
   Roe<void> SendAudio(const std::vector<uint8_t>& /*opus*/, uint32_t /*seq*/, uint8_t /*mark*/) override { return {}; }
@@ -130,8 +129,8 @@ public:
   bool active = false;
   int connect_async_calls = 0;
   int detach_calls = 0;
-  CallMediaDirectConnectParams last_params;
-  CallMediaDirectConnectParams active_params;
+  LivePairConnectParams last_params;
+  LivePairConnectParams active_params;
   test::InboundHelloFake inbound;
 };
 
@@ -600,8 +599,8 @@ TEST_F(CallUiBackendStackTest, PinnedMobilityRidesTheAcceptAndSetsThePolicy) {
   }
   EXPECT_TRUE(accept_says_mobile) << "the accept advertises caps.mobility";
 
-  const CallPathPolicy policy = stack_->PathPolicyFor(call_id);
-  EXPECT_EQ(policy.relay_role, CallRelayRole::Anchor) << "mobile here + stationary there";
+  const LivePathPolicy policy = stack_->PathPolicyFor(call_id);
+  EXPECT_EQ(policy.relay_role, LiveRelayRole::Anchor) << "mobile here + stationary there";
   EXPECT_FALSE(policy.upgrade_to_direct);
   EXPECT_EQ(policy.relay_role, DecideCallPathPolicy(MobilityClass::Stationary, MobilityClass::Mobile).relay_role)
       << "the other end computes the same";
@@ -626,11 +625,11 @@ TEST_F(CallUiBackendStackTest, PeerOutsideTheAudienceGetsARelayOnlyCall) {
   remote.mobility = MobilityClass::Stationary;
   ASSERT_TRUE(IngestInvite(call_id, remote));
 
-  CallPathPolicy policy = stack_->PathPolicyFor(call_id);
+  LivePathPolicy policy = stack_->PathPolicyFor(call_id);
   EXPECT_TRUE(policy.relay_only);
   EXPECT_FALSE(policy.punch_at_start);
   EXPECT_FALSE(policy.upgrade_to_direct);
-  EXPECT_EQ(policy.relay_role, CallRelayRole::Anchor);
+  EXPECT_EQ(policy.relay_role, LiveRelayRole::Anchor);
 
   contacts_only.contacts.insert("account:peer");
   disclosure_.Publish(contacts_only);
@@ -648,10 +647,10 @@ TEST_F(CallUiBackendStackTest, InviteMobilitySetsTheCallsPolicy) {
   ASSERT_TRUE(IngestInvite(call_id, remote));
   AppRuntime::RunUIAndOwnerTasks();
   ASSERT_EQ(stack_->LocalMobility(), MobilityClass::Unknown);
-  const CallPathPolicy policy = stack_->PathPolicyFor(call_id);
-  EXPECT_EQ(policy.relay_role, CallRelayRole::Anchor);
+  const LivePathPolicy policy = stack_->PathPolicyFor(call_id);
+  EXPECT_EQ(policy.relay_role, LiveRelayRole::Anchor);
   EXPECT_FALSE(policy.punch_at_start);
-  EXPECT_EQ(stack_->PathPolicyFor("call:other").relay_role, CallRelayRole::Standby) << "per call";
+  EXPECT_EQ(stack_->PathPolicyFor("call:other").relay_role, LiveRelayRole::Standby) << "per call";
 }
 
 TEST_F(CallUiBackendStackTest, InviteAcceptMediaPathThroughBackend) {

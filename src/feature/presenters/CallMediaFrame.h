@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "feature/presenters/CallConnectStory.h"
 #include "feature/presenters/CallMediaHintClock.h"
 #include "feature/presenters/CallReconnectCapsule.h"
@@ -51,7 +51,7 @@ struct CallMediaFacts {
   bool media_active = false;
   bool camera_on = false;
   bool encoder_available = false;
-  /** The path allows video now (CallMediaAdaptation::CameraPathAllowsVideo). */
+  /** The path allows video now (LiveAdaptation::CameraPathAllowsVideo). */
   bool path_allows_video = false;
   bool has_remote_video = false;
   bool remote_video_stalling = false;
@@ -74,12 +74,12 @@ struct CallMediaFacts {
    */
   bool mic_not_open_hint = true;
 
-  // --- What the media health is evaluated from (EvaluateCallMediaHealth).
+  // --- What the media health is evaluated from (EvaluateLiveHealth).
   MediaEngineHealth engine;
-  CallHopHealth hop;
+  LiveRelayHealth hop;
   std::string reach_path_kind;
   /** The call's link counters now (sampled every CallMediaFrame::kLinkSampleMs). */
-  CallLinkCounters link_counters;
+  LiveLinkCounters link_counters;
   /** The last local audio route change (the speaker toggle, the OS's route change) on now_ms's clock; 0: none (B231). */
   int64_t audio_route_changed_ms = 0;
 };
@@ -170,7 +170,7 @@ struct CallHintPromptInput {
   /** The hint as decided before (CallMediaHintClock, a lost mic) and whether the hint line would show it. */
   std::string hint_key;
   bool hint_shown = false;
-  CallAudioAsymmetry asymmetry = CallAudioAsymmetry::None;
+  LiveAudioAsymmetry asymmetry = LiveAudioAsymmetry::None;
   bool capture_lost = false;
   /** How long this device has sent without hearing back, counted from when the steps went (0: not so now). */
   int64_t one_way_ms = 0;
@@ -183,7 +183,7 @@ struct CallHintPromptInput {
   bool playout_stuck = false;
   /** On hold here or there: the silence is by design. */
   bool on_hold = false;
-  /** B233: a wanted microphone has had no open device for a while (CallPathQuality::NoMic): hang up, restart PP. */
+  /** B233: a wanted microphone has had no open device for a while (LivePathQuality::NoMic): hang up, restart PP. */
   bool mic_not_open = false;
   int64_t now_ms = 0;
   /** An outgoing 1:1 call has rung 30 s with no answer (CallStoryView::ring_unanswered_long). */
@@ -219,7 +219,7 @@ struct CallMediaScreen {
   /** An in-call tick (the facts were read); false while answering (only the story and the capsule step). */
   bool in_call = false;
   CallMediaDecision media;
-  CallMediaHealthView health;
+  LiveHealthView health;
   /** The call timer's start (0: no timer). */
   int64_t timer_since_ms = 0;
   CallStatusLine line;
@@ -257,7 +257,7 @@ public:
   /** An in-call tick: the facts' health (the link sampled) and the decisions. */
   const CallMediaScreen& Step(const CallScreen& screen, const CallMediaFacts& facts);
   /** The same with the media health given (the UI demo's made-up one; tests). */
-  const CallMediaScreen& Step(const CallScreen& screen, const CallMediaFacts& facts, const CallMediaHealthView& health);
+  const CallMediaScreen& Step(const CallScreen& screen, const CallMediaFacts& facts, const LiveHealthView& health);
   /** Answering (no media yet): only the story and the capsule step (`now_ms` monotonic, `wall_ms` its time of day). */
   const CallMediaScreen& StepAnswering(const CallScreen& screen, int64_t now_ms, int64_t wall_ms);
   /** No call: everything starts over. */
@@ -270,9 +270,9 @@ private:
   CallMediaDecision Decide(const CallScreen& screen, const CallMediaFacts& facts);
   /** The hint, the status line, the story and the capsule from the decisions and the health. */
   const CallMediaScreen& Finish(const CallScreen& screen, const CallMediaFacts& facts, const CallMediaDecision& d,
-                                const CallMediaHealthView& health);
+                                const LiveHealthView& health);
   bool StartingVideo(const CallMediaFacts& facts);
-  CallLinkHealth SampleLink(const CallMediaFacts& facts);
+  LiveLinkHealth SampleLink(const CallMediaFacts& facts);
   void StepStory(const CallStoryInput& in, bool reconnecting);
 
   CallMediaScreen view_;
@@ -281,11 +281,11 @@ private:
   int64_t video_start_since_ms_ = 0;
   /** V035: the camera was turned off for this narrowing (again only once video is allowed again). */
   bool camera_narrowed_ = false;
-  CallLinkCounters link_counters_;
-  CallLinkHealth link_health_;
+  LiveLinkCounters link_counters_;
+  LiveLinkHealth link_health_;
   int64_t link_sampled_ms_ = 0;
   /** B231: the engine's buffer pressure grades the call only when it lasts, and not right after a route change. */
-  CallBufferPressureGate pressure_gate_;
+  LiveBufferPressureGate pressure_gate_;
   CallMediaHintClock hint_clock_;
   /** The hint's pills (DecideCallHintPrompt): when the steps went and one-way audio began (0: not), the last of each. */
   int64_t steps_gone_ms_ = 0;

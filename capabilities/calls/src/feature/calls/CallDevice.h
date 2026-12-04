@@ -26,7 +26,7 @@
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "feature/live/LiveDevice.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallDirectPathDeps.h"
 #include "feature/calls/CallDirectPath.h"
 #include "feature/calls/CallDirectPathQueries.h"
@@ -89,7 +89,7 @@ public:
   /** The one media engine (the router reads whether it runs). */
   const IMediaSessionEngine& Engine() const { return media_; }
   /** The media seat (owned here: the calls' media arbitrate it). */
-  const CallMediaSeat& Seat() const { return seat_; }
+  const LiveMediaClaim& Seat() const { return seat_; }
   /** Harnesses that seed store rows directly admit the call the way the workflow would. */
   LiveCalls& LiveCallsForTest() { return live_calls_; }
 
@@ -199,12 +199,12 @@ public:
   /** The shown call's media activity line is dismissed (it lives on the call, V057 3). */
   void ClearMediaActivity();
   /** Combined hop health when SFU attached (empty otherwise). */
-  CallHopHealth HopHealth() const;
+  LiveRelayHealth HopHealth() const;
   /** V067: the active call's participants nothing has come from for a few seconds. */
   std::vector<std::string> QuietParticipants() const;
   /** 1:1 reach path from CallDirectPath (direct|punched|circuit); empty if unknown. */
   std::string MediaPathKind() const;
-  CallLinkCounters MediaLinkCounters() const;
+  LiveLinkCounters MediaLinkCounters() const;
   bool IsSfuAttached() const;
 
 private:
@@ -233,8 +233,8 @@ private:
   Roe<void> MaybeRotateMediaKey(const std::string& call_id, const std::string& leaver_identity);
   Roe<void> EndCallLocal(CallSession& session, const std::optional<int64_t>& duration_ms, LiveCallEndReason reason);
   /** Build the inbound doorway on `transport` (with the 1:1 path that takes its bundles). */
-  void BuildDoorway(ICallMediaTransport& transport);
-  CallMediaInboundPorts MakeDoorwayPorts();
+  void BuildDoorway(ILiveTransport& transport);
+  LiveInboundPorts MakeDoorwayPorts();
   /** What the 1:1 path reported (events up): move the call's state, or call the path down. */
   void OnDirectReport(const DirectReport& report);
   void OnAnswererKeyReady(const std::string& call_id, const std::string& peer_identity);
@@ -249,7 +249,7 @@ private:
   CallDirectSeatPorts DirectSeatPorts();
   /** The device-level 1:1 deps (V056): each call's path is built from them. */
   std::unique_ptr<CallDirectDriver> MakeDirectPath(const std::string& call_id, uint64_t serial,
-                                                   std::shared_ptr<CallEngine> engine,
+                                                   std::shared_ptr<LiveEngineHandle> engine,
                                                    std::shared_ptr<std::atomic<bool>> hop_carries_media);
   /** Each call's group path is built from the device's hop service (V056). */
   std::unique_ptr<CallHopDriver> MakeHopPath(const std::string& call_id, uint64_t serial, LiveSession& session,
@@ -284,7 +284,7 @@ private:
   /** This device's live side (live-sessions S3: the seat, the pair doorway, the relay view), lent by the stack. */
   LiveDevice& device_;
   /** The device's media seat (live's); before live_calls_ and the calls' media (they hold it: ports / resources). */
-  CallMediaSeat& seat_;
+  LiveMediaClaim& seat_;
   uint64_t doorway_generation_ = 0;
   /** The device's hop side (V056): relay deps, hop ranking and planning; the hop path reads it. */
   CallHopService hop_service_;

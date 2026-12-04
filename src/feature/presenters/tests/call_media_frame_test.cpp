@@ -1,5 +1,7 @@
 #include "feature/presenters/CallMediaFrame.h"
 
+#include "feature/presenters/CallQualityText.h"
+
 #include <gtest/gtest.h>
 
 #include <functional>
@@ -46,15 +48,15 @@ CallMediaFacts LiveFacts(const int64_t now_ms) {
   return f;
 }
 
-CallMediaHealthView Health(const char* path = "direct", const CallPathQuality quality = CallPathQuality::Good,
-                           const CallAudioAsymmetry asymmetry = CallAudioAsymmetry::None) {
-  CallMediaHealthView h;
+LiveHealthView Health(const char* path = "direct", const LivePathQuality quality = LivePathQuality::Good,
+                      const LiveAudioAsymmetry asymmetry = LiveAudioAsymmetry::None) {
+  LiveHealthView h;
   h.path_kind = path;
   h.quality = quality;
   h.asymmetry = asymmetry;
   // NoMic is the page's grade for a closed microphone; the network grade and the bars are what they would be without it.
-  h.network_quality = quality == CallPathQuality::NoMic ? CallPathQuality::Good : quality;
-  h.mic_not_open = quality == CallPathQuality::NoMic;
+  h.network_quality = quality == LivePathQuality::NoMic ? LivePathQuality::Good : quality;
+  h.mic_not_open = quality == LivePathQuality::NoMic;
   return h;
 }
 
@@ -137,7 +139,7 @@ TEST(CallMediaFrameTest, OnHoldHereTheLineSaysSoAndSilenceIsNoReconnect) {
   CallMediaFacts f = LiveFacts(160'000);
   f.local_on_hold = true;
   f.media_chrome_live = false; // silence: the media reads dropped
-  CallMediaScreen v = frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoAudio));
+  CallMediaScreen v = frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoAudio));
   EXPECT_TRUE(v.media.on_hold);
   EXPECT_FALSE(v.media.reconnect);
   EXPECT_EQ(v.line.kind, LineKind::Words);
@@ -155,7 +157,7 @@ TEST(CallMediaFrameTest, OnHoldThereTheLineNamesThemAndTheStageSaysNothingMore) 
   CallMediaFacts f = LiveFacts(160'000);
   f.peer_on_hold = true;
   const CallMediaScreen& v =
-      frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::Good, CallAudioAsymmetry::SendingOnly));
+      frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::Good, LiveAudioAsymmetry::SendingOnly));
   EXPECT_EQ(v.line.kind, LineKind::PeerOnHold);
   EXPECT_EQ(v.line.key, "call.status.on_hold_peer_named");
   EXPECT_EQ(v.line.fallback_key, "call.status.on_hold_peer");
@@ -201,13 +203,13 @@ TEST(CallMediaFrameTest, CouldntConnectExplainsItselfFromTheScreensHint) {
 // #181: the hint line carries the sentence when there is one; else a broken line says its quality on the status line.
 TEST(CallMediaFrameTest, ABrokenLineSaysItsQualityUnlessTheHintLineSaysIt) {
   CallMediaFrame frame;
-  CallMediaScreen v = frame.Step(InCallScreen(), LiveFacts(160'000), Health("direct", CallPathQuality::NoAudio));
-  EXPECT_EQ(v.line.key, CallPathQualityLabelKey(CallPathQuality::NoAudio));
+  CallMediaScreen v = frame.Step(InCallScreen(), LiveFacts(160'000), Health("direct", LivePathQuality::NoAudio));
+  EXPECT_EQ(v.line.key, CallPathQualityLabelKey(LivePathQuality::NoAudio));
   EXPECT_EQ(v.line.kind, LineKind::Words);
   EXPECT_EQ(v.line.path_key, "call.details.path.direct");
 
   v = frame.Step(InCallScreen(), LiveFacts(161'000),
-                 Health("direct", CallPathQuality::Good, CallAudioAsymmetry::SendingOnly));
+                 Health("direct", LivePathQuality::Good, LiveAudioAsymmetry::SendingOnly));
   EXPECT_EQ(v.line.kind, LineKind::Timer) << "the timer stays; the hint line says it";
   EXPECT_EQ(v.hint_key, "call.quality.hint.connecting_voice");
   EXPECT_TRUE(v.hint_shown);
@@ -215,7 +217,7 @@ TEST(CallMediaFrameTest, ABrokenLineSaysItsQualityUnlessTheHintLineSaysIt) {
 
 TEST(CallMediaFrameTest, OneWayAudioSaysItIsRetryingAfterEightSeconds) {
   CallMediaFrame frame;
-  const auto one_way = Health("direct", CallPathQuality::Good, CallAudioAsymmetry::SendingOnly);
+  const auto one_way = Health("direct", LivePathQuality::Good, LiveAudioAsymmetry::SendingOnly);
   frame.Step(InCallScreen(), LiveFacts(160'000), one_way);
   EXPECT_EQ(frame.Step(InCallScreen(), LiveFacts(168'000), one_way).hint_key, "call.quality.hint.connecting_voice");
   EXPECT_EQ(frame.Step(InCallScreen(), LiveFacts(168'001), one_way).hint_key, "call.quality.hint.retrying_voice");
@@ -400,7 +402,7 @@ TEST(CallMediaFrameTest, TheFactsHealthSamplesTheLinkAndReconnectsWithTheDecisio
   CallMediaFacts f = LiveFacts(160'000);
   f.media_status = CallMediaStatus::Reconnecting;
   const CallMediaScreen& v = frame.Step(InCallScreen(Status::Reconnecting), f);
-  EXPECT_EQ(v.health.quality, CallPathQuality::Reconnecting) << "the health hears the call reconnects";
+  EXPECT_EQ(v.health.quality, LivePathQuality::Reconnecting) << "the health hears the call reconnects";
 }
 
 // B231: the persistence timer of high buffer pressure belongs to one call.
@@ -418,10 +420,10 @@ TEST(CallMediaFrameTest, ANewCallStartsTheBufferPressureTimerOver) {
     s.call_id = id;
     return frame.Step(s, f).health.quality;
   };
-  EXPECT_EQ(step("call-1", 160'000), CallPathQuality::Fair);
-  EXPECT_EQ(step("call-1", 161'000), CallPathQuality::Poor);
-  EXPECT_EQ(step("call-2", 161'500), CallPathQuality::Fair) << "the second second is not call-1's";
-  EXPECT_EQ(step("call-2", 162'500), CallPathQuality::Poor);
+  EXPECT_EQ(step("call-1", 160'000), LivePathQuality::Fair);
+  EXPECT_EQ(step("call-1", 161'000), LivePathQuality::Poor);
+  EXPECT_EQ(step("call-2", 161'500), LivePathQuality::Fair) << "the second second is not call-1's";
+  EXPECT_EQ(step("call-2", 162'500), LivePathQuality::Poor);
 }
 
 // --- DEV/PLAN-call-failed-redial.md 9-10: only the steps while connecting; after connect, bottom pills ------------
@@ -434,7 +436,7 @@ struct Pill {
 };
 std::vector<Pill> PillsOver(CallMediaFrame& frame, const CallScreen& screen, CallMediaFacts facts,
                             const int64_t from_ms, const int64_t to_ms,
-                            const std::function<CallMediaHealthView(int64_t)>& health_at, const int64_t step_ms = 100) {
+                            const std::function<LiveHealthView(int64_t)>& health_at, const int64_t step_ms = 100) {
   std::vector<Pill> pills;
   for (int64_t t = from_ms; t <= to_ms; t += step_ms) {
     facts.now_ms = t;
@@ -447,8 +449,8 @@ std::vector<Pill> PillsOver(CallMediaFrame& frame, const CallScreen& screen, Cal
   return pills;
 }
 
-CallMediaHealthView OneWay() {
-  return Health("direct", CallPathQuality::Good, CallAudioAsymmetry::SendingOnly);
+LiveHealthView OneWay() {
+  return Health("direct", LivePathQuality::Good, LiveAudioAsymmetry::SendingOnly);
 }
 
 /** A 1:1 call still connecting (the steps on screen): not live yet. */
@@ -471,7 +473,7 @@ CallMediaFacts ConnectingFacts(const int64_t now_ms) {
 TEST(CallHintPromptTest, TheMiddleOfAOneToOnePageNeverCarriesASentence) {
   for (const bool steps : {true, false}) {
     for (const auto asymmetry :
-         {CallAudioAsymmetry::None, CallAudioAsymmetry::SendingOnly, CallAudioAsymmetry::ReceivingOnly}) {
+         {LiveAudioAsymmetry::None, LiveAudioAsymmetry::SendingOnly, LiveAudioAsymmetry::ReceivingOnly}) {
       for (const bool lost : {false, true}) {
         CallHintPromptInput in;
         in.steps_shown = steps;
@@ -504,7 +506,7 @@ TEST(CallHintPromptTest, ALongUnansweredRingSaysSoInTheMiddleLineEvenOverTheStep
 TEST(CallHintPromptTest, AGroupCallKeepsItsHintLineAndRaisesNoPill) {
   CallHintPromptInput in;
   in.group = true;
-  in.asymmetry = CallAudioAsymmetry::SendingOnly;
+  in.asymmetry = LiveAudioAsymmetry::SendingOnly;
   in.one_way_ms = 20'000;
   in.hint_key = "call.quality.hint.connecting_voice";
   in.hint_shown = true;
@@ -583,8 +585,8 @@ TEST(CallHintPromptTest, ALostMicAfterConnectRaisesAnAlarmPillAtOnceThenEveryThi
   EXPECT_TRUE(pills.empty()) << "back: no more";
 }
 
-CallMediaHealthView NotSending() {
-  return Health("direct", CallPathQuality::Good, CallAudioAsymmetry::ReceivingOnly);
+LiveHealthView NotSending() {
+  return Health("direct", LivePathQuality::Good, LiveAudioAsymmetry::ReceivingOnly);
 }
 
 TEST(CallHintPromptTest, NotSendingForFourSecondsSaysWhyWhenTheMicIsBlockedElseRestart) {
@@ -733,7 +735,7 @@ TEST(CallHintPromptTest, AStuckPlayoutComesAfterALostMicButBeforeNotSending) {
   in.capture_lost = true;
   EXPECT_EQ(DecideCallHintPrompt(in, {}).pill_key, "call.quality.hint.mic_lost") << "our own fault first";
   in.capture_lost = false;
-  in.asymmetry = CallAudioAsymmetry::ReceivingOnly;
+  in.asymmetry = LiveAudioAsymmetry::ReceivingOnly;
   in.not_sending_ms = 20'000;
   EXPECT_EQ(DecideCallHintPrompt(in, {}).pill_key, "call.quality.hint.cant_hear_peer");
   in.playout_stuck = false;
@@ -876,7 +878,7 @@ TEST(CallMediaFrameTest, ANotOpenMicrophoneReplacesTheTimerAndTheTimerComesBackA
   CallMediaFrame frame;
   const CallMediaFacts f = LiveFacts(160'000);
   EXPECT_EQ(frame.Step(InCallScreen(), f, Health()).line.kind, LineKind::Timer);
-  const CallStatusLine line = frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoMic)).line;
+  const CallStatusLine line = frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic)).line;
   EXPECT_EQ(line.kind, LineKind::Words);
   EXPECT_EQ(line.key, "call.quality.no_mic") << "the short words; the full sentence is the pill's";
   EXPECT_TRUE(line.warning);
@@ -887,7 +889,7 @@ TEST(CallMediaFrameTest, ANotOpenMicrophoneInAGroupReplacesTheHeadCountLine) {
   CallMediaFrame frame;
   CallScreen group = InCallScreen();
   group.group = true;
-  EXPECT_EQ(frame.Step(group, LiveFacts(160'000), Health("direct", CallPathQuality::NoMic)).line.key,
+  EXPECT_EQ(frame.Step(group, LiveFacts(160'000), Health("direct", LivePathQuality::NoMic)).line.key,
             "call.quality.no_mic");
 }
 
@@ -895,14 +897,14 @@ TEST(CallMediaFrameTest, HoldsAndFailuresKeepTheirLineOverANotOpenMicrophone) {
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(160'000);
   f.peer_on_hold = true;
-  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoMic)).line.kind, LineKind::PeerOnHold);
+  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic)).line.kind, LineKind::PeerOnHold);
   f.peer_on_hold = false;
   f.local_on_hold = true;
-  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoMic)).line.key,
+  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic)).line.key,
             "call.status.on_hold_local");
   f.local_on_hold = false;
   f.media_status = CallMediaStatus::Reconnecting;
-  EXPECT_NE(frame.Step(InCallScreen(Status::Reconnecting), f, Health("direct", CallPathQuality::NoMic)).line.key,
+  EXPECT_NE(frame.Step(InCallScreen(Status::Reconnecting), f, Health("direct", LivePathQuality::NoMic)).line.key,
             "call.quality.no_mic");
 }
 
@@ -911,7 +913,7 @@ TEST(CallMediaFrameTest, NoMicIsNotAMediaBrokenLineAndNamesNoNetworkLabel) {
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(160'000);
   f.engine.capture_lost = false;
-  const CallMediaScreen& v = frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoMic));
+  const CallMediaScreen& v = frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic));
   EXPECT_STREQ(CallPathQualityLabelKey(v.health.quality), "");
   EXPECT_EQ(v.line.key, "call.quality.no_mic");
   EXPECT_TRUE(v.hint_key.empty()) << "the sentence is the pill's; no hint line says it again";
@@ -957,7 +959,7 @@ TEST(CallHintPromptTest, ANotOpenMicrophonePillIsNotSaidOverStepsHoldsOrFailures
 TEST(CallMediaFrameTest, TheMicrophonePillIsRaisedOnceAndWithdrawnTheMomentTheMicrophoneOpens) {
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(300'000);
-  const CallMediaHealthView bad = Health("direct", CallPathQuality::NoMic);
+  const LiveHealthView bad = Health("direct", LivePathQuality::NoMic);
   const CallMediaScreen& raised = frame.Step(InCallScreen(), f, bad);
   EXPECT_EQ(raised.pill_key, kMicKey);
   EXPECT_TRUE(raised.pill_withdraw_key.empty());
@@ -985,13 +987,13 @@ TEST(CallMediaFrameTest, ANeverRaisedMicrophonePillIsNeverWithdrawnAndANewCallFo
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(300'000);
   EXPECT_TRUE(frame.Step(InCallScreen(), f, Health()).pill_withdraw_key.empty());
-  frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoMic));
+  frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic));
   f.call_id = "call-2";
   f.now_ms += 1000;
   EXPECT_TRUE(frame.Step(InCallScreen(), f, Health()).pill_withdraw_key.empty()) << "another call, nothing raised yet";
 }
 
-CallMediaHealthView MicClosed(CallMediaHealthView h) {
+LiveHealthView MicClosed(LiveHealthView h) {
   h.mic_not_open = true;
   return h;
 }
@@ -1000,7 +1002,7 @@ CallMediaHealthView MicClosed(CallMediaHealthView h) {
 TEST(CallMediaFrameTest, ARealNoAudioKeepsItsLineWhileTheMicrophonePillStillShows) {
   CallMediaFrame frame;
   const CallMediaFacts f = LiveFacts(300'000);
-  const CallMediaScreen& v = frame.Step(InCallScreen(), f, MicClosed(Health("direct", CallPathQuality::NoAudio)));
+  const CallMediaScreen& v = frame.Step(InCallScreen(), f, MicClosed(Health("direct", LivePathQuality::NoAudio)));
   EXPECT_EQ(v.line.key, "call.quality.no_audio");
   EXPECT_EQ(v.pill_key, kMicKey);
 }
@@ -1009,7 +1011,7 @@ TEST(CallMediaFrameTest, OneWayAudioKeepsItsLineWhileTheMicrophonePillStillShows
   CallMediaFrame frame;
   const CallMediaFacts f = LiveFacts(300'000);
   const CallMediaScreen& v = frame.Step(
-      InCallScreen(), f, MicClosed(Health("direct", CallPathQuality::Poor, CallAudioAsymmetry::ReceivingOnly)));
+      InCallScreen(), f, MicClosed(Health("direct", LivePathQuality::Poor, LiveAudioAsymmetry::ReceivingOnly)));
   EXPECT_NE(v.line.key, "call.quality.no_mic");
   EXPECT_EQ(v.pill_key, kMicKey);
 }
@@ -1017,7 +1019,7 @@ TEST(CallMediaFrameTest, OneWayAudioKeepsItsLineWhileTheMicrophonePillStillShows
 TEST(CallMediaFrameTest, TheMicrophoneStatusLineAndPillShowWhateverTheNetworkGradeIs) {
   CallMediaFrame frame;
   const CallMediaFacts f = LiveFacts(300'000);
-  CallMediaHealthView h = MicClosed(Health("direct", CallPathQuality::Fair));
+  LiveHealthView h = MicClosed(Health("direct", LivePathQuality::Fair));
   const CallMediaScreen& v = frame.Step(InCallScreen(), f, h);
   EXPECT_EQ(v.line.key, "call.quality.no_mic");
   EXPECT_EQ(v.pill_key, kMicKey);
@@ -1026,7 +1028,7 @@ TEST(CallMediaFrameTest, TheMicrophoneStatusLineAndPillShowWhateverTheNetworkGra
 TEST(CallMediaFrameTest, TheMicrophonePillIsWithdrawnWhenTheMicrophoneOpensDuringAHold) {
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(300'000);
-  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoMic)).pill_key, kMicKey);
+  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoMic)).pill_key, kMicKey);
   f.now_ms += 1000;
   f.local_on_hold = true;
   const CallMediaScreen& v = frame.Step(InCallScreen(), f, Health());
@@ -1036,16 +1038,16 @@ TEST(CallMediaFrameTest, TheMicrophonePillIsWithdrawnWhenTheMicrophoneOpensDurin
 TEST(CallMediaFrameTest, TheMicrophonePillIsWithdrawnWhenTheFactClearsEvenIfTheGradeIsSomethingElse) {
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(300'000);
-  EXPECT_EQ(frame.Step(InCallScreen(), f, MicClosed(Health("direct", CallPathQuality::NoAudio))).pill_key, kMicKey);
+  EXPECT_EQ(frame.Step(InCallScreen(), f, MicClosed(Health("direct", LivePathQuality::NoAudio))).pill_key, kMicKey);
   f.now_ms += 1000;
-  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", CallPathQuality::NoAudio)).pill_withdraw_key, kMicKey);
+  EXPECT_EQ(frame.Step(InCallScreen(), f, Health("direct", LivePathQuality::NoAudio)).pill_withdraw_key, kMicKey);
 }
 
 // Another pill took the slot: ours is no longer on screen, so there is nothing to withdraw; the 30 s memory stays.
 TEST(CallMediaFrameTest, ARecoveryWhileAnotherPillShowsWithdrawsNothingAndTheMemoryStays) {
   CallMediaFrame frame;
   CallMediaFacts f = LiveFacts(300'000);
-  const CallMediaHealthView bad = Health("direct", CallPathQuality::NoMic);
+  const LiveHealthView bad = Health("direct", LivePathQuality::NoMic);
   EXPECT_EQ(frame.Step(InCallScreen(), f, bad).pill_key, kMicKey);
   f.now_ms += 1000;
   f.engine.capture_lost = true; // its own pill takes the slot
@@ -1067,13 +1069,13 @@ TEST(CallMediaFrameTest, TheEnginesMissingMicrophoneTimeGradesTheCallWhenTheHeal
   f.engine.last_rx_audio_ms = f.now_ms - 100;
   f.engine.last_tx_audio_ms = f.now_ms - 100;
   f.engine.mic_missing_ms = 2'999;
-  EXPECT_EQ(frame.Step(InCallScreen(), f).health.quality, CallPathQuality::Excellent);
+  EXPECT_EQ(frame.Step(InCallScreen(), f).health.quality, LivePathQuality::Excellent);
   f.now_ms += 100;
   f.engine.last_rx_audio_ms = f.now_ms - 100;
   f.engine.last_tx_audio_ms = f.now_ms - 100;
   f.engine.mic_missing_ms = 3'000;
   const CallMediaScreen& v = frame.Step(InCallScreen(), f);
-  EXPECT_EQ(v.health.quality, CallPathQuality::NoMic);
+  EXPECT_EQ(v.health.quality, LivePathQuality::NoMic);
   EXPECT_EQ(v.line.key, "call.quality.no_mic");
 }
 
@@ -1094,7 +1096,7 @@ TEST(CallMediaFrameTest, WhereTheHintDoesNotApplyTheMissingMicrophoneChangesNoth
     f.engine.last_rx_audio_ms = f.now_ms - 100;
     f.engine.last_tx_audio_ms = f.now_ms - 100;
     const CallMediaScreen& v = frame.Step(InCallScreen(), f);
-    EXPECT_EQ(v.health.quality, CallPathQuality::Excellent);
+    EXPECT_EQ(v.health.quality, LivePathQuality::Excellent);
     EXPECT_EQ(v.line.kind, LineKind::Timer);
     EXPECT_TRUE(v.pill_key.empty());
     EXPECT_TRUE(v.pill_withdraw_key.empty());

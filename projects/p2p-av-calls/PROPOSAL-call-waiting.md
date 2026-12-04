@@ -16,7 +16,7 @@
 ## Today
 - `docs/architecture/CALLS.md` row "Conflict (2nd invite while outbound/in-call)": conflict copy `End & Accept` / `Ignore`; Accept leaves the other local call first; single active call; the active call stays shown over the second ring.
 - `CallSessionWorkflow::CheckCanStartCall` refuses to start (outbound) while an invite is pending ("Decline the incoming call first").
-- V055 decision 3: calls may ring several at once, only one has media. The seat (`CallMediaSeat`) is an exclusive lock only; each call's `CallMedia` owns its own paths (V056); `LiveCalls` holds one `LiveCall` per open call.
+- V055 decision 3: calls may ring several at once, only one has media. The seat (`LiveMediaClaim`) is an exclusive lock only; each call's `CallMedia` owns its own paths (V056); `LiveCalls` holds one `LiveCall` per open call.
 - V060: `on_hold` / `video_paused` ride the roster. `CallController::SyncLocalHold` sets it from `AudioSession::IsInterrupted()` and calls `CallSessionManager::SetLocalOnHold`, which publishes for `call_media_.MediaRunningCallId()` (the one running call). Our 2026-11-06 change shuts the held side's mic and camera.
 
 ## Proposed UX

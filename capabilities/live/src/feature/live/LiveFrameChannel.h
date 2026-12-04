@@ -3,10 +3,10 @@
 #include "amp/L1/Clock.h"
 #include "common/media_engine/MediaPacket.h"
 #include "feature/live/LiveEngineHandle.h"
-#include "feature/live/LiveLegView.h"
+#include "feature/live/LivePathView.h"
 #include "feature/live/LiveSendPort.h"
 #include "lib/live/ParticipantLiveness.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveKeyRing.h"
 #include "mesh/l4/shared/MediaFrame.h"
 
 #include "common/Module.h"
@@ -26,12 +26,12 @@
 namespace pbr {
 
 /**
- * A relay seat's data plane (live-sessions S3, DESIGN § Components; calls' CallHopMediaChannel made neutral): seals
+ * A relay seat's data plane (live-sessions S3, DESIGN § Components; calls' LiveFrameChannel made neutral): seals
  * the engine's packets with the session's key ring under the product's frame context and hands them to the send port,
  * opens the seat's frames and hands the wanted ones to the session's engine handle, and keeps the publisher streams.
  *
  * Threads (DESIGN § Threads): the owner (the leg's path) changes what the data threads read only by publishing a new
- * `LiveLegView` whole (rule 2); the frame sink (relay I/O) and the send function (the engine's capture thread) load it
+ * `LivePathView` whole (rule 2); the frame sink (relay I/O) and the send function (the engine's capture thread) load it
  * once per frame and hold the channel, never owner state. A transport is reached through its closable port (rule 4);
  * no key, no frame, in either direction (rule 5). What the data threads learn — each publisher's last fresh frame, the
  * frames no key opened — is counted here (atomics, and the freshness under its own lock) for the owner to read.
@@ -50,13 +50,13 @@ public:
 
   // --- The view (owner) -------------------------------------------------------------------------
   /** What the data threads read now. */
-  std::shared_ptr<const LiveLegView> View() const;
+  std::shared_ptr<const LivePathView> View() const;
   /** Frames go to `port` from now (null: nowhere; each send a counted drop). */
   void SetSendPort(std::shared_ptr<LiveSendPort> port);
 
   // --- Keys (V003) ----------------------------------------------------------------------------
   /** A committed seat: the session's ring seals and takes the session's rotations. */
-  void MakeLive(std::shared_ptr<SfuKeyRing> keys);
+  void MakeLive(std::shared_ptr<LiveKeyRing> keys);
   bool HasLiveKeys() const;
   /**
    * A rotation: the live ring opens with `key` at `epoch` from now (no-op without a live ring). `hold_for`: this device
@@ -70,7 +70,7 @@ public:
    * not wanted (never subscribed, or its publisher left). A frame that opened and advanced its sender's sequence marks
    * its publisher alive (V067).
    */
-  std::function<void(mesh::MediaDataFrame)> MakeFrameSink(std::shared_ptr<SfuKeyRing> keys,
+  std::function<void(mesh::MediaDataFrame)> MakeFrameSink(std::shared_ptr<LiveKeyRing> keys,
                                                           std::shared_ptr<std::atomic<bool>> ready);
   /**
    * The engine's packets → sealed with the live ring's newest key → the send port, as this device's publisher stream
@@ -111,7 +111,7 @@ private:
 
   // The owner's state, from which each view is built (any thread may call the owner's methods; they serialize here).
   mutable std::mutex owner_mu_;
-  std::shared_ptr<SfuKeyRing> keys_;
+  std::shared_ptr<LiveKeyRing> keys_;
   std::unordered_set<uint32_t> wanted_;
   std::shared_ptr<LiveSendPort> send_;
   std::unordered_set<uint32_t> video_refresh_sent_;
@@ -119,7 +119,7 @@ private:
 
   // The published view (swapped whole; loaded once per frame).
   mutable std::mutex view_mu_;
-  std::shared_ptr<const LiveLegView> view_;
+  std::shared_ptr<const LivePathView> view_;
 
   // What the data threads learn, for the owner to read.
   mutable std::mutex fresh_mu_;

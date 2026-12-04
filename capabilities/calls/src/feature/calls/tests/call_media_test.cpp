@@ -23,11 +23,11 @@ protected:
 
   struct RecordingDirectDriver final : test::NullDirectDriver {
     std::vector<std::string> started;
-    std::vector<CallMediaSeat::Token> released;
+    std::vector<LiveMediaClaim::Token> released;
     void ScheduleDirectStart(const std::string& call_id, const std::string&, bool) override {
       started.push_back(call_id);
     }
-    void ReleaseDirectTransport(const CallMediaSeat::Token& token) override { released.push_back(token); }
+    void ReleaseDirectTransport(const LiveMediaClaim::Token& token) override { released.push_back(token); }
     void ReleaseDirectTransport() override { released.push_back({}); }
   };
 
@@ -52,7 +52,7 @@ protected:
 
   MediaEngine engine_;
   MediaEngineAdapter port_{engine_};
-  CallMediaSeat seat_;
+  LiveMediaClaim seat_;
   RecordingDirectDriver direct_;
   FakeHopDriver hop_;
   CallMediaResources with_seat_;

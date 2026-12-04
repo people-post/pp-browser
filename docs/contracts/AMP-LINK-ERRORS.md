@@ -37,6 +37,6 @@ pp-cpp-mesh (`IChatPeerLinks::Err`, its `docs/ERRORS.md`).
 
 In pp-browser, `VersionMismatch` reaches the user as the chat send notice `chat.notice.send.version_mismatch`
 (`DirectSendErr::VersionMismatch` → `SendFailure::VersionMismatch`, when the relay cannot carry the message), and
-a call's reach as `CallMediaErr::Unreachable` with `err=version_mismatch` on its diag line.
+a call's reach as `LiveTransportErr::Unreachable` with `err=version_mismatch` on its diag line.
 
 Parent layers should inspect **`PeerLinkManager::Failure::GetCode()`** (or **`IChatPeerLinks::Failure::GetCode()`** on the mesh port) only — not child-layer codes. When crossing an **owning** L4 boundary, wrap via `WrapLinkFailure` per [CODED_FAILURE.md](CODED_FAILURE.md).

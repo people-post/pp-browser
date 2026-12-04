@@ -504,7 +504,7 @@ public:
       }
       out.set("video_arrivals", ArrayValue(std::move(video)));
       // The call's link (Amp ConnectionStats of the association its media rides).
-      const CallLinkCounters link = calls_->MediaLinkCounters();
+      const LiveLinkCounters link = calls_->MediaLinkCounters();
       if (link.available) {
         Object row;
         row.set("link_id", link.link_id);

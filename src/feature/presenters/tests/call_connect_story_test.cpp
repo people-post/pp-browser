@@ -16,7 +16,7 @@ using Status = CallScreen::Status;
 using Kind = CallScreen::Kind;
 
 CallStoryInput At(int64_t now_ms, Status status, bool live = false, const char* path = "direct",
-                  CallPathQuality quality = CallPathQuality::Good, int bars = 4) {
+                  LivePathQuality quality = LivePathQuality::Good, int bars = 4) {
   CallStoryInput in;
   in.call_id = "call-1";
   in.kind = Kind::InCall;
@@ -207,7 +207,7 @@ TEST(CallConnectStoryTest, AReconnectRaisesNoTopPillTheCapsuleAboveTheButtonsOwn
   CallConnectStory story;
   story.Step(At(0, Status::Connected, true, "direct"));
   const CallStoryView v =
-      story.Step(At(10'000, Status::Reconnecting, false, "direct", CallPathQuality::Reconnecting, 0));
+      story.Step(At(10'000, Status::Reconnecting, false, "direct", LivePathQuality::Reconnecting, 0));
   EXPECT_EQ(v.notice, CallStoryNotice::None);
 }
 
@@ -231,31 +231,31 @@ TEST(CallConnectStoryTest, ARelayedCallThatMovesCloserSaysSoAndLogsItInTheTimeli
 
 TEST(CallConnectStoryTest, TheSignalBarChangesAtMostEveryHalfSecond) {
   CallConnectStory story;
-  story.Step(At(0, Status::Connected, true, "direct", CallPathQuality::Good, 4));
-  CallStoryView v = story.Step(At(100, Status::Connected, true, "direct", CallPathQuality::Good, 3));
+  story.Step(At(0, Status::Connected, true, "direct", LivePathQuality::Good, 4));
+  CallStoryView v = story.Step(At(100, Status::Connected, true, "direct", LivePathQuality::Good, 3));
   EXPECT_EQ(v.signal_bars, 4) << "held";
-  v = story.Step(At(499, Status::Connected, true, "direct", CallPathQuality::Good, 3));
+  v = story.Step(At(499, Status::Connected, true, "direct", LivePathQuality::Good, 3));
   EXPECT_EQ(v.signal_bars, 4);
-  v = story.Step(At(500, Status::Connected, true, "direct", CallPathQuality::Good, 3));
+  v = story.Step(At(500, Status::Connected, true, "direct", LivePathQuality::Good, 3));
   EXPECT_EQ(v.signal_bars, 3);
-  v = story.Step(At(600, Status::Connected, true, "direct", CallPathQuality::Good, 2));
+  v = story.Step(At(600, Status::Connected, true, "direct", LivePathQuality::Good, 2));
   EXPECT_EQ(v.signal_bars, 3);
 }
 
 TEST(CallConnectStoryTest, TheLineGotSlowerIsSaidOnGoodTurningWorseAtMostEveryThirtySeconds) {
   CallConnectStory story;
-  story.Step(At(0, Status::Connected, true, "direct", CallPathQuality::Good, 4));
-  CallStoryView v = story.Step(At(1'000, Status::Connected, true, "direct", CallPathQuality::Fair, 2));
+  story.Step(At(0, Status::Connected, true, "direct", LivePathQuality::Good, 4));
+  CallStoryView v = story.Step(At(1'000, Status::Connected, true, "direct", LivePathQuality::Fair, 2));
   EXPECT_EQ(v.notice, CallStoryNotice::Slow);
   EXPECT_EQ(v.signal_tone, CallSignalTone::Fair);
-  v = story.Step(At(2'000, Status::Connected, true, "direct", CallPathQuality::Poor, 1));
+  v = story.Step(At(2'000, Status::Connected, true, "direct", LivePathQuality::Poor, 1));
   EXPECT_EQ(v.signal_tone, CallSignalTone::Poor);
   // Back to good and worse again within 30 s: the bar says it, the pill does not.
-  story.Step(At(5'000, Status::Connected, true, "direct", CallPathQuality::Good, 4));
-  v = story.Step(At(6'000, Status::Connected, true, "direct", CallPathQuality::Fair, 2));
+  story.Step(At(5'000, Status::Connected, true, "direct", LivePathQuality::Good, 4));
+  v = story.Step(At(6'000, Status::Connected, true, "direct", LivePathQuality::Fair, 2));
   EXPECT_EQ(v.notice, CallStoryNotice::None);
-  story.Step(At(40'000, Status::Connected, true, "direct", CallPathQuality::Good, 4));
-  v = story.Step(At(41'000, Status::Connected, true, "direct", CallPathQuality::Fair, 2));
+  story.Step(At(40'000, Status::Connected, true, "direct", LivePathQuality::Good, 4));
+  v = story.Step(At(41'000, Status::Connected, true, "direct", LivePathQuality::Fair, 2));
   EXPECT_EQ(v.notice, CallStoryNotice::Slow);
 }
 
@@ -276,9 +276,9 @@ TEST(CallConnectStoryTest, PathKindsMapToPlainRoutes) {
   EXPECT_EQ(CallRouteFromPathKind("circuit"), CallRoute::Relayed);
   EXPECT_EQ(CallRouteFromPathKind("media_relay"), CallRoute::Relayed);
   EXPECT_EQ(CallRouteFromPathKind(""), CallRoute::Unknown);
-  EXPECT_STREQ(CallSignalWordKey(CallPathQuality::Good), "");
-  EXPECT_STREQ(CallSignalWordKey(CallPathQuality::Fair), "call.quality.fair");
-  EXPECT_STREQ(CallSignalWordKey(CallPathQuality::Poor), "call.quality.poor");
+  EXPECT_STREQ(CallSignalWordKey(LivePathQuality::Good), "");
+  EXPECT_STREQ(CallSignalWordKey(LivePathQuality::Fair), "call.quality.fair");
+  EXPECT_STREQ(CallSignalWordKey(LivePathQuality::Poor), "call.quality.poor");
 }
 
 TEST(CallConnectStoryTest, EveryWordExistsInEnglishAndChineseAndNoneIsATechWord) {
@@ -375,17 +375,17 @@ TEST(CallConnectStoryTest, AJoinerIsJoiningNotCallingEveryone) {
 // Audio warms up after media connects: no bar, no "slower" until the first good sample (or 2 s).
 TEST(CallConnectStoryTest, TheBarWaitsForAudioToSettleAfterConnect) {
   CallConnectStory story;
-  CallStoryInput in = At(0, Status::Connected, true, "direct", CallPathQuality::NoAudio, 0);
+  CallStoryInput in = At(0, Status::Connected, true, "direct", LivePathQuality::NoAudio, 0);
   in.group = true;
   CallStoryView v = story.Step(in);
   EXPECT_FALSE(v.signal_shown);
-  in = At(800, Status::Connected, true, "direct", CallPathQuality::Good, 4);
+  in = At(800, Status::Connected, true, "direct", LivePathQuality::Good, 4);
   in.group = true;
   v = story.Step(in);
   EXPECT_TRUE(v.signal_shown);
   EXPECT_EQ(v.signal_tone, CallSignalTone::Good);
   EXPECT_EQ(v.notice, CallStoryNotice::None) << "warming up is not a slower line";
-  in = At(1'400, Status::Connected, true, "direct", CallPathQuality::Fair, 2);
+  in = At(1'400, Status::Connected, true, "direct", LivePathQuality::Fair, 2);
   in.group = true;
   v = story.Step(in);
   EXPECT_EQ(v.notice, CallStoryNotice::Slow) << "measured against the first good sample";
@@ -393,14 +393,14 @@ TEST(CallConnectStoryTest, TheBarWaitsForAudioToSettleAfterConnect) {
 
 TEST(CallConnectStoryTest, AnUnsettledCallShowsItsBarAfterTwoSecondsWithoutCallingItSlower) {
   CallConnectStory story;
-  CallStoryInput in = At(0, Status::Connected, true, "direct", CallPathQuality::NoAudio, 0);
+  CallStoryInput in = At(0, Status::Connected, true, "direct", LivePathQuality::NoAudio, 0);
   in.group = true;
   story.Step(in);
   in.now_ms = 2'000;
   CallStoryView v = story.Step(in);
   EXPECT_TRUE(v.signal_shown);
   EXPECT_EQ(v.signal_tone, CallSignalTone::Poor);
-  in = At(3'000, Status::Connected, true, "direct", CallPathQuality::Fair, 2);
+  in = At(3'000, Status::Connected, true, "direct", LivePathQuality::Fair, 2);
   in.group = true;
   v = story.Step(in);
   EXPECT_EQ(v.notice, CallStoryNotice::None);
@@ -408,8 +408,8 @@ TEST(CallConnectStoryTest, AnUnsettledCallShowsItsBarAfterTwoSecondsWithoutCalli
 
 TEST(CallConnectStoryTest, NoAudioIsNotASlowerLine) {
   CallConnectStory story;
-  story.Step(At(0, Status::Connected, true, "direct", CallPathQuality::Good, 4));
-  const CallStoryView v = story.Step(At(1'000, Status::Connected, true, "direct", CallPathQuality::NoAudio, 0));
+  story.Step(At(0, Status::Connected, true, "direct", LivePathQuality::Good, 4));
+  const CallStoryView v = story.Step(At(1'000, Status::Connected, true, "direct", LivePathQuality::NoAudio, 0));
   EXPECT_EQ(v.signal_tone, CallSignalTone::Poor);
   EXPECT_EQ(v.notice, CallStoryNotice::None) << "no audio has its own hint";
 }
@@ -418,12 +418,12 @@ TEST(CallConnectStoryTest, NoAudioIsNotASlowerLine) {
 // the bars and tone follow the network (the page feeds the story the network grade; NoMic itself never reads as Poor).
 TEST(CallConnectStoryTest, NoMicIsNotASlowerLineAndHasNoSignalWord) {
   CallConnectStory story;
-  story.Step(At(0, Status::Connected, true, "direct", CallPathQuality::Good, 4));
-  const CallStoryView v = story.Step(At(1'000, Status::Connected, true, "direct", CallPathQuality::NoMic, 4));
+  story.Step(At(0, Status::Connected, true, "direct", LivePathQuality::Good, 4));
+  const CallStoryView v = story.Step(At(1'000, Status::Connected, true, "direct", LivePathQuality::NoMic, 4));
   EXPECT_EQ(v.signal_tone, CallSignalTone::Good);
   EXPECT_EQ(v.signal_bars, 4);
   EXPECT_EQ(v.notice, CallStoryNotice::None);
-  EXPECT_STREQ(CallSignalWordKey(CallPathQuality::NoMic), "");
+  EXPECT_STREQ(CallSignalWordKey(LivePathQuality::NoMic), "");
 }
 
 TEST(CallConnectStoryTest, TheTimelineKeepsOnlyTheLatestMoveCloser) {

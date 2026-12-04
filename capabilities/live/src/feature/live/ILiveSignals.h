@@ -22,7 +22,7 @@ public:
    * Tell `to` (participants, by the product's names) `signal` about session `session`. Empty `to`: every other
    * participant the product counts in the session now (calls: the call's joined roster but this device).
    */
-  virtual void Send(const LiveSessionId& session, const std::vector<LiveParticipant>& to, LiveSignal signal) = 0;
+  virtual void Send(const LiveSessionId& session, const std::vector<LiveParticipantId>& to, LiveSignal signal) = 0;
 };
 
 } // namespace pbr

@@ -9,7 +9,7 @@ two peers of one capability, or an edge against the order, may not — that cros
 |--------------|------|-------|
 | people | [`capabilities/people/src/lib/people/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/people/src/lib/people/) (CR022) | `pp_lib_people` |
 | media | [`capabilities/media/src/lib/media/`](../../capabilities/media/src/lib/media/) (CR022, CR023 step 2) | `pp_lib_media` |
-| live | [`capabilities/live/src/lib/live/`](../../capabilities/live/src/lib/live/) (CR029 move 4) | `pp_lib_live`: a media key wrapped for one peer (`MediaKeyWrap`), the direct leg's logic and control codec, the pure session logic (the seat, the path policy, the planners' decisions, the leg's errors, the hop's key ring); the media session's common layer is `common/media`, `pp_live_common` |
+| live | [`capabilities/live/src/lib/live/`](../../capabilities/live/src/lib/live/) (CR029 move 4) | `pp_lib_live`: a media key wrapped for one peer (`MediaKeyWrap`), the direct leg's logic and control codec, the pure session logic (the seat, the path policy, the planners' decisions, the leg's errors, the hop's key ring); the media session's common layer is `common/live`, `pp_live_common` |
 | net | [`capabilities/net/src/lib/net/`](https://github.com/people-post/pp-cpp-core/tree/main/capabilities/net/src/lib/net/) (CR022) | `pp_lib_net` |
 | ui | `lib/ui/` | `pp_lib_ui` (product shell: theme/catalogs/input) |
 | delivery | [`capabilities/delivery/src/lib/delivery/`](../../capabilities/delivery/src/lib/delivery/) (CR020, CR022) | `pp_lib_delivery` |

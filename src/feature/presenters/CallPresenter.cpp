@@ -8,7 +8,7 @@
 #include "lib/calls/CallMediaErrorText.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/media/AudioSession.h"
-#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveAdaptation.h"
 #include "lib/media/IMediaView.h"
 #include "feature/calls/CallUiBackend.h"
 #include "core/base/Metrics.h"
@@ -757,7 +757,7 @@ void CallPresenter::MaybeAutoCamera(CallUiBackend& backend, const CallScreen& s)
   // never auto-turn the camera on under path pressure.
   const bool camera_offerable =
       backend.Media().VideoEncoderAvailable() &&
-      CallMediaAdaptation::CameraPathAllowsVideo(backend.Media().PathPressure(), backend.Media().UplinkBudget());
+      LiveAdaptation::CameraPathAllowsVideo(backend.Media().PathPressure(), backend.Media().UplinkBudget());
   auto awaiting_answer = backend.AwaitingExplicitAnswerForCall(active_call_id_);
   // In a 1:1 call the peer's video arriving also answers "video or voice?" (a slow relay delivered
   // the explicit Accept 51 s after connect, 2026-09-30). Not in a group: one member's video says
@@ -881,7 +881,7 @@ CallMediaFacts CallPresenter::ReadMediaFacts(CallUiBackend& backend, const CallS
   // What the user wants, not what the engine has opened yet (B225).
   f.camera_on = callbacks_.camera_wanted ? callbacks_.camera_wanted() : media.IsCameraEnabled();
   f.encoder_available = media.VideoEncoderAvailable();
-  f.path_allows_video = CallMediaAdaptation::CameraPathAllowsVideo(media.PathPressure(), media.UplinkBudget());
+  f.path_allows_video = LiveAdaptation::CameraPathAllowsVideo(media.PathPressure(), media.UplinkBudget());
   f.has_remote_video = media.HasRemoteVideo();
   f.remote_video_stalling = media.IsRemoteVideoStalling();
   f.peer_frames_live = media.IsRemoteVideoLive(kPeerVideoLiveMs);

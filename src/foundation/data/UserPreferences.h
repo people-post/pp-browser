@@ -108,7 +108,7 @@ struct ProfilePreferences {
   bool stay_connected = false;
   /**
    * V032 — show call media diagnostics (debug subtitle + rich Call details).
-   * OR'd with CLI `--debug` via CallDiagnosticsEnabled().
+   * OR'd with CLI `--debug` via LiveDiagnosticsEnabled().
    */
   bool call_diagnostics = false;
   /** When true, allow uploading local crash dumps on next launch (opt-in). */

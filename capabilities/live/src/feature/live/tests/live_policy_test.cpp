@@ -43,8 +43,8 @@ TEST(LivePolicyTest, TheFakeAnswersWhatTheTestSetAndRecordsEachAsk) {
   EXPECT_TRUE(path.punch_at_start);
   EXPECT_TRUE(path.upgrade_to_direct);
   EXPECT_FALSE(path.relay_only);
-  EXPECT_TRUE(port.MayMigrate("session:1", LiveMigration::PairToHop));
-  EXPECT_FALSE(port.MayMigrate("session:1", LiveMigration::HopToPair));
+  EXPECT_TRUE(port.MayMigrate("session:1", LiveMigration::PairToRelay));
+  EXPECT_FALSE(port.MayMigrate("session:1", LiveMigration::RelayToPair));
   EXPECT_TRUE(port.MayMigrate("session:1", LiveMigration::RelayMove));
   EXPECT_TRUE(port.RelayCandidates("session:1").empty());
   LiveRelayQuote quote;
@@ -57,7 +57,7 @@ TEST(LivePolicyTest, TheFakeAnswersWhatTheTestSetAndRecordsEachAsk) {
     out.relay_only = session == "session:2";
     return out;
   };
-  policy.hop_to_pair = true;
+  policy.relay_to_pair = true;
   LiveRelayCandidate relay;
   relay.peer_id = "12D3KooWRelay";
   policy.relay_candidates = {relay};
@@ -71,7 +71,7 @@ TEST(LivePolicyTest, TheFakeAnswersWhatTheTestSetAndRecordsEachAsk) {
   policy.liveness.quiet_ms = 3'000;
   EXPECT_FALSE(port.PathPolicy("session:1").relay_only);
   EXPECT_TRUE(port.PathPolicy("session:2").relay_only);
-  EXPECT_TRUE(port.MayMigrate("session:2", LiveMigration::HopToPair));
+  EXPECT_TRUE(port.MayMigrate("session:2", LiveMigration::RelayToPair));
   ASSERT_EQ(port.RelayCandidates("session:2").size(), 1u);
   EXPECT_EQ(port.RelayCandidates("session:2").front().peer_id, "12D3KooWRelay");
   const LiveQuoteGate gate = port.QuoteGate("session:2");

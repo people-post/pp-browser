@@ -9,12 +9,12 @@
 #include "mesh/connectivity/MeshConnectivity.h"
 #include "mesh/media_plane/MeshMediaRelay.h"
 #include "feature/calls/CallDirectPathDeps.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallDirectPathQueries.h"
 #include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallHopRelayDeps.h"
-#include "domain/call_media/CallMediaAmpTransport.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/LiveAmpTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/host/MeshHost.h"
 #include "mesh/types/MeshHopTypes.h"
 
@@ -69,7 +69,7 @@ public:
   /** Mesh up: create / start the Amp call-media transport. */
   void OnMeshStarted();
   /** Test / harness: use this transport instead of Amp call-media (not owned). */
-  void BindTestMediaPath(ICallMediaTransport* transport);
+  void BindTestMediaPath(ILiveTransport* transport);
   /** What the 1:1 path runs on (transport, dial, reach, seed hooks); not usable without a transport. */
   CallDirectPathDeps DirectPathDeps();
   CallHopPath::MediaRelayDeps BuildMediaRelayDeps() const;
@@ -90,13 +90,13 @@ private:
   mesh::MeshHost* mesh() const { return deps_.mesh ? deps_.mesh() : nullptr; }
   /** Mesh config snapshot (defaults when none is wired). */
   std::shared_ptr<const MeshConfig> mesh_config() const;
-  ICallMediaTransport* Transport();
+  ILiveTransport* Transport();
 
   CallMediaPlaneDeps deps_;
   mesh::MeshConnectivity* connectivity_ = nullptr;
   mesh::MeshMediaRelay* media_relay_ = nullptr;
-  std::unique_ptr<CallMediaAmpTransport> call_media_amp_;
-  ICallMediaTransport* test_media_transport_ = nullptr;
+  std::unique_ptr<LiveAmpTransport> call_media_amp_;
+  ILiveTransport* test_media_transport_ = nullptr;
 };
 
 } // namespace pbr

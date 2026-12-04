@@ -14,7 +14,7 @@ logging::Logger& LiveCallMediaLog() {
 
 } // namespace
 
-void LiveCallMedia::BindMediaResources(IMediaSessionEngine* engine, CallMediaSeat* seat, const ILivePolicy* policy) {
+void LiveCallMedia::BindMediaResources(IMediaSessionEngine* engine, LiveMediaClaim* seat, const ILivePolicy* policy) {
   resources_.engine = engine;
   resources_.seat = seat;
   resources_.policy = policy;

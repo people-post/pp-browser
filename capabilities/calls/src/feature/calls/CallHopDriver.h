@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "lib/calls/CallLifecycleTypes.h"
 #include "lib/calls/CallTypes.h"
@@ -59,7 +59,7 @@ public:
   virtual bool IsOnSfuForCall(const std::string& call_id) const = 0;
   /** Why the hop path is being recovered (None: it is not). */
   virtual CallRecovery Recovery() const = 0;
-  virtual CallHopHealth HopHealth() const = 0;
+  virtual LiveRelayHealth HopHealth() const = 0;
   virtual void OnPeerMediaRelayCapLearned(const std::string& call_id, const std::string& peer_id) = 0;
   virtual void OnLocalNetworkMoved() = 0;
   /** The device's relay deps are about to change (the relay client is still alive) / changed. */

@@ -8,7 +8,7 @@
 #include "feature/presenters/CallPresenter.h"
 #include "feature/presenters/CallUiAttachGuard.h"
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "feature/calls/CallStack.h"
 #include "feature/calls/CallUiBackend.h"
 #include "lib/calls/CallControlCodec.h"
@@ -22,7 +22,7 @@
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"
 #include "core/types/MeshConfig.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/runtime/AppRuntime.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "common/Utilities.h"
@@ -83,21 +83,21 @@ public:
 };
 
 /** The 1:1 media link: connects at once. */
-class FakeCallMediaTransport final : public ICallMediaTransport {
+class FakeCallMediaTransport final : public ILiveTransport {
 public:
   void Start() override {}
   void Stop() override {}
-  void SetInboundHandler(CallMediaInboundHandler handler) override { inbound = std::move(handler); }
+  void SetInboundHandler(LiveInboundHandler handler) override { inbound = std::move(handler); }
   void ClearInboundHandler() override { inbound = {}; }
   bool IsActive() const override { return active; }
-  CallMediaDirectConnectParams ActiveParams() const override { return active_params; }
-  CallMediaSessionPhase Phase() const override {
-    return active ? CallMediaSessionPhase::MediaReady : CallMediaSessionPhase::Idle;
+  LivePairConnectParams ActiveParams() const override { return active_params; }
+  LivePairSessionPhase Phase() const override {
+    return active ? LivePairSessionPhase::MediaReady : LivePairSessionPhase::Idle;
   }
   void Detach(const std::string& /*call_id*/) override { active = false; }
   void DetachAll() override { Detach({}); }
-  void ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                    std::function<void(CallMediaRoe)> on_done, int /*timeout_ms*/) override {
+  void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
+                    std::function<void(LiveTransportRoe)> on_done, int /*timeout_ms*/) override {
     active = true;
     active_params = params;
     if (callbacks.on_connected) {
@@ -107,10 +107,9 @@ public:
       on_done({});
     }
   }
-  CallMediaRoe Connect(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                       int timeout_ms) override {
-    CallMediaRoe out;
-    ConnectAsync(params, std::move(callbacks), [&](CallMediaRoe r) { out = std::move(r); }, timeout_ms);
+  LiveTransportRoe Connect(const LivePairConnectParams& params, LivePairCallbacks callbacks, int timeout_ms) override {
+    LiveTransportRoe out;
+    ConnectAsync(params, std::move(callbacks), [&](LiveTransportRoe r) { out = std::move(r); }, timeout_ms);
     return out;
   }
   Roe<void> SendAudio(const std::vector<uint8_t>& /*opus*/, uint32_t /*seq*/, uint8_t /*mark*/) override { return {}; }
@@ -120,8 +119,8 @@ public:
   }
 
   bool active = false;
-  CallMediaDirectConnectParams active_params;
-  CallMediaInboundHandler inbound;
+  LivePairConnectParams active_params;
+  LiveInboundHandler inbound;
 };
 
 class CallUiNeverDetachedTest : public ::testing::Test {

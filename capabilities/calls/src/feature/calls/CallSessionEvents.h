@@ -1,20 +1,18 @@
 #pragma once
 
-#include "feature/live/LiveKeyWait.h"
 #include "feature/live/LivePairEvents.h"
-#include "feature/live/LivePairPathManager.h"
-#include "feature/live/LivePathManager.h"
-#include "feature/live/LiveRelayLeg.h"
+#include "feature/live/LivePairPath.h"
+#include "feature/live/LiveRelayPath.h"
 #include "feature/live/LiveRelaySeat.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "lib/calls/CallTypes.h"
 #include "lib/live/LiveSignal.h"
-#include "lib/live/CallDirectPlannerLogic.h"
-#include "lib/live/CallHopPlannerLogic.h"
+#include "lib/live/LivePairPlanner.h"
+#include "lib/live/LiveRelayPlanner.h"
 #include "lib/calls/CallMediaError.h"
-#include "feature/live/CallMediaDoorway.h"
-#include "feature/live/CallMediaInboundReply.h"
+#include "feature/live/LiveDoorway.h"
+#include "feature/live/LiveInboundReply.h"
 #include "common/runtime/OwnerSteps.h"
 
 #include <cstdint>
@@ -160,11 +158,11 @@ struct Continue {
 } // namespace hop_path_event
 
 /** The relay seat's own events (an attach's answer, the transport lost) come first: the seat takes them back. */
-using HopPathEvent = std::variant<LiveRelaySeatEvent, LivePathEvent, hop_path_event::RefuseGuest,
-                                  hop_path_event::Continue, LiveRelayLegEvent, HopMigrateEvent>;
+using HopPathEvent = std::variant<LiveRelaySeatEvent, LiveRelayPathEvent, hop_path_event::RefuseGuest,
+                                  hop_path_event::Continue, HopMigrateEvent, LiveEvent>;
 
 /** The 1:1 path's (CallDirectPath) own events. */
-/** What the 1:1 connect sequence (`CallMediaConnectCoordinator`) reports to itself. */
+/** What the 1:1 connect sequence (`LivePairPath`) reports to itself. */
 
 namespace direct_event {
 
@@ -186,7 +184,7 @@ struct BundleConnected {
 struct BundleFailed {
   std::string call_id;
   std::string reason;
-  CallMediaErr code = CallMediaErr::Generic;
+  LiveTransportErr code = LiveTransportErr::Generic;
 };
 /** k4: the call lost its last path (transport I/O). */
 struct PathLost {
@@ -199,7 +197,7 @@ struct PeerEnded {
 /** k3: the transport moved the call to another path (transport I/O). */
 struct PathChanged {
   std::string call_id;
-  CallMediaLinkKind kind = CallMediaLinkKind::Unknown;
+  LiveLinkKind kind = LiveLinkKind::Unknown;
 };
 /** TX-only escalate tore the session down: start it again over a circuit. */
 struct EscalateRestart {
@@ -230,11 +228,12 @@ struct StepReady {
 
 } // namespace direct_event
 
-using DirectPathEvent = std::variant<
-    direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent, direct_event::RecoveryGraceOver,
-    direct_event::BundleConnected, direct_event::BundleFailed, direct_event::PathLost, direct_event::PeerEnded,
-    direct_event::PathChanged, direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
-    live_key_event::PollDue, direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
+using DirectPathEvent =
+    std::variant<direct_event::HealthTick, direct_event::ReserveRenewTick, LivePairPathEvent,
+                 direct_event::RecoveryGraceOver, direct_event::BundleConnected, direct_event::BundleFailed,
+                 direct_event::PathLost, direct_event::PeerEnded, direct_event::PathChanged,
+                 direct_event::EscalateRestart, direct_event::StartOfferer, direct_event::MediaKeyReady,
+                 direct_event::RebindInboundStream, direct_event::ForConnect, direct_event::StepReady>;
 
 /**
  * What the 1:1 path reports to the calls it serves (V055: events up, in its own terms). The calls'
@@ -245,7 +244,7 @@ namespace direct_report {
 /** The path's planner moved (Reconnecting, DegradedTxOnly, …). */
 struct Progress {
   std::string call_id;
-  CallDirectPlannerPhase phase = CallDirectPlannerPhase::Idle;
+  LivePairPlannerPhase phase = LivePairPlannerPhase::Idle;
 };
 /** Media flows over the 1:1 path (or over the hop that replaced it). */
 struct Connected {
@@ -344,7 +343,7 @@ namespace hop_report {
 /** The path's planner moved. */
 struct Progress {
   std::string call_id;
-  CallHopPlannerPhase phase = CallHopPlannerPhase::Idle;
+  LiveRelayPlannerPhase phase = LiveRelayPlannerPhase::Idle;
 };
 /** What the device shows about the call may have changed (the ring / call chrome refreshes). */
 struct Changed {

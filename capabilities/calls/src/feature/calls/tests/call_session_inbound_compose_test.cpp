@@ -6,7 +6,7 @@
 #include "feature/calls/tests/calls_loopback_outbox.h"
 #include "feature/calls/tests/calls_on_owner.h"
 #include "feature/calls/CallDirectPath.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallSessionManager.h"
 #include "feature/calls/CallHopPath.h"
 #include "feature/calls/CallHopRelayDeps.h"
@@ -24,13 +24,13 @@
 #include "lib/conversation/testing/InMemoryConversationStore.h"
 #include "common/thread/ThreadRecordTypes.h"
 #include "common/ValueJson.h"
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "core/people/ContactsStore.h"
 #include "core/people/IdentityStore.h"
 #include "core/crypto/CryptoConstants.h"
 #include "core/crypto/CryptoUtil.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "common/Utilities.h"
 
 #include <chrono>
@@ -97,24 +97,24 @@ public:
   std::unordered_map<std::string, bool> force_dialable;
 };
 
-class FakeCallMediaTransport final : public ICallMediaTransport {
+class FakeCallMediaTransport final : public ILiveTransport {
 public:
   void Start() override { started = true; }
   void Stop() override { started = false; }
-  void SetInboundHandler(CallMediaInboundHandler handler) override { inbound.Set(std::move(handler)); }
+  void SetInboundHandler(LiveInboundHandler handler) override { inbound.Set(std::move(handler)); }
   void ClearInboundHandler() override { inbound.Clear(); }
   bool IsActive() const override { return active; }
-  CallMediaDirectConnectParams ActiveParams() const override { return active_params; }
-  CallMediaSessionPhase Phase() const override {
-    return active ? CallMediaSessionPhase::MediaReady : CallMediaSessionPhase::Idle;
+  LivePairConnectParams ActiveParams() const override { return active_params; }
+  LivePairSessionPhase Phase() const override {
+    return active ? LivePairSessionPhase::MediaReady : LivePairSessionPhase::Idle;
   }
   void Detach(const std::string& /*call_id*/) override {
     active = false;
     ++detach_calls;
   }
   void DetachAll() override { Detach({}); }
-  void ConnectAsync(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                    std::function<void(CallMediaRoe)> on_done, int /*timeout_ms*/) override {
+  void ConnectAsync(const LivePairConnectParams& params, LivePairCallbacks callbacks,
+                    std::function<void(LiveTransportRoe)> on_done, int /*timeout_ms*/) override {
     ++connect_async_calls;
     last_params = params;
     active = true;
@@ -126,10 +126,9 @@ public:
       on_done({});
     }
   }
-  CallMediaRoe Connect(const CallMediaDirectConnectParams& params, CallMediaDirectCallbacks callbacks,
-                       int timeout_ms) override {
-    CallMediaRoe out;
-    ConnectAsync(params, std::move(callbacks), [&](CallMediaRoe r) { out = std::move(r); }, timeout_ms);
+  LiveTransportRoe Connect(const LivePairConnectParams& params, LivePairCallbacks callbacks, int timeout_ms) override {
+    LiveTransportRoe out;
+    ConnectAsync(params, std::move(callbacks), [&](LiveTransportRoe r) { out = std::move(r); }, timeout_ms);
     return out;
   }
   Roe<void> SendAudio(const std::vector<uint8_t>& /*opus*/, uint32_t /*seq*/, uint8_t /*mark*/) override { return {}; }
@@ -142,8 +141,8 @@ public:
   bool active = false;
   int connect_async_calls = 0;
   int detach_calls = 0;
-  CallMediaDirectConnectParams last_params;
-  CallMediaDirectConnectParams active_params;
+  LivePairConnectParams last_params;
+  LivePairConnectParams active_params;
   test::InboundHelloFake inbound;
 };
 

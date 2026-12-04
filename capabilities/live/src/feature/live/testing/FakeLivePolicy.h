@@ -19,8 +19,8 @@ class FakeLivePolicy final : public ILivePolicy {
 public:
   /** The pair's path policy per session (empty: `LivePathPolicy{}`); a function so a test can flip it mid-call. */
   std::function<LivePathPolicy(const LiveSessionId&)> path_policy;
-  bool pair_to_hop = true;
-  bool hop_to_pair = false;
+  bool pair_to_relay = true;
+  bool relay_to_pair = false;
   bool relay_move = true;
   std::vector<LiveRelayCandidate> relay_candidates;
   /** Empty: every quote accepted. */
@@ -39,10 +39,10 @@ public:
   bool MayMigrate(const LiveSessionId& session, const LiveMigration move) const override {
     Ask("MayMigrate", session);
     switch (move) {
-      case LiveMigration::PairToHop:
-        return pair_to_hop;
-      case LiveMigration::HopToPair:
-        return hop_to_pair;
+      case LiveMigration::PairToRelay:
+        return pair_to_relay;
+      case LiveMigration::RelayToPair:
+        return relay_to_pair;
       case LiveMigration::RelayMove:
         return relay_move;
     }

@@ -8,7 +8,7 @@ bool LiveEngineHandle::Runs() const {
   return engine_.IsActive() && engine_.ActiveSessionId() == session_id_;
 }
 
-bool LiveEngineHandle::RunsOn(const LiveLegKind leg) const {
+bool LiveEngineHandle::RunsOn(const LivePathKind leg) const {
   return started_on_.load(std::memory_order_acquire) == leg && Runs();
 }
 

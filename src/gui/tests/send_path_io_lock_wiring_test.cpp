@@ -63,9 +63,9 @@ TEST(SendPathIoLockWiringTest, EveryTransportsReachabilityReadsWhatTheLanePublis
 }
 
 TEST(SendPathIoLockWiringTest, ACallsMediaFramesArePostedToTheLane) {
-  const std::string body = Body(
-      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/call_media/CallMediaLegCoordinator.cpp"),
-      "Roe<void> CallMediaLegCoordinator::SendMedia(");
+  const std::string body =
+      Body(ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/transport/LiveLinkCoordinator.cpp"),
+           "Roe<void> LiveLinkCoordinator::SendMedia(");
   ASSERT_FALSE(body.empty()) << "SendMedia not found";
   EXPECT_NE(body.find("frame_poster.Post(runtime_,"), std::string::npos) << "posted, at most so many waiting";
   EXPECT_EQ(body.find("WithIoLock"), std::string::npos) << "a frame never waits for the lane's turn";
@@ -81,7 +81,7 @@ TEST(SendPathIoLockWiringTest, TheHubTakesNoIoLock) {
 TEST(SendPathIoLockWiringTest, NobodyDrivesTheLaneByHand) {
   // Pump() from a thread that is not the lane's driver takes the io lock, waits for the turn, then is refused.
   const std::string calls =
-      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/call_media/CallMediaLegCoordinator.cpp");
+      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/transport/LiveLinkCoordinator.cpp");
   ASSERT_FALSE(calls.empty());
   EXPECT_EQ(calls.find("runtime_.Pump()"), std::string::npos) << "a post wakes the pump";
   const std::string hub =
@@ -91,9 +91,9 @@ TEST(SendPathIoLockWiringTest, NobodyDrivesTheLaneByHand) {
 
 TEST(SendPathIoLockWiringTest, ACallsCountersReadThePublishedStats) {
   // Read after every task of the calls owner (CallStack's after-task hook): never under the io lock.
-  const std::string body = Body(
-      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/call_media/CallMediaLegCoordinator.cpp"),
-      "CallLinkCounters CallMediaLegCoordinator::ActiveLinkCounters() const {");
+  const std::string body =
+      Body(ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/transport/LiveLinkCoordinator.cpp"),
+           "LiveLinkCounters LiveLinkCoordinator::ActiveLinkCounters() const {");
   ASSERT_FALSE(body.empty()) << "ActiveLinkCounters not found";
   EXPECT_NE(body.find("runtime_.PublishedConnectionStats("), std::string::npos);
   EXPECT_EQ(body.find("Links().LinkConnectionStats("), std::string::npos) << "the live call takes the io lock";
@@ -117,9 +117,9 @@ TEST(SendPathIoLockWiringTest, DebugBuildsLogWhatStillWaitsForTheLane) {
   ASSERT_NE(installed, std::string::npos);
   EXPECT_LT(app.rfind("#if !defined(NDEBUG)", installed), installed) << "Debug builds only";
   EXPECT_NE(app.find("IoLaneMutex::SetOffLaneReporter(nullptr)"), std::string::npos) << "cleared at teardown";
-  const std::string leg = Body(
-      ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/call_media/CallMediaLegCoordinator.cpp"),
-      "CallMediaLegId CallMediaLegCoordinator::StartLeg(");
+  const std::string leg =
+      Body(ReadFile(std::string(PP_SOURCE_DIR) + "/capabilities/live/src/domain/transport/LiveLinkCoordinator.cpp"),
+           "LiveLinkId LiveLinkCoordinator::StartLink(");
   EXPECT_NE(leg.find("IoLaneMutex::SetupScope leg_start;"), std::string::npos);
 }
 

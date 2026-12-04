@@ -10,7 +10,7 @@ rough (lines moved or written), estimated 2026-11-30.
 Fixes in today's code, before and independent of this design.
 
 - [x] A guest reattach seals with the session's current ring: the engine's send function reads the channel's live
-      ring, not the one its first attach captured (`CallHopMediaChannel::MakeSendFn`, `CallHopPath::StartGuestReattach`).
+      ring, not the one its first attach captured (`LiveFrameChannel::MakeSendFn`, `CallHopPath::StartGuestReattach`).
 - [x] The hop sender no longer races the relay's teardown: the send path reaches the relay client through a handle
       the owner closes before `SetMediaRelayDeps` replaces it, not through a reference to `CallHopService::relay_deps_`.
 - [x] Cleartext branches fail closed: no key → the frame is dropped and counted, both directions (B003, V004).
@@ -30,8 +30,8 @@ before shows as silence, which is the right failure. **Size:** S (≈150 lines w
 
 ## S2 — The simulator and the pins (LS004)
 
-- [x] Clocks injected into path code (#904): `CallHopPath` (8 `util::MonotonicNowMs` reads), `CallHopMediaChannel`
-      (4), `CallDirectPath` (3, and 2 `steady_clock`), `CallMediaDoorway` (2) take their owner's `pp::adp::Clock`; no
+- [x] Clocks injected into path code (#904): `CallHopPath` (8 `util::MonotonicNowMs` reads), `LiveFrameChannel`
+      (4), `CallDirectPath` (3, and 2 `steady_clock`), `LiveDoorway` (2) take their owner's `pp::adp::Clock`; no
       behaviour change.
 - [x] `pp_live_testing`: the manual clock and owner, `SimNet` (links with delay / loss / reorder / down, addresses),
       `SimRelay` (quote, refuse, full, forward, session drop, gone), the pair transport with NAT matrices, the engine
@@ -60,37 +60,38 @@ miss what matters); keep them at the level of events up and frames delivered, no
       `testing/` exempt, as `tests/` is); the standalone table needed nothing (it is per capability). The simulator
       (`pp_live_testing`) moved to `feature/live/testing/`.
 - [x] A neutral engine port (the packet type in media's headless common layer; the app adapts `MediaEngine`), and
-      `LiveEngineHandle` from `CallEngine`. `MediaPacket` / `MediaPacketSendFn` and the port `IMediaSessionEngine` in
+      `LiveEngineHandle` from calls' engine handle. `MediaPacket` / `MediaPacketSendFn` and the port `IMediaSessionEngine` in
       `common/media_engine`; media's lib adapts the engine (`MediaEngineAdapter`, `MediaEngine.cpp` untouched), which
-      `CallStack` builds beside it; `feature/live/LiveEngineHandle` (`pp_feature_live`) with `lib/live/LiveLegKind`
-      (pair leg, relay seat) in place of calls' `CallMediaPath`; calls keep `using CallEngine = LiveEngineHandle` until
-      S5's rename. The calls' media, device and paths use the port; only `CallStack` and the UI edge name the engine.
+      `CallStack` builds beside it; `feature/live/LiveEngineHandle` (`pp_feature_live`) with `lib/live/LivePathKind`
+      (pair leg, relay seat) in place of calls' `CallMediaPath`; calls kept their old name as an alias until
+      S5b's rename. The calls' media, device and paths use the port; only `CallStack` and the UI edge name the engine.
 - [x] `LiveSession` with the key ring per session, participants by role, liveness (`ParticipantLivenessWatch`,
       `PublisherFrameFreshness` to `lib/live`); `lib/live/LiveSession.h` becomes `LiveRole.h` (open question 2).
-      `feature/live/LiveSession`: the engine's start / stop and its handle, one `SfuKeyRing` per session (a `fix(calls)`
+      `feature/live/LiveSession`: the engine's start / stop and its handle, one `LiveKeyRing` per session (a `fix(calls)`
       first: one ring per call's hop path instead of one per attach, so a reattach keeps the previous epoch's grace
       and a minted key's hold; no golden trace changed), the participants' clocks on the product's windows
       (`LiveLivenessWindows`; the mechanism in `lib/live/ParticipantLiveness`). `CallMedia` holds it; the hop path
       takes its ring and clocks. Participants by role as a table, and the topology / leg slots, come with their first
       reader (S4–S5: calls' roster still says who is in the call).
-- [x] `LiveFrameChannel` (from `CallHopMediaChannel`) on published views and closable send ports (DESIGN § Threads).
-      The owner publishes a `LiveLegView` whole (the ring once live, the wanted streams, the local stream, the
+- [x] `LiveFrameChannel` (from calls' hop data plane) on published views and closable send ports (DESIGN § Threads).
+      The owner publishes a `LivePathView` whole (the ring once live, the wanted streams, the local stream, the
       product's frame context, the send port); the frame sink and the send function load it once per frame. A
       `LiveSendPort` per relay client (`CallHopService` opens it; closes it before the deps change, waiting out a send
-      in flight — #890's `CallHopRelaySend`, gone); the hop path takes the new port in `OnRelayDepsChanged`. Calls keep
-      `using CallHopMediaChannel = LiveFrameChannel` until S5; `call_hop_media_channel_test` is live's
+      in flight — #890's `CallHopRelaySend`, gone); the hop path takes the new port in `OnRelayDepsChanged`. Calls kept
+      their old name as an alias until S5b; `call_hop_media_channel_test` is live's
       `live_frame_channel_test` (headless, a fake engine port), the sealed-frame pin unchanged.
 - [x] `LiveRelaySeat` (attach, reattach, subscriptions, publisher announce mechanism, loss watch from `CallHopPath`) and
-      `LivePairLeg` (`CallMediaConnectCoordinator`, `CallConnectDiag`, the pair parts of `CallDirectPath`).
+      the pair leg (calls' connect sequence, `LiveConnectDiag`, the pair parts of `CallDirectPath`; part of
+      `LivePairPath` since S5b).
       `LiveRelaySeat` done: the seat request, the attach through `AttachToMediaRelayAsync` (its answer an event back
       to the seat, the completion a callback on the owner), the frame reader, the subscriptions, the transport-loss
       watch. A reattach is the same attach; its loop and backoff stay `CallHopPath`'s until S4's path manager, the
-      announce (`call_sfu_attach` and its 2 s repeat) until the products' signals (`ILiveSignals`). `LivePairLeg`
-      done: the connect sequence (`CallMediaConnectCoordinator`, aliased), `CallConnectDiag`, the receive side and its
-      gate from `CallDirectPath`, `CallMediaInboundReply`; the bundle and glare were live's already
-      (`domain/call_media`, `lib/live`). The key wait (on calls' key store) and the path's resilience (S4) stay
+      announce (`call_sfu_attach` and its 2 s repeat) until the products' signals (`ILiveSignals`). The pair leg
+      done: the connect sequence (calls kept an alias until S5b), `LiveConnectDiag`, the receive side and its
+      gate from `CallDirectPath`, `LiveInboundReply`; the bundle and glare were live's already
+      (`domain/transport`, `lib/live`). The key wait (on calls' key store) and the path's resilience (S4) stay
       `CallDirectPath`'s.
-- [x] `LiveDevice`: the doorway (`CallMediaDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
+- [x] `LiveDevice`: the doorway (`LiveDoorway`), the seat, the relay deps view; built by `ProductStack`, lent to
       calls (LS006). Calls' paths call these; their decisions stay where they are. The doorway moved to live; the seat
       and the relay view (`LiveRelayView`, its `LiveSendPort` closed before a rewire's new one opens) are the device's;
       `CallStack` builds its own when none is lent (tests, probes) and resets the lent one when its device goes. The
@@ -99,7 +100,7 @@ miss what matters); keep them at the level of events up and frames delivered, no
 **Pinned:** S2's traces equal; the moved tests (`call_hop_media_channel_test`, `call_media_test`,
 `live_call_media_test`, `call_media_connect_coordinator_test`) green under `capability:live`. Done (`refactor/live-s3`):
 the traces and pins stayed equal through every step; `call_hop_media_channel_test`, `call_media_connect_coordinator_test`
-(but its doorway cases, which went with the doorway), `call_connect_diag_test` moved to live; `call_media_test` and
+(but its doorway cases, which went with the doorway), `live_connect_diag_test` moved to live; `call_media_test` and
 `live_call_media_test` stay calls' (they test `CallMedia` / `LiveCallMedia`, which hold the session and stay calls' until
 S5). **Risk:** the hop state
 splits along the wrong line (V047's mistake): only what DESIGN's table moves, moves. **Size:** L (≈3000 lines moved).
@@ -113,13 +114,13 @@ splits along the wrong line (V047's mistake): only what DESIGN's table moves, mo
       T1), V050's moves, the guest reattach's pace (its constants named there) and V067's windows. A `LiveSession` takes
       the policy; calls' paths read these through it, the mechanics unmoved. The reattach's schedule was pinned first
       (it was a literal).
-- [x] S4b — `LivePathManager`, hop side: the migrate flight and its generation, the relays attached / attaching and a
+- [x] S4b — the path manager, relay side (in `LiveRelayPath` since S5b): the migrate flight and its generation, the relays attached / attaching and a
       move waiting for the flight, the attach wait (`ILivePolicy::AttachWait`), the reattach loop (`Recovery`) and their
       timers — from `CallHopPath` into `feature/live`; relay moves and Pair → Hop asked of `MayMigrate`. `CallHopPath`
       keeps who picks (V054), the planned hop (V050), guests and refusals (V029, V062), the attach's commit checks, the
       give-up's word (the attach-wait poll, with calls' N ≥ 3) and `call_*`; it drives the manager. No `Rates`: the seat
       request stays per attach, the product's.
-- [x] S4c — the path manager, pair side (`LivePairPathManager`): the upgrade's and the relayed standby's schedules
+- [x] S4c — the path manager, pair side (in `LivePairPath` since S5b): the upgrade's and the relayed standby's schedules
       (whether: `PathPolicy`; how often: `Recovery(PairDirect / PairStandby)`), the re-anchor's (`Recovery(PairPath)`:
       at once, after a network move, after a miss) and their timers, the TX-only escalation's once — from
       `CallDirectPath`, whose timings were pinned first. `CallDirectPath` keeps the acts (the reach, the migration, the
@@ -140,29 +141,46 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
       offerer's key resend answering `KeyNeeded`. `CallMedia` keeps the call → session map and V050's decide-on-accept.
       S5a (`refactor/live-s5`) did: `ILiveSignals` and calls' mapping onto `call_*` (`CallLiveSignals`, byte-pinned),
       every signal the group path sends through it; the announce and its 2 s repeat in the path manager; the seat's
-      streams (subscriptions, keyframe asks, a leaver's stream) and V067's liveness tick in live's `LiveRelayLeg`,
+      streams (subscriptions, keyframe asks, a leaver's stream) and V067's liveness tick in live's `LiveRelayPath`,
       reporting `LiveEvent`s; the offerer's key resend answering the pair leg's `KeyNeeded`; then the key install and
       adaptation, and taking and keeping the seat (the attach, its commit's generation fence and engine start, the
-      reattach attempt) in `LiveRelayLeg`, behind a neutral host port (`ILiveRelayLegHost`) calls answer; the
-      answerer's key wait in `LiveKeyWait`. Left in `CallHopPath` (2806 lines) is calls' policy and words: who picks
+      reattach attempt) in `LiveRelayPath`, behind a neutral host port (`ILiveRelayPathHost`) calls answer; the
+      answerer's key wait in `LivePairPath`. Left in `CallHopPath` (2806 lines) is calls' policy and words: who picks
       and the pick walk (V054), the planned hop (V050), guest hints and refusal (V029 / V062), ejection, N ≥ 3, the
       inbound attach's coalescing gate (it defers an owner's `call_sfu_attach` and re-enters calls' inbound decision) and
       the hop planner's phase bookkeeping (its table is `lib/live`'s; its inputs are calls' arming, N ≥ 3 and the
       invite's hint). Left in `CallDirectPath` (2407 lines): the planner's bookkeeping on calls' arming (the table is
       `lib/live`'s), the connect start's request (the roster's account → the peer's key, H013's advertised relays, the
-      seed park; the sequence is `LivePairLeg`'s), the failure's acts and reports around `lib/live`'s
+      seed park; the sequence is `LivePairPath`'s), the failure's acts and reports around `lib/live`'s
       `DecideConnectFailure`, S4c's acts, Retry and the key resend.
 - [x] Live reports `LiveErrorCode`s; the `call.*` words move to calls / the app (`CallMediaErrorText`'s copy check goes).
       S5a: `LiveErrorCode` in `live_event::GaveUp` (the liveness give-ups), worded by calls; `CallMediaError` and
       `CallMediaErrorText` are calls'; the copy check is gone (calls' own notices carry their key). Left for the app:
-      the quality label keys in `common/media/CallMediaHealth`.
-- [ ] LS003's renames in one mechanical PR (types, files, the `common/media/` and `domain/call_media/` paths); a
-      `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live` headless. (S5b, after S5a.) With them: the
-      `LiveParticipant` id alias becomes `LiveParticipantId` (35 uses in 14 files) so LS007's class can take the name;
-      the vocabulary of [LS003](DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged) (Pair / Relay, `LiveMediaClaim`,
-      `LivePairPath` / `LiveRelayPath`, `common/live/`, `domain/transport/`, `DecideCallPathPolicy` to calls);
-      the calls' aliases (`CallEngine`, `CallHopMediaChannel`, `CallMediaConnectCoordinator`) go; the session owns its
-      legs' give-ups as events through its outbox; `CallMediaHealth`'s label keys go to the app.
+      the quality label keys in live's health (S5b: the app's `CallQualityText`).
+- [x] S5b (`refactor/live-s5b`, one PR; every commit keeps S2's traces and the byte pins equal): LS003's renames and
+      their companions.
+      1. The participant id alias is `LiveParticipantId` (35 uses in 14 files), so LS007's class can take the name.
+      2. [LS003](DECISIONS.md#ls003--neutral-names-in-live-wire-names-unchanged)'s vocabulary: Pair / Relay for the
+         paths and planners (`LivePairPlanner`, `LiveRelayPlanner`), `LiveKeyRing`, `LiveMediaClaim`, every other
+         live type, function and file `Live*` (dropping *Media*; the pair bundle's legs are links:
+         `LiveLinkCoordinator`), `common/live/` and `domain/transport/` (`pp_domain_transport`, the gates follow);
+         Hop and SFU leave live's own fields and parameters too. Calls' aliases into live go; the hop's seal context
+         (`CallMediaSfuContext`) and `DecideCallPathPolicy` (K013 / K015, beside `CallLivePolicy`) are calls'.
+      3. The path managers fold in — a structural fold, two commits: `LiveRelayPath` (the relay leg and its path
+         manager: the seat taken and kept, its streams, the liveness step, the migrate flight, the attach wait, the
+         recovery and the announce; one `LiveRelayPathEvent`) and `LivePairPath` (the pair leg, its path manager and
+         the key wait: the connect sequence and receive side, the upgrade, standby, re-anchor, TX-only escalation, the
+         key wait; one `LivePairPathEvent` beside the connect sequence's `ConnectEvent`). Leg leaves live's names
+         (`LivePathKind`, `LivePathView`). Calls hold one path each.
+      4. The session's events go up through its outbox (`LiveSession::Outbox`, lent to the relay path), not as a
+         return value.
+      5. The quality label keys are the app's (`CallQualityText`); live grades.
+      6. The `capabilities` CI job builds and tests `-DPP_CAPABILITIES=live -DPP_BROWSER_HEADLESS=ON`
+         (`live_standalone`; configure-modes too).
+      Left as they are, on purpose: wire strings, the `call.*` keys, metric names, log tokens and logger names, the
+      Diag lines' names, the mesh's and Amp's API, the pair's seal context (`LivePairFrameContext` spells `call-media|`
+      until the product passes it in), lowercase `call_id` fields and parameters (S5c's API replaces them),
+      `LiveDetailsCopy`'s English defaults.
 - [ ] S5c — session and participants ([LS007](DECISIONS.md#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see),
       if accepted; [DESIGN § Target](DESIGN.md#target)). One commit per step, each keeping S2's traces, the byte pins
       and the screen pin equal:
@@ -172,15 +190,14 @@ backoff, an "only for N ≥ 3") becomes a policy default that differs; every suc
          group, guest and quiet scenarios.
       2. **`LiveParticipant` as a table inside `LiveSession`.** Calls' workflow calls `Admit` and `Remove` on its
          roster changes. The stream id is computed once. Each participant's V067 clocks move in (the watch keeps the
-         group checks). `LiveRelayLeg` reads the session's participants instead of its roster port.
-      3. **The session holds its legs and path managers.** `LiveRelaySeat`, `LiveRelayLeg`, `LiveFrameChannel`,
-         `LivePathManager` move from `CallHopPath`; `LivePairLeg`, `LivePairPathManager`, `LiveKeyWait` from
-         `CallDirectPath`. The paths command the session (`ConnectPair`, `TakeSeat`, `MoveSeat`). `CallMedia`'s
+         group checks). `LiveRelayPath` reads the session's participants instead of its roster port.
+      3. **The session holds its paths.** `LiveRelaySeat`, `LiveRelayPath` and `LiveFrameChannel` move from
+         `CallHopPath`; `LivePairPath` from `CallDirectPath`. The paths command the session (`ConnectPair`, `TakeSeat`, `MoveSeat`). `CallMedia`'s
          Direct → Hop hand-off and the engine become the session's, and `CallDirectDriver` / `CallHopDriver` go.
       4. **The view.** The workflow hands each participant its sender state (`SetSenderState`), and the session
          publishes `LiveSessionView`. `CallUiState` carries it (`quiet_participants` goes); the presenter, the tiles
          and the active speaker read people and stream ids from it, so the UI no longer hashes.
-      5. **The 1:1 assumptions go.** `CallReachSignals` and `CallPathMobility` are addressed by participant.
+      5. **The 1:1 assumptions go.** `CallReachSignals` and `LivePathMobility` are addressed by participant.
 - [x] CALLS.md, THREADING.md and live's docs README updated to the new homes (S5a).
 - [ ] Later (after S5c): the engine's per-stream decode becomes the Receiver card's own (today `MediaEngine` holds it, so the
       Receiver cannot own its state end to end — COMPONENTS.md rule 1); an audio/video engine change, its own design step.

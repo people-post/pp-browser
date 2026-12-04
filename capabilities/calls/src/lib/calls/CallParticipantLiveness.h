@@ -2,7 +2,7 @@
 
 #include "lib/calls/CallHopAttachLogic.h"
 #include "lib/calls/CallSessionLogic.h"
-#include "lib/live/CallMediaBundleLogic.h"
+#include "lib/live/LiveBundleLogic.h"
 #include "lib/live/ParticipantLiveness.h"
 
 #include <cstdint>
@@ -16,9 +16,9 @@ namespace pbr {
 /** Nothing heard from a participant for this long: their tile reads "Reconnecting…", dimmed. */
 inline constexpr int64_t kParticipantQuietMs = 3'000;
 /** Nothing heard for this long: they are taken as gone, as a leave would (the 1:1 call's reconnect window). */
-inline constexpr int64_t kParticipantGoneMs = kCallMediaReconnectWindowMs;
+inline constexpr int64_t kParticipantGoneMs = kLiveReconnectWindowMs;
 /** A participant never heard yet (still joining the hop) is not dimmed; gone only after their attach wait and more. */
-inline constexpr int64_t kParticipantNeverHeardGoneMs = kSfuAttachWaitDefaultMs + kCallMediaReconnectWindowMs;
+inline constexpr int64_t kParticipantNeverHeardGoneMs = kSfuAttachWaitDefaultMs + kLiveReconnectWindowMs;
 /** How often the group path steps the watch (two steps more than CallSessionLogic::kAppSleptGapMs apart: asleep). */
 inline constexpr int64_t kParticipantLivenessStepMs = 1'000;
 /**

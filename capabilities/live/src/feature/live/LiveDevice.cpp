@@ -7,8 +7,8 @@ namespace pbr {
 
 LiveDevice::LiveDevice() : relay_(std::make_shared<const LiveRelayView>()) {}
 
-CallMediaDoorway& LiveDevice::BuildDoorway(ICallMediaTransport& transport, const pp::adp::Clock& clock) {
-  doorway_ = std::make_unique<CallMediaDoorway>(transport, clock);
+LiveDoorway& LiveDevice::BuildDoorway(ILiveTransport& transport, const pp::adp::Clock& clock) {
+  doorway_ = std::make_unique<LiveDoorway>(transport, clock);
   return *doorway_;
 }
 
@@ -33,7 +33,7 @@ std::shared_ptr<const LiveRelayView> LiveDevice::Relay() const {
 void LiveDevice::Reset() {
   doorway_.reset();
   SetRelay({});
-  seat_ = std::make_unique<CallMediaSeat>();
+  seat_ = std::make_unique<LiveMediaClaim>();
 }
 
 } // namespace pbr

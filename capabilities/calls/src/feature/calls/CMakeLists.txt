@@ -31,7 +31,7 @@ pp_browser_add_feature_library(pp_feature_calls
     pp_lib_calls
     pp_amp_link
     pp_mesh
-    pp_domain_call_media
+    pp_domain_transport
     pp_feature_live
     pp_core_people
     pp_core_runtime

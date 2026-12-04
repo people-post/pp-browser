@@ -5,10 +5,10 @@
 #include "feature/calls/CallControlClient.h"
 #include "lib/calls/CallListenAddrsLogic.h"
 #include "lib/calls/CallAnswererKickLogic.h"
-#include "lib/live/CallMediaPlannerSelectLogic.h"
+#include "lib/live/LivePlannerSelectLogic.h"
 
 #include "core/crypto/CryptoUtil.h"
-#include "lib/live/CallMediaAdaptation.h"
+#include "lib/live/LiveAdaptation.h"
 #include "lib/calls/CallSessionLogic.h"
 #include "lib/delivery/DirectChatTargetFromContact.h"
 #include "lib/calls/PeerCapsLogic.h"

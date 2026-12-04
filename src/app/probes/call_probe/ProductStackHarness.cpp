@@ -22,7 +22,7 @@
 #include "foundation/data/Config.h"
 #include "core/product/MeshRole.h"
 #include "common/runtime/AppRuntime.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "foundation/platform/os/OsThreadStackDump.h"
 #include "core/people/MeshHopPolicy.h"
 #include "mesh/dht/AmpDhtProtocol.h"

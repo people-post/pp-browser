@@ -5,7 +5,7 @@
 
 #include "lib/calls/testing/InMemoryCallStores.h"
 #include "feature/calls/tests/call_stack_compose_support.h"
-#include "common/media/MediaSessionsOwner.h"
+#include "common/live/MediaSessionsOwner.h"
 #include "lib/calls/CallControlCodec.h"
 #include "common/ValueJson.h"
 
@@ -296,7 +296,7 @@ protected:
             "/ip4/127.0.0.1/udp/" + std::to_string(47200 + j) + "/adp/2/p2p/" + MeshPeerIdOf(j);
       }
       // A 1:1 call-media dial lands on the dialed side's inbound handler.
-      sides_[i].transport->peer_inbound = [this, i](CallMediaDirectConnectParams params) {
+      sides_[i].transport->peer_inbound = [this, i](LivePairConnectParams params) {
         DeliverDirectHello(i, std::move(params));
       };
     }
@@ -333,7 +333,7 @@ protected:
     ADD_FAILURE() << "call-control to unknown peer '" << peer << "'";
   }
 
-  void DeliverDirectHello(size_t from, CallMediaDirectConnectParams params) {
+  void DeliverDirectHello(size_t from, LivePairConnectParams params) {
     for (size_t to = 0; to < kSides; ++to) {
       if (to == from || (params.peer_key != sides_[to].local_identity && params.peer_key != MeshPeerIdOf(to))) {
         continue;
@@ -346,7 +346,7 @@ protected:
       params.peer_key = sides_[from].local_identity;
       target.active = true;
       target.active_params = params;
-      target.inbound.DeliverThen(std::move(params), [](CallMediaDirectConnectParams, CallMediaDirectCallbacks cbs) {
+      target.inbound.DeliverThen(std::move(params), [](LivePairConnectParams, LivePairCallbacks cbs) {
         if (cbs.on_connected) {
           cbs.on_connected();
         }

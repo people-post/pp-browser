@@ -1,5 +1,7 @@
 #include "feature/presenters/CallMediaFrame.h"
 
+#include "feature/presenters/CallQualityText.h"
+
 #include <algorithm>
 
 namespace pbr {
@@ -63,9 +65,9 @@ CallStatusLine ScreenStatusLine(const CallScreen& screen) {
 }
 
 /** The media is broken in a way the line says (TX-only, one-way audio, no audio) — the quality hint aside. */
-bool MediaBroken(const CallMediaFacts& facts, const CallMediaHealthView& health) {
-  return health.quality == CallPathQuality::NoAudio || health.asymmetry == CallAudioAsymmetry::SendingOnly ||
-         health.asymmetry == CallAudioAsymmetry::ReceivingOnly || facts.media_status == CallMediaStatus::DegradedTxOnly;
+bool MediaBroken(const CallMediaFacts& facts, const LiveHealthView& health) {
+  return health.quality == LivePathQuality::NoAudio || health.asymmetry == LiveAudioAsymmetry::SendingOnly ||
+         health.asymmetry == LiveAudioAsymmetry::ReceivingOnly || facts.media_status == CallMediaStatus::DegradedTxOnly;
 }
 
 /**
@@ -74,8 +76,7 @@ bool MediaBroken(const CallMediaFacts& facts, const CallMediaHealthView& health)
  * line says so when no hint line does; the desktop's path word goes after it; on hold, the line says why.
  */
 CallStatusLine DecideStatusLine(const CallScreen& screen, const CallMediaFacts& facts, const CallMediaDecision& d,
-                                const CallMediaHealthView& health, const std::string& hint_key,
-                                int64_t& timer_since_ms) {
+                                const LiveHealthView& health, const std::string& hint_key, int64_t& timer_since_ms) {
   CallStatusLine line = ScreenStatusLine(screen);
   timer_since_ms = screen.connected_at_ms;
   if (screen.status == Status::WaitingForOthers && !d.couldnt_connect) {
@@ -210,11 +211,11 @@ CallHintPrompt DecideCallHintPrompt(const CallHintPromptInput& in, const std::ma
   } else if (in.playout_stuck) {
     key = "call.quality.hint.cant_hear_peer"; // their packets arrive, nothing plays: only a new call helps (#605)
     alarm = true;
-  } else if (in.asymmetry == CallAudioAsymmetry::ReceivingOnly && in.not_sending_ms >= kOneWayPillAfterMs) {
+  } else if (in.asymmetry == LiveAudioAsymmetry::ReceivingOnly && in.not_sending_ms >= kOneWayPillAfterMs) {
     // Why this device sends nothing, when it is known; else the same advice as a lost mic.
     key = in.mic_blocked ? "hints.mic_blocked" : "call.quality.hint.not_sending_restart";
     alarm = true;
-  } else if (in.asymmetry == CallAudioAsymmetry::SendingOnly && in.one_way_ms >= kOneWayPillAfterMs) {
+  } else if (in.asymmetry == LiveAudioAsymmetry::SendingOnly && in.one_way_ms >= kOneWayPillAfterMs) {
     const bool retrying = in.one_way_ms > CallMediaHintClock::kRetryAfterMs;
     key = retrying ? (in.video ? "call.quality.hint.retrying_video" : "call.quality.hint.retrying_voice")
                    : (in.video ? "call.quality.hint.connecting_video" : "call.quality.hint.connecting_voice");
@@ -310,12 +311,12 @@ CallMediaDecision CallMediaFrame::Decide(const CallScreen& screen, const CallMed
   return d;
 }
 
-CallLinkHealth CallMediaFrame::SampleLink(const CallMediaFacts& facts) {
+LiveLinkHealth CallMediaFrame::SampleLink(const CallMediaFacts& facts) {
   if (link_sampled_ms_ != 0 && facts.now_ms - link_sampled_ms_ < kLinkSampleMs) {
     return link_health_;
   }
   link_sampled_ms_ = facts.now_ms;
-  const CallLinkHealth next = CallLinkHealthBetween(link_counters_, facts.link_counters);
+  const LiveLinkHealth next = LiveLinkHealthBetween(link_counters_, facts.link_counters);
   // Keep the last resend figure while a quiet interval (no Reliable sends) has none of its own.
   const double resend_pct = next.resend_pct >= 0.0 ? next.resend_pct : link_health_.resend_pct;
   link_health_ = next;
@@ -326,9 +327,9 @@ CallLinkHealth CallMediaFrame::SampleLink(const CallMediaFacts& facts) {
 
 const CallMediaScreen& CallMediaFrame::Step(const CallScreen& screen, const CallMediaFacts& facts) {
   const CallMediaDecision d = Decide(screen, facts);
-  CallMediaHealthInput in;
+  LiveHealthInput in;
   in.engine = facts.engine;
-  in.hop = facts.hop;
+  in.relay = facts.hop;
   in.reach_path_kind = facts.reach_path_kind;
   in.now_ms = facts.now_ms;
   in.grade_mic_not_open = facts.mic_not_open_hint;
@@ -336,24 +337,24 @@ const CallMediaScreen& CallMediaFrame::Step(const CallScreen& screen, const Call
   in.link = SampleLink(facts);
   in.engine_pressure_for_quality =
       pressure_gate_.Step(facts.engine.path_pressure, facts.now_ms, facts.audio_route_changed_ms);
-  const CallMediaHealthView health = EvaluateCallMediaHealth(in);
+  const LiveHealthView health = EvaluateLiveHealth(in);
   return Finish(screen, facts, d, health);
 }
 
 const CallMediaScreen& CallMediaFrame::Step(const CallScreen& screen, const CallMediaFacts& facts,
-                                            const CallMediaHealthView& health) {
+                                            const LiveHealthView& health) {
   const CallMediaDecision d = Decide(screen, facts);
   return Finish(screen, facts, d, health);
 }
 
 const CallMediaScreen& CallMediaFrame::Finish(const CallScreen& screen, const CallMediaFacts& facts,
-                                              const CallMediaDecision& d, const CallMediaHealthView& health) {
+                                              const CallMediaDecision& d, const LiveHealthView& health) {
   view_.call_id = facts.call_id;
   view_.now_ms = facts.now_ms;
   view_.in_call = true;
   view_.media = d;
   view_.health = health;
-  hint_clock_.Update(facts.call_id, health.asymmetry == CallAudioAsymmetry::SendingOnly, facts.now_ms);
+  hint_clock_.Update(facts.call_id, health.asymmetry == LiveAudioAsymmetry::SendingOnly, facts.now_ms);
   const char* hint_key = hint_clock_.KeyFor(health.asymmetry, screen.video);
   // The engine could not get the mic back even by rebuilding its audio devices: the other side hears silence until
   // captured audio returns (which clears it). Before any other hint: none of them is the cause then.
@@ -385,13 +386,13 @@ const CallMediaScreen& CallMediaFrame::Finish(const CallScreen& screen, const Ca
   } else if (steps_gone_ms_ == 0) {
     steps_gone_ms_ = now;
   }
-  const bool sending_only = health.asymmetry == CallAudioAsymmetry::SendingOnly;
+  const bool sending_only = health.asymmetry == LiveAudioAsymmetry::SendingOnly;
   if (!sending_only) {
     one_way_since_ms_ = 0;
   } else if (one_way_since_ms_ == 0) {
     one_way_since_ms_ = now;
   }
-  const bool not_sending = health.asymmetry == CallAudioAsymmetry::ReceivingOnly;
+  const bool not_sending = health.asymmetry == LiveAudioAsymmetry::ReceivingOnly;
   if (!not_sending) {
     not_sending_since_ms_ = 0;
   } else if (not_sending_since_ms_ == 0) {

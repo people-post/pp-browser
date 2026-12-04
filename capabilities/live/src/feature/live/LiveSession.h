@@ -4,11 +4,13 @@
 #include "common/media_engine/MediaPacket.h"
 #include "feature/live/ILivePolicy.h"
 #include "feature/live/LiveEngineHandle.h"
-#include "lib/live/LiveLegKind.h"
+#include "feature/live/LiveEvents.h"
+#include "lib/live/LivePathKind.h"
 #include "lib/live/ParticipantLiveness.h"
-#include "lib/live/SfuKeyRing.h"
+#include "lib/live/LiveKeyRing.h"
 
 #include "common/Error.h"
+#include "common/runtime/OwnerOutbox.h"
 
 #include <memory>
 #include <string>
@@ -32,6 +34,9 @@ namespace pbr {
  *   gives for the session (`ILivePolicy::Liveness`).
  * - **The product's policy** (`Policy()`, live-sessions S4): what the session may do, asked at each choice (DESIGN §
  *   Ports); the product's object, lent for the session's life.
+ * - **Its events** (`Outbox()`): what its paths find — who left, who is quiet, cut off, taken as gone, a give-up with
+ *   its `LiveErrorCode` — go up as `LiveEvent`s through the outbox the product gives the session, never as a path's
+ *   return value (DESIGN § The surface).
  *
  * The path manager it will route comes in the next steps (S4); until then the product's paths drive the legs through
  * what this lends, and ask its policy.
@@ -56,7 +61,7 @@ public:
   /** Run the engine for this session (start, or re-point its send when it already runs it), sending with `send`. */
   Roe<void> StartEngine(MediaPacketSendFn send);
   /** The engine now runs this session for `leg` (after its start held). */
-  void NoteEngineStarted(LiveLegKind leg);
+  void NoteEngineStarted(LivePathKind leg);
   /** Stop the engine, whichever session it runs (a drifted engine is worse than a stop). */
   void StopEngine();
   /** The engine runs a session, or is still in packet mode: there is something to stop. */
@@ -72,18 +77,24 @@ public:
 
   // --- The keys and the participants -------------------------------------------------------------
   /** The session's key ring (one, for its whole life): lent to the leg that seals and opens its frames. */
-  const std::shared_ptr<SfuKeyRing>& Keys() const { return keys_; }
+  const std::shared_ptr<LiveKeyRing>& Keys() const { return keys_; }
   /** The participants' liveness clocks (owner only). */
   ParticipantLivenessWatch& Liveness() { return liveness_; }
   const ParticipantLivenessWatch& Liveness() const { return liveness_; }
+
+  // --- Its events ----------------------------------------------------------------------------------
+  /** Where the session's events go (the product's handler, on the owner); lent to its paths. */
+  void SetOutbox(OwnerOutbox<LiveEvent> outbox) { events_ = std::move(outbox); }
+  const OwnerOutbox<LiveEvent>& Outbox() const { return events_; }
 
 private:
   const std::string session_id_;
   IMediaSessionEngine& engine_;
   const ILivePolicy& policy_;
   const std::shared_ptr<LiveEngineHandle> engine_handle_;
-  const std::shared_ptr<SfuKeyRing> keys_ = std::make_shared<SfuKeyRing>();
+  const std::shared_ptr<LiveKeyRing> keys_ = std::make_shared<LiveKeyRing>();
   ParticipantLivenessWatch liveness_;
+  OwnerOutbox<LiveEvent> events_;
 };
 
 } // namespace pbr

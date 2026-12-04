@@ -1,9 +1,9 @@
 #pragma once
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
-#include "lib/live/CallPathPolicy.h"
-#include "feature/live/CallConnectDiag.h"
+#include "lib/live/LivePathPolicy.h"
+#include "feature/live/LiveConnectDiag.h"
 #include "feature/calls/CallHopRelayDeps.h"
 
 #include <functional>
@@ -21,7 +21,7 @@ namespace pbr {
  * seed hooks, and this pair's path policy.
  */
 struct CallDirectPathDeps {
-  ICallMediaTransport* transport = nullptr;
+  ILiveTransport* transport = nullptr;
   mesh::IDialRegistry* dial = nullptr;
   mesh::ICircuitHopReach* circuit_reach = nullptr;
   /** Where reach runs: the mesh's io lane (a test's lane on the test path). */
@@ -32,9 +32,9 @@ struct CallDirectPathDeps {
   std::function<void()> seed_reserve;
   std::function<void(std::function<void(bool)> done, int timeout_ms)> seed_park_await;
   /** The pair's path policy per call (the stack's): the device's `CallLivePolicy` answers each 1:1 path's ask with it. */
-  std::function<CallPathPolicy(const std::string& call_id)> path_policy;
+  std::function<LivePathPolicy(const std::string& call_id)> path_policy;
   /** Read by the connect sequence's Diag lines on the calls owner (this device and the mesh as it stands). */
-  CallConnectEnvProbe diag_env;
+  LiveConnectEnvProbe diag_env;
   /** H013: the relays the call's answerer said it is parked on (its CallAccept); the caller tries them first. */
   std::function<std::vector<std::string>(const std::string& call_id)> advertised_relays;
 

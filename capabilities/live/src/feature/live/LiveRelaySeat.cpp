@@ -1,6 +1,6 @@
 #include "feature/live/LiveRelaySeat.h"
 
-#include "domain/call_media/LiveRelayAttach.h"
+#include "domain/transport/LiveRelayAttach.h"
 #include "mesh/types/MediaChannel.h"
 
 #include <utility>
@@ -19,10 +19,10 @@ void LiveRelaySeat::SetOutbox(OwnerOutbox<LiveRelaySeatEvent> outbox) {
 
 mesh::MediaRelayAttachRequest LiveRelaySeat::Request(const LiveRole role, const std::string& session_id,
                                                      const int participants, const int64_t up_bps,
-                                                     const int64_t down_bps, const std::string& hop_peer_id,
-                                                     const std::string& hop_multiaddr) {
+                                                     const int64_t down_bps, const std::string& relay_peer_id,
+                                                     const std::string& relay_multiaddr) {
   return ToMediaRelayAttachRequest(MakeLiveRelaySeatRequest(role, session_id, participants, up_bps, down_bps),
-                                   hop_peer_id, hop_multiaddr);
+                                   relay_peer_id, relay_multiaddr);
 }
 
 void LiveRelaySeat::Attach(const mesh::MediaRelayAttachRequest& request, mesh::MediaRelayAttachHooks hooks,

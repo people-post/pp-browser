@@ -7,7 +7,7 @@
 #include "lib/broadcast/BroadcastMedia.h"
 #include "lib/broadcast/BroadcastRecovery.h"
 #include "lib/live/LiveRole.h"
-#include "domain/call_media/LiveRelayAttach.h"
+#include "domain/transport/LiveRelayAttach.h"
 
 #include "common/Logger.h"
 #include "common/MeshAlias.h"

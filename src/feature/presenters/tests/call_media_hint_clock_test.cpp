@@ -36,8 +36,8 @@ TEST(CallMediaHintClockTest, ARecoveredLineOrANewCallRestartsTheClock) {
 
 TEST(CallMediaHintClockTest, OtherAsymmetriesKeepTheirKeys) {
   CallMediaHintClock clock;
-  EXPECT_STREQ(clock.KeyFor(CallAudioAsymmetry::None, false), "");
-  EXPECT_STREQ(clock.KeyFor(CallAudioAsymmetry::ReceivingOnly, false), "call.quality.hint.receiving_only");
+  EXPECT_STREQ(clock.KeyFor(LiveAudioAsymmetry::None, false), "");
+  EXPECT_STREQ(clock.KeyFor(LiveAudioAsymmetry::ReceivingOnly, false), "call.quality.hint.receiving_only");
 }
 
 } // namespace

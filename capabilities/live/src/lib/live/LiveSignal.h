@@ -1,6 +1,6 @@
 #pragma once
 
-#include "lib/live/CallMobility.h"
+#include "lib/live/LiveMobility.h"
 #include "lib/live/LiveIds.h"
 
 #include <cstdint>
@@ -45,7 +45,7 @@ enum class LiveSeatRefusal {
 
 /** `who` may not take a seat in the session (calls: `call_hop_refuse`, V029). */
 struct LiveSeatRefused {
-  LiveParticipant who;
+  LiveParticipantId who;
   LiveSeatRefusal reason = LiveSeatRefusal::NoSharedRelay;
 
   bool operator==(const LiveSeatRefused&) const = default;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/call_media/ICallMediaTransport.h"
+#include "domain/transport/ILiveTransport.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 
 #include <cstdint>
@@ -11,8 +11,9 @@
 
 namespace pbr {
 
-// What a pair leg reports to its owner (live-sessions S3: LivePairLeg), through the outbox the owner gave it; the owner
-// hands each back to it (`LivePairLeg::Handle`), or acts on it (an unbound stream).
+// What a pair path's connect sequence reports to its owner (live-sessions S3; LivePairPath since S5b), through the
+// outbox the owner gave it; the owner hands each back to it (`LivePairPath::Handle`), or acts on it (an unbound
+// stream).
 
 namespace connect_event {
 
@@ -26,7 +27,7 @@ struct LinkReady {
 struct AttemptDone {
   uint64_t seq = 0;
   int attempt = 0;
-  CallMediaRoe connected;
+  LiveTransportRoe connected;
 };
 /** Attempt `attempt` ran past its watchdog. */
 struct WatchdogDue {
@@ -41,7 +42,7 @@ struct RetryDue {
 /** Sequence `seq` ended: hand its result to the owner (never inside the step that ended it). */
 struct Finished {
   uint64_t seq = 0;
-  CallMediaRoe result;
+  LiveTransportRoe result;
 };
 
 } // namespace connect_event

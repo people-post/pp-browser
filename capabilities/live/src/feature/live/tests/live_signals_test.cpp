@@ -39,7 +39,7 @@ TEST(LiveSignalsTest, TheCarrierIsToldTheSessionTheRecipientsAndTheSignal) {
   EXPECT_TRUE(carrier.sent[0].to.empty()) << "empty: everyone else in the session";
   EXPECT_EQ(std::get<LiveSeatNotice>(carrier.sent[0].signal),
             (LiveSeatNotice{"relay-a", "/ip4/203.0.113.5/udp/4001/quic-v1", 77}));
-  EXPECT_EQ(carrier.sent[1].to, std::vector<LiveParticipant>{"p2"});
+  EXPECT_EQ(carrier.sent[1].to, std::vector<LiveParticipantId>{"p2"});
   EXPECT_EQ(std::get<LiveKeyframeWanted>(carrier.sent[1].signal).stream_id, 12u);
 }
 

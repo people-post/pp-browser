@@ -1,12 +1,12 @@
 #pragma once
 
 #include "lib/pricing/PricingTypes.h"
-#include "common/media/CallMediaHealth.h"
+#include "common/live/LiveHealth.h"
 #include "lib/calls/CallGuests.h"
 #include "lib/calls/CallTypes.h"
 #include "common/Error.h"
 #include "lib/calls/CallLifecycleTypes.h"
-#include "lib/live/CallMediaSeat.h"
+#include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallUiState.h"
 #include "lib/media/IMediaView.h"
 #include "lib/calls/LiveCall.h"
@@ -146,12 +146,12 @@ public:
   bool DirectConnectMissingMic() const { return State()->direct_connect_missing_mic; }
   bool DirectConnectSeedUnreachable() const { return State()->direct_connect_seed_unreachable; }
   std::string PeekMediaActivity() const { return State()->media_activity; }
-  CallHopHealth HopHealth() const { return State()->hop_health; }
+  LiveRelayHealth HopHealth() const { return State()->hop_health; }
   int64_t AloneUntilMs() const { return State()->alone_until_ms; }
   std::vector<std::string> QuietParticipants() const { return State()->quiet_participants; }
   std::string MediaPathKind() const { return State()->media_path_kind; }
   /** The call's link: the relay's when a hop is attached, else the 1:1 call-media link. */
-  CallLinkCounters MediaLinkCounters() const {
+  LiveLinkCounters MediaLinkCounters() const {
     const auto state = State();
     return state->hop_health.attached ? state->hop_health.link : state->media_link;
   }

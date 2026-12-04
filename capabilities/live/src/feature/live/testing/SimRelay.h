@@ -170,7 +170,7 @@ public:
   void SetStarted(bool started) { started_ = started; }
   const std::string& Name() const { return name_; }
   /** The hop it is attached to ("" when none). */
-  const std::string& Hop() const { return hop_; }
+  const std::string& AttachedRelay() const { return attached_relay_; }
   int QuoteCalls() const { return quote_calls_; }
   int AttachCalls() const { return attach_calls_; }
   int ReaderStarts() const { return reader_starts_; }
@@ -198,7 +198,7 @@ private:
   bool started_ = true;
   bool attached_ = false;
   bool reader_started_ = false;
-  std::string hop_;
+  std::string attached_relay_;
   std::string session_id_;
   /** Bumped by each attach and each loss: a frame or a reply for an older session is dropped. */
   uint64_t session_ = 0;
