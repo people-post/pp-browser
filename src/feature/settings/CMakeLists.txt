@@ -9,6 +9,7 @@ pp_browser_add_feature_library(pp_feature_settings
     LlmSettingsSection.cpp
     NetworkSettingsSection.cpp
     MyRelays.cpp
+    NodeRelays.cpp
     OwnDevices.cpp
     ReachabilityNudge.cpp
     RunLogPrefs.cpp

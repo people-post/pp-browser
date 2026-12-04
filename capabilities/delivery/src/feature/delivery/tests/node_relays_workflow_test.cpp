@@ -128,7 +128,12 @@ TEST_F(NodeRelaysWorkflowTest, OurRelaysLinkAddsItCheckedAndTheServicesFollow) {
   const auto status = workflow.Status();
   ASSERT_EQ(status.size(), 1u);
   EXPECT_TRUE(status[0].ours);
+  EXPECT_EQ(status[0].owner, kMe);
+  EXPECT_FALSE(status[0].polled);
   EXPECT_FALSE(status[0].reachable) << "not polled yet";
+  workflow.NotePolled(status[0].key, false);
+  EXPECT_TRUE(workflow.Status()[0].polled);
+  EXPECT_FALSE(workflow.Status()[0].reachable) << "its poll failed";
   workflow.NotePolled(status[0].key, true);
   EXPECT_TRUE(workflow.Status()[0].reachable);
 

@@ -525,6 +525,8 @@ public:
   std::vector<IssuedInvite> RelayInvitesIssued(const RelayId& relay_id);
   std::vector<ReceivedInvite> PendingRelayInvites();
   Roe<void> AcceptRelayInvite(const RelayId& relay_id);
+  /** Forgets an invite to someone else's relay (the person declined it); a renewed one asks again. */
+  Roe<void> DeclineRelayInvite(const RelayId& relay_id);
   DeliveryMode Delivery();
   /** Removes a relay of ours (not the preferred one); blocks: a worker. */
   Roe<void> RemoveOurRelay(const std::string& origin);

@@ -114,4 +114,54 @@ struct MyRelaysView {
   std::string org_identity_mismatch;
 };
 
+/** Someone we invited to a relay of ours (node-relay NR008). */
+struct NodeRelayInviteeView {
+  std::string account_id;
+  /** "Ann · invited until 2027-03-01", "Ann · waiting for them to accept". */
+  std::string text;
+  bool can_revoke = false;
+};
+
+/**
+ * One node relay of ours (a pp-node-plus reached over Amp; NR4): our own, or a friend's we were invited to. Never the
+ * preferred relay: it is listed after the https ones.
+ */
+struct NodeRelayRowView {
+  /** Its relay id (`relay:…`): what the actions name. */
+  std::string relay_id;
+  /** "Your relay (Abc123de)", "Ann's relay". */
+  std::string label;
+  std::string state;
+  /** `ok`, `pending` or `error`. */
+  std::string state_kind;
+  std::string reach;
+  bool reach_failed = false;
+  /** Ours (its certificate names this account): we invite to it. */
+  bool ours = false;
+  bool can_remove = false;
+  bool can_invite = false;
+  std::vector<NodeRelayInviteeView> invitees;
+};
+
+/** Our node relays, and how contacts deliver to us (NR009). */
+struct NodeRelaysView {
+  std::vector<NodeRelayRowView> relays;
+  bool editable = false;
+  /** Room for another (at most 4, the card's amp_relays bound). */
+  bool can_add = false;
+  /** Delivery: `all` (every relay) when true, else `first`. */
+  bool delivery_all = false;
+  bool can_change_delivery = false;
+};
+
+/** An invite to someone else's relay, waiting for the person (accept: the relay is added; decline: it goes). */
+struct PendingRelayInviteView {
+  std::string relay_id;
+  std::string from_account_id;
+  /** "Ann invited you to their relay". */
+  std::string text;
+  /** "Valid until 2027-03-01". */
+  std::string until;
+};
+
 } // namespace pbr
