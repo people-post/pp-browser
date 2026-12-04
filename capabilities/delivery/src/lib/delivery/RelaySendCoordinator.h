@@ -4,6 +4,7 @@
 #include "lib/delivery/RelayHealth.h"
 #include "core/net/RelayPins.h"
 #include "core/people/AccountCard.h"
+#include "core/people/internal/AmpRelays.h"
 #include "common/Module.h"
 
 #include <cstdint>
@@ -34,6 +35,18 @@ struct RelayRoutes {
    * registered there, or refused the PeerId the card named (our copy of its list is stale). Blocking and bounded.
    */
   std::function<std::vector<AccountCardRelay>(const std::string& recipient_account_id)> refresh_relays_of;
+  /**
+   * The recipient's relays reached over Amp (its card's `amp_relays`, node-relay NR004; for our own account, our node
+   * relays), preferred first; none: none.
+   */
+  std::function<std::vector<AmpRelay>(const std::string& recipient_account_id)> amp_relays_of;
+  /** How the recipient asks to be delivered to (its card's `delivery`, NR009; ours for our own); none: first. */
+  std::function<DeliveryMode(const std::string& recipient_account_id)> delivery_of;
+  /**
+   * We hold the recipient's grant (MR005): a contact's send. Only then — or to our own account — does a send leave more
+   * than one copy; a stranger's always stops at the first relay that takes it (NR009). None: none held.
+   */
+  std::function<bool(const std::string& recipient_account_id)> grant_held;
 };
 
 /**
@@ -54,6 +67,12 @@ struct RelayRoutes {
  * and while the newest card still names that PeerId it is skipped for that recipient for kAudienceRefusedMs. Neither
  * marks the relay unhealthy. A relay of ours whose identity changed (not accepted) is skipped alike.
  *
+ * By the recipient's delivery (node-relay NR006, NR009; a contact's send, or one to our own account — a stranger's
+ * always stops at the first relay that takes it): `first`, the list as above, and a copy into the first healthy relay
+ * of its `amp_relays`; `all`, every relay of the list (only the first copy accepted carries the push hints — `urgent`,
+ * `wake_hint` — the others are stored without a push) and every Amp relay. The Amp copies go on a background task
+ * (SetBackground), without push hints, and never fail the send; duplicates are dropped by message id where they land.
+ *
  * The inbox calls (poll, ack, clear, stream history) are the preferred relay's. Thread-safe; a send blocks (HTTP).
  */
 class RelaySendCoordinator : public IRelayClient, public Module {
@@ -68,6 +87,13 @@ public:
    */
   using ForeignClientFactory = std::function<std::shared_ptr<IRelayClient>(const AccountCardRelay& relay)>;
   using CardRelayCheckFn = std::function<CardRelayCheck(const AccountCardRelay& relay)>;
+  /**
+   * A client for a relay reached over Amp (a contact's or ours): its identity checked over Amp before anything is
+   * signed for it (FetchAmpRelayIdentity); none: it cannot be reached or proven now. Blocks: called on the background.
+   */
+  using AmpClientFactory = std::function<std::shared_ptr<IRelayClient>(const AmpRelay& relay)>;
+  /** Where the Amp copies run (a worker); none: inline, after the send. */
+  using BackgroundPost = std::function<void(std::function<void()>)>;
 
   static constexpr size_t kMaxForeignClients = 16;
   /** How long a relay that refused a card's PeerId is skipped for that recipient (MR007). */
@@ -83,6 +109,8 @@ public:
   /** Clients for relays not ours; the ones made so far are dropped (their signer or hooks changed). */
   void SetForeignClients(ForeignClientFactory factory);
   void SetRoutes(RelayRoutes routes);
+  void SetAmpClients(AmpClientFactory factory);
+  void SetBackground(BackgroundPost post);
   /** How a card's (or locator's) entry stands against our pins (RelayPins::CheckCardRelay); none: always usable. */
   void SetCardRelayCheck(CardRelayCheckFn check);
   /**
@@ -120,7 +148,13 @@ private:
   enum class Try { Sent, Answer, FailedItself, Stale, Skipped };
 
   std::vector<AccountCardRelay> ListFor(const std::string& recipient, bool to_self);
-  Pass SendAlong(const std::vector<AccountCardRelay>& relays, const RelayEnvelope& envelope);
+  /**
+   * Along `relays` in health order: the first that takes it (`every` false), or every one (`every` true: the copies
+   * after the first accepted go without push hints).
+   */
+  Pass SendAlong(const std::vector<AccountCardRelay>& relays, const RelayEnvelope& envelope, bool every);
+  /** The Amp copies of a send that may leave more than one (NR006, NR009): on the background, never failing it. */
+  void SendAmpCopies(const std::string& recipient, DeliveryMode mode, const RelayEnvelope& envelope);
   /** A card entry our pins or a recent refusal rule out for `recipient` (logged once per entry). */
   bool Unusable(const std::string& recipient, const AccountCardRelay& relay);
   /** Sends into one relay; what came of it (`result` holds the send's answer). */
@@ -140,6 +174,10 @@ private:
   /** By RelayOriginKey and the PeerId signed for. */
   std::unordered_map<std::string, std::shared_ptr<IRelayClient>> foreign_;
   RelayRoutes routes_;
+  AmpClientFactory amp_clients_;
+  BackgroundPost background_;
+  /** The Amp relays' health (by NodeRelayKey-like `amp:<relay id>`), shared with the copies in flight. */
+  std::shared_ptr<RelayHealth> amp_health_ = std::make_shared<RelayHealth>();
   CardRelayCheckFn card_relay_check_;
   /** A card entry found unusable for a recipient: when last, and whether the relay itself refused it. */
   struct Mismatch {
