@@ -46,7 +46,7 @@ pp_browser_add_lib_library(pp_lib_delivery
     pp_crypto pp_core_base
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Mock relay and peer-history clients and delivery's stores in memory: test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_delivery_testing
     SOURCES

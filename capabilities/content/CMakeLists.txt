@@ -7,10 +7,10 @@ pp_browser_capability(content)
 
 # Its common layer (headers only): the file reference messages and posts carry (ContentRef), for delivery's codecs.
 add_library(pp_content_common INTERFACE)
-target_include_directories(pp_content_common INTERFACE ${PP_BROWSER_CAPABILITY_SRC})
+target_include_directories(pp_content_common INTERFACE ${PP_CAPABILITY_SRC})
 
 # Its index lives in the profile's SQLite (the app's storage, CR024), which headless configures do not build.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/content)
   add_subdirectory(src/domain/content)
 endif()

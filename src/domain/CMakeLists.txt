@@ -10,7 +10,7 @@ set(_pp_domain_modules
   pp_core_node
   pp_domain_transport
 )
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   list(APPEND _pp_domain_modules pp_core_people_peers pp_domain_attachments pp_domain_delivery)
 endif()
 

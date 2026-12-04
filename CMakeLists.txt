@@ -5,13 +5,13 @@ list(APPEND CMAKE_MODULE_PATH
 # This app's root: its assets, its relays' certificates, its commit (capabilities/product reads them; CR027).
 set(PP_APP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 include(CompilerCache)
-pp_browser_configure_compiler_cache()
+pp_configure_compiler_cache()
 
 # App release 1 is 1.1.0 (release-compatibility RC024). A release build passes both from its tag (release.yml).
-set(PP_BROWSER_VERSION "1.1.0" CACHE STRING "Numeric application version for CMake project()")
-set(PP_BROWSER_RELEASE_VERSION "" CACHE STRING "Full release version (e.g. 1.1.0); empty: PP_BROWSER_VERSION")
-if(PP_BROWSER_RELEASE_VERSION STREQUAL "")
-  set(PP_BROWSER_RELEASE_VERSION "${PP_BROWSER_VERSION}")
+set(PP_VERSION "1.1.0" CACHE STRING "Numeric application version for CMake project()")
+set(PP_RELEASE_VERSION "" CACHE STRING "Full release version (e.g. 1.1.0); empty: PP_VERSION")
+if(PP_RELEASE_VERSION STREQUAL "")
+  set(PP_RELEASE_VERSION "${PP_VERSION}")
 endif()
 
 # iOS deployment target must be set before project(): Ninja/clang use
@@ -30,9 +30,9 @@ endif()
 # version, so a newer CI runner (macos-15) would quietly raise what PP.app needs. 14.0 is what the macos-14
 # runners built for.
 if(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
-  set(PP_BROWSER_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
+  set(PP_MACOS_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version (CMAKE_OSX_DEPLOYMENT_TARGET)")
   if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_BROWSER_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "${PP_MACOS_DEPLOYMENT_TARGET}" CACHE STRING
       "Minimum macOS version for linked binaries" FORCE)
   endif()
 endif()
@@ -49,7 +49,7 @@ if(WIN32)
   # fails with LNK1181 (missing *.asm.obj). libpng only needs `.S` on ARM.
   set(CMAKE_ASM_SOURCE_FILE_EXTENSIONS "s;S")
   # ASM_NASM last so `.asm` maps to NASM until Boost re-enables ASM_MASM.
-  project(pp-dude VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C ASM_MASM ASM ASM_NASM)
+  project(pp-dude VERSION ${PP_VERSION} LANGUAGES CXX C ASM_MASM ASM ASM_NASM)
   if(NOT CMAKE_ASM_COMPILE_OBJECT)
     # There is no Compiler/MSVC-ASM.cmake; install a cl-compatible stub.
     # libpng's amd64 path uses C SSE2 intrinsics only (no .S sources).
@@ -70,9 +70,9 @@ elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_SYSTEM_NAME 
   # unset at generate time under CMake 4.x.
   # APPLE is pre-set from the host before project(), so an Android cross build
   # on a Mac host must be excluded explicitly (the NDK clang has no OBJCXX).
-  project(pp-dude VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C OBJCXX)
+  project(pp-dude VERSION ${PP_VERSION} LANGUAGES CXX C OBJCXX)
 else()
-  project(pp-dude VERSION ${PP_BROWSER_VERSION} LANGUAGES CXX C)
+  project(pp-dude VERSION ${PP_VERSION} LANGUAGES CXX C)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -93,7 +93,7 @@ if(MSVC)
   add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>")
 endif()
 
-pp_browser_finalize_compiler_cache()
+pp_finalize_compiler_cache()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -107,8 +107,8 @@ include(PpNode)
 include(ProductBranding)
 include(Platform)
 # Platform.cmake names the desktop target after the repo; the distribution name replaces it (Android stays `main`).
-if(NOT PP_BROWSER_IS_ANDROID)
-  set(PP_BROWSER_APP_TARGET "${PP_BROWSER_DIST_NAME}")
+if(NOT PP_IS_ANDROID)
+  set(PP_APP_TARGET "${PP_BROWSER_DIST_NAME}")
 endif()
 include(PpBrowserHelpers)
 include(PpCppCommon)
@@ -117,22 +117,22 @@ include(PpCppAmp)
 include(PpCppMesh)
 include(PpLedger)
 
-if(PP_BROWSER_IS_MOBILE)
-  set(PP_BROWSER_BUILD_TESTS_DEFAULT OFF)
+if(PP_IS_MOBILE)
+  set(PP_BUILD_TESTS_DEFAULT OFF)
 else()
-  set(PP_BROWSER_BUILD_TESTS_DEFAULT ON)
+  set(PP_BUILD_TESTS_DEFAULT ON)
 endif()
-option(PP_BROWSER_BUILD_TESTS "Build host unit and integration tests" ${PP_BROWSER_BUILD_TESTS_DEFAULT})
+option(PP_BUILD_TESTS "Build host unit and integration tests" ${PP_BUILD_TESTS_DEFAULT})
 
 include(dependencies)
 # pp-cpp-ui after libp2p third_party so FreeType reuses parent zlib; provides SDL3.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   include(PpCppUi)
 endif()
 include(Progress)
 find_package(Threads REQUIRED)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   pp_configure_status("Configuring tests...")
   include(PpSpecs)
   enable_testing()
@@ -145,15 +145,16 @@ option(PP_BROWSER_IOS_CALLKIT "iOS: CallKit + PushKit for incoming calls" ON)
 
 # Runtime asset paths: read by foundation/platform/DesktopPathProvider.cpp and the app
 # target, so it must be declared before add_subdirectory(src).
-option(PP_BROWSER_PACKAGED_BUILD "Build for installable/packaged release (runtime asset paths)" OFF)
+option(PP_PACKAGED_BUILD "Build for installable/packaged release (runtime asset paths)" OFF)
 
 # Developer builds: shows Settings -> About -> Engine test (src/foundation/product/DevTools.h).
 # Never set for packaged / release-channel builds.
 option(PP_BROWSER_DEV_TOOLS "Developer-only pages (engine test); off for release builds" OFF)
-if(PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL "")
+if(PP_BROWSER_DEV_TOOLS OR NOT "${PP_DEV_PIN}" STREQUAL "")
   add_compile_definitions(PP_BROWSER_DEV_TOOLS=1)
 endif()
 
+include(PpOldOptionNames) # the old PP_BROWSER_* names, read for one release (CS011)
 # Test builds only: the mascot's look taken from this date (YYYY-MM-DD), baked in, as config.json's dev_mascot_date
 # does (the key still wins); it enables that override by itself, for test installs without PP_BROWSER_DEV_TOOLS. Never
 # set for release, TestFlight or store builds. Only the app target sees it (src/app/CMakeLists.txt).
@@ -164,13 +165,14 @@ if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL "")
   endif()
   # Only a tester, developer or test build may bake the override in. (PP_TESTER_BUILD is passed with -D by the
   # tester-build scripts; no CMake file defines it, so it is a plain variable here.)
-  if(NOT (PP_TESTER_BUILD OR PP_BROWSER_DEV_TOOLS OR NOT "${PP_BROWSER_DEV_PIN}" STREQUAL ""
-          OR PP_BROWSER_UI_DEMO OR PP_BROWSER_BUILD_TESTS))
+  if(NOT (PP_TESTER_BUILD OR PP_BROWSER_DEV_TOOLS OR NOT "${PP_DEV_PIN}" STREQUAL ""
+          OR PP_UI_DEMO OR PP_BUILD_TESTS))
     message(FATAL_ERROR "PP_DEV_MASCOT_DATE is for tester / developer / test builds only; set PP_TESTER_BUILD, "
-                        "PP_BROWSER_DEV_TOOLS, PP_BROWSER_DEV_PIN or PP_BROWSER_BUILD_TESTS, or leave it empty")
+                        "PP_BROWSER_DEV_TOOLS, PP_DEV_PIN or PP_BUILD_TESTS, or leave it empty")
   endif()
 endif()
 
 include(UiDemo) # after PP_BROWSER_DEV_TOOLS and the PP_API_URL_* settings it checks
 
+include(PpOldOptionNames) # again: UiDemo declared PP_UI_DEMO
 add_subdirectory(src)

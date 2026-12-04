@@ -93,7 +93,7 @@ shared contracts' frozen vectors, which the tests read from `PP_SPECS_VECTORS_DI
 (`check_relay_ids.sh --self-test`) finds them through `PP_SPECS_DIR`, a sibling `../pp-specs` or a build's fetched copy;
 `scripts/dev/pp_specs_at_pin.sh <dir>` clones the pinned tag (CI's lint job does).
 
-A local checkout (either way) is checked at configure: when its HEAD is not the pinned tag, CMake warns, saying whether it is past the pin (it has library changes CI's build does not) or does not contain it (update it, or the build differs from CI's); with no such tag in the checkout, it asks for `git fetch --tags`. Configure prints where each library came from (`pp-browser: pp-cpp-mesh from … (sibling; pin v10.1.0)`). A packaged build (`PP_BROWSER_PACKAGED_BUILD=ON`) refuses sibling mode: a release compiles its pinned tags (PB-001). Nothing beside the repo is picked up unasked — `../pp-cpp-ui` was until CR012; configure says so once when one is there.
+A local checkout (either way) is checked at configure: when its HEAD is not the pinned tag, CMake warns, saying whether it is past the pin (it has library changes CI's build does not) or does not contain it (update it, or the build differs from CI's); with no such tag in the checkout, it asks for `git fetch --tags`. Configure prints where each library came from (`pp-browser: pp-cpp-mesh from … (sibling; pin v10.1.0)`). A packaged build (`PP_PACKAGED_BUILD=ON`) refuses sibling mode: a release compiles its pinned tags (PB-001). Nothing beside the repo is picked up unasked — `../pp-cpp-ui` was until CR012; configure says so once when one is there.
 
 A pin bump follows a tag (`pp_fetch_git_tag`): an existing build tree takes the new pin at its next configure, unless that tree overrides the tag with `-D…_GIT_TAG`.
 
@@ -104,7 +104,7 @@ cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
-First-party targets (everything under `capabilities/*/src` and `src/`, plus integration glue) compile with `-Wall -Wextra` (MSVC `/W4`) and treat warnings as errors by default (`PP_BROWSER_WARNINGS_AS_ERRORS=ON`). On GCC/Clang, `-Wmissing-field-initializers` and `-Wunused-parameter` are suppressed (noisy with aggregate init and interface overrides). On MSVC, `_CRT_SECURE_NO_WARNINGS`, `/wd4100` (unused parameter), and `/wd4458` (member shadowing; GCC has no `-Wshadow` by default) are applied for the same reasons. Disable the whole policy with `-DPP_BROWSER_WARNINGS_AS_ERRORS=OFF` if you need a temporary escape hatch, or for an older compiler with false positives (GCC 12, as on Debian 12 and Raspberry Pi OS, flags `std::string` / `std::vector` code under `-Wstringop-overflow` and `-Wrestrict`). The one switch also turns `-Werror` off in pp-cpp-mesh, pp-cpp-ui and pp-ledger (from the pp-ledger release with `PP_LEDGER_WARNINGS_AS_ERRORS`), in a fresh or an existing build folder; the warnings are still shown. Vendored `third_party/` and the RmlUi fork keep their own warning settings (BoringSSL, in pp-cpp-crypto, keeps its own `-Werror`).
+First-party targets (everything under `capabilities/*/src` and `src/`, plus integration glue) compile with `-Wall -Wextra` (MSVC `/W4`) and treat warnings as errors by default (`PP_WARNINGS_AS_ERRORS=ON`). On GCC/Clang, `-Wmissing-field-initializers` and `-Wunused-parameter` are suppressed (noisy with aggregate init and interface overrides). On MSVC, `_CRT_SECURE_NO_WARNINGS`, `/wd4100` (unused parameter), and `/wd4458` (member shadowing; GCC has no `-Wshadow` by default) are applied for the same reasons. Disable the whole policy with `-DPP_WARNINGS_AS_ERRORS=OFF` if you need a temporary escape hatch, or for an older compiler with false positives (GCC 12, as on Debian 12 and Raspberry Pi OS, flags `std::string` / `std::vector` code under `-Wstringop-overflow` and `-Wrestrict`). The one switch also turns `-Werror` off in pp-cpp-mesh, pp-cpp-ui and pp-ledger (from the pp-ledger release with `PP_LEDGER_WARNINGS_AS_ERRORS`), in a fresh or an existing build folder; the warnings are still shown. Vendored `third_party/` and the RmlUi fork keep their own warning settings (BoringSSL, in pp-cpp-crypto, keeps its own `-Werror`).
 
 Configure should print `pp-browser: SDL audio backends — PulseAudio + ALSA (dev packages found)` on Linux when voice deps are installed. If you install `libpulse-dev` / `libasound2-dev` after an older configure, wipe the SDL build tree and reconfigure so drivers are not stuck on dummy:
 
@@ -134,7 +134,7 @@ Use only these `PP_BROWSER_*` knobs. Do not pass raw fork cache vars (`RMLUI_*`,
 
 | Option | Default (desktop) | Effect |
 |--------|-------------------|--------|
-| `PP_BROWSER_BUILD_TESTS` | ON | Host unit/integration tests and in-tree RmlUi unit tests |
+| `PP_BUILD_TESTS` | ON | Host unit/integration tests and in-tree RmlUi unit tests |
 
 Mobile builds default host tests OFF. See [RMLUI_UPSTREAM.md](../architecture/RMLUI_UPSTREAM.md) and [LIBP2P_UPSTREAM.md](../architecture/LIBP2P_UPSTREAM.md).
 
@@ -147,7 +147,7 @@ The in-tree libp2p fork retains PeerId + key wire only (`p2p_peer_id`, `p2p_wire
 Speed up rebuilds with **ccache** on Linux/macOS or **sccache** on Windows (MSVC):
 
 ```bash
-cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DPP_BROWSER_COMPILER_CACHE=ON
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DPP_COMPILER_CACHE=ON
 cmake --build build -j
 ```
 
@@ -159,7 +159,7 @@ Install the tool first:
 
 On Windows, Debug and RelWithDebInfo builds use embedded debug info (`/Z7`) so sccache can cache MSVC compiles. Release builds are unaffected.
 
-CI uses ccache on every platform automatically via `-DPP_BROWSER_COMPILER_CACHE=ON`. Its Actions cache key includes the runner image (`ImageOS`-`ImageVersion`): ccache misses every object after a compiler change, so a new image starts its own cache, restoring the newest one meanwhile.
+CI uses ccache on every platform automatically via `-DPP_COMPILER_CACHE=ON`. Its Actions cache key includes the runner image (`ImageOS`-`ImageVersion`): ccache misses every object after a compiler change, so a new image starts its own cache, restoring the newest one meanwhile.
 
 ### Capabilities on their own
 
@@ -171,7 +171,7 @@ cmake --build build-calls --target pp_capability_calls_tests -j                 
 ctest --test-dir build-calls -L '^capability:calls$' -j
 ```
 
-It reads the same pin list and `third_party/`, and takes the same options (`PP_SIBLINGS_DIR`, `…_SOURCE_DIR`, `PP_BROWSER_COMPILER_CACHE`); `pp_capability_<name>_tests` builds one capability's tests. Linux and macOS desktop. CI's `capabilities` job runs it for calls ([capabilities/calls/README.md](../../capabilities/calls/README.md)).
+It reads the same pin list and `third_party/`, and takes the same options (`PP_SIBLINGS_DIR`, `…_SOURCE_DIR`, `PP_COMPILER_CACHE`); `pp_capability_<name>_tests` builds one capability's tests. Linux and macOS desktop. CI's `capabilities` job runs it for calls ([capabilities/calls/README.md](../../capabilities/calls/README.md)).
 
 ## Run
 
@@ -239,7 +239,7 @@ cmake -B build -S .
 cmake --build build -j
 ```
 
-Do **not** pass `-DPP_BROWSER_HEADLESS=ON` for the GUI app — that option is for **pp-node** / node-only configures (skips SDL, RmlUi, X11). See [Headless mesh node](#headless-mesh-node-pp-node).
+Do **not** pass `-DPP_HEADLESS=ON` for the GUI app — that option is for **pp-node** / node-only configures (skips SDL, RmlUi, X11). See [Headless mesh node](#headless-mesh-node-pp-node).
 
 Requires `DISPLAY` (or Wayland session) and X11 dev packages on Linux.
 
@@ -311,8 +311,8 @@ export ANDROID_NDK_HOME=/path/to/android/ndk
 For tagged releases, pass version metadata to CMake:
 
 ```bash
-export PP_BROWSER_VERSION=0.1.0
-export PP_BROWSER_RELEASE_VERSION=0.1.0-rc1
+export PP_VERSION=0.1.0
+export PP_RELEASE_VERSION=0.1.0-rc1
 ./scripts/platform/android_build.sh apk-release
 ```
 
@@ -346,11 +346,11 @@ The first clean iOS build can take 15–30 minutes (libp2p + RmlUi + BoringSSL).
 
 A separate app with fixed fake data (12 contacts, 10 direct chats, 2 groups, 1 AI chat, two pictures), no backend address and no mesh, for comparing screens with the design. It does not send, receive, call or register. Never for TestFlight, store or release builds. Plan: `DEV/PLAN-ui-demo-data.md`.
 
-- CMake: `-DPP_BROWSER_UI_DEMO=ON -DPP_BROWSER_DEV_TOOLS=ON`, no `PP_API_URL_PROD` / `_STAGING` / `_DEV`. CMake refuses a desktop or iOS-device build, and a build with a backend address ([`cmake/UiDemo.cmake`](../../cmake/UiDemo.cmake)). `scripts/check/check_ui_demo_refused.sh` checks that on the host before you push.
+- CMake: `-DPP_UI_DEMO=ON -DPP_BROWSER_DEV_TOOLS=ON`, no `PP_API_URL_PROD` / `_STAGING` / `_DEV`. CMake refuses a desktop or iOS-device build, and a build with a backend address ([`cmake/UiDemo.cmake`](../../cmake/UiDemo.cmake)). `scripts/check/check_ui_demo_refused.sh` checks that on the host before you push.
 - iOS simulator: bundle id `org.ppdude.app.uidemo`, name "PP Demo"; it lives next to the real app with its own data. The fixed unlock PIN is `123456`.
 - Android: `cd android && PP_BROWSER_DEV_TOOLS=1 ./gradlew assembleRelease -PppBrowserUiDemo=true -PppBrowserAbiFilters=arm64-v8a` (application id suffix `.uidemo`; `PP_API_URL_*` are not passed). `assets/demo/` is packed only in this build.
 - The pictures are made by `python3 scripts/ui/gen_demo_images.py` into [`assets/demo/`](../../assets/demo/).
 
 ### Holiday mascot date (test builds only)
 
-`-DPP_DEV_MASCOT_DATE=YYYY-MM-DD` bakes in the date the assistant mascot takes its look from, the same as `config.json`'s `dev_mascot_date` ([CONFIGURATION.md](CONFIGURATION.md); the config key still wins when set). It switches that override on by itself, so a test install without `PP_BROWSER_DEV_TOOLS` (the iPhone dev install) can show a holiday look before its day, e.g. `2026-12-21` for Christmas. **Test builds only, never in release builds** (TestFlight, store, packaged release). CMake refuses a value that is not a valid `YYYY-MM-DD`, and configure fails when it is set for a release build (none of `PP_TESTER_BUILD`, `PP_BROWSER_DEV_TOOLS`, `PP_BROWSER_DEV_PIN`, `PP_BROWSER_UI_DEMO`, `PP_BROWSER_BUILD_TESTS`); only the app target is rebuilt when it changes.
+`-DPP_DEV_MASCOT_DATE=YYYY-MM-DD` bakes in the date the assistant mascot takes its look from, the same as `config.json`'s `dev_mascot_date` ([CONFIGURATION.md](CONFIGURATION.md); the config key still wins when set). It switches that override on by itself, so a test install without `PP_BROWSER_DEV_TOOLS` (the iPhone dev install) can show a holiday look before its day, e.g. `2026-12-21` for Christmas. **Test builds only, never in release builds** (TestFlight, store, packaged release). CMake refuses a value that is not a valid `YYYY-MM-DD`, and configure fails when it is set for a release build (none of `PP_TESTER_BUILD`, `PP_BROWSER_DEV_TOOLS`, `PP_DEV_PIN`, `PP_UI_DEMO`, `PP_BUILD_TESTS`); only the app target is rebuilt when it changes.

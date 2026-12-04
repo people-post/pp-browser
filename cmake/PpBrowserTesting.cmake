@@ -1,5 +1,6 @@
 include(GoogleTest)
 include(PpBrowserCapability) # PP_CORE_ROOT
+include(PpCoreTesting) # pp_capability_add_test
 
 function(pp_browser_enable_googletest)
   if(TARGET GTest::gtest)
@@ -21,13 +22,13 @@ endfunction()
 
 function(pp_browser_register_tests)
   foreach(subdir ${ARGN})
-    set_property(GLOBAL APPEND PROPERTY PP_BROWSER_REGISTERED_TEST_DIRS
+    set_property(GLOBAL APPEND PROPERTY PP_REGISTERED_TEST_DIRS
       "${CMAKE_CURRENT_SOURCE_DIR}/${subdir}")
   endforeach()
 endfunction()
 
 function(pp_browser_add_registered_tests)
-  get_property(_pp_test_dirs GLOBAL PROPERTY PP_BROWSER_REGISTERED_TEST_DIRS)
+  get_property(_pp_test_dirs GLOBAL PROPERTY PP_REGISTERED_TEST_DIRS)
   foreach(_abs ${_pp_test_dirs})
     file(RELATIVE_PATH _rel "${CMAKE_SOURCE_DIR}" "${_abs}")
     add_subdirectory("${_rel}")
@@ -39,9 +40,9 @@ function(pp_browser_add_gtest executable_target)
   cmake_parse_arguments(PP_GTEST "" "${one_value_args}" "" ${ARGN})
 
   set(_pp_labels "")
-  if(PP_BROWSER_CAPABILITY)
-    set(_pp_labels PROPERTIES LABELS "capability:${PP_BROWSER_CAPABILITY}")
-    set_property(GLOBAL APPEND PROPERTY PP_BROWSER_CAPABILITY_TESTS_${PP_BROWSER_CAPABILITY} ${executable_target})
+  if(PP_CAPABILITY)
+    set(_pp_labels PROPERTIES LABELS "capability:${PP_CAPABILITY}")
+    pp_capability_add_test(${executable_target}) # its pp_capability_<name>_tests (CS009)
   endif()
   if(NOT WIN32 AND NOT CMAKE_CROSSCOMPILING)
     set_property(TARGET ${executable_target} PROPERTY CROSSCOMPILING_EMULATOR

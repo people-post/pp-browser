@@ -34,7 +34,7 @@ pp_browser_add_lib_library(pp_lib_calls
     pp_core_crypto
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Calls' stores in memory (sessions, media keys): test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_calls_testing
     SOURCES

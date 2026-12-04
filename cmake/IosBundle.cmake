@@ -3,7 +3,7 @@
 set(PP_BROWSER_IOS_BUNDLE_ID "org.ppdude.app" CACHE STRING "iOS CFBundleIdentifier")
 set(PP_BROWSER_IOS_BUNDLE_NAME "${PP_BROWSER_PRODUCT_NAME}" CACHE STRING
   "iOS CFBundleDisplayName / bundle folder (kProductBundleName)")
-if(PP_BROWSER_UI_DEMO)
+if(PP_UI_DEMO)
   # Separate app next to the real one on the same simulator: own bundle id, own data container.
   # Plain variables (not cache): they shadow the cached values only while the option is ON, so turning it OFF in the
   # same build dir restores the stock id and name.
@@ -24,7 +24,7 @@ else()
 endif()
 
 function(pp_browser_configure_ios_app target)
-  if(NOT PP_BROWSER_IS_IOS)
+  if(NOT PP_IS_IOS)
     return()
   endif()
 
@@ -39,7 +39,7 @@ function(pp_browser_configure_ios_app target)
     message(FATAL_ERROR "Missing iOS Info.plist: ${_ios_info_plist}")
   endif()
 
-  if(PP_BROWSER_UI_DEMO)
+  if(PP_UI_DEMO)
     # The plist hard-codes the real app's id and names: write the demo's copy into the build dir.
     file(READ "${_ios_info_plist}" _ios_plist_text)
     string(REPLACE "<string>org.ppdude.app</string>" "<string>${PP_BROWSER_IOS_BUNDLE_ID}</string>"
@@ -60,8 +60,8 @@ function(pp_browser_configure_ios_app target)
     MACOSX_BUNDLE_INFO_PLIST "${_ios_info_plist}"
     MACOSX_BUNDLE_GUI_IDENTIFIER "${PP_BROWSER_IOS_BUNDLE_ID}"
     MACOSX_BUNDLE_BUNDLE_NAME "${PP_BROWSER_IOS_BUNDLE_NAME}"
-    MACOSX_BUNDLE_BUNDLE_VERSION "${PP_BROWSER_RELEASE_VERSION}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PP_BROWSER_RELEASE_VERSION}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PP_RELEASE_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PP_RELEASE_VERSION}"
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${PP_BROWSER_IOS_BUNDLE_ID}"
     XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "YOUR_TEAM_ID"
     XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Manual"
@@ -93,7 +93,7 @@ function(pp_browser_configure_ios_app target)
     COMMENT "Staging iOS bundle assets"
     VERBATIM
   )
-  if(NOT PP_BROWSER_UI_DEMO)
+  if(NOT PP_UI_DEMO)
     # assets/demo (fake chat pictures) ships only in the UI demo app.
     add_custom_command(TARGET pp_browser_ios_assets POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_ios_assets_dir}/assets/demo"
@@ -131,7 +131,7 @@ function(pp_browser_configure_ios_app target)
   endif()
 
   install(TARGETS ${target} BUNDLE DESTINATION .)
-  if(PP_BROWSER_UI_DEMO)
+  if(PP_UI_DEMO)
     set(_ios_install_exclude)
   else()
     set(_ios_install_exclude PATTERN "demo" EXCLUDE)

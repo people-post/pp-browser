@@ -269,6 +269,10 @@ jobs:
         run: ./scripts/check/check_capability_edges.py
       - name: Test folders (only through pp_add_test_subdirectory)
         run: python3 scripts/check/check_test_subdirs.py
+      - name: Option names (PP_<name>, not the old PP_BROWSER_<name>, CS011)
+        run: python3 scripts/check/check_option_names.py
+      - name: pp-cpp-core's CMake modules (the copies a root loads before fetching it, CS012)
+        run: ./scripts/check/check_core_cmake_copies.sh
       - name: Owner runners
         run: ./scripts/check/check_owner_runners.sh
       - name: Platform ifdef locations
@@ -433,7 +437,7 @@ jobs:
             generator=(-G Ninja)
           fi
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release \
-            -DPP_BROWSER_COMPILER_CACHE=ON \
+            -DPP_COMPILER_CACHE=ON \
             "${generator[@]}"
 
       - name: Build
@@ -543,8 +547,8 @@ jobs:
       - name: Configure
         run: |
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release \
-            -DPP_BROWSER_COMPILER_CACHE=ON \
-            -DPP_BROWSER_PACKAGED_BUILD=ON \
+            -DPP_COMPILER_CACHE=ON \
+            -DPP_PACKAGED_BUILD=ON \
             -DPP_RELAY_CONTENT_SHA256=${{ vars.PP_RELAY_CONTENT_SHA256 || 'OFF' }}
 
       - name: Build
@@ -646,9 +650,9 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DPP_BROWSER_IOS_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_BUILD_TYPE=Release \
-            -DPP_BROWSER_PACKAGED_BUILD=ON \
-            -DPP_BROWSER_BUILD_TESTS=OFF \
-            -DPP_BROWSER_COMPILER_CACHE=ON
+            -DPP_PACKAGED_BUILD=ON \
+            -DPP_BUILD_TESTS=OFF \
+            -DPP_COMPILER_CACHE=ON
 
       - name: Build pp-dude
         run: cmake --build out-ios/build/device --config Release -j "$(cmake -P cmake/HostCores.cmake)" --target pp-dude
@@ -813,7 +817,7 @@ jobs:
   # Calls on its own (projects/capability-repos CR023 step 4): the standalone configure of capabilities/ with calls and
   # what is below it — no app — builds calls' tests and runs them (label capability:calls). A link to something above
   # calls fails its configure. Then live on its own and headless (live-sessions LS005: live is repo-ready, no app-only
-  # dependency): capabilities/ with live and -DPP_BROWSER_HEADLESS=ON builds live's tests and runs them (label
+  # dependency): capabilities/ with live and -DPP_HEADLESS=ON builds live's tests and runs them (label
   # capability:live). Linux only. Release and the build job's tree layout, so its ccache (restored, never saved here)
   # serves most objects.
   capabilities:
@@ -855,7 +859,7 @@ jobs:
         run: |
           ccache --zero-stats || true
           cmake -B build -S capabilities -DCMAKE_BUILD_TYPE=Release \
-            -DPP_BROWSER_COMPILER_CACHE=ON \
+            -DPP_COMPILER_CACHE=ON \
             -DPP_CAPABILITIES=calls
 
       - name: Build calls' tests
@@ -869,9 +873,9 @@ jobs:
       - name: Configure (capabilities/, live, headless)
         run: |
           cmake -B build-live -S capabilities -DCMAKE_BUILD_TYPE=Release \
-            -DPP_BROWSER_COMPILER_CACHE=ON \
+            -DPP_COMPILER_CACHE=ON \
             -DPP_CAPABILITIES=live \
-            -DPP_BROWSER_HEADLESS=ON
+            -DPP_HEADLESS=ON
 
       - name: Build live's tests
         run: cmake --build build-live --target pp_capability_live_tests -j "$(cmake -P cmake/HostCores.cmake)"
@@ -907,11 +911,11 @@ jobs:
           # name, source folder and arguments
           modes=(
             "desktop, tests:.:"
-            "desktop, no tests (a release; the phones):.:-DPP_BROWSER_BUILD_TESTS=OFF"
-            "headless, tests:.:-DPP_BROWSER_HEADLESS=ON"
-            "headless, no tests:.:-DPP_BROWSER_HEADLESS=ON -DPP_BROWSER_BUILD_TESTS=OFF"
+            "desktop, no tests (a release; the phones):.:-DPP_BUILD_TESTS=OFF"
+            "headless, tests:.:-DPP_HEADLESS=ON"
+            "headless, no tests:.:-DPP_HEADLESS=ON -DPP_BUILD_TESTS=OFF"
             "capabilities/, calls:capabilities:-DPP_CAPABILITIES=calls"
-            "capabilities/, live headless:capabilities:-DPP_CAPABILITIES=live -DPP_BROWSER_HEADLESS=ON"
+            "capabilities/, live headless:capabilities:-DPP_CAPABILITIES=live -DPP_HEADLESS=ON"
           )
           failed=0
           for i in "${!modes[@]}"; do

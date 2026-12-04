@@ -27,7 +27,7 @@ endfunction()
 
 function(pp_browser_add_base_folder_tests lib_target test_target)
   cmake_parse_arguments(ARG "" "" "EXTRA_SOURCES;PRIVATE_DEFINITIONS;LINK_LIBS" ${ARGN})
-  if(NOT PP_BROWSER_BUILD_TESTS)
+  if(NOT PP_BUILD_TESTS)
     return()
   endif()
 

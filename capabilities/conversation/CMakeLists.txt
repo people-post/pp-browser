@@ -12,12 +12,12 @@ include(PpBrowserFeature)
 # Its common layer: the thread model and the store ports (CR024: the app's storage fills them), Thread's JSON.
 add_library(pp_conversation_common STATIC
   src/common/thread/ThreadJson.cpp)
-target_include_directories(pp_conversation_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
+target_include_directories(pp_conversation_common PUBLIC ${PP_CAPABILITY_SRC})
 target_link_libraries(pp_conversation_common PUBLIC pp_core_base pp_delivery_common)
 pp_browser_apply_warnings(pp_conversation_common)
 
 # Membership and its store in memory sit on delivery's sessions, which headless configures do not build.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/conversation)
   # Its feature level: the groups' membership workflows (step 3b); the conversations hub owns them.
   add_subdirectory(src/feature/conversation)

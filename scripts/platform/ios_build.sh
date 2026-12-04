@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The old environment names (cpp-source-layout CS011), read for one release.
+if [[ -z "${PP_VERSION:-}" && -n "${PP_BROWSER_VERSION:-}" ]]; then export PP_VERSION="${PP_BROWSER_VERSION}"; fi
+if [[ -z "${PP_RELEASE_VERSION:-}" && -n "${PP_BROWSER_RELEASE_VERSION:-}" ]]; then
+  export PP_RELEASE_VERSION="${PP_BROWSER_RELEASE_VERSION}"
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Sync with pbr::kProductBundleName in src/foundation/product/ProductBranding.h
@@ -49,9 +54,9 @@ Environment:
   IOS_PLATFORM              simulator (default) or device
   CMAKE_BUILD_TYPE          Debug (default) or Release
   INSTALL_PREFIX            Output prefix for cmake --install (default: \$IOS_OUT_DIR/install)
-  PP_BROWSER_VERSION        Marketing version (e.g. 0.1.0) → CFBundleShortVersionString
+  PP_VERSION        Marketing version (e.g. 0.1.0) → CFBundleShortVersionString
   PP_BROWSER_BUILD_NUMBER   Build number for App Store Connect (must bump each upload)
-  PP_BROWSER_RELEASE_VERSION  Fallback build string if BUILD_NUMBER unset
+  PP_RELEASE_VERSION  Fallback build string if BUILD_NUMBER unset
   PP_BROWSER_IOS_CALLKIT      ON (default) or OFF: CallKit + PushKit for default-PIN incoming calls; OFF for the China storefront
   PP_TESTER_BUILD             ON for a tester build (internal TestFlight; release-compatibility RC022): no prod, never
                               opens the store app's profiles; OFF (default) for a store build or a developer's.
@@ -136,10 +141,10 @@ common_cmake_args() {
     -DPP_BROWSER_IOS_DEPLOYMENT_TARGET="${deployment_target}"
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
     -DCMAKE_INSTALL_PREFIX="${INSTALL_PREFIX}"
-    -DPP_BROWSER_PACKAGED_BUILD=ON
+    -DPP_PACKAGED_BUILD=ON
   )
-  if [[ -n "${PP_BROWSER_VERSION:-}" ]]; then
-    args+=(-DPP_BROWSER_VERSION="${PP_BROWSER_VERSION}")
+  if [[ -n "${PP_VERSION:-}" ]]; then
+    args+=(-DPP_VERSION="${PP_VERSION}")
   fi
   # Always passed, so a reused build directory never keeps an earlier configure's kind.
   local tester="${PP_TESTER_BUILD:-OFF}"
@@ -176,8 +181,8 @@ common_cmake_args() {
     exit 1
   fi
   args+=(-DPP_RELAY_CONTENT_SHA256="${relay_sha}")
-  if [[ -n "${PP_BROWSER_RELEASE_VERSION:-}" ]]; then
-    args+=(-DPP_BROWSER_RELEASE_VERSION="${PP_BROWSER_RELEASE_VERSION}")
+  if [[ -n "${PP_RELEASE_VERSION:-}" ]]; then
+    args+=(-DPP_RELEASE_VERSION="${PP_RELEASE_VERSION}")
   fi
   if [[ -n "${PP_BROWSER_IOS_CALLKIT:-}" ]]; then
     args+=(-DPP_BROWSER_IOS_CALLKIT="${PP_BROWSER_IOS_CALLKIT}")
@@ -485,7 +490,7 @@ cmd_ipa() {
   BUILD_TYPE="${CMAKE_BUILD_TYPE:-Release}"
   CMAKE_BUILD_TYPE="${BUILD_TYPE}"
   export IOS_EXPORT_METHOD
-  export PP_BROWSER_VERSION="${PP_BROWSER_VERSION:-0.1.0}"
+  export PP_VERSION="${PP_VERSION:-0.1.0}"
   if [[ -z "${PP_BROWSER_BUILD_NUMBER:-}" ]]; then
     # Unique-enough default so a first upload is not stuck on literal 0.1.0 forever.
     PP_BROWSER_BUILD_NUMBER="$(date +%Y%m%d%H%M)"

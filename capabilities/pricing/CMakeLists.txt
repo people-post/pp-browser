@@ -4,6 +4,6 @@
 pp_browser_capability(pricing)
 
 # Its stores keep data in the profile's SQLite, which headless configures do not build.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/pricing)
 endif()

@@ -15,7 +15,7 @@ pp_browser_add_lib_library(pp_lib_content
     pp_core_crypto
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # The content index in memory: test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_content_testing
     SOURCES

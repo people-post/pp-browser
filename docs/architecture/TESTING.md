@@ -206,5 +206,5 @@ Cross-cutting product journeys (calls, hop, messaging across processes) keep **p
 | [SRC_LAYOUT.md](SRC_LAYOUT.md) | Product layers and independence |
 | [OWNERSHIP.md](OWNERSHIP.md) | Parent-only destroy (also applies to test fixtures) |
 | [COMPONENTS.md](COMPONENTS.md) | A component is testable alone with fakes of its neighbours (rule 5; its card's "Tested by") |
-| [BUILD.md](../ops/BUILD.md) | `PP_BROWSER_BUILD_TESTS`, ctest |
+| [BUILD.md](../ops/BUILD.md) | `PP_BUILD_TESTS`, ctest |
 | [UI_FUNCTIONAL_BOUNDARY.md](UI_FUNCTIONAL_BOUNDARY.md) | Prefer headless/feature paths over GUI coupling |

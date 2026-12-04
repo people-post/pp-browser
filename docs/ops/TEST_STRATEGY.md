@@ -197,7 +197,7 @@ Each ctest test process runs with a private `TMPDIR` (`scripts/test/private_tmp.
 
 ## Core compose PR set (Tier B)
 
-Keep these **PR-blocking** when `PP_BROWSER_BUILD_TESTS=ON` (desktop). They are the local stand-ins for call/hop correctness:
+Keep these **PR-blocking** when `PP_BUILD_TESTS=ON` (desktop). They are the local stand-ins for call/hop correctness:
 
 | Concern | ctest / sources |
 |---------|-----------------|

@@ -32,7 +32,7 @@ pp_browser_add_feature_library(pp_feature_live
     pp_domain_transport
     pp_media_common)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # pp_live_testing (live-sessions S2, LS004): the deterministic fake-network simulator live's, calls' and broadcast's
   # tests run the paths on — a manual clock and queue (LiveSim), links with delay, loss, reorder and roaming (SimNet), a
   # media relay and its client (SimRelay), the pair transport with the mesh's dial and circuit reach and NAT kinds

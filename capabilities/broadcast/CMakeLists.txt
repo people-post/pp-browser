@@ -5,7 +5,7 @@
 pp_browser_capability(broadcast)
 include(PpBrowserFeature)
 
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/broadcast)
   add_subdirectory(src/feature/broadcast)
 endif()

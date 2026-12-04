@@ -8,10 +8,10 @@ pp_browser_capability(media)
 # a live session drives it (IMediaSessionEngine, live-sessions S3), which its lib adapts the engine to — so live's
 # engine needs none of the GUI-only engine.
 add_library(pp_media_common INTERFACE)
-target_include_directories(pp_media_common INTERFACE ${PP_BROWSER_CAPABILITY_SRC})
+target_include_directories(pp_media_common INTERFACE ${PP_CAPABILITY_SRC})
 target_link_libraries(pp_media_common INTERFACE pp_core_base)
 
 # SDL3 devices and the platform codecs: GUI configures only.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/media)
 endif()

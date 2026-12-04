@@ -13,13 +13,13 @@ add_library(pp_delivery_common STATIC
   src/common/chat/MessagingJson.cpp
   src/common/chat/RelayStreamKey.cpp
   src/common/chat/SystemControl.cpp)
-target_include_directories(pp_delivery_common PUBLIC ${PP_BROWSER_CAPABILITY_SRC})
+target_include_directories(pp_delivery_common PUBLIC ${PP_CAPABILITY_SRC})
 target_link_libraries(pp_delivery_common PUBLIC pp_core_base pp_core_people_types pp_content_common)
 pp_browser_apply_warnings(pp_delivery_common)
 pp_add_test_subdirectory(src/common/chat/tests)
 
 # Sessions, envelopes and the relay client keep state in the profile's SQLite, which headless configures do not build.
-if(NOT PP_BROWSER_HEADLESS)
+if(NOT PP_HEADLESS)
   add_subdirectory(src/lib/delivery)
   add_subdirectory(src/domain/delivery)
   # Its feature level (CR029 move 2b): the records plane's runtime that messaging's hub composed.

@@ -159,7 +159,7 @@ see their rows above.)
 
 - Prefer **additive** JSON on existing `/v1/…` responses; old clients ignore unknown fields.
 - Breaking HTTP: new path or explicit API version; keep `/v1` until sunset.
-- **Client-compat discovery:** unauthenticated `GET /v1/client-compat` on the relay base URL ([SERVICE_ENDPOINTS.md](SERVICE_ENDPOINTS.md#client-compatibility-discovery)). Compare local app semver (`PP_BROWSER_RELEASE_VERSION`) to `min_client_version` / `latest_client_version`. Below min → blocking update dialog; below latest → a card at the top of the chat list (hidden by "Later", back once after 7 days, again at once for a still-newer version). The app's own translated line is always the text; the relay's `message`, when it sends one, is an extra smaller line under it on the card and a second paragraph in the dialog (plain text, capped, RC018 part 2). Fail open on network error; cache TTL 6h under the profile dir, checked again (forced) when the app comes to the foreground at most every 15 min, and when the org's relay answers `426 client_upgrade_required` (the blocking dialog whatever the floor). This is a **relay/service** floor only.
+- **Client-compat discovery:** unauthenticated `GET /v1/client-compat` on the relay base URL ([SERVICE_ENDPOINTS.md](SERVICE_ENDPOINTS.md#client-compatibility-discovery)). Compare local app semver (`PP_RELEASE_VERSION`) to `min_client_version` / `latest_client_version`. Below min → blocking update dialog; below latest → a card at the top of the chat list (hidden by "Later", back once after 7 days, again at once for a still-newer version). The app's own translated line is always the text; the relay's `message`, when it sends one, is an extra smaller line under it on the card and a second paragraph in the dialog (plain text, capped, RC018 part 2). Fail open on network error; cache TTL 6h under the profile dir, checked again (forced) when the app comes to the foreground at most every 15 min, and when the org's relay answers `426 client_upgrade_required` (the blocking dialog whatever the floor). This is a **relay/service** floor only.
 - **Peer mismatch:** discovered via messaging / libp2p (soft-skip unknown wire, protocol-id negotiation failure)—not via directory profile fields. Optional future: in-band capability hello on the chat protocol.
 - Mesh protocols: version in protocol id (e.g. `/pp/rpc/1.0.0`); a bump serves the new id only (pre-release, no bridges); no mutual protocol → clear incompatible state (the open is refused, `kOpenRejectedNoHandler`), not a crash loop.
 
@@ -169,7 +169,7 @@ see their rows above.)
 
 | Artifact | Field | Notes |
 |----------|--------|-------|
-| App release | `PP_BROWSER_RELEASE_VERSION` / `AppVersionString()` | Store / About / `min_client_version` compare |
+| App release | `PP_RELEASE_VERSION` / `AppVersionString()` | Store / About / `min_client_version` compare |
 | Protocol gen | `kProtocolGen` | App constant; reserved for future in-band messaging hello (not directory) |
 | Amp wire | the packet's first nibble (`adp::kWireVersion`) | A mismatch answered by version negotiation (`0xF`, [ADP.md](https://github.com/people-post/pp-cpp-amp/blob/main/docs/contracts/ADP.md)): the dial fails at once (N032) |
 | Mesh node | `amp_wire` / `node_version` / `features` | A node's own claims in its directory row and its capability offer on channel 0 (N032): they exclude a node, never rank it higher. A directory row that says nothing (the directory is a relay service, not an app or node) is dialed as before |

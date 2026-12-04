@@ -40,7 +40,7 @@ pp_browser_add_lib_library(pp_lib_messaging
     pp_crypto pp_core_base
     sodium)
 
-if(PP_BROWSER_BUILD_TESTS)
+if(PP_BUILD_TESTS)
   # Messaging's stores in memory (thread prefs, mentions): test binaries only, never linked into the app.
   pp_browser_add_lib_library(pp_lib_messaging_testing
     SOURCES
