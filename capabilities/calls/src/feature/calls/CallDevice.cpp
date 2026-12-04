@@ -585,22 +585,21 @@ void CallDevice::AttachDirectPath(CallDirectPathDeps deps) {
   }
   live_policy_.SetPathPolicySource(deps.path_policy); // the 1:1 paths built or kept ask it (k6)
   direct_deps_ = std::move(deps);
-  call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                           std::shared_ptr<LiveEngineHandle> engine,
+  call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                            std::shared_ptr<std::atomic<bool>> carries) {
-    return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
+    return MakeDirectPath(call_id, serial, session, std::move(carries));
   });
 }
 
 std::unique_ptr<CallDirectDriver> CallDevice::MakeDirectPath(const std::string& call_id, const uint64_t serial,
-                                                             std::shared_ptr<LiveEngineHandle> engine,
+                                                             LiveSession& session,
                                                              std::shared_ptr<std::atomic<bool>> hop_carries_media) {
   if (!direct_deps_.IsUsable()) {
     return nullptr;
   }
   // The path's clocks are this process's: the one util::MonotonicNowMs reads, and steady_clock for its short waits.
-  auto path = std::make_unique<CallDirectPath>(call_id, AsDirectPathQueries(), sessions_, media_keys_,
-                                               std::move(engine), *direct_deps_.transport, direct_deps_.Reach(),
+  auto path = std::make_unique<CallDirectPath>(call_id, AsDirectPathQueries(), sessions_, media_keys_, session,
+                                               *direct_deps_.transport, direct_deps_.Reach(),
                                                MonotonicNowClock::Process(), MonotonicClock::Process());
   path->SetOutbox(outbox_.For<DirectPathEvent>([call_id, serial](DirectPathEvent event) {
     return SessionEvent{session_event::ForDirectPath{call_id, serial, std::move(event)}};
@@ -646,10 +645,9 @@ void CallDevice::SetDirectPathFactoryForTest(CallDirectPathFactory make) {
   if (make) {
     call_media_.BindDirectPathFactory(std::move(make));
   } else if (direct_deps_.IsUsable()) {
-    call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial,
-                                             std::shared_ptr<LiveEngineHandle> engine,
+    call_media_.BindDirectPathFactory([this](const std::string& call_id, const uint64_t serial, LiveSession& session,
                                              std::shared_ptr<std::atomic<bool>> carries) {
-      return MakeDirectPath(call_id, serial, std::move(engine), std::move(carries));
+      return MakeDirectPath(call_id, serial, session, std::move(carries));
     });
   } else {
     call_media_.BindDirectPathFactory({});

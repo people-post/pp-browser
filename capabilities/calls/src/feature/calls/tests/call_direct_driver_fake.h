@@ -63,8 +63,9 @@ private:
 
 /** Every call's 1:1 path forwards to `target`. */
 inline CallDirectPathFactory ForwardTo(CallDirectDriver& target) {
-  return [&target](const std::string&, uint64_t, std::shared_ptr<LiveEngineHandle>,
-                   std::shared_ptr<std::atomic<bool>>) { return std::make_unique<ForwardingDirectDriver>(target); };
+  return [&target](const std::string&, uint64_t, LiveSession&, std::shared_ptr<std::atomic<bool>>) {
+    return std::make_unique<ForwardingDirectDriver>(target);
+  };
 }
 
 /** A group path that does nothing (takes no call): fakes derive from it. */

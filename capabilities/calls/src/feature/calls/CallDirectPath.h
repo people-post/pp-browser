@@ -16,6 +16,7 @@
 #include "lib/live/LivePairPlanner.h"
 #include "feature/calls/CallHopRelayDeps.h"
 #include "feature/live/LivePairPath.h"
+#include "feature/live/LiveSession.h"
 #include "feature/live/LiveDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "domain/transport/ILiveTransport.h"
@@ -78,7 +79,7 @@ public:
    * to read from any thread and outlive the path and every callback it hands out.
    */
   CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
-                 ICallMediaKeyStore& media_keys, std::shared_ptr<LiveEngineHandle> engine, ILiveTransport& direct,
+                 ICallMediaKeyStore& media_keys, LiveSession& session, ILiveTransport& direct,
                  mesh::PeerReachPorts reach, const pp::adp::Clock& clock, const pp::adp::Clock& wait_clock);
   const std::string& CallId() const { return call_id_; }
   /** The call's "the hop carries its media" flag: once set, 1:1 frames are dropped (before any traffic). */
@@ -394,6 +395,8 @@ private:
   CallDirectPathQueries& host_;
   const ICallSessionReader& sessions_;
   ICallMediaKeyStore& media_keys_;
+  /** The call's live session (CallMedia's, outliving this path): it holds the pair path this path opens (S5c). */
+  LiveSession& session_;
   /** This call's handle on the engine (V057): whether it runs this call, and the data plane. */
   std::shared_ptr<LiveEngineHandle> engine_;
   ILiveTransport& direct_;
@@ -409,14 +412,15 @@ private:
   /** Peer link establishment (reach loop); owns no call state. */
   mesh::PeerReachCoordinator reach_;
   /**
-   * The call's pair path (live's LivePairPath: the pair leg, the pair path manager of live-sessions S4c and the key
-   * wait of S5, folded in S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the
+   * The call's pair path (live's LivePairPath, held by the call's live session since S5c, which this path opens on its
+   * transport and reach; the pair leg, the pair path manager of live-sessions S4c and the key wait of S5, folded in
+   * S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the
    * call's key (a look every kMediaKeyPollRound, kMediaKeyInboxPollRounds looks, V015), the upgrade's and the
    * standby's schedules, the re-anchor's, the TX-only escalation's once — each asking the policy (calls' unless set).
    * It owns no call state: this path acts on what it reports (the reach, the migration, the standby's add; the key
    * store it reads and what each key look means).
    */
-  LivePairPath pair_;
+  LivePairPath& pair_;
   /** Link kind the last successful reach settled on (calls owner). */
   mesh::PeerLinkKind reach_kind_ = mesh::PeerLinkKind::Unknown;
   /** Next connect sequence must insist on a relayed link (TX-only escalate). */

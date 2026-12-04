@@ -22,14 +22,13 @@
 namespace pbr {
 
 /**
- * Builds one call's 1:1 / group path (V056); `serial` names that path in its events, `engine` is the
- * call's handle on the media engine (V057: the path's only way to it), `session` the call's live session (the group
- * path's engine handle, key ring and participant clocks), `hop_carries_media` is the call's flag the hop path writes
- * and the 1:1 path reads on I/O.
+ * Builds one call's 1:1 / group path (V056); `serial` names that path in its events, `session` the call's live
+ * session (its handle on the media engine — V057: the paths' only way to it —, key ring and participants; it holds the
+ * live path each opens), `hop_carries_media` is the call's flag the hop path writes and the 1:1 path reads on I/O.
  */
-using CallDirectPathFactory = std::function<std::unique_ptr<CallDirectDriver>(
-    const std::string& call_id, uint64_t serial, std::shared_ptr<LiveEngineHandle> engine,
-    std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
+using CallDirectPathFactory =
+    std::function<std::unique_ptr<CallDirectDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,
+                                                    std::shared_ptr<std::atomic<bool>> hop_carries_media)>;
 using CallHopPathFactory =
     std::function<std::unique_ptr<CallHopDriver>(const std::string& call_id, uint64_t serial, LiveSession& session,
                                                  std::shared_ptr<std::atomic<bool>> hop_carries_media)>;

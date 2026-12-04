@@ -27,19 +27,20 @@
 namespace pbr {
 
 CallDirectPath::CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
-                               ICallMediaKeyStore& media_keys, std::shared_ptr<LiveEngineHandle> engine,
-                               ILiveTransport& direct, mesh::PeerReachPorts reach, const pp::adp::Clock& clock,
+                               ICallMediaKeyStore& media_keys, LiveSession& session, ILiveTransport& direct,
+                               mesh::PeerReachPorts reach, const pp::adp::Clock& clock,
                                const pp::adp::Clock& wait_clock)
     : call_id_(std::move(call_id)),
       host_(host),
       sessions_(sessions),
       media_keys_(media_keys),
-      engine_(std::move(engine)),
+      session_(session),
+      engine_(session.Engine()),
       direct_(direct),
       clock_(clock),
       wait_clock_(wait_clock),
       reach_(std::move(reach)),
-      pair_(call_id_, CallLivePolicy::Unbound(), direct, reach_, kMediaKeyInboxPollRounds, kMediaKeyPollRound) {
+      pair_(session.OpenPairPath(LivePairPathSpec{&direct, &reach_, kMediaKeyInboxPollRounds, kMediaKeyPollRound})) {
   redirectLogger("CallDirectPath");
 }
 
@@ -221,6 +222,7 @@ bool CallDirectPath::YieldsToHop(const std::string& call_id, const std::string& 
 
 CallDirectPath::~CallDirectPath() {
   receive_->open.store(false, std::memory_order_release); // frames still in flight on I/O drop
+  session_.ClosePairPath();                               // it rides what this path lent it (the transport, the reach)
 }
 
 void CallDirectPath::SetReachDeps(mesh::PeerReachPorts reach) {
@@ -1433,7 +1435,7 @@ void CallDirectPath::StartDirectConnect(const std::string& call_id, const std::s
   request.reach = BuildReachRequest(params);
   request.params = std::move(params);
   request.callbacks = MakeBundleCallbacks(call_id, PublisherStreamIdForIdentity(peer_identity), "Call-media");
-  pair_.Start(std::move(request), MakeConnectHooks(call_id));
+  session_.ConnectPair(std::move(request), MakeConnectHooks(call_id)); // the session's pair, as calls asked
 }
 
 Roe<void> CallDirectPath::StartMediaAsOfferer(const std::string& call_id, const std::string& peer_identity) {

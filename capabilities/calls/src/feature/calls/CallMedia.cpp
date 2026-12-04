@@ -46,7 +46,9 @@ LivePathKind LegOf(const CallMediaPath path) {
 CallMedia::CallMedia(std::string call_id, CallMediaResources& resources)
     : call_id_(std::move(call_id)),
       resources_(resources),
-      session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {}
+      session_(call_id_, *resources.engine, resources.policy ? *resources.policy : CallLivePolicy::Unbound()) {
+  session_.SetMediaClaim(resources.seat); // the device's: what the engine's start for a path holds
+}
 
 CallMedia::~CallMedia() = default;
 
@@ -64,7 +66,7 @@ CallHopDriver* CallMedia::Hop() {
 CallDirectDriver* CallMedia::Direct() {
   if (!direct_ && resources_.make_direct) {
     direct_serial_ = ++resources_.next_path_serial;
-    direct_ = resources_.make_direct(call_id_, direct_serial_, session_.Engine(), hop_carries_media_);
+    direct_ = resources_.make_direct(call_id_, direct_serial_, session_, hop_carries_media_);
     if (direct_) {
       CallMediaLog().info << "1:1 path built call_id=" << call_id_ << " serial=" << direct_serial_;
     }
@@ -78,22 +80,9 @@ void CallMedia::DropDirect() {
 }
 
 Roe<void> CallMedia::StartEngine(const CallMediaPath path, MediaPacketSendFn send) {
-  LiveMediaClaim* const seat = resources_.seat;
-  if (seat && !seat->AllowsPathOp(seat->Acquire(call_id_))) {
-    return Error("media seat will not hold call " + call_id_);
-  }
-  if (auto started = session_.StartEngine(std::move(send)); !started) {
+  if (auto started = session_.StartEngineFor(LegOf(path), std::move(send)); !started) {
     return started;
   }
-  if (seat) {
-    seat->NoteStart(call_id_);
-    // NoteStart bumps the epoch; the call must still hold the seat (a concurrent release lost it).
-    if (!seat->IsBound(call_id_)) {
-      session_.StopEngine();
-      return Error("media seat lost call " + call_id_ + " during start");
-    }
-  }
-  session_.NoteEngineStarted(LegOf(path));
   CallMediaLog().info << "engine started call_id=" << call_id_ << " path=" << PathName(path);
   return {};
 }
@@ -113,18 +102,14 @@ Roe<void> CallMedia::BeginDirect(const std::string& peer_identity, const bool of
   if (!direct) {
     return Error("direct media path unavailable");
   }
-  if (resources_.seat) {
-    (void)resources_.seat->Acquire(call_id_);
-  }
+  session_.HoldMediaClaim();
   CallMediaLog().info << "begin direct call_id=" << call_id_ << " role=" << (offerer ? "offerer" : "answerer");
   direct->ScheduleDirectStart(call_id_, peer_identity, offerer);
   return {};
 }
 
 void CallMedia::HoldSeatForHop() {
-  if (resources_.seat) {
-    (void)resources_.seat->Acquire(call_id_);
-  }
+  session_.HoldMediaClaim();
 }
 
 void CallMedia::ReleaseDirect() {
@@ -132,17 +117,15 @@ void CallMedia::ReleaseDirect() {
   if (!direct) {
     return;
   }
-  LiveMediaClaim* const seat = resources_.seat;
-  if (!seat) {
+  if (!session_.MediaClaim()) {
     direct->ReleaseDirectTransport();
     return;
   }
-  const LiveMediaClaim::Token token = seat->CurrentToken();
-  // Another call took the seat (or none holds it): this call's 1:1 transport is not ours to drop now.
-  if (token.call_id != call_id_ || !seat->AllowsPathOp(token)) {
-    return;
+  // The session's hand-off: the pair link may go only while this call holds the device's media claim.
+  LiveMediaClaim::Token token;
+  if (session_.MayHandOffPair(&token)) {
+    direct->ReleaseDirectTransport(token);
   }
-  direct->ReleaseDirectTransport(token);
 }
 
 CallMediaPath CallMedia::DecideOnLocalAccept(const size_t n_joined, const std::optional<std::string>& sfu_hint) {

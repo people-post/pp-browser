@@ -4,11 +4,13 @@
 
 #include "common/live/MediaRelayStream.h"
 #include "feature/live/testing/FakeLivePolicy.h"
+#include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -193,6 +195,55 @@ TEST(LiveSessionTest, ARemovedParticipantWhoseClockRunsStaysUntilTheStepSaysLeft
 
   LiveParticipant& back = session.Admit("account:bob");
   EXPECT_FALSE(back.Clock().watched) << "a rejoin counts afresh";
+}
+
+// S5c: the engine's start for a path holds the device's media claim; the pair link goes only while the session holds it.
+TEST(LiveSessionTest, TheEngineStartsForAPathUnderTheDevicesClaim) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveMediaClaim claim;
+  LiveSession mine("session:1", engine, policy);
+  LiveSession other("session:2", engine, policy);
+  mine.SetMediaClaim(&claim);
+  other.SetMediaClaim(&claim);
+
+  ASSERT_TRUE(mine.StartEngineFor(LivePathKind::RelaySeat, {}));
+  EXPECT_TRUE(claim.IsBound("session:1"));
+  EXPECT_TRUE(mine.Engine()->RunsOn(LivePathKind::RelaySeat));
+  LiveMediaClaim::Token token;
+  ASSERT_TRUE(mine.MayHandOffPair(&token)) << "Pair → Relay: the session holds the claim";
+  EXPECT_EQ(token.call_id, "session:1");
+
+  other.HoldMediaClaim(); // another session takes the device's media
+  EXPECT_FALSE(mine.MayHandOffPair(&token)) << "the pair link is not this session's to drop now";
+}
+
+// S5c: the session holds its paths; the product opens each on what it lends and closes it before it lets go of that.
+TEST(LiveSessionTest, TheSessionHoldsTheRelayPathItsProductOpens) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  live_testing::FakeLiveSignals signals;
+  pp::adp::VirtualClock clock;
+  std::optional<Roe<void>> refused;
+  session.TakeSeat({}, [&](Roe<void> r) { refused = std::move(r); });
+  ASSERT_TRUE(refused.has_value());
+  EXPECT_FALSE(*refused) << "no relay path open: no seat to take";
+
+  LiveRelayPathSpec spec;
+  spec.frame_context = "frames|session:1";
+  spec.seat_ports = []() { return mesh::MediaRelayAttachPorts{}; };
+  spec.signals = &signals;
+  spec.clock = &clock;
+  LiveRelayPath& path = session.OpenRelayPath(std::move(spec));
+  EXPECT_EQ(session.RelayPath(), &path);
+  ASSERT_NE(session.RelaySeat(), nullptr);
+  ASSERT_NE(session.FrameChannel(), nullptr);
+  const std::weak_ptr<LiveFrameChannel> channel = session.FrameChannel();
+  session.CloseRelayPath();
+  EXPECT_EQ(session.RelayPath(), nullptr);
+  EXPECT_EQ(session.RelaySeat(), nullptr);
+  EXPECT_TRUE(channel.expired()) << "nothing else held the channel";
 }
 
 } // namespace

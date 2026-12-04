@@ -20,6 +20,77 @@ Roe<void> LiveSession::StartEngine(MediaPacketSendFn send) {
   return engine_.StartDuplex(session_id_, std::move(send));
 }
 
+Roe<void> LiveSession::StartEngineFor(const LivePathKind path, MediaPacketSendFn send) {
+  PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
+  if (claim_ && !claim_->AllowsPathOp(claim_->Acquire(session_id_))) {
+    return Error("media seat will not hold call " + session_id_);
+  }
+  if (auto started = StartEngine(std::move(send)); !started) {
+    return started;
+  }
+  if (claim_) {
+    claim_->NoteStart(session_id_);
+    // NoteStart bumps the epoch; the session must still hold the claim (a concurrent release lost it).
+    if (!claim_->IsBound(session_id_)) {
+      StopEngine();
+      return Error("media seat lost call " + session_id_ + " during start");
+    }
+  }
+  NoteEngineStarted(path);
+  return {};
+}
+
+bool LiveSession::MayHandOffPair(LiveMediaClaim::Token* token) const {
+  if (!claim_) {
+    return true;
+  }
+  const LiveMediaClaim::Token held = claim_->CurrentToken();
+  // Another session took the claim (or none holds it): this session's pair link is not ours to drop now.
+  if (held.call_id != session_id_ || !claim_->AllowsPathOp(held)) {
+    return false;
+  }
+  if (token) {
+    *token = held;
+  }
+  return true;
+}
+
+LiveRelayPath& LiveSession::OpenRelayPath(LiveRelayPathSpec spec) {
+  CloseRelayPath();
+  frame_channel_ = std::make_shared<LiveFrameChannel>(session_id_, std::move(spec.frame_context), engine_handle_,
+                                                      std::move(spec.send), *spec.clock);
+  relay_seat_ = std::make_unique<LiveRelaySeat>(std::move(spec.seat_ports));
+  relay_path_ = std::make_unique<LiveRelayPath>(session_id_, *frame_channel_, *relay_seat_, *engine_handle_, keys_,
+                                                participants_, liveness_, *spec.signals, policy_, *spec.clock);
+  return *relay_path_;
+}
+
+void LiveSession::CloseRelayPath() {
+  relay_path_.reset();
+  relay_seat_.reset();
+  frame_channel_.reset();
+}
+
+LivePairPath& LiveSession::OpenPairPath(const LivePairPathSpec spec) {
+  pair_path_ = std::make_unique<LivePairPath>(session_id_, policy_, *spec.transport, *spec.reach, spec.key_rounds,
+                                              spec.key_round);
+  return *pair_path_;
+}
+
+void LiveSession::TakeSeat(LiveSeatAttach at, std::function<void(Roe<void>)> done) {
+  if (!relay_path_) {
+    done(Error("no relay path open for session " + session_id_));
+    return;
+  }
+  relay_path_->TakeSeat(std::move(at), std::move(done));
+}
+
+void LiveSession::ConnectPair(LivePairConnectRequest request, LivePairConnectHooks hooks) {
+  if (pair_path_) {
+    pair_path_->Start(std::move(request), std::move(hooks));
+  }
+}
+
 void LiveSession::NoteEngineStarted(const LivePathKind leg) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   engine_handle_->NoteStarted(leg);

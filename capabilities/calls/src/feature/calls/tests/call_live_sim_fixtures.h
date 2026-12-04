@@ -325,9 +325,9 @@ protected:
       cbs.on_path_changed = [this](LiveLinkKind) { sim_.Note("B", "path changed"); };
     }));
 
-    bridge_ = std::make_unique<CallDirectPath>(
-        kCall, host_, sessions_, keys_, std::make_shared<LiveEngineHandle>(kCall, media_port_), a_,
-        mesh::PeerReachPorts{&dial_, &circuit_, sim_.Lane(), {}, sim_.NowFn()}, sim_.Clock(), sim_.Clock());
+    bridge_ = std::make_unique<CallDirectPath>(kCall, host_, sessions_, keys_, live_session_, a_,
+                                               mesh::PeerReachPorts{&dial_, &circuit_, sim_.Lane(), {}, sim_.NowFn()},
+                                               sim_.Clock(), sim_.Clock());
     CallDirectArmingPorts arming;
     arming.direct_ops_allowed = [this]() { return host_.live.AllowsDirectPath(); };
     arming.arming_debug_name = [this]() { return CallMediaStatusName(host_.live.Status()); };
@@ -394,6 +394,8 @@ protected:
   MediaEngine media_;
   MediaEngineAdapter media_port_{media_};
   PairHost host_;
+  /** A's call's live session (CallMedia's in the product): the engine handle and the pair path; outlives the path. */
+  LiveSession live_session_{kCall, media_port_, CallLivePolicy::Unbound()};
   SimOutbox<DirectPathEvent> events_{sim_, [this](DirectPathEvent& event) {
                                        if (bridge_) {
                                          bridge_->Handle(event);

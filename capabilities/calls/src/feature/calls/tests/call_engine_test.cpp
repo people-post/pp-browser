@@ -20,9 +20,9 @@ protected:
     engine_.SetSkipDeviceOpenForTest(true);
     resources_.engine = &port_;
     // Keep the handle each call's 1:1 path is built with: what the path sees.
-    resources_.make_direct = [this](const std::string& call_id, uint64_t, std::shared_ptr<LiveEngineHandle> engine,
+    resources_.make_direct = [this](const std::string& call_id, uint64_t, LiveSession& session,
                                     std::shared_ptr<std::atomic<bool>>) -> std::unique_ptr<CallDirectDriver> {
-      lent_[call_id] = std::move(engine);
+      lent_[call_id] = session.Engine();
       return std::make_unique<test::NullDirectDriver>();
     };
   }

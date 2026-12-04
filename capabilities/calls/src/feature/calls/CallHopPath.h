@@ -322,7 +322,7 @@ private:
    * quote's payment gate, the guest reattach's pace.
    */
   const ILivePolicy& policy_;
-  /** The hop's data plane (frames, keys, publisher streams): shared with the relay's I/O. */
+  /** The hop's data plane (frames, keys, publisher streams; the session's): shared with the relay's I/O. */
   std::shared_ptr<LiveFrameChannel> channel_;
 
   // --- The move to the hop and the attach (was CallHopMigrateWorkflow; V046 / V047, merged by V057 6) ---
@@ -424,10 +424,11 @@ private:
   /** The path's clock (monotonic ms; any thread may read it). */
   const pp::adp::Clock& clock_;
   /**
-   * The call's seat on its hop (live-sessions S3: live's LiveRelaySeat): the attach, the frame reader, the
-   * subscriptions and the transport-loss watch, on the device's relay client (read each time from the deps).
+   * The call's seat on its hop (live's LiveRelaySeat, the session's since live-sessions S5c): the attach, the frame
+   * reader, the subscriptions and the transport-loss watch, on the device's relay client (read each time from the
+   * deps this path lends it).
    */
-  LiveRelaySeat relay_seat_{[this]() { return relay_deps_.AttachPorts(); }};
+  LiveRelaySeat& Seat() { return *session_.RelaySeat(); }
   OwnerOutbox<HopPathEvent> outbox_;
   OwnerOutbox<HopReport> reports_;
   /** Finish steps waiting for their Continue event. */
@@ -463,17 +464,18 @@ private:
   void OnLiveEvent(const live_event::KeyNeeded& /*needed*/) {}
   /** The call's live session's liveness watch (built on calls' windows, CallLivenessWindows). */
   ParticipantLivenessWatch& liveness_;
+  /** The call's session opens its relay path on what this path lends it (S5c): calls' seal context, relay and signals. */
+  LiveRelayPath& OpenRelayPath();
   /**
-   * The call's relay path (live's LiveRelayPath; the path manager of live-sessions S4b and the relay leg of S5, folded
-   * in S5b): the migrate flight and its generation, the relay attached / attaching and a move waiting for the flight,
+   * The call's relay path (live's LiveRelayPath, held by the call's live session since S5c; the path manager of
+   * live-sessions S4b and the relay leg of S5, folded in S5b): the migrate flight and its generation, the relay attached / attaching and a move waiting for the flight,
    * the attach wait, the seat taken and kept (the guest reattach loop), the streams the hop carries (announced and
    * joined, the keyframe ask on a first subscribe, a leaver's stream dropped) and the participants' liveness tick
    * (V067) — on this path's channel and seat, the session's engine handle, participants and their liveness watch, its
    * signals and calls' policy (who is in the call: the session's participants, which calls' workflow admits). This path
    * decides, and what the call does about what it reports.
    */
-  LiveRelayPath path_{call_id_,  *channel_, relay_seat_, *engine_, keys_, session_.Participants(),
-                      liveness_, signals_,  policy_,     clock_};
+  LiveRelayPath& path_ = OpenRelayPath();
 };
 
 } // namespace pbr
