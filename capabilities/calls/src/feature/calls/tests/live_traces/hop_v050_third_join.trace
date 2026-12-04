@@ -32,10 +32,14 @@
 +2100 C fan-out call_sfu_attach hop=relay
 +2100 C fan-out call_sfu_attach hop=relay
 +2100 C frames A:47 B:47
++2100 C person account:A stream=3935030057 sender=- heard
++2100 C person account:B stream=3884697200 sender=- heard
 +3600 C report activity
 +5100 A opened B@1:75 C@1:75
 +5100 A stopped sending
 +5100 B opened A@1:75 C@1:75
 +5100 B stopped sending
 +5100 C frames A:75 B:75
++5100 C person account:A stream=3935030057 sender=- heard
++5100 C person account:B stream=3884697200 sender=- heard
 +5100 C stopped sending

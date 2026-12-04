@@ -19,18 +19,26 @@
 +1400 B opened A@1:24 C@1:24
 +1400 C frames A:24 B:24
 +1400 C key epoch 2 minted
++1400 C person account:A stream=3935030057 sender=muted,hold heard
++1400 C person account:B stream=3884697200 sender=- heard
 +2300 C fan-out call_sfu_attach hop=relay
 +2400 A opened B@1:25 C@1:25
 +2400 A seals epoch 2
 +2400 B opened A@1:25 C@1:25
 +2400 C frames A:25 B:25
++2400 C person account:A stream=3935030057 sender=muted,hold heard
++2400 C person account:B stream=3884697200 sender=- heard
 +3400 A opened B@1:2 B@2:23 C@1:4 C@2:21
 +3400 B opened A@1:2 A@2:23 C@1:4 C@2:21
 +3400 C frames A:25 B:25
++3400 C person account:A stream=3935030057 sender=muted,hold heard
++3400 C person account:B stream=3884697200 sender=- heard
 +3800 C report activity
 +5400 A opened B@2:50 C@2:50
 +5400 A stopped sending
 +5400 B opened A@2:50 C@2:50
 +5400 B stopped sending
 +5400 C frames A:50 B:50
++5400 C person account:A stream=3935030057 sender=muted,hold heard
++5400 C person account:B stream=3884697200 sender=- heard
 +5400 C stopped sending

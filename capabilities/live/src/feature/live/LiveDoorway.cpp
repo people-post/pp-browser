@@ -96,10 +96,10 @@ void LiveDoorway::NotifyKeyAvailable() {
 void LiveDoorway::OnHello(std::shared_ptr<LiveInboundReply> hello) {
   PP_ASSERT_ON_OWNER(kMediaSessionsOwner);
   LivePairConnectParams& params = hello->Params();
-  log().info << "Inbound hello call_id=" << params.call_id << " epoch=" << params.media_epoch
+  log().info << "Inbound hello call_id=" << params.session_id << " epoch=" << params.media_epoch
              << " peer=" << (params.peer_key.empty() ? "(empty)" : params.peer_key);
-  if (shut_down_.load(std::memory_order_acquire) || !ports_.session_open || !ports_.session_open(params.call_id)) {
-    log().warning << "Inbound rejected: no open session call_id=" << params.call_id;
+  if (shut_down_.load(std::memory_order_acquire) || !ports_.session_open || !ports_.session_open(params.session_id)) {
+    log().warning << "Inbound rejected: no open session call_id=" << params.session_id;
     hello->Reject();
     return;
   }
@@ -108,7 +108,7 @@ void LiveDoorway::OnHello(std::shared_ptr<LiveInboundReply> hello) {
     return;
   }
   if (ports_.request_key) {
-    ports_.request_key(params.call_id);
+    ports_.request_key(params.session_id);
   }
   pending_.push_back(PendingHello{std::move(hello), clock_.NowMs() + key_wait_ms_});
   ArmKeyPoll();
@@ -118,8 +118,9 @@ bool LiveDoorway::TryLoadKey(LivePairConnectParams& params) const {
   if (!ports_.load_key) {
     return false;
   }
-  if (auto key = ports_.load_key(params.call_id, params.media_epoch)) {
+  if (auto key = ports_.load_key(params.session_id, params.media_epoch)) {
     params.media_key = std::move(*key);
+    params.frame_context = ports_.frame_context ? ports_.frame_context(params.session_id) : std::string();
     return true;
   }
   return false;
@@ -130,7 +131,7 @@ void LiveDoorway::Accept(LiveInboundReply& reply) {
   if (ports_.on_accepted) {
     const LivePairConnectParams& params = reply.Params();
     LiveInboundHello hello;
-    hello.call_id = params.call_id;
+    hello.session_id = params.session_id;
     hello.media_epoch = params.media_epoch;
     hello.peer_id = params.peer_key;
     cbs = ports_.on_accepted(hello);
@@ -146,7 +147,7 @@ void LiveDoorway::RecheckPending(const bool ask_again) {
   pending_.clear();
   for (auto& hello : parked) {
     LivePairConnectParams& params = hello.reply->Params();
-    if (!ports_.session_open || !ports_.session_open(params.call_id)) {
+    if (!ports_.session_open || !ports_.session_open(params.session_id)) {
       hello.reply->Reject(); // ended while parked
       continue;
     }
@@ -156,12 +157,12 @@ void LiveDoorway::RecheckPending(const bool ask_again) {
     }
     if (now >= hello.deadline_ms) {
       // No key in time: the transport NACKs the hello; the offerer retries.
-      log().info << "Inbound rejected: media key not ready call_id=" << params.call_id;
+      log().info << "Inbound rejected: media key not ready call_id=" << params.session_id;
       hello.reply->Reject();
       continue;
     }
     if (ask_again && ports_.request_key) {
-      ports_.request_key(params.call_id);
+      ports_.request_key(params.session_id);
     }
     still.push_back(std::move(hello));
   }
@@ -183,7 +184,7 @@ void LiveDoorway::RejectPending(const char* why) {
   auto parked = std::move(pending_);
   pending_.clear();
   for (auto& hello : parked) {
-    log().info << "Inbound rejected (" << why << ") call_id=" << hello.reply->Params().call_id;
+    log().info << "Inbound rejected (" << why << ") call_id=" << hello.reply->Params().session_id;
     hello.reply->Reject();
   }
 }

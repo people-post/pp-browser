@@ -9,8 +9,8 @@ LiveTxOnlyEscalationInput BaseReadyInput() {
   LiveTxOnlyEscalationInput in;
   in.has_circuit_reach = true;
   in.direct_active = true;
-  in.active_call_id = "call:1";
-  in.media_call_id = "call:1";
+  in.active_session_id = "call:1";
+  in.media_session_id = "call:1";
   in.tx_audio_frames = kLiveTxOnlyEscalateMinTxFrames;
   in.direct_connected_at_ms = 1000;
   in.now_ms = 1000 + kLiveTxOnlyEscalateGraceMs;

@@ -15,6 +15,7 @@
 +80 A report connected
 +80 A sending
 +2080 A frames none
++2080 A person account:peer stream=3369783730 sender=- heard
 +2080 A report progress DegradedTxOnly
 +2080 B frames A:50
 +2200 A migrate call:sim-pair relayed
@@ -25,6 +26,7 @@
 +2260 A report connected
 +2260 B sending
 +4260 A frames B:50
++4260 A person account:peer stream=3369783730 sender=- heard
 +4260 A stopped sending
 +4260 B frames A:54
 +4260 B stopped sending

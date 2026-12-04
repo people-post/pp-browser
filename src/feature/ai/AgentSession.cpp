@@ -188,6 +188,11 @@ struct AgentSession::Impl : public Module {
     std::lock_guard lock(config_mutex);
     return config;
   }
+  /** The compaction now. A turn step takes it here: a configure (or a new thread store) replaces it meanwhile. */
+  std::shared_ptr<ThreadCompactionService> Compaction() const {
+    std::lock_guard lock(compaction_mutex);
+    return compaction;
+  }
 
   /** The event queue and the last-role memory; shared with the other sessions of an AgentSessions. */
   std::shared_ptr<AgentSessionShared> shared;
@@ -218,7 +223,7 @@ struct AgentSession::Impl : public Module {
   /** Written by Configure on the UI thread under config_mutex; ConfigCopy() for a copy on another thread. */
   mutable std::mutex config_mutex;
   AppConfig config;
-  std::unique_ptr<LlmClient> llm;
+  std::shared_ptr<LlmClient> llm;        // shared with the compaction, whose queued work may outlive this configure
   BriefAiStreamFn brief_stream;          // built in ConfigureOnIO
   BriefAiStreamFn brief_stream_override; // SetBriefAiStream; wins over brief_stream
   BriefKeyPorts brief_key;               // SetBriefKeyPorts; a 401 of the brief stream (B183)
@@ -252,14 +257,15 @@ struct AgentSession::Impl : public Module {
   bool translated = false; // the streamed digest's done.translated
   std::string pending_entry_id;
   int iterations = 0;
-  bool configured = false;
-  bool configure_failed = false; // the last ConfigureOnIO threw; guarded by configure_work_mutex
+  std::atomic<bool> configured{false}; // written by Configure (UI) and ConfigureOnIO (worker), read anywhere
+  bool configure_failed = false;       // the last ConfigureOnIO threw; guarded by configure_work_mutex
   bool submit_when_ready = false;
   std::chrono::steady_clock::time_point planner_started{};
   std::chrono::steady_clock::time_point synthesis_started{};
 
   IThreadStore* thread_store = nullptr;
-  std::unique_ptr<ThreadCompactionService> compaction;
+  mutable std::mutex compaction_mutex;
+  std::shared_ptr<ThreadCompactionService> compaction; // Compaction(); written by RefreshCompactionService
   std::string pending_thread_id;
   AgentTurnMode turn_mode = AgentTurnMode::Conversation;
   AtAiMode assist_mode = AtAiMode::Local;
@@ -798,8 +804,10 @@ void AgentSession::FinishAssistantOutput(const std::shared_ptr<Impl>& state, con
   PersistAssistantToThread(state, assistant_raw, &assistant_message_id);
   RecordParkedCardEntry(state, assistant_message_id);
   PushAssistantReady(state, assistant_message_id, assistant_raw, finish_reason, {}, from_model);
-  if (state->turn_mode == AgentTurnMode::Thread && state->compaction && !thread_id.empty()) {
-    state->compaction->MaybeCompactAsync(thread_id);
+  if (state->turn_mode == AgentTurnMode::Thread && !thread_id.empty()) {
+    if (const auto compaction = state->Compaction()) {
+      compaction->MaybeCompactAsync(thread_id);
+    }
   }
   FinishTurn(state);
 }
@@ -1724,8 +1732,10 @@ void AgentSession::EmitStreamedAnswer(const std::shared_ptr<Impl>& state, const 
   const std::string thread_id = state->pending_thread_id;
   PersistAssistantToThread(state, text, &assistant_message_id);
   PushAssistantReady(state, assistant_message_id, text, finish_reason, sources);
-  if (state->turn_mode == AgentTurnMode::Thread && state->compaction && !thread_id.empty()) {
-    state->compaction->MaybeCompactAsync(thread_id);
+  if (state->turn_mode == AgentTurnMode::Thread && !thread_id.empty()) {
+    if (const auto compaction = state->Compaction()) {
+      compaction->MaybeCompactAsync(thread_id);
+    }
   }
 }
 
@@ -2253,12 +2263,13 @@ void AgentSession::StartTurn(const std::shared_ptr<Impl>& state) {
 }
 
 void AgentSession::RefreshCompactionService(const std::shared_ptr<Impl>& state) {
+  std::shared_ptr<ThreadCompactionService> next;
   if (state->thread_store && state->llm) {
-    state->compaction = std::make_unique<ThreadCompactionService>(*state->thread_store, *state->thread_store,
-                                                                  *state->thread_store, state->llm.get());
-  } else {
-    state->compaction.reset();
+    next = std::make_shared<ThreadCompactionService>(*state->thread_store, *state->thread_store, *state->thread_store,
+                                                     state->llm);
   }
+  std::lock_guard lock(state->compaction_mutex);
+  state->compaction = std::move(next); // a compaction the old one queued keeps it (and its LlmClient) until it ran
 }
 
 // A submit made while ConfigureOnIO runs must not be lost: checking `configured` and setting

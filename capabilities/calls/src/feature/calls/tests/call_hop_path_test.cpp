@@ -42,7 +42,9 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
-#include "feature/calls/tests/call_direct_driver_fake.h"
+#include "feature/calls/CallDirectPath.h"
+#include "feature/calls/CallDirectPathQueries.h"
+#include "feature/calls/tests/call_stack_compose_support.h"
 #include "common/PbrCompat.h"
 #include "common/MeshAlias.h"
 
@@ -80,20 +82,38 @@ CallHopPathSeatPorts TestTopologySeatPorts(LiveMediaClaim* seat) {
   return ports;
 }
 
-class FakeTopologyHost {
+class FakeTopologyHost final : public CallDirectPathQueries {
 public:
   /** Every call the hop path drives is live here (the harness seeds store rows only). */
   LiveCalls live;
   LiveCallMedia call_media{live};
-  /** The 1:1 path the calls' coordinators release when the hop takes over. */
-  struct CountingDirectDriver final : test::NullDirectDriver {
-    int* releases = nullptr;
-    void ReleaseDirectTransport(const LiveMediaClaim::Token&) override { ++*releases; }
-    void ReleaseDirectTransport() override { ++*releases; }
-  } direct;
-  FakeTopologyHost() {
-    direct.releases = &direct_media_releases;
-    call_media.BindDirectPathFactory(test::ForwardTo(direct));
+  /**
+   * Each call's 1:1 path is a real one over a fake transport (live-sessions S5c: no driver fake): the hop's hand-off
+   * dropping it is the transport's detach.
+   */
+  pp::core::test::FakeCallMediaTransport direct_transport;
+  void BindDirectPaths(const ICallSessionReader& sessions, ICallMediaKeyStore& keys) {
+    call_media.BindDirectPathFactory([this, &sessions, &keys](const std::string& call_id, uint64_t,
+                                                              LiveSession& session,
+                                                              std::shared_ptr<std::atomic<bool>> carries) {
+      auto path = std::make_unique<CallDirectPath>(call_id, *this, sessions, keys, session, direct_transport,
+                                                   mesh::PeerReachPorts{}, MonotonicNowClock::Process(),
+                                                   MonotonicNowClock::Process());
+      path->SetHopCarriesMediaFlag(std::move(carries));
+      return path;
+    });
+  }
+  // What a 1:1 path asks the device (CallDirectPathQueries).
+  const LiveCall* LiveCallOf(const std::string& call_id) const override { return live.Find(call_id); }
+  CallMedia* CallMediaOf(const std::string& call_id) override { return call_media.Find(call_id); }
+  Roe<std::optional<std::string>> PeerIdentityForCall(const std::string&) const override {
+    return std::optional<std::string>{};
+  }
+  Roe<std::optional<std::string>> RelayIdentityForMeshPeerId(const std::string&, const std::string&) const override {
+    return std::optional<std::string>{};
+  }
+  Roe<std::optional<std::string>> MeshPeerIdForAccount(const std::string&) const override {
+    return std::optional<std::string>{};
   }
 
   CallHopPath::HostPorts MakeHostPorts() {
@@ -154,7 +174,6 @@ public:
   std::string last_media_error;
   std::string media_activity;
   int ring_notifies = 0;
-  int direct_media_releases = 0;
   int inbox_sync_requests = 0;
 };
 
@@ -350,7 +369,12 @@ public:
     row.identity = identity;
     row.state = CallParticipantState::Left;
     (void)sessions_.UpsertParticipant(row);
+    if (on_participant_written) {
+      on_participant_written();
+    }
   }
+  /** A participant row was written (the fixture, playing calls' workflow, tells the call's session who is in). */
+  std::function<void()> on_participant_written;
 
 private:
   const ICallSessionStore& sessions_;
@@ -366,6 +390,7 @@ protected:
     ASSERT_TRUE(store_->ListThreads());
     sessions_ = std::make_unique<InMemoryCallSessionStore>();
     notes_ = std::make_unique<StoreSessionNotes>(*sessions_);
+    notes_->on_participant_written = [this]() { TellSessionsWhoIsIn(); };
     keys_ = std::make_unique<InMemoryCallMediaKeyStore>();
     ASSERT_TRUE(keys_->SetDek(ByteVector(kDataEncryptionKeySize, 0x5a)));
     contacts_ = std::make_unique<ContactsStore>(data_dir_.string());
@@ -374,6 +399,7 @@ protected:
     media_->SetSkipDeviceOpenForTest(true);
     host_ = std::make_unique<FakeTopologyHost>();
     host_->call_media.BindMediaResources(media_port_.get(), nullptr);
+    host_->BindDirectPaths(*sessions_, *keys_);
     dial_ = std::make_unique<FakeDialRegistry>();
     relay_ = std::make_unique<FakeMediaRelayClient>();
     hops_ = std::make_unique<CallHopService>(*sessions_, *contacts_);
@@ -472,6 +498,35 @@ protected:
       p.joined_at = base_joined_at + static_cast<int64_t>(i);
       ASSERT_TRUE(sessions_->UpsertParticipant(p));
     }
+    TellSessionsWhoIsIn();
+  }
+
+  /**
+   * What calls' workflow does on each roster change (LS007): each call's live session admits whoever the rows say is
+   * joined and removes the rest. This device's own row is admitted too (the tests name it after seeding): the relay
+   * path never takes this device as a participant.
+   */
+  void TellSessionsWhoIsIn() {
+    for (auto& [call_id, session] : live_sessions_) {
+      auto rows = sessions_->ListParticipants(call_id);
+      if (!rows) {
+        continue;
+      }
+      std::vector<std::string> joined;
+      for (const CallParticipant& row : *rows) {
+        if (row.state == CallParticipantState::Joined) {
+          joined.push_back(row.identity);
+        }
+      }
+      for (const LiveParticipant* participant : session->Participants().InSession()) {
+        if (std::find(joined.begin(), joined.end(), participant->Id()) == joined.end()) {
+          session->Remove(participant->Id());
+        }
+      }
+      for (const std::string& who : joined) {
+        session->Admit(who);
+      }
+    }
   }
 
   /** V035 Link scope: remotes share /24 with local advertise. */
@@ -537,6 +592,7 @@ protected:
     auto& session = live_sessions_[call_id];
     if (!session) {
       session = std::make_unique<LiveSession>(call_id, *media_port_, live_policy_);
+      session->SetOutbox(live_events_.Get()); // CallMedia's in the product: the session's events to the call's path
     }
     auto topo = std::make_unique<CallHopPath>(call_id, *sessions_, *notes_, *contacts_, *session, *hops_, *path_clock_);
     topo->SetOutbox(std::move(events)); // the fixture plays the session manager
@@ -553,6 +609,12 @@ protected:
       topo_ = BuildTopology(call_id, topo_events_.Get());
     }
   }
+  /** The sessions' events, to the test's call's group path (as CallMedia routes them). */
+  CallsLoopbackOutbox<LiveEvent> live_events_{[this](LiveEvent& event) {
+    if (topo_) {
+      topo_->HandleLiveEvent(event);
+    }
+  }};
   CallsLoopbackOutbox<HopPathEvent> topo_events_{[this](HopPathEvent& event) {
     if (topo_) {
       topo_->Handle(event);
@@ -745,7 +807,7 @@ TEST_F(CallHopPathTest, PreferLocalOwnerHopOverInCallContact) {
   EXPECT_EQ(relay_->local_hop_calls, 1);
   EXPECT_EQ(relay_->quote_calls, 0);
   EXPECT_EQ(relay_->reader_starts, 0);
-  EXPECT_GE(host_->direct_media_releases, 1) << "must drop 1:1 call-media after SoftMigrate";
+  EXPECT_GE(host_->direct_transport.detach_calls, 1) << "must drop 1:1 call-media after SoftMigrate";
   ASSERT_FALSE(host_->fanouts.empty());
   auto decoded = CallControlCodec::DecodeSfuAttach(host_->fanouts.back().detail_json);
   ASSERT_TRUE(decoded);
@@ -1772,6 +1834,7 @@ protected:
     late.state = CallParticipantState::Joined;
     late.joined_at = 5000;
     EXPECT_TRUE(sessions_->UpsertParticipant(late));
+    TellSessionsWhoIsIn();
     EXPECT_TRUE(topo_->OnRemoteAcceptJoined(call_id, 4, "account:D"));
     AppRuntime::RunUIAndOwnerTasks();
     size_t told = 0;
@@ -2129,7 +2192,9 @@ TEST_F(CallHopPathTest, AGoneParticipantsStreamIsLetGo) {
   std::vector<uint32_t> both = {a, c};
   std::sort(both.begin(), both.end());
   ASSERT_EQ(engine_streams(), both) << "both publishers heard";
-  EXPECT_TRUE(topo_->QuietParticipants().empty());
+  for (const LiveParticipantView& person : live_sessions_[call_id]->View().participants) {
+    EXPECT_FALSE(person.quiet) << person.id;
+  }
 
   topo_->OnParticipantGone(call_id, "account:A");
   EXPECT_EQ(engine_streams(), std::vector<uint32_t>{c}) << "A's stream is let go at once";
@@ -2201,6 +2266,7 @@ TEST_F(CallHopPathTest, SomeoneOutOfTheRosterLosesTheirStreamAtTheNextStep) {
   left.identity = "account:C";
   left.state = CallParticipantState::Left;
   ASSERT_TRUE(sessions_->UpsertParticipant(left));
+  TellSessionsWhoIsIn();
   park([&] { return !holds_c(); }, std::chrono::milliseconds(3 * kParticipantLivenessStepMs));
   EXPECT_FALSE(holds_c()) << "C's stream outlived C in the call";
 }

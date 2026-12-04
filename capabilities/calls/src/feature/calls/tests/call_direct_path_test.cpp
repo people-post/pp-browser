@@ -522,8 +522,10 @@ protected:
 
   /** The call's 1:1 path (V056: one per call), as its `CallMedia` builds it; the fixture plays the owner. */
   void BuildBridge(const std::string& call_id) {
+    // The call's live session (CallMedia's in the product): the engine handle, and the pair path the bridge opens.
+    bridge_session_ = std::make_unique<LiveSession>(call_id, *media_port_, CallLivePolicy::Unbound());
     bridge_ = std::make_unique<CallDirectPath>(
-        call_id, *host_, *sessions_, *keys_, std::make_shared<LiveEngineHandle>(call_id, *media_port_), *transport_,
+        call_id, *host_, *sessions_, *keys_, *bridge_session_, *transport_,
         mesh::PeerReachPorts{dial_.get(), circuit_.get(), AppRuntime::MakeLaneForTesting()}, *path_clock_,
         *wait_clock_);
     // Calls' schedules (upgrade, standby, re-anchor) as the device's policy answers them; the pair policy per test.
@@ -592,6 +594,8 @@ protected:
   std::unique_ptr<FakeCallMediaTransport> transport_;
   /** The product's policy the path asks (live-sessions S4): its pair path policy is what a test sets. */
   live_testing::FakeLivePolicy live_policy_;
+  /** Outlives the bridge (it closes the pair path it opened there). */
+  std::unique_ptr<LiveSession> bridge_session_;
   std::unique_ptr<CallDirectPath> bridge_;
   std::unique_ptr<LiveDoorway> doorway_;
   CallsLoopbackOutbox<DoorwayEvent> doorway_events_{[this](DoorwayEvent& event) {
@@ -680,7 +684,7 @@ TEST_F(CallDirectPathTest, InboundHelloBindsPeerIdentityOnCallsOwner) {
   EXPECT_NE(bridge_->MediaPathKind(), "circuit");
 
   LivePairConnectParams params;
-  params.call_id = call_id;
+  params.session_id = call_id;
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   auto answer = transport_->inbound.Deliver(params);
@@ -708,7 +712,7 @@ TEST_F(CallDirectPathTest, InboundHelloIsBoundWhenAnswered) {
   ASSERT_TRUE(keys_->PutEpochKey(call_id, 1, TestMediaKey()));
   dial_->circuit_hops["account:peer"] = true; // "circuit" once the hello's peer is bound
   LivePairConnectParams params;
-  params.call_id = call_id;
+  params.session_id = call_id;
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   std::string kind_at_answer;
@@ -720,7 +724,7 @@ TEST_F(CallDirectPathTest, InboundHelloIsBoundWhenAnswered) {
 
 TEST_F(CallDirectPathTest, InboundHelloWithoutSessionIsRejected) {
   LivePairConnectParams params;
-  params.call_id = "call:no-such-session";
+  params.session_id = "call:no-such-session";
   params.media_epoch = 1;
   params.peer_key = "12D3KooWInboundDialer";
   LivePairCallbacks cbs;

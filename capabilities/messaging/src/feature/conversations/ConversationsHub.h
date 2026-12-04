@@ -504,6 +504,14 @@ public:
    * blocks (HTTP): a worker. The error's message is a code.
    */
   Roe<void> AddOurRelay(const std::string& typed);
+  /**
+   * Our node relays (node-relay NR4 step 5), beside My relays: adds the relay whose `pp-relay-v1:` link is in `text`,
+   * checked over Amp (the mesh must be up), our own relays only for now. Blocks: a worker. The error's message is a code
+   * (NodeRelaysWorkflow).
+   */
+  Roe<void> AddNodeRelay(const std::string& text);
+  Roe<void> RemoveNodeRelay(const RelayId& relay_id);
+  std::vector<NodeRelayStatus> NodeRelays();
   /** Removes a relay of ours (not the preferred one); blocks: a worker. */
   Roe<void> RemoveOurRelay(const std::string& origin);
   /** Makes a relay of ours the preferred one; blocks: a worker. */

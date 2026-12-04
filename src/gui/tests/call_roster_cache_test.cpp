@@ -3,6 +3,8 @@
 // the call and read again every 5 s; the call state fields are the screen's, every frame.
 #include "gui/CallRosterCache.h"
 
+#include "common/live/MediaRelayStream.h"
+
 #include <gtest/gtest.h>
 
 #include <map>
@@ -54,6 +56,7 @@ CallScreen::Member Member(const std::string& id, const bool local = false) {
   CallScreen::Member m;
   m.identity = id;
   m.is_local = local;
+  m.stream_id = PublisherStreamIdForIdentity(id); // as the call's live session holds it (the screen passes it on)
   return m;
 }
 
@@ -175,7 +178,7 @@ TEST(CallRosterCacheTest, TheCallStateFieldsAreTheScreensEveryFrame) {
   f.Fill(members, kT0 + 32);
   EXPECT_FALSE(f.roster[1].audio_muted);
   EXPECT_EQ(f.roster[1].identity, "alice");
-  EXPECT_EQ(f.roster[1].stream_id, std::to_string(PublisherStreamIdForIdentity("alice")));
+  EXPECT_EQ(f.roster[1].stream_id, std::to_string(PublisherStreamIdForIdentity("alice"))) << "the screen's, unhashed";
   const AvatarGlyph glyph = MakeAvatarGlyph("Alice", "alice");
   EXPECT_EQ(f.roster[1].avatar_letter, glyph.letter);
   EXPECT_EQ(f.roster[1].avatar_tone, glyph.tone);

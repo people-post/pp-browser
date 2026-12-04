@@ -1,17 +1,7 @@
-<!-- Me > Security > PIN. Desktop: inline under the status line. Phones: the page the PIN row opens (security_page 'pin').
+<!-- Me > Security > PIN. The page the PIN row opens on both layouts (security_page 'pin'; settings_subpages.rml).
      The "?" (asks PP Support) and its caption are on the Security page itself. Neither holds fields: every button starts the PIN gate's steps (current, new, again; B2). With no PIN the person can only
      set one; with a PIN they can change it or remove it. -->
-<div data-if="show_change_pin && security_can_change_pin" class="stack settings-desktop-only">
-  <p class="text muted settings-help group-foot" data-if="!pin_protection_is_default">{{i18n:pin.forget_warning}}</p>
-  <div class="settings-actions row">
-    <button class="btn btn-primary" type="button" data-if="!pin_protection_is_default" data-event-click="change_pin()">{{i18n:settings.security.change_pin}}</button>
-    <button class="btn btn-primary" type="button" data-if="pin_protection_is_default" data-event-click="change_pin()">{{i18n:settings.security.set_pin}}</button>
-    <button class="btn" type="button" data-if="!pin_protection_is_default" data-event-click="remove_pin()">{{i18n:settings.security.remove_pin}}</button>
-  </div>
-  <p class="text muted settings-help group-foot" data-if="pin_protection_is_default">{{i18n:settings.security.pin_page.note}}</p>
-  <p class="text muted settings-help group-foot" data-if="pin_calls_note_shown">{{i18n:settings.security.pin_page.note_calls}}</p>
-</div>
-<div data-if="show_change_pin && security_can_change_pin" class="stack settings-phone-only">
+<div data-if="show_change_pin && security_can_change_pin" class="stack settings-phone-only settings-wide-too">
   <div class="group-card">
     <button class="group-row" type="button" data-if="!pin_protection_is_default" data-event-click="change_pin()">
       <span class="group-row-body">

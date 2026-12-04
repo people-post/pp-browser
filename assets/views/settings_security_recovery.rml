@@ -1,6 +1,6 @@
 <!-- Me > Security > Recovery phrase: the 24 words as a numbered grid, three to a row, read left to right then down
-     (Kenneth 2026-11-19). The one place the phrase is drawn: phones push it as a page of its own (settings.rml,
-     security_page 'recovery'), the desktop shows it inline (settings_section_security.rml). It opens covered: the
+     (Kenneth 2026-11-19). The one place the phrase is drawn: a page pushed over the section on the phone and shown in the right pane on the wide
+     layout (settings_subpages.rml, security_page 'recovery'). It opens covered: the
      cards and their numbers are there, but no word is bound until one tap on the grid (reveal_recovery_phrase())
      brings all 24 in; the words are cleared when it closes. Selecting the grid copies the words. -->
 <div class="recovery-wrap">

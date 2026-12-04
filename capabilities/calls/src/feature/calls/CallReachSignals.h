@@ -28,8 +28,11 @@ public:
   /** The call session side (CallDevice binds). */
   struct CallPorts {
     std::function<std::optional<std::string>()> active_call_id;
-    /** The 1:1 peer of `call_id` — who the signals go to. */
-    std::function<std::optional<std::string>(const std::string& call_id)> call_peer;
+    /**
+     * The participant `call_id`'s pair is with — who the pair's signals go to (live-sessions S5c: addressed by
+     * participant; calls: the one other participant of the call's live session).
+     */
+    std::function<std::optional<std::string>(const std::string& call_id)> pair_participant;
     std::function<std::string()> local_identity;
     std::function<std::optional<CallPeerCaps>()> local_caps;
     std::function<std::vector<std::string>()> local_listen_addrs;
@@ -37,8 +40,8 @@ public:
     /** projects/privacy T1: answer a signalling punch only from peers this allows (unset = all). */
     std::function<bool(const std::string& peer)> may_learn_our_address;
     std::function<void(const std::string& key, const std::vector<std::string>& addrs)> register_listen;
-    /** The peer's caps changed mid-call. */
-    std::function<void(const std::string& call_id, const CallPeerCaps& caps)> on_peer_caps;
+    /** A participant's caps changed mid-call. */
+    std::function<void(const std::string& call_id, const std::string& identity, const CallPeerCaps& caps)> on_peer_caps;
   };
   /** The mesh side (the call stack binds). */
   struct MeshPorts {
@@ -53,15 +56,15 @@ public:
   void SetCallPorts(CallPorts ports);
   void SetMeshPorts(MeshPorts ports);
 
-  /** H011: tell the active call's peer our R1 (kept until there is one). */
+  /** H011: tell the active call's pair participant our R1 (kept until there is one). */
   void AnnounceCircuitR1(const std::string& r1) { r1_.Announce(r1); }
   void FlushCircuitR1() { r1_.Flush(); }
-  /** H012: exchange punch candidates with the active call's peer. */
+  /** H012: exchange punch candidates with the active call's pair participant. */
   void RequestSignalingPunch(const std::string& target_peer_id, const std::vector<std::string>& my_addrs,
                              mesh::SignalingPunchExchange::DoneFn done) {
     punch_.Request(target_peer_id, my_addrs, std::move(done));
   }
-  /** K005: our caps changed mid-call — tell the active call's peer. */
+  /** K005: our caps changed mid-call — tell the active call's pair participant. */
   void AnnounceCapsUpdate();
 
   Roe<void> HandleInboundCircuitR1(const std::string& detail_json);
@@ -70,8 +73,8 @@ public:
   Roe<void> HandleInboundPunchAnswer(const std::string& detail_json);
 
 private:
-  /** The active call and its peer; nullopt when there is none. */
-  std::optional<std::pair<std::string, std::string>> ActiveCallPeer() const;
+  /** The active call and the participant its pair is with; nullopt when there is none. */
+  std::optional<std::pair<std::string, std::string>> ActivePairParticipant() const;
   bool IsActiveCall(const std::string& call_id) const;
   Roe<void> SendPunch(CallControlType type, const mesh::PunchSignal& signal);
   void BindExchangePorts();

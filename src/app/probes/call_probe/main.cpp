@@ -997,7 +997,7 @@ int RunAnswerer(const std::string& listen_ma, const std::string& call_id, const 
 
   media->SetInboundHandler(pbr::AnswerInline([&](pbr::LivePairConnectParams& params, pbr::LivePairCallbacks& cbs) {
     params.media_key = media_key;
-    params.call_id = call_id;
+    params.session_id = call_id;
     params.media_epoch = 1;
     params.offerer = false;
     cbs.on_connected = [&] {
@@ -1158,7 +1158,7 @@ int RunOfferer(const std::string& peer_ma, const std::string& call_id, int cycle
     std::atomic<bool> connected{false};
     pbr::LivePairConnectParams params;
     params.peer_key = peer_key;
-    params.call_id = call_id;
+    params.session_id = call_id;
     params.media_key = media_key;
     params.media_epoch = 1;
     params.offerer = true;

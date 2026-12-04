@@ -70,7 +70,7 @@
   </div>
   <div class="ps-bottom">
     <!-- Only where there is a picture to send as it is; a phone keeps the row as it always was. -->
-    <button class="ps-original" type="button" data-if="ps_show_original || !ps_desktop" data-class-ps-original--on="ps_original"
+    <button class="ps-original" type="button" data-if="ps_allow_original && (ps_show_original || !ps_desktop)" data-class-ps-original--on="ps_original"
             data-event-click="ps_toggle_original()">
       <!-- A round check: a ring when empty, a filled disc with a tick when chosen; empty each time the page opens. -->
       <div class="ps-original-check" data-class-ps-original-check--on="ps_original">

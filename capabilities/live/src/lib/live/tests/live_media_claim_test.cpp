@@ -23,12 +23,12 @@ TEST(LiveMediaClaimTest, AcquireReleasesPriorBind) {
       [&](const std::string& id, uint64_t /*epoch*/, bool /*force*/) { engine_stopped.push_back(id); });
 
   auto a = seat.Acquire("call:a");
-  EXPECT_EQ(a.call_id, "call:a");
+  EXPECT_EQ(a.session_id, "call:a");
   EXPECT_TRUE(seat.IsBound("call:a"));
 
   auto b = seat.Acquire("call:b");
   AppRuntime::RunUIAndOwnerTasks();
-  EXPECT_EQ(b.call_id, "call:b");
+  EXPECT_EQ(b.session_id, "call:b");
   EXPECT_TRUE(seat.IsBound("call:b"));
   EXPECT_FALSE(seat.IsBound("call:a"));
   ASSERT_FALSE(topo_stopped.empty());
@@ -77,7 +77,7 @@ TEST(LiveMediaClaimTest, StaleReleaseNoOpAfterNoteStart) {
 
   // Explicit stale token Release must no-op.
   LiveMediaClaim::Token stale;
-  stale.call_id = "call:old";
+  stale.session_id = "call:old";
   stale.epoch = epoch_before_release;
   const int stops_before = engine_stops;
   seat.Release(stale);
@@ -101,7 +101,7 @@ TEST(LiveMediaClaimTest, PathTokenAllowsAfterNoteStart) {
   EXPECT_TRUE(seat.AllowsPathOp(seat.CurrentToken()));
 
   LiveMediaClaim::Token stale;
-  stale.call_id = "call:other";
+  stale.session_id = "call:other";
   stale.epoch = seat.Epoch();
   EXPECT_FALSE(seat.AllowsPathOp(stale));
 }

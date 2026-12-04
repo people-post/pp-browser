@@ -20,6 +20,7 @@
     public static boolean isDeviceLocked();
     public static int bootCount();
     public static boolean isAppShown();
+    public boolean isSoftKeyboardShowing();
     private static native void nativeOnUserPresent();
 }
 

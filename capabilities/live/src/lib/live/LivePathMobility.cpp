@@ -47,14 +47,16 @@ bool LivePathMobility::Reevaluate(const Clock::time_point now) {
   return true;
 }
 
-bool LivePathMobility::NoteRemote(const std::string& call_id, const MobilityClass mobility) {
-  if (call_id.empty()) {
+bool LivePathMobility::NoteRemote(const std::string& session_id, const std::string& participant,
+                                  const MobilityClass mobility) {
+  if (session_id.empty() || participant.empty()) {
     return false;
   }
-  if (remote_.size() > kRemoteKept && !remote_.contains(call_id)) {
+  const auto key = std::make_pair(session_id, participant);
+  if (remote_.size() > kRemoteKept && !remote_.contains(key)) {
     remote_.clear();
   }
-  auto [it, inserted] = remote_.try_emplace(call_id, mobility);
+  auto [it, inserted] = remote_.try_emplace(key, mobility);
   if (!inserted && it->second == mobility) {
     return false;
   }
@@ -62,8 +64,8 @@ bool LivePathMobility::NoteRemote(const std::string& call_id, const MobilityClas
   return true;
 }
 
-MobilityClass LivePathMobility::RemoteClass(const std::string& session_id) const {
-  const auto it = remote_.find(session_id);
+MobilityClass LivePathMobility::RemoteClass(const std::string& session_id, const std::string& participant) const {
+  const auto it = remote_.find(std::make_pair(session_id, participant));
   return it == remote_.end() ? MobilityClass::Unknown : it->second;
 }
 

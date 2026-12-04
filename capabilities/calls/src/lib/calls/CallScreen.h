@@ -55,6 +55,8 @@ struct CallScreen {
   struct Member {
     std::string identity;
     bool is_local = false;
+    /** The stream they publish on, as the call's live session holds it (LS007: the screen never hashes it; 0: none). */
+    uint32_t stream_id = 0;
     bool audio_muted = false;
     bool video_enabled = false;
     /** V060: the roster row's (the OS has their audio / their camera paused in the background). */

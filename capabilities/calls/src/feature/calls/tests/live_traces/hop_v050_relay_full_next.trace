@@ -38,4 +38,6 @@
 +2200 C fan-out call_sfu_attach hop=relay2
 +2200 C fan-out call_sfu_attach hop=relay2
 +2200 C frames A:47 B:47
++2200 C person account:A stream=3935030057 sender=- heard
++2200 C person account:B stream=3884697200 sender=- heard
 +2200 C stopped sending

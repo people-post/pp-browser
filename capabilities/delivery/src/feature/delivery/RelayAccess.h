@@ -3,6 +3,7 @@
 #include "domain/delivery/RelayInboxCoordinator.h"
 #include "feature/delivery/AccountRegistrations.h"
 #include "feature/delivery/MyRelaysWorkflow.h"
+#include "feature/delivery/NodeRelayAccess.h"
 #include "feature/delivery/PushBindingGate.h"
 #include "feature/delivery/RelayRegistrationSignal.h"
 #include "lib/delivery/BackendClientSet.h"
@@ -86,6 +87,8 @@ public:
      * follow, and the card goes out when they changed. The page reads the list again after it.
      */
     std::function<void()> pins_settled;
+    /** Our Account ID ("": none yet): our node relays' watches and the card's owned relays name it. */
+    std::function<std::string()> account_id;
   };
 
   RelayAccess();
@@ -120,9 +123,17 @@ public:
   /** CheckRelayIdentitiesSoon from any thread (the network back, the app in front): whatever a fetch's backoff. */
   void RecheckRelayIdentitiesSoon();
   /** Signs the relay, push-device, blob and locker requests (the profile's identity). */
-  void SetSigner(RelayAuthSigner signer) { clients_.SetSigner(std::move(signer)); }
-  /** Our relays' inboxes, preferred first, for messaging to poll (the owner's thread: it reads the clients). */
+  void SetSigner(RelayAuthSigner signer) {
+    node_relays_.SetSigner(signer);
+    clients_.SetSigner(std::move(signer));
+  }
+  /**
+   * Our relays' inboxes, preferred first, for messaging to poll (the owner's thread: it reads the clients); our node
+   * relays' last (NodeRelayAccess: never the preferred one).
+   */
   std::vector<RelayInbox> Inboxes() const;
+  /** Our node relays (NR4 step 5): their list, workflow and clients over Amp. Opened by the owner after Open. */
+  NodeRelayAccess& NodeRelays() { return node_relays_; }
   /**
    * Shutdown's first step: My relays (a change in progress ends; its ports stop at `stopping`), before what its ports
    * touch goes (the owner closes the account's registrations on the other relays next, before the identity goes).
@@ -291,6 +302,7 @@ private:
 
   /** My relays (MR006): the profile's list and each relay's last registration. */
   std::unique_ptr<OurRelaysStore> our_relays_;
+  NodeRelayAccess node_relays_;
   /**
    * The profile's relay pins (multi-relay MR007): who every signed relay call is for. Opened with the profile, before
    * the clients are built; its hooks are cleared at CloseClients (a client in flight may hold it longer). Read by

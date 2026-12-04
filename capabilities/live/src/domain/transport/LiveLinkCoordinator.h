@@ -32,7 +32,7 @@ struct LivePathState {
 
 /**
  * Non-blocking `/pp/realtime/1.0.0` over AMP channel bundles on MeshRuntime.
- * One call attempt = call_id-keyed control+media bundle ([A021]).
+ * One call attempt = session_id-keyed control+media bundle ([A021]).
  * Product uses LiveAmpTransport as the single entry when MeshHost Amp is up ([A020]).
  * Every deadline and path timer (connect, migrate, heartbeats, silence, bye wait, reconnect window —
  * LiveBundleLogic.h) runs on `timer_clock`, checked on the runtime's io tick. The product passes a
@@ -72,13 +72,13 @@ public:
   void CancelLink(LiveLinkId id);
   /** Drop leg `id`'s bundle; an empty or gone id drops nothing (never another call's bundle). */
   void DetachLink(LiveLinkId id);
-  /** Drop `call_id`'s bundle; another call's is untouched. Empty id: nothing. */
-  void DetachSession(const std::string& call_id);
+  /** Drop `session_id`'s bundle; another call's is untouched. Empty id: nothing. */
+  void DetachSession(const std::string& session_id);
   /**
-   * DetachSession unless `call_id`'s bundle is active (a hello admitted, connecting, ready) when it runs on the
+   * DetachSession unless `session_id`'s bundle is active (a hello admitted, connecting, ready) when it runs on the
    * IO strand — where inbound hellos are admitted, so one that lands after a caller's IsActive() is kept.
    */
-  void DetachSessionUnlessActive(const std::string& call_id);
+  void DetachSessionUnlessActive(const std::string& session_id);
   /** Device level (shutdown): drop every call's bundle. */
   void DetachAll();
   /**
@@ -86,8 +86,8 @@ public:
    * the same mux carries it ahead of the channels' close), then is detached. Empty or gone id: nothing.
    */
   void HangUpLink(LiveLinkId id);
-  /** HangUpLink for `call_id`'s bundle: a late hang-up of an ended call leaves the next call alone. */
-  void HangUpSession(const std::string& call_id);
+  /** HangUpLink for `session_id`'s bundle: a late hang-up of an ended call leaves the next call alone. */
+  void HangUpSession(const std::string& session_id);
 
   bool IsLinkActive(LiveLinkId id) const;
   bool IsActive() const;

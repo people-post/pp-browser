@@ -1,12 +1,16 @@
 // live-sessions S3: one session — the only one that starts and stops the engine, its legs reaching it only through the
 // handle it lends them (V057), over the neutral engine port (LS005: headless, a fake port here); its one key ring.
 #include "feature/live/LiveSession.h"
+
+#include "common/live/MediaRelayStream.h"
 #include "feature/live/testing/FakeLivePolicy.h"
+#include "feature/live/testing/FakeLiveSignals.h"
 #include "feature/live/testing/FakeSessionEngine.h"
 
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -127,20 +131,122 @@ TEST(LiveSessionTest, TheParticipantsClocksRunOnTheProductsWindows) {
   LiveSession session("session:1", engine, policy);
   EXPECT_EQ(policy.asks, std::vector<std::string>{"Liveness session:1"}) << "the windows are the policy's for it";
   EXPECT_EQ(&session.Policy(), &policy) << "lent for the session's life";
+  LiveParticipants people; // the session's table, as the session applies each step
+  (void)people.Admit("a", LiveRole::PublisherAndSubscriber);
+  const auto step_at = [&](int64_t now, int64_t a_heard) {
+    ParticipantLivenessSample sample;
+    sample.our_media_live = true;
+    sample.now_ms = now;
+    sample.peers = {{"a", a_heard, people.Find("a")->Clock()}};
+    ParticipantLivenessStep step = session.Liveness().Step(sample);
+    people.ApplyLivenessStep(step);
+    return step;
+  };
+  (void)step_at(1'000, 0);
+  (void)step_at(2'000, 1'500);
+  (void)step_at(3'000, 1'500);
+  const ParticipantLivenessStep step = step_at(4'600, 1'500); // 3.1 s since a's last frame: past the quiet window
+  EXPECT_EQ(step.quiet, std::vector<std::string>{"a"});
+  EXPECT_TRUE(people.Find("a")->Clock().quiet) << "the participant's clock says so";
+}
+
+// LS007: the product says who is in the session; each participant's stream id is computed once from its id.
+TEST(LiveSessionTest, TheProductAdmitsAndRemovesItsParticipants) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  const LiveParticipant& bob = session.Admit("account:bob");
+  EXPECT_EQ(bob.Id(), "account:bob");
+  EXPECT_EQ(bob.StreamId(), PublisherStreamIdForIdentity("account:bob"));
+  EXPECT_EQ(bob.Role(), LiveRole::PublisherAndSubscriber);
+  (void)session.Admit("account:carol");
+  EXPECT_EQ(&session.Admit("account:bob"), &bob) << "admitted again: the same participant";
+  ASSERT_EQ(session.Participants().CountInSession(), 2u);
+  EXPECT_EQ(session.Participants().FindByStream(PublisherStreamIdForIdentity("account:carol"))->Id(), "account:carol");
+
+  session.Remove("account:carol"); // never watched: gone at once
+  EXPECT_EQ(session.Find("account:carol"), nullptr);
+  EXPECT_EQ(session.Participants().CountInSession(), 1u);
+}
+
+// V067 keeps its timing: someone removed while their clock runs stays, departed, until the step reports them left; the
+// table takes each step whole (its writer applies it: the session).
+TEST(LiveSessionTest, ARemovedParticipantWhoseClockRunsStaysUntilTheStepSaysLeft) {
+  const FakeLivePolicy policy = Policy();
+  ParticipantLivenessWatch watch(policy.liveness);
+  LiveParticipants people;
+  (void)people.Admit("account:bob", LiveRole::PublisherAndSubscriber);
   ParticipantLivenessSample sample;
   sample.our_media_live = true;
-  sample.peers = {{"a", 0}};
   sample.now_ms = 1'000;
-  (void)session.Liveness().Step(sample);
+  sample.peers = {{"account:bob", 900, people.Find("account:bob")->Clock()}};
+  people.ApplyLivenessStep(watch.Step(sample));
+  ASSERT_TRUE(people.Find("account:bob")->Clock().watched) << "the step's clock written back";
+
+  people.Remove("account:bob");
+  ASSERT_NE(people.Find("account:bob"), nullptr) << "departed, its leave still to report";
+  EXPECT_FALSE(people.Find("account:bob")->InSession());
+  EXPECT_TRUE(people.InSession().empty());
+  ASSERT_EQ(people.Departed().size(), 1u);
   sample.now_ms = 2'000;
-  sample.peers = {{"a", 1'500}};
-  (void)session.Liveness().Step(sample);
-  sample.now_ms = 3'000;
-  (void)session.Liveness().Step(sample);
-  sample.now_ms = 4'600; // 3.1 s since a's last frame: past the quiet window
-  const ParticipantLivenessStep step = session.Liveness().Step(sample);
-  EXPECT_EQ(step.quiet, std::vector<std::string>{"a"});
-  EXPECT_EQ(session.Liveness().Quiet(), std::vector<std::string>{"a"});
+  sample.peers.clear();
+  sample.departed = {{"account:bob", 0, people.Departed().front()->Clock()}};
+  const ParticipantLivenessStep left = watch.Step(sample);
+  EXPECT_EQ(left.left, std::vector<std::string>{"account:bob"});
+  people.ApplyLivenessStep(left);
+  EXPECT_EQ(people.Find("account:bob"), nullptr) << "said: gone from the table";
+
+  EXPECT_FALSE(people.Admit("account:bob", LiveRole::PublisherAndSubscriber).Clock().watched)
+      << "a rejoin counts afresh";
+}
+
+// S5c: the engine's start for a path holds the device's media claim; the pair link goes only while the session holds it.
+TEST(LiveSessionTest, TheEngineStartsForAPathUnderTheDevicesClaim) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveMediaClaim claim;
+  LiveSession mine("session:1", engine, policy);
+  LiveSession other("session:2", engine, policy);
+  mine.SetMediaClaim(&claim);
+  other.SetMediaClaim(&claim);
+
+  ASSERT_TRUE(mine.StartEngineFor(LivePathKind::RelaySeat, {}));
+  EXPECT_TRUE(claim.IsBound("session:1"));
+  EXPECT_TRUE(mine.Engine()->RunsOn(LivePathKind::RelaySeat));
+  LiveMediaClaim::Token token;
+  ASSERT_TRUE(mine.MayHandOffPair(&token)) << "Pair → Relay: the session holds the claim";
+  EXPECT_EQ(token.session_id, "session:1");
+
+  other.HoldMediaClaim(); // another session takes the device's media
+  EXPECT_FALSE(mine.MayHandOffPair(&token)) << "the pair link is not this session's to drop now";
+}
+
+// S5c: the session holds its paths; the product opens each on what it lends and closes it before it lets go of that.
+TEST(LiveSessionTest, TheSessionHoldsTheRelayPathItsProductOpens) {
+  FakeSessionEngine engine;
+  const FakeLivePolicy policy = Policy();
+  LiveSession session("session:1", engine, policy);
+  live_testing::FakeLiveSignals signals;
+  pp::adp::VirtualClock clock;
+  std::optional<Roe<void>> refused;
+  session.TakeSeat({}, [&](Roe<void> r) { refused = std::move(r); });
+  ASSERT_TRUE(refused.has_value());
+  EXPECT_FALSE(*refused) << "no relay path open: no seat to take";
+
+  LiveRelayPathSpec spec;
+  spec.frame_context = "frames|session:1";
+  spec.seat_ports = []() { return mesh::MediaRelayAttachPorts{}; };
+  spec.signals = &signals;
+  spec.clock = &clock;
+  LiveRelayPath& path = session.OpenRelayPath(std::move(spec));
+  EXPECT_EQ(session.RelayPath(), &path);
+  ASSERT_NE(session.RelaySeat(), nullptr);
+  ASSERT_NE(session.FrameChannel(), nullptr);
+  const std::weak_ptr<LiveFrameChannel> channel = session.FrameChannel();
+  session.CloseRelayPath();
+  EXPECT_EQ(session.RelayPath(), nullptr);
+  EXPECT_EQ(session.RelaySeat(), nullptr);
+  EXPECT_TRUE(channel.expired()) << "nothing else held the channel";
 }
 
 } // namespace

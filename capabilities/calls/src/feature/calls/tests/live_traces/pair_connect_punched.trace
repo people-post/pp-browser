@@ -19,8 +19,10 @@
 +12120 A sending
 +12120 B sending
 +13120 A frames B:25
++13120 A person account:peer stream=3369783730 sender=- heard
 +13120 B frames A:25
 +22120 A frames B:225
++22120 A person account:peer stream=3369783730 sender=- heard
 +22120 A reach peerB circuit failed
 +22120 A stopped sending
 +22120 B frames A:225

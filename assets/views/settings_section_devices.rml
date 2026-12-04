@@ -1,7 +1,4 @@
       <div class="settings-section settings-section--grouped settings-mock stack">
-        <div class="settings-desktop-only">
-{{include:settings_security_transfer}}
-        </div>
         <!-- Phones, main device: the hero (a quiet icon, one sentence, one grey line, the one button that opens the link page),
              then the list. The "?" is next to the sentence; it asks about the same row title as before. -->
         <!-- No list of ours here (a reset, a lost card): it is being got back from our relays, or none was found there —
@@ -17,7 +14,7 @@
             <button class="btn btn-secondary" type="button" data-event-click="start_new_device_list()">{{i18n:settings.security.devices.new_list}}</button>
           </div>
         </div>
-        <div class="settings-phone-only settings-dev-hero" data-if="!own_devices_not_main && !own_list_getting && !own_list_missing">
+        <div class="settings-phone-only settings-wide-too settings-dev-hero" data-if="!own_devices_not_main && !own_list_getting && !own_list_missing">
           <svg class="settings-dev-ill" src="../icons/v2/phone.svg" width="44" height="44"></svg>
           <div class="settings-dev-sentence-row">
             <span class="settings-dev-sentence">{{i18n:settings.security.devices.hero}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.security.transfer_row')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button>
@@ -25,7 +22,7 @@
           <p class="text muted settings-dev-sub">{{i18n:settings.security.devices.hero_sub}}</p>
           <button class="btn btn-primary" type="button" data-event-click="open_security_page('transfer')">{{i18n:settings.security.transfer_row}}</button>
         </div>
-        <div class="stack settings-phone-only" data-if="own_devices_shown && !own_devices_not_main">
+        <div class="stack settings-phone-only settings-wide-too" data-if="own_devices_shown && !own_devices_not_main">
           <p class="text group-head">{{i18n:settings.security.devices}}</p>
           <div class="group-card">
             <div data-for="device, device_index : own_device_rows">
@@ -54,7 +51,7 @@
         </div>
         <!-- Phones, linked (not main) device: a card of two short lines, then a read-only list. The only "?" is the one after
              "main device (manage)"; it only asks PP support; nothing else here can be tapped: linking and removing are done on the main device. -->
-        <div class="stack settings-phone-only" data-if="own_devices_not_main && !own_devices_signed_out">
+        <div class="stack settings-phone-only settings-wide-too" data-if="own_devices_not_main && !own_devices_signed_out">
           <div class="group-card settings-dev-note">
             <p class="text settings-dev-note-title">{{i18n:settings.security.devices.linked_note}}</p>
             <div class="settings-note-row settings-dev-note-row">
@@ -98,53 +95,17 @@
           </div>
         </div>
         <div class="stack settings-actions" data-if="own_devices_shown">
-          <p class="text group-head settings-desktop-only">{{i18n:settings.security.devices}}</p>
-          <div data-for="device, device_index : own_device_rows" class="settings-device-row stack group-card settings-desktop-only">
-            <div class="stack">
-              <div class="row settings-device-title">
-                <p class="text">{{device.name}}</p>
-                <span class="settings-device-badge" data-if="device.is_this_device && device.is_main">{{i18n:settings.security.devices.role_this_main}}</span>
-                <span class="settings-device-badge" data-if="device.is_this_device && !device.is_main">{{i18n:settings.security.devices.role_this}}</span>
-                <span class="settings-device-badge" data-if="!device.is_this_device && device.is_main">{{i18n:settings.security.devices.main}}</span>
-              </div>
-              <div class="settings-device-actions row" data-if="device.is_this_device">
-                <button class="btn btn-secondary" type="button"
-                        data-event-click="rename_own_device(device_index)">{{i18n:settings.security.devices.rename}}</button>
-              </div>
-              <div class="settings-device-actions row" data-if="device.can_manage">
-                <button class="btn btn-secondary" type="button"
-                        data-event-click="rename_own_device(device_index)">{{i18n:settings.security.devices.rename}}</button>
-                <button class="btn btn-secondary" type="button"
-                        data-event-click="make_main_device(device_index)">{{i18n:settings.security.devices.make_main}}</button>
-                <button class="btn btn-secondary" type="button"
-                        data-event-click="remove_own_device(device_index)">{{i18n:settings.security.devices.remove}}</button>
-              </div>
-            </div>
-          </div>
           <!-- Desktop: both captions as before. Phones have their own sentences above. -->
-          <p class="text muted settings-help group-foot settings-desktop-only">{{i18n:settings.security.devices.help}}</p>
           <p class="text error group-foot" data-if="own_devices_signed_out">{{i18n:settings.security.devices.signed_out}}</p>
-          <p class="text muted settings-help group-foot settings-desktop-only" data-if="own_devices_not_main && !own_devices_signed_out">
-            {{i18n:settings.security.devices.not_main}}
-          </p>
         </div>
         <!-- Phones: the account copy row (its "?" explains it, so no caption). -->
-        <div class="stack settings-phone-only" data-if="security_has_recovery_phrase">
+        <div class="stack settings-phone-only settings-wide-too" data-if="security_has_recovery_phrase">
           <div class="group-card">
             <div class="group-row" data-event-click="save_account_copy()">
               <span class="group-row-body">
                 <span class="settings-q-label"><span class="group-row-text">{{i18n:settings.security.copy.save}}</span><button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.help.topic.account_copy')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button></span>
               </span>
             </div>
-          </div>
-        </div>
-        <div class="stack settings-actions settings-desktop-only" data-if="security_has_recovery_phrase">
-          <p class="text muted settings-help group-foot">{{i18n:settings.security.copy.help}}</p>
-          <div class="settings-toggle-row row group-actions settings-desktop-only">
-            <button class="btn" type="button" data-event-click="save_account_copy()">
-              {{i18n:settings.security.copy.save}}
-            </button>
-            <button class="settings-q-btn" type="button" data-event-click="ask_setting_help('settings.help.topic.account_copy')"><svg class="settings-q-icon" src="../icons/v2/help-circle.svg" width="20" height="20"></svg></button>
           </div>
         </div>
       </div>

@@ -253,6 +253,8 @@ jobs:
       !cancelled() && needs.changes.result == 'success' &&
       (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true')
     runs-on: ubuntu-24.04
+    # A minute's work; an apt mirror that hangs (2026-12-04: 2.5 hours on Install ripgrep) fails it instead.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Install ripgrep
@@ -407,7 +409,20 @@ jobs:
         shell: bash
         # ccache misses everything after a compiler change, so a new runner image starts its own cache
         # (falling back to the newest one); a self-hosted runner has no image version.
-        run: echo "PP_RUNNER_IMAGE=${ImageOS:-self-hosted}-${ImageVersion:-none}" >> "$GITHUB_ENV"
+        # Windows keys on the MSVC build instead, and ccache checks the compiler by it: by default ccache checks
+        # cl.exe's mtime, which every new image changes, so a run on an image no cache was saved on missed every
+        # object with the same compiler (2026-12-03, win22-20261129 beside 20261123: 0.1% hits, 80-minute builds).
+        run: |
+          image="${ImageOS:-self-hosted}-${ImageVersion:-none}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            msvc=$( (cl 2>&1 >/dev/null || true) | sed -n 's/.*Version \([0-9][0-9.]*\) .*/\1/p' | head -n 1)
+            if [ -n "$msvc" ]; then
+              image="msvc-${msvc}-${VCToolsVersion:-none}-sdk-${UCRTVersion:-none}"
+              echo "CCACHE_COMPILERCHECK=string:${image}" >> "$GITHUB_ENV"
+            fi
+          fi
+          echo "ccache key component: ${image}"
+          echo "PP_RUNNER_IMAGE=${image}" >> "$GITHUB_ENV"
 
       - name: Restore ccache
         id: ccache-restore
@@ -427,6 +442,7 @@ jobs:
         run: |
           ccache --zero-stats || true
           ccache --show-stats || true
+          echo "PP_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Configure
         if: env.PP_RUN_PLATFORM == 'true'
@@ -498,6 +514,16 @@ jobs:
         run: ccache --show-stats || true
 
       # Only main saves (its pushes and the nightly), one cache per commit; PRs and other branches read main's latest.
+      # What is saved is what this build used: a hit refreshes an object's time, so evicting what is older than the
+      # build drops the objects of code main no longer has. Without it each save carried every earlier one forward
+      # (Windows 0.5 GB → 1.1 GB in a day) and the repository went over GitHub's 10 GB cache limit.
+      - name: Trim ccache to this build
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && steps.ccache-restore.outcome == 'success' && env.PP_RUN_PLATFORM == 'true' && env.PP_CCACHE_SINCE != '' }}
+        shell: bash
+        run: |
+          ccache --evict-older-than "$(( $(date +%s) - PP_CCACHE_SINCE + 60 ))s" || true
+          ccache --show-stats || true
+
       - name: Save ccache
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && steps.ccache-restore.outcome == 'success' && env.PP_RUN_PLATFORM == 'true' }}
         uses: actions/cache/save@v6

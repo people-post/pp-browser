@@ -19,11 +19,13 @@
 +5200 A standby call:sim-pair relayed
 +6200 A failover call:sim-pair relayed
 +6200 A frames B:153
++6200 A person account:peer stream=3369783730 sender=- heard
 +6200 B failover call:sim-pair relayed
 +6200 B frames A:153
 +6200 B path changed
 +6200 net A-B direct down
 +8200 A frames B:49
++8200 A person account:peer stream=3369783730 sender=- heard
 +8200 B frames A:49
 +8200 net A-B direct up
 +9280 A migrate call:sim-pair direct
@@ -33,6 +35,7 @@
 +9320 A migrated call:sim-pair direct
 +14320 A standby call:sim-pair relayed
 +18200 A frames B:250
++18200 A person account:peer stream=3369783730 sender=- heard
 +18200 A stopped sending
 +18200 B frames A:250
 +18200 B stopped sending

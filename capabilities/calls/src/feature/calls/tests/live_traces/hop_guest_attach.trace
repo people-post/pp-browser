@@ -18,6 +18,8 @@
 +1400 A opened B@1:24 C@1:24
 +1400 B opened A@1:24 C@1:24
 +1400 C frames A:24 B:24
++1400 C person account:A stream=3935030057 sender=muted,hold heard
++1400 C person account:B stream=3884697200 sender=- heard
 +2300 C fan-out call_sfu_attach hop=relay
 +3800 C report activity
 +6400 A opened B@1:125 C@1:125
@@ -25,4 +27,6 @@
 +6400 B opened A@1:125 C@1:125
 +6400 B stopped sending
 +6400 C frames A:125 B:125
++6400 C person account:A stream=3935030057 sender=muted,hold heard
++6400 C person account:B stream=3884697200 sender=- heard
 +6400 C stopped sending

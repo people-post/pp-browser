@@ -14,6 +14,7 @@ set(PP_GUI_VIEW_SOURCES
     QrDisplay.cpp
     avatar/AvatarViewController.cpp
     chat/ChatActionLabel.cpp
+    chat/ComposerReturnKey.cpp
     chat/DropPane.cpp
     chat/MessageTimeLabel.cpp
     chat/PasteTrigger.cpp

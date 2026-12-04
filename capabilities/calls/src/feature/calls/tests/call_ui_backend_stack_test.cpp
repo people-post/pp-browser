@@ -653,6 +653,56 @@ TEST_F(CallUiBackendStackTest, InviteMobilitySetsTheCallsPolicy) {
   EXPECT_EQ(stack_->PathPolicyFor("call:other").relay_role, LiveRelayRole::Standby) << "per call";
 }
 
+// K013: the pair's path policy is about the pair link, so it reads the class of the participant the pair is with —
+// not of whoever's caps came last in the call (a third joiner's, as the group moves to its hop, is not on the link).
+TEST_F(CallUiBackendStackTest, ThePairsPolicyReadsThePairsParticipantNotTheLastCaps) {
+  const std::string call_id = "call:pair-policy";
+  CallPeerCaps stationary;
+  stationary.present = true;
+  stationary.mobility = MobilityClass::Stationary;
+  ASSERT_TRUE(IngestInvite(call_id, stationary));
+  ASSERT_TRUE(stack_->MediaKeys()->PutEpochKey(call_id, 1, TestMediaKey()));
+  ui_->Apply(CallLifecycleEvent::InviteSeen, call_id);
+  ui_->Apply(CallLifecycleEvent::AcceptClicked, call_id);
+  DrainUntil([&]() { return transport_->connect_async_calls >= 1 || ui_->Phase() == CallPhase::ConnectFailed; });
+  ASSERT_GE(transport_->connect_async_calls, 1) << "the pair runs with account:peer";
+  ASSERT_EQ(stack_->LocalMobility(), MobilityClass::Unknown);
+  EXPECT_EQ(stack_->PathPolicyFor(call_id).relay_role, LiveRelayRole::Standby) << "a stationary peer";
+
+  // Carol joins (the inviter's roster), sorted before the pair's peer, and says she is mobile.
+  const auto apply = [this](CallControlType type, const std::string& detail_json, const std::string& sender) {
+    auto msg = CallControlCodec::BuildSystemMessage("thread:inbox", type, "", detail_json, sender);
+    ASSERT_TRUE(msg);
+    const auto family = controls_.Find(*msg);
+    ASSERT_TRUE(family && family->apply);
+    ASSERT_TRUE(family->apply(*msg, SystemControlContext{sender, std::nullopt, std::nullopt}));
+    AppRuntime::RunUIAndOwnerTasks();
+  };
+  CallRosterDetail roster;
+  roster.call_id = call_id;
+  for (const std::string& who : {std::string("account:peer"), local_identity_, std::string("account:carol")}) {
+    CallRosterEntry entry;
+    entry.identity = who;
+    roster.participants.push_back(entry);
+  }
+  auto roster_json = CallControlCodec::EncodeRoster(roster);
+  ASSERT_TRUE(roster_json);
+  ASSERT_NO_FATAL_FAILURE(apply(CallControlType::CallRoster, *roster_json, "account:peer"));
+  CallCapsUpdateDetail update;
+  update.call_id = call_id;
+  update.identity = "account:carol";
+  update.caps.present = true;
+  update.caps.mobility = MobilityClass::Mobile;
+  auto detail = CallControlCodec::EncodeCapsUpdate(update);
+  ASSERT_TRUE(detail);
+  ASSERT_NO_FATAL_FAILURE(apply(CallControlType::CallCapsUpdate, *detail, "account:carol"));
+
+  EXPECT_EQ(stack_->PathPolicyFor(call_id).relay_role, LiveRelayRole::Standby)
+      << "the pair is with account:peer (stationary); carol is not on its link";
+  ui_->Apply(CallLifecycleEvent::LeaveClicked, call_id);
+  EXPECT_TRUE(AppRuntime::DrainWorkersThenUI(std::chrono::milliseconds(2000)));
+}
+
 TEST_F(CallUiBackendStackTest, InviteAcceptMediaPathThroughBackend) {
   // BindTestMediaPath: full CallStack → Bridge → StartDuplex → ConnectAsync → Leave.
   const std::string call_id = "call:ui-media";

@@ -382,13 +382,17 @@ std::string EditedTimeLabel(const ThreadMessage& message, const std::string& tim
   return time_label.empty() ? edited : edited + " " + time_label;
 }
 
+std::string PictureTapAttr(const std::string& message_id) {
+  return " data-event-click=\"open_picture('" + JsArgInAttribute(message_id) + "')\"";
+}
+
 std::string PictureBubbleClipRml(const std::string& message_id, const std::string& hash_hex,
                                  const TranscriptAttachmentView& view) {
   // Its size is given, so the frame round it is laid out for that size and never for the file's own; the engine does
   // not round an <img>, so a clip box with the same size and rounded corners holds it. The clip names its message and
   // bytes, so a preview made later replaces only this clip (ReplacePictureClip).
   const PictureBubbleSize fit = FitPictureInBubble(view.image_width, view.image_height);
-  const std::string tap = " data-event-click=\"open_picture('" + JsArgInAttribute(message_id) + "')\"";
+  const std::string tap = PictureTapAttr(message_id);
   const std::string marks = " pic-id=\"" + StructuredTextParser::EscapeText(message_id) + "\" pic-hash=\"" +
                             StructuredTextParser::EscapeText(hash_hex) + "\"";
   if (view.picture_placeholder || view.local_path.empty()) {

@@ -25,22 +25,33 @@ public:
    * policy port each call's live session asks (null: `CallLivePolicy::Unbound`, a harness).
    */
   void BindMediaResources(IMediaSessionEngine* engine, LiveMediaClaim* seat, const ILivePolicy* policy = nullptr);
+  /** Where each call's live session sends its events (back to the call's media through the device's queue). */
+  void BindLiveEvents(std::function<OwnerOutbox<LiveEvent>(const std::string& call_id)> make) {
+    resources_.live_events = std::move(make);
+  }
   /** How a call's 1:1 path is built (empty: none wired — no new paths; built ones stay until dropped). */
   void BindDirectPathFactory(CallDirectPathFactory make) { resources_.make_direct = std::move(make); }
   /** Drop every built 1:1 path (the transport they ride goes). */
   void DropDirectPaths();
   /** Each call's built 1:1 path. */
-  void ForEachDirectPath(const std::function<void(CallDirectDriver&)>& fn);
+  void ForEachDirectPath(const std::function<void(CallDirectPath&)>& fn);
   /** How a call's group path is built (empty: none — harness). */
   void BindHopPathFactory(CallHopPathFactory make) { resources_.make_hop = std::move(make); }
   /** Each call's built group path. */
-  void ForEachHopPath(const std::function<void(CallHopDriver&)>& fn);
+  void ForEachHopPath(const std::function<void(CallHopPath&)>& fn);
 
   /**
    * The call's `CallMedia`, created on first use. Null for a call this device never admitted
    * (or pruned), or before media resources are bound. An ended call keeps it for its stops.
    */
   CallMedia* Media(const std::string& call_id);
+  /**
+   * Who else is in a call, as calls' roster says (the workflow's; none: unreadable), told to each call's media when it is
+   * made (LS007: its live session's participants). Empty: nobody is told.
+   */
+  void SetParticipantsSource(std::function<std::optional<CallMediaPeople>(const std::string& call_id)> source) {
+    participants_source_ = std::move(source);
+  }
   /** The call's media if it exists (never creates it). */
   CallMedia* Find(const std::string& call_id);
   /** Same, for readers (no sweep). */
@@ -74,6 +85,7 @@ private:
   /** Outlives every call's media (they hold a reference). */
   CallMediaResources resources_;
   std::map<std::string, Entry> media_;
+  std::function<std::optional<CallMediaPeople>(const std::string& call_id)> participants_source_;
 };
 
 } // namespace pbr

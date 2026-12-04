@@ -26,6 +26,8 @@
 +11400 B opened A@1:26 A@3:248 C@1:274
 +11400 C channel unopened:496
 +11400 C frames A:274 B:274
++11400 C person account:A stream=3935030057 sender=muted,hold heard
++11400 C person account:B stream=3884697200 sender=- heard
 +25300 C report rejoin-wanted
 +40300 C report leave-wanted
 +40300 C report media-error
@@ -35,4 +37,6 @@
 +46400 B stopped sending
 +46400 C channel unopened:1750
 +46400 C frames A:875 B:875
++46400 C person account:A stream=3935030057 sender=muted,hold heard
++46400 C person account:B stream=3884697200 sender=- heard
 +46400 C stopped sending

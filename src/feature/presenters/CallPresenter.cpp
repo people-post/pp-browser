@@ -624,16 +624,29 @@ void CallPresenter::FillInCall(CallScreen& s, CallUiBackend& backend, const std:
     joined = static_cast<int>(participants->size());
     s.group = group_look_.Observe(call_id, group_call, joined);
     s.members.reserve(participants->size());
-    const std::vector<std::string> quiet = backend.QuietParticipants(); // V067
+    // LS007: the rows say who is in the call (names, guests, who may remove whom: FillGuests); the call's live session
+    // says each other person's stream, sender state (V060, from calls' roster) and whether they went quiet (V067).
+    const LiveSessionView session = backend.SessionView();
     for (const CallParticipant& row : *participants) {
       CallScreen::Member member;
       member.identity = row.identity;
       member.is_local = !local_identity.empty() && row.identity == local_identity;
-      member.audio_muted = row.media.audio_muted;
-      member.video_enabled = row.media.video_enabled;
-      member.on_hold = row.media.on_hold;
-      member.video_paused = row.media.video_paused;
-      member.reconnecting = !member.is_local && std::find(quiet.begin(), quiet.end(), row.identity) != quiet.end();
+      if (const LiveParticipantView* person = member.is_local ? nullptr : session.Find(row.identity)) {
+        member.stream_id = person->stream_id;
+        member.audio_muted = person->sender.muted;
+        member.video_enabled = person->sender.camera;
+        member.on_hold = person->sender.on_hold;
+        member.video_paused = person->sender.camera_paused;
+        member.reconnecting = person->quiet;
+      } else {
+        // This device (its own row: what it fans out), or someone the call's media has not been told of yet: the row's
+        // state, and the stream live's rule gives their id (the screen's stream as it always was).
+        member.stream_id = session.StreamIdOf(row.identity);
+        member.audio_muted = row.media.audio_muted;
+        member.video_enabled = row.media.video_enabled;
+        member.on_hold = row.media.on_hold;
+        member.video_paused = row.media.video_paused;
+      }
       s.members.push_back(std::move(member));
     }
   }

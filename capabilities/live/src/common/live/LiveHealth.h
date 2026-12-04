@@ -191,16 +191,18 @@ struct LiveDetailsCopy {
   std::string incoming_label;
   std::string asymmetry_hint; // optional localized coaching
   std::string network_label;  // optional localized link figures ("Round trip 42 ms · 1.2% resent")
-  std::string call_id;
-  /** Localized field headings (defaults match English diagnostics). */
-  std::string duration_heading = "Duration";
-  std::string path_heading = "Path";
-  std::string quality_heading = "Quality";
-  std::string mic_heading = "Your mic";
-  std::string incoming_heading = "Incoming audio";
-  std::string note_heading = "Note";
-  std::string network_heading = "Network";
-  std::string diagnostics_heading = "Diagnostics";
+  std::string session_id;
+  /** The field headings, in the product's words (live-sessions S5c: live has none of its own). */
+  std::string duration_heading;
+  std::string path_heading;
+  std::string quality_heading;
+  std::string mic_heading;
+  std::string incoming_heading;
+  std::string note_heading;
+  std::string network_heading;
+  std::string diagnostics_heading;
+  /** The diagnostics' label for the session id (calls: `call_id`). */
+  std::string session_heading;
 };
 
 /** Clipboard / alert body — normal fields always; debug section when `include_debug`. */
@@ -208,7 +210,7 @@ std::string FormatLiveDetailsText(const LiveHealthView& v, int64_t now_ms, bool 
                                   const LiveDetailsCopy& copy);
 
 /** Single-line log: `media_health call=… …`. */
-std::string FormatMediaHealthLogLine(const LiveHealthView& v, int64_t now_ms, const std::string& call_id);
+std::string FormatMediaHealthLogLine(const LiveHealthView& v, int64_t now_ms, const std::string& session_id);
 
 /** CLI `--debug` ORs with profile pref (not persisted). */
 void SetLiveDiagnosticsCliOverride(bool enabled);

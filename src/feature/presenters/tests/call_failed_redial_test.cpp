@@ -137,7 +137,7 @@ protected:
       peer.side.transport->inbound.DeliverThen(std::move(params),
                                                [transport](LivePairConnectParams answered, LivePairCallbacks cbs) {
                                                  if (answered.media_key.empty()) {
-                                                   if (transport->active_params.call_id == answered.call_id) {
+                                                   if (transport->active_params.session_id == answered.session_id) {
                                                      transport->active = false;
                                                      transport->active_params = {};
                                                    }

@@ -8,14 +8,16 @@
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "feature/live/LiveEngineHandle.h"
 #include "feature/calls/CallDirectPathQueries.h"
-#include "feature/calls/CallDirectDriver.h"
 #include "lib/calls/CallMediaError.h"
 #include "lib/live/LiveMediaClaim.h"
 #include "feature/calls/CallSessionEvents.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/live/LivePairPlanner.h"
 #include "feature/calls/CallHopRelayDeps.h"
+#include "feature/calls/CallDirectPathDeps.h"
+#include "feature/calls/CallMedia.h"
 #include "feature/live/LivePairPath.h"
+#include "feature/live/LiveSession.h"
 #include "feature/live/LiveDoorway.h"
 #include "mesh/reach/PeerReachCoordinator.h"
 #include "domain/transport/ILiveTransport.h"
@@ -68,7 +70,7 @@ struct CallDirectSeatPorts {
  * Runs the engine through its call's LiveEngineHandle (V057) with Opus frames over ILiveTransport
  * (Amp; [A020]). Path Start / ReleaseTransport require a seat token when the seat is wired.
  */
-class CallDirectPath : public Module, public CallDirectDriver {
+class CallDirectPath : public Module {
 public:
   /**
    * The 1:1 path of `call_id` (V056): built for that call by its `CallMedia`, lives with it. Its clocks are its
@@ -78,7 +80,7 @@ public:
    * to read from any thread and outlive the path and every callback it hands out.
    */
   CallDirectPath(std::string call_id, CallDirectPathQueries& host, const ICallSessionReader& sessions,
-                 ICallMediaKeyStore& media_keys, std::shared_ptr<LiveEngineHandle> engine, ILiveTransport& direct,
+                 ICallMediaKeyStore& media_keys, LiveSession& session, ILiveTransport& direct,
                  mesh::PeerReachPorts reach, const pp::adp::Clock& clock, const pp::adp::Clock& wait_clock);
   const std::string& CallId() const { return call_id_; }
   /** The call's "the hop carries its media" flag: once set, 1:1 frames are dropped (before any traffic). */
@@ -89,6 +91,7 @@ public:
 
   /** The 1:1 connect gave up: the call never connected (a dropped call is no connect failure, K014). */
   bool IsMeshConnectFailed() const;
+  std::string PairPeer() const { return media_peer_identity_; }
   bool MeshConnectMissingMic() const;
   /** The last bootstrap seed park for this connect timed out: no seed reachable (VPN / firewall). */
   bool MeshConnectSeedUnreachable() const;
@@ -96,12 +99,12 @@ public:
   void ClearMediaFailure();
   void PollMeshConnectHealth();
 
-  Roe<void> RetryMeshMedia(const std::string& call_id) override;
+  Roe<void> RetryMeshMedia(const std::string& call_id);
   /**
    * The call failed but is still open, and the peer's connection for it is up (its Retry): restart
    * the engine as this side's role and commit over that stream (no Detach, no redial).
    */
-  Roe<void> ResumeMeshMediaFromInbound(const std::string& call_id) override;
+  Roe<void> ResumeMeshMediaFromInbound(const std::string& call_id);
   /**
    * Retry / resume restart a call whose planner went Idle on failure: arm it again (Schedule →
    * Arming, key already held → Connecting) so the restarted connect's ConnectSucceeded lands.
@@ -112,9 +115,9 @@ public:
   void ScheduleStartMediaAsAnswerer(const std::string& call_id, const std::string& peer_identity);
 
   /** Answerer media waits for CallMediaKey (V015 epoch-1-on-accept); kick Start when key lands. */
-  void OnMediaKeyReady(const std::string& call_id) override;
+  void OnMediaKeyReady(const std::string& call_id);
   /** The doorway accepted an inbound bundle for `hello.call_id`: bind its peer, return its callbacks (calls owner). */
-  LivePairCallbacks AcceptInbound(const LiveInboundHello& hello) override;
+  LivePairCallbacks AcceptInbound(const LiveInboundHello& hello);
 
   // --- The 1:1 path's timings (pinned by live_timing_pins_test; live-sessions S4c names them where tests reach them) ---
   /** B44: a failed attempt waits this long for the peer's inbound hello already under way. */
@@ -151,7 +154,7 @@ public:
    * dead ones within ~2 s — so once that settles a reconnecting call re-anchors at once, and a
    * relayed call starts its direct-upgrade punches over (the new network may be punchable).
    */
-  void OnLocalNetworkChanged() override;
+  void OnLocalNetworkChanged();
   /**
    * Calls' answers to live's policy port (live-sessions S4): the call's pair path policy (k6: both mobility classes,
    * K013) is its `PathPolicy`. Unset → the default policy (Stationary pair: punch, upgrade, relay standby). Outlives
@@ -165,15 +168,15 @@ public:
    * H013: the caller of `call_id` stopped trying to reach us. An answerer still waiting for its circuit
    * stops too (ConnectFailed, as at its own limit); anything else ignores it.
    */
-  void OnPeerGaveUpReaching(const std::string& call_id) override;
+  void OnPeerGaveUpReaching(const std::string& call_id);
   /** Where the path reports its events (its parent binds it); its timers are delayed events. */
   void SetOutbox(OwnerOutbox<DirectPathEvent> outbox);
   /** Where this path reports to the calls it serves (events up; V055). */
   void SetReports(OwnerOutbox<DirectReport> reports) { reports_ = std::move(reports); }
   /** An event it reported, back from the calls owner's queue. */
-  void Handle(DirectPathEvent& event) override;
+  void Handle(DirectPathEvent& event);
   /** k6: a mobility class of the call flipped (calls owner): upgrade punches follow the new policy. */
-  void OnPathPolicyChanged(const std::string& call_id) override;
+  void OnPathPolicyChanged(const std::string& call_id);
   /** Wait after a network change before re-anchoring (production 2.5 s). */
   void SetNetworkSettleMsForTest(int delay_ms) { pair_.SetNetworkSettleForTest(std::chrono::milliseconds(delay_ms)); }
   /** Every relay-standby attempt after this delay (0 = production 5 s / 20 s / 60 s). */
@@ -191,23 +194,23 @@ public:
    * SoftMigrate: close 1:1 call-media stream without MediaEngine::Stop so SFU capture continues.
    * Prefer ReleaseDirectTransport(token) when a MediaSeat is wired.
    */
-  void ReleaseDirectTransport() override;
+  void ReleaseDirectTransport();
   /** V036 Phase 3: token-gated SoftMigrate release (no-op when token not bound). */
-  void ReleaseDirectTransport(const LiveMediaClaim::Token& token) override;
-  /** CallDirectDriver: the call's coordinator starts the 1:1 connect (offerer / answerer). */
-  void ScheduleDirectStart(const std::string& call_id, const std::string& peer_identity, bool offerer) override;
+  void ReleaseDirectTransport(const LiveMediaClaim::Token& token);
+  /** The call's media starts the 1:1 connect (offerer / answerer). */
+  void ScheduleDirectStart(const std::string& call_id, const std::string& peer_identity, bool offerer);
 
   /**
    * Engine Stop — **seat teardown hook only** when MediaSeat is wired (V036).
    * CallSessionManager Leave/Accept must use seat.Release, not this. Calls owner (every stop reaches here
    * through the owner's events).
    */
-  void StopMeshMedia(const std::string& call_id) override;
+  void StopMeshMedia(const std::string& call_id);
   /**
    * CallAccept/Invite taught PeerId→relay: (works for non-contacts). Rebind deferred inbound
    * on_audio stream_id when it matches the pending inbound PeerId.
    */
-  void NotePeerIdRelayMapping(const std::string& peer_id, const std::string& relay_identity) override;
+  void NotePeerIdRelayMapping(const std::string& peer_id, const std::string& relay_identity);
 
   /**
    * Abort in-flight Connect (`AbortConnectSequence` + connect Shutdown + Detach); late Connect
@@ -215,10 +218,10 @@ public:
    * The abort is synchronous; `timeout_ms` is accepted for existing callers and unused.
    * See THREADING.md Cancel / Abort contract (arm ⇒ complete on cancel).
    */
-  void PrepareForTeardown(int timeout_ms = 0) override;
-  void DetachReach() override;
-  void AttachReach(const CallDirectPathDeps& deps) override;
-  CallDirectPathStatus Status() const override;
+  void PrepareForTeardown(int timeout_ms = 0);
+  void DetachReach();
+  void AttachReach(const CallDirectPathDeps& deps);
+  CallDirectPathStatus Status() const;
 
   /** True while an async Connect sequence is in flight (shutdown measurement). */
   bool IsConnectWorkerInflight() const { return pair_.InFlight(); }
@@ -394,6 +397,8 @@ private:
   CallDirectPathQueries& host_;
   const ICallSessionReader& sessions_;
   ICallMediaKeyStore& media_keys_;
+  /** The call's live session (CallMedia's, outliving this path): it holds the pair path this path opens (S5c). */
+  LiveSession& session_;
   /** This call's handle on the engine (V057): whether it runs this call, and the data plane. */
   std::shared_ptr<LiveEngineHandle> engine_;
   ILiveTransport& direct_;
@@ -409,14 +414,15 @@ private:
   /** Peer link establishment (reach loop); owns no call state. */
   mesh::PeerReachCoordinator reach_;
   /**
-   * The call's pair path (live's LivePairPath: the pair leg, the pair path manager of live-sessions S4c and the key
-   * wait of S5, folded in S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the
+   * The call's pair path (live's LivePairPath, held by the call's live session since S5c, which this path opens on its
+   * transport and reach; the pair leg, the pair path manager of live-sessions S4c and the key wait of S5, folded in
+   * S5b): connect attempts (reach + bundle open, watchdog, retry), the answerer's wait for the
    * call's key (a look every kMediaKeyPollRound, kMediaKeyInboxPollRounds looks, V015), the upgrade's and the
    * standby's schedules, the re-anchor's, the TX-only escalation's once — each asking the policy (calls' unless set).
    * It owns no call state: this path acts on what it reports (the reach, the migration, the standby's add; the key
    * store it reads and what each key look means).
    */
-  LivePairPath pair_;
+  LivePairPath& pair_;
   /** Link kind the last successful reach settled on (calls owner). */
   mesh::PeerLinkKind reach_kind_ = mesh::PeerLinkKind::Unknown;
   /** Next connect sequence must insist on a relayed link (TX-only escalate). */

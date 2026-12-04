@@ -20,6 +20,35 @@ void LiveRelayPath::SetSeated(const bool on) {
   }
 }
 
+void LiveRelayPath::LeaveSeat() {
+  if (seat_.HasRelay()) {
+    seat_.Detach();
+  }
+  SetSeated(false);
+  LeaveRelay();
+}
+
+void LiveRelayPath::MoveSeat(LiveSeatAttach at, std::function<void(Roe<void>)> done) {
+  if (Seated() && AttachedRelay() != at.target.relay_peer_id) {
+    LeaveSeat();
+  }
+  TakeSeat(std::move(at), std::move(done));
+}
+
+void LiveRelayPath::Stop() {
+  CancelFlights();
+  if (Seated() && seat_.HasRelay()) {
+    seat_.Detach();
+  }
+  SetSeated(false);
+  ReleaseFlight();
+  LeaveRelay();
+  ClearPendingMove();
+  channel_.ResetStreams();
+  StopLivenessWatch();
+  ResetRecovery();
+}
+
 void LiveRelayPath::ForgetSeat() {
   SetSeated(false);
   remote_seat_.reset();

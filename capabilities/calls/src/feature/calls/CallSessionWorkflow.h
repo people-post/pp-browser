@@ -101,7 +101,8 @@ public:
     std::function<void(const std::string& identity, const CallPeerCaps& caps, const std::vector<std::string>& listen)>
         note_caps_for_identity;
     /** The peer's caps for this call (invite / accept) — mobility feeds the call's path policy. */
-    std::function<void(const std::string& call_id, const CallPeerCaps& caps)> note_call_peer_caps;
+    std::function<void(const std::string& call_id, const std::string& identity, const CallPeerCaps& caps)>
+        note_call_peer_caps;
     /** H013: the relays we are parked on now — our CallAccept advertises them. */
     std::function<std::vector<std::string>()> parked_relays;
     /** H013: the relays the call's answerer advertised in its CallAccept (the caller tries them first). */
@@ -303,6 +304,16 @@ public:
   void OnGroupMembersGone(const std::string& group_id, const std::optional<std::string>& identity);
 
 private:
+  /** A participant row written (the workflow is the rows' one writer, V055), and the call's media told who is in. */
+  Roe<void> WriteParticipant(const CallParticipant& row);
+  /** Who is joined in `call_id`, by the rows, with each other's sender state (none: unreadable, or this device
+   * unknown). */
+  std::optional<CallMediaPeople> PeopleJoined(const std::string& call_id) const;
+  /**
+   * LS007: the call's live session admits and removes its participants and hears their sender state (V060) as the rows
+   * say (no media yet: nothing).
+   */
+  void TellMediaWhoIsIn(const std::string& call_id);
   bool IsGroupCall(const CallSession& session) const;
   /** Every participant the call was offered to but this device (any state), one by one. */
   void SendToEveryoneOffered(const std::string& call_id, CallControlType type, const std::string& detail_json,

@@ -25,4 +25,6 @@
 +36400 B opened A@1:26 C@1:899
 +36400 B stopped sending
 +36400 C frames A:26 B:899
++36400 C person account:A stream=3935030057 sender=muted,hold quiet
++36400 C person account:B stream=3884697200 sender=- heard
 +36400 C stopped sending
