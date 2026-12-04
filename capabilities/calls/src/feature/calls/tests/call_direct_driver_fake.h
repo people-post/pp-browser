@@ -26,6 +26,7 @@ struct NullDirectDriver : CallDirectDriver {
   void OnPathPolicyChanged(const std::string&) override {}
   void NotePeerIdRelayMapping(const std::string&, const std::string&) override {}
   CallDirectPathStatus Status() const override { return {}; }
+  std::string PairPeer() const override { return {}; }
   void PrepareForTeardown(int) override {}
   void DetachReach() override {}
   void AttachReach(const CallDirectPathDeps&) override {}
@@ -53,6 +54,7 @@ public:
     target_.NotePeerIdRelayMapping(p, r);
   }
   CallDirectPathStatus Status() const override { return target_.Status(); }
+  std::string PairPeer() const override { return target_.PairPeer(); }
   void PrepareForTeardown(int ms) override { target_.PrepareForTeardown(ms); }
   void DetachReach() override { target_.DetachReach(); }
   void AttachReach(const CallDirectPathDeps& d) override { target_.AttachReach(d); }

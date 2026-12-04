@@ -183,9 +183,10 @@ void CallStack::SetOnInviteBlocked(std::function<void(const BlockedCallInvite&)>
 }
 
 LivePathPolicy CallStack::PathPolicyFor(const std::string& call_id) const {
-  // This device's class and the class of the participant whose caps came last in the call (K013).
+  // The pair's policy is the pair's: this device's class and the class of the participant the pair is with (K013).
+  const std::optional<std::string> pair = call_sessions_ ? call_device_->PairParticipant(call_id) : std::nullopt;
   const LivePathPolicy policy =
-      DecideCallPathPolicy(mobility_.OwnClass(), mobility_.RemoteClass(call_id, mobility_.LastNoted(call_id)));
+      DecideCallPathPolicy(mobility_.OwnClass(), pair ? mobility_.RemoteClass(call_id, *pair) : MobilityClass::Unknown);
   if (!deps_.address_disclosure) {
     return policy;
   }

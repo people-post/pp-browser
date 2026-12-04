@@ -90,6 +90,7 @@ public:
 
   /** The 1:1 connect gave up: the call never connected (a dropped call is no connect failure, K014). */
   bool IsMeshConnectFailed() const;
+  std::string PairPeer() const override { return media_peer_identity_; }
   bool MeshConnectMissingMic() const;
   /** The last bootstrap seed park for this connect timed out: no seed reachable (VPN / firewall). */
   bool MeshConnectSeedUnreachable() const;

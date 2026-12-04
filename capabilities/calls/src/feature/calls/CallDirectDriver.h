@@ -63,6 +63,8 @@ public:
   /** A peer's mesh id → account learned from call control (stream identity). */
   virtual void NotePeerIdRelayMapping(const std::string& peer_id, const std::string& relay_identity) = 0;
   virtual CallDirectPathStatus Status() const = 0;
+  /** The participant the pair runs with now (empty: no pair running). */
+  virtual std::string PairPeer() const = 0;
   /** The mesh is stopping: abort, cancel timers, refuse new work (the path is dropped after). */
   virtual void PrepareForTeardown(int timeout_ms) = 0;
   /** The mesh's reach goes away (mesh restart): let go of it until reattached. */

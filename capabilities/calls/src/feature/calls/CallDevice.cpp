@@ -815,7 +815,12 @@ LiveRelayHealth CallDevice::HopHealth() const {
 }
 
 std::optional<std::string> CallDevice::PairParticipant(const std::string& call_id) const {
-  auto peer = reads_.PeerIdentityForCall(call_id); // the rows' first other participant, as the signals always went
+  if (const CallMedia* call = call_media_.Peek(call_id); call && call->DirectIfBuilt()) {
+    if (std::string peer = call->DirectIfBuilt()->PairPeer(); !peer.empty()) {
+      return peer; // the participant the pair runs with
+    }
+  }
+  auto peer = reads_.PeerIdentityForCall(call_id); // no pair running: the rows' first other participant
   if (!peer || !peer->has_value()) {
     return std::nullopt;
   }

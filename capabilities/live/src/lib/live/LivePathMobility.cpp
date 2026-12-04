@@ -55,19 +55,13 @@ bool LivePathMobility::NoteRemote(const std::string& session_id, const std::stri
   const auto key = std::make_pair(session_id, participant);
   if (remote_.size() > kRemoteKept && !remote_.contains(key)) {
     remote_.clear();
-    last_noted_.clear();
   }
-  // Changed: the session's first note, or the class of the one noted last is another now.
-  const bool first = !last_noted_.contains(session_id);
-  const MobilityClass before = first ? MobilityClass::Unknown : RemoteClass(session_id, last_noted_[session_id]);
-  last_noted_[session_id] = participant;
-  remote_[key] = mobility;
-  return first || before != mobility;
-}
-
-std::string LivePathMobility::LastNoted(const std::string& session_id) const {
-  const auto it = last_noted_.find(session_id);
-  return it == last_noted_.end() ? std::string() : it->second;
+  auto [it, inserted] = remote_.try_emplace(key, mobility);
+  if (!inserted && it->second == mobility) {
+    return false;
+  }
+  it->second = mobility;
+  return true;
 }
 
 MobilityClass LivePathMobility::RemoteClass(const std::string& session_id, const std::string& participant) const {

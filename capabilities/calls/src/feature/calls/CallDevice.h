@@ -202,8 +202,8 @@ public:
   LiveRelayHealth HopHealth() const;
   /** V067: the active call's participants nothing has come from for a few seconds. */
   /**
-   * The participant `call_id`'s pair signals go to (S5c: addressed by participant): the rows' first other participant
-   * (none: no call).
+   * The participant `call_id`'s pair is with — where its signals go and whose class its policy reads (K013): the one the
+   * call's 1:1 path runs with, else the rows' first other participant (none: no call).
    */
   std::optional<std::string> PairParticipant(const std::string& call_id) const;
   /** The shown call's live session as its screen reads it (empty: none). */

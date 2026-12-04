@@ -60,9 +60,7 @@ TEST(LivePathMobilityTest, EachParticipantHasTheirOwnClass) {
   EXPECT_EQ(mobility.RemoteClass("call:a", "bob"), MobilityClass::Mobile);
   EXPECT_EQ(mobility.RemoteClass("call:a", "carol"), MobilityClass::Stationary);
   EXPECT_EQ(mobility.RemoteClass("call:b", "bob"), MobilityClass::Unknown) << "per session";
-  EXPECT_EQ(mobility.LastNoted("call:a"), "carol");
-  EXPECT_FALSE(mobility.NoteRemote("call:a", "dave", MobilityClass::Stationary)) << "the call's class read the same";
-  EXPECT_TRUE(mobility.NoteRemote("call:a", "bob", MobilityClass::Mobile)) << "it reads bob's (Mobile) now";
+  EXPECT_FALSE(mobility.NoteRemote("call:a", "bob", MobilityClass::Mobile)) << "bob's unchanged";
 }
 
 } // namespace

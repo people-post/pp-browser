@@ -38,16 +38,11 @@ public:
   /** When this device's class could change with time alone; nullopt: not until the next event. */
   std::optional<Clock::time_point> NextWakeAt(Clock::time_point now) const { return local_.NextReevaluationAt(now); }
 
-  /**
-   * `participant`'s class in `session_id` (calls: invite / accept / caps update); true at the session's first note, or
-   * when the class of the one noted last changed (the policy reads that one, `LastNoted`).
-   */
+  /** `participant`'s class in `session_id` (calls: invite / accept / caps update); true when theirs changed. */
   bool NoteRemote(const std::string& session_id, const std::string& participant, MobilityClass mobility);
 
   /** This device's class now (owner; the product's path policy reads it with the remote's). */
   MobilityClass OwnClass() const { return local_.Class(); }
-  /** The participant whose class was noted last in `session_id` (empty: none). */
-  std::string LastNoted(const std::string& session_id) const;
   /** `participant`'s class in `session_id` (Unknown until their caps say). */
   MobilityClass RemoteClass(const std::string& session_id, const std::string& participant) const;
   /** This device's class as advertised in caps (any thread). */
@@ -60,8 +55,6 @@ private:
   std::atomic<MobilityClass> published_{MobilityClass::Unknown};
   /** Each participant's class, by session and participant. */
   std::map<std::pair<std::string, std::string>, MobilityClass> remote_;
-  /** Whose class was noted last, per session. */
-  std::map<std::string, std::string> last_noted_;
 };
 
 } // namespace pbr
