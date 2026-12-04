@@ -34,8 +34,8 @@ struct NodeRelayStatus {
  * the link's relay id, serving Amp and certifying that PeerId (FetchAmpRelayIdentity) — and the services follow the
  * list (the ports): its inbox polled and watched, our registration there, the card's `amp_relays` / `owned_relays`.
  *
- * Only the main device changes the list, as My relays'. Only our own relays for now: one whose certificate names
- * another owner, or none, is refused (kNotOurs) — a friend's relay admits us by the owner's invite (NR008, step 7).
+ * Only the main device changes the list, as My relays'. Our own relays, and another account's that invited us (we hold
+ * its owner's invite: RelayInvites; NR008); one whose certificate names another owner, or none, is refused (kNotOurs).
  *
  * Calls block (Amp, the file): a worker thread. One change at a time.
  */
@@ -63,6 +63,8 @@ public:
    * (relay_list_full, relay_already_listed, relay_not_main_device), or one below.
    */
   Roe<void> Add(const std::string& text);
+  /** Adds the relay of an invite we hold (RelayInvites): as Add, by the link the invite came with. */
+  Roe<void> AcceptInvite(const RelayId& relay_id);
   Roe<void> Remove(const RelayId& relay_id);
   /** How contacts deliver to us (NR009): kept, then on our card (the services follow, as for a change of relays). */
   Roe<void> SetDelivery(DeliveryMode mode);
@@ -81,8 +83,10 @@ public:
   static constexpr const char* kIdentityUnavailable = "relay_identity_unavailable";
   /** Its certificate is newer than this app reads. */
   static constexpr const char* kUpgrade = "relay_needs_app_upgrade";
-  /** Its certificate names another owner (or none): a friend's relay needs their invite. */
+  /** Its certificate names another owner (or none), and we hold no invite of that owner's to it. */
   static constexpr const char* kNotOurs = "relay_not_ours";
+  /** AcceptInvite: no invite to that relay is held. */
+  static constexpr const char* kNoInvite = "relay_invite_none";
   /** The services did not follow the change (it was undone). */
   static constexpr const char* kNotApplied = "relay_list_not_applied";
   static constexpr const char* kClosed = "Messaging is not ready";

@@ -158,6 +158,29 @@ TEST_F(NodeRelaysWorkflowTest, WhatIsNotOursOrNotProvenIsRefusedWithItsCode) {
   EXPECT_EQ(workflow.Add(relay_.Link()).error().message, RelayListProblemCode(RelayListProblem::NotMainDevice));
 }
 
+TEST_F(NodeRelaysWorkflowTest, AFriendsRelayIsAddedFromItsOwnersInvite) {
+  relay_.owner = "account:friend";
+  NodeRelaysWorkflow workflow(store_, Ports());
+  EXPECT_EQ(workflow.AcceptInvite(relay_.Set().Id()).error().message, NodeRelaysWorkflow::kNoInvite);
+  EXPECT_EQ(workflow.Add(relay_.Link()).error().message, NodeRelaysWorkflow::kNotOurs) << "no invite held";
+
+  OurNodeRelaysList list = store_.List();
+  list.received.push_back(ReceivedInvite{
+      .invite =
+          RelayInvite{.relay_id = relay_.Set().Id(), .provider = "account:someone-else", .invitee_account_id = kMe},
+      .link = FindRelayLink(relay_.Link()).value()});
+  ASSERT_TRUE(store_.Replace(list));
+  EXPECT_EQ(workflow.AcceptInvite(relay_.Set().Id()).error().message, NodeRelaysWorkflow::kNotOurs)
+      << "an invite not from its owner admits nothing";
+
+  list.received[0].invite.provider = "account:friend";
+  ASSERT_TRUE(store_.Replace(list));
+  ASSERT_TRUE(workflow.AcceptInvite(relay_.Set().Id())) << "by the link the invite came with";
+  ASSERT_EQ(store_.List().relays.size(), 1u);
+  EXPECT_EQ(store_.List().relays[0].owner, "account:friend");
+  EXPECT_FALSE(workflow.Status()[0].ours);
+}
+
 TEST_F(NodeRelaysWorkflowTest, AChangeTheServicesDoNotFollowIsUndone) {
   apply_ok_ = false;
   NodeRelaysWorkflow workflow(store_, Ports());

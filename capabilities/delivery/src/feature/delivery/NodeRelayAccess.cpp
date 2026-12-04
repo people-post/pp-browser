@@ -4,6 +4,7 @@
 
 #include "core/error/AppError.h"
 #include "core/net/RelayAudience.h"
+#include "core/net/RegistrationSignPayload.h"
 
 #include "common/Logger.h"
 #include "common/Utilities.h"
@@ -28,6 +29,30 @@ public:
 
 private:
   std::string peer_id_;
+};
+
+/**
+ * A relay of another account's that admits us by its owner's invite: our registration (`register`) carries the invite
+ * we hold to it now (the newest; NR008), every other call goes as it is.
+ */
+class InviteCarryingTransport : public IRelayTransport {
+public:
+  InviteCarryingTransport(std::shared_ptr<IRelayTransport> inner, std::function<std::optional<Object>()> invite)
+      : inner_(std::move(inner)), invite_(std::move(invite)) {}
+  Roe<RelayAnswer> Call(const std::string_view op, const Object& body) override {
+    if (op == relay_op::kRegister) {
+      if (auto invite = invite_ ? invite_() : std::nullopt) {
+        Object with = body;
+        with.set("invite", *invite);
+        return inner_->Call(op, with);
+      }
+    }
+    return inner_->Call(op, body);
+  }
+
+private:
+  std::shared_ptr<IRelayTransport> inner_;
+  std::function<std::optional<Object>()> invite_;
 };
 
 } // namespace
@@ -58,6 +83,89 @@ void NodeRelayAccess::Open(const std::string& data_dir, Ports ports) {
   };
   workflow.changed = ports_.changed;
   workflow_ = std::make_unique<NodeRelaysWorkflow>(*store_, std::move(workflow));
+  RelayInvites::Ports invites;
+  invites.account_id = ports_.account_id;
+  invites.sign = [this](const ByteVector& bytes) -> Roe<std::string> {
+    ProviderBytesSigner sign;
+    {
+      std::lock_guard lock(mu_);
+      sign = invite_ports_.sign;
+    }
+    return sign ? sign(bytes) : Roe<std::string>(Error("relay invite: messaging is not up"));
+  };
+  invites.account_key = [this](const std::string& account) -> std::optional<std::string> {
+    std::lock_guard lock(mu_);
+    return invite_ports_.account_key ? invite_ports_.account_key(account) : std::nullopt;
+  };
+  invites.send = [this](const std::string& account, const ThreadMessage& notice) -> Roe<void> {
+    std::function<Roe<void>(const std::string&, const ThreadMessage&)> send;
+    {
+      std::lock_guard lock(mu_);
+      send = invite_ports_.send;
+    }
+    return send ? send(account, notice) : Roe<void>(Error("relay invite: messaging is not up"));
+  };
+  invites.invitable = [this](const std::string& account) {
+    std::lock_guard lock(mu_);
+    return invite_ports_.invitable && invite_ports_.invitable(account);
+  };
+  invites.revoke_at_relay = [this](const OurNodeRelay& relay, const std::string& invitee, const bool delete_mail) {
+    return RevokeAtRelay(relay, invitee, delete_mail);
+  };
+  invites.drop_relay = [this](const RelayId& relay_id) {
+    if (workflow_) {
+      (void)workflow_->Remove(relay_id); // the invite that admitted us ended: the relay goes, the card follows
+    }
+  };
+  invites.changed = ports_.changed;
+  invites_ = std::make_unique<RelayInvites>(*store_, std::move(invites));
+}
+
+void NodeRelayAccess::SetInvitePorts(InvitePorts ports) {
+  std::lock_guard lock(mu_);
+  invite_ports_ = std::move(ports);
+}
+
+Roe<void> NodeRelayAccess::RevokeAtRelay(const OurNodeRelay& relay, const std::string& invitee,
+                                         const bool delete_mail) {
+  const std::string key = NodeRelayKey(relay.relay_id);
+  std::shared_ptr<AmpRelayTransport> transport;
+  RelayAuthSigner signer;
+  {
+    std::lock_guard lock(mu_);
+    for (const Clients& clients : clients_) {
+      if (clients.key == key) {
+        transport = clients.transport;
+      }
+    }
+    signer = signer_;
+  }
+  const std::string account = ports_.account_id ? ports_.account_id() : std::string();
+  if (!transport || account.empty()) {
+    return AppError::Network(Err::Network::Unreachable, "our relay is not reached now");
+  }
+  NodeRelayAudience audience(relay.peer_id);
+  const int64_t timestamp = util::NowUnixMs();
+  auto signed_call =
+      SignRelayCommand(&audience, signer, timestamp, [&](const std::string& peer, const pp::ExtArea& ext) {
+        return BuildRelayInviteRevokeSignBytes(peer, account, invitee, delete_mail, timestamp, ext);
+      });
+  if (!signed_call) {
+    return signed_call.error();
+  }
+  Object body;
+  body.set("account_id", account);
+  body.set("invitee_account_id", invitee);
+  body.set("delete_mail", static_cast<int64_t>(delete_mail ? 1 : 0));
+  PutSignedRelayCommand(body, *signed_call);
+  auto answer = transport->Call("invite-revoke", body);
+  if (!answer) {
+    return answer.error();
+  }
+  if (answer->status < 200 || answer->status >= 300) {
+    return Error("invite-revoke refused: " + std::to_string(answer->status) + " " + RelayRefusalCode(answer->body));
+  }
+  return {};
 }
 
 void NodeRelayAccess::SetSigner(RelayAuthSigner signer) {
@@ -133,7 +241,18 @@ void NodeRelayAccess::Rebuild() {
       clients.mailbox = std::make_shared<RelayMailboxClient>(clients.transport);
       clients.mailbox->SetAuthSigner(signer_);
       clients.mailbox->SetAudience(audience);
-      clients.registration = std::make_shared<RelayRegistrationClient>(clients.transport);
+      std::shared_ptr<IRelayTransport> registering = clients.transport;
+      const std::string ours = ports_.account_id ? ports_.account_id() : std::string();
+      if (relay.owner != ours) {
+        // Another account's relay: we are admitted by its owner's invite, the newest we hold (NR008).
+        registering = std::make_shared<InviteCarryingTransport>(
+            clients.transport, [store = store_.get(), relay_id = relay.relay_id]() -> std::optional<Object> {
+              const OurNodeRelaysList now = store->List();
+              const ReceivedInvite* invite = now.InviteTo(relay_id);
+              return invite ? std::optional<Object>(RelayInviteToJson(invite->invite)) : std::nullopt;
+            });
+      }
+      clients.registration = std::make_shared<RelayRegistrationClient>(registering);
       clients.registration->SetAudience(audience);
       clients.registration->SetTakesBriefLlmKey(false); // the Brief LLM token is the org relay's (MR006)
       if (relay.registration.state == RelayRegistrationRecord::State::Registered) {

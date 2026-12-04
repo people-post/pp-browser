@@ -5,12 +5,18 @@
 #include "feature/delivery/NodeRelayAccess.h"
 
 #include "core/error/AppError.h"
+#include "mesh/l4/shared/InboundReply.h"
 #include "mesh/testing/mesh_test_harness.h"
+#include "amp/L3/ChannelPolicy.h"
+#include "amp/L3/ChannelSession.h"
+#include "core/net/testing/FakeRelaySigner.h"
 
 #include <gtest/gtest.h>
 #include <sodium.h>
 
 #include <filesystem>
+#include <mutex>
+#include <vector>
 #include <random>
 #include <string>
 
@@ -108,6 +114,86 @@ TEST_F(NodeRelayAccessTest, AnAmpClientIsOursOrOneThatCanBeProven) {
   EXPECT_EQ(access_.AmpClient(ours, {}), access_.Inboxes().at(0).client) << "ours: its own mailbox client";
   EXPECT_EQ(access_.AmpClient(AmpRelay{.relay_id = IdOf(0x32), .hints = {"/ip4/10.0.0.9/udp/443/adp/2"}}, {}), nullptr)
       << "no PeerId in its hints: nothing to dial";
+}
+
+/** B answers each relay call 200 and records it: what a call carried to the relay. */
+void ServeRelay(mesh::test::AmpMeshHarness& mesh, std::mutex& mu, std::vector<Object>& calls) {
+  mesh.chat_b().SetProtocolHandler(
+      kRpcRelayProtocolId, [&mesh, &mu, &calls](pp::amp::LinkHandle link, const std::string&, const uint32_t channel) {
+        auto holder = std::make_shared<std::shared_ptr<pp::amp::ChannelSession>>();
+        *holder = mesh.chat_b().BindChannelOnLink(
+            link, channel, mesh::InboundReplyPolicy(pp::amp::ControlJsonChannelPolicy()),
+            [&mesh, &mu, &calls, holder](Roe<std::vector<uint8_t>> frame) {
+              if (!frame || !*holder) {
+                return false;
+              }
+              if (auto call = TryParseObject(std::string(frame->begin(), frame->end()))) {
+                std::lock_guard lock(mu);
+                calls.push_back(*call);
+              }
+              const std::string ok = R"({"status":200,"body":{"challenge":"c1"}})";
+              mesh::MakeInboundReply(*holder, mesh.MakePostIoB())->Send(std::vector<uint8_t>(ok.begin(), ok.end()));
+              return true;
+            });
+      });
+}
+
+TEST_F(NodeRelayAccessTest, AFriendsRelayIsRegisteredOnWithItsOwnersInvite) {
+  std::mutex mu;
+  std::vector<Object> calls;
+  ServeRelay(*mesh_, mu, calls);
+  OurNodeRelaysList list = access_.Store()->List();
+  list.relays[0].owner = "account:friend";
+  list.received.push_back(ReceivedInvite{.invite = RelayInvite{.relay_id = IdOf(0x21),
+                                                               .provider = "account:friend",
+                                                               .invitee_account_id = "account:me",
+                                                               .issued_at = 1,
+                                                               .expires_at = 2,
+                                                               .signature = "c2ln"},
+                                         .link = NodeRelayLink{.peer_id = mesh_->peer_id_b, .relay_id = IdOf(0x21)}});
+  ASSERT_TRUE(access_.Store()->Replace(list));
+  access_.AttachMesh(&mesh_->chat_a(), Io());
+  const auto client = access_.Registrations().at(0).client;
+  (void)client->FinishRegistration(
+      "c1", "pk", "Me", SignedRelayCommand{.sign_version = 4, .audience = mesh_->peer_id_b, .signature = "s"}, "kem");
+  std::lock_guard lock(mu);
+  ASSERT_EQ(calls.size(), 1u);
+  EXPECT_EQ(calls[0].getString("op").value_or(""), "register");
+  const Object* invite = calls[0].getObject("body") ? calls[0].getObject("body")->getObject("invite") : nullptr;
+  ASSERT_NE(invite, nullptr) << "the owner's invite admits us";
+  EXPECT_EQ(invite->getString("provider").value_or(""), "account:friend");
+}
+
+TEST_F(NodeRelayAccessTest, ARevokeIsTheOwnersSignedCallToItsRelay) {
+  std::mutex mu;
+  std::vector<Object> calls;
+  ServeRelay(*mesh_, mu, calls);
+  access_.SetSigner(test::FakeRelaySigner());
+  access_.AttachMesh(&mesh_->chat_a(), Io());
+  OurNodeRelaysList list = access_.Store()->List();
+  list.relays[0].peer_id = mesh_->peer_id_b;
+  list.relays[0].invites.push_back(IssuedInvite{.invitee_account_id = "account:bob", .issued_at = 1, .expires_at = 2});
+  ASSERT_TRUE(access_.Store()->Replace(list));
+  bool told = false;
+  access_.SetInvitePorts({.send = [&told](const std::string&, const ThreadMessage&) -> Roe<void> {
+                            told = true;
+                            return {};
+                          },
+                          .invitable = [](const std::string&) { return true; }});
+  ASSERT_TRUE(access_.Invites()->Revoke("account:bob", true));
+  {
+    std::lock_guard lock(mu);
+    ASSERT_EQ(calls.size(), 1u);
+    EXPECT_EQ(calls[0].getString("op").value_or(""), "invite-revoke");
+    const Object* body = calls[0].getObject("body");
+    ASSERT_NE(body, nullptr);
+    EXPECT_EQ(body->getString("account_id").value_or(""), "account:me");
+    EXPECT_EQ(body->getString("invitee_account_id").value_or(""), "account:bob");
+    EXPECT_EQ(body->getIf<int64_t>("delete_mail").value_or(0), 1);
+    EXPECT_FALSE(body->getString("signature").value_or("").empty()) << "signed by us";
+  }
+  EXPECT_TRUE(told) << "then the invitee";
+  EXPECT_TRUE(access_.Store()->List().relays[0].invites.empty());
 }
 
 TEST_F(NodeRelayAccessTest, ARegistrationIsKeptForItsRelayOnly) {

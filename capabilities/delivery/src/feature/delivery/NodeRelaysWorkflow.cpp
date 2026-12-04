@@ -58,7 +58,10 @@ Roe<void> NodeRelaysWorkflow::Add(const std::string& text) {
   }
   const std::string account = ports_.account_id ? ports_.account_id() : std::string();
   const std::string owner = RelayCertificateOwner(*certificate).value_or("");
-  if (account.empty() || owner != account) {
+  // Ours, or another account's that invited us: its owner is the invite's provider (NR008).
+  const ReceivedInvite* invite = store_.List().InviteTo(certificate->relay_id);
+  const bool invited = invite != nullptr && !owner.empty() && invite->invite.provider == owner;
+  if (account.empty() || (owner != account && !invited)) {
     return Error(kNotOurs);
   }
   auto next = WithNodeRelayAdded(store_.List(), OurNodeRelay{.relay_id = certificate->relay_id,
@@ -70,6 +73,19 @@ Roe<void> NodeRelaysWorkflow::Add(const std::string& text) {
     return next.error();
   }
   return Commit(*next);
+}
+
+Roe<void> NodeRelaysWorkflow::AcceptInvite(const RelayId& relay_id) {
+  const OurNodeRelaysList list = store_.List();
+  const ReceivedInvite* invite = list.InviteTo(relay_id);
+  if (invite == nullptr) {
+    return Error(kNoInvite);
+  }
+  auto link = EncodeRelayLink(invite->link);
+  if (!link) {
+    return Error(kLinkUnreadable);
+  }
+  return Add(*link); // checked over Amp as any relay; its owner's invite admits it
 }
 
 Roe<void> NodeRelaysWorkflow::Remove(const RelayId& relay_id) {
