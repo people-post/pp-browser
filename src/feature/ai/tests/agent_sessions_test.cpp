@@ -6,8 +6,10 @@
 #include "feature/ai/tests/agent_session_test_support.h"
 
 #include "foundation/i18n/LocalizationService.h"
+#include "common/WorkerPool.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <set>
 
 namespace {
@@ -598,6 +600,51 @@ TEST_F(AgentSessionsTest, RebuiltInstanceAnswersTheFirstQuestionLikeTheSecond) {
   }
   EXPECT_TRUE(OfType(AgentEventType::Error).empty());
   EXPECT_EQ(Requests().size(), 3u);
+}
+
+// A thread turn's answer queues its thread's compaction on the app's workers (ThreadCompactionService). The sessions
+// may go before that runs (quit, a profile reset, an idle or evicted session, a new configuration): the queued
+// compaction must not run on the session's freed state (#810, #917, #638: a heap-use-after-free under ASan).
+TEST_F(AgentSessionsTest, ACompactionQueuedWhenTheSessionsGoNeverRunsOnThem) {
+  Make();
+  // Every app worker held, so the compaction the answer queues waits behind them.
+  struct WorkerGate {
+    std::mutex mu;
+    std::condition_variable cv;
+    size_t holding = 0;
+    bool open = false;
+  };
+  const auto gate = std::make_shared<WorkerGate>();
+  const auto open_gate = [gate] {
+    {
+      std::lock_guard lock(gate->mu);
+      gate->open = true;
+    }
+    gate->cv.notify_all();
+  };
+  struct Opener {
+    std::function<void()> open;
+    ~Opener() { open(); } // also when an assertion below returns early
+  } opener{open_gate};
+  for (size_t i = 0; i < WorkerPool::kDefaultThreadCount; ++i) {
+    ASSERT_TRUE(AppRuntime::PostWorkerNormal([gate] {
+      std::unique_lock lock(gate->mu);
+      ++gate->holding;
+      gate->cv.notify_all();
+      gate->cv.wait(lock, [&] { return gate->open; });
+    }));
+  }
+  {
+    std::unique_lock lock(gate->mu);
+    ASSERT_TRUE(gate->cv.wait_for(lock, std::chrono::seconds(5),
+                                  [&] { return gate->holding == WorkerPool::kDefaultThreadCount; }));
+  }
+
+  EXPECT_EQ(sessions_->SubmitToThread("t1", "q"), SubmitOutcome::Started);
+  WaitEnded("t1");
+  sessions_.reset(); // the turns' threads are joined; the queued compaction (and the next spare's configure) remain
+  open_gate();
+  EXPECT_TRUE(AppRuntime::DrainWorkersThenUI()) << "the queued work ran";
 }
 
 TEST_F(AgentSessionsTest, SoftAliveCapEvictsIdleNotRunning) {
