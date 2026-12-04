@@ -24,6 +24,8 @@
 +6400 A sending
 +6400 B opened A@1:26 C@1:149
 +6400 C frames A:26 B:149
++6400 C person account:A stream=3935030057 sender=muted,hold quiet
++6400 C person account:B stream=3884697200 sender=- heard
 +7300 C quiet none
 +7300 C report changed
 +9400 A opened B@1:75 C@1:75
@@ -31,4 +33,6 @@
 +9400 B opened A@1:74 C@1:75
 +9400 B stopped sending
 +9400 C frames A:74 B:75
++9400 C person account:A stream=3935030057 sender=muted,hold heard
++9400 C person account:B stream=3884697200 sender=- heard
 +9400 C stopped sending

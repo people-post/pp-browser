@@ -67,8 +67,10 @@
 +15100 A opened C@1:365
 +15100 B opened none
 +15100 C frames A:366
++15100 C person account:A stream=3935030057 sender=- heard
 +20100 A opened C@1:125
 +20100 A stopped sending
 +20100 B opened none
 +20100 C frames A:125
++20100 C person account:A stream=3935030057 sender=- heard
 +20100 C stopped sending

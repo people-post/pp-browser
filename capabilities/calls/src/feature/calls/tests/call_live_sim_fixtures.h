@@ -27,6 +27,7 @@
 #include "common/live/MediaRelayStream.h"
 #include "common/runtime/OwnerOutbox.h"
 #include "lib/calls/CallLifecycleTypes.h"
+#include "lib/calls/CallSessionQueries.h"
 #include "lib/calls/ICallMediaKeyStore.h"
 #include "lib/calls/ICallSessionStore.h"
 #include "lib/live/LivePairPlanner.h"
@@ -42,6 +43,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -162,6 +164,46 @@ private:
   std::map<std::string, std::string> streams_;
   size_t from_ = 0;
 };
+
+/** A participant's sender state (V060) as a person line says it: what is set, comma-separated; `-` for none. */
+inline std::string SenderStateText(const CallParticipantMedia& media) {
+  std::string text;
+  const auto add = [&text](bool on, const char* what) {
+    if (on) {
+      text += (text.empty() ? "" : ",") + std::string(what);
+    }
+  };
+  add(media.audio_muted, "muted");
+  add(media.video_enabled, "camera");
+  add(media.on_hold, "hold");
+  add(media.video_paused, "paused");
+  return text.empty() ? "-" : text;
+}
+
+/**
+ * live-sessions S5c's per-participant pin: each remote participant of `call_id` as the call screen's sources give them,
+ * one line each into `who`'s trace — `person <id> stream=<n> sender=<muted,camera,hold,paused | -> <heard | quiet>`.
+ * Today's sources: the joined rows (what the screen lists through CallReads: who, and their sender state, V060), the
+ * stream id the screen hashes from the identity (CallRosterCache, the tiles), and the quiet list its snapshot carries
+ * (`CallUiState::quiet_participants`, V067). The steps that move these into the session's participants keep the lines
+ * equal.
+ */
+inline void NotePeople(LiveSim& sim, const std::string& who, const ICallSessionReader& sessions,
+                       const std::string& call_id, const std::string& local, const std::vector<std::string>& quiet) {
+  auto rows = call_queries::JoinedParticipants(sessions, call_id);
+  if (!rows) {
+    sim.Note(who, "people unreadable");
+    return;
+  }
+  for (const CallParticipant& row : *rows) {
+    if (row.identity == local) {
+      continue;
+    }
+    const bool is_quiet = std::find(quiet.begin(), quiet.end(), row.identity) != quiet.end();
+    sim.Note(who, "person " + row.identity + " stream=" + std::to_string(PublisherStreamIdForIdentity(row.identity)) +
+                      " sender=" + SenderStateText(row.media) + (is_quiet ? " quiet" : " heard"));
+  }
+}
 
 /** `trace` (`SimTrace::GoldenText`) against `live_traces/<name>.trace` beside these tests (PP_UPDATE_LIVE_TRACES=1). */
 inline ::testing::AssertionResult MatchesGoldenTrace(const std::string& name, const std::string& trace) {
@@ -530,6 +572,9 @@ protected:
       participant.identity = identity;
       participant.state = CallParticipantState::Joined;
       participant.joined_at = joined_at++;
+      // A's sender state as its roster fan-out left it (V060): S5c's per-participant lines carry it.
+      participant.media.audio_muted = identity == "account:A";
+      participant.media.on_hold = identity == "account:A";
       ASSERT_TRUE(sessions_.UpsertParticipant(participant));
     }
   }

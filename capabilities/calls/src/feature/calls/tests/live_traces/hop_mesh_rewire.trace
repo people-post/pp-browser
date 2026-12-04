@@ -19,6 +19,8 @@
 +1400 B opened A@1:24 C@1:24
 +1400 C frames A:24 B:24
 +1400 C mesh stopped
++1400 C person account:A stream=3935030057 sender=muted,hold heard
++1400 C person account:B stream=3884697200 sender=- heard
 +1900 C mesh started
 +1900 C report activity
 +1900 C report progress Attaching
@@ -33,16 +35,22 @@
 +2400 B opened A@1:25 C@1:9
 +2400 C frames A:8 B:8
 +2400 C outbound drops 15
++2400 C person account:A stream=3935030057 sender=muted,hold heard
++2400 C person account:B stream=3884697200 sender=- heard
 +3800 C report activity
 +4000 C fan-out call_sfu_attach hop=relay
 +12400 A opened B@1:250 C@1:250
 +12400 B opened A@1:250 C@1:250
 +12400 C frames A:250 B:250
 +12400 C outbound drops 15
++12400 C person account:A stream=3935030057 sender=muted,hold heard
++12400 C person account:B stream=3884697200 sender=- heard
 +47400 A opened B@1:875 C@1:875
 +47400 A stopped sending
 +47400 B opened A@1:875 C@1:875
 +47400 B stopped sending
 +47400 C frames A:875 B:875
 +47400 C outbound drops 15
++47400 C person account:A stream=3935030057 sender=muted,hold heard
++47400 C person account:B stream=3884697200 sender=- heard
 +47400 C stopped sending
