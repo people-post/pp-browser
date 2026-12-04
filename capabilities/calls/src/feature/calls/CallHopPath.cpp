@@ -284,21 +284,11 @@ void CallHopPath::OnMediaStopped(const std::string& call_id) {
   if (seat_ports->IsBound()) {
     seat_ports->cancel_attach_for_call(call_id);
   }
-  if (path_.Seated() && relay_deps_.relay) {
-    Seat().Detach();
-  }
-  path_.SetSeated(false);
-  path_.ReleaseFlight();
-  path_.SetAttachingRelay({});
-  path_.SetAttachedRelay({});
-  path_.ClearPendingMove();
+  session_.StopRelayPath(); // the seat, the flights, the streams, the liveness watch, the recovery: live's to let go
   inbound_gate_.pending_attach.reset();
   inbound_gate_.pending = false;
   inbound_gate_.last_failed = false;
   inbound_gate_.last_fail_hop.clear();
-  channel_->ResetStreams();
-  path_.StopLivenessWatch();
-  path_.ResetRecovery();
   reports_.Emit(hop_report::Activity{call_id_, {}});
   hop_hint_repicked_.clear();
   planning_.Forget(call_id);
@@ -1013,11 +1003,7 @@ bool CallHopPath::LeaveHopForOwnerMove(const std::string& call_id, const CallSfu
   }
   log().info << "OnInboundSfuAttach owner moved the group " << path_.AttachedRelay() << " → " << attach.hop_peer_id
              << " call_id=" << call_id;
-  if (relay_deps_.relay) {
-    Seat().Detach();
-  }
-  path_.SetSeated(false);
-  path_.LeaveRelay();
+  session_.LeaveSeat(); // the owner's new hop is taken as the inbound attach goes on
   notes_.NoteCallHop(call_id, {});
   return true;
 }
@@ -1758,9 +1744,7 @@ bool CallHopPath::SettleRepickOnCurrentHop(HopPick& pick, const std::string& pre
              << " leaving_prefer_local=" << (in.local_hop_attached ? 1 : 0);
   reports_.Emit(hop_report::Activity{call_id_, Localized("call.status.switching_media_path")});
   reports_.Emit(hop_report::Changed{call_id_});
-  Seat().Detach();
-  path_.SetSeated(false);
-  path_.LeaveRelay();
+  session_.LeaveSeat(); // the pick goes on to take the next
   if (pick.session) {
     pick.session->sfu_hint.reset();
   }

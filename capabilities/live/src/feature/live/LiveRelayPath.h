@@ -312,6 +312,18 @@ public:
    * the owner; `done` gets its outcome.
    */
   void TakeSeat(LiveSeatAttach at, std::function<void(Roe<void>)> done);
+  /**
+   * Leave the seat (the session moves, or re-picks): the relay is told, the seat no longer carries the media, the
+   * session is on no relay.
+   */
+  void LeaveSeat();
+  /** Move to the seat `at` names: leave the one on another relay first (if seated there), then take it. */
+  void MoveSeat(LiveSeatAttach at, std::function<void(Roe<void>)> done);
+  /**
+   * The session's media stopped: every flight fenced off, the seat left, no relay, no move waiting, the streams and
+   * the liveness watch reset, the recovery cleared.
+   */
+  void Stop();
   /** The seat's events, back from the queue: an attach's answer, a transport loss (the reattach). */
   void OnSeatEvent(LiveRelaySeatEvent& event);
   /** A seat's transport was lost (or the mesh's relay client came back without the session): reattach, if a guest. */

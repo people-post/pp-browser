@@ -238,5 +238,29 @@ TEST_F(LiveRelayPathTest, WhileTheProductCannotVouchForItsPeopleTheClocksPause) 
   EXPECT_EQ(left->who, "B");
 }
 
+// The session's commands: leaving the seat (a move or a re-pick goes on from there) and stopping the relay path.
+TEST_F(LiveRelayPathTest, LeavingTheSeatAndStoppingLetGoOfTheRelay) {
+  ASSERT_NO_FATAL_FAILURE(Seat());
+  path_.SetSeated(true);
+  path_.SetAttachedRelay("peerRelay");
+  path_.LeaveSeat();
+  EXPECT_FALSE(path_.Seated());
+  EXPECT_TRUE(path_.AttachedRelay().empty());
+  EXPECT_TRUE(path_.AttachingRelay().empty());
+
+  path_.SetSeated(true);
+  path_.SetAttachedRelay("peerRelay");
+  path_.SetPendingMove("peerOther");
+  const uint64_t gen = path_.ClaimFlight();
+  path_.StartLivenessWatch();
+  path_.Stop();
+  EXPECT_FALSE(path_.Seated());
+  EXPECT_TRUE(path_.AttachedRelay().empty());
+  EXPECT_TRUE(path_.PendingMove().empty());
+  EXPECT_FALSE(path_.InFlight());
+  EXPECT_FALSE(path_.IsGenerationCurrent(gen)) << "a flight begun before the stop is fenced off";
+  EXPECT_EQ(participants_.resets, 1) << "the liveness watch stopped: the clocks start over";
+}
+
 } // namespace
 } // namespace pbr::live_testing

@@ -96,6 +96,26 @@ void LiveSession::TakeSeat(LiveSeatAttach at, std::function<void(Roe<void>)> don
   relay_path_->TakeSeat(std::move(at), std::move(done));
 }
 
+void LiveSession::MoveSeat(LiveSeatAttach at, std::function<void(Roe<void>)> done) {
+  if (!relay_path_) {
+    done(Error("no relay path open for session " + session_id_));
+    return;
+  }
+  relay_path_->MoveSeat(std::move(at), std::move(done));
+}
+
+void LiveSession::LeaveSeat() {
+  if (relay_path_) {
+    relay_path_->LeaveSeat();
+  }
+}
+
+void LiveSession::StopRelayPath() {
+  if (relay_path_) {
+    relay_path_->Stop();
+  }
+}
+
 void LiveSession::ConnectPair(LivePairConnectRequest request, LivePairConnectHooks hooks) {
   if (pair_path_) {
     pair_path_->Start(std::move(request), std::move(hooks));
