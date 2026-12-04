@@ -132,6 +132,12 @@ std::vector<RelayId> OurNodeRelaysList::OwnedBy(const std::string& account_id) c
   return owned;
 }
 
+const ReceivedInvite* OurNodeRelaysList::InviteTo(const RelayId& relay_id) const {
+  const auto it = std::find_if(received.begin(), received.end(),
+                               [&relay_id](const ReceivedInvite& r) { return r.invite.relay_id == relay_id; });
+  return it == received.end() ? nullptr : &*it;
+}
+
 Roe<OurNodeRelaysList> WithNodeRelayAdded(const OurNodeRelaysList& list, OurNodeRelay relay) {
   if (relay.relay_id.empty() || relay.peer_id.empty()) {
     return Error("a node relay names its relay id and PeerId");
@@ -172,6 +178,19 @@ std::string OurNodeRelaysToJson(const OurNodeRelaysList& list) {
     }
     entry.set("certificate_b64", relay.certificate_b64);
     entry.set("registration", RecordToObject(relay.registration));
+    if (!relay.invites.empty()) {
+      std::vector<Value> invites;
+      for (const IssuedInvite& issued : relay.invites) {
+        Object invite;
+        invite.set("invitee_account_id", issued.invitee_account_id);
+        invite.set("issued_at", issued.issued_at);
+        invite.set("expires_at", issued.expires_at);
+        invite.set("confirmed", issued.confirmed);
+        invite.set("sent_at", issued.sent_at);
+        invites.push_back(ObjectValue(std::move(invite)));
+      }
+      entry.set("invites", ArrayValue(std::move(invites)));
+    }
     relays.push_back(ObjectValue(std::move(entry)));
   }
   Object root;
@@ -179,6 +198,16 @@ std::string OurNodeRelaysToJson(const OurNodeRelaysList& list) {
   root.set("relays", ArrayValue(std::move(relays)));
   if (list.delivery == DeliveryMode::All) {
     root.set("delivery", "all"); // absent: first
+  }
+  if (!list.received.empty()) {
+    std::vector<Value> received;
+    for (const ReceivedInvite& invite : list.received) {
+      Object entry;
+      entry.set("invite", RelayInviteToJson(invite.invite));
+      entry.set("link", EncodeRelayLink(invite.link).valueOr(""));
+      received.push_back(ObjectValue(std::move(entry)));
+    }
+    root.set("received_invites", ArrayValue(std::move(received)));
   }
   return DumpJson(root);
 }
@@ -217,7 +246,32 @@ std::optional<OurNodeRelaysList> OurNodeRelaysFromJson(const std::string& text) 
       if (const Object* record = entry->getObject("registration")) {
         relay.registration = RecordFromObject(*record);
       }
+      if (const Array* invites = entry->getArray("invites")) {
+        for (const Value& value : invites->elements) {
+          const Object* invite = asObject(value);
+          if (invite == nullptr || invite->getString("invitee_account_id").value_or("").empty()) {
+            continue;
+          }
+          relay.invites.push_back(
+              IssuedInvite{.invitee_account_id = invite->getString("invitee_account_id").value_or(""),
+                           .issued_at = invite->getIf<int64_t>("issued_at").value_or(0),
+                           .expires_at = invite->getIf<int64_t>("expires_at").value_or(0),
+                           .confirmed = invite->getIf<bool>("confirmed").value_or(false),
+                           .sent_at = invite->getIf<int64_t>("sent_at").value_or(0)});
+        }
+      }
       list.relays.push_back(std::move(relay));
+    }
+  }
+  if (const Array* received = root->getArray("received_invites")) {
+    for (const Value& value : received->elements) {
+      const Object* entry = asObject(value);
+      const Object* invite_json = entry ? entry->getObject("invite") : nullptr;
+      auto invite = invite_json ? RelayInviteFromJson(*invite_json) : Roe<RelayInvite>(Error("no invite"));
+      auto link = FindRelayLink(entry ? entry->getString("link").value_or("") : std::string());
+      if (invite && link && link->relay_id == invite->relay_id && list.InviteTo(invite->relay_id) == nullptr) {
+        list.received.push_back(ReceivedInvite{.invite = std::move(*invite), .link = std::move(*link)});
+      }
     }
   }
   return list;
@@ -259,6 +313,7 @@ Roe<void> OurNodeRelaysStore::Replace(const OurNodeRelaysList& list) {
   std::lock_guard lock(mutex_);
   OurNodeRelaysList next;
   next.delivery = list.delivery;
+  next.received = list.received;
   for (OurNodeRelay relay : list.relays) {
     if (next.relays.size() == kMaxOurNodeRelays) {
       break;
