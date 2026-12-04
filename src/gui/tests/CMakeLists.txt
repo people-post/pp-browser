@@ -10,6 +10,12 @@ pp_browser_add_feature_folder_tests(
 include(pp_lib_rmlui)
 pp_browser_link_rmlui_core(pp_browser_gui_test)
 
+# mascot_pack_test.cpp runs scripts/mascot/pack_mascot.py, which checks with the app's own rules through this command.
+if(TARGET pp_mascot_pack_check)
+  add_dependencies(pp_browser_gui_test pp_mascot_pack_check)
+  target_compile_definitions(pp_browser_gui_test PRIVATE PP_MASCOT_PACK_CHECK="$<TARGET_FILE:pp_mascot_pack_check>")
+endif()
+
 # font_weights_test.cpp uses the HarfBuzz font engine the app uses (and looks at its glyphs).
 target_include_directories(pp_browser_gui_test PRIVATE ${PP_LIB_UI_ROOT}/src ${PP_LIB_UI_ROOT}/src/font/harfbuzz)
 

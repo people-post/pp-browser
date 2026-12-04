@@ -96,6 +96,18 @@ public:
     bool enabled = true;
   };
 
+  /** A look's button in Me → AI assistant → Look (after the fixed "Auto"): its id, picture and name. */
+  struct AiLookOption {
+    ui::String id;
+    ui::String icon; ///< Relative to the settings views.
+    ui::String name;
+  };
+  /** The look buttons: the pickable looks in use, in their order (MascotPack.h: built-in and downloaded; no holiday
+   * looks). */
+  static std::vector<AiLookOption> AiLookOptions();
+  /** The button lit for the stored pref: its own, or Auto when no button has that id (the pref is not changed). */
+  static std::string AiLookShown(const std::string& pref, const std::vector<AiLookOption>& options);
+
   SettingsController();
   ~SettingsController() override;
 
@@ -150,6 +162,11 @@ public:
   bool ShowsRecoveryPhrase() const { return ShowsSecuritySection() && security_actions_.RecoveryPhraseShown(); }
   void OnShellLayoutSynced();
   void Tick();
+  /** The looks in use changed since the look buttons were made (a pack applied or dropped): made again, true. */
+  bool RefreshAiLooksIfChanged();
+  /** The look buttons and the lit one now (tests). */
+  const std::vector<AiLookOption>& AiLookOptionsShown() const { return ai_look_options_; }
+  std::string AiLookLit() const { return ai_dot_look_.c_str(); }
   /** Rebuild localized section titles / bindings after UI language changes. */
   void RefreshLocalizedChrome();
   /** The vault has opened: the profile (name, picture) is readable now. The Chats bar and the AI drawer read it from
@@ -512,7 +529,10 @@ private:
   int blocked_count_ = 0;
   /** Me → AI assistant (phones): the AI dot's switch, its look and size (with the size's name for its row). */
   bool ai_dot_shown_ = true;
-  ui::String ai_dot_look_ = "auto";
+  ui::String ai_dot_look_ = "auto";       ///< The lit button (AiLookShown).
+  std::string ai_dot_look_pref_ = "auto"; ///< The stored pref, saved back as it is with the switch and the size.
+  std::vector<AiLookOption> ai_look_options_;
+  uint64_t ai_look_generation_ = UINT64_MAX; ///< ActiveMascotPackGeneration when ai_look_options_ was made (none yet)
   ui::String ai_dot_size_ = "m";
   ui::String ai_dot_size_label_;
   bool compact_layout_ = false;

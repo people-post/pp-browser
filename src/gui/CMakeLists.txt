@@ -24,6 +24,7 @@ set(PP_GUI_VIEW_SOURCES
     scan/ElementScanPreview.cpp
     shell/DataModelHost.cpp
     shell/MascotFigure.cpp
+    shell/MascotPack.cpp
     shell/SessionSwipeGesture.cpp
     shell/ShellAiDot.cpp
     shell/ShellCallChromeGesture.cpp
@@ -98,6 +99,7 @@ pp_browser_add_feature_library(pp_gui
     chat/GroupJoinPrompt.cpp
     chat/GroupLinkSheet.cpp
     ClientCompatController.cpp
+    MascotPackController.cpp
     contacts/ContactsController.cpp
     contacts/PeoplePickerController.cpp
     scan/QrScanController.cpp
@@ -113,6 +115,9 @@ pp_browser_add_feature_library(pp_gui
     SettingsSecurityActions.cpp
     StorageManagerController.cpp
     shell/DeferredStartup.cpp
+    shell/MascotPackCache.cpp
+    shell/MascotPackFile.cpp
+    shell/MascotPackRules.cpp
     shell/RmlMount.cpp
     shell/ShellCallChromeRml.cpp
     shell/ShellStatusbar.cpp
@@ -145,5 +150,13 @@ if(PP_BROWSER_BUILD_TESTS)
   file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gui_view_closure_check_main.cpp "int main() { return 0; }\n")
   add_executable(pp_gui_view_closure_check ${CMAKE_CURRENT_BINARY_DIR}/gui_view_closure_check_main.cpp)
   target_link_libraries(pp_gui_view_closure_check PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,pp_gui_view>")
+  # The app's mascot look pack checks as a command, for scripts/mascot/pack_mascot.py (desktop builds with tests).
+  if(NOT PP_BROWSER_IS_MOBILE)
+    add_executable(pp_mascot_pack_check tools/MascotPackCheckMain.cpp)
+    target_link_libraries(pp_mascot_pack_check PRIVATE pp_gui)
+    include(pp_lib_rmlui)
+    pp_browser_link_rmlui_core(pp_mascot_pack_check)
+    pp_browser_apply_warnings(pp_mascot_pack_check)
+  endif()
   pp_add_test_subdirectory(tests)
 endif()

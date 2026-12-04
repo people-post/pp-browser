@@ -3341,6 +3341,12 @@ select selectbox option {
   display: none;
 }
 
+/* A downloaded look (docs/contracts/MASCOT_PACKS.md): its own rules are scoped to `ai-dot--pack-<id>` and move only
+   its parts; whatever they do stays inside the mascot's box. */
+.ai-dot--pack {
+  overflow: hidden;
+}
+
 /* The weekend looks (DEV/ui-mockups/mascot-weekend.html; classes `ai-dot--look-e/f/g` from the shell dot's binding and
    ShellHomeMascot). They are the face looks (not calm) with their own motions where the mockup has them, and the same
    lengths as AiDotModel, except G (Sunday), whose slower actions are AiDotModel::kTalkSlowMs, kWaveSlowMs, kFiveSlowMs,
@@ -3684,8 +3690,8 @@ select selectbox option {
 
 /* The Christmas look `h` (DEV/PLAN-mascot-look-packs.md P0, the mockup pp-marketing app-animation/2026-12-christmas
    mockup-v14.html): look B's artwork with a Santa hat (h-hat-tail.svg under h-hat-body.svg in one
-   ai-dot-hat box, on the front bubble; gen_xmas_act.py cuts them from scripts/ui/xmas_hat.svg), chosen only by the date table
-   (MascotLook.h HolidayLooks). Its only motions are the mockup's still-scene ones: a double blink and a little wiggle
+   ai-dot-hat box, on the front bubble; gen_xmas_act.py cuts them from scripts/ui/xmas_hat.svg), chosen only by its days
+   (MascotPack.cpp, the built-in pack). Its only motions are the mockup's still-scene ones: a double blink and a little wiggle
    with a hop (its `wait` keyframes); the floating dot plays them as its Blink and Sway (AiDotModel, the same lengths),
    the AI Home's mascot loops them while the Home is on screen (ShellHomeMascot, home-mascot--live below). */
 @keyframes ai-dot-blink-h {

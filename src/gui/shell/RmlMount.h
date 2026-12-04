@@ -29,6 +29,8 @@ public:
   static bool MountInner(ui::Element* target, const std::string& rml, MountOptions opts = {});
 
   static bool InjectRcss(ui::ElementDocument* doc, const std::string& rcss, const std::string& source_tag = "dynamic");
+  /** Takes the rules InjectRcss put in under `source_tag` out of `doc` again (true when there were none to take). */
+  static bool RemoveInjectedRcss(ui::ElementDocument* doc, const std::string& source_tag);
 
   static MountState CaptureState(ui::Element* subtree);
   static void RestoreState(ui::Element* subtree, const MountState& state);

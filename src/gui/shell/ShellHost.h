@@ -333,8 +333,18 @@ public:
    * Phone AI dot (DESIGN-pp-ui §8.14): the Me → AI assistant switch, look (`a`–`d`) and size (`s` / `m` / `l`); takes
    * effect at once.
    */
-  /** `look` is the pref: `auto` (the day's look, LookForDate) or `a`-`d`. */
+  /**
+   * `look` is the pref: `auto` (the day's look, LookForDate) or a look's id (MascotPack.h), kept as stored: an id no
+   * pack in use names draws auto's look until one does.
+   */
   void SetAiDot(bool enabled, const std::string& look, const std::string& size);
+  /** The AI Home's act plays now (a downloaded pack waits for it, MascotPackController). */
+  bool MascotActPlaying() const { return home_mascot_.ActPlaying(); }
+  /** The engine refused the active pack's style rules (the built-in looks are back): MascotPackController hears it. */
+  void SetOnMascotPackRefused(std::function<void()> callback) { on_mascot_pack_refused_ = std::move(callback); }
+  /** The off-screen pictures drawn once after a pack is applied (every layer and icon of its looks). Public for tests. */
+  static std::string MascotPackProbeRml(const MascotPack& pack);
+  static constexpr const char* kMascotPackProbeId = "mascot-pack-probe";
   /** PP_DEBUG_MASCOT_ACT (a development aid, CONFIGURATION.md): ShellHomeMascot::SetDebugActDelayMs. */
   void SetDebugMascotActMs(int64_t ms) { home_mascot_.SetDebugActDelayMs(ms); }
   /** Settings -> Appearance -> Animated home logo (the AI Home's logo is the mascot, or the static icon). */
@@ -642,9 +652,19 @@ private:
   std::function<std::optional<int64_t>()> drop_hint_wake_;
   ShellAiDot ai_dot_{state_};
   ShellHomeMascot home_mascot_;
-  /** The look pref (`auto`, `a`-`d`) and when `auto` was last resolved to state_.ai_dot_look (a day can turn over). */
+  /** The look pref (`auto` or a look's id) and when `auto` was last resolved to state_.ai_dot_look (a day can turn over). */
   std::string ai_dot_look_pref_ = "auto";
   int64_t ai_dot_look_checked_ms_ = 0;
+  /** The looks in use whose style rules are in the document (ActiveMascotPackGeneration). */
+  uint64_t mascot_pack_generation_ = 0;
+  /** Puts the active pack's style rules into the shell document (or takes them out); a refusal there falls back to the
+   * built-in looks. */
+  void SyncMascotPackStyles(ui::Context* context);
+  void MountMascotPackProbe(ui::ElementDocument* document);
+  void RemoveMascotPackProbeWhenDrawn(ui::Context* context);
+  /** Updates since the probe went in (-1: none in the document). */
+  int mascot_probe_frames_ = -1;
+  std::function<void()> on_mascot_pack_refused_;
   std::function<void()> on_ai_dot_tap_;
   std::function<void(bool, int, bool)> on_ai_dot_moved_;
   std::function<bool()> secret_page_;

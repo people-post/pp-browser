@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 
 namespace ui {
 class Context;
@@ -20,8 +21,9 @@ namespace pbr {
 
 /**
  * The phone AI dot in #shell-ai-dot-mount (window_shell.rml; DESIGN-pp-ui §8.14): shows and hides it with the scene,
- * places it at its edge, follows a drag, slides it to its side, tucks it, and starts its idle actions. Decisions are
- * AiDotModel's; this class only touches the DOM. The bound fields (ai_dot_shown / ai_dot_idle) live in ShellState.
+ * places it at its edge, follows a drag, slides it to its side, tucks it, and starts its idle actions. It draws the look
+ * state.ai_dot_look names (MascotPack.h): the look's figure inside the dot and its classes on it, swapped when the look
+ * changes. Decisions are AiDotModel's; this class only touches the DOM. The bound fields (ai_dot_shown / ai_dot_idle) live in ShellState.
  * Nothing here runs per frame on its own: Update is called by the frames the app draws anyway, and MsUntilNext asks
  * for one more frame only when a tuck or an idle move is due. UI thread.
  */
@@ -61,6 +63,8 @@ private:
   void SetDocumentCapture(bool enabled);
   /** Copies the model's action and whether it is asleep into the bound fields. */
   void SyncIdle();
+  /** Puts state_.ai_dot_look's figure and classes on the dot (the last look's classes off). */
+  void MountLook();
   void EndPress(bool cancelled);
 
   ShellState& state_;
@@ -78,6 +82,11 @@ private:
   bool placed_tucked_ = false;
   /** A slide is running until then: a geometry change meanwhile slides too instead of jumping. */
   int64_t sliding_until_ms_ = 0;
+  /** The look whose figure and classes are on the dot now ("": none yet). */
+  std::string mounted_look_;
+  std::string mounted_classes_;
+  /** The looks in use when it was mounted (ActiveMascotPackGeneration): a new pack draws the dot again. */
+  uint64_t mounted_generation_ = 0;
 };
 
 } // namespace pbr

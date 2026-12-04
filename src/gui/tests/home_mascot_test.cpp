@@ -1,8 +1,12 @@
 // The AI Home's animated mascot (Kenneth 2026-11-09): one look pref for the floating dot and the Home logo, "auto"
 // changing it with the weekday; a tap only animates; the same figure and keyframes as the dot.
+#include "foundation/data/ConfigJson.h"
+#include "foundation/i18n/LocalizationService.h"
+#include "gui/SettingsController.h"
 #include "gui/shell/HomeMascotModel.h"
 #include "gui/shell/MascotFigure.h"
-#include "gui/shell/MascotLook.h"
+#include "gui/shell/MascotPack.h"
+#include "gui/shell/ShellAiDot.h"
 #include "gui/shell/ShellHomeMascot.h"
 #include "gui/shell/ShellHost.h"
 #include "gui/shell/ShellLayoutRml.h"
@@ -25,6 +29,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <regex>
 #include <set>
@@ -34,6 +39,10 @@
 
 namespace pbr {
 namespace {
+
+const AiDotMotion& Motion(const char* look) {
+  return LookOrDefault(look).motion;
+}
 
 std::string ReadAsset(const std::string& relative) {
   std::ifstream in(std::string(PP_BROWSER_ASSETS_DIR) + "/" + relative);
@@ -45,80 +54,126 @@ std::string ReadAsset(const std::string& relative) {
 TEST(MascotLookTest, EachWeekdayHasItsLook) {
   // 2026-11-09 is a Monday.
   EXPECT_EQ(WeekdayOf(2026, 11, 9), 1);
-  const char expected[7] = {'a', 'b', 'c', 'd', 'e', 'f', 'g'}; // Mon … Sun
+  const char* const expected[7] = {"a", "b", "c", "d", "e", "f", "g"}; // Mon … Sun
   for (int i = 0; i < 7; ++i) {
     const int day = 9 + i;
-    const int weekday = WeekdayOf(2026, 11, day);
-    EXPECT_EQ(LookForDate(2026, 11, day, weekday), expected[i]) << "Nov " << day;
+    EXPECT_EQ(LookForDate(2026, 11, day), expected[i]) << "Nov " << day;
   }
   EXPECT_EQ(WeekdayOf(2024, 2, 29), 4) << "a leap day (Thursday)";
   EXPECT_EQ(WeekdayOf(2000, 1, 1), 6);
 }
 
+MascotPackLook& Edit(MascotPack& pack, const std::string& id) {
+  for (MascotPackLook& look : pack.looks) {
+    if (look.id == id) {
+      return look;
+    }
+  }
+  ADD_FAILURE() << "no look " << id;
+  return pack.looks.front();
+}
+
+MascotPack WithoutHolidays() {
+  MascotPack pack = BuiltInMascotPack();
+  for (MascotPackLook& look : pack.looks) {
+    look.days.clear();
+  }
+  return pack;
+}
+
 TEST(MascotLookTest, ADateOverrideBeatsTheWeekday) {
-  const MascotDayLook table[] = {{12, 24, 26, 'g'}, {1, 1, 1, 'e'}};
-  const std::span<const MascotDayLook> overrides(table);
-  // Dec 25 2026 is a Friday (e); the table says g. Dec 27 is outside the range: the weekday (Sunday, g) shows.
-  EXPECT_EQ(LookForDate(2026, 12, 25, WeekdayOf(2026, 12, 25), {}), 'e') << "no table: the weekday";
-  EXPECT_EQ(LookForDate(2026, 12, 24, WeekdayOf(2026, 12, 24), overrides), 'g');
-  EXPECT_EQ(LookForDate(2026, 12, 26, WeekdayOf(2026, 12, 26), overrides), 'g');
-  EXPECT_EQ(LookForDate(2026, 12, 28, WeekdayOf(2026, 12, 28), overrides), 'a') << "Monday again";
-  EXPECT_EQ(LookForDate(2027, 1, 1, WeekdayOf(2027, 1, 1), overrides), 'e');
+  MascotPack pack = WithoutHolidays();
+  // Dec 25 2026 is a Friday (e); the days say g. Dec 27 is outside the range: the weekday (Sunday, g) shows.
+  EXPECT_EQ(LookForDate(2026, 12, 25, pack), "e") << "no holiday: the weekday";
+  Edit(pack, "g").days.push_back({{0, 12, 24}, {0, 12, 26}});
+  Edit(pack, "e").days.push_back({{0, 1, 1}, {0, 1, 1}});
+  EXPECT_EQ(LookForDate(2026, 12, 24, pack), "g");
+  EXPECT_EQ(LookForDate(2026, 12, 26, pack), "g");
+  EXPECT_EQ(LookForDate(2026, 12, 28, pack), "a") << "Monday again";
+  EXPECT_EQ(LookForDate(2027, 1, 1, pack), "e");
+  EXPECT_EQ(LookForDate(2030, 12, 25, pack), "g") << "year 0: every year";
+  Edit(pack, "e").days.clear();
+  Edit(pack, "g").days = {{{2026, 12, 30}, {2027, 1, 2}}};
+  EXPECT_EQ(LookForDate(2027, 1, 1, pack), "g") << "a dated range may cross the year's end";
+  EXPECT_EQ(LookForDate(2026, 12, 30, pack), "g");
+  EXPECT_NE(LookForDate(2027, 12, 31, pack), "g") << "and holds only in its own year";
 }
 
 TEST(MascotLookTest, ChristmasShowsDecemberTwentiethToTwentySixthOnlyForAuto) {
-  // DEV/PLAN-mascot-look-packs.md P0: the shipped table holds Christmas, and only the date table picks it.
-  ASSERT_EQ(HolidayLooks().size(), 1u);
-  EXPECT_EQ(HolidayLooks()[0].look, 'h');
+  // DEV/PLAN-mascot-look-packs.md P0: the built-in pack holds Christmas, and only its days pick it.
+  int holidays = 0;
+  for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+    holidays += look.days.empty() ? 0 : 1;
+  }
+  EXPECT_EQ(holidays, 1);
+  const MascotPackLook* christmas = FindLook("h");
+  ASSERT_NE(christmas, nullptr);
+  ASSERT_EQ(christmas->days.size(), 1u);
+  EXPECT_EQ(christmas->days[0].from.year, 0) << "every year";
+  EXPECT_EQ(christmas->days[0].from.month, 12);
+  EXPECT_EQ(christmas->days[0].from.day, 20);
+  EXPECT_EQ(christmas->days[0].to.month, 12);
+  EXPECT_EQ(christmas->days[0].to.day, 26);
+  EXPECT_EQ(christmas->act, kSleighAct) << "the still scene and the sleigh act on a tap";
+  EXPECT_FALSE(IsPickable(*christmas));
   for (int day = 20; day <= 26; ++day) {
-    EXPECT_EQ(LookForDate(2026, 12, day, WeekdayOf(2026, 12, day)), 'h') << "Dec " << day;
-    EXPECT_EQ(ResolveLook("auto", 2026, 12, day), 'h') << "Dec " << day;
-    EXPECT_EQ(ResolveLook("auto", 2027, 12, day), 'h') << "every year";
+    EXPECT_EQ(LookForDate(2026, 12, day), "h") << "Dec " << day;
+    EXPECT_EQ(ResolveLook("auto", 2026, 12, day), "h") << "Dec " << day;
+    EXPECT_EQ(ResolveLook("auto", 2027, 12, day), "h") << "every year";
     for (const char* fixed : {"a", "b", "c", "d", "e", "f", "g"}) {
-      EXPECT_EQ(ResolveLook(fixed, 2026, 12, day), fixed[0]) << "a picked look never turns into Christmas";
+      EXPECT_EQ(ResolveLook(fixed, 2026, 12, day), fixed) << "a picked look never turns into Christmas";
     }
   }
   // Dec 19 2026 is a Saturday (f), Dec 27 a Sunday (g); November and January 20-26 are plain weekdays too.
-  EXPECT_EQ(LookForDate(2026, 12, 19, WeekdayOf(2026, 12, 19)), 'f');
-  EXPECT_EQ(LookForDate(2026, 12, 27, WeekdayOf(2026, 12, 27)), 'g');
+  EXPECT_EQ(LookForDate(2026, 12, 19), "f");
+  EXPECT_EQ(LookForDate(2026, 12, 27), "g");
   for (const int month : {1, 11}) {
     for (int day = 20; day <= 26; ++day) {
-      EXPECT_NE(ResolveLook("auto", 2026, month, day), 'h') << month << "/" << day;
+      EXPECT_NE(ResolveLook("auto", 2026, month, day), "h") << month << "/" << day;
     }
   }
   EXPECT_FALSE(IsLookPref("h")) << "Christmas is not a look the user can pick";
-  EXPECT_EQ(ResolveLook("h", 2026, 11, 10), 'b') << "a saved 'h' is auto: Tuesday's look";
+  EXPECT_EQ(ResolveLook("h", 2026, 11, 10), "b") << "a saved 'h' is auto: Tuesday's look";
 }
 
-TEST(MascotLookTest, EveryLookIsDrawnWithItsOwnParts) {
-  for (const char look : {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'}) {
-    EXPECT_EQ(PartsFor(look), look);
+TEST(MascotLookTest, EveryLookIsDrawnWithItsOwnPartsAndMovesAtItsOwnPace) {
+  for (const char* id : {"a", "b", "c", "d", "e", "f", "g", "h"}) {
+    const MascotPackLook* look = FindLook(id);
+    ASSERT_NE(look, nullptr) << id;
+    EXPECT_FALSE(look->layers.empty()) << id;
+    EXPECT_EQ(&LookOrDefault(id), look);
+    EXPECT_TRUE(look->rcss.empty()) << id << ": the built-in looks' styles ship in components.rcss";
   }
-  EXPECT_EQ(PartsFor('z'), 'b') << "anything else is the default look";
-  EXPECT_EQ(DotLookOf('e'), AiDotLook::Evening);
-  EXPECT_EQ(DotLookOf('f'), AiDotLook::Outing);
-  EXPECT_EQ(DotLookOf('g'), AiDotLook::Lazy);
-  EXPECT_EQ(DotLookOf('h'), AiDotLook::Christmas);
-  EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Christmas));
-  EXPECT_FALSE(AiDotModel::Slow(AiDotLook::Christmas));
-  EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Evening));
-  EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Outing));
-  EXPECT_FALSE(AiDotModel::Calm(AiDotLook::Lazy));
+  EXPECT_EQ(BuiltInMascotPack().looks.size(), 8u);
+  EXPECT_EQ(LookOrDefault("z").id, "b") << "anything else is the default look";
+  EXPECT_EQ(LookOrDefault("").id, "b");
+  EXPECT_EQ(FindLook("z"), nullptr);
+  EXPECT_EQ(LookOrDefault("c").motion.tempo, AiDotTempo::Calm);
+  EXPECT_EQ(LookOrDefault("d").motion.tempo, AiDotTempo::Calm);
+  EXPECT_EQ(LookOrDefault("g").motion.tempo, AiDotTempo::Slow);
+  for (const char* id : {"a", "b", "e", "f", "h"}) {
+    EXPECT_EQ(LookOrDefault(id).motion.tempo, AiDotTempo::Normal) << id;
+  }
+  EXPECT_EQ(LookOrDefault("h").act, kSleighAct);
+  for (const char* id : {"a", "b", "c", "d", "e", "f", "g"}) {
+    EXPECT_TRUE(LookOrDefault(id).act.empty()) << id;
+  }
 }
 
 TEST(MascotLookTest, AutoFollowsTheDateAndAFixedLookStays) {
   // The floating dot and the Home mascot resolve their look with this.
-  EXPECT_EQ(ResolveLook("auto", 2026, 11, 9), 'a');  // Monday
-  EXPECT_EQ(ResolveLook("auto", 2026, 11, 12), 'd'); // Thursday
-  EXPECT_EQ(ResolveLook("auto", 2026, 11, 15), 'g'); // Sunday
+  EXPECT_EQ(ResolveLook("auto", 2026, 11, 9), "a");  // Monday
+  EXPECT_EQ(ResolveLook("auto", 2026, 11, 12), "d"); // Thursday
+  EXPECT_EQ(ResolveLook("auto", 2026, 11, 15), "g"); // Sunday
   for (int day = 9; day < 16; ++day) {
-    EXPECT_EQ(ResolveLook("c", 2026, 11, day), 'c') << "a picked look does not change with the day";
-    EXPECT_EQ(ResolveLook("a", 2026, 11, day), 'a');
+    EXPECT_EQ(ResolveLook("c", 2026, 11, day), "c") << "a picked look does not change with the day";
+    EXPECT_EQ(ResolveLook("a", 2026, 11, day), "a");
   }
-  EXPECT_EQ(ResolveLook("z", 2026, 11, 10), 'b') << "an unknown pref is auto";
-  const MascotDayLook table[] = {{11, 10, 10, 'd'}};
-  EXPECT_EQ(ResolveLook("auto", 2026, 11, 10, table), 'd') << "auto consults the date overrides";
-  EXPECT_EQ(ResolveLook("a", 2026, 11, 10, table), 'a') << "a picked look ignores them";
+  EXPECT_EQ(ResolveLook("z", 2026, 11, 10), "b") << "an unknown pref is auto";
+  MascotPack pack = BuiltInMascotPack();
+  Edit(pack, "h").days.push_back({{0, 11, 10}, {0, 11, 10}});
+  EXPECT_EQ(ResolveLook("auto", 2026, 11, 10, pack), "h") << "auto consults the holiday days";
+  EXPECT_EQ(ResolveLook("a", 2026, 11, 10, pack), "a") << "a picked look ignores them";
   EXPECT_TRUE(IsLookPref("auto"));
   for (const char* pref : {"a", "b", "c", "d", "e", "f", "g"}) {
     EXPECT_TRUE(IsLookPref(pref)) << pref;
@@ -126,9 +181,9 @@ TEST(MascotLookTest, AutoFollowsTheDateAndAFixedLookStays) {
   EXPECT_FALSE(IsLookPref("h"));
   EXPECT_FALSE(IsLookPref("ab"));
   EXPECT_FALSE(IsLookPref(""));
-  const char today = ResolveLookToday("auto");
-  EXPECT_TRUE(today >= 'a' && today <= 'h');
-  EXPECT_EQ(ResolveLookToday("d"), 'd');
+  const std::string today = ResolveLookToday("auto");
+  EXPECT_NE(FindLook(today), nullptr) << today;
+  EXPECT_EQ(ResolveLookToday("d"), "d");
 }
 
 TEST(MascotLookTest, TheConfigDateOverrideIsReadOnlyInDeveloperBuilds) {
@@ -147,8 +202,8 @@ TEST(MascotLookTest, TheConfigDateOverrideIsReadOnlyInDeveloperBuilds) {
 
   SetMascotDateOverride(MascotDateOverride("2026-12-21", true));
   EXPECT_EQ(MascotToday().day, 21);
-  EXPECT_EQ(ResolveLookToday("auto"), 'h') << "the dot and the Home both resolve their look with this";
-  EXPECT_EQ(ResolveLookToday("c"), 'c');
+  EXPECT_EQ(ResolveLookToday("auto"), "h") << "the dot and the Home both resolve their look with this";
+  EXPECT_EQ(ResolveLookToday("c"), "c");
   SetMascotDateOverride(MascotDateOverride("2026-12-21", false));
   EXPECT_FALSE(MascotDateOverride("2026-12-21", false).has_value());
   SetMascotDateOverride(std::nullopt);
@@ -169,24 +224,24 @@ TEST(HomeMascotModelTest, ItIsStillUntilTappedThenPokesAndPlaysOneRandomActionAn
   HomeMascotModel model;
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
   EXPECT_FALSE(model.MsUntilNext(0).has_value()) << "nothing runs between taps";
-  EXPECT_FALSE(model.Advance(100000, AiDotLook::TwoEyes, 0));
+  EXPECT_FALSE(model.Advance(100000, Motion("b"), 0));
 
-  ASSERT_TRUE(model.Tap(1000, AiDotLook::TwoEyes, 7));
+  ASSERT_TRUE(model.Tap(1000, Motion("b"), 7));
   EXPECT_EQ(model.Idle(), AiDotIdle::Poke);
-  EXPECT_FALSE(model.Tap(1100, AiDotLook::TwoEyes, 9)) << "a tap while it moves is ignored";
+  EXPECT_FALSE(model.Tap(1100, Motion("b"), 9)) << "a tap while it moves is ignored";
   const int64_t poke_end = 1000 + AiDotModel::kPokeMs + AiDotModel::kIdleTailMs;
   EXPECT_EQ(model.MsUntilNext(1000), poke_end - 1000);
-  EXPECT_FALSE(model.Advance(poke_end - 1, AiDotLook::TwoEyes, 0));
-  ASSERT_TRUE(model.Advance(poke_end, AiDotLook::TwoEyes, 0));
+  EXPECT_FALSE(model.Advance(poke_end - 1, Motion("b"), 0));
+  ASSERT_TRUE(model.Advance(poke_end, Motion("b"), 0));
   const AiDotIdle action = model.Idle();
   EXPECT_NE(action, AiDotIdle::None);
-  const auto rotation = AiDotModel::IdleActions(AiDotLook::TwoEyes);
+  const auto rotation = Motion("b").idle;
   EXPECT_NE(std::find(rotation.begin(), rotation.end(), action), rotation.end()) << "one of the dot's face actions";
-  const int64_t end = poke_end + AiDotModel::IdleLengthMs(action, AiDotLook::TwoEyes) + AiDotModel::kIdleTailMs;
-  ASSERT_TRUE(model.Advance(end, AiDotLook::TwoEyes, 0));
+  const int64_t end = poke_end + AiDotModel::IdleLengthMs(action, AiDotTempo::Normal) + AiDotModel::kIdleTailMs;
+  ASSERT_TRUE(model.Advance(end, Motion("b"), 0));
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
   EXPECT_FALSE(model.MsUntilNext(end).has_value());
-  EXPECT_TRUE(model.Tap(end + 10, AiDotLook::TwoEyes, 1)) << "tappable again";
+  EXPECT_TRUE(model.Tap(end + 10, Motion("b"), 1)) << "tappable again";
 }
 
 TEST(HomeMascotModelTest, WhileActiveItMovesByItselfEveryTenToTwentySecondsAndOtherwiseNeverWakesTheApp) {
@@ -199,37 +254,37 @@ TEST(HomeMascotModelTest, WhileActiveItMovesByItselfEveryTenToTwentySecondsAndOt
   EXPECT_EQ(HomeMascotModel::IdleDelayMs(0), HomeMascotModel::kIdleMinMs);
   EXPECT_EQ(HomeMascotModel::IdleDelayMs(10000), HomeMascotModel::kIdleMaxMs);
   EXPECT_LE(HomeMascotModel::IdleDelayMs(123456789u), HomeMascotModel::kIdleMaxMs);
-  EXPECT_FALSE(model.Advance(due - 1, AiDotLook::TwoEyes, 3));
-  ASSERT_TRUE(model.Advance(due, AiDotLook::TwoEyes, 3));
+  EXPECT_FALSE(model.Advance(due - 1, Motion("b"), 3));
+  ASSERT_TRUE(model.Advance(due, Motion("b"), 3));
   const AiDotIdle action = model.Idle();
   EXPECT_NE(action, AiDotIdle::None);
   EXPECT_NE(action, AiDotIdle::Poke) << "by itself: one action of the rotation, no poke";
-  const int64_t end = due + AiDotModel::IdleLengthMs(action, AiDotLook::TwoEyes) + AiDotModel::kIdleTailMs;
+  const int64_t end = due + AiDotModel::IdleLengthMs(action, AiDotTempo::Normal) + AiDotModel::kIdleTailMs;
   EXPECT_EQ(model.MsUntilNext(due), end - due);
-  ASSERT_TRUE(model.Advance(end, AiDotLook::TwoEyes, 0));
+  ASSERT_TRUE(model.Advance(end, Motion("b"), 0));
   EXPECT_EQ(model.Idle(), AiDotIdle::None);
   EXPECT_EQ(model.MsUntilNext(end), HomeMascotModel::IdleDelayMs(0)) << "then the wait starts again";
 
   model.SetActive(end + 1, false, 0);
   EXPECT_FALSE(model.MsUntilNext(end + 1).has_value()) << "a layer, the keyboard, another tab: nothing planned";
-  EXPECT_FALSE(model.Advance(end + 100000, AiDotLook::TwoEyes, 0));
+  EXPECT_FALSE(model.Advance(end + 100000, Motion("b"), 0));
 }
 
 TEST(HomeMascotModelTest, ATapResetsTheWaitAndAMissedActionIsNotPlayedLate) {
   HomeMascotModel model;
   model.SetActive(0, true, 0); // due at 10000
-  ASSERT_TRUE(model.Tap(9000, AiDotLook::TwoEyes, 7));
+  ASSERT_TRUE(model.Tap(9000, Motion("b"), 7));
   const int64_t poke_end = 9000 + AiDotModel::kPokeMs + AiDotModel::kIdleTailMs;
-  ASSERT_TRUE(model.Advance(poke_end, AiDotLook::TwoEyes, 0));
+  ASSERT_TRUE(model.Advance(poke_end, Motion("b"), 0));
   const AiDotIdle action = model.Idle();
-  const int64_t end = poke_end + AiDotModel::IdleLengthMs(action, AiDotLook::TwoEyes) + AiDotModel::kIdleTailMs;
-  ASSERT_TRUE(model.Advance(end, AiDotLook::TwoEyes, 0));
+  const int64_t end = poke_end + AiDotModel::IdleLengthMs(action, AiDotTempo::Normal) + AiDotModel::kIdleTailMs;
+  ASSERT_TRUE(model.Advance(end, Motion("b"), 0));
   EXPECT_EQ(model.MsUntilNext(end), HomeMascotModel::kIdleMinMs) << "ten seconds after the tap's action, not at 10000";
 
   // The app slept past the planned time (background): it waits again instead of moving the moment it wakes.
   HomeMascotModel slept;
   slept.SetActive(0, true, 0);
-  EXPECT_FALSE(slept.Advance(10000 + HomeMascotModel::kMissedMs + 1, AiDotLook::TwoEyes, 0));
+  EXPECT_FALSE(slept.Advance(10000 + HomeMascotModel::kMissedMs + 1, Motion("b"), 0));
   EXPECT_EQ(slept.Idle(), AiDotIdle::None);
   EXPECT_TRUE(slept.MsUntilNext(10000 + HomeMascotModel::kMissedMs + 1).has_value());
 }
@@ -238,8 +293,8 @@ TEST(HomeMascotModelTest, DifferentRollsPlayDifferentActions) {
   std::set<AiDotIdle> seen;
   for (uint32_t roll = 0; roll < 24; ++roll) {
     HomeMascotModel model;
-    model.Tap(0, AiDotLook::Plain, roll);
-    model.Advance(AiDotModel::kPokeCalmMs + AiDotModel::kIdleTailMs, AiDotLook::Plain, 0);
+    model.Tap(0, Motion("d"), roll);
+    model.Advance(AiDotModel::kPokeCalmMs + AiDotModel::kIdleTailMs, Motion("d"), 0);
     seen.insert(model.Idle());
   }
   EXPECT_GT(seen.size(), 3u);
@@ -271,64 +326,174 @@ TEST(AiDotActionLengthTest, EveryActionIsAboutThirtyPercentLongerThanBefore) {
   EXPECT_EQ(AiDotModel::kSleepAfterMs, 120000);
 }
 
-TEST(MascotFigureTest, EveryLookHasTheLayersTheShellDotDraws) {
-  // The mascot's figure is built from MascotLayers(); the shell's dot has the same layers in window_shell.rml. They must
-  // match look by look, in order, or the two would drift apart.
-  const std::string shell = ReadAsset("samples/window_shell.rml");
-  ASSERT_FALSE(shell.empty());
-  const std::regex layer(R"re(<svg class="ai-dot-layer([^"]*)" data-if="([^"]+)" src="\.\./icons/mascot/([^"]+)")re");
-  struct Entry {
-    std::string classes;
-    std::string cond;
-    std::string src;
-  };
-  std::vector<Entry> entries;
-  for (auto it = std::sregex_iterator(shell.begin(), shell.end(), layer); it != std::sregex_iterator(); ++it) {
-    std::string classes = (*it)[1];
-    if (!classes.empty() && classes[0] == ' ') {
-      classes.erase(0, 1);
+TEST(MascotFigureTest, EveryLayerShipsAndTheShellDrawsTheFigureFromThePack) {
+  for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+    for (const MascotPackLayer& layer : look.layers) {
+      EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + layer.src).good())
+          << look.id << ": " << layer.src;
+      EXPECT_FALSE(layer.src.empty()) << look.id;
     }
-    entries.push_back({classes, (*it)[2], (*it)[3]});
-  }
-  ASSERT_FALSE(entries.empty());
-  const auto in_look = [](const std::string& cond, const char look) {
-    if (cond.find("!=") != std::string::npos) {
-      return cond.find(std::string("'") + look + "'") == std::string::npos;
-    }
-    return cond.find(std::string("== '") + look + "'") != std::string::npos;
-  };
-  for (const char look : {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'}) {
-    std::vector<std::string> from_shell;
-    for (const Entry& entry : entries) {
-      if (in_look(entry.cond, look)) {
-        from_shell.push_back(entry.classes + "|" + entry.src);
-      }
-    }
-    std::vector<std::string> from_table;
-    for (int part = 0; part < 3; ++part) {
-      for (const MascotLayer& layer_row : MascotLayers()) {
-        if (layer_row.part == part && std::string(layer_row.looks).find(look) != std::string::npos) {
-          from_table.push_back(std::string(layer_row.classes) + "|" + layer_row.src);
-        }
-      }
-    }
-    EXPECT_EQ(from_table, from_shell) << "look " << look;
-    for (const MascotLayer& layer_row : MascotLayers()) {
-      EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + layer_row.src).good())
-          << layer_row.src;
-    }
-    const std::string rml = MascotFigureRml(look);
+    const std::string rml = MascotFigureRml(look.id);
     EXPECT_NE(rml.find("ai-dot-figure"), std::string::npos);
     EXPECT_NE(rml.find("ai-dot-back"), std::string::npos);
-    EXPECT_EQ(std::count(from_table.begin(), from_table.end(), std::string()), 0);
+    if (!look.icon.empty()) {
+      EXPECT_TRUE(std::ifstream(std::string(PP_BROWSER_ASSETS_DIR) + "/icons/mascot/" + look.icon).good()) << look.icon;
+    }
   }
-  // Grouped layers (the hat's tail and body) sit in one ai-dot-hat box in both, the tail first.
-  const std::regex hat_group(
-      R"re(<div class="ai-dot-layer ai-dot-hat" data-if="ai_dot_look == 'h'">\s*<svg class="ai-dot-layer ai-dot-hat-tail"[^>]*></svg>\s*<svg class="ai-dot-layer ai-dot-hat-body"[^>]*></svg>\s*</div>)re");
-  EXPECT_TRUE(std::regex_search(shell, hat_group)) << "window_shell.rml's hat";
+  // Grouped layers (the hat's tail and body) sit in one ai-dot-hat box, the tail first.
   EXPECT_NE(
-      MascotFigureRml('h').find("<div class=\"ai-dot-layer ai-dot-hat\"><svg class=\"ai-dot-layer ai-dot-hat-tail\""),
+      MascotFigureRml("h").find("<div class=\"ai-dot-layer ai-dot-hat\"><svg class=\"ai-dot-layer ai-dot-hat-tail\""),
       std::string::npos);
+  // The shell's dot carries no per-look markup any more: ShellAiDot puts the look's figure and classes in.
+  const std::string shell = ReadAsset("samples/window_shell.rml");
+  ASSERT_NE(shell.find("id=\"shell-ai-dot\""), std::string::npos);
+  EXPECT_EQ(shell.find("ai-dot-layer"), std::string::npos);
+  EXPECT_EQ(shell.find("ai_dot_look"), std::string::npos);
+  EXPECT_EQ(shell.find("icons/mascot/"), std::string::npos);
+}
+
+// The built-in pack must draw and move every look exactly as the hard-coded looks did. The golden file was written by
+// the code before the pack (src/gui/tests/data/mascot_builtin_golden.txt, sections "[name]" then their lines).
+std::map<std::string, std::string> Golden() {
+  std::ifstream in(std::string(PP_SOURCE_DIR) + "/src/gui/tests/data/mascot_builtin_golden.txt");
+  std::map<std::string, std::string> sections;
+  std::string line;
+  std::string current;
+  while (std::getline(in, line)) {
+    if (line.size() > 2 && line.front() == '[' && line.back() == ']') {
+      current = line.substr(1, line.size() - 2);
+      sections[current];
+      continue;
+    }
+    sections[current] += line + "\n";
+  }
+  return sections;
+}
+
+const char* const kGoldenPrefs[] = {"auto", "a", "b",  "c", "d",    "e",     "f", "g", "h",  "i",
+                                    "z",    "",  "ab", "A", "Auto", "auto ", "0", "-", "b ", "xmas"};
+
+TEST(MascotPackGoldenTest, EveryLookDrawsAsBefore) {
+  const auto golden = Golden();
+  ASSERT_FALSE(golden.empty());
+  const std::regex layer(R"re(<svg class="ai-dot-layer ?([^"]*)" src="\.\./icons/mascot/([^"]+)")re");
+  for (const char* look : {"a", "b", "c", "d", "e", "f", "g", "h"}) {
+    const std::string l = look;
+    EXPECT_EQ(MascotFigureRml(look) + "\n", golden.at("figure " + l)) << look;
+    EXPECT_EQ(ShellHomeMascot::MascotRml(look) + "\n", golden.at("home " + l)) << look;
+    EXPECT_EQ(ShellHomeMascot::MascotRml(look, true) + "\n", golden.at("home-scene " + l)) << look;
+    EXPECT_EQ(ShellHomeMascot::MascotRml(look, true, true) + "\n", golden.at("home-squeezed " + l)) << look;
+    // The shell's dot (ShellAiDot mounts MascotFigureRml): the layers window_shell.rml showed for the look, in order...
+    std::string layers;
+    const std::string figure = MascotFigureRml(look);
+    for (auto it = std::sregex_iterator(figure.begin(), figure.end(), layer); it != std::sregex_iterator(); ++it) {
+      layers += std::string((*it)[1]) + "|" + std::string((*it)[2]) + "\n";
+    }
+    EXPECT_EQ(layers, golden.at("shell-layers " + l)) << look;
+    // ...and the classes its data-class bindings put on the dot.
+    std::string classes;
+    std::istringstream words(LookOrDefault(look).classes);
+    for (std::string word; words >> word;) {
+      classes += word + "\n";
+    }
+    EXPECT_EQ(classes, golden.at("shell-classes " + l)) << look;
+  }
+  EXPECT_EQ(ShellHomeMascot::ActBackRml("h") + "\n", golden.at("act-back"));
+  EXPECT_EQ(ShellHomeMascot::ActFrontRml() + "\n", golden.at("act-front"));
+  EXPECT_EQ(ShellHomeMascot::CapRml() + "\n", golden.at("cap"));
+}
+
+TEST(MascotPackGoldenTest, EveryLookMovesAsBefore) {
+  const auto golden = Golden();
+  for (const char* look : {"a", "b", "c", "d", "e", "f", "g", "h"}) {
+    const std::string l = look;
+    std::string idle;
+    for (const AiDotIdle action : Motion(look).idle) {
+      idle += std::string(AiDotModel::IdleName(action)) + "\n";
+    }
+    EXPECT_EQ(idle, golden.at("idle " + l)) << look;
+    std::string lengths;
+    for (int i = 0; i <= static_cast<int>(AiDotIdle::Float); ++i) {
+      const auto action = static_cast<AiDotIdle>(i);
+      lengths += std::string(AiDotModel::IdleName(action)) + "=" +
+                 std::to_string(AiDotModel::IdleLengthMs(action, Motion(look).tempo)) + "\n";
+    }
+    EXPECT_EQ(lengths, golden.at("lengths " + l)) << look;
+  }
+}
+
+TEST(MascotPackGoldenTest, EveryPrefResolvesAsBeforeOnEveryDayOfThreeYears) {
+  const auto golden = Golden();
+  static constexpr int kDays[12] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  for (const char* pref : kGoldenPrefs) {
+    std::string days;
+    for (int year = 2026; year <= 2028; ++year) {
+      for (int month = 1; month <= 12; ++month) {
+        const int count = month == 2 && year % 4 != 0 ? 28 : kDays[month - 1];
+        for (int day = 1; day <= count; ++day) {
+          days += ResolveLook(pref, year, month, day);
+        }
+        days += "\n";
+      }
+    }
+    EXPECT_EQ(days, golden.at("resolve '" + std::string(pref) + "'")) << "'" << pref << "'";
+  }
+  std::string prefs;
+  for (const char* pref : kGoldenPrefs) {
+    prefs += "'" + std::string(pref) + "'=" + (IsLookPref(pref) ? "1" : "0") + "\n";
+  }
+  EXPECT_EQ(prefs, golden.at("is-look-pref"));
+}
+
+TEST(MascotPackGoldenTest, ThePreferencesFileKeepsAutoAndTheEverydayLooksAsBeforeAndNowAnyLookId) {
+  // ConfigJson (foundation, below the gui) keeps its own check of the stored value. Step P2 widened it (a format
+  // addition, release-compatibility INVENTORY S6): auto and the everyday looks a-g stay as before; any other id of the
+  // form [a-z0-9-]{1,32} is now kept too (a downloaded look's: the pack loads after the prefs); anything else is auto.
+  const auto golden = Golden();
+  const auto stored_as = [](const std::string& pref) {
+    pp::common::Object object;
+    object.set("ai_dot_look", pref);
+    ProfilePreferences prefs;
+    prefs.ai_dot_look = "zzz";
+    ProfilePrefsFromObject(object, prefs);
+    return prefs.ai_dot_look;
+  };
+  for (const char* pref : kGoldenPrefs) {
+    const std::string line = "'" + std::string(pref) + "'=" + stored_as(pref) + "\n";
+    if (IsLookPref(pref)) {
+      EXPECT_NE(golden.at("config-json").find(line), std::string::npos) << "as before: " << line;
+    }
+    EXPECT_EQ(stored_as(pref), IsStorableLookPref(pref) ? std::string(pref) : std::string("auto"))
+        << "'" << pref << "'";
+  }
+  for (const MascotPackLook& look : BuiltInMascotPack().looks) {
+    EXPECT_EQ(stored_as(look.id), look.id) << look.id;
+  }
+  EXPECT_EQ(stored_as("h"), "h") << "kept; it draws auto's look (not pickable)";
+  EXPECT_EQ(ResolveLook("h", 2026, 11, 10), "b");
+}
+
+TEST(MascotPackGoldenTest, TheSettingsPickerListsThePickableLooksAsBefore) {
+  const auto golden = Golden();
+  // "Auto" stays a fixed button in the markup; the looks after it come from the pack (ai_look_options).
+  const std::string settings = ReadAsset("views/settings_section_appearance.rml");
+  std::string rows;
+  const std::regex fixed(
+      R"re(data-event-click="set_ai_dot_look\('([a-z]+)'\)">\s*<span class="ai-look-art[^"]*"><svg src="([^"]+)"></svg></span>\s*<span class="ai-look-name">\{\{i18n:([a-z_.]+)\}\}</span>)re");
+  for (auto it = std::sregex_iterator(settings.begin(), settings.end(), fixed); it != std::sregex_iterator(); ++it) {
+    rows += std::string((*it)[1]) + "|" + std::string((*it)[2]) + "|" + std::string((*it)[3]) + "\n";
+  }
+  EXPECT_EQ(rows, "auto|../icons/v2/sparkle.svg|settings.ai_dot.look_auto\n") << "only Auto is written out";
+  EXPECT_NE(settings.find("data-for=\"look : ai_look_options\""), std::string::npos);
+  std::vector<std::string> keys;
+  for (const SettingsController::AiLookOption& option : SettingsController::AiLookOptions()) {
+    const MascotPackLook* look = FindLook(option.id.c_str());
+    ASSERT_NE(look, nullptr) << option.id;
+    EXPECT_TRUE(IsPickable(*look));
+    EXPECT_EQ(std::string(option.name.c_str()), Tr(look->name_key)) << option.id;
+    rows += std::string(option.id.c_str()) + "|" + option.icon.c_str() + "|" + look->name_key + "\n";
+  }
+  EXPECT_EQ(rows, golden.at("settings"));
 }
 
 TEST(HomeMarkupTest, TheLogoStartsAsTheStaticIconAndTheMascotIsTheDotsFigure) {
@@ -338,23 +503,23 @@ TEST(HomeMarkupTest, TheLogoStartsAsTheStaticIconAndTheMascotIsTheDotsFigure) {
       << "off (and before the mascot mounts) it is the static icon";
   EXPECT_NE(ShellHomeMascot::StaticRml(), nullptr);
   EXPECT_NE(std::string(ShellHomeMascot::StaticRml()).find("app-icon.png"), std::string::npos);
-  const std::string two_eyes = ShellHomeMascot::MascotRml('b');
+  const std::string two_eyes = ShellHomeMascot::MascotRml("b");
   EXPECT_NE(two_eyes.find("id=\"home-mascot\""), std::string::npos);
   EXPECT_NE(two_eyes.find("b-eyes-front.svg"), std::string::npos);
   EXPECT_EQ(two_eyes.find("ai-dot--calm"), std::string::npos);
-  const std::string saturday = ShellHomeMascot::MascotRml('f');
+  const std::string saturday = ShellHomeMascot::MascotRml("f");
   EXPECT_NE(saturday.find("f-eyes-front.svg"), std::string::npos);
   EXPECT_NE(saturday.find("f-cap.svg"), std::string::npos);
   EXPECT_NE(saturday.find("ai-dot--look-f"), std::string::npos);
-  EXPECT_NE(ShellHomeMascot::MascotRml('e').find("e-glasses-front.svg"), std::string::npos);
-  EXPECT_NE(ShellHomeMascot::MascotRml('g').find("g-mug.svg"), std::string::npos);
-  const std::string plain = ShellHomeMascot::MascotRml('d');
+  EXPECT_NE(ShellHomeMascot::MascotRml("e").find("e-glasses-front.svg"), std::string::npos);
+  EXPECT_NE(ShellHomeMascot::MascotRml("g").find("g-mug.svg"), std::string::npos);
+  const std::string plain = ShellHomeMascot::MascotRml("d");
   EXPECT_NE(plain.find("ai-dot--calm"), std::string::npos);
   EXPECT_NE(plain.find("ai-dot--plain"), std::string::npos);
 }
 
 TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyWhenAsked) {
-  const std::string still = ShellHomeMascot::MascotRml('h');
+  const std::string still = ShellHomeMascot::MascotRml("h");
   EXPECT_NE(still.find("b-eyes-front.svg"), std::string::npos) << "look B's artwork";
   // The hat is two images in one box: its tail behind its body (the tail swings on its own in the still scene).
   EXPECT_NE(still.find("<div class=\"ai-dot-layer ai-dot-hat\"><svg class=\"ai-dot-layer ai-dot-hat-tail\" "
@@ -367,7 +532,7 @@ TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyW
   for (const char* scene_part : {"home-mascot--live", "home-xmas-glow", "home-xmas-snow", "h-flake.svg", "h-snowcap"}) {
     EXPECT_EQ(still.find(scene_part), std::string::npos) << scene_part;
   }
-  const std::string scene = ShellHomeMascot::MascotRml('h', true);
+  const std::string scene = ShellHomeMascot::MascotRml("h", true);
   EXPECT_NE(scene.find("home-mascot--live"), std::string::npos);
   EXPECT_LT(scene.find("home-xmas-glow"), scene.find("id=\"home-mascot\"")) << "the glow is behind the mascot";
   EXPECT_GT(scene.find("home-xmas-snow"), scene.find("id=\"home-mascot\"")) << "the snow in front of it";
@@ -387,7 +552,7 @@ TEST(HomeMarkupTest, ChristmasIsTheTwoEyedMascotInASantaHatAndItsSceneComesOnlyW
     ++flakes;
   }
   EXPECT_EQ(flakes, 9u) << "about nine flakes";
-  EXPECT_EQ(ShellHomeMascot::MascotRml('b', true).find("home-xmas"), std::string::npos) << "only Christmas has a scene";
+  EXPECT_EQ(ShellHomeMascot::MascotRml("b", true).find("home-xmas"), std::string::npos) << "only Christmas has a scene";
   EXPECT_NE(ReadAsset("themes/components.rcss").find(".home-xmas-flake-9 {"), std::string::npos)
       << "every flake has its place and timing";
 }
@@ -575,6 +740,95 @@ TEST_F(ShellHomeMascotTest, ATapOnTheStaticIconDoesNothing) {
   mascot.Update(context);
   document->GetElementById("home-logo")->DispatchEvent(ui::EventId::Click, {});
   EXPECT_FALSE(mascot.MsUntilNext().has_value());
+}
+
+// The floating dot (window_shell.rml's #shell-ai-dot): ShellAiDot puts the look's figure and classes in from the pack and
+// swaps them when the look changes, leaving the classes its bindings own alone; the Christmas hat rocks only in its Sway.
+TEST_F(ShellHomeMascotTest, TheFloatingDotDrawsThePacksLookAndSwapsItWhenTheLookChanges) {
+  const std::string rml =
+      "<rml><head><link type=\"text/rcss\" href=\"components.rcss\"/></head><body>"
+      "<div id=\"shell-ai-dot-mount\" class=\"shell-ai-dot-mount\"><div id=\"shell-ai-dot\" class=\"ai-dot "
+      "ai-dot--shown\"></div></div></body></rml>";
+  ui::Context* dot_context = ui::CreateContext("floating-dot-test", {400, 800});
+  ASSERT_NE(dot_context, nullptr);
+  ui::ElementDocument* dot_document =
+      dot_context->LoadDocumentFromMemory(rml, std::string(PP_BROWSER_ASSETS_DIR) + "/themes/floating_dot_test.rml");
+  ASSERT_NE(dot_document, nullptr);
+  dot_document->Show();
+  dot_context->Update();
+  // The layers drawn (class|src), and the ones MascotFigureRml writes for a look, sorted (the element walk is not in
+  // document order; where each one sits is checked through the selectors below and the golden figure).
+  const auto drawn = [](ui::Element* dot) {
+    ui::ElementList svgs;
+    dot->GetElementsByTagName(svgs, "svg");
+    std::vector<std::string> out;
+    for (ui::Element* svg : svgs) {
+      out.push_back(svg->GetAttribute<ui::String>("class", "") + "|" + svg->GetAttribute<ui::String>("src", ""));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+  const auto written = [](const char* look) {
+    const std::string rml = MascotFigureRml(look);
+    const std::regex svg(R"re(<svg class="([^"]*)" src="([^"]*)")re");
+    std::vector<std::string> out;
+    for (auto it = std::sregex_iterator(rml.begin(), rml.end(), svg); it != std::sregex_iterator(); ++it) {
+      out.push_back(std::string((*it)[1]) + "|" + std::string((*it)[2]));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+  ShellState state;
+  state.ai_dot_look = "h";
+  {
+    ShellAiDot shell_dot(state);
+    shell_dot.Update(dot_context, AiDotScene{});
+    ui::Element* dot = dot_document->GetElementById("shell-ai-dot");
+    ASSERT_NE(dot, nullptr);
+    EXPECT_EQ(drawn(dot), written("h"));
+    EXPECT_FALSE(written("h").empty());
+    EXPECT_NE(dot->QuerySelector(".ai-dot-figure > .ai-dot-part.ai-dot-front > .ai-dot-hat > .ai-dot-hat-tail"),
+              nullptr);
+    EXPECT_TRUE(dot->IsClassSet("ai-dot--look-h"));
+    EXPECT_TRUE(dot->IsClassSet("ai-dot--shown")) << "the bound classes stay";
+    const auto animations = [](ui::Element* element) {
+      std::string names;
+      if (const ui::AnimationList* list = element->GetComputedValues().animation()) {
+        for (const ui::Animation& animation : *list) {
+          names += (names.empty() ? "" : ",") + animation.name;
+        }
+      }
+      return names;
+    };
+    dot->SetClass("ai-dot--blink", true);
+    dot_context->Update();
+    ui::Element* hat = dot->QuerySelector(".ai-dot-hat");
+    ASSERT_NE(hat, nullptr);
+    EXPECT_EQ(animations(hat), "") << "the dot's hat holds still while it blinks";
+    dot->SetClass("ai-dot--blink", false);
+    dot->SetClass("ai-dot--sway", true);
+    dot_context->Update();
+    EXPECT_EQ(animations(hat), "ai-dot-hat-sway-h") << "and rocks during its Sway";
+    EXPECT_EQ(animations(dot->QuerySelector(".ai-dot-hat-tail")), "ai-dot-hat-tail-h");
+    dot->SetClass("ai-dot--sway", false);
+
+    state.ai_dot_look = "d";
+    shell_dot.Update(dot_context, AiDotScene{});
+    EXPECT_EQ(drawn(dot), written("d"));
+    EXPECT_NE(dot->QuerySelector(".ai-dot-figure > .ai-dot-part.ai-dot-front > .ai-dot-line-1"), nullptr);
+    EXPECT_NE(dot->QuerySelector(".ai-dot-figure > .ai-dot-spark"), nullptr);
+    EXPECT_FALSE(dot->IsClassSet("ai-dot--look-h")) << "the last look's classes go";
+    EXPECT_TRUE(dot->IsClassSet("ai-dot--calm"));
+    EXPECT_TRUE(dot->IsClassSet("ai-dot--plain"));
+    EXPECT_TRUE(dot->IsClassSet("ai-dot--shown"));
+
+    state.ai_dot_look = "b";
+    shell_dot.Update(dot_context, AiDotScene{});
+    EXPECT_EQ(drawn(dot), written("b"));
+    EXPECT_FALSE(dot->IsClassSet("ai-dot--calm"));
+    EXPECT_FALSE(dot->IsClassSet("ai-dot--plain"));
+    ui::RemoveContext("floating-dot-test"); // while the dot's listener is still alive (it hears the elements go)
+  }
 }
 
 // The Christmas scene (DEV/PLAN-mascot-look-packs.md P0): on the Home on screen the glow, nine flakes and the snow cap
@@ -946,7 +1200,7 @@ TEST_F(ShellHomeMascotTest, AColumnSqueezedByTheKeyboardHidesTheMascotButKeepsTh
 }
 
 TEST(HomeMarkupTest, TheSleighActsPiecesAllShipAndAreStyled) {
-  const std::string back = ShellHomeMascot::ActBackRml();
+  const std::string back = ShellHomeMascot::ActBackRml("h");
   const std::string front = ShellHomeMascot::ActFrontRml();
   EXPECT_EQ(back.find("id=\""), std::string::npos) << "the rider is a copy: no second #home-mascot";
   EXPECT_NE(back.find("h-hat-body.svg"), std::string::npos) << "the rider wears the hat";
@@ -1250,7 +1504,7 @@ protected:
     EXPECT_EQ(AnimationsOf(figure->QuerySelector(".ai-dot-hat .ai-dot-hat-body")), "") << where;
     ui::ElementPtr dot = document->CreateElement("div");
     dot->SetAttribute("class", "ai-dot ai-dot--shown ai-dot--look-h ai-dot--blink floating-dot-stand-in");
-    dot->SetInnerRML(MascotFigureRml('h'));
+    dot->SetInnerRML(MascotFigureRml("h"));
     document->AppendChild(std::move(dot)); // (the document is the body)
     context->Update();
     ui::Element* dot_hat = First(".floating-dot-stand-in .ai-dot-hat");

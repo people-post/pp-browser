@@ -1,5 +1,7 @@
 #include "gui/shell/ShellAiDot.h"
 
+#include "gui/shell/MascotFigure.h"
+
 #include <ui/base/Tween.h>
 #include <ui/dom/Context.h>
 #include <ui/dom/Element.h>
@@ -11,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <sstream>
 
 namespace pbr {
 
@@ -48,6 +51,8 @@ void ShellAiDot::OnDetach(ui::Element* element) {
     pressed_ = false;
     placed_.reset();
     model_.Hide();
+    mounted_look_.clear();
+    mounted_classes_.clear();
   }
 }
 
@@ -84,6 +89,8 @@ void ShellAiDot::Detach() {
   pressed_ = false;
   placed_.reset();
   model_.Hide();
+  mounted_look_.clear();
+  mounted_classes_.clear();
 }
 
 float ShellAiDot::ToDp(const float px) const {
@@ -165,6 +172,23 @@ void ShellAiDot::SyncIdle() {
   }
 }
 
+void ShellAiDot::MountLook() {
+  const MascotPackLook& look = LookOrDefault(state_.ai_dot_look);
+  std::istringstream old_classes(mounted_classes_);
+  for (std::string name; old_classes >> name;) {
+    dot_->SetClass(name, false);
+  }
+  std::istringstream new_classes(look.classes);
+  for (std::string name; new_classes >> name;) {
+    dot_->SetClass(name, true);
+  }
+  dot_->SetInnerRML(MascotFigureRml(look.id));
+  mounted_look_ = state_.ai_dot_look;
+  mounted_classes_ = look.classes;
+  mounted_generation_ = ActiveMascotPackGeneration();
+  NoteMascotLookDrawn(look);
+}
+
 void ShellAiDot::Update(ui::Context* context, const AiDotScene& scene) {
   context_ = context;
   ui::Element* dot = nullptr;
@@ -173,6 +197,9 @@ void ShellAiDot::Update(ui::Context* context, const AiDotScene& scene) {
   }
   if (dot != dot_) {
     Attach(dot);
+  }
+  if (dot_ && (mounted_look_ != state_.ai_dot_look || mounted_generation_ != ActiveMascotPackGeneration())) {
+    MountLook();
   }
   const int64_t now = SteadyMs();
   const bool show = dot_ != nullptr && AiDotModel::Shown(scene);
@@ -189,7 +216,7 @@ void ShellAiDot::Update(ui::Context* context, const AiDotScene& scene) {
   }
   bool open = false;
   if (show) {
-    open = model_.Advance(now, AiDotModel::LookFrom(state_.ai_dot_look.c_str())).open;
+    open = model_.Advance(now, LookOrDefault(state_.ai_dot_look).motion).open;
     const AiDotArea area = Area();
     if (!pressed_ && area.width_dp > 0.f) {
       const bool tucked = model_.Tucked();

@@ -121,6 +121,8 @@
 #include "gui/CallController.h"
 #include "gui/BadgeAggregator.h"
 #include "gui/ClientCompatController.h"
+#include "gui/MascotPackController.h"
+#include "core/product/BackendTable.h"
 #include "gui/SupportDiscoveryPorts.h"
 #include "gui/shell/DataModelHost.h"
 #include "gui/shell/DeferredStartup.h"
@@ -234,6 +236,12 @@ int64_t MsSinceStartup() {
 constexpr const char* kDevMascotDate = PP_DEV_MASCOT_DATE;
 #else
 constexpr const char* kDevMascotDate = "";
+#endif
+/** CMake PP_DEV_MASCOT_PACK (test builds only): a local mascot look pack to preview, or empty. */
+#ifdef PP_DEV_MASCOT_PACK
+constexpr const char* kDevMascotPack = PP_DEV_MASCOT_PACK;
+#else
+constexpr const char* kDevMascotPack = "";
 #endif
 
 /** PP_DEBUG_CALL_TAP / PP_DEBUG_MASCOT_ACT (development aids, see CONFIGURATION.md): the delay in ms, or -1 when unset /
@@ -506,6 +514,7 @@ Application::Application() {
   product_->BindFacade(*messaging_facade_);
   config_apply_ = std::make_unique<ConfigApplyBridge>();
   client_compat_ = std::make_unique<ClientCompatController>();
+  mascot_packs_ = std::make_unique<MascotPackController>();
   badges_ = std::make_unique<BadgeAggregator>();
   input_ = std::make_unique<InputCoordinator>();
   flow_ = std::make_unique<FlowCoordinator>();
@@ -2154,8 +2163,14 @@ void Application::WireUnlockPinAndFlow() {
     if (client_compat_) {
       client_compat_->OnForeground(); // a forced client-compat check, at most once per 15 minutes
     }
+    if (mascot_packs_) {
+      mascot_packs_->OnForeground(); // a pack fetch once a day; a pack stored meanwhile is applied
+    }
   });
   grace_background_listener_ = AppLifecycle::AddBackgroundListener([this]() {
+    if (mascot_packs_) {
+      mascot_packs_->OnBackground(); // a clean move away: the look pack's crash guard is cleared
+    }
     TouchGrace(); // best effort: a phone already locked keeps the entry unreadable and the touch is skipped
     StopGraceTimer();
     if (badges_) {
@@ -3040,6 +3055,40 @@ void Application::WireHubLifecycle(ui::Context* context, const BootstrapResult& 
   // look seen before its day); the others ignore it. A test build may bake a date in (CMake PP_DEV_MASCOT_DATE, never
   // set for release builds); the config key still wins.
   SetMascotDateOverride(MascotDateOverride(bootstrap.config.dev_mascot_date, kDevToolsBuild, kDevMascotDate));
+  // Downloaded looks (MascotPackController): the cached pack before the first frame; the fetch a while after it, from
+  // the selected backend's API (its client-compat base; the cache is per backend). Only `Accept` is sent, over public
+  // HTTPS (HttpClient sets no User-Agent); never in the UI demo (no backend) and never while the build has no root key
+  // (nothing fetched could be taken).
+  {
+    MascotPackController::Ports ports;
+    ports.data_dir = bootstrap.data_dir;
+    ports.backend = bootstrap.backend_key;
+    ports.api_base = pp::core::ActiveBackendTable().client_compat_url;
+    if constexpr (!kUiDemoBuild) {
+      ports.fetch = [](const MascotPackRequest& request) {
+        MascotPackFetch fetched;
+        auto response = HttpClient::Get(request.url, request.headers, request.max_bytes,
+                                        HttpTimeout{.total_s = request.timeout_s}, /*restrict_to_public_https=*/true);
+        if (!response) {
+          fetched.error = response.error().message;
+          return fetched;
+        }
+        fetched.status = response->status_code;
+        fetched.body = std::move(response->body);
+        return fetched;
+      };
+    }
+    ports.act_playing = [this]() { return shell_ && shell_->MascotActPlaying(); };
+    shell_->SetOnMascotPackRefused([this]() { mascot_packs_->OnEngineRefused(); });
+    // Test builds only: a local pack previewed instead (config.json `dev_mascot_pack`, CMake PP_DEV_MASCOT_PACK).
+    if (const std::string preview =
+            MascotPackPreviewPath(bootstrap.config.dev_mascot_pack, kDevToolsBuild, kDevMascotDate, kDevMascotPack);
+        !preview.empty()) {
+      (void)mascot_packs_->StartPreview(std::move(ports), preview);
+    } else {
+      mascot_packs_->Start(std::move(ports));
+    }
+  }
   // Phone AI dot (DESIGN-pp-ui §8.14): on / look / size follow Me → AI assistant through ConfigApplyBridge; where it rests
   // is written here after a drag. A tap opens the ask-AI panel; it keeps off Me → Account & security.
   shell_->SetAiDot(bootstrap.profile_prefs.ai_dot_shown, bootstrap.profile_prefs.ai_dot_look,
@@ -3224,6 +3273,9 @@ void Application::Run() {
       // Our own work ends here. Present can block on vsync or an occluded window, which is not jank.
       const auto draw_done = std::chrono::steady_clock::now();
       Backend::PresentFrame();
+      if (mascot_packs_) {
+        mascot_packs_->OnFramePresented(); // the downloaded looks drawn got through a frame: the crash guard clears
+      }
       if (ui_perf_ && ui_perf_->IsOpen()) {
         ui_perf_->OnFrame(std::chrono::steady_clock::now()); // engine test page: frame-to-frame timing
       }
@@ -3248,6 +3300,9 @@ void Application::Run() {
         }
         AppRuntime::PostUI([this]() {
           OnFirstPresentDeferredStartup(*client_compat_, *unlock_gate_, MakeShellNavigationPorts(*shell_));
+          if (mascot_packs_) {
+            mascot_packs_->OnFirstPresent();
+          }
         });
       }
       skip_log_countdown = 0;
@@ -3295,6 +3350,9 @@ void Application::Shutdown() {
     return; // main's call, then the destructor's: once (a leaked stack stays untouched, shutdown_run_)
   }
   shutdown_run_ = true;
+  if (mascot_packs_) {
+    mascot_packs_->OnBackground(); // a normal quit: the look pack's crash guard is cleared
+  }
   StartupMark("shutdown_begin");
   StartupPhase shutdown_total("Application::Shutdown");
   StopGraceTimer();

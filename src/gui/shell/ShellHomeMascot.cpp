@@ -25,8 +25,6 @@ constexpr const char* kMascotId = "home-mascot";
 constexpr const char* kComposerMountId = "home-composer-mount";
 constexpr const char* kComposerMountClass = "home-composer-mount--xmas";
 constexpr const char* kCapClass = "home-xmas-cap";
-/** The Christmas look (MascotLook.h HolidayLooks). */
-constexpr char kChristmas = 'h';
 /** Falling flakes round the Christmas mascot (components.rcss .home-xmas-flake-1 ... -9). */
 constexpr int kFlakes = 9;
 /** The look is read from the clock at most this often (a midnight passes while the app is open). */
@@ -63,29 +61,34 @@ std::string Reindeer(const int n) {
          parts + "</div></div>";
 }
 
+/** Whether `look` (an id; "" the static icon) is drawn as the sleigh act's still scene. */
+bool HasSleighAct(const std::string_view look) {
+  return !look.empty() && LookOrDefault(look).act == kSleighAct;
+}
+
+/** `base` and the look's own classes after it (its motions and styles, components.rcss). */
+std::string WithLookClasses(std::string base, const MascotPackLook& look) {
+  if (!look.classes.empty()) {
+    base += ' ';
+    base += look.classes;
+  }
+  return base;
+}
+
 } // namespace
 
 const char* ShellHomeMascot::StaticRml() {
   return "<img src=\"../branding/app-icon.png\" alt=\"\"/>";
 }
 
-std::string ShellHomeMascot::MascotRml(const char look, const bool scene, const bool squeezed) {
-  const char parts = PartsFor(look);
-  const bool christmas_scene = scene && parts == kChristmas;
-  std::string classes = "ai-dot ai-dot--shown home-mascot";
-  if (AiDotModel::Calm(DotLookOf(parts))) {
-    classes += " ai-dot--calm";
-  }
-  if (parts == 'd') {
-    classes += " ai-dot--plain";
-  }
-  if (parts == 'e' || parts == 'f' || parts == 'g' || parts == kChristmas) {
-    classes += std::string(" ai-dot--look-") + parts; // the weekend and holiday looks' own motions (components.rcss)
-  }
+std::string ShellHomeMascot::MascotRml(const std::string_view look, const bool scene, const bool squeezed) {
+  const MascotPackLook& drawn = LookOrDefault(look);
+  const bool christmas_scene = scene && drawn.act == kSleighAct;
+  std::string classes = WithLookClasses("ai-dot ai-dot--shown home-mascot", drawn);
   if (christmas_scene) {
     classes += squeezed ? " home-mascot--hidden" : " home-mascot--live";
   }
-  std::string rml = "<div id=\"home-mascot\" class=\"" + classes + "\">" + MascotFigureRml(parts) + "</div>";
+  std::string rml = "<div id=\"home-mascot\" class=\"" + classes + "\">" + MascotFigureRml(drawn.id) + "</div>";
   if (christmas_scene && !squeezed) {
     // The glow before the mascot (behind it), the snow after it (in front). Squeezed by the keyboard, the mascot is
     // hidden and these go too. The snow cap is the composer's (CapRml, SyncCap).
@@ -110,7 +113,7 @@ std::string ShellHomeMascot::CapRml() {
   return rml;
 }
 
-std::string ShellHomeMascot::ActBackRml() {
+std::string ShellHomeMascot::ActBackRml(const std::string_view look) {
   std::string puffs;
   for (int i = 1; i <= kPuffs; ++i) {
     puffs += Svg("xmas-puff xmas-puff-" + std::to_string(i), "puff");
@@ -121,8 +124,8 @@ std::string ShellHomeMascot::ActBackRml() {
          "</div><div class=\"xmas-team-x\"><div class=\"xmas-team-y\"><div class=\"xmas-team\">"
          "<div class=\"xmas-team-back\">" +
          puffs + Svg("xmas-harness", "harness") + Reindeer(1) + Reindeer(2) + Svg("xmas-sleigh-back", "sleigh-back") +
-         "</div><div class=\"ai-dot ai-dot--shown ai-dot--look-h xmas-rider\">" + MascotFigureRml(kChristmas) +
-         "</div><div class=\"xmas-team-front\">" + Svg("xmas-sleigh-front", "sleigh-front") +
+         "</div><div class=\"" + WithLookClasses("ai-dot ai-dot--shown", LookOrDefault(look)) + " xmas-rider\">" +
+         MascotFigureRml(look) + "</div><div class=\"xmas-team-front\">" + Svg("xmas-sleigh-front", "sleigh-front") +
          Svg("xmas-spray", "spray") + "</div></div></div></div>";
 }
 
@@ -138,7 +141,9 @@ std::string ShellHomeMascot::ActFrontRml() {
 }
 
 void ShellHomeMascot::SetLookPref(const std::string& pref) {
-  look_pref_ = IsLookPref(pref) ? pref : "auto";
+  // Kept as stored: a downloaded look's id is not known until its pack is loaded (ResolveLook draws auto's look for an
+  // id no pack in use names).
+  look_pref_ = pref;
   look_checked_ms_ = -1;
 }
 
@@ -147,9 +152,11 @@ void ShellHomeMascot::SetDateForTest(const int year, const int month, const int 
   look_checked_ms_ = -1;
 }
 
-char ShellHomeMascot::TodayLook() {
+const std::string& ShellHomeMascot::TodayLook() {
   const int64_t now = SteadyMs();
-  if (look_checked_ms_ < 0 || test_date_ || now - look_checked_ms_ >= kLookRecheckMs) {
+  if (look_checked_ms_ < 0 || test_date_ || now - look_checked_ms_ >= kLookRecheckMs ||
+      look_generation_ != ActiveMascotPackGeneration()) {
+    look_generation_ = ActiveMascotPackGeneration();
     look_checked_ms_ = now;
     Date date{};
     if (test_date_) {
@@ -167,7 +174,7 @@ void ShellHomeMascot::OnDetach(ui::Element* element) {
   if (!removing_ && element != nullptr && element == logo_) {
     // The Home view is being unloaded: forget the element without touching it.
     logo_ = nullptr;
-    mounted_look_ = 0;
+    mounted_look_.clear();
     mounted_scene_ = false;
     mounted_squeezed_ = false;
     applied_class_.clear();
@@ -199,7 +206,7 @@ void ShellHomeMascot::Detach() {
     removing_ = false;
   }
   logo_ = nullptr;
-  mounted_look_ = 0;
+  mounted_look_.clear();
   mounted_scene_ = false;
   mounted_squeezed_ = false;
   applied_class_.clear();
@@ -268,7 +275,7 @@ void ShellHomeMascot::StartAct(const int64_t now) {
   back->SetClass("home-xmas-act", true);
   back->SetClass("home-xmas-act--back", true);
   back->SetClass(kActRunClass, true);
-  back->SetInnerRML(ActBackRml().c_str());
+  back->SetInnerRML(ActBackRml(mounted_look_).c_str());
   ui::ElementPtr front = document->CreateElement("div");
   front->SetClass("home-xmas-act", true);
   front->SetClass("home-xmas-act--front", true);
@@ -398,26 +405,31 @@ void ShellHomeMascot::Sync(const bool force_classes) {
   if (!logo_) {
     return;
   }
-  const char want = animated_ ? TodayLook() : static_cast<char>(0);
+  const std::string want = animated_ ? TodayLook() : std::string();
   // The Christmas scene only while the Home is the page on screen (the logo is display: none on the phone's widget
   // Home and on other pages; its box is gone with a hidden ancestor too).
-  const bool scene = want != 0 && PartsFor(want) == kChristmas && on_screen_ && logo_->IsVisible(true);
+  const bool scene = HasSleighAct(want) && on_screen_ && logo_->IsVisible(true);
   const bool squeezed = scene && Squeezed();
-  if (want != mounted_look_ || scene != mounted_scene_ || squeezed != mounted_squeezed_) {
+  if (want != mounted_look_ || scene != mounted_scene_ || squeezed != mounted_squeezed_ ||
+      mounted_generation_ != ActiveMascotPackGeneration()) {
     // Off screen, squeezed or another look: a playing act stops and its elements and class go first.
     StopAct();
     // The icon in home.rml is what a view starts with; the mascot replaces it, and the icon comes back when off.
-    logo_->SetInnerRML(want != 0 ? MascotRml(want, scene, squeezed).c_str() : StaticRml());
-    logo_->SetClass(kMascotClass, want != 0);
+    logo_->SetInnerRML(!want.empty() ? MascotRml(want, scene, squeezed).c_str() : StaticRml());
+    logo_->SetClass(kMascotClass, !want.empty());
     logo_->SetClass(kSceneClass, scene);
     mounted_look_ = want;
     mounted_scene_ = scene;
     mounted_squeezed_ = squeezed;
+    mounted_generation_ = ActiveMascotPackGeneration();
     applied_class_.clear();
     model_ = HomeMascotModel{};
+    if (!want.empty()) {
+      NoteMascotLookDrawn(LookOrDefault(want));
+    }
   }
   SyncCap();
-  if (mounted_look_ == 0 || PartsFor(mounted_look_) == kChristmas) {
+  if (mounted_look_.empty() || HasSleighAct(mounted_look_)) {
     return; // the static icon, or the Christmas look, whose only motion is its scene's
   }
   const std::string name = AiDotModel::IdleName(model_.Idle());
@@ -470,9 +482,9 @@ void ShellHomeMascot::Update(ui::Context* context) {
   }
   seed_ = seed_ * 1664525u + 1013904223u;
   const uint32_t roll = seed_ >> 8;
-  const bool movable = active_ && mounted_look_ != 0 && PartsFor(mounted_look_) != kChristmas && logo_->IsVisible();
+  const bool movable = active_ && !mounted_look_.empty() && !HasSleighAct(mounted_look_) && logo_->IsVisible();
   model_.SetActive(now, movable, roll);
-  model_.Advance(now, DotLookOf(PartsFor(mounted_look_ != 0 ? mounted_look_ : 'b')), roll);
+  model_.Advance(now, LookOrDefault(mounted_look_).motion, roll);
   Sync(false);
 }
 
@@ -507,18 +519,18 @@ void ShellHomeMascot::ProcessEvent(ui::Event& event) {
   }
   // A tap on the logo only animates it: nothing under it (the drawer's edge swipe, the field) sees it.
   event.StopPropagation();
-  if (mounted_look_ != 0 && PartsFor(mounted_look_) == kChristmas) {
+  if (HasSleighAct(mounted_look_)) {
     // The sleigh act, once per tap, only on the still scene with the mascot in sight; taps while it plays do nothing.
     if (mounted_scene_ && !mounted_squeezed_ && !act_playing_) {
       StartAct(NowMs());
     }
     return;
   }
-  if (mounted_look_ == 0) {
+  if (mounted_look_.empty()) {
     return;
   }
   seed_ = seed_ * 1664525u + 1013904223u + static_cast<uint32_t>(NowMs());
-  model_.Tap(NowMs(), DotLookOf(PartsFor(mounted_look_)), seed_ >> 8);
+  model_.Tap(NowMs(), LookOrDefault(mounted_look_).motion, seed_ >> 8);
   Sync(false);
 }
 

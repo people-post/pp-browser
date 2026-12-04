@@ -45,6 +45,9 @@ endif()
 if(NOT "${PP_DEV_MASCOT_DATE}" STREQUAL "")
   list(APPEND _pp_browser_compile_defs PP_DEV_MASCOT_DATE="${PP_DEV_MASCOT_DATE}") # test builds only (CMakeLists.txt)
 endif()
+if(NOT "${PP_DEV_MASCOT_PACK}" STREQUAL "")
+  list(APPEND _pp_browser_compile_defs PP_DEV_MASCOT_PACK="${PP_DEV_MASCOT_PACK}") # test builds only (CMakeLists.txt)
+endif()
 
 target_compile_definitions(${PP_BROWSER_APP_TARGET} PRIVATE ${_pp_browser_compile_defs})
 

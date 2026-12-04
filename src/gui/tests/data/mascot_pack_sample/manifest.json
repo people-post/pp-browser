@@ -1,0 +1,25 @@
+{
+  "looks": [
+    {
+      "id": "snow-2026",
+      "names": {"en": "Snowy", "zh-Hans": "雪人"},
+      "icon": "icon.svg",
+      "layers": [
+        {"part": 0, "classes": "", "svg": "body.svg"},
+        {"part": 1, "classes": "ai-dot-eyes-front ai-dot-open", "svg": "eyes.svg"}
+      ],
+      "rcss": "look.rcss",
+      "motion": {"tempo": "normal", "idle": ["blink", "sway"]}
+    },
+    {
+      "id": "plain-blue",
+      "names": {"en": "Blue", "zh-Hans": "蓝色"},
+      "layers": [
+        {"part": 0, "classes": "", "svg": "body.svg"}
+      ],
+      "motion": {"tempo": "calm", "idle": ["sway"]}
+    }
+  ],
+  "schedule": [{"look": "snow-2026", "from": "2026-12-27", "to": "2026-12-31"}],
+  "replace": {"d": "plain-blue"}
+}

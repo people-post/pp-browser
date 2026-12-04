@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <random>
 #include <span>
@@ -62,10 +63,15 @@ enum class AiDotIdle {
   Float
 };
 
-/** The assistant look (Me → AI assistant): `a` one eye, `b` two eyes (default), `c` cool, `d` plain (no face), and the
- * weekend looks `e` Friday (sunglasses, a lazy sway), `f` Saturday (cap, the liveliest), `g` Sunday (nightcap, half-open
- * eyes, a mug; slow); `h` Christmas (two eyes and a Santa hat; only from the date table, MascotLook.h). */
-enum class AiDotLook { OneEye, TwoEyes, Cool, Plain, Evening, Outing, Lazy, Christmas };
+/** How fast a look moves: the calm looks (C, D) wave and poke more slowly (DESIGN-pp-ui §8.14), the slow one (G, Sunday)
+ * talks, waves, high-fives, jumps, pokes and floats more slowly (its weekend mockup's 1.3 x longer timings). */
+enum class AiDotTempo { Normal, Calm, Slow };
+
+/** A look's idle motion (MascotPack.h): the actions of its random rotation (never Sleep, Poke or Pop) and its tempo. */
+struct AiDotMotion {
+  AiDotTempo tempo = AiDotTempo::Normal;
+  std::vector<AiDotIdle> idle;
+};
 
 /** Where the dot rests: the side it sticks to and how far down the band it stands (0 top, 1000 bottom). */
 struct AiDotPlace {
@@ -165,47 +171,12 @@ public:
   static constexpr int64_t kFloatSlowMs = 5200; ///< One slow breath.
   static constexpr int64_t kIdleTailMs = 100;
 
-  static AiDotLook LookFrom(const std::string_view look) {
-    return look == "a"   ? AiDotLook::OneEye
-           : look == "c" ? AiDotLook::Cool
-           : look == "d" ? AiDotLook::Plain
-           : look == "e" ? AiDotLook::Evening
-           : look == "f" ? AiDotLook::Outing
-           : look == "g" ? AiDotLook::Lazy
-           : look == "h" ? AiDotLook::Christmas
-                         : AiDotLook::TwoEyes;
-  }
-
-  /** C and D move less and more slowly (DESIGN-pp-ui §8.14). */
-  static bool Calm(const AiDotLook look) { return look == AiDotLook::Cool || look == AiDotLook::Plain; }
-
-  /** G moves more slowly: longer talk (a yawn), wave, five, happy, poke and float. */
-  static bool Slow(const AiDotLook look) { return look == AiDotLook::Lazy; }
-
-  /** The random rotation of a look: every mockup action but Sleep and Poke; the plain look has no eyes, so no blink and
-   * no glance (its talk, listen, think, happy and private show symbols in its bubble instead). Christmas has only the
-   * still scene's two motions (Kenneth 2026-12-02: they replace the usual actions): its Blink is a double blink and its
-   * Sway the mockup's wiggle with a hop (components.rcss, ai-dot--look-h). */
-  static std::span<const AiDotIdle> IdleActions(const AiDotLook look) {
-    static constexpr AiDotIdle kFace[] = {AiDotIdle::Sway, AiDotIdle::Blink, AiDotIdle::Look,    AiDotIdle::Talk,
-                                          AiDotIdle::Shy,  AiDotIdle::Wave,  AiDotIdle::Listen,  AiDotIdle::Think,
-                                          AiDotIdle::Five, AiDotIdle::Happy, AiDotIdle::Private, AiDotIdle::Float};
-    static constexpr AiDotIdle kPlain[] = {AiDotIdle::Sway,    AiDotIdle::Talk,  AiDotIdle::Shy,  AiDotIdle::Wave,
-                                           AiDotIdle::Listen,  AiDotIdle::Think, AiDotIdle::Five, AiDotIdle::Happy,
-                                           AiDotIdle::Private, AiDotIdle::Float};
-    static constexpr AiDotIdle kChristmas[] = {AiDotIdle::Blink, AiDotIdle::Sway};
-    if (look == AiDotLook::Christmas) {
-      return kChristmas;
-    }
-    return look == AiDotLook::Plain ? std::span<const AiDotIdle>(kPlain) : std::span<const AiDotIdle>(kFace);
-  }
-
-  /** One of the look's actions other than `previous`, chosen by `roll` (any random number). */
-  static AiDotIdle PickIdle(const AiDotLook look, const AiDotIdle previous, const uint32_t roll) {
+  /** One of a look's `actions` other than `previous`, chosen by `roll` (any random number). */
+  static AiDotIdle PickIdle(const std::span<const AiDotIdle> actions, const AiDotIdle previous, const uint32_t roll) {
     AiDotIdle choices[16];
     uint32_t count = 0;
-    for (const AiDotIdle idle : IdleActions(look)) {
-      if (idle != previous) {
+    for (const AiDotIdle idle : actions) {
+      if (idle != previous && count < std::size(choices)) {
         choices[count++] = idle;
       }
     }
@@ -292,7 +263,9 @@ public:
     return kIdleMinMs + static_cast<int64_t>((mixed >> 8) % static_cast<uint32_t>(kIdleMaxMs - kIdleMinMs + 1));
   }
 
-  static int64_t IdleLengthMs(const AiDotIdle idle, const AiDotLook look) {
+  static int64_t IdleLengthMs(const AiDotIdle idle, const AiDotTempo tempo) {
+    const bool calm = tempo == AiDotTempo::Calm;
+    const bool slow = tempo == AiDotTempo::Slow;
     switch (idle) {
       case AiDotIdle::Sway:
         return kSwayMs;
@@ -301,29 +274,29 @@ public:
       case AiDotIdle::Look:
         return kLookMs;
       case AiDotIdle::Talk:
-        return Slow(look) ? kTalkSlowMs : kTalkMs;
+        return slow ? kTalkSlowMs : kTalkMs;
       case AiDotIdle::Shy:
         return kShyMs;
       case AiDotIdle::Wave:
-        return Calm(look) ? kWaveCalmMs : Slow(look) ? kWaveSlowMs : kWaveMs;
+        return calm ? kWaveCalmMs : slow ? kWaveSlowMs : kWaveMs;
       case AiDotIdle::Listen:
         return kListenMs;
       case AiDotIdle::Think:
         return kThinkMs;
       case AiDotIdle::Five:
-        return Slow(look) ? kFiveSlowMs : kFiveMs;
+        return slow ? kFiveSlowMs : kFiveMs;
       case AiDotIdle::Happy:
-        return Slow(look) ? kHappySlowMs : kHappyMs;
+        return slow ? kHappySlowMs : kHappyMs;
       case AiDotIdle::Private:
         return kPrivateMs;
       case AiDotIdle::Sleep:
         return kSleepMs;
       case AiDotIdle::Poke:
-        return Calm(look) ? kPokeCalmMs : Slow(look) ? kPokeSlowMs : kPokeMs;
+        return calm ? kPokeCalmMs : slow ? kPokeSlowMs : kPokeMs;
       case AiDotIdle::Pop:
         return kPopMs;
       case AiDotIdle::Float:
-        return Slow(look) ? kFloatSlowMs : kFloatMs;
+        return slow ? kFloatSlowMs : kFloatMs;
       case AiDotIdle::None:
         break;
     }
@@ -381,9 +354,9 @@ public:
     bool open = false; ///< A tap's poke has played: open the ask-AI panel now.
   };
 
-  /** Moves the clocks on to `now_ms`; `look` decides which actions may play and how long they last. */
-  Changes Advance(const int64_t now_ms, const AiDotLook look) {
-    look_ = look;
+  /** Moves the clocks on to `now_ms`; the look's `motion` decides which actions may play and how long they last. */
+  Changes Advance(const int64_t now_ms, const AiDotMotion& motion) {
+    tempo_ = motion.tempo;
     Changes changes;
     if (!shown_) {
       return changes;
@@ -412,10 +385,10 @@ public:
         idle_ = AiDotIdle::Sleep;
         asleep_ = true;
       } else {
-        idle_ = PickIdle(look, last_idle_, static_cast<uint32_t>(rng_()));
+        idle_ = PickIdle(motion.idle, last_idle_, static_cast<uint32_t>(rng_()));
         last_idle_ = idle_;
       }
-      idle_end_ms_ = now_ms + IdleLengthMs(idle_, look) + kIdleTailMs;
+      idle_end_ms_ = now_ms + IdleLengthMs(idle_, motion.tempo) + kIdleTailMs;
       next_idle_ms_.reset();
       changes.idle = true;
     }
@@ -520,7 +493,7 @@ public:
       release.untucked = tucked_;
       tucked_ = false;
       idle_ = release.untucked ? AiDotIdle::Pop : AiDotIdle::Poke;
-      idle_end_ms_ = now_ms + IdleLengthMs(idle_, look_) + kIdleTailMs;
+      idle_end_ms_ = now_ms + IdleLengthMs(idle_, tempo_) + kIdleTailMs;
       next_idle_ms_.reset();
       open_when_done_ = true;
       return release;
@@ -594,8 +567,8 @@ private:
   bool asleep_ = false;
   /** A tap's poke is playing: open the panel when it ends. */
   bool open_when_done_ = false;
-  /** The look last passed to Advance (a tap's poke lasts as long as that look's). */
-  AiDotLook look_ = AiDotLook::TwoEyes;
+  /** The tempo of the look last passed to Advance (a tap's poke lasts as long as that look's). */
+  AiDotTempo tempo_ = AiDotTempo::Normal;
   int64_t last_touch_ms_ = 0;
   bool pressed_ = false;
   bool dragging_ = false;

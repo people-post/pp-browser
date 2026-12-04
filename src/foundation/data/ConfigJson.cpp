@@ -348,6 +348,9 @@ Object AppConfigToObject(const AppConfig& config) {
   if (!config.dev_mascot_date.empty()) {
     object.set("dev_mascot_date", config.dev_mascot_date);
   }
+  if (!config.dev_mascot_pack.empty()) {
+    object.set("dev_mascot_pack", config.dev_mascot_pack);
+  }
   // `promoted_mcp` is not written: the user's own is the profile's (services.json, profile-model PM011; SessionStore
   // keeps it there), and the backend's seed is never written back (#744). One a file still holds is read (and moved).
   if (!config.mcp_servers.empty()) {
@@ -400,6 +403,9 @@ void AppConfigFromObject(const Object& object, AppConfig& config) {
   }
   if (auto mascot_date = object.getString("dev_mascot_date")) {
     config.dev_mascot_date = *mascot_date;
+  }
+  if (auto mascot_pack = object.getString("dev_mascot_pack")) {
+    config.dev_mascot_pack = *mascot_pack;
   }
   if (const Object* backend = object.getObject("backend")) {
     if (auto env = backend->getString("env")) {
@@ -638,8 +644,16 @@ void ProfilePrefsFromObject(const Object& object, ProfilePreferences& prefs) {
   if (auto look = object.getString("ai_dot_look")) {
     prefs.ai_dot_look = *look;
   }
-  if (prefs.ai_dot_look != "auto" &&
-      !(prefs.ai_dot_look.size() == 1 && prefs.ai_dot_look[0] >= 'a' && prefs.ai_dot_look[0] <= 'g')) {
+  // `auto` or a look's id, `[a-z0-9-]{1,32}` (gui/shell/MascotPack.h IsStorableLookPref: the gui is above this layer, so
+  // the rule is spelled out here; a test keeps the two the same). An id no look in use names is kept as it is: a
+  // downloaded pack is loaded after the prefs are read, and only the user's own choice in Settings replaces it
+  // (docs/contracts/MASCOT_PACKS.md § The look pref). Anything else reads as `auto`.
+  const std::string& look = prefs.ai_dot_look;
+  bool storable = look == "auto" || (!look.empty() && look.size() <= 32);
+  for (const char c : look) {
+    storable = storable && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-');
+  }
+  if (!storable) {
     prefs.ai_dot_look = "auto";
   }
   if (auto size = object.getString("ai_dot_size")) {

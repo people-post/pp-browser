@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/shell/HomeMascotModel.h"
-#include "gui/shell/MascotLook.h"
+#include "gui/shell/MascotPack.h"
 
 #include <ui/dom/EventListener.h>
 
@@ -36,9 +36,10 @@ struct SnowCapPicture {
  * of the day (LookForDate). A tap plays the poke and then one random action (HomeMascotModel); between taps nothing
  * animates and nothing asks for a frame (the Christmas look excepted: its still scene runs endless keyframes). It
  * only animates: it never opens the drawer or the ask panel. DOM only; the decisions are HomeMascotModel's and
- * MascotLook.h's. UI thread.
+ * MascotPack.h's. UI thread.
  *
- * The Christmas look (`h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene instead: while the Home is the page on
+ * A look with the sleigh act (kSleighAct: the Christmas look `h`, DEV/PLAN-mascot-look-packs.md P0) is a still scene
+ * instead: while the Home is the page on
  * screen (SetOnScreen) the logo holds a glow behind the mascot and falling snow round it, the composer's mount a snow
  * cap on the composer's edge (CapRml), and the scene runs on endless keyframes (components.rcss, home-logo--xmas: the
  * mascot floats and blinks, its hat sways and its tail wags, the flakes fall); the moment the Home
@@ -90,7 +91,7 @@ public:
   /** The sleigh act plays now. */
   bool ActPlaying() const { return act_playing_; }
 
-  /** Me -> AI assistant -> Look: `auto` (the day's look) or `a`-`d`; the same pref the floating dot follows. */
+  /** Me -> AI assistant -> Look: `auto` (the day's look) or a look's id; the same pref the floating dot follows. */
   void SetLookPref(const std::string& pref);
   /** Tests: the date to take the look from instead of the clock. */
   void SetDateForTest(int year, int month, int day);
@@ -106,14 +107,14 @@ public:
   void OnDetach(ui::Element* element) override;
 
   /**
-   * The RML put in #home-logo for `look` (a letter): the figure in a dot box; for Christmas with `scene`, also the glow
-   * and the snow round it and the mascot's live class (`squeezed`: the mascot hidden, no glow or snow). Public for the
-   * markup tests.
+   * The RML put in #home-logo for `look` (a look's id): the figure in a dot box with the look's classes; for the sleigh
+   * act's look with `scene`, also the glow and the snow round it and the mascot's live class (`squeezed`: the mascot
+   * hidden, no glow or snow). Public for the markup tests.
    */
-  static std::string MascotRml(char look, bool scene = false, bool squeezed = false);
-  /** The sleigh act's stage behind the mascot (stars, reindeer, sleigh, the riding mascot) and the one in front of the
-   * snow cap (flash, sparkles, gifts). Public for the markup tests. */
-  static std::string ActBackRml();
+  static std::string MascotRml(std::string_view look, bool scene = false, bool squeezed = false);
+  /** The sleigh act's stage behind the mascot (stars, reindeer, sleigh, the riding mascot: `look`'s figure, dressed the
+   * same) and the one in front of the snow cap (flash, sparkles, gifts). Public for the markup tests. */
+  static std::string ActBackRml(std::string_view look);
   /** The snow cap, put into the composer's mount (#home-composer-mount) while the scene is on: the phone's picture and
    * the desktop's, one shown by width (components.rcss, wide.rcss). Public for the markup tests. */
   static std::string CapRml();
@@ -136,7 +137,7 @@ private:
   void Detach();
   /** Puts the mascot or the static logo in and the running action's class on. */
   void Sync(bool force_classes);
-  char TodayLook();
+  const std::string& TodayLook();
   int64_t NowMs() const;
   /** Whether the mounted scene's mascot would stand over the field (its box reaches past the snow cap's line). */
   bool Squeezed();
@@ -161,8 +162,8 @@ private:
   bool on_screen_ = false;
   std::string look_pref_ = "auto";
   ui::Element* logo_ = nullptr;
-  /** What the element holds now: the static icon, or the mascot of this look (0: static). */
-  char mounted_look_ = 0;
+  /** What the element holds now: the static icon (""), or the mascot of this look. */
+  std::string mounted_look_;
   /** The Christmas scene is in the element now. */
   bool mounted_scene_ = false;
   /** It is mounted squeezed: the mascot hidden, only the snow cap. */
@@ -184,7 +185,10 @@ private:
   HomeMascotModel model_;
   uint32_t seed_ = 0x9e3779b9u;
   int64_t look_checked_ms_ = -1;
-  char look_ = 'b';
+  /** The looks in use (ActiveMascotPackGeneration) when the look was resolved, and when the mascot was mounted. */
+  uint64_t look_generation_ = 0;
+  uint64_t mounted_generation_ = 0;
+  std::string look_ = std::string(kDefaultLook);
   struct Date {
     int year, month, day;
   };

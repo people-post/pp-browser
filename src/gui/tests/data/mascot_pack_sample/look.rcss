@@ -1,0 +1,10 @@
+/* Snowy: its eyes bob a little while it blinks. */
+.ai-dot--pack-snow-2026.ai-dot--blink .ai-dot-eyes-front {
+  animation: 1.2s cubic-in-out pack-snow-2026-bob;
+}
+
+@keyframes pack-snow-2026-bob {
+  from { transform: translateY(0%); }
+  50% { transform: translateY(-8%) scale(1.05); }
+  to { transform: translateY(0%); }
+}

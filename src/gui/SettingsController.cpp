@@ -25,7 +25,7 @@
 #include "feature/settings/SettingsPages.h"
 #include "feature/settings/SettingsPortsViews.h"
 #include "gui/shell/DataModelHost.h"
-#include "gui/shell/MascotLook.h"
+#include "gui/shell/MascotPack.h"
 #include "gui/ProfileSettingsSection.h"
 #include "gui/shell/RmlMount.h"
 #include "gui/UnlockEnsurePorts.h"
@@ -610,7 +610,10 @@ void SettingsController::SyncBindingsFromSession() {
     handler->SyncFromSession(bootstrap, ui_state_);
   }
   ai_dot_shown_ = bootstrap.profile_prefs.ai_dot_shown;
-  ai_dot_look_ = bootstrap.profile_prefs.ai_dot_look.c_str();
+  ai_dot_look_pref_ = bootstrap.profile_prefs.ai_dot_look;
+  ai_look_options_ = AiLookOptions(); // its names follow the language, its looks the pack in use
+  ai_look_generation_ = ActiveMascotPackGeneration();
+  ai_dot_look_ = AiLookShown(ai_dot_look_pref_, ai_look_options_).c_str();
   ai_dot_size_ = bootstrap.profile_prefs.ai_dot_size.c_str();
   ai_dot_size_label_ = Tr("settings.ai_dot.size_" + bootstrap.profile_prefs.ai_dot_size).c_str();
   if (commands_.last_mesh_error) {
@@ -688,6 +691,12 @@ bool SettingsController::RegisterModel(ui::Context* context) {
     ctor.RegisterArray<std::vector<SettingsChoicePage::Option>>();
     ctor.RegisterArray<std::vector<SectionListRow>>();
     ctor.RegisterArray<std::vector<McpServerRow>>();
+    if (auto look_handle = ctor.RegisterStruct<AiLookOption>()) {
+      look_handle.RegisterMember("id", &AiLookOption::id);
+      look_handle.RegisterMember("icon", &AiLookOption::icon);
+      look_handle.RegisterMember("name", &AiLookOption::name);
+    }
+    ctor.RegisterArray<std::vector<AiLookOption>>();
     ctor.Bind("sections", &controller.sections_);
     ctor.Bind("selected_id", &controller.selected_id_);
     ctor.Bind("selected_title", &controller.selected_title_);
@@ -834,6 +843,7 @@ bool SettingsController::RegisterModel(ui::Context* context) {
     ctor.Bind("status", &controller.status_);
     ctor.Bind("ai_dot_shown", &controller.ai_dot_shown_);
     ctor.Bind("ai_dot_look", &controller.ai_dot_look_);
+    ctor.Bind("ai_look_options", &controller.ai_look_options_);
     ctor.Bind("ai_dot_size_label", &controller.ai_dot_size_label_);
     ctor.BindEventCallback("select_section",
                            DataEvent<std::string>([this](const std::string& id) { OnSelectSection(id); }));
@@ -1064,6 +1074,7 @@ void SettingsController::DirtyAll(bool include_profile_nickname) {
   host.Dirty("settings", "show_advanced_settings");
   host.Dirty("settings", "ai_dot_shown");
   host.Dirty("settings", "ai_dot_look");
+  host.Dirty("settings", "ai_look_options");
   host.Dirty("settings", "ai_dot_size_label");
   host.Dirty("settings", "advanced");
   host.Dirty("settings", "show_tester_options");
@@ -1345,7 +1356,21 @@ void SettingsController::FlushAllDirty() {
   }
 }
 
+bool SettingsController::RefreshAiLooksIfChanged() {
+  if (ai_look_generation_ == ActiveMascotPackGeneration()) {
+    return false;
+  }
+  // A pack applied (or dropped) while Settings is open: the buttons and the lit one follow.
+  ai_look_generation_ = ActiveMascotPackGeneration();
+  ai_look_options_ = AiLookOptions();
+  ai_dot_look_ = AiLookShown(ai_dot_look_pref_, ai_look_options_).c_str();
+  DataModelHost::Instance().Dirty("settings", "ai_look_options");
+  DataModelHost::Instance().Dirty("settings", "ai_dot_look");
+  return true;
+}
+
 void SettingsController::Tick() {
+  RefreshAiLooksIfChanged();
   if (debounce_deadline_ms_ == 0 || dirty_sections_.empty()) {
     return;
   }
@@ -2588,7 +2613,31 @@ void SettingsController::ToggleHomeShowDynamic() {
 }
 
 void SettingsController::ToggleAiDot() {
-  SaveAiDot(!ai_dot_shown_, ai_dot_look_.c_str(), ai_dot_size_.c_str());
+  SaveAiDot(!ai_dot_shown_, ai_dot_look_pref_, ai_dot_size_.c_str());
+}
+
+std::vector<SettingsController::AiLookOption> SettingsController::AiLookOptions() {
+  std::vector<AiLookOption> options;
+  const std::string language = LocalizationService::Instance().ResolvedLanguage();
+  const MascotPackLook& fallback = LookOrDefault(kDefaultLook, BuiltInMascotPack());
+  for (const MascotPackLook& look : ActiveMascotPack().looks) {
+    if (IsPickable(look)) {
+      // A downloaded look without a picture of its own shows the default look's.
+      const std::string icon = look.icon.empty() ? LookFileSrc(fallback, fallback.icon) : LookFileSrc(look, look.icon);
+      const std::string name = look.name_key.empty() ? LookName(look, language) : Tr(look.name_key);
+      options.push_back({look.id.c_str(), icon.c_str(), name.c_str()});
+    }
+  }
+  return options;
+}
+
+std::string SettingsController::AiLookShown(const std::string& pref, const std::vector<AiLookOption>& options) {
+  for (const AiLookOption& option : options) {
+    if (pref == option.id.c_str()) {
+      return pref;
+    }
+  }
+  return "auto"; // an id no look in use has (a pack not loaded yet, or withdrawn): Auto lit, the pref kept
 }
 
 void SettingsController::SetAiDotLook(const std::string& look) {
@@ -2605,7 +2654,7 @@ void SettingsController::OnChooseAiDotSize(ui::Event& ev) {
     options.push_back({id, Tr(std::string("settings.ai_dot.size_") + id).c_str(), current == id});
   }
   ShowChoice(ev, "ai_dot_size", Tr("settings.ai_dot.size"), {}, {}, std::move(options),
-             [this](const std::string& id) { SaveAiDot(ai_dot_shown_, ai_dot_look_.c_str(), id); });
+             [this](const std::string& id) { SaveAiDot(ai_dot_shown_, ai_dot_look_pref_, id); });
 }
 
 void SettingsController::SaveAiDot(const bool shown, const std::string& look, const std::string& size) {
@@ -2624,7 +2673,8 @@ void SettingsController::SaveAiDot(const bool shown, const std::string& look, co
     return;
   }
   ai_dot_shown_ = shown;
-  ai_dot_look_ = look.c_str();
+  ai_dot_look_pref_ = look;
+  ai_dot_look_ = AiLookShown(look, ai_look_options_).c_str();
   ai_dot_size_ = size.c_str();
   ai_dot_size_label_ = Tr("settings.ai_dot.size_" + size).c_str();
   DataModelHost::Instance().Dirty("settings", "ai_dot_shown");

@@ -459,11 +459,18 @@ TEST(ConfigJsonTest, ProfilePrefsAiDotDefaultsRoundTripAndUnknownLook) {
   pbr::ProfilePrefsFromObject(pbr::ProfilePrefsToObject(automatic), automatic_parsed);
   EXPECT_EQ(automatic_parsed.ai_dot_look, "auto") << "auto survives a round trip";
 
-  auto odd = pbr::TryParseObject(R"({ "ai_dot_look": "z", "ai_dot_size": "xl", "ai_dot_y_permille": 5000 })");
+  auto odd = pbr::TryParseObject(R"({ "ai_dot_look": "Z!", "ai_dot_size": "xl", "ai_dot_y_permille": 5000 })");
   ASSERT_TRUE(odd.has_value());
   pbr::ProfilePreferences clamped;
   pbr::ProfilePrefsFromObject(*odd, clamped);
-  EXPECT_EQ(clamped.ai_dot_look, "auto");
+  EXPECT_EQ(clamped.ai_dot_look, "auto") << "not a look id";
+
+  // A downloaded look's id (contracts/MASCOT_PACKS.md § The look pref) is kept, known or not.
+  auto pack_look = pbr::TryParseObject(R"({ "ai_dot_look": "xmas-2026" })");
+  ASSERT_TRUE(pack_look.has_value());
+  pbr::ProfilePreferences kept;
+  pbr::ProfilePrefsFromObject(*pack_look, kept);
+  EXPECT_EQ(kept.ai_dot_look, "xmas-2026");
   EXPECT_EQ(clamped.ai_dot_size, "m");
   EXPECT_EQ(clamped.ai_dot_y_permille, 1000);
 }

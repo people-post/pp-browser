@@ -92,40 +92,12 @@
             <span class="ai-look-art ai-look-art--auto"><svg src="../icons/v2/sparkle.svg"></svg></span>
             <span class="ai-look-name">{{i18n:settings.ai_dot.look_auto}}</span>
           </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'a'"
-                  data-event-click="set_ai_dot_look('a')">
-            <span class="ai-look-art"><svg src="../icons/mascot/a.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_a}}</span>
-          </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'b'"
-                  data-event-click="set_ai_dot_look('b')">
-            <span class="ai-look-art"><svg src="../icons/mascot/b.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_b}}</span>
-          </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'c'"
-                  data-event-click="set_ai_dot_look('c')">
-            <span class="ai-look-art"><svg src="../icons/mascot/c.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_c}}</span>
-          </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'd'"
-                  data-event-click="set_ai_dot_look('d')">
-            <span class="ai-look-art"><svg src="../icons/mascot/d.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_d}}</span>
-          </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'e'"
-                  data-event-click="set_ai_dot_look('e')">
-            <span class="ai-look-art"><svg src="../icons/mascot/e.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_e}}</span>
-          </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'f'"
-                  data-event-click="set_ai_dot_look('f')">
-            <span class="ai-look-art"><svg src="../icons/mascot/f.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_f}}</span>
-          </button>
-          <button class="ai-look" type="button" data-class-ai-look--on="ai_dot_look == 'g'"
-                  data-event-click="set_ai_dot_look('g')">
-            <span class="ai-look-art"><svg src="../icons/mascot/g.svg"></svg></span>
-            <span class="ai-look-name">{{i18n:settings.ai_dot.look_g}}</span>
+          <!-- The looks after Auto come from the mascot's built-in pack (MascotPack.h, SettingsController::AiLookOptions). -->
+          <button class="ai-look" type="button" data-for="look : ai_look_options"
+                  data-class-ai-look--on="ai_dot_look == look.id"
+                  data-event-click="set_ai_dot_look(look.id)">
+            <span class="ai-look-art"><svg data-attr-src="look.icon"></svg></span>
+            <span class="ai-look-name">{{look.name}}</span>
           </button>
         </div>
         <p class="text muted settings-help group-foot settings-phone-only settings-wide-too">{{i18n:settings.ai_dot.look_auto_help}}</p>
