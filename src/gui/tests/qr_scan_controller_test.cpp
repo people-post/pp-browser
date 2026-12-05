@@ -4,6 +4,8 @@
 #include "gui/contacts/ContactsController.h"
 #include "lib/account/ContactLocator.h"
 #include "foundation/i18n/LocalizationService.h"
+#include "core/crypto/CryptoUtil.h"
+#include "core/people/card/Card.h"
 
 #include <gtest/gtest.h>
 
@@ -345,6 +347,41 @@ TEST(ContactQrScanTest, FriendLocatorRequiresConfirmationBeforeSaving) {
   ASSERT_TRUE(confirmation);
   confirmation(true);
   EXPECT_EQ(saves, 1);
+}
+
+// pp-specs contracts/sharing/CARD.md: a card's QR code asks the same as a locator's before anything is added.
+TEST(ContactQrScanTest, ACardsQrCodeAsksBeforeAdding) {
+  ASSERT_TRUE(LocalizationService::Instance().LoadFromAssets(PP_BROWSER_ASSETS_DIR));
+  ContactsController contacts;
+  QrScanResultCallback decoded;
+  contacts.BindScanPorts({.scan_qr = [&](QrScanResultCallback done) { decoded = std::move(done); }});
+  std::vector<std::string> added;
+  MessagingContactsPorts ports;
+  ports.add_from_locator = [&](const std::string& text, auto, auto) { added.push_back(text); };
+  contacts.BindContactsPorts(std::move(ports));
+  std::function<void(bool)> confirmation;
+  std::string message;
+  ShellFeedbackPorts feedback;
+  feedback.show_confirm = [&](const std::string&, const std::string& text, std::function<void(bool)> done,
+                              const std::string&) {
+    message = text;
+    confirmation = std::move(done);
+  };
+  contacts.BindShellFeedback(std::move(feedback));
+
+  const std::string account = "account:" + Base64UrlEncode(ByteVector(32, 0x07));
+  Card card{.name = "Alice Chen"};
+  card.entries.emplace_back(CardMessaging{.account_id = account});
+  const std::string text = CardText(card).value();
+  contacts.OnScanQr();
+  ASSERT_TRUE(decoded);
+  decoded(text);
+  ASSERT_TRUE(confirmation);
+  EXPECT_NE(message.find("Alice Chen"), std::string::npos) << message;
+  EXPECT_NE(message.find(account), std::string::npos) << message;
+  EXPECT_TRUE(added.empty()) << "nothing before the answer";
+  confirmation(true);
+  EXPECT_EQ(added, std::vector<std::string>{text});
 }
 
 TEST(ContactQrScanTest, OrdinaryUrlAndMalformedContactNeverOpenOrSave) {

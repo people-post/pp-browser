@@ -4,10 +4,12 @@
 #include "core/crypto/CryptoUtil.h"
 #include "core/people/AccountCard.h"
 #include "core/people/ContactIdentity.h"
+#include "core/people/card/Card.h"
 
 #include <algorithm>
 #include <cctype>
 #include <utility>
+#include <variant>
 
 namespace pbr {
 
@@ -22,6 +24,29 @@ bool IsLocatorRelay(const RelayAddress& relay) {
 
 bool IsBase64UrlChar(const char c) {
   return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_';
+}
+
+Roe<ContactLocator> LocatorFromCardText(const std::string& text) {
+  auto read = FindCardText(text);
+  if (!read) {
+    return Error("Card does not read: " + read.error().message);
+  }
+  for (const CardEntry& entry : read->card.entries) {
+    const auto* messaging = std::get_if<CardMessaging>(&entry);
+    if (!messaging) {
+      continue;
+    }
+    ContactLocator locator{.account_id = messaging->account_id, .nickname = read->card.name};
+    for (const CardReach& hint : messaging->reach) {
+      if (hint.device && locator.devices.size() < kMaxLocatorDevices) {
+        locator.devices.push_back(*hint.device);
+      } else if (hint.relay && locator.relay.origin.empty() && IsLocatorRelay(*hint.relay)) {
+        locator.relay = *hint.relay;
+      }
+    }
+    return locator;
+  }
+  return Error("The card names no one to message");
 }
 
 } // namespace
@@ -62,7 +87,14 @@ std::string ContactShareLocator(const Contact& contact) {
   return EncodeContactLocator(locator);
 }
 
+bool HoldsContactLocator(const std::string& text) {
+  return text.find(kContactLocatorPrefix) != std::string::npos || text.find(kCardTextPrefix) != std::string::npos;
+}
+
 Roe<ContactLocator> FindContactLocator(const std::string& text) {
+  if (text.find(kCardTextPrefix) != std::string::npos) {
+    return LocatorFromCardText(text);
+  }
   const size_t at = text.find(kContactLocatorPrefix);
   if (at == std::string::npos) {
     return Error("No contact locator");

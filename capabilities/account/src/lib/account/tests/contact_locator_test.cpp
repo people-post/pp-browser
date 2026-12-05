@@ -1,6 +1,9 @@
 #include "lib/account/ContactLocator.h"
 
 #include "core/crypto/CryptoUtil.h"
+#include "core/crypto/MlDsa.h"
+#include "core/people/card/Card.h"
+#include "crypto/PeerId.h"
 
 #include <gtest/gtest.h>
 
@@ -43,6 +46,50 @@ TEST(ContactLocatorTest, AFriendsLocatorCarriesHisOwnNicknameNotTheRemarkAndHisD
   EXPECT_EQ(found->nickname, "Alice");
   EXPECT_EQ(found->devices, (std::vector<std::string>{"QmPhone", "QmLaptop"}));
   EXPECT_EQ(encoded.find("Mom"), std::string::npos);
+}
+
+// pp-specs contracts/sharing/CARD.md (cards step 5): a card's text form is read as a locator, its `messaging` entry
+// naming the account; the old locator is still read.
+std::string SomePeerId(const uint8_t seed) {
+  const auto pair = MlDsa::GenerateKeyPairFromSeed(ByteVector(pp::crypto::kMlDsa65SeedBytes, seed)).value();
+  return pp::crypto::PeerIdFromMlDsaPublicKey(pair.public_key).value();
+}
+
+const std::string kAccountId = "account:" + Base64UrlEncode(ByteVector(32, 0x07));
+
+TEST(ContactLocatorTest, ACardsTextFormReadsAsALocator) {
+  const RelayId relay_id = RelayId::Parse("relay:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8").value();
+  const std::string phone = SomePeerId(0x31);
+  CardMessaging messaging{.account_id = kAccountId};
+  messaging.reach.push_back({.device = phone});
+  messaging.reach.push_back({.node_relay = CardNodeRelay{.peer_id = SomePeerId(0x32), .relay_id = relay_id}});
+  messaging.reach.push_back({.relay = RelayAddress{.origin = "https://relay.example.org", .relay_id = relay_id}});
+  Card card{.name = "Alice Chen"};
+  card.entries.emplace_back(CardLedgerAccount{.network_id = "pp-testnet-1", .account = 7});
+  card.entries.emplace_back(std::move(messaging));
+  const auto text = CardText(card);
+  ASSERT_TRUE(text) << text.error().message;
+
+  const std::string line = "Add me: " + *text + " (thanks)";
+  EXPECT_TRUE(HoldsContactLocator(line));
+  auto found = FindContactLocator(line);
+  ASSERT_TRUE(found) << found.error().message;
+  EXPECT_EQ(found->account_id, kAccountId);
+  EXPECT_EQ(found->nickname, "Alice Chen") << "the card's name, a hint as a locator's nickname";
+  EXPECT_EQ(found->devices, std::vector<std::string>{phone});
+  EXPECT_EQ(found->relay.origin, "https://relay.example.org") << "the relay hint; the node relay is not kept";
+  EXPECT_EQ(found->relay.relay_id, relay_id);
+}
+
+TEST(ContactLocatorTest, ACardThatNamesNoOneToMessageIsNoLocator) {
+  Card card{.name = "Shop"};
+  card.entries.emplace_back(CardLedgerAccount{.network_id = "pp-testnet-1", .account = 7});
+  const std::string text = CardText(card).value();
+  EXPECT_TRUE(HoldsContactLocator(text));
+  EXPECT_FALSE(FindContactLocator(text));
+  EXPECT_FALSE(FindContactLocator(std::string(kCardTextPrefix) + "!!!"));
+  EXPECT_FALSE(HoldsContactLocator("no card here"));
+  EXPECT_TRUE(HoldsContactLocator(EncodeContactLocator({.account_id = "account:abc"})));
 }
 
 TEST(ContactLocatorTest, AContactWithoutAnAccountIdHasNoLocator) {

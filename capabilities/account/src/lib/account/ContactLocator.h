@@ -43,10 +43,16 @@ std::string EncodeContactLocator(const ContactLocator& locator);
  * contact has no Account ID.
  */
 std::string ContactShareLocator(const Contact& contact);
+/** `text` holds a locator's or a card's prefix (`pp-browser-contact-v1:`, `pp-card-v1:`): what FindContactLocator reads. */
+bool HoldsContactLocator(const std::string& text);
 /**
  * The first locator in `text` (an invite line may wrap it in words); an error when there is none. A `relay` outside
  * MR004's bounds, or without a relay id of the `relay:` form (MR008; a `peer_id` is not read), is dropped (the locator
  * still holds).
+ *
+ * A card's text form (`pp-card-v1:`, pp-specs contracts/sharing/CARD.md) is read first when `text` holds one: its first
+ * `messaging` entry, the card's name as the nickname (a hint, as a locator's), its `device` hints and its first `relay`
+ * hint; a `node_relay` hint is not kept. A card with no `messaging` entry names no one to message.
  */
 Roe<ContactLocator> FindContactLocator(const std::string& text);
 
