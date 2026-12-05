@@ -1431,6 +1431,21 @@ Topology needs (example of the litmus): arming, cancel epoch, hop-native progres
 
 **Alternatives rejected:** A draggable floating self-view in 1:1 (a strip card does the job with one layout); tap-the-spotlight-to-leave (see 1).
 
+## V069 — Group calls no longer spotlight the active speaker by themselves
+
+**Date:** 2026-12-02 (placed next to V059, which it amends; V059's own text is left as it was written)
+**Status:** Product decision (Kenneth, 2026-12). Implemented: `gui/CallSpotlight.h`, `CallController::NoteActiveSpeaker`, `ShellCallChromeRml`, `ShellHost::HandleDismiss`. Plan: `DEV/PLAN-desktop-call-ui.md` step A.
+
+**Context:** V059 2 made a group call spotlight its active speaker. Testers found the picture jumping to whoever talks distracting, and wanted to pick who is big themselves.
+
+**Decision:**
+1. **A group call shows the grid until the user taps someone** (phone and desktop). Only the user's tap spotlights; a spotlight stays until the user taps another person or goes back to the grid. 1:1 calls are unchanged (the peer is big by default).
+2. **The speaking highlight stays.** Whoever is heard has the lit border (`row.speaking`, from `CallActiveSpeaker::Speaking`), on the phone tiles and now on the desktop cards too. `CallActiveSpeaker`'s debounce is kept for it; its `Current()` no longer decides anything on screen.
+3. **Leaving the spotlight (group calls):** a tap on the big tile, the grid button, and Escape / system back (after an open dialog, before the platform's own back) all return to the grid. Fill / fit moves from a double tap to a small corner button on the big tile, because the engine sends a click for the first tap of a double tap, so one tile cannot have both. 1:1 calls keep their double tap.
+4. **Media is unaffected.** V059 5 stands: the spotlight is a UI field; subscriptions, quality and decode counts do not read it.
+
+**Alternatives rejected:** a setting to turn auto-spotlight on (one more switch for something nobody asked to keep); a delayed single tap to keep the double tap (adds a lag to every tap).
+
 ## V060 — A call says when it is on hold or its camera is paused
 
 **Date:** 2026-11-05

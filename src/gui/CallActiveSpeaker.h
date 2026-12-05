@@ -10,9 +10,10 @@
 namespace pbr {
 
 /**
- * Who is speaking in a group call, for its spotlight (V059): the loudest peer that has spoken for a moment takes the
- * spotlight, keeps it a few seconds, and gives it up only once quiet while someone else speaks — no flicker between
- * two talking at once. When everyone is quiet the last speaker stays. A user's tap or "back to grid" wins over it.
+ * Who is speaking in a group call: the loudest peer that has spoken for a moment becomes `Current()`, keeps it a few
+ * seconds, and gives it up only once quiet while someone else speaks — no flicker between two talking at once. When
+ * everyone is quiet the last speaker stays. Since V069 the call's spotlight no longer follows it; the speaking
+ * highlight (`Speaking()`) is what the screen shows.
  */
 class CallActiveSpeaker {
 public:

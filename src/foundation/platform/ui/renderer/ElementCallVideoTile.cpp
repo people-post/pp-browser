@@ -11,20 +11,37 @@ namespace pbr {
 
 ElementCallVideoTile::ElementCallVideoTile(const ui::String& tag) : ui::Element(tag) {}
 
-void ElementCallVideoTile::OnRender() {
-  const ui::String tile = GetAttribute<ui::String>("tile", "remote");
-  const bool fill = GetAttribute<ui::String>("fit", "fit") == "fill";
+namespace {
+
+CallVideoTileKind KindOf(const ui::Element& element, uint32_t& stream_id) {
+  const ui::String tile = element.GetAttribute<ui::String>("tile", "remote");
+  stream_id = 0;
   if (tile == "local") {
-    CallVideoTileRenderer::Instance().RenderTile(CallVideoTileKind::Local, this, 0, fill);
-    return;
+    return CallVideoTileKind::Local;
   }
   if (tile == "peer") {
-    const ui::String stream_attr = GetAttribute<ui::String>("stream", "0");
-    const uint32_t stream_id = static_cast<uint32_t>(std::strtoul(stream_attr.c_str(), nullptr, 10));
-    CallVideoTileRenderer::Instance().RenderTile(CallVideoTileKind::Peer, this, stream_id, fill);
-    return;
+    const ui::String stream_attr = element.GetAttribute<ui::String>("stream", "0");
+    stream_id = static_cast<uint32_t>(std::strtoul(stream_attr.c_str(), nullptr, 10));
+    return CallVideoTileKind::Peer;
   }
-  CallVideoTileRenderer::Instance().RenderTile(CallVideoTileKind::Remote, this, 0, fill);
+  return CallVideoTileKind::Remote;
+}
+
+} // namespace
+
+void ElementCallVideoTile::OnRender() {
+  uint32_t stream_id = 0;
+  const CallVideoTileKind kind = KindOf(*this, stream_id);
+  CallVideoTileRenderer::Instance().RenderTile(kind, this, stream_id,
+                                               ParseCallVideoFit(GetAttribute<ui::String>("fit", "fit")));
+}
+
+bool ElementCallVideoTile::ShowsFill() {
+  uint32_t stream_id = 0;
+  const CallVideoTileKind kind = KindOf(*this, stream_id);
+  return CallVideoTileRenderer::Instance().TileFills(kind, stream_id,
+                                                     ParseCallVideoFit(GetAttribute<ui::String>("fit", "fit")),
+                                                     GetBox().GetSize(ui::BoxArea::Border));
 }
 
 void RegisterCallVideoTileElement() {

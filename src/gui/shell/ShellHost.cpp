@@ -45,6 +45,7 @@
 #include "lib/ui/ViewCatalog.h"
 
 #include "foundation/platform/ui/RmlUi_Backend.h"
+#include "ElementCallVideoTile.h"
 
 #include <ui/dom/Context.h>
 #include <ui/Core.h>
@@ -55,6 +56,7 @@
 #include <ui/base/SystemInterface.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -232,6 +234,9 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_ring_accept_charge_hint", &host.state_.call_ring.accept_charge_hint);
     ctor.Bind("call_ring_accept_short", &host.state_.call_ring.accept_short);
     ctor.Bind("call_ring_voice_short", &host.state_.call_ring.voice_short);
+    ctor.Bind("call_ring_guest_hint", &host.state_.call_ring.guest_hint);
+    ctor.Bind("call_ring_locked", &host.state_.call_ring_locked);
+    ctor.Bind("call_end_locked", &host.state_.call_end_locked);
     ctor.Bind("call_in_progress_active", &host.state_.call_in_progress.active);
     ctor.Bind("call_in_progress_title", &host.state_.call_in_progress.title);
     ctor.Bind("call_in_progress_subtitle", &host.state_.call_in_progress.subtitle);
@@ -244,6 +249,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_muted", &host.state_.call_in_progress.muted);
     ctor.Bind("call_in_progress_camera_on", &host.state_.call_in_progress.camera_on);
     ctor.Bind("call_in_progress_camera_resuming", &host.state_.call_in_progress.camera_resuming);
+    ctor.Bind("call_in_progress_video_paused", &host.state_.call_in_progress.video_paused);
     ctor.Bind("call_in_progress_camera_front", &host.state_.call_in_progress.camera_front);
     ctor.Bind("call_in_progress_speaker_on", &host.state_.call_in_progress.speaker_on);
     ctor.Bind("call_in_progress_stage_visible", &host.state_.call_in_progress.stage_visible);
@@ -260,6 +266,9 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_show_camera", &host.state_.call_in_progress.show_camera);
     ctor.Bind("call_in_progress_show_flip", &host.state_.call_in_progress.show_flip);
     ctor.Bind("call_in_progress_participant_count", &host.state_.call_in_progress.participant_count);
+    ctor.Bind("call_in_progress_grid_cols", &host.state_.call_in_progress.grid_cols);
+    ctor.Bind("call_in_progress_has_video", &host.state_.call_in_progress.has_video);
+    ctor.Bind("call_in_progress_grid_rows_fit", &host.state_.call_in_progress.grid_rows_fit);
     ctor.Bind("call_in_progress_mode", &host.state_.call_in_progress.mode_str);
     ctor.Bind("call_in_progress_minimized_side", &host.state_.call_in_progress.minimized_side);
     ctor.Bind("call_in_progress_minimized_y_permille", &host.state_.call_in_progress.minimized_y_permille);
@@ -316,6 +325,16 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("call_in_progress_reconnect_fading", &host.state_.call_in_progress.reconnect_fading);
     ctor.Bind("call_in_progress_reconnect_dim", &host.state_.call_in_progress.reconnect_dim);
     ctor.Bind("call_in_progress_subtitle_warning", &host.state_.call_in_progress.subtitle_warning);
+    // The wide layout's in-call card and picture (DEV/PLAN-desktop-call-ui.md C): the status line, its sentence, the
+    // dimmed avatar.
+    ctor.Bind("call_in_progress_card_status", &host.state_.call_in_progress.card_status);
+    ctor.Bind("call_in_progress_card_note", &host.state_.call_in_progress.card_note);
+    ctor.Bind("call_in_progress_card_dim", &host.state_.call_in_progress.card_dim);
+    // Before connect, the taller card's three steps and which is current.
+    ctor.Bind("call_in_progress_card_step1", &host.state_.call_in_progress.card_step1);
+    ctor.Bind("call_in_progress_card_step2", &host.state_.call_in_progress.card_step2);
+    ctor.Bind("call_in_progress_card_step3", &host.state_.call_in_progress.card_step3);
+    ctor.Bind("call_in_progress_card_step_current", &host.state_.call_in_progress.card_step_current);
     if (auto roster_handle = ctor.RegisterStruct<CallRosterParticipantState>()) {
       roster_handle.RegisterMember("name", &CallRosterParticipantState::name);
       roster_handle.RegisterMember("stream_id", &CallRosterParticipantState::stream_id);
@@ -367,6 +386,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
     ctor.Bind("nav_contacts_unread", &host.state_.nav_badges.contacts_unread);
     ctor.Bind("nav_sessions_unread_display", &host.state_.nav_badges.sessions_unread_display);
     ctor.Bind("nav_contacts_unread_display", &host.state_.nav_badges.contacts_unread_display);
+    ctor.Bind("nav_sessions_call", &host.state_.nav_badges.sessions_call);
 
     ctor.BindEventCallback("toggle_sidebar", DataEvent<>([this]() { ToggleSidebarCollapsed(); }));
     ctor.BindEventCallback("toggle_auxiliary", DataEvent<>([this]() { ToggleAuxiliary(); }));
@@ -494,8 +514,23 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
                              }
                            }));
     ctor.BindEventCallback("call_minimize", DataEvent<>([this]() { CallMinimize(); }));
-    ctor.BindEventCallback("call_expand", DataEvent<>([this]() { CallExpand(); }));
-    ctor.BindEventCallback("call_immersive", DataEvent<>([this]() { CallImmersive(); }));
+    // The wide layout's in-call card and picture (DEV/PLAN-desktop-call-ui.md C): the card's blank area, "More", and the
+    // picture's sizes (Show video: two thirds in the call's chat, or the full window for a call with no chat).
+    ctor.BindEventCallback("call_card_open", [this](ui::DataModelHandle, ui::Event& event, const ui::VariantList&) {
+      CallCardOpen(event);
+    });
+    ctor.BindEventCallback("call_more",
+                           [this](ui::DataModelHandle, ui::Event& event, const ui::VariantList&) { CallMore(event); });
+    ctor.BindEventCallback("call_picture_show", DataEvent<>([this]() {
+                             SetCallPicture(InCallChat() ? CallPicture::TwoThirds : CallPicture::FillWindow);
+                           }));
+    ctor.BindEventCallback("call_picture_hide", DataEvent<>([this]() { SetCallPicture(CallPicture::Collapsed); }));
+    ctor.BindEventCallback("call_picture_fill_column",
+                           DataEvent<>([this]() { SetCallPicture(CallPicture::FillColumn); }));
+    ctor.BindEventCallback("call_picture_fill_window",
+                           DataEvent<>([this]() { SetCallPicture(CallPicture::FillWindow); }));
+    ctor.BindEventCallback("call_picture_restore", DataEvent<>([this]() { SetCallPicture(CallPicture::TwoThirds); }));
+    ctor.BindEventCallback("call_strip_toggle", DataEvent<>([this]() { ToggleCallStrip(); }));
     ctor.BindEventCallback("call_spotlight", DataEvent<std::string>([this](const std::string& stream_id) {
                              if (call_actions_.spotlight_participant) {
                                call_actions_.spotlight_participant(stream_id);
@@ -506,11 +541,7 @@ bool ShellHost::RegisterWindowModel(ui::Context* context) {
                                call_actions_.spotlight_grid();
                              }
                            }));
-    ctor.BindEventCallback("call_spotlight_fit", DataEvent<>([this]() {
-                             if (call_actions_.spotlight_toggle_fill) {
-                               call_actions_.spotlight_toggle_fill();
-                             }
-                           }));
+    ctor.BindEventCallback("call_spotlight_fit", DataEvent<>([this]() { CallSpotlightFit(); }));
     ctor.BindEventCallback("call_restore", DataEvent<>([this]() { CallRestore(); }));
     ctor.BindEventCallback("call_details", DataEvent<>([this]() { CallDetails(); }));
     ctor.BindEventCallback("titlebar_minimize", DataEvent<>([this]() { TitlebarMinimize(); }));
@@ -693,6 +724,7 @@ void ShellHost::SelectNavTab(NavTab tab) {
                                !state_.primary_pane_key.empty() && state_.primary_pane_key != "home";
   state_.nav_tab = tab;
   ShellLayout::SyncNavTabString(state_);
+  RefreshCallIndicators(); // the Chats icon's call dot is for the other tabs
   // The tab bar highlights the tab a hidden tab's page (Settings) was entered from.
   state_.nav_bar_tab_str = ShellLayout::NavTabString(tab == NavTab::Contacts ? tab_before_hidden_ : tab);
   DataModelHost::Instance().Dirty("window", "nav_bar_tab");
@@ -1357,6 +1389,22 @@ bool ShellHost::HandleDismiss() {
     }
     return true;
   }
+  // A group call with someone spotlit: back / Escape returns to the grid (V069). After an open dialog (above), before
+  // the rest. Then (wide layout) the call's picture filling the window or the chat column goes back to its two thirds
+  // (DEV/PLAN-desktop-call-ui.md C-2). One Escape does one thing; a layer open over the wide layout closes first.
+  const bool wide = state_.layout_mode != LayoutMode::Compact;
+  const bool wide_layer_open = wide && !state_.overlay_stack.empty();
+  if (!wide_layer_open && state_.call_in_progress.active && state_.call_in_progress.show_roster &&
+      (wide || state_.call_in_progress.mode != CallChromeMode::Minimized) &&
+      !state_.call_in_progress.spotlight_stream.empty() && call_actions_.spotlight_grid) {
+    call_actions_.spotlight_grid();
+    return true;
+  }
+  if (wide && !wide_layer_open && state_.call_in_progress.active &&
+      (state_.call_picture == CallPicture::FillWindow || state_.call_picture == CallPicture::FillColumn)) {
+    SetCallPicture(CallPicture::TwoThirds);
+    return true;
+  }
   // Phone back order (Android system back, Escape; DEV/PLAN-minimal-nav.md A / C): what is drawn over the drawer
   // (a menu, a dialog, the PIN gate) closes first; then (1) the AI drawer, and nothing else with it.
   if (state_.ai_drawer_open) {
@@ -1428,6 +1476,7 @@ void ShellHost::DirtyNavChrome() {
   DataModelHost::Instance().Dirty("window", "nav_contacts_unread");
   DataModelHost::Instance().Dirty("window", "nav_sessions_unread_display");
   DataModelHost::Instance().Dirty("window", "nav_contacts_unread_display");
+  DataModelHost::Instance().Dirty("window", "nav_sessions_call");
   DataModelHost::Instance().Dirty("window", "compact_chat_open");
   DataModelHost::Instance().Dirty("window", "auxiliary_open");
   DataModelHost::Instance().Dirty("window", "sidebar_collapsed");
@@ -1608,6 +1657,9 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_ring_accept_charge_hint");
   DataModelHost::Instance().Dirty("window", "call_ring_accept_short");
   DataModelHost::Instance().Dirty("window", "call_ring_voice_short");
+  DataModelHost::Instance().Dirty("window", "call_ring_guest_hint");
+  DataModelHost::Instance().Dirty("window", "call_ring_locked");
+  DataModelHost::Instance().Dirty("window", "call_end_locked");
   DataModelHost::Instance().Dirty("window", "call_in_progress_active");
   DataModelHost::Instance().Dirty("window", "call_in_progress_title");
   DataModelHost::Instance().Dirty("window", "call_in_progress_subtitle");
@@ -1620,6 +1672,7 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_in_progress_muted");
   DataModelHost::Instance().Dirty("window", "call_in_progress_camera_on");
   DataModelHost::Instance().Dirty("window", "call_in_progress_camera_resuming");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_video_paused");
   DataModelHost::Instance().Dirty("window", "call_in_progress_camera_front");
   DataModelHost::Instance().Dirty("window", "call_in_progress_speaker_on");
   DataModelHost::Instance().Dirty("window", "call_in_progress_stage_visible");
@@ -1636,6 +1689,9 @@ void ShellHost::DirtyCallChrome() {
   DataModelHost::Instance().Dirty("window", "call_in_progress_show_camera");
   DataModelHost::Instance().Dirty("window", "call_in_progress_show_flip");
   DataModelHost::Instance().Dirty("window", "call_in_progress_participant_count");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_grid_cols");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_has_video");
+  DataModelHost::Instance().Dirty("window", "call_in_progress_grid_rows_fit");
   DataModelHost::Instance().Dirty("window", "call_in_progress_roster");
   DataModelHost::Instance().Dirty("window", "call_in_progress_spotlight_rows");
   DataModelHost::Instance().Dirty("window", "call_in_progress_strip_rows");
@@ -1690,7 +1746,14 @@ void ShellHost::DirtyCallChrome() {
                            "call_in_progress_reconnect_ok",
                            "call_in_progress_reconnect_fading",
                            "call_in_progress_reconnect_dim",
-                           "call_in_progress_subtitle_warning"}) {
+                           "call_in_progress_subtitle_warning",
+                           "call_in_progress_card_status",
+                           "call_in_progress_card_note",
+                           "call_in_progress_card_dim",
+                           "call_in_progress_card_step1",
+                           "call_in_progress_card_step2",
+                           "call_in_progress_card_step3",
+                           "call_in_progress_card_step_current"}) {
     DataModelHost::Instance().Dirty("window", name);
   }
 }
@@ -1713,8 +1776,65 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
           ? CallChromeChangedVariables(state_.call_in_progress, snapshot.in_progress)
           : std::vector<const char*>{};
   const bool awaiting_changed = state_.call_ring.awaiting_invite != snapshot.ring.awaiting_invite;
+  const bool ring_was_active = state_.call_ring.active;
+  const ui::String ring_was_call = state_.call_ring.call_id;
+  const bool had_video = state_.call_in_progress.has_video;
   state_.call_ring = snapshot.ring;
   state_.call_in_progress = snapshot.in_progress;
+  RefreshCallIndicators();
+  // Bound (the wide card's Show video key and status icon): dirtied whenever it changes, whatever the update is
+  // (review F4: the camera, the remote video and the roster's flags only dirty their own values).
+  state_.call_in_progress.has_video = CallHasVideo(state_.call_in_progress);
+  if (state_.call_in_progress.has_video != had_video) {
+    DataModelHost::Instance().Dirty("window", "call_in_progress_has_video");
+  }
+  {
+    // What the call picture's keys must stay up for: a ring, the line coming back, our video held back, a hint to act on.
+    const CallInProgressState& call = state_.call_in_progress;
+    picture_keys_.SetAttention(state_.call_ring.active || call.video_paused || call.card_dim ||
+                               (!call.reconnect_text.empty() && !call.reconnect_ok) || !call.status_hint.empty());
+  }
+  {
+    // The group's tile grid follows the number of others (the roster has us too).
+    const auto& roster = state_.call_in_progress.roster;
+    const CallGridShape shape = CallGridShapeFor(static_cast<int>(std::count_if(
+        roster.begin(), roster.end(), [](const CallRosterParticipantState& row) { return !row.is_local; })));
+    state_.call_in_progress.grid_cols = shape.cols;
+    state_.call_in_progress.grid_rows_fit = shape.rows_fit;
+  }
+  // The picture's size is the call's: a new call (or none) starts again at two thirds (DEV/PLAN-desktop-call-ui.md C-2).
+  const std::string call_id = state_.call_in_progress.active ? state_.call_in_progress.call_id.c_str() : "";
+  if (call_id != call_picture_call_id_) {
+    call_picture_call_id_ = call_id;
+    state_.call_picture = CallPicture::TwoThirds;
+    state_.call_strip_hidden = false; // the call's chat strip shows by default, for each call
+  }
+  if (!state_.call_ring.active) {
+    ring_guard_until_ = {}; // the next ring has its own
+  }
+  if (!state_.call_in_progress.active || state_.call_in_progress.call_id.c_str() != end_guard_call_) {
+    end_guard_on_ = false;
+    end_guard_until_ = {};
+    state_.call_end_locked = false;
+  }
+  if (state_.layout_mode != LayoutMode::Compact) {
+    if (ring_was_active && !state_.call_ring.active && state_.call_in_progress.active && !ring_was_call.empty() &&
+        ring_was_call == state_.call_in_progress.call_id) {
+      StartAnsweredEndGuard(); // the ring's card just turned into this call's card, in its place
+    }
+    if (!state_.call_ring.active) {
+      ring_guard_on_ = false;
+      state_.call_ring_locked = false;
+    } else if (!ring_was_active || (!ring_was_call.empty() && !state_.call_ring.call_id.empty() &&
+                                    ring_was_call != state_.call_ring.call_id)) {
+      // A ring's card shows for the first time: no click counts for a moment, and a picture preview (above the ring's
+      // layer) is closed so the card can be seen.
+      StartRingTapGuard();
+      if (PhotoViewerOpen()) {
+        MountOverlayBody(kPhotoPreviewMountId, {});
+      }
+    }
+  }
   // The call page is no longer full screen (ended, hung up, cleared, shrunk to its chip): the pages under it show at
   // once, without waiting for the remount below. Hiding waits for the remount (ApplySafeAreaLayout), so the page is
   // mounted before what it covers goes.
@@ -1728,6 +1848,13 @@ void ShellHost::ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, Call
   // A ring or the call screen covers the page: the drawer does not wait under it (the minimised call chip leaves it).
   if (snapshot.ring.active || (snapshot.in_progress.active && snapshot.in_progress.mode != CallChromeMode::Minimized)) {
     CloseAiDrawer();
+  }
+  // Wide layout: the card becoming the picture or back (a camera came on in a group, the call ended) changes the slot's
+  // markup, whatever else the update is.
+  // The card's own markup also depends on whether the open chat is the call's (its Show video key): that is part of it.
+  if (update != CallChromeUpdate::Remount && state_.layout_mode != LayoutMode::Compact &&
+      (CallSlotContentNow() != live_slot_content_ || InCallChat() != live_slot_in_call_chat_)) {
+    update = CallChromeUpdate::Remount;
   }
   // Layer appear/disappear: mount into #shell-call-*-mount only (never full SyncLayout —
   // that remounts chat panes and broke Samsung Accept hit-testing).
@@ -2032,6 +2159,46 @@ void ShellHost::ApplyLayoutModeFromContext(ui::Context* context) {
 
 void ShellHost::SetOnLayoutModeChanged(std::function<void(LayoutMode mode)> callback) {
   on_layout_mode_changed_ = std::move(callback);
+}
+
+void ShellHost::SetOnCallRowsChanged(std::function<void()> callback) {
+  on_call_rows_changed_ = std::move(callback);
+}
+
+void ShellHost::SetOnCallClockChanged(std::function<void()> callback) {
+  on_call_clock_changed_ = std::move(callback);
+}
+
+void ShellHost::RefreshCallIndicators() {
+  const bool wide = state_.layout_mode != LayoutMode::Compact;
+  const CallRingState& ring = state_.call_ring;
+  const CallInProgressState& call = state_.call_in_progress;
+  const bool dot = wide && (ring.active || call.active) && state_.nav_tab != NavTab::Sessions;
+  if (state_.nav_badges.sessions_call != dot) {
+    state_.nav_badges.sessions_call = dot;
+    DataModelHost::Instance().Dirty("window", "nav_sessions_call");
+  }
+  // Which rows are marked: walked again only when that changes (review F6(e)); the phone's list has no marks, so its
+  // key never changes after the layout's own.
+  const std::string key = !wide ? std::string("n")
+                                : std::string("w") + (ring.active ? "r" : "-") + (ring.video_allowed ? "v" : "-") +
+                                      "|" + (ring.active ? ring.thread_id.c_str() : "") + "|" +
+                                      (call.active ? call.thread_id.c_str() : "");
+  const bool rows_changed = key != call_rows_key_;
+  if (rows_changed) {
+    call_rows_key_ = key;
+    if (on_call_rows_changed_) {
+      on_call_rows_changed_(); // it writes the call row's text with the clock as it is now
+    }
+  }
+  // The running time: the call row's one text, no walk; the wide layout's call in a chat only.
+  const std::string clock = wide && call.active && !call.thread_id.empty() ? call.elapsed.c_str() : "";
+  if (clock != call_clock_key_) {
+    call_clock_key_ = clock;
+    if (!rows_changed && !clock.empty() && on_call_clock_changed_) {
+      on_call_clock_changed_();
+    }
+  }
 }
 
 void ShellHost::SetOnViewportResized(std::function<void()> callback) {
@@ -2784,6 +2951,7 @@ void ShellHost::Apply(const ChromePrefs& prefs) {
 
 void ShellHost::OnLayoutModeChanged() {
   statusbar_.RefreshVisibility();
+  RefreshCallIndicators();
   if (state_.layout_mode == LayoutMode::Expanded) {
     state_.compact_chat_open = false;
     if (pending_dismiss_ && pending_dismiss_->target == DismissTarget::CompactChatOverlay) {
@@ -3356,29 +3524,20 @@ void ShellHost::AttachCallChromeGesture() {
   if (!doc) {
     return;
   }
+  const bool phone = state_.layout_mode == LayoutMode::Compact;
+  if (!phone) {
+    return; // the wide layout's card and picture have keys, no drags (DEV/PLAN-desktop-call-ui.md C-1)
+  }
   // Minimized: the chip itself, so drag / tap don't need the full-screen layer and the chip is what is placed.
   ui::Element* root = CallChromeGestureElement(doc, state_.call_in_progress.mode);
   if (!root) {
     return;
   }
   ShellCallChromeGesture::Callbacks callbacks;
-  callbacks.on_minimize = [this]() {
+  callbacks.on_expand = [this]() {
+    // Phones have no top-bar mode: pulling the full call page down shrinks the call to its corner chip.
     if (call_actions_.minimize_chrome) {
       call_actions_.minimize_chrome();
-    }
-  };
-  callbacks.on_immersive = [this]() {
-    if (call_actions_.immersive_chrome) {
-      call_actions_.immersive_chrome();
-    }
-  };
-  const bool phone = state_.layout_mode == LayoutMode::Compact;
-  callbacks.on_expand = [this, phone]() {
-    // Phones have no top-bar mode: pulling the full call page down shrinks the call to its corner chip.
-    if (phone && call_actions_.minimize_chrome) {
-      call_actions_.minimize_chrome();
-    } else if (!phone && call_actions_.expand_chrome) {
-      call_actions_.expand_chrome();
     }
   };
   callbacks.on_restore = [this]() {
@@ -3399,7 +3558,7 @@ void ShellHost::AttachCallChromeGesture() {
     }
   };
   // The phone page is full screen in both open modes: it takes the full page's pull-down, never "tap outside".
-  const CallChromeMode gesture_mode = phone && state_.call_in_progress.mode == CallChromeMode::Expanded
+  const CallChromeMode gesture_mode = state_.call_in_progress.mode == CallChromeMode::Expanded
                                           ? CallChromeMode::Immersive
                                           : state_.call_in_progress.mode;
   call_chrome_gesture_.Attach(root, context_, gesture_mode, std::move(callbacks), &gesture_axis_lock_);
@@ -3466,9 +3625,7 @@ void ShellHost::RemountCallChromeNow() {
   DiagCallChipRemount(doc, hold_chip);
   if (hold_chip) {
     call_chip_rebuild_held_ = true;
-    if (ui::Element* ring_mount = doc->GetElementById("shell-call-ring-mount")) {
-      RmlMount::MountInner(ring_mount, CallRingRml(state_));
-    }
+    MountRingCard(doc);
     DirtyCallChrome();
     return;
   }
@@ -3478,20 +3635,356 @@ void ShellHost::RemountCallChromeNow() {
   if (!state_.call_in_progress.story_sheet_open) {
     call_story_sheet_detent_ = SheetDetent::Large;
   }
-  if (ui::Element* ring_mount = doc->GetElementById("shell-call-ring-mount")) {
-    RmlMount::MountInner(ring_mount, CallRingRml(state_));
-  }
+  ApplyCallStrip(doc); // first: the toggle's words (Hide chat / Show chat) read whether the strip shows
+  MountRingCard(doc);
+  MountLiveSlot(doc);
   if (ui::Element* bar_mount = doc->GetElementById("shell-call-in-progress-mount")) {
-    RmlMount::MountInner(bar_mount, CallInProgressRml(state_));
+    // The wide layout's floating card (a pushed page over the pane, or no slot) and the full-window picture are left
+    // alone when their markup is what is already there, as the slot's card is: a remount never rebuilds a key under a
+    // press. The phone's pages are mounted again as they always were.
+    const std::string markup = CallInProgressRml(state_);
+    const bool wide = state_.layout_mode != LayoutMode::Compact;
+    const bool in_place = wide && in_progress_markup_wide_ && in_progress_markup_ == markup &&
+                          (bar_mount->GetNumChildren() > 0) == !markup.empty();
+    if (!in_place) {
+      RmlMount::MountInner(bar_mount, markup);
+    }
+    in_progress_markup_ = markup;
+    in_progress_markup_wide_ = wide;
   }
+  // The wide picture's keys show again on a fresh mount and fade when still (CallPictureKeys).
+  picture_keys_.Attach(doc);
+  call_key_press_.Attach(doc); // the wide cards' keys are rebuilt by every SyncLayout (review F5)
+  picture_keys_.Remounted(state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active &&
+                          CallPictureOnScreen());
   DirtyCallChrome();
   AttachCallChromeGesture();
   ApplySafeAreaLayout(); // the phone call page reaches under the status bar and clears the home indicator
 }
 
+bool ShellHost::PhotoViewerOpen() const {
+  const auto it = overlay_bodies_.find(kPhotoPreviewMountId);
+  return it != overlay_bodies_.end() && !it->second.empty();
+}
+
+void ShellHost::StartRingTapGuard() {
+  ring_guard_on_ = true;
+  ring_guard_until_ = RingGuardNow() + kCallRingTapGuard;
+  state_.call_ring_locked = true;
+}
+
+bool ShellHost::RingTapGuarded() const {
+  return ring_guard_on_ && state_.call_ring.active && RingGuardNow() < ring_guard_until_;
+}
+
+std::chrono::steady_clock::time_point ShellHost::CallPressTime() const {
+  const std::optional<std::chrono::steady_clock::time_point> pressed = call_key_press_.PressedAt();
+  return pressed ? *pressed : RingGuardNow();
+}
+
+bool ShellHost::RingPressGuarded() const {
+  // The press's start, not the click's: a touch that began inside the guard and lifted after it is still guarded.
+  return state_.call_ring.active && CallPressTime() < ring_guard_until_;
+}
+
+void ShellHost::StartAnsweredEndGuard() {
+  end_guard_call_ = state_.call_in_progress.call_id.c_str();
+  end_guard_on_ = true;
+  end_guard_until_ = RingGuardNow() + kCallAnsweredEndGuard;
+  state_.call_end_locked = true;
+  DataModelHost::Instance().Dirty("window", "call_end_locked");
+}
+
+bool ShellHost::EndPressGuarded() const {
+  return state_.call_in_progress.active && CallPressTime() < end_guard_until_;
+}
+
+std::string ShellHost::CallKeyCard(const std::string& key_id) const {
+  if (key_id.rfind("call-ring-", 0) == 0) {
+    return state_.call_ring.active ? std::string("ring:") + state_.call_ring.call_id.c_str() : std::string();
+  }
+  return state_.call_in_progress.active ? std::string("call:") + state_.call_in_progress.call_id.c_str()
+                                        : std::string();
+}
+
+void ShellHost::TickPictureKeys() {
+  picture_keys_.Tick();
+}
+
+void ShellHost::TickRingTapGuard() {
+  if (end_guard_on_ && RingGuardNow() >= end_guard_until_) {
+    end_guard_on_ = false;
+    if (state_.call_end_locked) {
+      state_.call_end_locked = false;
+      DataModelHost::Instance().Dirty("window", "call_end_locked");
+      Backend::RequestForceFrame();
+    }
+  }
+  if (!ring_guard_on_ || RingGuardNow() < ring_guard_until_) {
+    return;
+  }
+  ring_guard_on_ = false;
+  if (state_.call_ring_locked) {
+    state_.call_ring_locked = false;
+    DataModelHost::Instance().Dirty("window", "call_ring_locked");
+    Backend::RequestForceFrame();
+  }
+}
+
+void ShellHost::MountRingCard(ui::ElementDocument* doc) {
+  ui::Element* ring_mount = doc->GetElementById("shell-call-ring-mount");
+  if (state_.layout_mode == LayoutMode::Compact) {
+    if (ring_mount) {
+      RmlMount::MountInner(ring_mount, CallRingRml(state_)); // the phone's ring page, as it always was
+    }
+    return;
+  }
+  // The wide layout: one card, in the current main pane's call slot, or - while the top of that pane is covered - at the
+  // top of the window. The card's markup is constant (every change is a bound value), so a remount that finds it already
+  // where it belongs leaves it alone: its keys are never rebuilt under a press, and the ring never restarts.
+  const std::string key = ShellLayoutRml::CallSlotKey(state_);
+  ui::Element* slot = key.empty() ? nullptr : doc->GetElementById(("pane-call-ring-" + key).c_str());
+  const bool floating = CallRingCardCovered(state_, PhotoViewerOpen()) || !slot;
+  ui::Element* target = floating ? ring_mount : slot;
+  ui::Element* other = floating ? slot : ring_mount;
+  const std::string markup = !state_.call_ring.active ? std::string{}
+                             : floating               ? CallRingFloatRml(state_)
+                                                      : CallRingRml(state_);
+  if (other && other->GetNumChildren() > 0) {
+    RmlMount::MountInner(other, {});
+  }
+  if (!target) {
+    return;
+  }
+  const bool in_place = (target->GetNumChildren() > 0) == !markup.empty() && ring_card_markup_ == markup;
+  if (!in_place) {
+    RmlMount::MountInner(target, markup);
+    ring_card_markup_ = markup;
+  }
+  (void)ApplyCallCardFits(doc, false); // a slot rebuilt by a SyncLayout gets its form before it is laid out
+}
+
+namespace {
+
+void SetCallCardFitClasses(ui::Element* mount, const CallCardFit fit) {
+  const int level = static_cast<int>(fit);
+  const std::pair<const char*, bool> classes[] = {
+      {"call-fit--no-avatars", level >= 1}, {"call-fit--icons", level >= 2}, {"call-fit--folded", level >= 3}};
+  for (const auto& [cls, on] : classes) {
+    if (mount->IsClassSet(cls) != on) {
+      mount->SetClass(cls, on);
+    }
+  }
+}
+
+} // namespace
+
+bool ShellHost::ApplyCallCardFits(ui::ElementDocument* doc, const bool measure) {
+  if (!doc || !context_ || state_.layout_mode == LayoutMode::Compact) {
+    return false;
+  }
+  const std::string key = ShellLayoutRml::CallSlotKey(state_);
+  ui::Element* ring = key.empty() ? nullptr : doc->GetElementById(("pane-call-ring-" + key).c_str());
+  ui::Element* live = key.empty() ? nullptr : doc->GetElementById(("pane-call-live-" + key).c_str());
+  if (!ring && !live) {
+    return false;
+  }
+  const float ratio =
+      context_->GetDensityIndependentPixelRatio() > 0.f ? context_->GetDensityIndependentPixelRatio() : 1.f;
+  if (measure) {
+    // The pane, not the slot or the card: its width is the row's, whatever the card in it needs (it hides overflow), so
+    // a form changing never changes what is measured.
+    for (ui::Element* up = live ? live : ring; up; up = up->GetParentNode()) {
+      if (up->IsClassSet("shell-pane")) {
+        const float width_dp = up->GetBox().GetSize(ui::BoxArea::Border).x / ratio;
+        if (width_dp > 0.f) {
+          call_pane_dp_ = width_dp;
+        }
+        break;
+      }
+    }
+  }
+  if (call_pane_dp_ <= 0.f) {
+    return false; // not laid out yet: the full forms until the first layout says otherwise
+  }
+  const float window_dp = static_cast<float>(context_->GetDimensions().x) / ratio;
+  bool changed = false;
+  if (ring && ring->GetNumChildren() > 0) {
+    const CallCardFit fit = CallCardFitFor(call_pane_dp_, CallRingCardWidths(state_, window_dp), ring_card_fit_);
+    changed = changed || fit != ring_card_fit_;
+    ring_card_fit_ = fit;
+  }
+  if (live && live->GetNumChildren() == 0) {
+    live_card_fit_ = CallCardFit::Full; // nothing in the slot (a page over it, the picture filling the window): no fold
+  }
+  if (live && live->GetNumChildren() > 0) {
+    const CallCardFit fit =
+        CallCardFitFor(call_pane_dp_, CallLiveSlotWidths(state_, InCallChat(), window_dp), live_card_fit_);
+    changed = changed || fit != live_card_fit_;
+    live_card_fit_ = fit;
+  }
+  if (ring) {
+    SetCallCardFitClasses(ring, ring_card_fit_);
+  }
+  if (live) {
+    SetCallCardFitClasses(live, live_card_fit_);
+  }
+  return changed;
+}
+
+bool ShellHost::InCallChat() const {
+  const CallInProgressState& call = state_.call_in_progress;
+  if (!call.active || call.thread_id.empty() || ShellLayoutRml::CallSlotKey(state_) != "chat" || !open_chat_thread_) {
+    return false;
+  }
+  return open_chat_thread_() == call.thread_id.c_str();
+}
+
+CallSlotContent ShellHost::CallSlotContentNow() const {
+  // A pushed page over the pane: its slot holds nothing (the card floats over the page, CallInProgressRml).
+  return CallPaneCoveredByPage(state_) ? CallSlotContent::None : CallSlotContentFor(state_, InCallChat());
+}
+
+void ShellHost::MountLiveSlot(ui::ElementDocument* doc) {
+  const std::string key = ShellLayoutRml::CallSlotKey(state_);
+  ui::Element* live = key.empty() ? nullptr : doc->GetElementById(("pane-call-live-" + key).c_str());
+  const bool in_call_chat = InCallChat();
+  const CallSlotContent content = CallSlotContentNow();
+  live_slot_in_call_chat_ = in_call_chat;
+  live_slot_content_ = content; // what the slot should hold, mounted or not: only a change of it asks for a remount
+  if (!live) {
+    live_slot_markup_.clear();
+    return;
+  }
+  // The picture's size is the RCSS's (components.rcss "The call's picture"): the slot takes two thirds of the chat
+  // column, the transcript keeps its reserve; filling the column, the transcript and the composer go.
+  const bool picture = content == CallSlotContent::Picture;
+  ui::Element* slot = live->GetParentNode();
+  if (slot) {
+    slot->SetClass("shell-pane-call-slot--picture", picture);
+  }
+  for (ui::Element* up = slot; up; up = up->GetParentNode()) {
+    if (up->IsClassSet("shell-pane")) {
+      up->SetClass("shell-pane--call-picture", picture);
+      up->SetClass("shell-pane--call-fill", picture && state_.call_picture == CallPicture::FillColumn);
+      break;
+    }
+  }
+  const std::string markup = content == CallSlotContent::None ? std::string{} : CallLiveSlotRml(state_, in_call_chat);
+  const bool in_place = (live->GetNumChildren() > 0) == !markup.empty() && live_slot_markup_ == markup;
+  if (!in_place) {
+    RmlMount::MountInner(live, markup);
+    live_slot_markup_ = markup;
+  }
+  (void)ApplyCallCardFits(doc, false); // its form from the pane's last width, before its first layout
+}
+
+bool ShellHost::CallPictureOnScreen() const {
+  if (state_.layout_mode == LayoutMode::Compact) {
+    return true;
+  }
+  return CallPictureFillsWindow(state_) || CallSlotContentNow() == CallSlotContent::Picture;
+}
+
+std::optional<std::vector<uint32_t>> ShellHost::CallVisiblePeerStreams() const {
+  if (state_.layout_mode == LayoutMode::Compact || !context_ || context_->GetNumDocuments() == 0) {
+    return std::nullopt;
+  }
+  ui::ElementDocument* doc = context_->GetDocument(0);
+  ui::Element* picture = doc ? doc->GetElementById("call-window-picture") : nullptr;
+  if (!picture && doc) {
+    picture = doc->GetElementById("call-picture");
+  }
+  if (!picture) {
+    return std::nullopt;
+  }
+  ui::ElementList tiles;
+  picture->GetElementsByTagName(tiles, "call-video-tile");
+  std::vector<uint32_t> streams;
+  for (ui::Element* tile : tiles) {
+    if (tile->GetAttribute<ui::String>("tile", "") != "peer" || !tile->IsVisible(true)) {
+      continue;
+    }
+    // The tile's box cut by every box around it up to the picture: the grid / strip areas clip what scrolls out of them.
+    const ui::Vector2f at = tile->GetAbsoluteOffset(ui::BoxArea::Border);
+    const ui::Vector2f size = tile->GetBox().GetSize(ui::BoxArea::Border);
+    float left = at.x;
+    float top = at.y;
+    float right = at.x + size.x;
+    float bottom = at.y + size.y;
+    for (ui::Element* up = tile->GetParentNode(); up; up = up == picture ? nullptr : up->GetParentNode()) {
+      const ui::Vector2f up_at = up->GetAbsoluteOffset(ui::BoxArea::Padding);
+      const ui::Vector2f up_size = up->GetBox().GetSize(ui::BoxArea::Padding);
+      left = std::max(left, up_at.x);
+      top = std::max(top, up_at.y);
+      right = std::min(right, up_at.x + up_size.x);
+      bottom = std::min(bottom, up_at.y + up_size.y);
+    }
+    if (right - left >= 1.f && bottom - top >= 1.f) {
+      streams.push_back(
+          static_cast<uint32_t>(std::strtoul(tile->GetAttribute<ui::String>("stream", "0").c_str(), nullptr, 10)));
+    }
+  }
+  return streams;
+}
+
+void ShellHost::SetCallPicture(const CallPicture picture) {
+  if (state_.layout_mode == LayoutMode::Compact || !state_.call_in_progress.active || state_.call_picture == picture) {
+    return;
+  }
+  state_.call_picture = picture;
+  // The full window keeps the call's own chat as its strip: from another page, that chat opens first (as the card's
+  // click does); the strip shows once it is the main pane (ApplyCallStrip on the remount that follows).
+  if (picture == CallPicture::FillWindow && !state_.call_in_progress.thread_id.empty() && !InCallChat() &&
+      call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
+  }
+  RemountCallChrome();
+}
+
+void ShellHost::ToggleCallStrip() {
+  // Hide chat when the strip shows. Show chat otherwise - also when another chat or page is the main pane: the strip is
+  // the call's chat only, so that chat opens first (the strip shows once it is the main pane: ApplyCallStrip).
+  if (state_.call_strip_shown) {
+    SetCallStripHidden(true);
+    return;
+  }
+  state_.call_strip_hidden = false;
+  if (!InCallChat() && call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
+  }
+  RemountCallChrome();
+}
+
+void ShellHost::SetCallStripHidden(const bool hidden) {
+  if (state_.call_strip_hidden == hidden) {
+    return;
+  }
+  state_.call_strip_hidden = hidden;
+  RemountCallChrome(); // the toggle's words, and the strip (ApplyCallStrip)
+}
+
+void ShellHost::ApplyCallStrip(ui::ElementDocument* doc) {
+  // Fill window with the call's chat beside it (mockup "铺满窗口"): no icon rail, no list, the main pane - the call's
+  // own chat, the one chat view with its transcript and composer - narrowed to kCallChatStripWidthDp on the right and
+  // the picture over the rest (components.rcss, .shell-body--call-strip). A class on the body: no pane is remounted, so
+  // the composer keeps its focus and its text and the transcript its place.
+  const bool shown = CallPictureFillsWindow(state_) && !state_.call_strip_hidden && InCallChat();
+  state_.call_strip_shown = shown;
+  if (doc && doc->IsClassSet("shell-body--call-strip") != shown) {
+    doc->SetClass("shell-body--call-strip", shown);
+  }
+}
+
+void ShellHost::SetOpenChatThread(std::function<std::string()> thread_id) {
+  open_chat_thread_ = std::move(thread_id);
+}
+
 void ShellHost::DiagCallChipRemount(ui::ElementDocument* doc, const bool held) {
   const CallInProgressState& call = state_.call_in_progress;
-  const bool minimized = call.active && call.mode == CallChromeMode::Minimized;
+  // The chip is the phone's: a wide window keeps the mode a phone layout left but shows the card.
+  const bool minimized =
+      call.active && call.mode == CallChromeMode::Minimized && state_.layout_mode == LayoutMode::Compact;
   if (!minimized && !diag_chip_minimized_) {
     return; // only the minimised chip's remounts, and the one that leaves it
   }
@@ -3587,9 +4080,18 @@ void ShellHost::RemountDialogChromeNow() {
     RmlMount::MountInner(mount, Rml().Dialog());
   }
   DirtyFeedback();
+  if (state_.call_ring.active && state_.layout_mode != LayoutMode::Compact) {
+    MountRingCard(doc); // a dialog opened or closed: the ring's card moves between the pane and the window's top
+  }
 }
 
 void ShellHost::MountOverlayBody(const std::string& mount_id, const std::string& body) {
+  // The picture spinner's mount is above the ring's: on the wide layout it would hide the ring's card, so none comes up
+  // while a ring is (the system viewer still opens). Clearing one is never held back.
+  if (mount_id == kPhotoPreviewMountId && !body.empty() && state_.call_ring.active &&
+      state_.layout_mode != LayoutMode::Compact) {
+    return;
+  }
   // Remembered so SyncLayout can put it back: the wizard mounted right after unlock was wiped by
   // the full shell rebuild that follows (session list load / language apply) — fresh install on
   // the iPhone went straight to an empty home screen (Kenneth 2026-10-13).
@@ -3610,6 +4112,10 @@ void ShellHost::MountOverlayBody(const std::string& mount_id, const std::string&
     }
     if (ui::Element* mount = doc->GetElementById(mount_id.c_str())) {
       RmlMount::MountInner(mount, body);
+    }
+    if (mount_id == kPhotoPreviewMountId && shell.state_.call_ring.active &&
+        shell.state_.layout_mode != LayoutMode::Compact) {
+      shell.MountRingCard(doc); // the picture preview came up or went: the ring's card moves with it
     }
     Backend::RequestForceFrame();
   });
@@ -3694,6 +4200,9 @@ void ShellHost::Update(ui::Context* context) {
     CommitDismiss(target);
   }
   TickTapCover(tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now());
+  TickRingTapGuard();
+  call_key_press_.EndRelease();
+  TickPictureKeys();
 
   const LayoutMode previous = state_.layout_mode;
   ApplyLayoutModeFromContext(context);
@@ -3773,6 +4282,24 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
   const auto now = clock::now();
   double delay_sec = std::numeric_limits<double>::infinity();
 
+  // Review F6(b): the open chat changed with nothing else (a chat opened straight through the messaging layer): the
+  // call's slot follows it now (its picture in the call's chat only), not at the next call update. Posted.
+  if (state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.active && open_chat_thread_) {
+    std::string open = open_chat_thread_();
+    if (open != call_open_chat_seen_) {
+      call_open_chat_seen_ = std::move(open);
+      if (InCallChat() != live_slot_in_call_chat_ || CallSlotContentNow() != live_slot_content_) {
+        RemountCallChrome();
+      }
+    }
+  }
+
+  // Review F2: the slot's call cards follow the main pane's width as laid out; a new form is laid out next frame.
+  if (state_.layout_mode != LayoutMode::Compact && (state_.call_ring.active || state_.call_in_progress.active) &&
+      context->GetNumDocuments() > 0 && ApplyCallCardFits(context->GetDocument(0), true)) {
+    delay_sec = 0.0;
+  }
+
   if (pending_dismiss_) {
     const double remaining = std::chrono::duration<double>(pending_dismiss_->at - now).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
@@ -3782,6 +4309,21 @@ void ShellHost::NotifyFrameEnd(ui::Context* context) {
   if (const std::optional<NotificationTapCover::Clock::time_point> until = tap_cover_.Until()) {
     const auto tap_now = tap_cover_now_ ? tap_cover_now_() : NotificationTapCover::Clock::now();
     const double remaining = std::chrono::duration<double>(*until - tap_now).count();
+    delay_sec = std::min(delay_sec, std::max(0.0, remaining));
+  }
+
+  // The call picture's keys fade when they have been still long enough: one frame then.
+  if (const std::optional<double> keys_sec = picture_keys_.SecondsUntilDue()) {
+    delay_sec = std::min(delay_sec, *keys_sec);
+  }
+
+  // The incoming-call card's keys come alive when the tap guard ends: one frame then. So does an answered call's End.
+  if (ring_guard_on_) {
+    const double remaining = std::chrono::duration<double>(ring_guard_until_ - RingGuardNow()).count();
+    delay_sec = std::min(delay_sec, std::max(0.0, remaining));
+  }
+  if (end_guard_on_) {
+    const double remaining = std::chrono::duration<double>(end_guard_until_ - RingGuardNow()).count();
     delay_sec = std::min(delay_sec, std::max(0.0, remaining));
   }
 
@@ -3985,8 +4527,8 @@ void ShellHost::PinGateUsePinInstead() {
 }
 
 void ShellHost::CallAccept() {
-  if (state_.call_ring.awaiting_invite) {
-    return; // "Incoming call, connecting…": nothing to answer yet
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
+    return; // "Incoming call, connecting…": nothing to answer yet; or the card only just came up
   }
   log().warning << "call_accept click";
   if (call_actions_.accept_incoming) {
@@ -3995,7 +4537,7 @@ void ShellHost::CallAccept() {
 }
 
 void ShellHost::CallAcceptVoice() {
-  if (state_.call_ring.awaiting_invite) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return;
   }
   log().warning << "call_accept_voice click";
@@ -4005,7 +4547,7 @@ void ShellHost::CallAcceptVoice() {
 }
 
 void ShellHost::CallAcceptCharge() {
-  if (state_.call_ring.awaiting_invite) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return;
   }
   log().warning << "call_accept_charge click";
@@ -4015,7 +4557,7 @@ void ShellHost::CallAcceptCharge() {
 }
 
 void ShellHost::CallDecline() {
-  if (state_.call_ring.awaiting_invite) {
+  if (state_.call_ring.awaiting_invite || RingPressGuarded()) {
     return;
   }
   if (call_actions_.decline_incoming) {
@@ -4024,6 +4566,9 @@ void ShellHost::CallDecline() {
 }
 
 void ShellHost::CallLeave() {
+  if (EndPressGuarded()) {
+    return; // End is where Answer was a moment ago: the second click of a double-click on Answer (review item 1)
+  }
   if (call_actions_.leave_active) {
     call_actions_.leave_active();
   }
@@ -4053,6 +4598,53 @@ void ShellHost::CallCamera() {
   }
 }
 
+void ShellHost::CallSpotlightFit() {
+  // The desktop, no choice made yet: each frame's shape decides (fit="auto"), so the first choice is the opposite of
+  // what the picture shows now. After that, and on the phone, it toggles as before.
+  if (state_.layout_mode != LayoutMode::Compact && state_.call_in_progress.spotlight_fit_auto &&
+      call_actions_.spotlight_choose_fill) {
+    ElementCallVideoTile* tile = SpotlitVideoTile();
+    call_actions_.spotlight_choose_fill(!(tile && tile->ShowsFill()));
+    return;
+  }
+  if (call_actions_.spotlight_toggle_fill) {
+    call_actions_.spotlight_toggle_fill();
+  }
+}
+
+ElementCallVideoTile* ShellHost::SpotlitVideoTile() {
+  if (!context_ || context_->GetNumDocuments() == 0) {
+    return nullptr;
+  }
+  ui::ElementDocument* doc = context_->GetDocument(0);
+  // The picture filling the window first (it covers the chat's), then the chat's; a group's spotlit card, else the 1:1
+  // peer's picture.
+  for (const char* root_id : {"call-window-picture", "call-picture"}) {
+    ui::Element* root = doc ? doc->GetElementById(root_id) : nullptr;
+    if (!root || !root->IsVisible(true)) {
+      continue;
+    }
+    ui::ElementList spotlit;
+    root->GetElementsByClassName(spotlit, "shell-call-peer-card--spotlit");
+    ui::Element* holder = root;
+    for (ui::Element* card : spotlit) {
+      if (card->IsVisible(true)) {
+        holder = card;
+        break;
+      }
+    }
+    ui::ElementList tiles;
+    holder->GetElementsByTagName(tiles, "call-video-tile");
+    for (ui::Element* element : tiles) {
+      auto* tile = dynamic_cast<ElementCallVideoTile*>(element);
+      if (tile && tile->IsVisible(true) && tile->GetAttribute<ui::String>("tile", "") != "local") {
+        return tile;
+      }
+    }
+  }
+  return nullptr;
+}
+
 void ShellHost::CallFlipCamera() {
   if (call_actions_.flip_camera) {
     call_actions_.flip_camera();
@@ -4077,16 +4669,71 @@ void ShellHost::CallMinimize() {
   }
 }
 
-void ShellHost::CallExpand() {
-  if (call_actions_.expand_chrome) {
-    call_actions_.expand_chrome();
+void ShellHost::CallCardOpen(ui::Event& event) {
+  // A key's click bubbles up to the card: it is the key's alone.
+  for (ui::Element* node = event.GetTargetElement(); node; node = node->GetParentNode()) {
+    if (node->GetTagName() == "button") {
+      return;
+    }
+    if (node->GetId() == "call-live-card") {
+      break;
+    }
+  }
+  if (call_actions_.open_call_chat) {
+    call_actions_.open_call_chat();
   }
 }
 
-void ShellHost::CallImmersive() {
-  if (call_actions_.immersive_chrome) {
-    call_actions_.immersive_chrome();
+void ShellHost::CallMore(ui::Event& event) {
+  const ui::Element* key = nullptr;
+  for (ui::Element* node = event.GetTargetElement(); node && !key; node = node->GetParentNode()) {
+    key = node->GetTagName() == "button" ? node : nullptr;
   }
+  std::vector<ContextMenuAction> actions = CallMoreActions(key);
+  if (actions.empty()) {
+    return;
+  }
+  ContextMenuHost::Instance().ShowActions(MenuPositionBelowEvent(event), std::move(actions));
+}
+
+std::vector<ContextMenuAction> ShellHost::CallMoreActions(const ui::Element* key) {
+  const CallInProgressState& call = state_.call_in_progress;
+  std::vector<ContextMenuAction> actions;
+  // Only the card in the pane's slot folds; a floating card and the full-window strip show those keys themselves.
+  bool in_slot = false;
+  for (const ui::Element* node = key; node && !in_slot; node = node->GetParentNode()) {
+    in_slot = node->GetId().rfind("pane-call-live-", 0) == 0;
+  }
+  if (in_slot && live_card_fit_ == CallCardFit::Folded && state_.layout_mode != LayoutMode::Compact) {
+    // A pane too narrow for them folded the secondary keys into More (review F2): they are its first items, in the
+    // keys' order. (The overflow key that opens this shows only while folded in the slot.)
+    if (CallSlotContentNow() == CallSlotContent::Card && CallShowsVideoKey(state_, InCallChat())) {
+      actions.push_back({"call_more_show_video", Tr("call.card.show_video"), nullptr, [this]() {
+                           SetCallPicture(InCallChat() ? CallPicture::TwoThirds : CallPicture::FillWindow);
+                         }});
+    }
+    if (!call.failed_kept && call.show_speaker) {
+      actions.push_back({"call_more_speaker", Tr("call.control.speaker"), nullptr, [this]() { CallSpeaker(); }});
+    }
+    if (!call.failed_kept && call.show_camera) {
+      actions.push_back({"call_more_camera", Tr(call.camera_on ? "call.control.camera_off" : "call.control.camera_on"),
+                         nullptr, [this]() { CallCamera(); }});
+    }
+    if (!call.failed_kept && call.show_invite) {
+      actions.push_back({"call_more_invite", Tr("call.card.add_people"), nullptr, [this]() { CallInvite(); }});
+    }
+  }
+  if (call.show_make_group) {
+    actions.push_back({"call_more_make_group", Tr("call.make_group"), nullptr, [this]() {
+                         if (call_actions_.make_group_from_call) {
+                           call_actions_.make_group_from_call();
+                         }
+                       }});
+  }
+  if (call.show_flip) {
+    actions.push_back({"call_more_flip", Tr("call.control.flip"), nullptr, [this]() { CallFlipCamera(); }});
+  }
+  return actions;
 }
 
 void ShellHost::CallRestore() {

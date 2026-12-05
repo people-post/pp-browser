@@ -118,6 +118,11 @@ struct CallMediaDecision {
   bool show_camera = false;
   /** V035: the call was narrowed to voice while the camera is on: turn it off (once per narrowing). */
   bool narrow_camera = false;
+  /**
+   * The camera is on but the network holds our video back (the engine's tx_video_held grew within kVideoHeldWindowMs):
+   * the others do not see us. The page says so; the camera key still shows the camera on.
+   */
+  bool video_send_paused = false;
 
   bool operator==(const CallMediaDecision&) const = default;
 };
@@ -253,6 +258,8 @@ public:
   static constexpr int64_t kVideoStartMs = 10'000;
   /** The link is sampled this often (its resend share is a delta between two samples). */
   static constexpr int64_t kLinkSampleMs = 2'000;
+  /** Our video counts as held back by the network this long after the engine last held a frame back. */
+  static constexpr int64_t kVideoHeldWindowMs = 1'500;
 
   /** An in-call tick: the facts' health (the link sampled) and the decisions. */
   const CallMediaScreen& Step(const CallScreen& screen, const CallMediaFacts& facts);
@@ -281,6 +288,12 @@ private:
   int64_t video_start_since_ms_ = 0;
   /** V035: the camera was turned off for this narrowing (again only once video is allowed again). */
   bool camera_narrowed_ = false;
+  /** The camera key was offered in this call: a path that stops allowing video no longer takes it away (it flapped
+   * with the path's every read, and each flap rebuilt the desktop's keys under the pointer, 2026-12-02). */
+  bool camera_key_offered_ = false;
+  /** The engine's held-back video frames last seen, and when that count last grew (0: not this call). */
+  uint64_t video_held_seen_ = 0;
+  int64_t video_held_grew_ms_ = 0;
   LiveLinkCounters link_counters_;
   LiveLinkHealth link_health_;
   int64_t link_sampled_ms_ = 0;

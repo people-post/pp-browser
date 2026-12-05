@@ -15,6 +15,33 @@ namespace pbr {
 enum class CallVideoTileKind { Remote, Local, Peer };
 
 /**
+ * How a frame sits in its tile (`fit` on <call-video-tile>): Fit, the whole frame letterboxed; Fill, the tile covered and
+ * the frame's overflow cropped; Auto, decided from the frame's own shape each time it is drawn (CallVideoFitFills), so a
+ * phone turned mid-call switches with nothing rebuilt.
+ */
+enum class CallVideoFit { Fit, Fill, Auto };
+
+/** "fill" / "auto" / anything else (as before: the whole frame). */
+CallVideoFit ParseCallVideoFit(const ui::String& attribute);
+
+/** Auto covers the tile only when that crops at most this share of the frame (and never a portrait frame). */
+inline constexpr float kCallVideoAutoMaxCrop = 0.15f;
+
+/** Whether a `frame_w` x `frame_h` frame covers a `box_w` x `box_h` tile (cropped) rather than shows whole. */
+bool CallVideoFitFills(CallVideoFit fit, int frame_w, int frame_h, float box_w, float box_h);
+
+/** Where a frame is drawn in its tile and which part of it: the quad and its texture coordinates. */
+struct CallVideoTileQuad {
+  ui::Vector2f offset;
+  ui::Vector2f size;
+  ui::Vector2f uv_top_left{0.f, 0.f};
+  ui::Vector2f uv_bottom_right{1.f, 1.f};
+};
+
+/** `fill`: cover the box, the overflow cropped evenly; else the whole frame, centred, letterboxed / pillarboxed. */
+CallVideoTileQuad CallVideoTileQuadFor(bool fill, ui::Vector2f box_offset, ui::Vector2f box_size, int tex_w, int tex_h);
+
+/**
  * V018/V034: persistent GL textures for call tiles. Ownership stays here; paint happens
  * from ElementCallVideoTile::OnRender (in-document stacking, no post-Context blit).
  */
@@ -50,7 +77,10 @@ public:
    * fill: cover the tile, cropping the frame's overflow (the spotlight, V059); else fit the whole frame in,
    * letterboxed.
    */
-  void RenderTile(CallVideoTileKind kind, ui::Element* element, uint32_t stream_id = 0, bool fill = false);
+  void RenderTile(CallVideoTileKind kind, ui::Element* element, uint32_t stream_id = 0,
+                  CallVideoFit fit = CallVideoFit::Fit);
+  /** Whether the tile's frame now covers a box of `box_size` (an Auto tile's current answer; false with no frame). */
+  bool TileFills(CallVideoTileKind kind, uint32_t stream_id, CallVideoFit fit, ui::Vector2f box_size) const;
 
   void ReleaseGpuResources();
 
@@ -66,7 +96,8 @@ private:
   };
 
   void UploadIfNeeded(GpuTile& tile);
-  void DrawTile(ui::Element* element, GpuTile& tile, bool fill);
+  void DrawTile(ui::Element* element, GpuTile& tile, CallVideoFit fit);
+  const GpuTile* Find(CallVideoTileKind kind, uint32_t stream_id) const;
   void ReleaseTile(GpuTile& tile);
 
   GpuTile remote_;

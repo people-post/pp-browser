@@ -410,13 +410,27 @@ TEST(ShellHostTest, TheChromeSnapshotSaysWhetherALayerIsOverTheChat) {
   ring.call_ring.active = true;
   EXPECT_TRUE(ProjectShellChromeSnapshot(ring).layer_over_chat);
 
+  // The wide layout's call is its card and its chat's picture (DEV/PLAN-desktop-call-ui.md C): the chat stays usable,
+  // except while the picture fills the window.
   ShellState call = wide;
   call.call_in_progress.active = true;
-  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a call's page";
-  call.call_in_progress.mode = CallChromeMode::Minimized;
-  EXPECT_FALSE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a minimised call is a chip, the chat stays usable";
+  EXPECT_FALSE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a desktop call's card covers nothing";
+  call.call_picture = CallPicture::FillWindow;
+  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "its picture filling the window";
+  call.call_picture = CallPicture::TwoThirds;
   call.dialog.active = true;
-  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a dialog over the chip is still over the chat";
+  EXPECT_TRUE(ProjectShellChromeSnapshot(call).layer_over_chat) << "a dialog over it is over the chat";
+  // The phone's call page covers the chat; shrunk to the chip it does not.
+  ShellState phone_call = call;
+  phone_call.dialog.active = false;
+  phone_call.layout_mode = LayoutMode::Compact;
+  EXPECT_TRUE(ProjectShellChromeSnapshot(phone_call).layer_over_chat) << "a call's page";
+  phone_call.call_in_progress.mode = CallChromeMode::Minimized;
+  EXPECT_FALSE(ProjectShellChromeSnapshot(phone_call).layer_over_chat)
+      << "a minimised call is a chip, the chat stays usable";
+  phone_call.dialog.active = true;
+  EXPECT_TRUE(ProjectShellChromeSnapshot(phone_call).layer_over_chat)
+      << "a dialog over the chip is still over the chat";
 
   // The narrow window: the chat page itself is the top, and not "a layer over it".
   ShellState chat_page{};
@@ -1114,13 +1128,98 @@ TEST(ShellHostFailedPageTest, BackOnAFailedCallStillOpenIsAsBefore) {
   host.BindCallActions({});
 }
 
+/** A connected group call of us ("11") and two others, with `spotlit` (a roster row's stream_id, or empty: the grid). */
+CallChromeSnapshot GroupCallSnapshot(const std::string& spotlit) {
+  CallChromeSnapshot snapshot;
+  snapshot.in_progress.active = true;
+  snapshot.in_progress.show_roster = true;
+  snapshot.in_progress.mode = CallChromeMode::Immersive;
+  snapshot.in_progress.roster.resize(3);
+  snapshot.in_progress.roster[0].is_local = true;
+  snapshot.in_progress.roster[0].stream_id = "11";
+  snapshot.in_progress.roster[1].stream_id = "22";
+  snapshot.in_progress.roster[2].stream_id = "33";
+  snapshot.in_progress.spotlight_stream = spotlit.c_str();
+  return snapshot;
+}
+
+// 2026-12: back / Escape on a group call with someone spotlit returns to the grid (phone back and desktop Escape),
+// one press doing that one thing; with the grid showing, back is what it was.
+TEST(ShellHostGroupSpotlightTest, BackOnASpotlitGroupCallReturnsToTheGrid) {
+  for (const bool phone : {true, false}) {
+    ShellHost& host = phone ? PhoneHost(NavTab::Home) : KeptHost();
+    int grids = 0;
+    CallActionsPorts ports;
+    ports.spotlight_grid = [&]() { ++grids; };
+    host.BindCallActions(std::move(ports));
+    host.ApplyCallChromeSnapshot(GroupCallSnapshot("22"), CallChromeUpdate::Remount);
+    EXPECT_TRUE(host.HandleDismiss()) << (phone ? "phone back" : "desktop Escape");
+    EXPECT_EQ(grids, 1) << (phone ? "phone" : "desktop");
+    host.ApplyCallChromeSnapshot(GroupCallSnapshot(""), CallChromeUpdate::Remount);
+    host.HandleDismiss();
+    EXPECT_EQ(grids, 1) << "the grid is showing: no spotlight to leave";
+    host.BindCallActions({});
+    host.ApplyCallChromeSnapshot(CallChromeSnapshot{}, CallChromeUpdate::Remount);
+  }
+}
+
+// A dialog that is open closes first; the spotlight is left on the next press.
+TEST(ShellHostGroupSpotlightTest, AnOpenDialogClosesBeforeTheSpotlight) {
+  ShellHost& host = KeptHost();
+  int grids = 0;
+  CallActionsPorts ports;
+  ports.spotlight_grid = [&]() { ++grids; };
+  host.BindCallActions(std::move(ports));
+  host.ApplyCallChromeSnapshot(GroupCallSnapshot("22"), CallChromeUpdate::Remount);
+  host.State().dialog.active = true;
+  host.State().dialog.show_cancel = true;
+  EXPECT_TRUE(host.HandleDismiss());
+  EXPECT_EQ(grids, 0) << "the dialog took this press";
+  EXPECT_FALSE(host.State().dialog.active);
+  EXPECT_TRUE(host.HandleDismiss());
+  EXPECT_EQ(grids, 1);
+  host.BindCallActions({});
+  host.ApplyCallChromeSnapshot(CallChromeSnapshot{}, CallChromeUpdate::Remount);
+}
+
+// A 1:1 call never has a spotlight to leave (its big picture is the peer): back is what it was.
+TEST(ShellHostGroupSpotlightTest, BackOnAOneToOneCallIsUnchanged) {
+  ShellHost& host = PhoneHost(NavTab::Home);
+  int grids = 0;
+  CallActionsPorts ports;
+  ports.spotlight_grid = [&]() { ++grids; };
+  host.BindCallActions(std::move(ports));
+  CallChromeSnapshot pair = GroupCallSnapshot("22");
+  pair.in_progress.show_roster = false;
+  host.ApplyCallChromeSnapshot(pair, CallChromeUpdate::Remount);
+  EXPECT_FALSE(host.HandleDismiss());
+  EXPECT_EQ(grids, 0);
+  host.BindCallActions({});
+  host.ApplyCallChromeSnapshot(CallChromeSnapshot{}, CallChromeUpdate::Remount);
+}
+
 TEST(ShellHostFailedPageTest, UnderTheKeptPageALayerIsTheTopNotACall) {
   ShellState state;
   state.call_in_progress = FailedPage(/*kept=*/true).in_progress;
   state.overlay_stack.push_back({1, OverlayKind::Generic, "dialog", "views/dialog.rml", {}});
   EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::OverlayLayer);
   state.call_in_progress.failed_kept = false;
-  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::LiveSessionOn) << "a call going on, as before";
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::OverlayLayer)
+      << "the desktop: a layer over a call going on is the top (DEV/PLAN-desktop-call-ui.md C)";
+  state.layout_mode = LayoutMode::Compact;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::LiveSessionOn) << "the phone: a call going on, as before";
+}
+
+// The desktop's call covers the window only while its picture fills it, and nothing is open over that.
+TEST(ShellHostFailedPageTest, OnTheDesktopACallIsTheTopOnlyWhileItsPictureFillsTheWindow) {
+  ShellState state;
+  state.layout_mode = LayoutMode::Expanded;
+  state.call_in_progress.active = true;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::None);
+  state.call_picture = CallPicture::FillWindow;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::LiveSessionOn);
+  state.dialog.active = true;
+  EXPECT_EQ(ShellInterruption::Top(state), InterruptionKind::Dialog);
 }
 
 TEST(ShellHostCallRingTest, TheAnswersDoNothingWhileAwaitingTheInviteAndActOtherwise) {

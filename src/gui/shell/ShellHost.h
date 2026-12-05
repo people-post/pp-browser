@@ -1,10 +1,13 @@
 #pragma once
 
 #include "foundation/platform/ScreenKeyboardGeometry.h"
+#include "lib/ui/ContextMenuHost.h"
 #include "lib/ui/NameWords.h"
 #include "lib/ui/ShellTypes.h"
 #include "foundation/data/UserPreferences.h"
 #include "common/Module.h"
+#include "gui/shell/CallKeyPress.h"
+#include "gui/shell/CallPictureKeys.h"
 #include "gui/shell/ShellAiDot.h"
 #include "gui/shell/ShellHomeMascot.h"
 #include "gui/shell/NotificationTapCover.h"
@@ -17,6 +20,7 @@
 #include "gui/FlowCoordinatorPorts.h"
 #include "gui/PinGateActionPorts.h"
 #include "gui/shell/ShellCallChromePorts.h"
+#include "gui/shell/ShellCallChromeRml.h"
 #include "gui/shell/ShellCallChromeGesture.h"
 #include "gui/shell/ShellDrawerOpenGesture.h"
 #include "lib/ui/ShellGestureAxis.h"
@@ -47,6 +51,8 @@ class Element;
 } // namespace ui
 
 namespace pbr {
+
+class ElementCallVideoTile;
 
 enum class DismissStyle { Instant, Animated };
 
@@ -228,6 +234,12 @@ public:
   void DirtyWindow();
   /** Nav / layout / sheet / auxiliary / transient binding keys. */
   void DirtyNavChrome();
+  /**
+   * The wide layout's call marks outside the call cards: the Chats icon's green dot (a ring or a call is up and another
+   * tab shows) and the Chats list's rows through SetOnCallRowsChanged. Reads only the call
+   * chrome and the nav tab; dirties only what changed.
+   */
+  void RefreshCallIndicators();
   /** Banner / toast / dialog binding keys. */
   void DirtyFeedback();
   /** PIN gate + unlock_in_progress binding keys. */
@@ -242,6 +254,27 @@ public:
   void ApplyCallChromeSnapshot(const CallChromeSnapshot& snapshot, CallChromeUpdate update);
   /** The call page's content height in dp (window less the status bar and the bottom inset); 0 before a window exists. */
   int CallPageHeightDp() const;
+  /**
+   * The call's picture is on screen, so its frames are worth copying and uploading (DEV/PLAN-desktop-call-ui.md C-2):
+   * the phone, always; the wide layout, while the picture fills the window, or is in the call's chat (its main pane)
+   * and not collapsed.
+   */
+  bool CallPictureOnScreen() const;
+  /** The spotlit / 1:1 picture's fill <-> fit toggle (its corner button, the desktop's double click). */
+  void CallSpotlightFit();
+  /**
+   * The people-tiles of the call's picture that can be seen right now (their stream ids): not those scrolled out of the
+   * grid or the strip, not those with no size yet. Nullopt: not known to be a picture of tiles (the phone, no picture
+   * mounted, collapsed, another page): the caller treats every stream as in view (it is gated by CallPictureOnScreen).
+   * Reads the boxes the layout already has; a handful of elements.
+   */
+  std::optional<std::vector<uint32_t>> CallVisiblePeerStreams() const;
+  /** Wide layout: sets the call picture's size (CallPicture) and remounts the call chrome. */
+  void SetCallPicture(CallPicture picture);
+  /** Fill window: hide or show the call's chat strip beside the picture (per call). */
+  void SetCallStripHidden(bool hidden);
+  /** The strip's toggle: Hide chat while it shows; else Show chat, opening the call's chat first when another page is open. */
+  void ToggleCallStrip();
   /** Copy presenter PIN gate snapshot into State (binding target). */
   void ApplyPinGateState(const PinGateState& state);
   /**
@@ -290,6 +323,17 @@ public:
    */
   void SetOnCompactChatShownAgain(std::function<void()> callback);
   void SetOnLayoutModeChanged(std::function<void(LayoutMode mode)> callback);
+  /**
+   * The chats a ring / a call belongs to, or the call's running time, or the layout changed (DEV/PLAN-desktop-call-ui.md
+   * step E): the Chats list marks its rows again (ChatController::OnCallRowsChanged). Not fired for the level meters and
+   * the other call updates that leave those alone.
+   */
+  void SetOnCallRowsChanged(std::function<void()> callback);
+  /**
+   * The wide layout's call's running time ticked (review F6(e)): the call row's one text is rewritten
+   * (ChatController::OnCallClockChanged), no row is walked. Never on the phone layout (its list has no call marks).
+   */
+  void SetOnCallClockChanged(std::function<void()> callback);
 
   /** Secondary-pane prefs from disk (width is clamped). Remounts when they differ from the current state. */
   void SetSidebarPrefs(int width_dp, bool collapsed);
@@ -350,14 +394,19 @@ public:
    * not sit on it, and neither it nor the PIN gate is in the OS's copies of the screen (SecureScreen).
    */
   void SetSecretPage(std::function<bool()> showing);
+  /** The chat open in the wide layout's main pane ("" none): the call's picture shows in the call's own chat only. */
+  void SetOpenChatThread(std::function<std::string()> thread_id);
   /** True while a secret can be read on screen (the recovery phrase shown): SecureScreen::SetSecretLegible. */
   void SetSecretLegible(std::function<bool()> showing);
 
   bool RegisterWindowModel(ui::Context* context);
 
-  friend struct ShellHostTestAccess; // tests press the call answer handlers
+  friend struct ShellHostTestAccess;     // tests press the call answer handlers
+  friend struct ShellHostRingCardAccess; // tests drive the incoming-call card's tap guard clock
 
 private:
+  /** The picture's peer tile the fill / fit toggle is about (the spotlit card's, or the 1:1 peer's; null: none). */
+  ElementCallVideoTile* SpotlitVideoTile();
   // Data-model events with more to them than one call.
   void DismissBanner();
   void DialogOk();
@@ -391,9 +440,13 @@ private:
   void CallSpeaker();
   void CallInvite();
   void CallMinimize();
-  void CallExpand();
-  void CallImmersive();
   void CallRestore();
+  /** Wide in-call card: a click on its blank area opens the call's chat; one on a key is the key's alone. */
+  void CallCardOpen(ui::Event& event);
+  /** Wide in-call card / picture: "More" - add people, make a group, flip the camera (whichever the call offers). */
+  void CallMore(ui::Event& event);
+  /** What CallMore offers: the folded keys first while the slot's card is folded (review F2), then More's own. */
+  std::vector<ContextMenuAction> CallMoreActions(const ui::Element* key);
   void CallDetails();
   void TitlebarMinimize();
   void TitlebarToggleMaximize();
@@ -429,7 +482,53 @@ private:
   void RestoreFocus();
   void FlushPendingSyncLayout();
   void RemountCallChromeNow();
+  /** The call's chat strip beside the picture filling the window: ShellState::call_strip_shown and the body's class. */
+  void ApplyCallStrip(ui::ElementDocument* doc);
   void FlushRemountCallChrome();
+  /**
+   * The incoming-call card (wide layout): into the current main pane's call slot, or - while that pane's top is covered
+   * (CallRingCardCovered) - into #shell-call-ring-mount; the phone's ring page as before. Leaves a card already in place.
+   */
+  void MountRingCard(ui::ElementDocument* doc);
+  /**
+   * Wide layout: the in-call card, or the call's picture in the call's own chat (CallLiveSlotRml), into the current main
+   * pane's call slot under the ring card; marks the slot and the pane while the picture is there (its size is the
+   * RCSS's). Leaves markup already in place.
+   */
+  void MountLiveSlot(ui::ElementDocument* doc);
+  /** The main pane shows the chat the call belongs to (wide layout). */
+  bool InCallChat() const;
+  /** What the current main pane's call slot holds now: CallSlotContentFor, or None while a pushed page covers it. */
+  CallSlotContent CallSlotContentNow() const;
+  /**
+   * Review F2: the slot's cards follow the main pane's width (CallCardFitFor): `measure` reads the pane's laid-out
+   * width (after a layout: NotifyFrameEnd), else the last one is used (a mount, before its first layout). Sets the
+   * fits' classes on the slot's two mounts; true when a fit changed (one more frame lays the card out in its new form).
+   */
+  bool ApplyCallCardFits(ui::ElementDocument* doc, bool measure);
+  /** The photo preview (#shell-photo-mount, z 56, over the ring's 53) is up. */
+  bool PhotoViewerOpen() const;
+  /** The ring tap guard: starts when a ring's card first shows (wide layout), clears itself after kCallRingTapGuard. */
+  void StartRingTapGuard();
+  /** The ring's and the answered call's End guards running out: the keys' dimmed look goes. */
+  void TickRingTapGuard();
+  /** The wide call picture's keys fade when they have been still long enough (CallPictureKeys). */
+  void TickPictureKeys();
+  /** The ring's keys are dimmed now (the guard runs). */
+  bool RingTapGuarded() const;
+  /** When the press behind the click being handled began (CallKeyPress), else now: the guards compare it. */
+  std::chrono::steady_clock::time_point CallPressTime() const;
+  /** The ring's answer / decline click comes from a press that began inside the ring's guard (review item 3). */
+  bool RingPressGuarded() const;
+  /** Review item 1: the in-call card replaced an answered ring's card in its place: its End / Cancel / Leave ignore
+   *  presses that begin within kCallAnsweredEndGuard (dimmed meanwhile). */
+  void StartAnsweredEndGuard();
+  bool EndPressGuarded() const;
+  /** Which card a call key is on now (CallKeyPress): the ring's ("ring:<id>") or the call's ("call:<id>"). */
+  std::string CallKeyCard(const std::string& key_id) const;
+  std::chrono::steady_clock::time_point RingGuardNow() const {
+    return ring_guard_now_ ? ring_guard_now_() : std::chrono::steady_clock::now();
+  }
   /** #166: the call layer's and the minimised chip's heights as laid out, for the chip's markup (ShellState). */
   void MeasureCallChip(ui::ElementDocument* doc);
   /** #166 diagnostics (call.chip): one line per call chrome remount while the chip is up (and the one leaving it). */
@@ -567,6 +666,35 @@ private:
   std::string running_sync_reason_ = "direct";
   int running_sync_requests_ = 1;
   bool remount_call_chrome_pending_ = false;
+  /** The markup last mounted for the wide incoming-call card ("" none): a remount that finds it in place does nothing. */
+  std::string ring_card_markup_;
+  /** The wide call slot's card / picture as last mounted ("" none), and what the slot was to hold then. */
+  std::string live_slot_markup_;
+  /** Review F2: the main pane's width (dp) as last laid out (0: not yet), and the slot's cards' forms. */
+  float call_pane_dp_ = 0.f;
+  CallCardFit ring_card_fit_ = CallCardFit::Full;
+  CallCardFit live_card_fit_ = CallCardFit::Full;
+  /** #shell-call-in-progress-mount's markup as last mounted, and whether that was on the wide layout. */
+  std::string in_progress_markup_;
+  bool in_progress_markup_wide_ = false;
+  CallSlotContent live_slot_content_ = CallSlotContent::None;
+  bool live_slot_in_call_chat_ = false; // the open chat was the call's when the slot was last mounted
+  /** The call the picture's size belongs to: a new call starts at TwoThirds. */
+  std::string call_picture_call_id_;
+  std::function<std::string()> open_chat_thread_;
+  /** The ring tap guard: whether it runs, which ring it is for, when it ends; the clock tests replace. */
+  bool ring_guard_on_ = false;
+  std::chrono::steady_clock::time_point ring_guard_until_{};
+  std::function<std::chrono::steady_clock::time_point()> ring_guard_now_;
+  /** The answered call's End guard (StartAnsweredEndGuard): dimmed while on; presses before `until` do nothing. */
+  bool end_guard_on_ = false;
+  std::chrono::steady_clock::time_point end_guard_until_{};
+  std::string end_guard_call_;
+  /** The wide call picture's fading keys (on the ring guard's clock, which tests drive). */
+  CallPictureKeys picture_keys_{[this]() { return RingGuardNow(); }, [this]() { return context_; }};
+  /** Review F5: a press on a call key held across a rebuild of the key still clicks it on release. */
+  CallKeyPress call_key_press_{[this]() { return RingGuardNow(); },
+                               [this](const std::string& key_id) { return CallKeyCard(key_id); }};
   /** #166: a call chrome remount kept the minimised chip as it was (a drag still owned it): rebuild once it settles. */
   bool call_chip_rebuild_held_ = false;
   /** The chip's mode and place at the last call.chip remount line (its `reason`). */
@@ -625,6 +753,14 @@ private:
   std::function<void(const std::string&)> on_transient_popped_;
   std::function<void(NavTab)> on_nav_tab_changed_;
   std::function<void(LayoutMode)> on_layout_mode_changed_;
+  std::function<void()> on_call_rows_changed_;
+  std::function<void()> on_call_clock_changed_;
+  /** What on_call_rows_changed_ last fired for (chat ids and time as one string, never logged). */
+  std::string call_rows_key_;
+  /** The call's running time on_call_clock_changed_ last fired for ("" none). */
+  std::string call_clock_key_;
+  /** The open chat as the frame loop last saw it during a wide call (review F6(b)). */
+  std::string call_open_chat_seen_;
   std::function<void(int, bool)> on_sidebar_changed_;
   std::function<void(int)> on_auxiliary_width_changed_;
   std::function<void()> on_layout_synced_;

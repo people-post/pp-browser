@@ -255,6 +255,9 @@ CallMediaDecision CallMediaFrame::Decide(const CallScreen& screen, const CallMed
     call_id_ = facts.call_id;
     video_start_since_ms_ = 0;
     camera_narrowed_ = false;
+    camera_key_offered_ = false;
+    video_held_seen_ = facts.engine.tx_video_held;
+    video_held_grew_ms_ = 0;
     link_counters_ = {};
     link_health_ = {};
     link_sampled_ms_ = 0;
@@ -268,7 +271,17 @@ CallMediaDecision CallMediaFrame::Decide(const CallScreen& screen, const CallMed
   CallMediaDecision d;
   // Whatever VideoAllowedForCall said (false, unknown), a sending camera can always be turned off.
   const bool video_allowed = facts.video_allowed.value_or(false);
-  d.show_camera = ShowsCameraButton(facts.encoder_available, video_allowed && facts.path_allows_video, facts.camera_on);
+  // Once offered, the key stays for the call while video is allowed: the network still decides whether our video goes
+  // out (CallMediaAdaptation), and the page says when it does not (video_send_paused below).
+  d.show_camera = ShowsCameraButton(facts.encoder_available,
+                                    video_allowed && (facts.path_allows_video || camera_key_offered_), facts.camera_on);
+  camera_key_offered_ = camera_key_offered_ || (d.show_camera && video_allowed);
+  if (facts.engine.tx_video_held > video_held_seen_) {
+    video_held_grew_ms_ = facts.now_ms;
+  }
+  video_held_seen_ = facts.engine.tx_video_held;
+  d.video_send_paused =
+      facts.camera_on && video_held_grew_ms_ != 0 && facts.now_ms - video_held_grew_ms_ < kVideoHeldWindowMs;
   if (video_allowed) {
     camera_narrowed_ = false;
   } else if (facts.video_allowed.has_value() && facts.camera_on && !camera_narrowed_) {

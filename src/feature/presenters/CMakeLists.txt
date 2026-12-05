@@ -10,6 +10,7 @@ pp_browser_add_feature_library(pp_feature_presenters
     AttachmentPicks.cpp
     AvatarCropFrame.cpp
     CallBackOffer.cpp
+    CallCardLine.cpp
     CallConnectStory.cpp
     CallLocalHold.cpp
     CallMediaFrame.cpp

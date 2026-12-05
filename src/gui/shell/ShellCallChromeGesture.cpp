@@ -79,8 +79,6 @@ void ShellCallChromeGesture::Attach(ui::Element* root, ui::Context* context, Cal
   if (mode_ == CallChromeMode::Minimized) {
     SetChipOffset(0.f, 0.f, false);
     DiagLine("call.chip").Add("what", "attach").Add("root_chip", root_->GetId() == "shell-call-minimized-chip").Emit();
-  } else if (mode_ == CallChromeMode::Expanded) {
-    SetOutsideTapCapture(true);
   } else {
     SetRootOffsetY(0.f, false);
   }
@@ -93,7 +91,6 @@ void ShellCallChromeGesture::Detach() {
   callbacks_.on_chip_released = nullptr;
   Abort();
   SetClickSuppress(false);
-  SetOutsideTapCapture(false);
   SetDismissOwnsTopOverscroll(false);
   if (attached_ && root_) {
     root_->RemoveEventListener(ui::EventId::Mousedown, this);
@@ -140,7 +137,7 @@ void ShellCallChromeGesture::UpdateDocumentClickCapture() {
   if (!document_) {
     return;
   }
-  const bool enabled = outside_tap_capture_ || click_suppress_listener_;
+  const bool enabled = click_suppress_listener_;
   if (document_click_capture_ == enabled) {
     return;
   }
@@ -150,14 +147,6 @@ void ShellCallChromeGesture::UpdateDocumentClickCapture() {
     document_->RemoveEventListener(ui::EventId::Click, this, true);
   }
   document_click_capture_ = enabled;
-}
-
-void ShellCallChromeGesture::SetOutsideTapCapture(bool enabled) {
-  if (outside_tap_capture_ == enabled) {
-    return;
-  }
-  outside_tap_capture_ = enabled;
-  UpdateDocumentClickCapture();
 }
 
 void ShellCallChromeGesture::SetClickSuppress(bool enabled) {
@@ -199,41 +188,12 @@ bool ShellCallChromeGesture::ShouldIgnoreTarget(ui::Element* target) const {
   return false;
 }
 
-bool ShellCallChromeGesture::ShouldIgnoreOutsideDismiss(ui::Element* target) const {
-  if (!target) {
-    return true;
-  }
-  for (ui::Element* node = target; node; node = node->GetParentNode()) {
-    const ui::String& id = node->GetId();
-    if (id == "shell-call-ring-mount" || id == "shell-dialog-mount" || id == "shell-pin-gate-mount") {
-      return true;
-    }
-    if (node->IsClassSet("shell-overlay-chrome-mount") || node->IsClassSet("shell-sheet-scrim") ||
-        node->IsClassSet("shell-scrim")) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool ShellCallChromeGesture::IsUnderRoot(ui::Element* target) const {
   if (!root_ || !target) {
     return false;
   }
   for (ui::Element* node = target; node; node = node->GetParentNode()) {
     if (node == root_) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool ShellCallChromeGesture::IsScrollRegion(ui::Element* target) const {
-  for (ui::Element* node = target; node; node = node->GetParentNode()) {
-    if (node == root_) {
-      break;
-    }
-    if (node->IsClassSet("shell-call-immersive-roster")) {
       return true;
     }
   }
@@ -252,28 +212,8 @@ bool ShellCallChromeGesture::IsMemberArea(ui::Element* target) const {
   return false;
 }
 
-bool ShellCallChromeGesture::ScrollAncestorsAtTop(ui::Element* target) const {
-  for (ui::Element* node = target; node; node = node->GetParentNode()) {
-    if (node->GetScrollHeight() > node->GetClientHeight() + 0.5f) {
-      if (node->GetScrollTop() > kScrollTopEpsilonPx) {
-        return false;
-      }
-    }
-    if (node == root_) {
-      break;
-    }
-  }
-  return true;
-}
-
 bool ShellCallChromeGesture::ShouldArmImmersivePullDown(ui::Element* target) const {
-  if (!IsUnderRoot(target) || ShouldIgnoreTarget(target)) {
-    return false;
-  }
-  if (IsScrollRegion(target)) {
-    return ScrollAncestorsAtTop(target);
-  }
-  return true;
+  return IsUnderRoot(target) && !ShouldIgnoreTarget(target);
 }
 
 void ShellCallChromeGesture::PinScrollAncestorsAtTop() {
@@ -726,8 +666,8 @@ void ShellCallChromeGesture::UpdateDrag(int x_px, int y_px, ui::Event& /*event*/
     return;
   }
 
-  // Expanded, and a drag over the phone group's members: only a drag (no click); never a mode change.
-  if (mode_ == CallChromeMode::Expanded || members_drag_) {
+  // A drag over the phone group's members: only a drag (no click); never a mode change.
+  if (members_drag_) {
     const float dist_dp =
         std::sqrt(PixelDeltaToDp(dx_px) * PixelDeltaToDp(dx_px) + PixelDeltaToDp(dy_px) * PixelDeltaToDp(dy_px));
     if (!dragging_ && dist_dp > kTapSlopDp) {
@@ -815,19 +755,10 @@ void ShellCallChromeGesture::EndDrag() {
     return;
   }
 
-  if (mode_ == CallChromeMode::Immersive) {
-    SetRootOffsetY(0.f, true);
-    unlock();
-    if (was_dragging && !members_drag && dy_dp >= kModeThresholdDp && callbacks_.on_expand) {
-      callbacks_.on_expand();
-    }
-    return;
-  }
-
-  // Expanded: tap chrome → Immersive.
+  SetRootOffsetY(0.f, true);
   unlock();
-  if (!was_dragging && callbacks_.on_immersive) {
-    callbacks_.on_immersive();
+  if (was_dragging && !members_drag && dy_dp >= kModeThresholdDp && callbacks_.on_expand) {
+    callbacks_.on_expand();
   }
 }
 
@@ -853,18 +784,11 @@ void ShellCallChromeGesture::ProcessEvent(ui::Event& event) {
         BeginArm(EventMouseX(event), EventMouseY(event), target);
         return;
       }
-      if (mode_ == CallChromeMode::Immersive) {
-        // The phone group page's members (the grid, the spotlit one, the strip, the gaps between them): a swipe there
-        // looks through them and must never shrink the call (#94); a tap still spotlights the one tapped.
-        members_drag_ = IsUnderRoot(target) && !ShouldIgnoreTarget(target) && IsMemberArea(target);
-        if (!members_drag_ && !ShouldArmImmersivePullDown(target)) {
-          return;
-        }
-        BeginArm(EventMouseX(event), EventMouseY(event), target);
-        return;
-      }
-      // Expanded — only arm on call chrome under root, not buttons.
-      if (!IsUnderRoot(target) || ShouldIgnoreTarget(target)) {
+      // The phone's full call page (Immersive). Its group's members (the grid, the spotlit one, the strip, the gaps
+      // between them): a swipe there looks through them and must never shrink the call (#94); a tap still spotlights
+      // the one tapped.
+      members_drag_ = IsUnderRoot(target) && !ShouldIgnoreTarget(target) && IsMemberArea(target);
+      if (!members_drag_ && !ShouldArmImmersivePullDown(target)) {
         return;
       }
       BeginArm(EventMouseX(event), EventMouseY(event), target);
@@ -890,17 +814,6 @@ void ShellCallChromeGesture::ProcessEvent(ui::Event& event) {
       }
       break;
     case ui::EventId::Click:
-      if (mode_ == CallChromeMode::Expanded && outside_tap_capture_) {
-        ui::Element* target = event.GetTargetElement();
-        if (!IsUnderRoot(target) && !ShouldIgnoreOutsideDismiss(target)) {
-          if (callbacks_.on_minimize) {
-            callbacks_.on_minimize();
-          }
-          event.StopPropagation();
-          event.StopImmediatePropagation();
-          return;
-        }
-      }
       if (suppress_click_) {
         event.StopPropagation();
         event.StopImmediatePropagation();

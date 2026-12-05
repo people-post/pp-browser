@@ -33,7 +33,9 @@ ShellNavigationPorts MakeShellNavigationPorts(ShellHost& shell) {
   navigation.fonts_ready = [&shell]() { return shell.State().fonts_ready; };
   navigation.settle_startup_cover = [&shell]() { shell.SettleStartupCoverArm(); };
   navigation.set_nav_badges = [&shell](const NavBadgeState& badges) {
+    const bool call_dot = shell.State().nav_badges.sessions_call; // the shell's own, not the aggregator's
     shell.State().nav_badges = badges;
+    shell.State().nav_badges.sessions_call = call_dot;
     shell.DirtyNavChrome();
   };
   navigation.set_auxiliary_available = [&shell](const bool available) { shell.SetAuxiliaryAvailable(available); };

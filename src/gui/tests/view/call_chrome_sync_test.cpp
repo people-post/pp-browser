@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <string>
 #include <vector>
 
 TEST(CallChromeSyncTest, IdlePollUnchangedIsNone) {
@@ -145,6 +146,7 @@ TEST(CallChromeSyncTest, ElapsedSubtitleTicksArePartsOnly) {
 
 TEST(CallChromeSyncTest, MicLevelOnlyIsLevelsOnlyWhileMetersShow) {
   pbr::CallChromeLayer synced;
+  synced.meters_drawn = true; // a markup that binds the meters (none does today: the next test)
   synced.in_call_active = true;
   synced.in_call_id = "c1";
   synced.in_call_mic_level = 0;
@@ -153,6 +155,39 @@ TEST(CallChromeSyncTest, MicLevelOnlyIsLevelsOnlyWhileMetersShow) {
   next.in_call_mic_level = 3;
   next.in_call_mic_hint = "Speaking";
   EXPECT_EQ(pbr::ClassifyCallChromeUpdate(synced, next), pbr::CallChromeUpdate::LevelsOnly);
+}
+
+// Review F6(a): no markup draws the meters any more (the desktop's Expanded bar that had them is gone, the phone page
+// never had them), so a 1:1 desktop call's level change - every frame - is no update at all, not a LevelsOnly that
+// ran the whole ApplyCallChromeSnapshot for four unbound variables.
+TEST(CallChromeSyncTest, ALevelChangeIsNoUpdateWhileNoMarkupDrawsTheMeters) {
+  pbr::CallChromeLayer synced;
+  synced.in_call_active = true;
+  synced.in_call_id = "c1";
+  synced.in_call_mode = pbr::CallChromeMode::Expanded; // a 1:1 call on the desktop
+  pbr::CallChromeLayer next = synced;
+  next.in_call_mic_level = 3;
+  next.in_call_peer_level = 2;
+  next.in_call_mic_hint = "Speaking";
+  EXPECT_FALSE(next.meters_drawn) << "what CallController sends";
+  EXPECT_EQ(pbr::ClassifyCallChromeUpdate(synced, next), pbr::CallChromeUpdate::None);
+}
+
+// Review F6(d): our video paused by the network is one bound note (the picture's chip): a part, dirtied alone, not a
+// DirtyOnly that re-dirties every call variable.
+TEST(CallChromeSyncTest, OurVideoPausedIsAPartDirtiedAlone) {
+  pbr::CallChromeLayer synced;
+  synced.in_call_active = true;
+  synced.in_call_id = "c1";
+  pbr::CallChromeLayer next = synced;
+  next.in_call_video_paused = true;
+  EXPECT_EQ(pbr::ClassifyCallChromeUpdate(synced, next), pbr::CallChromeUpdate::PartsOnly);
+  pbr::CallInProgressState before;
+  pbr::CallInProgressState after = before;
+  after.video_paused = true;
+  const std::vector<const char*> changed = pbr::CallChromeChangedVariables(before, after);
+  EXPECT_EQ(std::vector<std::string>(changed.begin(), changed.end()),
+            std::vector<std::string>{"call_in_progress_video_paused"});
 }
 
 TEST(CallChromeSyncTest, LevelChangeWithoutMetersOnScreenIsNone) {
@@ -189,6 +224,7 @@ namespace {
 
 pbr::CallChromeLayer OneToOneCall(int mic_level) {
   pbr::CallChromeLayer layer;
+  layer.meters_drawn = true; // the gate's throttle, for a markup that binds the meters
   layer.in_call_active = true;
   layer.in_call_id = "c1";
   layer.in_call_mic_level = mic_level;

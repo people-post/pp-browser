@@ -304,10 +304,55 @@
 }
 
 .shell-body--wide .sidebar-session {
+  position: relative;
   min-height: 68dp;
   margin-bottom: 2dp;
   padding: 0 12dp;
   gap: 12dp;
+}
+
+/* A ringing or in-call row (SessionCallRows.h): the call's words take the preview's place, the avatar has a green dot
+   on its lower corner (the avatar is 48dp at the row's left padding, centred in the row). */
+.shell-body--wide .chat-row-livedot {
+  display: block;
+  position: absolute;
+  left: 47dp;
+  top: 50%;
+  margin-top: 11dp;
+  width: 14dp;
+  height: 14dp;
+  box-sizing: border-box;
+  border-width: 2dp;
+  border-radius: 7dp;
+}
+
+.shell-body--wide .sidebar-session-call {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14dp;
+  line-height: 20dp;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-body--wide .sidebar-session--ringing .sidebar-session-preview,
+.shell-body--wide .sidebar-session--ringing .sidebar-session-mention,
+.shell-body--wide .sidebar-session--ringing .chat-row-preview-icon,
+.shell-body--wide .sidebar-session--ringing .chat-row-blocked,
+.shell-body--wide .sidebar-session--in-call .sidebar-session-preview,
+.shell-body--wide .sidebar-session--in-call .sidebar-session-mention,
+.shell-body--wide .sidebar-session--in-call .chat-row-preview-icon,
+.shell-body--wide .sidebar-session--in-call .chat-row-blocked {
+  display: none;
+}
+
+.shell-body--wide .sidebar-session--ringing .chat-row-avatar {
+  box-sizing: border-box;
+  border-width: 3dp;
 }
 
 .shell-body--wide .chat-row-avatar {
@@ -911,6 +956,7 @@
 
 /* ---- No chat open ---- */
 .shell-body--wide .shell-empty-state {
+  position: relative; /* its call slot hangs from the top */
   align-items: center;
   justify-content: center;
   padding: 0 32dp;

@@ -53,6 +53,7 @@
 #include "lib/ui/ShellLayout.h"
 #include "lib/ui/EmojiCatalog.h"
 #include "gui/chat/ChatDataModel.h"
+#include "gui/chat/SessionCallRows.h"
 #include "gui/chat/AiImageAttach.h"
 #include "gui/chat/ChatAnswer.h"
 #include "gui/chat/NotificationBody.h"
@@ -2105,6 +2106,26 @@ SessionDisplayRow ToSessionDisplayRow(const ChatSessionRow& from) {
   return row;
 }
 
+namespace {
+SessionCallInputs CallRowInputs(const ShellChromeSnapshot& chrome) {
+  return {.wide = chrome.layout_mode != LayoutMode::Compact,
+          .ring_thread = chrome.call_ring_thread,
+          .ring_video = chrome.call_ring_video,
+          .call_thread = chrome.call_thread,
+          .call_elapsed = chrome.call_elapsed};
+}
+} // namespace
+
+void ChatController::OnCallRowsChanged() {
+  // A ring or call coming or going dirties the list (same size: its rows stay), and writes the call row's text.
+  ApplySessionCalls(shell_.sessions, shell_.call_row_text, CallRowInputs(ChromeSnapshot()), /*dirty_list=*/true);
+}
+
+void ChatController::OnCallClockChanged() {
+  // The clock: one text, no walk of the rows (review F6(e)).
+  (void)ApplySessionCallClock(shell_.call_row_text, CallRowInputs(ChromeSnapshot()));
+}
+
 void ChatController::ApplySessionList() {
   const ChatListScreen& list = presenter_.List();
   shell_.sessions.clear();
@@ -2140,6 +2161,8 @@ void ChatController::ApplySessionList() {
     }
     shell_.sessions.push_back(std::move(row));
   }
+  // A ring or a call in progress marks its chat's row (wide layout; the phone's rows stay as they are).
+  ApplySessionCalls(shell_.sessions, shell_.call_row_text, CallRowInputs(ChromeSnapshot()), /*dirty_list=*/false);
   // AI conversations for the AI drawer, newest/pinned first: the chats list's window (20 rows, 20 more near the end;
   // Kenneth 2026-11-07), the open one always drawn; its search box filters every conversation.
   for (size_t i = 0; i < list.ai_rows.size(); ++i) {

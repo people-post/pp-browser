@@ -185,6 +185,8 @@ void BindChatShellState(ui::DataModelConstructor& ctor, ChatShellState& state) {
     session_handle.RegisterMember("avatar_tone", &SessionDisplayRow::avatar_tone);
     session_handle.RegisterMember("has_icon", &SessionDisplayRow::has_icon);
     session_handle.RegisterMember("icon_src", &SessionDisplayRow::icon_src);
+    session_handle.RegisterMember("call_state", &SessionDisplayRow::call_state);
+    session_handle.RegisterMember("call_text", &SessionDisplayRow::call_text);
   }
   ctor.RegisterArray<std::vector<SessionDisplayRow>>();
   if (auto brief_handle = ctor.RegisterStruct<HomeBriefRow>()) {
@@ -247,6 +249,7 @@ void BindChatShellState(ui::DataModelConstructor& ctor, ChatShellState& state) {
   ctor.Bind("archived_entry_label", &state.archived_entry_label);
   ctor.Bind("show_reconnect_banner", &state.show_reconnect_banner);
   ctor.Bind("sessions_more", &state.sessions_more);
+  ctor.Bind("call_row_text", &state.call_row_text);
   ctor.Bind("account_sync_syncing", &state.account_sync_syncing);
   ctor.Bind("account_sync_delayed", &state.account_sync_delayed);
   ctor.Bind("sessions_query", &state.sessions_query);
