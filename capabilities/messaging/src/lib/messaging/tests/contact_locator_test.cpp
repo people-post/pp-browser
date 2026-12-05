@@ -45,6 +45,72 @@ TEST(ContactLocatorTest, AFriendsLocatorCarriesHisOwnNicknameNotTheRemarkAndHisD
   EXPECT_EQ(encoded.find("Mom"), std::string::npos);
 }
 
+// pp-specs contracts/sharing/CARD.md § Text form: a later app shares a card's text form; this one adds the person from
+// it. The texts are pp-specs v1.3.0 vectors/card_vectors.json text_cases, copied as they are frozen.
+const std::string kCardInsideWords =
+    "Hi! Add me: "
+    "pp-card-v1:"
+    "eyJuYW1lIjoiQWxpY2UgQ2hlbiIsImVudHJpZXMiOlt7InR5cGUiOiJtZXNzYWdpbmciLCJhY2NvdW50X2lkIjoiYWNjb3VudDo5ZDNFVThndDRlSU"
+    "la"
+    "bFdiUzAwUkJqdW1nQ1pHVzJOOTQxS1hjRWdfSi0wIiwicmVhY2giOlt7InJlbGF5Ijp7Im9yaWdpbiI6Imh0dHBzOi8vcmVsYXkuZXhhbXBsZS5vcm"
+    "cv"
+    "YXBpL3JlbGF5IiwicmVsYXlfaWQiOiJyZWxheTpRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtJIn19LHsibm9kZV9yZW"
+    "xh"
+    "eSI6eyJwZWVyX2lkIjoiUW1WbzFrMkt5WDJodVkyTkp5QWdzbVkxcVc3U2laMVNqZHFjVEtYaVB4NHBUNyIsInJlbGF5X2lkIjoicmVsYXk6UWtKQ1"
+    "Fr"
+    "SkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSSIsImFkZHJzIjpbIi9pcDQvMTkyLjE2OC4xLjIwL3VkcC80MDAxL3F1aWMtdjEvcD"
+    "Jw"
+    "L1FtVm8xazJLeVgyaHVZMk5KeUFnc21ZMXFXN1NpWjFTamRxY1RLWGlQeDRwVDciXX19LHsiZGV2aWNlIjoiUW1mRWNzTjdSa1ZQRm03UTE2c0c1dk"
+    "cy"
+    "ZUpCRDZ5S01NTDhRc2RiNjNtNDZTVCJ9XX0seyJ0eXBlIjoibGVkZ2VyLWFjY291bnQiLCJuZXR3b3JrX2lkIjoicHAtdGVzdG5ldC0xIiwiYWNjb3"
+    "Vu"
+    "dCI6IjEwNDg1NzYifV19. See you";
+const std::string kCardLedgerKeyNotCarried =
+    "pp-card-v1:"
+    "eyJuYW1lIjoiQWxpY2UgQ2hlbiIsImVudHJpZXMiOlt7InR5cGUiOiJsZWRnZXIta2V5Iiwicm9sZSI6Im93bmVyIn0seyJ0eXBlIjoibGVkZ2VyLW"
+    "Fj"
+    "Y291bnQiLCJuZXR3b3JrX2lkIjoicHAtdGVzdG5ldC0xIiwiYWNjb3VudCI6IjEwNDg1NzYifV19";
+const std::string kCardUnknownEntryType =
+    "pp-card-v1:"
+    "eyJuYW1lIjoiQWxpY2UgQ2hlbiIsImVudHJpZXMiOlt7InR5cGUiOiJmdXR1cmUtZW50cnkiLCJ4IjoxfSx7InR5cGUiOiJsZWRnZXItYWNjb3VudC"
+    "Is"
+    "Im5ldHdvcmtfaWQiOiJwcC10ZXN0bmV0LTEiLCJhY2NvdW50IjoiMTA0ODU3NiJ9XX0";
+
+std::string CardText(const std::string& json) {
+  return std::string(kCardTextPrefix) + Base64UrlEncode(ByteVector(json.begin(), json.end()));
+}
+
+TEST(ContactLocatorTest, ACardsTextFormReadsAsALocator) {
+  EXPECT_TRUE(HoldsContactLocator(kCardInsideWords));
+  auto found = FindContactLocator(kCardInsideWords);
+  ASSERT_TRUE(found) << found.error().message;
+  EXPECT_EQ(found->account_id, "account:9d3EU8gt4eIIZlWbS00RBjumgCZGW2N941KXcEg_J-0");
+  EXPECT_EQ(found->nickname, "Alice Chen") << "the card's name, a hint as a locator's nickname";
+  EXPECT_EQ(found->devices, std::vector<std::string>{"QmfEcsN7RkVPFm7Q16sG5vG2eJBD6yKMML8Qsdb63m46ST"});
+  EXPECT_EQ(found->relay.origin, "https://relay.example.org/api/relay") << "the relay hint; the node relay not kept";
+  EXPECT_EQ(found->relay.relay_id.ToString(), "relay:QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI");
+}
+
+TEST(ContactLocatorTest, ACardThatNamesNoOneToMessageOrIsRefusedIsNoLocator) {
+  EXPECT_FALSE(FindContactLocator(kCardLedgerKeyNotCarried)) << "a ledger-account only";
+  EXPECT_FALSE(FindContactLocator(kCardUnknownEntryType));
+  EXPECT_FALSE(FindContactLocator("pp-card-v1:WzFd")) << "not a JSON object (text_not_json)";
+  EXPECT_FALSE(FindContactLocator(std::string(kCardTextPrefix) + std::string(2049, 'e'))) << "over 1536 bytes";
+
+  const std::string messaging =
+      R"({"type":"messaging","account_id":"account:9d3EU8gt4eIIZlWbS00RBjumgCZGW2N941KXcEg_J-0"})";
+  EXPECT_TRUE(FindContactLocator(CardText(R"({"name":"Bo","entries":[)" + messaging + "]}")));
+  EXPECT_FALSE(FindContactLocator(CardText(R"({"name":"","entries":[)" + messaging + "]}"))) << "no name";
+  EXPECT_FALSE(
+      FindContactLocator(CardText(R"({"name":")" + std::string(65, 'a') + R"(","entries":[)" + messaging + "]}")))
+      << "65 characters";
+  EXPECT_FALSE(FindContactLocator(CardText(R"({"name":"Bo\u0007","entries":[)" + messaging + "]}"))) << "a control";
+  EXPECT_FALSE(
+      FindContactLocator(CardText(R"({"name":"Bo","entries":[{"type":"messaging","account_id":"account:abc"}]})")))
+      << "not an Account ID";
+  EXPECT_FALSE(HoldsContactLocator("no card here"));
+}
+
 TEST(ContactLocatorTest, AContactWithoutAnAccountIdHasNoLocator) {
   Contact devices_only;
   devices_only.remote.ids = {{mesh::ContactIdKind::PeerId, "QmPhone", true}};

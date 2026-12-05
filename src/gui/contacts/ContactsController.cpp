@@ -2018,7 +2018,7 @@ void ContactsController::AddContactByQuery(const std::string& query) {
     return; // a pasted group invite link (G021)
   }
   // A pasted invite names the person and their devices: no directory needed (ACCOUNT_CARD.md).
-  if (query.find(kContactLocatorPrefix) != std::string::npos && contacts_ports_.add_from_locator) {
+  if (HoldsContactLocator(query) && contacts_ports_.add_from_locator) {
     if (auto locator = FindContactLocator(query)) {
       if (auto known = FindContactByAccount(locator->account_id)) {
         ShowAlreadyContact(*known);
