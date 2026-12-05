@@ -226,6 +226,14 @@ low per change, wide in files; renames alone in their PR; in S5c the screen read
 
 ## S5d — The paths run their own sequence (LS008)
 
+**Shelved** (2026-12-04; branch `refactor/live-s5d`, not merged). Steps 0–6, 8 and 9 were built for the relay side,
+and the pair side was not. Calls plus live grew by 666 lines: `CallHopPath` lost 297 lines, while `LiveRelayPath`
+gained 175, its three parts added 420 and the session's liveness step added 157. The flight's generation and ends,
+the relay planner's phase and the pair side stayed in calls, because they serve machines that stayed:
+[LS009](DECISIONS.md#ls009--one-state-machine-per-real-fact-planners-are-pure-functions-completions-carry-the-owners-epoch)
+(proposed) and [S5e](#s5e--one-machine-per-fact-ls009) take over. Step 0's 13 traces are tests only, and S5e 1 brings
+them to `main`. The plan as it was:
+
 [LS008](DECISIONS.md#ls008--a-path-runs-its-own-sequence-products-command-and-answer), accepted by Hongwei 2026-12-04
 with its amendment (the relay path is the sequencer only; its seated work in three components) and both open questions
 on their defaults. Design:
@@ -327,6 +335,92 @@ it stays one class (one state, rule 1); the number is a check, not a cut line. `
 1400, one sequencer with no seated work to take out. **Risk:** as each step says; the widest is that a race
 fix kept in calls' flight code has no trace (step 0 lists the ones found). **Size:** L (about 1700 lines moved,
 plus step 0's traces).
+
+## S5e — One machine per fact (LS009)
+
+[LS009](DECISIONS.md#ls009--one-state-machine-per-real-fact-planners-are-pure-functions-completions-carry-the-owners-epoch),
+proposed 2026-12-04 and waiting for Hongwei; nothing starts before he accepts it. Design:
+[DESIGN § One machine per fact](DESIGN.md#one-machine-per-fact-target). The inventory it works from:
+[CALLS § State machines a call runs](../../docs/architecture/CALLS.md#state-machines-a-call-runs-as-built).
+
+Rules for every step:
+- Each step is one PR that removes one overlap.
+- **It must take lines out of calls plus live on its own** (non-test `.h` + `.cpp`; baseline 37,253 on `main`
+  2026-12-04). The expected reduction below is checked against the measure in the PR. A step that does not reduce
+  does not land: it is redesigned or dropped.
+- From step 1, every commit keeps the 38 traces (S2's 25 and S5d's 13), the byte pins and the screen pin equal.
+  Where a merge changes the order in which reports go up, a pin of the observable comes first, and the trace line
+  changes in a named commit that gives the reason.
+- The riskiest merges come last.
+
+The steps:
+
+- [ ] **1. Pins first** (tests only; no product line). Bring S5d's step 0 to `main`: its simulator knob for this
+      device's own relay and its 13 traces (`hop_attach_wait_expires`, `hop_notice_during_flight`,
+      `hop_owner_moves_group`, `hop_reattach_steady_then_network_move`, `hop_own_relay`, `hop_stop_mid_pick`,
+      `pair_key_wait_arrives`, `pair_key_wait_gives_up`, `pair_mobility_flip`, `pair_upgrade_gives_up`,
+      `pair_standby_gives_up`, `pair_reanchor_onto_relayed`, `pair_tx_only_restart`), as they pin `main`
+      (`3435a906a`, `3c5d03ee0`). S5d's two fixes (one announce per pick, and a stop fencing off a take begun before
+      it) are separate `fix` PRs, outside S5e's line count. Then add the observables later steps must hold, as
+      additions only:
+      - a `status` line, which is the device's `CallMediaStatus`, `CallPhase` and `CallRecovery` whenever one changes,
+        in every trace;
+      - a trace where a superseded take reports nothing (`hop_superseded_take_silent`);
+      - a trace where an inbound notice's failed take asks the owner (`hop_guest_attach_fails_asks_owner`, V029);
+      - a trace where an accept's failed move ejects the joiner (`hop_accept_move_fails_ejects`, V062).
+
+      Where one of these already shows in a trace, the trace is named instead of a new one being written.
+      **Expected:** 0 product lines. **Risk:** low; the simulator may need a knob.
+- [ ] **2. The claim's attach ticket goes** (CALLS C2; DESIGN row 11). `LiveMediaClaim` keeps the bound session and
+      its token. The relay path's own coalescing on its attaching relay, which runs today when no seat is bound, is
+      the only one. `CallHopPathSeatPorts`' five ticket fields and `CallDevice`'s lambdas go.
+      **Expected:** −110. **Risk:** low-medium: this coalescing is a dogfood race fix. `hop_notice_during_flight`,
+      `hop_owner_moves_group` and `hop_stop_mid_pick` hold it.
+- [ ] **3. The participant's one enum; the bye's grace by admission** (CALLS #12, G8). `LiveParticipant`'s state is
+      Admitted, Heard, Quiet, Gone or Left, in place of `in_session_` and the clock's three bools. The participant's
+      admission number replaces K014's bye number: a rejoin is a new admission.
+      **Expected:** −15. **Risk:** low: the V067 traces, `pair_link_gone_drops`.
+- [ ] **4. The relay state is the path's** (CALLS #6 into #7). `LiveRelayPath` holds `LiveRelayState` (Idle, Waiting,
+      Taking, Seated, Recovering, Stopped) in place of its flags. Calls' stored planner phase goes. `Apply` becomes the
+      pure `DecideRelayIntent` at its 10 sites. The progress report is raised from the path's state change at the same
+      points. **Expected:** −40. **Risk:** low-medium: each `report progress` line must stay where it is.
+- [ ] **5. The pair state is the pair path's** (CALLS #5 into #8, part of #9). `LivePairPath` holds the pair's state
+      (Idle, KeyWait, Connecting, Live, TxOnly, Reconnecting, Stopped). `direct_planner_phase_`, Arming and Stopping go,
+      along with the `inflight_` and `key_waiting_` flags. The table is `DecidePairStep`'s.
+      **Expected:** −40. **Risk:** low-medium: the 9 pair traces and S5d's 7.
+- [ ] **6. The epoch at the entries** (DESIGN § The epoch rule: G3, G4, G10, G12, G13, G17–G19, C5, C6, A3). The
+      session's envelope carries the path's epoch, and `LiveSession::Handle` checks it once. The path serials in
+      `CallMedia` and their routing go. So do the connect sequence's `seq`, the key wait's and the timers' currency
+      checks, and `stopping_` with its companion checks at 13 step entries. **Expected:** −70. **Risk:** medium: a
+      stale check that also guarded a state (not just a number) must become an "expected state" in its event, and the
+      traces hold each one.
+- [ ] **7. The Status becomes a projection** (CALLS #4; G1). `CallMediaStatusOf(LiveCall, LivePathState)` replaces
+      `SetStatus`, the `Note*` and `Report*` writes, `RequestDirectArming`, the arming ports and `media_cancel_gen_`.
+      `LiveCall` keeps its call state and data. Pin first (step 1): the `status` lines stay equal. The internal
+      `report progress` lines go in a named commit. **Expected:** −150. **Risk:** medium-high: the Status has memory
+      today ("Hop for good"; Deciding bumps the cancel generation; an arming request moves it). The projection must
+      reproduce each rule from the path's state, and the cycle's edge cases show only in the traces.
+- [ ] **8. The pair's recovery acts in the pair path** (S5d's steps 10–13, redone on step 5's state). The upgrade, the
+      standby, the re-anchor, the TX-only escalation and the key wait run in the pair path on its own state and link
+      kind, and `CallDirectPath`'s `Arm*`, `Schedule*`, `On*Fire` and `Facts` glue go. **Expected:** −40, and it may
+      be 0, because the acts (about 300 lines) move as they are. Land it only if the measure shows the reduction
+      (DESIGN, LS009's open question 5). **Risk:** medium (B44's race).
+- [ ] **9. The flight is the Taking state** (CALLS C1, C3, C4, G11). `TakeSeat(choice, why)` and one held choice in the
+      path. `MayStart` is asked when a held choice runs (LS008's settled default). `TakeEnded{why, outcome}`
+      replaces the seven `Finish*` / `Settle*` steps with one reaction, `DecideTakeEnded`: V029 asks the owner, V062 ejects, and a
+      superseded take reports nothing. The claims, the inbound gate, `FlushPending*` and the path's flight API go.
+      **Expected:** −120. **Risk:** high: these are dogfood race fixes (a parallel attach detached a live one; the
+      accept raced the owner's notice; V035's never-bump). Step 1's traces and the unit test
+      `InboundSfuAttachDeferredWhileSoftMigrateInFlight` hold them.
+- [ ] **10. Docs as built.** CALLS § State machines a call runs (the counts measured again), DESIGN § Components (the
+      path card: machine and executors), THREADING § Owner runners (the epoch rule), and live's docs README.
+
+**Pinned:** the 38 traces, the byte pins and the screen pin, equal at every commit, except the named trace commits of
+steps 4 and 7. The step functions' tables are tested on their own (`DecidePairStep`, `DecideRelayStep`,
+`CallMediaStatusOf`, `DecideRelayIntent`, `DecideTakeEnded`). **Expected, measured after:** calls plus live about 600
+lines fewer (range 400–850), machines 18 → 8, fences 36 → 19, and no writer of a media Status. **Risk:** as each step
+says. The widest risk is a race fix that no trace holds; step 1 adds the ones found. **Size:** M (about 1,500 lines
+changed, net about −600).
 
 ## S6 — Broadcast adopts the engine (after the lab confirms)
 

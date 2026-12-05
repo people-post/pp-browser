@@ -1,7 +1,7 @@
 # Live sessions — decisions
 
 Prefix **LS**. LS001–LS006 proposed 2026-11-30 and accepted as written by Hongwei on 2026-12-01 (LS007 accepted
-2026-12-03; LS008 accepted 2026-12-04, with one amendment), with DESIGN's five open
+2026-12-03; LS008 accepted 2026-12-04, with one amendment; LS009 proposed 2026-12-04, awaiting Hongwei), with DESIGN's five open
 questions on their defaults (each under the decision it belongs to, "Settled with it"). The Status lines of the
 decisions they supersede or amend changed in the same PR ([DESIGN § Status lines](DESIGN.md#status-lines-that-change-on-acceptance)).
 Context for all of them: Hongwei's direction of 2026-11-30 — think beyond earlier decisions that were shaped by caution
@@ -383,3 +383,103 @@ inside, broadcast's B010 is a set of answers, not a third driver.
    broadcast answers "never".
 
 Steps: [PHASES § S5d](PHASES.md#s5d--the-paths-run-their-own-sequence-ls008).
+
+## LS009 — One state machine per real fact; planners are pure functions; completions carry the owner's epoch
+
+**Date:** 2026-12-04  
+**Status:** Proposed (awaiting Hongwei). It would amend [LS008](#ls008--a-path-runs-its-own-sequence-products-command-and-answer):
+decision 1 (each path its own machine) becomes one path machine per session, and the paths become its executors.
+Decision 3's flight, its generation and the device's attach ticket become the path's Taking state and one epoch.
+Decision 5's three seated parts are not built. LS008's decisions 2 (the product commands, answers and reacts), 4 (one
+relay path for both products) and 6 (behaviour, wire and stored data unchanged) stand. It applies
+[COMPONENTS.md](../../docs/architecture/COMPONENTS.md) rule 1 to the facts, not just the fields, and keeps
+[LS007](#ls007--session-and-participants-the-only-things-a-product-and-its-ui-see)'s session and participants,
+[V057](../p2p-av-calls/DECISIONS.md#v057--the-calls-media-is-the-paths-only-way-to-the-engine-parts-report-events)'s
+single writer and "parts report events", and the decisions the machines implement:
+[V035](../p2p-av-calls/DECISIONS.md#v035--scope-aware-softmigrate-hop-pick) (one move in flight; the generation bumps
+on leave and teardown, never on a hop hint),
+[V029](../p2p-av-calls/DECISIONS.md#v029--durable-hop-rank--guest-hop-hints) (a guest's failed attach asks the
+owner) and
+[V062](../p2p-av-calls/DECISIONS.md#v062--guests-in-a-groups-call-labelled-brought-by-members-removed-by-owner-and-admins)
+(a joiner the move failed for is ejected).
+
+**Context:** Hongwei and Claude agreed on 2026-12-04 that a call is complicated because too many state machines
+describe the same few facts and keep each other in step through callbacks and events.
+[CALLS § State machines a call runs](../../docs/architecture/CALLS.md#state-machines-a-call-runs-as-built), measured
+on `main`, finds 18 machines in calls and live and 36 generation counters, claims and alive flags. Eight of the
+machines hold one fact, the way the call's bytes flow:
+- the media Status;
+- the two planners' phases;
+- the relay path's twelve flags;
+- the pair path's flags;
+- `CallDirectPath`'s media session;
+- the inbound attach gate;
+- the claim's attach ticket.
+
+The Status is the planners' phases renamed, and it gates the planners: a cycle. The claim's ticket and the relay
+path's flight coalesce the same attach twice. `CallHopPath` reads the relay path's state 85 times. LS008's step S5d
+moved the relay side's sequencing into `LiveRelayPath` and its three parts, and the shelved branch measured calls
+plus live 666 lines larger:
+- `CallHopPath` shrank by 297 lines;
+- `LiveRelayPath` grew by 175 lines;
+- its parts (420 lines) and the session's liveness step (157 lines) were new.
+
+The flight's generation and ends could not leave calls: each trigger claims and finishes in its own way (V035's
+"never bump", V029's ask, V062's eject, a superseded take that never reports). The relay planner's phase is fed at ten
+of calls' decision points (nine after S5d), and its output is calls' Status. Every moved step kept its fence and
+gained a port or an event to reach the machines it served. Moving code does not remove a second machine. That is why the moves were
+shelved.
+
+**Decision:**
+1. **One machine per real fact.** The call's social lifecycle is calls' `LiveCall` (Calling, Ringing, Accepting,
+   Joined, Ended), and the stored rows are its persisted image, written in the same step. The way the bytes flow is
+   one path machine per `LiveSession`: Idle, Pair (KeyWait, Connecting, Live, TxOnly, Reconnecting), HandingOff, Relay
+   (Waiting, Taking, Seated, Recovering), Failed, Stopped. Each person present and heard is a `LiveParticipant`
+   (Admitted, Heard, Quiet, Gone, Left). Other facts keep their own small machines: the device's media claim, the
+   doorway, the key ring's hold, mobility, and the pair bundle's wire protocol on the io lane.
+2. **Everything else is a pure function, an answer or data.** The planners' tables become step functions
+   (`DecidePairStep`, `DecideRelayStep`) that the session calls on its one state, and no phase is stored elsewhere.
+   Calls' Status, recovery reason and arming gates are projections of the call and the path. Calls' choices at its
+   decision points are pure functions of its facts and the path's state (`DecideRelayIntent`, `DecideTakeEnded`). A
+   take carries the product's reason (its *why*), so V029's ask, V062's eject and a superseded take's silence are one
+   reaction to `TakeEnded`. `LivePairPath` and `LiveRelayPath` become executors: they hold the link or the seat, run
+   the actions they are given and report completions.
+3. **Completions carry the owner's epoch, checked once.** Each machine has one epoch: the call's instance, the
+   path's epoch and the participant's admission. Only a command that supersedes bumps it; a hint's re-pick or a held
+   move does not (V035). Every completion, timer and deferred step carries the epoch it was issued under, and the
+   owner's one entry point drops a stale one before any step runs. This replaces the path serials, the media cancel
+   generation, the flight generation and its claims, the timers' arms, the connect sequence's and the key wait's
+   numbers, `stopping_` at 13 step entries and the attach ticket. Fences go from 36 to 19 (DESIGN § The epoch rule).
+4. **Each merge is a step that takes lines out on its own** (PHASES § S5e). It keeps the 38 traces, the byte pins and
+   the screen pin equal, or changes a trace in a named commit after the pin that holds the observable. A step that
+   does not take lines out does not land.
+
+**Rationale:** When one fact has one machine, nothing keeps machines in step: no progress reports into a second state,
+no arming ports back, no second coalescing and no fence in each step. A pure step function can be tested as a table,
+and the owner's one check replaces the fences. Broadcast's workflows already have this shape (one phase, and one
+`show` or `watch` checked in `Handle`), at 450 and 513 lines with attach, recovery and announce. The estimate is
+modest: about 600 lines out of 37,253, with machines 18 → 8 and fences 36 → 19. Hongwei's rule is that complexity
+must go down and be measured honestly, and every step is measured.
+
+**Alternatives:**
+- **Finish LS008 as planned** (the shelved S5d, then its pair side). It was measured at +666 lines, and the
+  overlapping machines all stay, so this moves the problem.
+- **Keep the machines and sync them through one event stream or observers.** The syncing is the problem: this
+  changes how it is done and keeps it.
+- **A statechart or workflow library.** LS008 rejected it. Three machines with tables in `lib/live` do not pay for an
+  engine, and THREADING § Owner runners rules out coroutines.
+- **One machine for the whole call** (social, path and people). This merges three facts with different lifetimes: a
+  failed call stays open (V056 3), and a participant outlives a path change.
+- **Keep the Status as the one machine and drive the paths from calls.** This puts the way the bytes flow in calls,
+  so broadcast would need its own copy (against LS001).
+- **Two path machines plus a hand-off flag in the session.** This was the nearest alternative, and it is open
+  question 1. It keeps the Status as a projection over two states and a flag.
+- **Do nothing.** The traces hold today's behaviour. The cost is paid at every change of a path: dogfood's
+  coalescing fixes were written twice, and S6 would add broadcast as a third driver.
+
+**Open questions** (defaults in [DESIGN § One machine per fact](DESIGN.md#ls009s-open-questions-hongwei-with-the-default-taken-if-none)):
+one top-level path machine (default) or two; the attach ticket removed (default) or kept as a check; LS008 5's parts
+not built (default); the traces gain `status` lines and lose `report progress` in a named commit (default); the
+pair's acts only if they take lines out (default); the epoch in live's envelope (default), not in pp-cpp-common.
+
+Steps: [PHASES § S5e](PHASES.md#s5e--one-machine-per-fact-ls009).
