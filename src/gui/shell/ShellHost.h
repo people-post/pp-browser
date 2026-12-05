@@ -142,6 +142,20 @@ public:
   void CloseAuxiliary();
   void ToggleAuxiliary();
   /**
+   * The wide layout's ask-AI side panel beside / over the open chat (DEV/DESIGN-desktop-ui.md step 3): the one
+   * AskAiPanel view in the chat's right-hand slot. Opening, closing and the beside / drawer choice change classes on
+   * that slot only (no remount of the conversation); the view is mounted while open. The choice follows the row's
+   * measured width with a hysteresis (ShellLayout::AskSideIsDrawer) once per frame (NotifyFrameEnd).
+   * Escape closes it after every layer, dialog and pushed page (HandleDismiss).
+   */
+  /** True when the panel is open after the call (it was open already, or the slot of a shown chat took it). */
+  bool OpenAskSide();
+  /** `by_user`: the user closed it (its X, Escape, the top bar button): the chat composer takes the focus back. */
+  void CloseAskSide(bool by_user = false);
+  bool AskSideOpen() const { return state_.ask_side_open; }
+  /** After the panel's slot opened or closed by any path (the button, its X, Escape, a layout change). */
+  void SetOnAskSideChanged(std::function<void(bool open)> callback) { on_ask_side_changed_ = std::move(callback); }
+  /**
    * On phones, moving from a tab in the bar to a hidden tab (ShellLayout::IsHiddenTabOnCompact: Me, Contacts) by any
    * path remembers the tab left, for HiddenTabBack; a chat overlay open there stays open under the hidden tab's page.
    */
@@ -606,6 +620,14 @@ private:
   ShellCallChromeGesture call_chrome_gesture_;
   ShellSplitterDrag splitter_drag_;
   ShellSplitterDrag aux_splitter_drag_;
+  std::function<void(bool)> on_ask_side_changed_;
+  /** The slot's classes, the mounted view and the beside / drawer choice follow `ask_side_open` (UI thread). */
+  void RefreshAskSide(bool opening, bool refocus_chat = false);
+  void CloseAskSideWhenNoChat();
+  bool ApplyAskSideFit(ui::ElementDocument* doc, bool opening);
+  bool AskSideSlotShown() const;
+  /** A drawer's inline right / bottom (dp) measured from the conversation and its composer strip; {-1, -1}: none. */
+  bool ApplyAskSideDrawerEdges(ui::Element* slot, ui::Element* conversation, float ratio);
   ShellLargeTitleScroll large_title_scroll_;
   /** Phone chat header and pushed pages: their bars collapse while the content scrolls. */
   ShellNavBarScroll nav_bar_scroll_;

@@ -2,6 +2,8 @@
 
 #include "lib/ui/ShellTypes.h"
 
+#include <optional>
+
 namespace pbr {
 
 struct ShellLayout {
@@ -47,6 +49,19 @@ struct ShellLayout {
   static constexpr int kAuxiliaryMaxWidthDp = 640;
   static constexpr int kAuxiliaryDefaultWidthDp = 320;
   static int ClampAuxiliaryWidthDp(int width_dp);
+  /** The ask-AI side panel's width, and the narrowest the conversation may get beside it (DEV/DESIGN-desktop-ui.md). */
+  static constexpr int kAskSideWidthDp = 340;
+  static constexpr int kAskSideConversationMinDp = 420;
+  /** Re-evaluated live, the mode changes only once the room is this far past the boundary (no flapping at +-1dp). */
+  static constexpr float kAskSideHysteresisDp = 8.f;
+  /**
+   * Beside the conversation, or a drawer over it. `conversation_dp` is the width the conversation column would have
+   * with the panel beside it, the list column at its narrowest (the shell derives it from the row, never from a pane
+   * whose width this decision changes). `drawer_now`: the mode shown now, nullopt when the panel is just opening.
+   * Opening: beside from the boundary itself. Shown beside: stays while the room holds. Shown as a drawer: goes beside
+   * only kAskSideHysteresisDp past the boundary.
+   */
+  static bool AskSideIsDrawer(float conversation_dp, std::optional<bool> drawer_now);
   /** Expanded layout, tab has a secondary pane, and the user has not collapsed it. */
   static bool SecondaryPaneShown(const ShellState& state);
   /** Collapsed flag after the user picks `tab` in the nav rail: tabs with a secondary pane re-expand it. */

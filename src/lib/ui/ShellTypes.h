@@ -648,6 +648,13 @@ struct ShellState {
   bool ai_drawer_open = false;
   bool auxiliary_open = false;
   bool auxiliary_available = false;
+  /**
+   * Expanded layout, the open chat: the ask-AI side panel (the wide presentation of the phone's ask-AI sheet,
+   * DEV/DESIGN-desktop-ui.md step 3) is shown; `ask_side_drawer` says it overlays the conversation instead of sitting
+   * beside it (ShellLayout::AskSideMode). Not bound to the window model: the shell sets classes on its slot directly.
+   */
+  bool ask_side_open = false;
+  bool ask_side_drawer = false;
   bool transient_active = false;
 
   /** Expanded layout only: secondary pane width (dp, clamped by ShellLayout) and user collapse. */

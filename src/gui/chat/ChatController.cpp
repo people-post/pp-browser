@@ -1257,6 +1257,9 @@ void ChatController::BindUnlockEnsure(UnlockEnsurePorts ports) {
 
 void ChatController::BindShellNavigation(ShellNavigationPorts ports) {
   shell_navigation_ = std::move(ports);
+  if (shell_navigation_.set_on_ask_side_changed) {
+    shell_navigation_.set_on_ask_side_changed([this](const bool open) { OnAskSideChanged(open); });
+  }
   chrome_.BindShellNavigation(shell_navigation_);
   working_set_.BindShellNavigation(shell_navigation_);
   picture_send_.BindShellNavigation(shell_navigation_);
@@ -2965,6 +2968,7 @@ void ChatController::OnLockPublicToThisDevice() {
 
 void ChatController::UpdateThreadChrome() {
   chrome_.Update();
+  SyncAskAiSide();
   RefreshBarEmojis();
   RefreshPendingAttachmentChip(/*force=*/false);
   if (const std::string thread_id = ActiveThreadId(); thread_id != voice_thread_) {
@@ -6949,6 +6953,7 @@ void ChatController::OnShellLayoutSynced() {
   // SyncLayout remounts the shell DOM and resets scroll offsets — re-arm follow-tail.
   scroller_.OnShellRemounted();
   SyncHomeFavoriteSize(); // a turn or a resize changes the width the row divides
+  SyncAskAiSide();        // the layout changed: the top bar's Ask AI button is there on the wide layout only
   if (!focus_draft_after_sync_) {
     return;
   }
@@ -8014,6 +8019,7 @@ bool ChatController::Setup(ui::Context* context) {
         ctor.BindEventCallback("clear_history", DataEvent([this] { OnClearHistory(); }));
         ctor.BindEventCallback("forget_memory", DataEvent([this] { OnForgetMemory(); }));
         ctor.BindEventCallback("open_search", DataEvent([this] { OnOpenSearch(); }));
+        ctor.BindEventCallback("toggle_ask_ai_side", DataEvent([this] { ToggleAskAiSide(); }));
         ctor.BindEventCallback("close_search", DataEvent([this] { CloseSearch(/*refocus_composer=*/true); }));
         ctor.BindEventCallback("forward_tap", DataEvent<std::string>([this](const std::string& message_id) {
                                  if (!IsPendingUploadRowId(message_id)) {
@@ -9184,7 +9190,46 @@ std::string ChatController::AskAiStoreQuestion(const std::string& thread_id, con
   return stored->id.empty() ? message.id : stored->id;
 }
 
+bool ChatController::AskAiSideAvailable() const {
+  return ChromeSnapshot().layout_mode == LayoutMode::Expanded && shell_navigation_.open_ask_side != nullptr;
+}
+
+void ChatController::ToggleAskAiSide() {
+  if (ask_ai_.IsOpen()) {
+    ask_side_user_close_ = true; // the top bar's button: the composer takes the focus back
+    ask_ai_.Close();
+    ask_side_user_close_ = false;
+  } else {
+    (void)ask_ai_.Open(AskAiEntry::Side);
+  }
+}
+
+void ChatController::SyncAskAiSide() {
+  // The top bar's button: a chat with people on the wide layout (an AI chat is the AI already).
+  const bool show =
+      TopBarOffersAskAi(AskAiSideAvailable(), messaging_ready_, !ActiveThreadId().empty(), chat_.thread_is_ai);
+  if (show != chat_.show_ask_ai_side) {
+    chat_.show_ask_ai_side = show;
+    DataModelHost::Instance().Dirty("chat", "show_ask_ai_side");
+  }
+  // The panel stays open while the user moves between chats, but not into an AI chat.
+  if (chat_.thread_is_ai && ask_side_layer_ >= 0) {
+    ask_ai_.Close();
+  }
+}
+
 int ChatController::AskAiPushSheet(const PaneSpec& spec, std::function<void()> on_closed) {
+  if (spec.key == "ask_ai_side") {
+    // The wide layout's side slot (one view, the same panel): not a layer. `ask_side_layer_` stands for it.
+    if (!shell_navigation_.open_ask_side || !shell_navigation_.open_ask_side()) {
+      return -1;
+    }
+    ask_side_on_closed_ = std::move(on_closed);
+    ask_side_layer_ = kAskSideLayerId;
+    chat_.ask_ai_side_open = true;
+    DataModelHost::Instance().Dirty("chat", "ask_ai_side_open");
+    return ask_side_layer_;
+  }
   if (!shell_navigation_.push_layer) {
     return -1;
   }
@@ -9195,7 +9240,25 @@ int ChatController::AskAiPushSheet(const PaneSpec& spec, std::function<void()> o
   return layer_id;
 }
 
+void ChatController::OnAskSideChanged(const bool open) {
+  chat_.ask_ai_side_open = open;
+  DataModelHost::Instance().Dirty("chat", "ask_ai_side_open");
+  if (!open && ask_side_layer_ >= 0) {
+    ask_side_layer_ = -1;
+    if (auto closed = std::move(ask_side_on_closed_)) {
+      ask_side_on_closed_ = nullptr;
+      closed(); // the panel hears it closed, whoever closed it (its X, Escape, the top bar's button, a layout change)
+    }
+  }
+}
+
 void ChatController::AskAiCloseSheet(const int layer_id) {
+  if (layer_id >= 0 && layer_id == ask_side_layer_) {
+    if (shell_navigation_.close_ask_side) {
+      shell_navigation_.close_ask_side(ask_side_user_close_); // OnAskSideChanged(false) tells the panel
+    }
+    return;
+  }
   if (layer_id >= 0 && shell_navigation_.close_layer) {
     shell_navigation_.close_layer(layer_id); // the coordinator hears it closing and tells the panel
   }

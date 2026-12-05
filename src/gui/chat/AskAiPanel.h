@@ -39,9 +39,10 @@ struct AskAiImagePorts {
 /** Where the ask-AI panel was opened from (DEV/PLAN-ui-batch5-ask-ai.md 5a). */
 enum class AskAiEntry {
   HomeChip,    // a Home chip: its question is asked at once
-  ChatMenu,    // a chat's "⋯ → Ask AI": nothing of the chat goes along
+  ChatMenu,    // a chat's "⋯ → Ask AI": a new conversation like the dot; nothing of the chat goes along
   SettingHelp, // a setting's "?": the PP 客服 chat (AskAiPanel::OpenSupport)
   Dot,         // the floating AI dot (5c): like the chat menu, at the sheet's usual height
+  Side, // the wide layout's chat top bar "Ask AI": the dot's panel in the chat's side slot; nothing of the chat goes
 };
 
 /** One bubble in the panel, drawn like the chat's. */
@@ -89,6 +90,8 @@ public:
   virtual ~AskAiPanelHost() = default;
   /** The panel is a phone surface; the desktop keeps its own entries. */
   virtual bool AskAiCompact() const = 0;
+  /** The wide layout's side slot exists (AskAiEntry::Side): the panel's view mounts there, not as a sheet. */
+  virtual bool AskAiSideAvailable() const { return false; }
   /**
    * The shared AI conversation (the one Home and the panel continue): the AI chat used last, so a new one from New
    * chat's "AI chat" is it from then on. `create`:
@@ -304,7 +307,7 @@ private:
 
   std::string shared_thread_;
   /**
-   * The panel was opened from the floating dot: it starts empty, and its first question makes a new AI chat
+   * The panel was opened from the floating dot, a chat's More menu or the wide layout's side slot: it starts empty, and its first question makes a new AI chat
    * (`shared_thread_`), which the panel keeps until it is opened again. Nothing is made if no question is sent.
    */
   bool fresh_ = false;

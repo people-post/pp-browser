@@ -39,6 +39,11 @@ ShellNavigationPorts MakeShellNavigationPorts(ShellHost& shell) {
   navigation.set_auxiliary_available = [&shell](const bool available) { shell.SetAuxiliaryAvailable(available); };
   navigation.open_auxiliary = [&shell]() { shell.OpenAuxiliary(); };
   navigation.close_auxiliary = [&shell]() { shell.CloseAuxiliary(); };
+  navigation.open_ask_side = [&shell]() { return shell.OpenAskSide(); };
+  navigation.set_on_ask_side_changed = [&shell](std::function<void(bool)> changed) {
+    shell.SetOnAskSideChanged(std::move(changed));
+  };
+  navigation.close_ask_side = [&shell](const bool by_user) { shell.CloseAskSide(by_user); };
   navigation.push_layer = [&shell](const PaneSpec& spec) { return shell.PushLayer(spec); };
   navigation.close_layer = [&shell](const int layer_id) { shell.CloseLayer(layer_id); };
   navigation.has_layer = [&shell](const int layer_id) { return shell.HasLayer(layer_id); };

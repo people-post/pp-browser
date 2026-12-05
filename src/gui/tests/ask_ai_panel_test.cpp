@@ -16,6 +16,12 @@
 #include "foundation/platform/AiImagePrep.h"
 #include "gui/tests/run_log_sentinel_capture.h"
 
+#include <ui/base/SystemInterface.h>
+#include <ui/core/Core.h>
+#include <ui/dom/Context.h>
+#include <ui/dom/Element.h>
+#include <ui/dom/ElementDocument.h>
+#include <ui/paint/RenderInterface.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -101,6 +107,11 @@ public:
   std::vector<std::string> toasts;
 
   bool AskAiCompact() const override { return compact; }
+  /** The wide layout's side slot exists (compact false). */
+  bool side_available = false;
+  bool AskAiSideAvailable() const override { return side_available; }
+  /** Everything the panel asked the chat screen about, by thread (a side panel asks only about its own). */
+  std::vector<std::string> threads_asked;
   std::string AskAiSharedThread(bool create) override {
     if (shared_thread.empty() && create) {
       shared_thread = "ai-created";
@@ -113,6 +124,7 @@ public:
     return shared_thread;
   }
   std::vector<AskAiRow> AskAiRecentRows(const std::string& thread_id, size_t limit) override {
+    threads_asked.push_back(thread_id);
     std::vector<AskAiRow> rows;
     for (const auto& [user, text] : messages[thread_id]) {
       rows.push_back({text.c_str(), user, text.c_str()});
@@ -306,9 +318,9 @@ TEST_F(AskAiPanelTest, AHomeAnswerWithNoChatIsNeverStoredInTheOpenChat) {
 
 // --- the shared conversation -------------------------------------------------------------------------
 
-TEST_F(AskAiPanelTest, EveryEntryAndOpenInAiChatUseTheOneSharedThread) {
+TEST_F(AskAiPanelTest, TheHomeChipAndOpenInAiChatUseTheOneSharedThread) {
   panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   EXPECT_EQ(panel_.View().rows.size(), 2u) << "the conversation so far shows";
   panel_.SetDraftForTest("hello");
   panel_.Send();
@@ -368,16 +380,62 @@ TEST_F(AskAiPanelTest, ClosingAndTappingTheDotAgainStartsAnotherEmptyPanel) {
   EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-2");
 }
 
-TEST_F(AskAiPanelTest, TheChatMenuStillContinuesTheMostRecentChat) {
-  ASSERT_TRUE(panel_.Open(AskAiEntry::Dot));
-  panel_host_.AskAiCloseSheet(0); // runs on_closed itself (moved out: calling it again throws on MSVC)
-  panel_host_.messages["ai-used-last"] = {{true, "earlier"}};
+// Every entry that calls the panel up from somewhere else (the chat menu, the dot, the wide side panel) starts a NEW
+// conversation; the Home chip, inside the AI's own page, continues the shared one.
+TEST_F(AskAiPanelTest, TheChatMenuOpensEmptyEvenWithASharedConversationAndMakesNoChatUntilAQuestionIsSent) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
   ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
-  EXPECT_EQ(panel_.View().rows.size(), 1u);
-  panel_.SetDraftForTest("hello");
+  EXPECT_TRUE(panel_.View().rows.empty()) << "none of the last AI chat shows";
+  panel_.Close();
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  panel_.Close();
+  EXPECT_EQ(panel_host_.new_threads, 0) << "opened and closed without a question leaves no empty AI chat";
+}
+
+TEST_F(AskAiPanelTest, TheChatMenusFirstQuestionMakesExactlyOneNewChatFollowUpsStayAndReopeningStartsEmpty) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  panel_.SetDraftForTest("first");
   panel_.Send();
-  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-used-last");
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  EXPECT_EQ(panel_host_.sent[0].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.new_threads, 1);
+  EXPECT_EQ(panel_host_.messages["ai-used-last"].size(), 2u) << "the earlier AI chat is untouched";
+  EndSharedTurn("ai-new-1", "answer");
+  panel_.SetDraftForTest("second");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent[1].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.new_threads, 1);
+  panel_.OpenInChat();
+  ASSERT_EQ(panel_host_.opened_in_chat.size(), 1u);
+  EXPECT_EQ(panel_host_.opened_in_chat[0], "ai-new-1");
+
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  EXPECT_TRUE(panel_.View().rows.empty()) << "closed and opened again starts empty";
+  panel_.SetDraftForTest("again");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-2");
+  EXPECT_EQ(panel_host_.new_threads, 2);
+}
+
+TEST_F(AskAiPanelTest, TheHomeChipStillContinuesTheSharedConversation) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.OpenAndAsk(AskAiEntry::HomeChip, "what can you do?"));
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  EXPECT_EQ(panel_host_.sent[0].thread_id, "ai-used-last");
   EXPECT_EQ(panel_host_.new_threads, 0);
+  EXPECT_EQ(panel_.View().rows.size(), 3u) << "the conversation so far, and the question";
+}
+
+// The chat menu after the dot (or the side panel) is still a fresh panel; a Home chip after a dot panel continues the
+// most recent AI chat, which is the dot's new one.
+TEST_F(AskAiPanelTest, AHomeChipAfterAFreshPanelContinuesTheMostRecentChat) {
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  panel_.SetDraftForTest("first");
+  panel_.Send();
+  panel_host_.AskAiCloseSheet(0);
+  ASSERT_TRUE(panel_.OpenAndAsk(AskAiEntry::HomeChip, "next"));
+  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-1");
 }
 
 TEST_F(AskAiPanelTest, WithNoAiChatYetTheFirstQuestionMakesOne) {
@@ -389,7 +447,7 @@ TEST_F(AskAiPanelTest, WithNoAiChatYetTheFirstQuestionMakesOne) {
 }
 
 TEST_F(AskAiPanelTest, ClosingKeepsTheDraftAndTheRunningAnswerAndSendsNothingAgain) {
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   panel_.SetDraftForTest("q");
   panel_.Send();
   ASSERT_EQ(panel_host_.sent.size(), 1u);
@@ -400,7 +458,7 @@ TEST_F(AskAiPanelTest, ClosingKeepsTheDraftAndTheRunningAnswerAndSendsNothingAga
   EXPECT_TRUE(cancels_.empty()) << "the answer goes on";
   EXPECT_TRUE(agent_.Busy().BusyIn("ai-used-last"));
 
-  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::HomeChip));
   EXPECT_EQ(std::string(panel_.View().draft.c_str()), "half typed");
   EXPECT_EQ(panel_host_.sent.size(), 1u) << "opening again sends nothing";
   EXPECT_TRUE(panel_.View().thinking);
@@ -437,7 +495,7 @@ TEST_F(AskAiPanelTest, AnUnansweredQuestionShowsPlainWordsAndSupport) {
   ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
   panel_.SetDraftForTest("why?");
   panel_.Send();
-  EndSharedTurn("ai-used-last", std::nullopt); // timed out, no answer stored
+  EndSharedTurn("ai-new-1", std::nullopt); // timed out, no answer stored
   EXPECT_TRUE(panel_.View().error);
   EXPECT_TRUE(panel_.View().show_support);
   EXPECT_FALSE(panel_.View().thinking);
@@ -756,13 +814,13 @@ TEST_F(AskAiInputRowTest, ANonImageOrTooLargePictureSaysWhyAndShowsNoThumbnail) 
   EXPECT_EQ(panel_host_.toasts.back(), Tr("chat.image.not_supported"));
 }
 
-TEST_F(AskAiInputRowTest, APictureQuestionGoesToTheSharedThread) {
+TEST_F(AskAiInputRowTest, APictureQuestionGoesToThePanelsNewChat) {
   ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
   panel_.PickPicture(false);
   panel_.SetDraftForTest("What is this?");
   panel_.Send();
   ASSERT_EQ(sends_.size(), 1u);
-  EXPECT_EQ(sends_[0].thread_id, "ai-used-last");
+  EXPECT_EQ(sends_[0].thread_id, "ai-new-1");
   EXPECT_EQ(sends_[0].text, "What is this?");
   EXPECT_EQ(sends_[0].file, "thumb-1.jpg");
   EXPECT_TRUE(panel_host_.sent.empty()) << "the picture path, not the text queue";
@@ -901,6 +959,214 @@ TEST(AskAiPanelSourceTest, APanelCardIsAnsweredInItsOwnChat) {
   ASSERT_FALSE(handle.empty());
   EXPECT_NE(handle.find("CloseApprovalCard(thread_id,"), std::string::npos);
   EXPECT_EQ(handle.find("CloseApprovalCard(ActiveThreadId()"), std::string::npos);
+}
+
+// --- the wide layout's side panel (AskAiEntry::Side, DEV/DESIGN-desktop-ui.md step 3) ------------------------------
+
+class AskAiSidePanelTest : public AskAiPanelTest {
+protected:
+  AskAiSidePanelTest() {
+    panel_host_.compact = false;
+    panel_host_.side_available = true;
+  }
+};
+
+TEST_F(AskAiSidePanelTest, TheSideEntryOpensTheSameViewInTheSideSlotAndNothingElseDoesOnTheWideLayout) {
+  EXPECT_FALSE(panel_.Open(AskAiEntry::ChatMenu)) << "the sheet is the phone's";
+  EXPECT_FALSE(panel_.OpenSupport("how?")) << "PP 客服 is a phone sheet too";
+  EXPECT_TRUE(panel_host_.sheets.empty());
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  ASSERT_EQ(panel_host_.sheets.size(), 1u);
+  EXPECT_EQ(panel_host_.sheets[0].key, "ask_ai_side") << "the host puts the one ask_ai view in its side slot";
+  EXPECT_TRUE(panel_.IsOpen());
+  EXPECT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_EQ(panel_host_.sheets.size(), 1u) << "opening again pushes nothing";
+  panel_.Close();
+  EXPECT_FALSE(panel_.IsOpen());
+}
+
+// The side panel is the desktop counterpart of the phone's floating dot: the same rule, the same code (`fresh_`).
+TEST_F(AskAiSidePanelTest, TheSidePanelOpensEmptyAndMakesNoChatUntilAQuestionIsSent) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_TRUE(panel_.View().rows.empty()) << "none of the last AI chat shows";
+  panel_.Close();
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  panel_.Close();
+  EXPECT_EQ(panel_host_.new_threads, 0) << "opened and closed without a question leaves no empty AI chat";
+}
+
+TEST_F(AskAiSidePanelTest, TheFirstQuestionStartsANewChatFollowUpsStayAndReopeningStartsAnother) {
+  panel_host_.messages["ai-used-last"] = {{true, "earlier"}, {false, "earlier answer"}};
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  panel_.SetDraftForTest("first");
+  panel_.Send();
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  EXPECT_EQ(panel_host_.sent[0].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.messages["ai-used-last"].size(), 2u) << "the earlier AI chat is untouched";
+  EndSharedTurn("ai-new-1", "answer");
+  EXPECT_TRUE(panel_.Open(AskAiEntry::Side)) << "a second open while open keeps the conversation";
+  panel_.SetDraftForTest("second");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent[1].thread_id, "ai-new-1");
+  EXPECT_EQ(panel_host_.new_threads, 1);
+  panel_.OpenInChat();
+  ASSERT_EQ(panel_host_.opened_in_chat.size(), 1u);
+  EXPECT_EQ(panel_host_.opened_in_chat[0], "ai-new-1") << "Open in AI chat opens the panel's own conversation";
+  EXPECT_FALSE(panel_.IsOpen());
+
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_TRUE(panel_.View().rows.empty()) << "closed and opened again starts empty";
+  panel_.SetDraftForTest("again");
+  panel_.Send();
+  EXPECT_EQ(panel_host_.sent.back().thread_id, "ai-new-2");
+}
+
+TEST_F(AskAiSidePanelTest, ThePhoneKeepsItsSheetAndHasNoSideEntry) {
+  panel_host_.compact = true;
+  panel_host_.side_available = false;
+  EXPECT_FALSE(panel_.Open(AskAiEntry::Side));
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  EXPECT_EQ(panel_host_.sheets.back().key, "ask_ai");
+  EXPECT_TRUE(panel_host_.sheets.back().page_sheet);
+}
+
+// Privacy red line: asking from the side panel sends the question the user typed and nothing of the chat beside it: no
+// message, no chat title, no participant name. The panel never learns the open chat (it has no way to ask the screen for
+// it), and its question goes to the shared AI conversation, never to the open chat's thread.
+TEST_F(AskAiSidePanelTest, ARequestFromTheSidePanelContainsOnlyTheQuestionAndNothingFromTheOpenChat) {
+  const std::string marker = "MARKER-7f3a-open-chat";
+  panel_host_.messages["chat-with-ann"] = {{false, "message " + marker}, {true, "my reply " + marker}};
+  const std::string open_chat_title =
+      "Ann " + marker; // the chat's title and its peer: held by the screen, not the panel
+  const std::string question = "How do I say hello in French?";
+
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  panel_.SetDraftForTest(question);
+  panel_.Send();
+
+  ASSERT_EQ(panel_host_.sent.size(), 1u);
+  const QueuedAgentSend& sent = panel_host_.sent[0];
+  EXPECT_EQ(sent.text, question) << "exactly what was typed";
+  EXPECT_FALSE(sent.payload.has_value()) << "no quoted message, no structured context";
+  EXPECT_FALSE(sent.shared_confirmed) << "not an @ai+ share";
+  EXPECT_EQ(sent.thread_id, "ai-new-1") << "the panel's own new AI conversation, not the open chat";
+  EXPECT_NE(sent.thread_id, "chat-with-ann");
+  for (const std::string& thread : panel_host_.threads_asked) {
+    EXPECT_EQ(thread, "ai-new-1") << "the panel read only its own conversation";
+  }
+  for (const std::string& field : {sent.thread_id, sent.text}) {
+    EXPECT_EQ(field.find(marker), std::string::npos);
+  }
+  EXPECT_EQ(sent.text.find(open_chat_title), std::string::npos);
+  for (const AskAiRow& row : panel_.View().rows) {
+    EXPECT_EQ(std::string(row.content_rml.c_str()).find(marker), std::string::npos) << "none of the chat on the panel";
+  }
+}
+
+// "Ask AI" on a message quotes it into the composer (the phone's path, ChatMenus::StartQuoteReply) and the panel promises
+// not to carry chat content, so on the wide layout nothing but the top bar's Side entry opens it: the chat menu's entry,
+// the dot, a Home chip and a settings "?" are the phone's sheets and open nothing there, whatever calls them.
+TEST_F(AskAiSidePanelTest, OnTheWideLayoutNoEntryButTheTopBarsOpensTheSidePanel) {
+  EXPECT_FALSE(panel_.Open(AskAiEntry::ChatMenu));
+  EXPECT_FALSE(panel_.Open(AskAiEntry::Dot));
+  EXPECT_FALSE(panel_.Open(AskAiEntry::HomeChip));
+  EXPECT_FALSE(panel_.OpenAndAsk(AskAiEntry::HomeChip, "what can you do?"));
+  EXPECT_FALSE(panel_.OpenAndAsk(AskAiEntry::ChatMenu, "a quoted message"));
+  EXPECT_FALSE(panel_.OpenSupport("how?"));
+  EXPECT_FALSE(panel_.IsOpen());
+  EXPECT_TRUE(panel_host_.sheets.empty());
+  EXPECT_TRUE(panel_host_.sent.empty());
+  EXPECT_EQ(panel_host_.new_threads, 0);
+  ASSERT_TRUE(panel_.Open(AskAiEntry::Side));
+  EXPECT_EQ(panel_host_.sheets.size(), 1u);
+}
+
+// --- copying one answer (a long press / right click on a bubble) -------------------------------------------------
+
+class CopyNullRender : public ui::RenderInterface {
+public:
+  ui::CompiledGeometryHandle CompileGeometry(ui::Span<const ui::Vertex>, ui::Span<const int>) override { return 1; }
+  void RenderGeometry(ui::CompiledGeometryHandle, ui::Vector2f, ui::TextureHandle) override {}
+  void ReleaseGeometry(ui::CompiledGeometryHandle) override {}
+  ui::TextureHandle LoadTexture(ui::Vector2i&, const ui::String&) override { return 0; }
+  ui::TextureHandle GenerateTexture(ui::Span<const ui::byte>, ui::Vector2i) override { return 1; }
+  void ReleaseTexture(ui::TextureHandle) override {}
+  void EnableScissorRegion(bool) override {}
+  void SetScissorRegion(ui::Rectanglei) override {}
+};
+
+class CopyClipboardSystem : public ui::SystemInterface {
+public:
+  double GetElapsedTime() override { return 0.0; }
+  void SetClipboardText(const ui::String& text) override { clipboard = text.c_str(); }
+  std::string clipboard;
+};
+
+class AskAiPanelCopyTest : public AskAiPanelTest {
+protected:
+  void SetUp() override {
+    ui::SetRenderInterface(&renderer_);
+    ui::SetSystemInterface(&system_);
+    ASSERT_TRUE(ui::Initialise());
+    context_ = ui::CreateContext("ask-ai-panel-copy-test", {400, 800});
+    ASSERT_NE(context_, nullptr);
+    document_ = context_->LoadDocumentFromMemory(
+        "<rml><head><style>body { width: 400px; }</style></head><body><div id='ask-ai-scroll'>"
+        "<div class='message-row ask-ai-row'><div class='bubble bubble-user'><p>How do I add a friend?</p></div></div>"
+        "<div class='message-row ask-ai-row'><div class='bubble bubble-assistant'><p id='inside'>Open "
+        "<b>Contacts</b>, then tap Add.</p></div></div>"
+        "</div></body></rml>");
+    ASSERT_NE(document_, nullptr);
+    document_->Show();
+    context_->Update();
+  }
+  void TearDown() override {
+    ui::RemoveContext("ask-ai-panel-copy-test");
+    ui::Shutdown();
+    ui::SetSystemInterface(nullptr);
+    ui::SetRenderInterface(nullptr);
+  }
+  /** What a long press / right click on `target` offers, and runs its "Copy"; the clipboard afterwards. */
+  std::string CopyFrom(ui::Element* target) {
+    ContextMenuRequest request;
+    request.target = target;
+    request.context = context_;
+    const auto actions = panel_.TextMenuFor(request);
+    if (!actions || actions->size() != 1 || (*actions)[0].id != "copy") {
+      return "<no single Copy item>";
+    }
+    system_.clipboard = "<untouched>";
+    (*actions)[0].run();
+    return system_.clipboard;
+  }
+
+  CopyNullRender renderer_;
+  CopyClipboardSystem system_;
+  ui::Context* context_ = nullptr;
+  ui::ElementDocument* document_ = nullptr;
+};
+
+// One answer, and one of the user's own questions, copy just their own plain text; outside the bubbles there is no menu.
+TEST_F(AskAiPanelCopyTest, LongPressOnOneItemCopiesJustThatItemsPlainText) {
+  ASSERT_TRUE(panel_.Open(AskAiEntry::ChatMenu));
+  ui::ElementList rows;
+  document_->GetElementsByClassName(rows, "ask-ai-row");
+  ASSERT_EQ(rows.size(), 2u);
+  EXPECT_EQ(CopyFrom(document_->GetElementById("inside")), "Open Contacts, then tap Add.")
+      << "an answer, from inside it";
+  EXPECT_EQ(CopyFrom(rows[0]), "How do I add a friend?") << "the user's own question";
+  ContextMenuRequest outside;
+  outside.target = document_->GetElementById("ask-ai-scroll");
+  outside.context = context_;
+  EXPECT_FALSE(panel_.TextMenuFor(outside).has_value()) << "between the bubbles: the usual menu";
+}
+
+TEST_F(AskAiPanelCopyTest, ClosedPanelOffersNoMenu) {
+  ContextMenuRequest request;
+  request.target = document_->GetElementById("inside");
+  request.context = context_;
+  EXPECT_FALSE(panel_.TextMenuFor(request).has_value());
 }
 
 // --- "Send run logs" sentinels (DEV/PLAN-send-run-logs.md step 1; the rest in run_log_sentinel_test.cpp) ----------

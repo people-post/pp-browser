@@ -117,6 +117,139 @@ TEST_F(AgentSessionBriefStreamTest, DoneStreamsDeltasThenReady) {
   EXPECT_EQ(*entries.back().assistant_raw, "Hello");
 }
 
+// The ask-AI side panel's question (DEV/DESIGN-desktop-ui.md step 3) is the first turn of an AI thread: the request the
+// stream receives is that one question, with no history, summary, image or intent, and a second question carries only
+// the AI thread's own earlier turn. Nothing of any other chat is in reach of the session to send.
+TEST_F(AgentSessionBriefStreamTest, AnAiThreadsQuestionGoesOutAloneThenWithItsOwnHistoryOnly) {
+  Start();
+  MemoryThreadStore store;
+  session_->SetThreadStore(&store);
+  Script({Meta(), Token("An answer"), Done("An answer")}, BriefAiOutcome::Done);
+  session_->SubmitToThread("ai-thread", "How do I say hello?");
+  WaitForTurn();
+  session_->SubmitToThread("ai-thread", "And goodbye?");
+  WaitForTurn();
+  const auto requests = Requests();
+  ASSERT_EQ(requests.size(), 2u);
+  EXPECT_EQ(requests[0].message, "How do I say hello?");
+  EXPECT_TRUE(requests[0].history.empty());
+  EXPECT_TRUE(requests[0].summary.empty());
+  EXPECT_FALSE(requests[0].intent.has_value());
+  EXPECT_FALSE(requests[0].image.has_value());
+  EXPECT_EQ(requests[1].message, "And goodbye?");
+  ASSERT_EQ(requests[1].history.size(), 2u) << "the thread's own question and answer";
+  EXPECT_EQ(requests[1].history[0].content, "How do I say hello?");
+  EXPECT_EQ(requests[1].history[1].content, "An answer");
+}
+
+// A store that, like the real one, answers per thread: the AI thread's own messages for the AI thread, the person
+// chat's for the person chat (MemoryThreadStore returns everything it holds for any id).
+class PerThreadStore : public MemoryThreadStore {
+public:
+  std::vector<Thread> threads;
+
+  Roe<std::vector<Thread>> ListThreads() const override { return threads; }
+  Roe<std::optional<Thread>> GetThread(const std::string& id) const override {
+    for (const Thread& thread : threads) {
+      if (thread.id == id) {
+        return std::optional<Thread>(thread);
+      }
+    }
+    return std::optional<Thread>{};
+  }
+  Roe<std::vector<ThreadMessage>> GetMessages(const std::string& id) const override {
+    return Of(MemoryThreadStore::GetMessages(id), id);
+  }
+  Roe<std::vector<ThreadMessage>> GetMessagesPage(const std::string& id, std::optional<int64_t> before,
+                                                  size_t limit) const override {
+    return Of(MemoryThreadStore::GetMessagesPage(id, before, limit), id);
+  }
+  Roe<std::vector<ThreadMessage>> GetMessagesForContext(const std::string& id,
+                                                        const ContextBudget& budget) const override {
+    return Of(MemoryThreadStore::GetMessagesForContext(id, budget), id);
+  }
+
+private:
+  static Roe<std::vector<ThreadMessage>> Of(Roe<std::vector<ThreadMessage>> all, const std::string& id) {
+    if (!all) {
+      return all;
+    }
+    std::vector<ThreadMessage> mine;
+    for (ThreadMessage& message : *all) {
+      if (message.thread_id == id) {
+        mine.push_back(std::move(message));
+      }
+    }
+    return mine;
+  }
+};
+
+// Privacy red line, at the seam that builds the request: the desktop side panel's question is an AI thread's turn
+// (AgentSession::SubmitToThread). With a person chat open and rich in marker strings (its messages, an earlier "@ai"
+// quote stored in it, its title, its peer's name and remark, a contact of the local planner), nothing of it is in the
+// request: not the message, the history, the summary, the role, the capabilities, nor any other field. (The chat's
+// draft and an armed quote live in the chat screen's state only; no port leads from them to the session.)
+TEST_F(AgentSessionBriefStreamTest, ASidePanelQuestionWhileAPersonChatIsOpenCarriesNoneOfTheChat) {
+  const std::string marker = "MARKER-9c1e-person-chat";
+  Start();
+  PerThreadStore store;
+  Thread person;
+  person.id = "chat-with-ann";
+  person.kind = ThreadKind::Direct;
+  person.title = "Ann " + marker;
+  person.local_title = "Annie " + marker;
+  person.peer_identity_value = "peer-" + marker;
+  store.threads.push_back(person);
+  const auto add = [&store](const std::string& thread, const std::string& sender, const std::string& text) {
+    ThreadMessage message;
+    message.id = "m" + std::to_string(store.messages.size());
+    message.thread_id = thread;
+    message.sender_contact_id = sender;
+    message.text = text;
+    message.timestamp = 1000 + static_cast<int64_t>(store.messages.size());
+    store.messages.push_back(message);
+  };
+  add("chat-with-ann", "ann", "hello from Ann " + marker);
+  add("chat-with-ann", kLocalSelfContactId, "my reply " + marker);
+  add("chat-with-ann", kLocalSelfContactId, "@ai is this true?\n\n> the armed quote " + marker);
+  session_->SetThreadStore(&store);
+  session_->SetLocalContactsSource([&marker]() {
+    LocalPlanContact contact;
+    contact.id = "ann";
+    contact.thread_id = "chat-with-ann";
+    contact.remark = "Annie " + marker;
+    contact.nickname = "Ann " + marker;
+    return std::vector<LocalPlanContact>{contact};
+  });
+  Script({Meta(), Token("An answer"), Done("An answer")}, BriefAiOutcome::Done);
+
+  session_->SubmitToThread("ai-panel", "How do I say hello in French?");
+  WaitForTurn();
+  session_->SubmitToThread("ai-panel", "And goodbye?");
+  WaitForTurn();
+
+  const auto requests = Requests();
+  ASSERT_EQ(requests.size(), 2u);
+  for (const BriefAiRequest& request : requests) {
+    std::string everything = request.message + "|" + request.intent.value_or("") + "|" + request.summary + "|" +
+                             request.last_role + "|" + request.app_version + "|" + request.platform + "|" +
+                             request.lang + "|" + request.news_title;
+    for (const BriefAiHistoryTurn& turn : request.history) {
+      everything += "|" + turn.content;
+    }
+    for (const std::string& capability : request.capabilities) {
+      everything += "|" + capability;
+    }
+    EXPECT_EQ(everything.find(marker), std::string::npos) << everything;
+    EXPECT_EQ(everything.find("Ann"), std::string::npos) << "not the peer's name either: " << everything;
+    EXPECT_FALSE(request.image.has_value());
+  }
+  EXPECT_EQ(requests[0].message, "How do I say hello in French?");
+  EXPECT_TRUE(requests[0].history.empty());
+  ASSERT_EQ(requests[1].history.size(), 2u) << "only the panel conversation's own turn";
+  EXPECT_EQ(requests[1].history[0].content, "How do I say hello in French?");
+}
+
 TEST_F(AgentSessionBriefStreamTest, DoneWithEmptyResponseUsesTokens) {
   Start();
   Script({Meta(), Token("a"), Token("b"), Done("")}, BriefAiOutcome::Done);
