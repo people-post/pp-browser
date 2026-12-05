@@ -92,6 +92,22 @@ TEST(ContactLocatorTest, ACardThatNamesNoOneToMessageIsNoLocator) {
   EXPECT_TRUE(HoldsContactLocator(EncodeContactLocator({.account_id = "account:abc"})));
 }
 
+TEST(ContactLocatorTest, ALocatorBesideACardThatNamesNoOneIsRead) {
+  Card shop{.name = "Shop"};
+  shop.entries.emplace_back(CardLedgerAccount{.network_id = "pp-testnet-1", .account = 7});
+  const std::string locator = EncodeContactLocator({.account_id = kAccountId, .nickname = "alice"});
+
+  // A forwarded line with both: the card names no one to message, so the locator is read.
+  auto found = FindContactLocator("Pay: " + CardText(shop).value() + " Add: " + locator);
+  ASSERT_TRUE(found) << found.error().message;
+  EXPECT_EQ(found->account_id, kAccountId);
+  EXPECT_EQ(found->nickname, "alice");
+  // Likewise beside a card that does not decode.
+  found = FindContactLocator(std::string(kCardTextPrefix) + "!!! " + locator);
+  ASSERT_TRUE(found) << found.error().message;
+  EXPECT_EQ(found->account_id, kAccountId);
+}
+
 TEST(ContactLocatorTest, AContactWithoutAnAccountIdHasNoLocator) {
   Contact devices_only;
   devices_only.remote.ids = {{mesh::ContactIdKind::PeerId, "QmPhone", true}};

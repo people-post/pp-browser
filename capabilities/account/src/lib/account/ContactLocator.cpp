@@ -92,10 +92,15 @@ bool HoldsContactLocator(const std::string& text) {
 }
 
 Roe<ContactLocator> FindContactLocator(const std::string& text) {
-  if (text.find(kCardTextPrefix) != std::string::npos) {
-    return LocatorFromCardText(text);
-  }
   const size_t at = text.find(kContactLocatorPrefix);
+  if (text.find(kCardTextPrefix) != std::string::npos) {
+    auto from_card = LocatorFromCardText(text);
+    // A card that names someone wins; one that does not (it does not read, or names no one to message) leaves the
+    // locator beside it, if any, to be read: a forwarded line may carry both.
+    if (from_card || at == std::string::npos) {
+      return from_card;
+    }
+  }
   if (at == std::string::npos) {
     return Error("No contact locator");
   }

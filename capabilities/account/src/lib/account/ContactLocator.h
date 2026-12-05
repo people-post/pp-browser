@@ -52,7 +52,8 @@ bool HoldsContactLocator(const std::string& text);
  *
  * A card's text form (`pp-card-v1:`, pp-specs contracts/sharing/CARD.md) is read first when `text` holds one: its first
  * `messaging` entry, the card's name as the nickname (a hint, as a locator's), its `device` hints and its first `relay`
- * hint; a `node_relay` hint is not kept. A card with no `messaging` entry names no one to message.
+ * hint; a `node_relay` hint is not kept. A card with no `messaging` entry names no one to message. When the card does
+ * not read or names no one, a locator in the same text is read instead.
  */
 Roe<ContactLocator> FindContactLocator(const std::string& text);
 
