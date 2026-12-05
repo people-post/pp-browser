@@ -75,6 +75,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="pp-browser-contact-v1" />
+                <data android:scheme="pp-card-v1" />
             </intent-filter>
             <!-- Group invite links, pp://join/… (group-chat G021; docs/ui/SCANNING.md) -->
             <intent-filter>

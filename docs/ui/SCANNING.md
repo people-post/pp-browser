@@ -68,9 +68,9 @@ locator handling through `OfferInvite`, and hands a `pp://join/…` payload firs
 `GroupJoinPrompt` (`ContactsController::BindGroupJoinOffer` → `ChatController::OfferGroupJoin`).
 
 **Where a link arrives.** One rule for every entry: a `pp://join/…` anywhere in the text goes to the
-join prompt (`group_invite_link::Find`), else a contact locator to Contacts — the in-app scan, text
+join prompt (`group_invite_link::Find`), else a contact locator or a card's text form to Contacts — the in-app scan, text
 pasted into *Add contact*, and a link the OS opens the app with (`IncomingLink`: the app registers
-the `pp` scheme with host `join` beside `pp-browser-contact-v1` — iOS / macOS `CFBundleURLTypes`, an
+the `pp` scheme with host `join` beside `pp-browser-contact-v1` and `pp-card-v1` — iOS / macOS `CFBundleURLTypes`, an
 Android `VIEW` intent filter). A group's link is shown as text and as a QR code in group info's
 *Invite link…* sheet (`lib/ui/QrSvg`, as the contact QR).
 

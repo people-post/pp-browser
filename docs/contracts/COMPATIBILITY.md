@@ -75,7 +75,8 @@ Normative shapes: [WIRE_SCHEMAS.md](WIRE_SCHEMAS.md). Crypto: [MESSAGE_ENCRYPTIO
 | `RelayEnvelope` JSON | Ignore unknown **top-level** keys after required fields parse |
 | Known `content_type` payload | Ignore unknown keys inside typed payload (when applicable) |
 | `ChatHistoryRequest` / `Response` | Reject unknown top-level keys |
-| Contact locator JSON (`pp-browser-contact-v1:`) | Ignore unknown keys; the optional `relay` (multi-relay R4, MR008: `{origin, peer_id}`) is read when its origin is within MR004's bounds and it names a PeerId, else dropped ([ACCOUNT_CARD § Locator](ACCOUNT_CARD.md#locator-qr-code-invite-link)) |
+| Contact locator JSON (`pp-browser-contact-v1:`) | Ignore unknown keys; the optional `relay` (multi-relay R4, MR008 as SIGNED_FORMATS § 3.3 amends it: `{origin, relay_id}`) is read when its origin is within MR004's bounds and it names a relay id, else dropped ([ACCOUNT_CARD § Locator](ACCOUNT_CARD.md#locator-qr-code-invite-link)) |
+| Card text form (`pp-card-v1:`, pp-specs CARD.md) | Read as pp-specs says (unknown keys ignored, an entry type the text form does not carry dropped); its first `messaging` entry is read as a locator. Read only so far: the app writes the locator until every app in range reads the card |
 | Signature / AAD | Unknown envelope keys are **not** signed; AEAD/sign failures are **hard** |
 | Account locker state JSON | Unknown keys and row fields are ignored. `device_names` (display names, [ACCOUNT_LOCKER § Device names](ACCOUNT_LOCKER.md#device-names)) was added as an optional key: an older build ignores it on read and drops it on write; devices that know it show "New device" until the next sync puts it back |
 
