@@ -279,6 +279,11 @@ relay directory, and accepts it only for that `account_id`. Listed devices are h
 
 - **Sharing:** the invite text (*Me → Profile → Invite*, and the share at the end of onboarding) ends
   with the locator line, so pasting the whole message works.
+- **A card's text form** (`pp-card-v1:`, pp-specs [CARD.md](https://github.com/people-post/pp-specs/blob/main/contracts/sharing/CARD.md),
+  which later apps share) is read wherever a locator is, and first when the text holds both (`FindContactLocator`):
+  its first `messaging` entry is the locator, the card's `name` its nickname (a hint, as a locator's), its `device`
+  hints its devices and its first `relay` hint its `relay`; a card with no `messaging` entry names no one to add. The
+  app registers the `pp-card-v1` scheme beside the locator's. This app never writes it.
 - **Adding:** *Add contact* finds a locator anywhere in pasted text (`FindContactLocator`). The person is
   added at once under the locator's nickname; the card is fetched from the listed devices (each reached
   through the mesh if no link is up), then from the locator's `relay` (the card the account registered there,

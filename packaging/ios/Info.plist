@@ -130,6 +130,7 @@
       <key>CFBundleURLSchemes</key>
       <array>
         <string>pp-browser-contact-v1</string>
+        <string>pp-card-v1</string>
       </array>
     </dict>
     <dict>
